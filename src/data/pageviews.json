@@ -1,5 +1,5 @@
 {
-	"updated": "2026-11-25",
+	"updated": "2026-11-27",
 	"source": "goatcounter",
 	"code": "tristantimblin",
 	"metric": "visitors",
@@ -479,6 +479,14 @@
 		{
 			"date": "2026-11-25",
 			"visitors": 11
+		},
+		{
+			"date": "2026-11-26",
+			"visitors": 0
+		},
+		{
+			"date": "2026-11-27",
+			"visitors": 4
 		}
 	],
 	"pathDays": [
@@ -699,7 +707,7 @@
 		},
 		"/demo/sutro/": {
 			"reads": 4,
-			"recent": 2
+			"recent": 1
 		},
 		"/demo/trie-autocomplete/": {
 			"reads": 7,
