@@ -1,47 +1,8 @@
 {
-	"updated": "2026-11-28",
+	"updated": "2026-11-29",
 	"username": "tatimblin",
-	"totalContributions": 3656,
+	"totalContributions": 3682,
 	"weeks": [
-		{
-			"days": [
-				{
-					"date": "2025-11-23",
-					"count": 0,
-					"level": 0
-				},
-				{
-					"date": "2025-11-24",
-					"count": 0,
-					"level": 0
-				},
-				{
-					"date": "2025-11-25",
-					"count": 0,
-					"level": 0
-				},
-				{
-					"date": "2025-11-26",
-					"count": 0,
-					"level": 0
-				},
-				{
-					"date": "2025-11-27",
-					"count": 0,
-					"level": 0
-				},
-				{
-					"date": "2025-11-28",
-					"count": 0,
-					"level": 0
-				},
-				{
-					"date": "2025-11-29",
-					"count": 0,
-					"level": 0
-				}
-			]
-		},
 		{
 			"days": [
 				{
@@ -2065,7 +2026,16 @@
 				},
 				{
 					"date": "2026-11-28",
-					"count": 4,
+					"count": 25,
+					"level": 1
+				}
+			]
+		},
+		{
+			"days": [
+				{
+					"date": "2026-11-29",
+					"count": 5,
 					"level": 1
 				}
 			]
@@ -2074,17 +2044,17 @@
 	"languages": [
 		{
 			"name": "Rust",
-			"percent": 37.8,
+			"percent": 38.5,
 			"color": "#dea584"
 		},
 		{
 			"name": "TypeScript",
-			"percent": 36,
+			"percent": 35.6,
 			"color": "#3178c6"
 		},
 		{
 			"name": "JavaScript",
-			"percent": 12.4,
+			"percent": 12.2,
 			"color": "#f1e05a"
 		},
 		{
@@ -2094,7 +2064,7 @@
 		},
 		{
 			"name": "Luau",
-			"percent": 4.8,
+			"percent": 4.7,
 			"color": "#00A2FF"
 		},
 		{
