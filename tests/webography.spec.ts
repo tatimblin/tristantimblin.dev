@@ -15,7 +15,8 @@ import data from "../src/data/sites.json" with { type: "json" };
  *     and the dot's accessible description either way. Both themes.
  *  5. A click on a row (not its link or dot) opens its blurb; a row with no
  *     description has nothing to open.
- *  6. A phone does not scroll sideways, a blurb open or not.
+ *  6. A phone sets it as a ledger: the year a divider, every blurb shown,
+ *     the whole row opening its site, and no sideways scroll.
  */
 const URL = "/txt/webography/";
 const ROW = "[data-site-index] [data-site]";
@@ -159,23 +160,54 @@ test.describe("/txt/webography/", () => {
 		expect(rows.filter((r) => r.cut).length).toBe(0);
 	});
 
-	test("a phone: the domain drops under the title, nothing cut, no sideways scroll", async ({ page }) => {
+	test("a phone: a ledger — every blurb shown, the row opens its site, no sideways scroll", async ({ page, context }) => {
 		await page.setViewportSize({ width: 375, height: 800 });
 		await page.goto(URL);
-		await page.locator(`${ROW} .site-index__title`).first().click({ force: true });
-		await expect(page.locator(`${ROW} .site-index__blurb`).first()).toBeVisible();
+
+		// No toggles on a phone: every blurb is already open.
+		await expect(page.locator(`${ROW} [data-site-toggle]`).first()).toBeHidden();
+		const withDesc = data.sites.filter((s) => s.desc).length;
+		const shown = await page
+			.locator(`${ROW} .site-index__blurb`)
+			.evaluateAll((ps) => ps.filter((p) => getComputedStyle(p).display !== "none").length);
+		expect(shown).toBe(withDesc);
+
+		// The year is a divider over its rows, which take the full width.
+		const list = (await page.locator("[data-site-index]").boundingBox())!;
+		const when = (await page.locator("[data-site-index] .site-index__when").first().boundingBox())!;
+		const firstRow = (await page.locator(ROW).first().boundingBox())!;
+		expect(firstRow.y).toBeGreaterThanOrEqual(when.y + when.height - 1);
+		expect(Math.abs(firstRow.x - list.x)).toBeLessThanOrEqual(1);
+
 		const overflow = await page.evaluate(
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
 		);
 		expect(overflow).toBeLessThanOrEqual(0);
+
+		// The title, then the blurb, then the company · domain footnote.
 		const rows = await page.locator(ROW).evaluateAll((rows) =>
 			rows.map((r) => {
 				const t = r.querySelector(".site-index__title")!.getBoundingClientRect();
 				const a = r.querySelector("a")!;
-				return { below: a.getBoundingClientRect().top >= t.bottom - 1, cut: a.scrollWidth > a.clientWidth };
+				const b = r.querySelector(".site-index__blurb")?.getBoundingClientRect();
+				const top = a.getBoundingClientRect().top;
+				return { below: top >= t.bottom - 1 && (!b || top >= b.bottom - 1), cut: a.scrollWidth > a.clientWidth };
 			}),
 		);
 		expect(rows.every((r) => r.below)).toBe(true);
 		expect(rows.some((r) => r.cut)).toBe(false);
+
+		// A tap on the title opens the site in a new tab: the link lies over
+		// the row (forced: Playwright sees the link over the text, which is the
+		// point), and is what the tap at the title's spot hits.
+		const title = page.locator(`${ROW} .site-index__title`).first();
+		const hit = await title.evaluate((t) => {
+			const r = t.getBoundingClientRect();
+			return document.elementFromPoint(r.x + 4, r.y + r.height / 2)?.closest("a")?.getAttribute("href");
+		});
+		expect(hit).toBe(data.sites[0].url);
+		await context.route(data.sites[0].url, (r) => r.fulfill({ body: "ok" }));
+		const [popup] = await Promise.all([context.waitForEvent("page"), title.click({ force: true })]);
+		expect(popup.url()).toBe(data.sites[0].url);
 	});
 });

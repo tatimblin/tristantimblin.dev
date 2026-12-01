@@ -12,6 +12,12 @@
 //
 // The dot names the company in a DS Tooltip on hover and keyboard focus, and
 // as the dot's accessible description; its colour is the --company-* token.
+//
+// A phone (under 640px) sets it as a ledger instead: the year is a ruled
+// divider over its rows, so every row takes the full width; each row is
+// icon · title ↗, the blurb always shown under it, then a quiet footnote of
+// company · domain. The domain link stretches over the whole row, so a tap
+// anywhere opens the site; there is no blurb toggle on a phone.
 import HitArea from "@whois/design-system/HitArea";
 import Tooltip from "@whois/design-system/Tooltip";
 import { uid } from "@whois/design-system/lib/uid";
@@ -64,6 +70,7 @@ const groups = years.map((year) => ({
 								<span class="site-index__title">{site.title}</span>
 								<span class="site-index__sep"> · </span>
 								<span class="site-index__lead" aria-hidden="true" />
+								<span class="site-index__meta" data-company-name={site.company}>
 								<Tooltip label={site.company} class="site-index__tip" data-company={COMPANY[site.company]}>
 									<span class="site-index__dot" />
 								</Tooltip>
@@ -75,8 +82,9 @@ const groups = years.map((year) => ({
 									rel="noreferrer"
 								>
 									{domain(site.url)}
-									<span aria-hidden="true"> ↗</span>
+									<span class="site-index__arrow" aria-hidden="true"> ↗</span>
 								</a>
+								</span>
 								</div>
 								{blurb && (
 									<p class="site-index__blurb" id={blurb}>
@@ -229,31 +237,140 @@ const groups = years.map((year) => ({
 		display: none;
 	}
 
-	/* A phone has no room for both on one line: the title takes the line
-	   (wrapping if it must) and the dot and domain drop under it, past the
-	   icon. No leader then. */
+	/* On a desktop the meta wrapper is invisible: the dot and the domain stay
+	   items of the row's flex line. */
+	.site-index__meta {
+		display: contents;
+	}
+
+	/* A PHONE: the ledger. The year is a ruled divider over its rows, so the
+	   rows get the whole width; each row is a grid of the icon beside the
+	   title, the blurb (always open) and a footnote of company · domain. The
+	   domain link stretches over the row, so a tap anywhere opens the site;
+	   the dot stays above it. */
 	@media (max-width: 639px) {
 		.site-index__year {
-			grid-template-columns: 4ch minmax(0, 1fr);
+			display: block;
+		}
+		.site-index__when {
+			display: flex;
+			align-items: center;
+			gap: var(--space-2);
+			padding-block: var(--space-4) var(--space-1);
+			font-size: var(--font-size-0);
+		}
+		.site-index__year:first-child .site-index__when {
+			padding-block-start: 0;
+		}
+		.site-index__when::after {
+			content: "";
+			flex: 1;
+			border-block-start: var(--border-width) dashed var(--border-color);
+		}
+
+		.site-index__site,
+		.site-index__site:has(.site-index__toggle) {
+			margin-inline: 0;
+			padding-inline: 0;
+			padding-block: var(--space-3);
+			border-radius: 0;
+			background: none;
+		}
+		.site-index__site + .site-index__site {
+			border-block-start: var(--border-width) solid var(--wash-1);
+		}
+		/* No toggle: the blurb is always there, and the row is the link. */
+		.site-index__toggle {
+			display: none;
+		}
+		.site-index__site:not([data-open]) .site-index__blurb {
+			display: block;
+		}
+
+		/* The row is a grid of the icon's column and the text's; the line's
+		   parts join it directly, so the blurb can sit between the title and
+		   the footnote. */
+		.site-index__site,
+		.site-index__site:has(.site-index__toggle) {
+			display: grid;
+			grid-template-columns: 1.5em minmax(0, 1fr);
 			column-gap: var(--space-2);
+			align-items: baseline;
 		}
 		.site-index__line {
-			flex-wrap: wrap;
-			row-gap: var(--space-1);
+			display: contents;
+		}
+		.site-index__icon {
+			grid-area: 1 / 1;
 		}
 		.site-index__title {
-			flex: 1 0 calc(100% - 1.5em - var(--space-2));
+			grid-area: 1 / 2;
+			color: var(--text-primary);
+		}
+		.site-index__title::after {
+			content: " ↗";
+			color: var(--link-color);
 		}
 		.site-index__lead {
 			display: none;
 		}
+
+		/* The footnote: dot, company, domain, in the subtle mono. */
+		.site-index__meta {
+			grid-area: 3 / 2;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			column-gap: var(--space-1);
+			margin-block-start: var(--space-1);
+			color: var(--text-tertiary);
+			font-size: var(--font-size-0);
+		}
+		.site-index__meta::before {
+			content: attr(data-company-name) " ·";
+			order: 1;
+		}
 		.site-index__tip {
-			margin-inline-start: calc(1.5em + var(--space-2) - var(--space-1));
+			order: 0;
+			margin-inline-start: calc(-1 * var(--space-1));
+		}
+		.site-index__dot {
+			inline-size: var(--space-3);
 		}
 		.site-index__domain {
-			flex: 1 1 0;
+			position: static;
+			order: 2;
 			min-inline-size: 0;
+			color: inherit;
 			overflow-wrap: anywhere;
+		}
+		.site-index__domain::after {
+			content: "";
+			position: absolute;
+			inset: 0;
+			z-index: 1;
+		}
+		.site-index__arrow {
+			display: none;
+		}
+		.site-index__tip {
+			z-index: 2;
+		}
+
+		.site-index__blurb {
+			grid-area: 2 / 2;
+			margin-block-start: var(--space-1);
+			padding-inline-start: 0;
+			font-size: var(--font-size-0);
+			line-height: var(--line-height-ui);
+		}
+	}
+
+	/* The list's section opens well below the excerpt on the ruled page; on a
+	   phone that reads as a hole, so close it up here. */
+	@media (max-width: 639px) {
+		:global(.ds-prose-section:has([data-site-index])) {
+			margin-block-start: var(--space-6);
 		}
 	}
 </style>
