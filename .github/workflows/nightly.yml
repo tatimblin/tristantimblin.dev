@@ -32,6 +32,7 @@ concurrency:
 env:
   DATA_BIKE: src/data/bike-stats.csv
   DATA_GITHUB: src/data/github.json
+  DATA_HEVY: src/data/hevy.json
   DATA_PAGEVIEWS: src/data/pageviews.json
   DATA_VOLO: src/data/volo.json
   # The AMC A-List data is refreshed by amc.yml, on the homelab runner.
@@ -130,6 +131,18 @@ jobs:
         env:
           GH_PAT: ${{ secrets.GH_PAT }}
 
+      # ── Hevy ───────────────────────────────────────────────────────────────
+      # Workout count, the last seven days, recent sessions and 30-day muscle
+      # groups from Hevy's public API. HEVY_API_KEY is a personal key (needs
+      # Pro) that can also WRITE workouts; the script only GETs. Exits non-zero
+      # if the account returns no workouts (stale-auth guard).
+      - name: "Hevy: fetch workouts"
+        id: hevy
+        continue-on-error: true
+        run: bun tools/hevy/fetch.mjs
+        env:
+          HEVY_API_KEY: ${{ secrets.HEVY_API_KEY }}
+
       # ── Pageviews ──────────────────────────────────────────────────────────
       # Reads hosted GoatCounter's per-day visitors (site-wide and per post/demo)
       # and MERGES them into pageviews.json, which the readers widget, the post
@@ -211,7 +224,7 @@ jobs:
             git checkout -- "$DATA_VOLO"
           fi
 
-          git add -- "$DATA_BIKE" "$DATA_GITHUB" "$DATA_PAGEVIEWS" "$DATA_VOLO"
+          git add -- "$DATA_BIKE" "$DATA_GITHUB" "$DATA_HEVY" "$DATA_PAGEVIEWS" "$DATA_VOLO"
           if git diff --cached --quiet; then
             echo "No data changed — nothing to commit or deploy."
             echo "committed=false" >> "$GITHUB_OUTPUT"

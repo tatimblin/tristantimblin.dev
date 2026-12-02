@@ -1,0 +1,135 @@
+{
+	"username": "tristimb",
+	"profileUrl": "https://hevy.com/user/tristimb",
+	"weightUnit": "lbs",
+	"count": 61,
+	"week": [
+		{
+			"date": "2026-11-26",
+			"trained": false
+		},
+		{
+			"date": "2026-11-27",
+			"trained": false
+		},
+		{
+			"date": "2026-11-28",
+			"trained": false
+		},
+		{
+			"date": "2026-11-29",
+			"trained": false
+		},
+		{
+			"date": "2026-11-30",
+			"trained": false
+		},
+		{
+			"date": "2026-12-01",
+			"trained": true
+		},
+		{
+			"date": "2026-12-02",
+			"trained": true
+		}
+	],
+	"weekCount": 2,
+	"muscleWindowDays": 30,
+	"muscles": {
+		"shoulders": 81,
+		"chest": 72,
+		"lats": 58.5,
+		"biceps": 58.5,
+		"upper_back": 42,
+		"forearms": 38,
+		"triceps": 33.5,
+		"quadriceps": 25,
+		"abdominals": 22,
+		"hamstrings": 13,
+		"glutes": 12,
+		"full_body": 8,
+		"calves": 7.5,
+		"cardio": 6,
+		"lower_back": 1
+	},
+	"recent": [
+		{
+			"id": "456b51d1-de22-49e3-9a18-c335cf26b77f",
+			"title": "Wed · Upper - Bench Focus",
+			"date": "2026-12-02",
+			"minutes": 64,
+			"exercises": 7,
+			"sets": 19,
+			"volumeKg": 5693,
+			"muscles": [
+				"chest",
+				"upper_back",
+				"shoulders",
+				"full_body"
+			]
+		},
+		{
+			"id": "d58abcd2-db2b-4a27-842b-93645f05d3f6",
+			"title": "Tue · Full Body Circuit",
+			"date": "2026-12-01",
+			"minutes": 118,
+			"exercises": 7,
+			"sets": 14,
+			"volumeKg": 726,
+			"muscles": [
+				"abdominals",
+				"lats",
+				"quadriceps",
+				"chest",
+				"shoulders",
+				"cardio"
+			]
+		},
+		{
+			"id": "c4596803-fc8d-4ba2-831c-decabea77b79",
+			"title": "Tue · Full Body Circuit",
+			"date": "2026-11-24",
+			"minutes": 47,
+			"exercises": 10,
+			"sets": 21,
+			"volumeKg": 907,
+			"muscles": [
+				"abdominals",
+				"lats",
+				"quadriceps",
+				"chest",
+				"shoulders",
+				"cardio"
+			]
+		},
+		{
+			"id": "3ad13427-db79-42ee-a0b1-509f0b36751b",
+			"title": "Fri · Full Body - Incline Emphasis",
+			"date": "2026-11-21",
+			"minutes": 40,
+			"exercises": 7,
+			"sets": 23,
+			"volumeKg": 5738,
+			"muscles": [
+				"chest",
+				"lats",
+				"shoulders",
+				"biceps"
+			]
+		},
+		{
+			"id": "fe7c8bda-fd46-43bd-ae60-7c0e9526dbb6",
+			"title": "Thu · Lower B - Front Squat Emphasis",
+			"date": "2026-11-19",
+			"minutes": 19,
+			"exercises": 3,
+			"sets": 8,
+			"volumeKg": 3674,
+			"muscles": [
+				"quadriceps",
+				"hamstrings",
+				"full_body"
+			]
+		}
+	]
+}
