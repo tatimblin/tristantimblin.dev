@@ -1,5 +1,5 @@
 {
-	"updated": "2026-11-18T21:46:32.836Z",
+	"updated": "2026-12-02T12:22:46.991Z",
 	"username": "tristimb",
 	"seasons": [
 		{
@@ -1800,7 +1800,7 @@
 				"pointsFor": 82,
 				"pointsAgainst": 53,
 				"differential": 29,
-				"rank": 2,
+				"rank": 3,
 				"teams": 6
 			},
 			"seed": null,
@@ -1823,7 +1823,7 @@
 				{
 					"startTime": "2026-10-21T04:00:00+00:00",
 					"opponent": "Arroz con Pacificos",
-					"opponentRank": 3,
+					"opponentRank": 2,
 					"opponentSeed": null,
 					"playoff": false,
 					"round": null,
