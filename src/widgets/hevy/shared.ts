@@ -2,6 +2,7 @@
 // need: the figure's layers, the weeks chart's geometry, the day a pointer
 // is over, and the dates as the card says them. Nothing here imports the
 // data, so the client chunk carries none of hevy.json.
+import { MONTHS } from "../../lib/format";
 
 /** The figure's layers, one image each over public/hevy/base.webp. */
 export const LAYERS = [
@@ -22,12 +23,13 @@ export type Layer = (typeof LAYERS)[number];
 
 // ── Dates ────────────────────────────────────────────────────────────────
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const utc = (date: string) => new Date(`${date}T12:00:00Z`);
 
-/** The calendar date `days` after a "YYYY-MM-DD" date. */
+/** The calendar date `days` after a "YYYY-MM-DD" date. The fetcher's twin
+ *  is tools/lib/ledger.mjs addDays; this one ships to the browser, and src/
+ *  has no shared date helper to borrow. */
 export function addDays(date: string, days: number): string {
 	const d = utc(date);
 	d.setUTCDate(d.getUTCDate() + days);
@@ -43,14 +45,14 @@ export const longDate = (date: string) => `${WEEKDAYS[utc(date).getUTCDay()]} ${
 // ── The weeks chart ──────────────────────────────────────────────────────
 // One block a week, oldest left, in a viewBox CHART_W × CHART_H that the card
 // stretches to its width (the blocks are a silhouette, so a little stretch
-// reads the same; the lines keep their width, vector-effect). Each block's
-// top is cut from one smooth curve through the blocks' heights at their
-// centres, so the eight read as one shape with gaps in it.
+// reads the same). Each block's top is cut from one smooth curve through the
+// blocks' heights at their centres, so the eight read as one shape with gaps
+// in it.
 
 export const CHART_W = 190;
 export const CHART_H = 30;
 /** The gap between two blocks, in chart units. */
-export const CHART_GAP = 2.5;
+const CHART_GAP = 2.5;
 /** The least of the chart's height a week with any effort takes. */
 export const CHART_FLOOR = 0.1;
 /** A week with none: a sliver, so its place still shows. */
@@ -83,7 +85,7 @@ export function heightAt(v: readonly number[], x: number): number {
 }
 
 /** A height (0–1) as a y in chart units, never under a sliver. */
-export const yOf = (h: number) => CHART_H - Math.max(2.5, h * CHART_H);
+const yOf = (h: number) => CHART_H - Math.max(2.5, h * CHART_H);
 
 /** The chart's x for the middle of day `day` (0 = the oldest). */
 export function dayX(day: number, n: number): number {
@@ -102,7 +104,6 @@ export function dayAt(x: number, n: number): { day: number; week: number } {
 	const d = Math.min(6, Math.max(0, Math.floor(((cx - a) / (b - a)) * 7)));
 	return { day: week * 7 + d, week };
 }
-
 
 const f2 = (n: number) => String(Math.round(n * 100) / 100);
 
@@ -145,10 +146,9 @@ export function blockPaths(v: readonly number[]): string[] {
 export interface WeekView {
 	/** The Figure: its change on the week before ("↓31%"). */
 	num: string;
+	/** Planned days (Tue–Sat) in it, and how many were trained. */
 	hit: number;
 	planned: number;
-	/** Its colour, a CSS colour (./hevy.ts consistencyColour). */
-	colour: string;
 	/** "9 Oct – 15 Oct". */
 	range: string;
 }
@@ -157,8 +157,6 @@ export interface WeekView {
 export interface ClientData {
 	/** The oldest day's date: day i is start + i. */
 	start: string;
-	/** Each week's height (heights()). */
-	v: number[];
 	weeks: WeekView[];
 	/** Per day, oldest first, each layer's opacity in LAYERS order (0 = off). */
 	days: number[][];

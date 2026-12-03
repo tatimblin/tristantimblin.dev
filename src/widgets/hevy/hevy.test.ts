@@ -136,20 +136,24 @@ describe("the committed file", () => {
 	const stats = getHevyStats(committed);
 	const card = cardModel(stats)!;
 
-	test("eight weeks ending today, a day of heat for each of their days", () => {
+	test("eight whole weeks back to back, a day of heat for each of their days", () => {
 		expect(stats.weeks).toHaveLength(8);
 		expect(stats.days).toHaveLength(56);
 		expect(stats.profileUrl).toStartWith("https://");
 		expect(addDays(stats.weeks[0]!.from, 55)).toBe(stats.weeks.at(-1)!.to);
 	});
 
-	test("the card's model: a block a week, today's readings and figure", () => {
+	test("the card's model: a block a week, the last day's Figure and figure", () => {
 		expect(card.blocks).toHaveLength(8);
 		expect(card.data.days).toHaveLength(56);
 		expect(card.data.days.every((d) => d.length === LAYERS.length)).toBe(true);
-		expect(card.today.day).toBe(55);
-		expect(card.today.figure).toEqual(card.data.days[55]!);
-		expect(card.ends).toEqual([shortDate(stats.weeks[0]!.from), "today"]);
+		expect(card.latest.day).toBe(55);
+		expect(card.latest.num).toBe(card.data.weeks[7]!.num);
+		expect(card.latest.figure).toEqual(card.data.days[55]!);
+	});
+
+	test("the chart's ends are its first and last dates, never \"today\"", () => {
+		expect(card.ends).toEqual([shortDate(stats.weeks[0]!.from), shortDate(stats.weeks.at(-1)!.to)]);
 	});
 
 	test("the slider's words for a day", () => {
@@ -159,10 +163,29 @@ describe("the committed file", () => {
 	});
 
 	test("a broken file is an empty card, not a throw", () => {
-		expect(getHevyStats(null)).toMatchObject({ weeks: [], days: [] });
+		expect(getHevyStats(null)).toMatchObject({ username: "", weeks: [], days: [] });
 		expect(cardModel(getHevyStats(null))).toBeNull();
-		const odd = getHevyStats({ weeks: [{ from: "2026-12-01", to: "2026-12-07", effort: "lots" }, {}], days: [{ chest: "hot" }] });
-		expect(odd.weeks).toEqual([{ from: "2026-12-01", to: "2026-12-07", effort: 0, hit: 0, planned: 0 }]);
-		expect(odd.days).toEqual(Array.from({ length: 7 }, () => ({})));
+	});
+
+	test("a file whose days would land on the wrong dates is refused whole", () => {
+		const week = (from: string) => ({ from, to: addDays(from, 6), effort: 10, hit: 1, planned: 5 });
+		const days = (n: number) => Array.from({ length: n }, () => ({ chest: 1 }));
+		const ok = { username: "me", weeks: [week("2026-11-26"), week("2026-12-03")], days: days(14) };
+		expect(getHevyStats(ok).weeks).toHaveLength(2);
+		const refused = [
+			{ ...ok, weeks: [week("2026-11-26"), { ...week("2026-12-03"), effort: "lots" }] }, // a bad number
+			{ ...ok, weeks: [week("2026-11-26"), {}] }, // no dates
+			{ ...ok, weeks: [week("2026-11-26"), week("2026-12-04")] }, // a day missing between
+			{ ...ok, weeks: [week("2026-11-26"), { ...week("2026-12-03"), to: "2026-12-08" }] }, // not seven days
+			{ ...ok, days: days(13) }, // a day short
+			{ ...ok, days: [...days(13), null] }, // a day that is not one
+		];
+		for (const raw of refused) {
+			const stats = getHevyStats(raw);
+			expect(stats).toMatchObject({ username: "me", weeks: [], days: [] });
+			expect(cardModel(stats)).toBeNull();
+		}
+		// A value that is not a number is dropped from its day; the day keeps its place.
+		expect(getHevyStats({ ...ok, days: [{ chest: "hot", lats: 2 }, ...days(13)] }).days[0]).toEqual({ lats: 2 });
 	});
 });

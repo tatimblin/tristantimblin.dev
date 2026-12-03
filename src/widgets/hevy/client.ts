@@ -2,16 +2,16 @@
 // thin white marker follows); a tap pins a day, and a tap on the same week,
 // or anywhere off the card, lets it go; the chart is a slider too, so the
 // arrow keys step a day, Page Up/Down a week, Home/End the ends, and Escape
-// or leaving it goes back to today. For the picked day the figure shows the
-// heat as of that day and the Figure that day's week's change; its date
-// replaces the chart's ends, and the other
-// weeks step back.
+// or leaving it goes back to the last day. For the picked day the figure
+// shows the heat as of that day and the Figure that day's week's change; its
+// date replaces the chart's ends, and the other weeks step back.
 //
 // Every day's figure and every week's readings were computed at build time
 // (./hevy.ts cardModel) and arrive as JSON, so this only looks them up and
 // writes them: no network, no persisted state. A burst of pointer moves is
 // one write a frame (ctx.frame), and nothing runs once the pointer has left.
-// The chart's box is read as the pointer enters it and on a tap.
+// The chart's box is read on the first move after the pointer enters it, a
+// resize or a scroll, and on a tap.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
 import { stepFromKey } from "@whois/design-system/lib/keys";
 import { CHART_W, type ClientData, addDays, dayAt, dayValueText, dayX, longDate } from "./shared";
@@ -27,7 +27,6 @@ interface Scrub {
 export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 	const json = widget.querySelector<HTMLScriptElement>("[data-hv-data]");
 	const plot = widget.querySelector<HTMLElement>("[data-hv-plot]");
-	const head = widget.querySelector<HTMLElement>("[data-hv-head]");
 	const num = widget.querySelector<HTMLElement>("[data-hv-num]");
 	const date = widget.querySelector<HTMLElement>("[data-hv-date]");
 	const weeks = [...widget.querySelectorAll<SVGGElement>("[data-hv-week]")];
@@ -43,7 +42,7 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 		glow.setAttribute("width", String(glowW));
 	};
 	const layers = [...widget.querySelectorAll<HTMLImageElement>("[data-hv-layer]")];
-	if (!json || !plot || !head || !num || !date || !glow) return;
+	if (!json || !plot || !num || !date || !glow) return;
 	sizeGlow();
 
 	const data = JSON.parse(json.textContent ?? "{}") as ClientData;
@@ -84,7 +83,6 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 		queued = false;
 		const day = scrub?.day ?? last;
 		const week = Math.floor(day / 7);
-		const w = data.weeks[week]!;
 		const x = scrub?.x ?? dayX(last, n);
 		glow.setAttribute("x", String(x - glowW / 2));
 		plot.classList.toggle("is-scrubbing", Boolean(scrub));
@@ -95,8 +93,7 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 			date.dataset.align = x < CHART_W * 0.12 ? "start" : x > CHART_W * 0.88 ? "end" : "";
 			date.toggleAttribute("data-pinned", scrub.pinned);
 		}
-		head.style.setProperty("--hv-c", w.colour);
-		setText(num, w.num);
+		setText(num, data.weeks[week]!.num);
 		const figure = data.days[day]!;
 		layers.forEach((img, i) => {
 			const o = figure[i] ?? 0;
@@ -113,20 +110,29 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 			queued = true;
 			frame(write);
 		}
-	};	// A resize restretches the chart: keep the glow its pixels wide.
+	};
+
+	// Pointer x → chart units. The box is read once and kept until the pointer
+	// leaves, the chart is resized or the page scrolls under it (a wheel
+	// while hovering), so a run of moves reads it once.
+	let box: DOMRect | null = null;
+	const measure = () => (box = plot.getBoundingClientRect());
+	const forget = () => {
+		box = null;
+	};
+	window.addEventListener("scroll", forget, { signal, passive: true });
+
+	// A resize restretches the chart: keep the glow its pixels wide.
 	const resized = new ResizeObserver(() => {
+		forget();
 		sizeGlow();
 		show(scrub);
 	});
 	resized.observe(plot);
 	signal.addEventListener("abort", () => resized.disconnect());
 
-	show(null); // the slider's value: today
+	show(null); // the slider's value: the last day
 
-	// Pointer x → chart units. The box is read as the pointer enters the
-	// chart and on a tap, never on a move.
-	let box: DOMRect | null = null;
-	const measure = () => (box = plot.getBoundingClientRect());
 	const at = (event: PointerEvent | MouseEvent): Scrub => {
 		const r = box ?? measure();
 		const x = Math.min(CHART_W, Math.max(0, ((event.clientX - r.left) / r.width) * CHART_W));
@@ -134,7 +140,6 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 	};
 	const hovers = (event: PointerEvent) => event.pointerType !== "touch";
 
-	plot.addEventListener("pointerenter", (e) => hovers(e) && measure(), { signal });
 	plot.addEventListener(
 		"pointermove",
 		(e) => {
@@ -145,6 +150,7 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 	plot.addEventListener(
 		"pointerleave",
 		(e) => {
+			forget();
 			if (hovers(e) && !scrub?.pinned) show(null);
 		},
 		{ signal },

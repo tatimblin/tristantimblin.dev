@@ -1,18 +1,19 @@
 ---
 // Hevy widget — a 1×1 card in the instrument UI, laid out like the bike card
 // (theme/design-system/CONVENTIONS.md → Instrument UI): the `hevy` header with
-// the @handle (linking out to the profile) in its meta slot; this week's
+// the @handle (linking out to the profile) in its meta slot; the last week's
 // change in effort on the week before bottom-left as the Figure (where every
-// widget's headline figure sits), with how many planned days it kept beside
-// it ("2/5 DAYS"); and under them, the last eight weeks as one chart.
+// widget's headline figure sits); and under it, the last eight weeks as one
+// chart.
 //
 // The chart is a block a week (rolling seven-day blocks, the newest ending
-// today, oldest left), their tops cut from one smooth curve so the eight
-// read as a silhouette. A block's HEIGHT is the week's EFFORT — every work
-// set as a share of that exercise's best (tools/hevy/lib.mjs setEffort) — and
-// its COLOUR its CONSISTENCY: the planned days (Tue–Sat) it trained, on a
-// fixed scale of the figure's blue, pale for none to deep for all five. This
-// week is still going: it is striped.
+// the day before the nightly fetch, oldest left), their tops cut from one
+// smooth curve so the eight read as a silhouette. A block's HEIGHT is the
+// week's EFFORT — every work set as a share of that exercise's best
+// (tools/hevy/lib.mjs setEffort) — and its COLOUR its CONSISTENCY: the
+// planned days (Tue–Sat) it trained, on a fixed scale of the figure's blue,
+// pale for none to deep for all five. Every week is whole, so all eight are
+// drawn alike.
 //
 // Behind the readings, as tall as the body and anchored right, the muscle
 // figure, front and back. It shows each muscle's HEAT — how recently and how
@@ -22,17 +23,19 @@
 //
 // The chart scrubs time (./client.ts): the pointer over it, a tap on it, or
 // the arrow keys pick a day of the 56, and the figure shows the heat as of
-// that day, the Figure and the reading that day's week. Leaving it is today.
+// that day, the Figure that day's week. Leaving it is the last day again.
 //
 // Data is read at build time from hevy.json (./hevy.ts). Every day's figure
-// and every week's readings are computed there and handed to the script as
-// JSON; today's are rendered inline, so the first paint needs no script. The
-// figure is public/hevy/base.webp with one transparent layer per muscle
-// group stacked over it (tools/hevy/figure/build.mjs), each at an opacity.
+// and every week's Figure are computed there and handed to the script as
+// JSON; the last day's are rendered inline, so the first paint needs no
+// script. The figure is public/hevy/base.webp with one transparent layer per
+// muscle group stacked over it (tools/hevy/figure/build.mjs), each at an
+// opacity. With no data the card says so (WidgetEmpty).
 import Widget from "@whois/design-system/Widget";
 import CardBody from "@whois/design-system/CardBody";
 import Figure from "@whois/design-system/Figure";
 import Mono from "@whois/design-system/Mono";
+import WidgetEmpty from "@whois/design-system/WidgetEmpty";
 import { cardModel, CHART_NAME, dayValueText, getHevyStats, LAYERS } from "./hevy";
 import { CHART_H, CHART_W } from "./shared";
 
@@ -72,30 +75,36 @@ const img = (name: string) => ({
 ---
 
 <Widget size="1x1" title="hevy" name="hevy" class="wx-hevy">
-	<Mono
-		slot="meta"
-		as="a"
-		variant="text"
-		href={hevy.profileUrl}
-		target="_blank"
-		rel="noopener noreferrer"
-		aria-label={`@${hevy.username} on Hevy`}
-	>
-		@{hevy.username}
-	</Mono>
+	{
+		hevy.username && (
+			<Mono
+				slot="meta"
+				as="a"
+				variant="text"
+				href={hevy.profileUrl}
+				target="_blank"
+				rel="noopener noreferrer"
+				aria-label={`@${hevy.username} on Hevy`}
+			>
+				@{hevy.username}
+			</Mono>
+		)
+	}
 
 	<CardBody class="wx-hv-body">
 		{
-			card && (
+			!card ? (
+				<WidgetEmpty>No workouts yet.</WidgetEmpty>
+			) : (
 				<>
-					{/* The figure, behind the readings; its alt carries today's heat.
-					    Every layer is here, so a scrubbed day can show one today does
-					    not; the hidden ones are lazy, so they load only once the card
-					    is reached for (./client.ts). */}
+					{/* The figure, behind the readings; its alt carries the last
+					    day's heat. Every layer is here, so a scrubbed day can show one
+					    the last day does not; the hidden ones are lazy, so they load
+					    only once the card is reached for (./client.ts). */}
 					<div class="wx-hv-fig">
-						<img class="wx-hv-img wx-hv-base" {...img("base")} alt={card.today.alt} />
+						<img class="wx-hv-img wx-hv-base" {...img("base")} alt={card.latest.alt} />
 						{LAYERS.map((layer, i) => {
-							const o = card.today.figure[i]!;
+							const o = card.latest.figure[i]!;
 							return (
 								<img
 									class="wx-hv-img wx-hv-layer"
@@ -113,9 +122,9 @@ const img = (name: string) => ({
 					<div class="wx-hv-top" aria-hidden="true" />
 
 					<div class="wx-hv-foot">
-						<div class="wx-hv-reading wx-hv-head" style={`--hv-c:${card.today.colour}`} data-hv-head>
+						<div class="wx-hv-reading wx-hv-head">
 							<Figure>
-								<span class="wx-hv-patch" data-hv-num>{card.today.num}</span>
+								<span class="wx-hv-patch" data-hv-num>{card.latest.num}</span>
 								<span slot="unit">week</span>
 							</Figure>
 						</div>
@@ -127,7 +136,7 @@ const img = (name: string) => ({
 							<div
 								class="wx-hv-plot ds-control"
 								role="img"
-								aria-label={`${CHART_NAME}. This week, ${dayValueText(card.data, card.today.day)}`}
+								aria-label={`${CHART_NAME}. ${dayValueText(card.data, card.latest.day)}`}
 								data-hv-plot
 							>
 								<svg
@@ -153,25 +162,16 @@ const img = (name: string) => ({
 										<clipPath id="wx-hv-clip">
 											{card.blocks.map((b) => <path d={b.d} />)}
 										</clipPath>
-										<pattern
-											id="wx-hv-stripe"
-											width="2.26"
-											height="8"
-											patternUnits="userSpaceOnUse"
-											patternTransform="rotate(45)"
-										>
-											<line class="wx-hv-stripe" x1="0" y1="0" x2="0" y2="8" />
-										</pattern>
 									</defs>
+									{/* A week: its block and the gloss over it, stepping back
+									    together while another is scrubbed. */}
 									{card.blocks.map((b) => (
-										<>
-											<path class="wx-hv-block" d={b.d} style={`--hv-c:${b.colour}`} data-hv-week />
+										<g class="wx-hv-week" data-hv-week>
+											<path class="wx-hv-block" d={b.d} style={`fill:${b.colour}`} />
 											<path class="wx-hv-gloss" d={b.d} />
-										</>
+										</g>
 									))}
-									{/* This week is still going: striped. */}
-									<path class="wx-hv-stripes" d={card.blocks.at(-1)!.d} />
-									<g class="wx-hv-marker" clip-path="url(#wx-hv-clip)" data-hv-marker>
+									<g class="wx-hv-marker" clip-path="url(#wx-hv-clip)">
 										<rect
 											class="wx-hv-glow"
 											x={card.marker.x - GLOW_W / 2}
@@ -193,7 +193,7 @@ const img = (name: string) => ({
 							</div>
 						</div>
 					</div>
-					<script type="application/json" data-hv-data set:html={JSON.stringify(card.data)} />
+					<script is:inline type="application/json" data-hv-data set:html={JSON.stringify(card.data)} />
 				</>
 			)
 		}
@@ -223,12 +223,20 @@ const img = (name: string) => ({
 		--hv-ramp-1: color-mix(in oklab, var(--hevy) 51%, white);
 		--hv-ramp-2: color-mix(in oklab, var(--hevy) 75%, white);
 		--hv-ramp-3: var(--hevy);
-		--hv-ramp-4: oklch(from var(--hevy) calc(l - 0.115) calc(c + 0.01) h);
+		/* The deepest step, as the @supports rule below computes it from
+		   --hevy (#5592c8 in both themes), for an engine without relative
+		   colour. Not a second declaration: a custom property takes any value,
+		   so the second would always win and leave that engine no fill. */
+		--hv-ramp-4: #296fa8;
 		/* The blocks' light: a sheen from the top, a touch of shade at the foot. */
 		--hv-gloss: 0.24;
 		--hv-shade: 0.06;
-		--hv-stripe: 0.3;
 		--hv-dim: 0.72;
+	}
+	@supports (color: oklch(from red l c h)) {
+		.wx-hv-body {
+			--hv-ramp-4: oklch(from var(--hevy) calc(l - 0.115) calc(c + 0.01) h);
+		}
 	}
 	/* In the dark the ramp runs the same way, its pale end pulled a little
 	   toward the ink so the palest week is not the brightest thing on the
@@ -239,7 +247,6 @@ const img = (name: string) => ({
 		--hv-ramp-2: color-mix(in oklab, var(--hevy) 77%, var(--text-primary));
 		--hv-gloss: 0.16;
 		--hv-shade: 0.18;
-		--hv-stripe: 0.16;
 		--hv-dim: 0.55;
 	}
 	/* The readings paint over the figure. */
@@ -336,9 +343,6 @@ const img = (name: string) => ({
 		block-size: var(--hv-chart);
 		overflow: visible;
 	}
-	.wx-hv-block {
-		fill: var(--hv-c);
-	}
 	.wx-hv-gloss {
 		fill: url(#wx-hv-gloss);
 		pointer-events: none;
@@ -355,25 +359,16 @@ const img = (name: string) => ({
 		stop-color: black;
 		stop-opacity: var(--hv-shade);
 	}
-	/* While a week is scrubbed the others step back. */
-	.wx-hv-block {
+	/* While a week is scrubbed the others step back, gloss and all. */
+	.wx-hv-week {
 		transition: opacity var(--duration-quick) var(--ease-standard);
 	}
-	.wx-hv-plot.is-scrubbing .wx-hv-block:not(.is-active) {
+	.wx-hv-plot.is-scrubbing .wx-hv-week:not(.is-active) {
 		opacity: var(--hv-dim);
-	}
-	.wx-hv-stripes {
-		fill: url(#wx-hv-stripe);
-		pointer-events: none;
-	}
-	.wx-hv-stripe {
-		stroke: white;
-		stroke-opacity: var(--hv-stripe);
-		stroke-width: 0.8;
 	}
 	/* The marker: a bar of light inside the block it stands in, clipped to
 	   the silhouette, white at its centre and fading out to both sides. At
-	   today at rest, at the scrubbed day while scrubbing. */
+	   the last day at rest, at the scrubbed day while scrubbing. */
 	.wx-hv-glow {
 		fill: url(#wx-hv-glow);
 		pointer-events: none;
@@ -382,8 +377,8 @@ const img = (name: string) => ({
 		opacity: 0.75;
 	}
 
-	/* The chart's ends (the first week's first day, "today"), flush with its
-	   edges; while scrubbing, the day's date alone, under the marker. */
+	/* The chart's ends (its first day and its last), flush with its edges;
+	   while scrubbing, the day's date alone, under the marker. */
 	.wx-hv-labels {
 		position: relative;
 		display: flex;

@@ -1,13 +1,14 @@
 // Hevy stats — read at build time from hevy.json (tools/hevy/fetch.mjs writes
 // it nightly; tools/hevy/lib.mjs summarise() decides what is published) and
 // shaped for Hevy.astro: the eight weeks as a chart (each week's height its
-// effort, its colour its consistency), the Figure and the status reading for
-// any week, and which layers of the muscle figure
-// (public/hevy/layer-<layer>.webp) to show, how strongly, on any of the 56
-// days. cardModel() computes all of it; the page renders today's and hands
-// the rest to ./client.ts, which only looks it up as the chart is scrubbed.
+// effort, its colour its consistency), each week's Figure, and which layers
+// of the muscle figure (public/hevy/layer-<layer>.webp) to show, how
+// strongly, on each of the 56 days. cardModel() computes all of it; the page
+// renders the last day's and hands the rest to ./client.ts, which only looks
+// it up as the chart is scrubbed.
 import data from "../../data/hevy.json";
 import {
+	addDays,
 	blockPaths,
 	type ClientData,
 	dayValueText,
@@ -53,8 +54,8 @@ export const HEAT_FULL = 20;
 export const HEAT_OFF = 0.06;
 /** Three steps, so a glance reads hot, warm and cooling apart: a layer is
  *  full from HEAT_HOT, half from HEAT_WARM, faint below that. */
-export const HEAT_WARM = 0.2;
-export const HEAT_HOT = 0.45;
+const HEAT_WARM = 0.2;
+const HEAT_HOT = 0.45;
 
 /** A heat as a layer's level, 0–1. */
 export const heatLevel = (heat: number) => (heat > 0 ? Math.min(1, heat / HEAT_FULL) : 0);
@@ -108,7 +109,7 @@ const REGIONS: [string, string[]][] = [
 /** Under a quarter lit, a region is cooling. */
 const COOLING = 0.25;
 
-/** The figure's alt (today's heat): "Muscle heat over the last 3 weeks:
+/** The figure's alt (a day's heat): "Muscle heat over the last 3 weeks:
  *  chest and shoulders hottest; legs and core cooling". The hottest are the
  *  figure's groups at three quarters of the top one or more (three at most). */
 export function heatAlt(heat: Record<string, number>): string {
@@ -140,7 +141,7 @@ export function deltaLabel(now: number, before: number): string {
 // figure's blue, pale for none to deep for all. The five steps are the
 // card's --hv-ramp-0..4 (Hevy.astro); a count between two steps mixes them.
 
-export const RAMP_STEPS = 5;
+const RAMP_STEPS = 5;
 
 /** A week's colour, as CSS: its share of planned days hit across the ramp. */
 export function consistencyColour(hit: number, planned: number): string {
@@ -170,42 +171,50 @@ export interface HevyStats {
 	profileUrl: string;
 	/** The week before the first, for the first week's change. */
 	lead: Pick<Week, "from" | "to" | "effort">;
-	/** Oldest first; the last ends today. */
+	/** Oldest first, back to back; the last ends the day before the fetch. */
 	weeks: Week[];
 	/** Per day of the weeks, oldest first: each group's heat that day. */
 	days: Record<string, number>[];
 }
 
-const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown, or = "") => (typeof v === "string" ? v : or);
 
-const numbers = (v: unknown): Record<string, number> =>
-	v && typeof v === "object"
-		? Object.fromEntries(Object.entries(v).filter((e): e is [string, number] => typeof e[1] === "number"))
-		: {};
+const numbers = (v: Record<string, unknown>): Record<string, number> =>
+	Object.fromEntries(Object.entries(v).filter((e): e is [string, number] => isNum(e[1])));
 
-const isWeek = (w: unknown) => typeof (w as Week)?.from === "string" && typeof (w as Week)?.to === "string";
+/** A whole week, the day after the one before it (none before the first). */
+const isWeek = (w: unknown, before: Week | undefined): w is Week =>
+	isObject(w) &&
+	isDate(w.from) &&
+	w.to === addDays(w.from, 6) &&
+	(!before || w.from === addDays(before.to, 1)) &&
+	isNum(w.effort) &&
+	isNum(w.hit) &&
+	isNum(w.planned);
 
-// Defensive: hevy.json is generated, but a partial file should render an
-// empty card rather than throw the build. The days must be the weeks' days,
-// so a short list is padded with empty ones.
+// Defensive: hevy.json is generated, but a broken file should render the
+// empty card rather than throw the build. A day's date is its place in the
+// list (the first week's first day + i), so a file whose weeks are not whole
+// and back to back, or whose days are not exactly theirs, is refused whole
+// rather than shown with its dates shifted.
 export function getHevyStats(raw: unknown = data): HevyStats {
-	const r = (raw ?? {}) as Record<string, unknown>;
-	const weeks = (Array.isArray(r.weeks) ? r.weeks : []).filter(isWeek).map((w: Record<string, unknown>) => ({
-		from: str(w.from),
-		to: str(w.to),
-		effort: num(w.effort),
-		hit: num(w.hit),
-		planned: num(w.planned),
-	}));
-	const days = Array.isArray(r.days) ? r.days : [];
-	const lead = (r.lead ?? {}) as Record<string, unknown>;
+	const r = isObject(raw) ? raw : {};
+	const lead = isObject(r.lead) ? r.lead : {};
+	const rawWeeks = Array.isArray(r.weeks) ? r.weeks : [];
+	const rawDays = Array.isArray(r.days) ? r.days : [];
+	const whole =
+		rawWeeks.every((w, i) => isWeek(w, rawWeeks[i - 1])) &&
+		rawDays.length === rawWeeks.length * 7 &&
+		rawDays.every(isObject);
 	return {
 		username: str(r.username),
 		profileUrl: str(r.profileUrl, "https://hevy.com"),
-		lead: { from: str(lead.from), to: str(lead.to), effort: num(lead.effort) },
-		weeks,
-		days: Array.from({ length: weeks.length * 7 }, (_, i) => numbers(days[i])),
+		lead: { from: str(lead.from), to: str(lead.to), effort: isNum(lead.effort) ? lead.effort : 0 },
+		weeks: whole ? rawWeeks.map(({ from, to, effort, hit, planned }: Week) => ({ from, to, effort, hit, planned })) : [],
+		days: whole ? rawDays.map(numbers) : [],
 	};
 }
 
@@ -213,43 +222,37 @@ export function getHevyStats(raw: unknown = data): HevyStats {
 
 /** Everything Hevy.astro renders and ./client.ts is handed. */
 export interface CardModel {
-	/** The chart's blocks: outline, colour, and the week in words. */
-	blocks: { d: string; colour: string; label: string }[];
-	/** The marker at today. */
+	/** The chart's blocks: outline and colour. */
+	blocks: { d: string; colour: string }[];
+	/** The marker at the last day. */
 	marker: { x: number };
-	/** The chart's two ends. */
+	/** The chart's two ends: the first day and the last. */
 	ends: [string, string];
-	/** Today: the Figure, the status reading, the figure and its alt. */
-	today: WeekView & { figure: number[]; alt: string; day: number };
+	/** The last day, as the card shows it at rest: its week's Figure, the
+	 *  figure and its alt. */
+	latest: { num: string; figure: number[]; alt: string; day: number };
 	data: ClientData;
 }
-
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function cardModel(h: HevyStats): CardModel | null {
 	const n = h.weeks.length;
 	if (!n) return null;
-	const v = heights(h.weeks.map((w) => w.effort));
 	const weeks: WeekView[] = h.weeks.map((w, i) => ({
 		num: deltaLabel(w.effort, i ? h.weeks[i - 1]!.effort : h.lead.effort),
 		hit: w.hit,
 		planned: w.planned,
-		colour: consistencyColour(w.hit, w.planned),
 		range: `${shortDate(w.from)} – ${shortDate(w.to)}`,
 	}));
-	const data: ClientData = { start: h.weeks[0]!.from, v: v.map(round2), weeks, days: h.days.map(dayFigure) };
-	const last = n - 1;
-	const today = n * 7 - 1;
-	const x = dayX(today, n);
+	const data: ClientData = { start: h.weeks[0]!.from, weeks, days: h.days.map(dayFigure) };
+	const last = n * 7 - 1;
 	return {
-		blocks: blockPaths(v).map((d, i) => ({
+		blocks: blockPaths(heights(h.weeks.map((w) => w.effort))).map((d, i) => ({
 			d,
-			colour: weeks[i]!.colour,
-			label: `${weeks[i]!.range}: ${weeks[i]!.hit} of ${weeks[i]!.planned} planned days`,
+			colour: consistencyColour(h.weeks[i]!.hit, h.weeks[i]!.planned),
 		})),
-		marker: { x: round2(x) },
-		ends: [shortDate(h.weeks[0]!.from), "today"],
-		today: { ...weeks[last]!, figure: data.days[today]!, alt: heatAlt(h.days[today]!), day: today },
+		marker: { x: Math.round(dayX(last, n) * 100) / 100 },
+		ends: [shortDate(h.weeks[0]!.from), shortDate(h.weeks.at(-1)!.to)],
+		latest: { num: weeks.at(-1)!.num, figure: data.days[last]!, alt: heatAlt(h.days[last]!), day: last },
 		data,
 	};
 }
