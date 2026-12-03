@@ -7,6 +7,7 @@ import {
 	FIGURE_GROUPS,
 	HEAT_HALF_LIFE_DAYS,
 	HEAT_WINDOW_DAYS,
+	lastDay,
 	localDate,
 	muscleHeat,
 	setEffort,
@@ -44,9 +45,10 @@ describe("dates", () => {
 		expect(addDays("2026-12-01", -1)).toBe("2026-11-30");
 	});
 
-	test("the chart's eight weeks start 55 days before today; the fetch reaches 20 before that", () => {
-		expect(chartStart("2026-12-03")).toBe("2026-10-09");
-		expect(windowStart("2026-12-03")).toBe("2026-09-19");
+	test("the chart ends the day before the fetch and starts 55 days before that; the fetch reaches 20 more", () => {
+		expect(lastDay("2026-12-04")).toBe("2026-12-03");
+		expect(chartStart("2026-12-04")).toBe("2026-10-09");
+		expect(windowStart("2026-12-04")).toBe("2026-09-19");
 	});
 });
 
@@ -96,12 +98,15 @@ describe("effort", () => {
 });
 
 describe("summarise", () => {
-	const today = "2026-12-03"; // a Thursday: the chart runs 9 Oct (Fri) – 3 Dec
+	// Fetched on Friday 4 Dec, early: the chart runs 9 Oct (Fri) – 3 Dec (Thu),
+	// and the fetch day itself, barely begun, is in no week.
+	const today = "2026-12-04";
 	// Noon Pacific, on a date.
 	const on = (date, exercises) => workout(`w${date}`, `${date}T20:00:00Z`, 60, exercises);
 	const bench = (...sets) => ({ exercise_template_id: "BENCH", sets });
 	const history = new Map([["BENCH", [{ workout_start_time: "2025-01-01T18:00:00Z", weight_kg: 60, reps: 10, set_type: "normal" }]]]);
 	const workouts = [
+		on("2026-12-04", [bench(set(60, 10))]), // the fetch day: not yet in the chart
 		on("2026-12-02", [bench(set(20, 10, "warmup"), set(60, 10), set(60, 10)), { exercise_template_id: "MISC", sets: [set(null, null)] }]), // Wed
 		on("2026-11-30", [bench(set(60, 10))]), // Mon: planned rest
 		on("2026-11-26", [bench(set(60, 10))]), // Thu, last week
@@ -110,7 +115,7 @@ describe("summarise", () => {
 	];
 	const out = summarise({ workouts, templates, today, user, history });
 
-	test("eight rolling weeks, the newest ending today, and the lead-in before them", () => {
+	test("eight rolling weeks of whole days, the newest ending yesterday, and the lead-in before them", () => {
 		expect(out.weeks).toHaveLength(8);
 		expect(out.weeks[0]).toMatchObject({ from: "2026-10-09", to: "2026-10-15" });
 		expect(out.weeks.at(-1)).toMatchObject({ from: "2026-11-27", to: "2026-12-03" });
@@ -133,7 +138,7 @@ describe("summarise", () => {
 
 	test("a day of heat for every day of the weeks, the figure's groups only", () => {
 		expect(out.days).toHaveLength(56);
-		expect(out.days.at(-1)).toEqual(muscleHeat(workouts, templates, today));
+		expect(out.days.at(-1)).toEqual(muscleHeat(workouts, templates, "2026-12-03"));
 		expect(out.days.at(-2)).toEqual(muscleHeat(workouts, templates, "2026-12-02"));
 		expect(out.days.at(-2).chest).toBeGreaterThan(2); // Wednesday's two sets, and Monday's cooling
 		// 9 Oct: the lead-in's one set four days on; 1 Sep is out of its window.

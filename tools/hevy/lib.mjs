@@ -3,14 +3,19 @@
  * responses into src/data/hevy.json, kept free of network calls so it can be
  * unit tested (lib.test.mjs).
  */
+import { addDays } from "../lib/ledger.mjs";
+
+export { addDays };
 
 // Days are bucketed in the owner's time zone: a 9 PM Pacific workout is
 // tomorrow in UTC, and the chart would put it in the wrong day.
 export const TIME_ZONE = "America/Los_Angeles";
 
 // The card's chart: the last WEEKS rolling seven-day blocks, the newest ending
-// today. One more block before them (the lead-in) is summed too, so the
-// oldest week has a change of its own.
+// YESTERDAY (lastDay): the nightly runs early in the Pacific morning, so the
+// fetch day has barely begun, and every block is seven whole days. One more
+// block before them (the lead-in) is summed too, so the oldest week has a
+// change of its own.
 export const WEEK_DAYS = 7;
 export const WEEKS = 8;
 
@@ -45,29 +50,27 @@ export const FIGURE_GROUPS = [
 	"calves",
 ];
 
-/** "2026-12-02" for an instant, in TIME_ZONE. */
-export function localDate(iso, timeZone = TIME_ZONE) {
-	return new Intl.DateTimeFormat("en-CA", {
-		timeZone,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	}).format(new Date(iso));
-}
+// en-CA formats as YYYY-MM-DD. One formatter for every call: localDate runs
+// for every workout on every one of the chart's days.
+const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", {
+	timeZone: TIME_ZONE,
+	year: "numeric",
+	month: "2-digit",
+	day: "2-digit",
+});
 
-/** The calendar date `days` after a "YYYY-MM-DD" date (before, if negative). */
-export function addDays(date, days) {
-	const d = new Date(`${date}T12:00:00Z`);
-	d.setUTCDate(d.getUTCDate() + days);
-	return d.toISOString().slice(0, 10);
-}
+/** "2026-12-02" for an instant, in TIME_ZONE. */
+export const localDate = (iso) => LOCAL_DATE.format(new Date(iso));
 
 /** Whole days from `from` to `to`, both "YYYY-MM-DD". */
 export const daysBetween = (from, to) =>
 	Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
 
+/** The last day the chart covers: the day before the fetch. */
+export const lastDay = (today) => addDays(today, -1);
+
 /** The first day the chart covers: the oldest of its WEEKS blocks. */
-export const chartStart = (today) => addDays(today, -(WEEKS * WEEK_DAYS - 1));
+export const chartStart = (today) => addDays(lastDay(today), -(WEEKS * WEEK_DAYS - 1));
 
 /** The first day the fetch must reach back to: the oldest chart day's heat
  *  window (which also covers the lead-in week). */
@@ -228,18 +231,20 @@ const round = (n, places) => Math.round(n * 10 ** places) / 10 ** places;
  * @param {object} input
  * @param {object[]} input.workouts       covering windowStart(today)..today
  * @param {Map<string, object>} input.templates  exercise_template_id → template
- * @param {string} input.today            "YYYY-MM-DD" in TIME_ZONE
+ * @param {string} input.today            the fetch day, "YYYY-MM-DD" in TIME_ZONE
+ *                                        (the chart ends the day before it)
  * @param {object} input.user             /v1/user/info `data`
  * @param {Map<string, object[]>} [input.history]  template id → /exercise_history
  */
 export function summarise({ workouts, templates, today, user, history = new Map() }) {
 	const start = chartStart(today);
+	const last = lastDay(today);
 	const efforts = dayEfforts(workouts, templates, exerciseBests(history, workouts));
 
 	// Block i of WEEKS + 1 (block 0 the lead-in) ends 7 × (WEEKS − i) days
-	// before today.
+	// before the chart's last day.
 	const blocks = Array.from({ length: WEEKS + 1 }, (_, i) => {
-		const to = addDays(today, -WEEK_DAYS * (WEEKS - i));
+		const to = addDays(last, -WEEK_DAYS * (WEEKS - i));
 		const from = addDays(to, -(WEEK_DAYS - 1));
 		let effort = 0;
 		let hit = 0;
