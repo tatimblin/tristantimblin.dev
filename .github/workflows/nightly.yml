@@ -132,8 +132,9 @@ jobs:
           GH_PAT: ${{ secrets.GH_PAT }}
 
       # ── Hevy ───────────────────────────────────────────────────────────────
-      # Workout count, the last seven days, recent sessions and 30-day muscle
-      # groups from Hevy's public API. HEVY_API_KEY is a personal key (needs
+      # The last seven days and each muscle group's heat, for the Hevy card,
+      # from Hevy's public API (dates only, never times of day: see
+      # tools/hevy/lib.mjs summarise). HEVY_API_KEY is a personal key (needs
       # Pro) that can also WRITE workouts; the script only GETs. Exits non-zero
       # if the account returns no workouts (stale-auth guard).
       - name: "Hevy: fetch workouts"

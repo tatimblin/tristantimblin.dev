@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Hevy workouts — total count, the last seven days, recent sessions and the
- * muscle groups trained over the last month.
+ * Hevy workouts — the last eight weeks' effort and consistency, and each
+ * muscle group's heat on every day of them, for the homepage's Hevy card.
  *
  * Mirrors tools/volo/fetch.mjs: the nightly Action runs this, it writes
  * src/data/hevy.json, and the workflow commits the file if it changed. Astro
@@ -19,7 +19,7 @@
  */
 import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { MUSCLE_WINDOW_DAYS, addDays, localDate, summarise } from "./lib.mjs";
+import { WEEK_DAYS, WEEKS, addDays, chartStart, localDate, summarise, windowStart } from "./lib.mjs";
 
 const OUT_PATH = fileURLToPath(new URL("../../src/data/hevy.json", import.meta.url));
 
@@ -48,7 +48,8 @@ async function get(path) {
 }
 
 const today = localDate(new Date().toISOString());
-const since = addDays(today, -(MUSCLE_WINDOW_DAYS - 1));
+// Far enough back for the oldest chart day's heat and the lead-in week.
+const since = windowStart(today);
 
 /** Workouts arrive newest first; stop paging once a page reaches past the window. */
 async function recentWorkouts() {
@@ -75,19 +76,43 @@ if (!count || fetched.length === 0) {
 	process.exit(1);
 }
 
-// Keep the window, but never fewer than the recent list wants.
-const workouts = fetched.filter(
-	(w, i) => i < 5 || localDate(w.start_time) >= since,
-);
+// The last page reaches past the window; keep the window.
+const workouts = fetched.filter((w) => localDate(w.start_time) >= since);
 
 const ids = [...new Set(workouts.flatMap((w) => w.exercises.map((e) => e.exercise_template_id)))];
 const templates = new Map(
 	await Promise.all(ids.map(async (id) => [id, await get(`/exercise_templates/${id}`)])),
 );
 
-const summary = summarise({ count, workouts, templates, today, user });
-await writeFile(OUT_PATH, `${JSON.stringify(summary, null, "\t")}\n`);
+// Every set ever of each exercise done in the chart's weeks (and the lead-in),
+// for its all-time bests: the effort is each set's share of them. One request
+// per exercise (Hevy returns the full history), a few at a time.
+const leadStart = addDays(chartStart(today), -WEEK_DAYS);
+const effortIds = [
+	...new Set(
+		workouts
+			.filter((w) => localDate(w.start_time) >= leadStart)
+			.flatMap((w) => w.exercises.map((e) => e.exercise_template_id)),
+	),
+];
+const history = new Map();
+for (let i = 0; i < effortIds.length; i += 4) {
+	await Promise.all(
+		effortIds.slice(i, i + 4).map(async (id) => {
+			history.set(id, (await get(`/exercise_history/${id}`)).exercise_history ?? []);
+		}),
+	);
+}
+
+const summary = summarise({ workouts, templates, today, user, history });
+// One line per week and per day: small, and a nightly diff reads day by day.
+const rows = (xs) => `[\n${xs.map((x) => `\t\t${JSON.stringify(x)}`).join(",\n")}\n\t]`;
+const json = JSON.stringify({ ...summary, weeks: "@weeks", days: "@days" }, null, "\t")
+	.replace('"@weeks"', rows(summary.weeks))
+	.replace('"@days"', rows(summary.days));
+await writeFile(OUT_PATH, `${json}\n`);
 console.log(
-	`Wrote ${OUT_PATH}: ${count} workouts, ${summary.weekCount} this week, ` +
-		`${Object.keys(summary.muscles).length} muscle groups.`,
+	`Wrote ${OUT_PATH}: ${workouts.length} workouts in the window, ${history.size} exercises' histories, ` +
+		`${WEEKS} weeks: effort ${summary.weeks.map((w) => Math.round(w.effort)).join(" ")} ` +
+		`(lead-in ${Math.round(summary.lead.effort)}), days hit ${summary.weeks.map((w) => `${w.hit}/${w.planned}`).join(" ")}.`,
 );

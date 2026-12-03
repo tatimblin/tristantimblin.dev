@@ -5,13 +5,45 @@
  */
 
 // Days are bucketed in the owner's time zone: a 9 PM Pacific workout is
-// tomorrow in UTC, and the week row would put it on the wrong day.
+// tomorrow in UTC, and the chart would put it in the wrong day.
 export const TIME_ZONE = "America/Los_Angeles";
 
-// How far back the muscle-group totals reach.
-export const MUSCLE_WINDOW_DAYS = 30;
+// The card's chart: the last WEEKS rolling seven-day blocks, the newest ending
+// today. One more block before them (the lead-in) is summed too, so the
+// oldest week has a change of its own.
+export const WEEK_DAYS = 7;
+export const WEEKS = 8;
 
-export const RECENT_LIMIT = 5;
+// The training plan the colour is read against: Tuesday to Saturday, by
+// getUTCDay() of a "YYYY-MM-DD" date. Sunday and Monday are planned rest, so
+// training then is never a hit and resting then never a miss.
+export const PLANNED_DAYS = [2, 3, 4, 5, 6];
+
+// Muscle heat: how recently and how much each group was trained. A set counts
+// in full the day it is done and half as much every HEAT_HALF_LIFE_DAYS after,
+// and nothing once it is HEAT_WINDOW_DAYS old (by then it is under 1%).
+export const HEAT_WINDOW_DAYS = 21;
+export const HEAT_HALF_LIFE_DAYS = 3;
+
+// The Hevy groups the card's figure can show (src/widgets/hevy/hevy.ts
+// GROUP_LAYERS, whose test holds the two together). Forearms, lower back,
+// full body and cardio have no layer, so their heat is not published.
+// Abdominals light the obliques too; the card copies them, so there is no
+// obliques group here.
+export const FIGURE_GROUPS = [
+	"shoulders",
+	"chest",
+	"biceps",
+	"triceps",
+	"lats",
+	"upper_back",
+	"traps",
+	"abdominals",
+	"quadriceps",
+	"hamstrings",
+	"glutes",
+	"calves",
+];
 
 /** "2026-12-02" for an instant, in TIME_ZONE. */
 export function localDate(iso, timeZone = TIME_ZONE) {
@@ -23,104 +55,220 @@ export function localDate(iso, timeZone = TIME_ZONE) {
 	}).format(new Date(iso));
 }
 
-/** The calendar date `days` before a "YYYY-MM-DD" date. */
+/** The calendar date `days` after a "YYYY-MM-DD" date (before, if negative). */
 export function addDays(date, days) {
 	const d = new Date(`${date}T12:00:00Z`);
 	d.setUTCDate(d.getUTCDate() + days);
 	return d.toISOString().slice(0, 10);
 }
 
-/** The seven dates ending on `today`, oldest first. */
-export function lastSevenDays(today) {
-	return Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
-}
+/** Whole days from `from` to `to`, both "YYYY-MM-DD". */
+export const daysBetween = (from, to) =>
+	Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
 
-/** Warm-up sets are not work, so they count toward neither sets nor volume. */
-const isWorkSet = (set) => set.type !== "warmup";
+/** The first day the chart covers: the oldest of its WEEKS blocks. */
+export const chartStart = (today) => addDays(today, -(WEEKS * WEEK_DAYS - 1));
 
-function workoutStats(workout) {
-	let sets = 0;
-	let volumeKg = 0;
-	for (const exercise of workout.exercises ?? []) {
-		for (const set of exercise.sets ?? []) {
-			if (!isWorkSet(set)) continue;
-			sets += 1;
-			if (set.weight_kg && set.reps) volumeKg += set.weight_kg * set.reps;
-		}
-	}
-	return { sets, volumeKg: Math.round(volumeKg) };
+/** The first day the fetch must reach back to: the oldest chart day's heat
+ *  window (which also covers the lead-in week). */
+export const windowStart = (today) =>
+	addDays(chartStart(today), -Math.max(HEAT_WINDOW_DAYS - 1, WEEK_DAYS));
+
+/** Warm-up sets are not work: they count toward neither effort nor heat.
+ *  A workout's sets say `type`, /exercise_history's `set_type`. */
+const isWorkSet = (set) => (set.type ?? set.set_type) !== "warmup";
+
+/**
+ * Credits an exercise's work sets to the Hevy muscle groups it works:
+ * `add(group, sets)` with a full set for its primary group and half for each
+ * secondary — the usual way to credit a compound lift without double counting
+ * it. An unknown template, or the group "other", gets nothing.
+ */
+function credit(exercise, templates, add) {
+	const template = templates.get(exercise.exercise_template_id);
+	if (!template) return;
+	const sets = (exercise.sets ?? []).filter(isWorkSet).length;
+	const to = (group, share) => {
+		if (group && group !== "other") add(group, sets * share);
+	};
+	to(template.primary_muscle_group, 1);
+	for (const group of template.secondary_muscle_groups ?? []) to(group, 0.5);
 }
 
 /**
- * The public summary. DATES ONLY, NO TIMES OF DAY: this file ships to every
- * visitor, and a history of start times is a schedule of when its owner is
- * at the gym. Duration is kept; it says nothing about when. Notes,
- * descriptions and media are dropped too.
+ * Heat per Hevy muscle group on `today`, hottest first: Σ over the workouts of
+ * the last `windowDays` of (work sets × share) × 0.5^(daysAgo / halfLife),
+ * where share is 1 for the exercise's primary group and 0.5 for each
+ * secondary, and daysAgo is whole days in TIME_ZONE (0 for today). Warm-ups
+ * and exercises with no known template are left out. Rounded to 2 decimals;
+ * a group that rounds to 0 is dropped.
+ */
+export function muscleHeat(
+	workouts,
+	templates,
+	today,
+	{ windowDays = HEAT_WINDOW_DAYS, halfLife = HEAT_HALF_LIFE_DAYS } = {},
+) {
+	const heat = {};
+	for (const workout of workouts) {
+		const ago = daysBetween(localDate(workout.start_time), today);
+		if (ago < 0 || ago >= windowDays) continue;
+		const decay = 0.5 ** (ago / halfLife);
+		for (const exercise of workout.exercises ?? [])
+			credit(exercise, templates, (g, n) => {
+				if (n) heat[g] = (heat[g] ?? 0) + n * decay;
+			});
+	}
+	return Object.fromEntries(
+		Object.entries(heat)
+			.map(([g, h]) => [g, Math.round(h * 100) / 100])
+			.filter(([, h]) => h > 0)
+			.sort(([, a], [, b]) => b - a),
+	);
+}
+
+/** Estimated one-rep max (Epley): the usual way to compare a heavy triple
+ *  with a lighter set of ten. */
+export const estimatedMax = (kg, reps) => kg * (1 + reps / 30);
+
+// ── Effort ───────────────────────────────────────────────────────────────
+// A week's height on the card is its EFFORT: every work set counted as a
+// share of what the lifter can do on that exercise, so a heavy triple and a
+// light set of fifteen weigh what they cost, and a week of curls is not
+// dwarfed by one of deadlifts the way pounds moved would be.
+
+/** A best-ever hold counts like a set of this many reps to failure. */
+export const HOLD_REPS = 10;
+
+/** Stretches and warm-up drills by title: work, but not effort. */
+const MOBILITY = /stretch|hip flexor|arm swings|inchworm/i;
+
+/**
+ * Each exercise's all-time bests, by template id: the best estimated max
+ * (e1rm), most reps, longest hold (dur, seconds), heaviest weight (w) and
+ * longest distance (dist), over its work sets in `history` (template id →
+ * /exercise_history entries) and in `workouts` (so an exercise whose history
+ * could not be read still has a best).
+ */
+export function exerciseBests(history, workouts = []) {
+	const bests = new Map();
+	const take = (id, s) => {
+		if (!isWorkSet(s)) return;
+		const b = bests.get(id) ?? { e1rm: 0, reps: 0, dur: 0, w: 0, dist: 0 };
+		if (s.weight_kg > 0 && s.reps > 0) b.e1rm = Math.max(b.e1rm, estimatedMax(s.weight_kg, s.reps));
+		if (s.reps > 0) b.reps = Math.max(b.reps, s.reps);
+		if (s.duration_seconds > 0) b.dur = Math.max(b.dur, s.duration_seconds);
+		if (s.weight_kg > 0) b.w = Math.max(b.w, s.weight_kg);
+		if (s.distance_meters > 0) b.dist = Math.max(b.dist, s.distance_meters);
+		bests.set(id, b);
+	};
+	for (const [id, sets] of history) for (const s of sets) take(id, s);
+	for (const w of workouts)
+		for (const ex of w.exercises ?? []) for (const s of ex.sets ?? []) take(ex.exercise_template_id, s);
+	return bests;
+}
+
+/**
+ * One work set's effort, in "lifts' worth": (weight ÷ the exercise's best
+ * estimated max) × reps. A bodyweight set's load is fixed, so its best reps
+ * ever IS its rep max, and Epley puts every rep at 1 ÷ (1 + best ÷ 30) of a
+ * max. A hold counts as HOLD_REPS such reps at its share of the longest hold
+ * (×7.5 at the best), a loaded carry the same by weight and distance. Cardio,
+ * stretches, warm-ups and anything unrecognised are 0.
+ */
+export function setEffort(template, set, best) {
+	if (!template || !best || !isWorkSet(set)) return 0;
+	if (template.primary_muscle_group === "cardio" || MOBILITY.test(template.title ?? "")) return 0;
+	const type = template.type;
+	if (type === "weight_reps" && set.weight_kg > 0 && set.reps > 0 && best.e1rm > 0)
+		return (set.weight_kg / best.e1rm) * set.reps;
+	if (
+		(type === "reps_only" || type === "bodyweight_reps" || type?.startsWith("bodyweight_assisted") || type === "weight_reps") &&
+		set.reps > 0
+	)
+		return set.reps / (1 + best.reps / 30);
+	const hold = HOLD_REPS / (1 + HOLD_REPS / 30);
+	if (type === "duration" && set.duration_seconds > 0 && best.dur > 0) return hold * (set.duration_seconds / best.dur);
+	if (type === "short_distance_weight" && set.weight_kg > 0 && best.w > 0)
+		return hold * (set.weight_kg / best.w) * ((set.distance_meters || best.dist) / (best.dist || 1));
+	return 0;
+}
+
+/** Each date's effort (setEffort summed), for the dates with any. */
+export function dayEfforts(workouts, templates, bests) {
+	const days = {};
+	for (const w of workouts) {
+		const date = localDate(w.start_time);
+		for (const ex of w.exercises ?? []) {
+			const template = templates.get(ex.exercise_template_id);
+			const best = bests.get(ex.exercise_template_id);
+			for (const set of ex.sets ?? []) {
+				const e = setEffort(template, set, best);
+				if (e > 0) days[date] = (days[date] ?? 0) + e;
+			}
+		}
+	}
+	return days;
+}
+
+const round = (n, places) => Math.round(n * 10 ** places) / 10 ** places;
+
+/**
+ * The public summary: only what the card shows, all of it aggregates. DATES
+ * ONLY, NO TIMES OF DAY: this file ships to every visitor, and a history of
+ * start times is a schedule of when its owner is at the gym. No sets,
+ * weights, titles, notes, bodyweight or ids either:
+ *
+ * - `lead` and `weeks`: each block's first and last date and its effort; a
+ *   chart week also its planned days (PLANNED_DAYS within it) and how many
+ *   of them had any effort (`hit`).
+ * - `days`: for every day of the chart, oldest first (day i is weeks[0].from
+ *   + i), each figure group's heat that day (muscleHeat, FIGURE_GROUPS only).
  *
  * @param {object} input
- * @param {number} input.count            total workouts, from /v1/workouts/count
- * @param {object[]} input.workouts       newest first, covering MUSCLE_WINDOW_DAYS
+ * @param {object[]} input.workouts       covering windowStart(today)..today
  * @param {Map<string, object>} input.templates  exercise_template_id → template
  * @param {string} input.today            "YYYY-MM-DD" in TIME_ZONE
  * @param {object} input.user             /v1/user/info `data`
+ * @param {Map<string, object[]>} [input.history]  template id → /exercise_history
  */
-export function summarise({ count, workouts, templates, today, user }) {
-	const trainedDates = new Set(workouts.map((w) => localDate(w.start_time)));
+export function summarise({ workouts, templates, today, user, history = new Map() }) {
+	const start = chartStart(today);
+	const efforts = dayEfforts(workouts, templates, exerciseBests(history, workouts));
 
-	const week = lastSevenDays(today).map((date) => ({
-		date,
-		trained: trainedDates.has(date),
-	}));
-
-	// Primary muscle gets a full set, each secondary half — the usual way to
-	// credit a compound lift without double counting it.
-	const since = addDays(today, -(MUSCLE_WINDOW_DAYS - 1));
-	const muscles = {};
-	for (const workout of workouts) {
-		if (localDate(workout.start_time) < since) continue;
-		for (const exercise of workout.exercises ?? []) {
-			const template = templates.get(exercise.exercise_template_id);
-			if (!template) continue;
-			const sets = (exercise.sets ?? []).filter(isWorkSet).length;
-			const credit = (group, share) => {
-				if (!group || group === "other") return;
-				muscles[group] = (muscles[group] ?? 0) + sets * share;
-			};
-			credit(template.primary_muscle_group, 1);
-			for (const group of template.secondary_muscle_groups ?? []) credit(group, 0.5);
+	// Block i of WEEKS + 1 (block 0 the lead-in) ends 7 × (WEEKS − i) days
+	// before today.
+	const blocks = Array.from({ length: WEEKS + 1 }, (_, i) => {
+		const to = addDays(today, -WEEK_DAYS * (WEEKS - i));
+		const from = addDays(to, -(WEEK_DAYS - 1));
+		let effort = 0;
+		let hit = 0;
+		let planned = 0;
+		for (let k = 0; k < WEEK_DAYS; k++) {
+			const date = addDays(from, k);
+			const e = efforts[date] ?? 0;
+			effort += e;
+			if (PLANNED_DAYS.includes(new Date(`${date}T12:00:00Z`).getUTCDay())) {
+				planned += 1;
+				if (e > 0) hit += 1;
+			}
 		}
-	}
-
-	const recent = workouts.slice(0, RECENT_LIMIT).map((workout) => {
-		const primary = new Set();
-		for (const exercise of workout.exercises ?? []) {
-			const group = templates.get(exercise.exercise_template_id)?.primary_muscle_group;
-			if (group && group !== "other") primary.add(group);
-		}
-		return {
-			id: workout.id,
-			title: workout.title,
-			date: localDate(workout.start_time),
-			minutes: Math.round(
-				(Date.parse(workout.end_time) - Date.parse(workout.start_time)) / 60_000,
-			),
-			exercises: workout.exercises?.length ?? 0,
-			...workoutStats(workout),
-			muscles: [...primary],
-		};
+		return { from, to, effort: round(effort, 1), hit, planned };
 	});
+	const [lead, ...weeks] = blocks;
+
+	const groups = new Set(FIGURE_GROUPS);
+	const days = Array.from({ length: WEEKS * WEEK_DAYS }, (_, i) =>
+		Object.fromEntries(
+			Object.entries(muscleHeat(workouts, templates, addDays(start, i))).filter(([g]) => groups.has(g)),
+		),
+	);
 
 	return {
 		username: user.username,
 		profileUrl: user.url,
-		weightUnit: user.weight_unit,
-		count,
-		week,
-		weekCount: week.filter((d) => d.trained).length,
-		muscleWindowDays: MUSCLE_WINDOW_DAYS,
-		muscles: Object.fromEntries(
-			Object.entries(muscles).sort(([, a], [, b]) => b - a),
-		),
-		recent,
+		lead: { from: lead.from, to: lead.to, effort: lead.effort },
+		weeks,
+		days,
 	};
 }
