@@ -225,9 +225,12 @@ const json = JSON.stringify(films).replace(/</g, "\\u003c");
 		pointer-events: none;
 		overflow: visible;
 	}
+	/* Hidden until ./fan.ts first draws it in sight (its inline opacity), so
+	   the ticks out of sight are never written. */
 	.wx-amc-gauge :global(.wx-amc-tick) {
 		stroke: var(--hairline);
 		stroke-width: 1px;
+		opacity: 0;
 	}
 	.wx-amc-gauge :global(.wx-amc-tick[data-major]) {
 		stroke: var(--text-secondary);
