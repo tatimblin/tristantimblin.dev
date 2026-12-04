@@ -87,9 +87,11 @@ export const WIDGET_GZIP_DEFAULT = 4000;
 export const ENGINE_WINDOW_MS = 6000;
 export const ENGINE = {
 	// Most seen (2026-10-31, 12 runs): load 70/141 desktop, 73/172 phone;
-	// scroll 28/292 desktop, 22/185 phone.
+	// scroll 28/292 desktop, 22/185 phone. Phone scroll re-measured
+	// 2026-12-04 with the Hevy card (each card's reveal adds style work as
+	// it scrolls in): 31/295 on CI.
 	load: { desktop: { layouts: 105, styles: 212 }, mobile: { layouts: 110, styles: 258 } },
-	scroll: { desktop: { layouts: 42, styles: 438 }, mobile: { layouts: 33, styles: 278 } },
+	scroll: { desktop: { layouts: 42, styles: 438 }, mobile: { layouts: 47, styles: 443 } },
 };
 
 /** Longest script time inside one animation frame during the wheel pass (ms). */
