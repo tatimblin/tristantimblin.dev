@@ -111,7 +111,6 @@ describe("upstream", () => {
 				number: 9,
 				title: "a change",
 				url: "https://github.com/someone/lib/pull/9",
-				state: "closed",
 			},
 			{
 				date: "2026-12-02",
@@ -119,7 +118,6 @@ describe("upstream", () => {
 				number: 71,
 				title: "a change",
 				url: "https://github.com/upstream-org/engine/pull/71",
-				state: "merged",
 			},
 		]);
 	});
@@ -153,7 +151,7 @@ describe("privacy", () => {
 			"languageColors",
 			"upstream",
 		]);
-		for (const u of out.upstream) expect(Object.keys(u)).toEqual(["date", "repo", "number", "title", "url", "state"]);
+		for (const u of out.upstream) expect(Object.keys(u)).toEqual(["date", "repo", "number", "title", "url"]);
 	});
 
 	test("no private or own repository, by name, id, title or URL", () => {
@@ -183,7 +181,7 @@ describe("src/data/github.json", () => {
 		for (const u of file.upstream ?? []) {
 			expect(u.repo.split("/")[0].toLowerCase()).not.toBe(login);
 			expect(u.url).toBe(`https://github.com/${u.repo}/pull/${u.number}`);
-			expect(["merged", "closed", "open"]).toContain(u.state);
+			expect(u).not.toHaveProperty("state");
 		}
 	});
 

@@ -220,9 +220,9 @@ describe("the card", () => {
 		dayLanguages: Object.fromEntries(dates.map((d, i) => [d, i % 3 ? { TypeScript: 2 } : { Rust: 1 }])),
 		languageColors: { TypeScript: "#3178c6", Rust: "#dea584" },
 		upstream: [
-			{ date: "2026-12-02", repo: "o/r", number: 7, title: "t", url: "https://github.com/o/r/pull/7", state: "merged" },
-			{ date: "2026-10-05", repo: "o/old", number: 1, title: "t", url: "https://github.com/o/old/pull/1", state: "closed" },
-			{ date: "2026-12-03", repo: "x/y", number: 2, title: "t", url: "javascript:alert(1)", state: "open" },
+			{ date: "2026-12-02", repo: "o/r", number: 7, title: "t", url: "https://github.com/o/r/pull/7" },
+			{ date: "2026-10-05", repo: "o/old", number: 1, title: "t", url: "https://github.com/o/old/pull/1" },
+			{ date: "2026-12-03", repo: "x/y", number: 2, title: "t", url: "javascript:alert(1)" },
 		],
 	};
 	const model = cardModel(getGithubStats(raw))!;
@@ -234,7 +234,7 @@ describe("the card", () => {
 	});
 
 	test("an upstream day on the card is a link, named in full; one off it is not", () => {
-		expect(model.links.map((l) => [l.i, l.name])).toEqual([[2, "o/r pull request #7, merged, Dec 2"]]);
+		expect(model.links.map((l) => [l.i, l.name])).toEqual([[2, "o/r pull request #7, opened Dec 2"]]);
 	});
 
 	test("the client data names each day by index, newest first", () => {

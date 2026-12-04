@@ -1,8 +1,8 @@
 // The comb, live. Two jobs, both cheap:
 //
 //  1. NAME A DAY. A mouse over a day swaps the one label to it (its
-//     language's swatch and its date, or an upstream day's repo, state and
-//     date) and outlines it; leaving the card puts the rest state back. On
+//     language's swatch and its date, or an upstream day's PR icon, repo
+//     and date) and outlines it; leaving the card puts the rest state back. On
 //     touch a tap does it instead: the first tap on an upstream day selects
 //     it and turns the label into its PR's link (a ≥24px target, where the
 //     hex is ~12px), which a second tap, on either, opens; a tap elsewhere on
@@ -100,10 +100,10 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 		const when = i === 0 ? "today" : shortDate(date, data.today);
 		const a = links.get(i);
 		if (a) {
-			const state = a.dataset.state ?? "";
-			sw.className = `wx-gh-sw sw-ring ${state}`;
+			sw.className = "wx-gh-sw sw-none";
+			day.dataset.pr = ""; // its icon (Github.astro)
 			t1.textContent = a.dataset.repo ?? "";
-			t2.textContent = `${state} ↗ · ${when}`;
+			t2.textContent = when;
 			a.classList.add("is-on");
 			on = a;
 			body.style.cursor = "pointer";
@@ -116,6 +116,7 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 			}
 			return;
 		}
+		delete day.dataset.pr;
 		const k = data.days[i] ?? -2;
 		if (k === -2) {
 			sw.className = "wx-gh-sw sw-none";

@@ -63,7 +63,9 @@ test.describe("desktop", () => {
 		expect(await labelText(el)).toMatch(/^\d[\d,]* day streak \S.*$/i);
 		const n = await el.locator("a[data-i]").count();
 		expect(n).toBeGreaterThan(0);
-		await expect(el.locator("[data-gh-rest]")).toContainText(/↗ \d+ upstream/);
+		await expect(el.locator("[data-gh-rest]")).toContainText(/\d+ upstream/);
+		// The git-pull-request icon beside it, decorative.
+		await expect(el.locator('[data-gh-rest] svg[aria-hidden="true"]')).toHaveCount(1);
 		// The old flip face is gone: no tile grid, no toggle.
 		await expect(el.locator(".ds-tile, [data-gh-flip], button")).toHaveCount(0);
 	});
@@ -85,7 +87,7 @@ test.describe("desktop", () => {
 			expect(l.href).toMatch(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/);
 			expect(l.target).toBe("_blank");
 			expect(l.rel).toBe("noopener");
-			expect(l.name).toMatch(/^[\w.-]+\/[\w.-]+ pull request #\d+, (merged|closed|open), [A-Z][a-z]{2} \d+/);
+			expect(l.name).toMatch(/^[\w.-]+\/[\w.-]+ pull request #\d+, opened [A-Z][a-z]{2} \d+/);
 		}
 		// From the handle, Tab walks the rings (newest first), then leaves the card.
 		// (WebKit leaves links out of the tab order unless the visitor opts in.)
@@ -136,7 +138,11 @@ test.describe("desktop", () => {
 			await page.mouse.move(p.x, p.y, { steps: 4 });
 			await page.waitForTimeout(400);
 		}
-		expect(await labelText(el)).toMatch(new RegExp(`${await ring.getAttribute("data-repo")} (merged|closed|open) ↗`, "i"));
+		expect(await labelText(el)).toMatch(new RegExp(`${await ring.getAttribute("data-repo")} [A-Z][a-z]{2} \\d+`, "i"));
+		expect(await labelText(el)).not.toMatch(/merged|closed|open/i);
+		// The PR icon; one ring style for every upstream day.
+		await expect(el.locator("[data-gh-day] .wx-gh-pr")).toBeVisible();
+		expect(await ring.locator(".wx-gh-ring").evaluate((r) => getComputedStyle(r).strokeDasharray)).toBe("none");
 		await expect(ring).toHaveClass(/is-on/);
 		const p = await cellPoint(el, i);
 		const [popup] = await Promise.all([page.waitForEvent("popup"), page.mouse.click(p.x, p.y)]);

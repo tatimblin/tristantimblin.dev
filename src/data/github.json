@@ -4818,24 +4818,21 @@
 			"repo": "lackeyjb/playwright-skill",
 			"number": 31,
 			"title": "feat: add unit tests",
-			"url": "https://github.com/lackeyjb/playwright-skill/pull/31",
-			"state": "closed"
+			"url": "https://github.com/lackeyjb/playwright-skill/pull/31"
 		},
 		{
 			"date": "2026-09-16",
 			"repo": "rxRust/rxRust",
 			"number": 287,
 			"title": "feat(ops.ref_count): timed reset on ref count zero",
-			"url": "https://github.com/rxRust/rxRust/pull/287",
-			"state": "closed"
+			"url": "https://github.com/rxRust/rxRust/pull/287"
 		},
 		{
 			"date": "2026-12-02",
 			"repo": "vllm-project/vllm",
 			"number": 71337,
 			"title": "[Bugfix][Rust Frontend] Send a vLLM User-Agent on media URL fetches",
-			"url": "https://github.com/vllm-project/vllm/pull/71337",
-			"state": "merged"
+			"url": "https://github.com/vllm-project/vllm/pull/71337"
 		}
 	]
 }

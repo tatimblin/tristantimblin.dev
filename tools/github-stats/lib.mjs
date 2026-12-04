@@ -44,8 +44,6 @@ const LEVEL = {
 	FOURTH_QUARTILE: 4,
 };
 
-const PR_STATE = { MERGED: "merged", CLOSED: "closed", OPEN: "open" };
-
 /**
  * The calendar's trailing weeks, normalized to {date, count, level}, from one
  * or more windows' contributionCalendar weeks (a window is at most a year;
@@ -128,7 +126,6 @@ export function upstreamPRs(prRepos, login) {
 				number: pr.number,
 				title: pr.title,
 				url: pr.url,
-				state: PR_STATE[pr.state] ?? "open",
 			});
 		}
 	}

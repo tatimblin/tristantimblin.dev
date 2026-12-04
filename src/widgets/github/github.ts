@@ -24,7 +24,6 @@ export interface Upstream {
 	number: number;
 	title: string;
 	url: string;
-	state: "merged" | "closed" | "open";
 }
 
 export interface GithubStats {
@@ -42,7 +41,6 @@ export interface GithubStats {
 
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v);
-const STATES = new Set(["merged", "closed", "open"]);
 
 // Defensive normalization: github.json is generated, but a missing or partial
 // field renders an emptier card rather than failing the build.
@@ -74,7 +72,6 @@ export function getGithubStats(raw: unknown = data): GithubStats {
 			number: Number(u.number) || 0,
 			title: str(u.title),
 			url: u.url as string,
-			state: (STATES.has(u.state as string) ? u.state : "open") as Upstream["state"],
 		}));
 
 	return {
@@ -191,7 +188,7 @@ export function cardModel(gh: GithubStats): CardModel | null {
 			links.push({
 				i: c.i,
 				up,
-				name: `${up.repo} pull request #${up.number}, ${up.state}, ${shortDate(up.date, today)}`,
+				name: `${up.repo} pull request #${up.number}, opened ${shortDate(up.date, today)}`,
 				fill,
 				hit: hexPath(c.x, c.y, R + 0.01),
 				hex: hexPath(c.x, c.y, R_DRAWN),

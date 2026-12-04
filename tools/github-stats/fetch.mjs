@@ -73,7 +73,7 @@ query ($after: String) {
         repository { id nameWithOwner isPrivate owner { login } }
         contributions(first: ${PAGE}, after: $after) {
           pageInfo { hasNextPage endCursor }
-          nodes { occurredAt pullRequest { number title url state } }
+          nodes { occurredAt pullRequest { number title url } }
         }
       }
     }
