@@ -17,7 +17,8 @@
 // public repository was opened) carries GitHub's PR icon in its hex, in the
 // ink or the card by how deep its colour is, and is a link to its PR: the
 // card's only tab stops, whose accessible names carry the PR's number and
-// date. A small dot marks today.
+// date. Today's hex, at the centre, is grown over the gutter round it into
+// one slightly bigger, gapless tile.
 //
 // ./client.ts brings it to life: hovering a day (or tapping one, on touch)
 // swaps the label to that day's language, or for an upstream day to the PR
@@ -39,7 +40,7 @@ import Mono from "@whois/design-system/Mono";
 import WidgetEmpty from "@whois/design-system/WidgetEmpty";
 import { cardModel, getGithubStats } from "./github";
 import { OCTICON_VIEWBOX, PR_OPEN } from "./octicons";
-import { CX, CY, DESIGN_W, OVERSCAN, VIEW_H, VIEW_W } from "./shared";
+import { DESIGN_W, OVERSCAN, VIEW_H, VIEW_W } from "./shared";
 
 const gh = getGithubStats();
 const card = cardModel(gh);
@@ -106,9 +107,11 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 									</g>
 								</a>
 							))}
-							{/* Today: a dot at the centre, ringed in the card so it stays a
-							    dot apart from an upstream icon in the hex beside it. */}
-							<circle class="wx-gh-today" cx={CX} cy={CY} r="1.7" />
+							{/* Today: its hex grown over the gutter round it (./shared.ts
+							    R_TODAY), last so it lies over the gaps, not the neighbours.
+							    No icon unless today is a PR day (then it is the link's hex,
+							    grown the same, with its icon). */}
+							{card.today && <path class={card.today.cls} d={card.today.d} />}
 							{/* The hovered day's outline (./client.ts draws it). */}
 							<path class="wx-gh-hov" d="" data-gh-hov />
 						</svg>
@@ -234,13 +237,6 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 	.wx-gh-up:focus-visible .wx-gh-hit {
 		stroke: var(--text-primary);
 		stroke-width: 1.2;
-	}
-	/* Today: the ink, ringed in the card so it reads on any fill. */
-	.wx-gh-today {
-		fill: var(--text-primary);
-		stroke: var(--card-background);
-		stroke-width: 0.8;
-		paint-order: stroke;
 	}
 	.wx-gh-hov {
 		fill: none;

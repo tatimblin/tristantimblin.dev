@@ -18,7 +18,7 @@ import {
 	THEME,
 	THEMES,
 } from "./palette";
-import { cellAt, centre, CX, CY, R, spiral } from "./shared";
+import { cellAt, centre, CX, CY, hexPath, R, R_TODAY, spiral } from "./shared";
 
 /** The YYYY-MM-DD `days` before `today`'s. */
 const daysBefore = (today: string, days: number) =>
@@ -283,6 +283,22 @@ describe("the card", () => {
 		}
 		// Day 0 (today, TypeScript, 3 commits): the main language's step 2.
 		expect(r.fills.light[r.seq.charCodeAt(0) - 48]![0]).toBe(paletteTable(["TypeScript", "Rust"], raw.languageColors).light.f02![0]);
+	});
+
+	test("today is its own grown hex, over the gutter, and in no other path", () => {
+		expect(model.today).not.toBeNull();
+		const [x0] = model.today!.d.slice(1).split(",").map(Number);
+		// Its first corner (30°) is R_TODAY out from the centre, past where a
+		// neighbour's begins (R_DRAWN).
+		expect(x0! - CX).toBeCloseTo(R_TODAY * Math.cos(Math.PI / 6), 1);
+		for (const p of model.paths) expect(p.d).not.toContain(model.today!.d);
+		// Today a PR day: no separate hex; its link's is the grown one.
+		const up = cardModel(
+			getGithubStats({ ...raw, upstream: [{ ...raw.upstream[0], date: "2026-12-04" }] }),
+		)!;
+		expect(up.today).toBeNull();
+		expect(up.links[0]!.i).toBe(0);
+		expect(up.links[0]!.hex).toBe(hexPath(CX, CY, R_TODAY));
 	});
 
 	test("no data, no card", () => {

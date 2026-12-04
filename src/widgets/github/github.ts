@@ -11,7 +11,7 @@
 // client.
 import data from "../../data/github.json";
 import { activityStep, classify, contrast, otherRamp, resolveRamps, THEME, THEMES, type DayLangs } from "./palette";
-import { centre, type ClientData, CX, CY, DESIGN_W, drawn, hexPath, R, R_DRAWN, type Replay, spiral } from "./shared";
+import { centre, type ClientData, CX, CY, DESIGN_W, drawn, hexPath, R, R_DRAWN, R_TODAY, type Replay, spiral } from "./shared";
 import { PR_OPEN } from "./octicons";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -148,8 +148,11 @@ export interface CardModel {
 	streak: number;
 	/** The card's main language (the one that leads the most days shown). */
 	main: string | null;
-	/** One path per fill class: the days that are not links. */
+	/** One path per fill class: the days that are not links, nor today. */
 	paths: Array<{ cls: string; d: string }>;
+	/** Today's hex, grown over its gutter (R_TODAY), unless today is a link
+	 *  (then its link's hex is the grown one). */
+	today: { cls: string; d: string } | null;
 	links: Link[];
 	/** Days inside a desktop card, for the comb's accessible name. */
 	shown: number;
@@ -189,6 +192,7 @@ export function cardModel(gh: GithubStats): CardModel | null {
 	const upBy = new Map(gh.upstream.map((u) => [u.date, u]));
 
 	const groups = new Map<string, string[]>();
+	let todayHex: CardModel["today"] = null;
 	const links: Link[] = [];
 	for (const c of cells) {
 		const fill = fillClass(v.classOf({ count: c.day.count, langs: c.langs }), c.day.count, shown);
@@ -200,9 +204,13 @@ export function cardModel(gh: GithubStats): CardModel | null {
 				name: `${up.repo} pull request #${up.number}, opened ${shortDate(up.date, today)}`,
 				fill,
 				hit: hexPath(c.x, c.y, R + 0.01),
-				hex: hexPath(c.x, c.y, R_DRAWN),
+				hex: hexPath(c.x, c.y, c.i === 0 ? R_TODAY : R_DRAWN),
 				icon: `translate(${(c.x - ICON_SIZE / 2).toFixed(2)},${(c.y - ICON_SIZE / 2).toFixed(2)}) scale(${(ICON_SIZE / 16).toFixed(4)})`,
 			});
+			continue;
+		}
+		if (c.i === 0) {
+			todayHex = { cls: fill, d: hexPath(c.x, c.y, R_TODAY) };
 			continue;
 		}
 		const list = groups.get(fill) ?? [];
@@ -221,6 +229,7 @@ export function cardModel(gh: GithubStats): CardModel | null {
 		streak: streak(gh.days),
 		main: shown[0] ?? null,
 		paths: [...groups].map(([cls, ds]) => ({ cls, d: ds.join("") })),
+		today: todayHex,
 		links,
 		shown: inCard.length,
 		css: paletteCss(table),

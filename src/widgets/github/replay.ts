@@ -18,7 +18,7 @@
 // the final state, is shown: every way out lands on the real card. Without
 // the script, or under reduced motion, it never starts.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
-import { centre, drawn, hexPath, R_DRAWN, type Replay, spiral, VIEW_W } from "./shared";
+import { centre, drawn, hexPath, R_DRAWN, R_TODAY, type Replay, spiral, VIEW_W } from "./shared";
 
 /** The loop's length, after a beat for the card's own fade to begin. */
 const DURATION = 1500;
@@ -100,6 +100,8 @@ export function replay(
 	const slots = pos.map(([x, y], j) => ({ j, x, y, ring: ringOf[j]! })).filter((c) => drawn(c.x, c.y));
 	const rings = Math.max(0, ...slots.map((c) => c.ring)) + 1;
 	const hex = new Path2D(hexPath(0, 0, R_DRAWN));
+	// Today's slot, the centre, is always drawn grown (as the comb draws it).
+	const big = new Path2D(hexPath(pos[0]?.[0] ?? 0, pos[0]?.[1] ?? 0, R_TODAY));
 	const glyph = new Path2D(r.icon);
 	const isz = r.iconSize;
 
@@ -124,6 +126,8 @@ export function replay(
 			ctx.fillStyle = colour[c]!;
 			ctx.fill(p);
 		}
+		ctx.fillStyle = colour[code(at[0]!)]!;
+		ctx.fill(big);
 		const g = (isz / 16) * scale;
 		ctx.lineWidth = 0.5;
 		for (const d of r.up) {

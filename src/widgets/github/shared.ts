@@ -37,6 +37,10 @@ export const R = 7.4;
 /** The gap between neighbours: each hex is drawn this much under R. */
 export const GUTTER = 1.2;
 export const R_DRAWN = R - GUTTER / S3;
+/** Today's hex: grown across the gutter round it to its neighbours' edges,
+ *  so it reads as one slightly bigger, gapless tile (and the centre needs no
+ *  other mark). Drawn last, it touches them without covering them. */
+export const R_TODAY = R + GUTTER / S3;
 /** Horizontal distance between neighbours in a row. */
 const COL = S3 * R;
 const ROW = 1.5 * R;
