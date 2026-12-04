@@ -73,6 +73,24 @@ const MORPH_MS = 560;
 
 const genreVar = (g: string) => `var(--genre-${g.toLowerCase().replace(/[^a-z]+/g, "-")})`;
 
+/* Writes only what changed. A write to an inline style or an SVG attribute
+   restyles the element (and an SVG geometry attribute re-lays it out) even
+   when it sets the value it already had, and a redraw sets every one: on a
+   hundred-odd ticks, that was most of the card's work as it mounted. */
+const written = new WeakMap<Element, Map<string, string>>();
+/** Sets an inline style property, unless it was last set to `value` here. */
+const css = (el: HTMLElement | SVGElement, prop: string, value: string) => {
+	let last = written.get(el);
+	if (!last) written.set(el, (last = new Map()));
+	if (last.get(prop) === value) return;
+	last.set(prop, value);
+	el.style.setProperty(prop, value);
+};
+/** Sets an attribute, unless it already holds `value`. */
+const attr = (el: Element, name: string, value: string) => {
+	if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+};
+
 const esc = (s: string) =>
 	s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
 
@@ -144,7 +162,7 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 	const newSlot = (): Slot => {
 		const el = document.createElement("div");
 		el.className = "wx-amc-card";
-		el.style.display = "none";
+		css(el, "display", "none");
 		const img = document.createElement("img");
 		img.className = "wx-amc-art";
 		img.alt = "";
@@ -228,6 +246,8 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 	svg.replaceChildren();
 	const gCaps = mk("g", "wx-amc-caps", svg);
 	const gTicks = mk("g", "wx-amc-ticks", svg);
+	// A tick is hidden until it is first drawn in sight (CSS), so only the
+	// thirty or so in sight are ever written, not one per film.
 	const ticks = films.map((_, i) => {
 		const t = mk("line", "wx-amc-tick", gTicks);
 		if (majors.has(i)) t.dataset.major = "";
@@ -239,8 +259,8 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 		p.style.setProperty("--gc", genreVar(G.g));
 		return p;
 	});
-	/** Whether each tick was last drawn showing (all, before the first draw). */
-	const tickLit = films.map(() => true);
+	/** Whether each tick was last drawn showing (none, before the first draw). */
+	const tickLit = films.map(() => false);
 	let capsDrawn: Geo | null = null;
 	const nowDot = mk("circle", "wx-amc-now", svg);
 	const halo = mk("line", "wx-amc-halo", svg);
@@ -281,22 +301,34 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 	const measure = (): Geo | null => {
 		const w = body.clientWidth;
 		const h = body.clientHeight;
-		const capTop = cap.offsetTop;
-		if (!w || !h || capTop <= 0) return null;
+		let capTop = 0;
+		let u = 0;
 		// The mock's 210 units across, unless the body is too short for the
-		// fan over the caption; then the height decides.
-		const u = Math.max(0.3, Math.min(w / 210, capTop / 112));
+		// fan over the caption; then the height decides. The caption's gap is
+		// in --amc-u, so a new unit can move the caption it was read from:
+		// read again until it holds (once more, in practice), rather than
+		// drawing everything twice, the second time when the card's
+		// ResizeObserver happens to report. Meanwhile the unit is set on the
+		// caption alone, so each read restyles the caption, not the card.
+		for (let pass = 0; pass < 3; pass++) {
+			capTop = cap.offsetTop;
+			if (!w || !h || capTop <= 0) return null;
+			const next = Math.max(0.3, Math.min(w / 210, capTop / 112));
+			if (next === u) break;
+			u = next;
+			css(cap, "--amc-u", `${u}px`);
+		}
+		css(widget, "--amc-u", `${u}px`);
 		const pw = FAN.posterW * u;
 		const ph = pw * 1.5;
 		const R = GAUGE.R * u;
 		// The caption sits 20 units under the gauge's top at the centre.
 		const py = capTop + R - 20 * u;
 		const capR = GAUGE.capR * u;
-		widget.style.setProperty("--amc-pw", `${pw}px`);
-		widget.style.setProperty("--amc-u", `${u}px`);
-		scrub.style.top = `${py - R - 6 * u}px`;
-		scrub.style.height = `${34 * u}px`;
-		svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+		css(widget, "--amc-pw", `${pw}px`);
+		css(scrub, "top", `${py - R - 6 * u}px`);
+		css(scrub, "height", `${34 * u}px`);
+		attr(svg, "viewBox", `0 0 ${w} ${h}`);
 		return {
 			u,
 			w,
@@ -320,10 +352,10 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 		return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 	};
 	const line = (el: SVGLineElement, [x1, y1]: [number, number], [x2, y2]: [number, number]) => {
-		el.setAttribute("x1", x1.toFixed(2));
-		el.setAttribute("y1", y1.toFixed(2));
-		el.setAttribute("x2", x2.toFixed(2));
-		el.setAttribute("y2", y2.toFixed(2));
+		attr(el, "x1", x1.toFixed(2));
+		attr(el, "y1", y1.toFixed(2));
+		attr(el, "x2", x2.toFixed(2));
+		attr(el, "y2", y2.toFixed(2));
 	};
 
 	/* ── drawing ── */
@@ -387,27 +419,30 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 		for (const s of slots) {
 			const c = s.el;
 			if (!s.on) {
-				if (c.style.display !== "none") {
-					c.style.display = "none";
-					c.removeAttribute("data-active");
-				}
+				css(c, "display", "none");
+				if (c.hasAttribute("data-active")) c.removeAttribute("data-active");
 				continue;
 			}
 			const w = byFilm.get(s.film)!;
 			const p = fanPose(w.d, g.rad);
-			c.style.display = "";
-			c.style.left = `${g.cx - g.pw / 2}px`;
-			c.style.top = `${top}px`;
+			css(c, "display", "");
+			css(c, "left", `${g.cx - g.pw / 2}px`);
+			css(c, "top", `${top}px`);
 			const y = p.y - w.l;
-			c.style.transform = `translate(${p.x.toFixed(2)}px,${y.toFixed(2)}px) rotate(${p.rotate.toFixed(2)}deg) scale(${p.scale.toFixed(3)})`;
+			css(
+				c,
+				"transform",
+				`translate(${p.x.toFixed(2)}px,${y.toFixed(2)}px) rotate(${p.rotate.toFixed(2)}deg) scale(${p.scale.toFixed(3)})`,
+			);
 			// A booked film's art is grey whatever its place (CSS); a seen film
 			// colours up in the centre.
-			c.style.setProperty("--gray", p.gray.toFixed(2));
-			c.style.opacity = (1 - (1 - p.opacity) ** w.n).toFixed(3);
+			css(c, "--gray", p.gray.toFixed(2));
+			css(c, "opacity", (1 - (1 - p.opacity) ** w.n).toFixed(3));
 			// Nearer the centre on top; level, the later film (the order one
 			// card per film had in the DOM).
-			c.style.zIndex = String(p.z * N + s.film);
-			c.toggleAttribute("data-active", Math.abs(w.d) < 0.5);
+			css(c, "z-index", String(p.z * N + s.film));
+			const centre = Math.abs(w.d) < 0.5;
+			if (c.hasAttribute("data-active") !== centre) c.toggleAttribute("data-active", centre);
 		}
 	};
 
@@ -436,7 +471,7 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 			const op = (1 - smoothstep(Math.abs(th), span * 0.7, span * 1.15)) * tickOp;
 			if (op === 0) {
 				if (tickLit[i]) {
-					ticks[i].style.opacity = "0";
+					css(ticks[i], "opacity", "0");
 					tickLit[i] = false;
 				}
 				continue;
@@ -444,7 +479,7 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 			tickLit[i] = true;
 			const inner = majors.has(i) || up[i] ? g.rMaj : g.rIn;
 			line(ticks[i], pt(g, th, g.R), pt(g, th, inner));
-			ticks[i].style.opacity = op.toFixed(3);
+			css(ticks[i], "opacity", op.toFixed(3));
 		}
 
 		// The capsules' arcs change only with the card's size.
@@ -452,23 +487,26 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 			capsDrawn = g;
 			groups.forEach((_, k) => {
 				const c = g.arcs[k];
-				caps[k].setAttribute("d", arcPath(g, c.a0, c.a1, g.capR));
-				caps[k].setAttribute("stroke-width", String(GAUGE.capW * g.u));
+				attr(caps[k], "d", arcPath(g, c.a0, c.a1, g.capR));
+				attr(caps[k], "stroke-width", String(GAUGE.capW * g.u));
 			});
 		}
 		groups.forEach((H, k) => {
-			caps[k].style.opacity = capOp.toFixed(3);
-			caps[k].toggleAttribute("data-on", H === G);
+			css(caps[k], "opacity", capOp.toFixed(3));
+			if (caps[k].hasAttribute("data-on") !== (H === G)) caps[k].toggleAttribute("data-on", H === G);
 		});
 
 		// NOW: between the last film seen and the first booked, DATE only.
 		const thNow = (seen - 0.5 - pd) * pitch;
 		const [nx, ny] = pt(g, thNow, g.R + 4 * g.u);
-		nowDot.setAttribute("cx", nx.toFixed(2));
-		nowDot.setAttribute("cy", ny.toFixed(2));
-		nowDot.setAttribute("r", String(2 * g.u));
-		nowDot.style.opacity =
-			seen < N ? ((1 - smoothstep(Math.abs(thNow), span * 0.7, span)) * (1 - blend)).toFixed(3) : "0";
+		attr(nowDot, "cx", nx.toFixed(2));
+		attr(nowDot, "cy", ny.toFixed(2));
+		attr(nowDot, "r", String(2 * g.u));
+		css(
+			nowDot,
+			"opacity",
+			seen < N ? ((1 - smoothstep(Math.abs(thNow), span * 0.7, span)) * (1 - blend)).toFixed(3) : "0",
+		);
 
 		// DATE: the fixed needle across the ticks. GENRE: a notch cut into the
 		// current capsule, at the film's place in it.
@@ -476,14 +514,14 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 		const thN = lerp(0, thG, eb);
 		line(needle, pt(g, thN, g.R + 3 * g.u), pt(g, thN, g.rMaj - 4 * g.u));
 		line(halo, pt(g, thN, g.R + 3 * g.u), pt(g, thN, g.rMaj - 4 * g.u));
-		needle.style.opacity = needleOp;
-		halo.style.opacity = needleOp;
-		halo.setAttribute("stroke-width", String(5 * g.u));
-		needle.setAttribute("stroke-width", String(2 * g.u));
+		css(needle, "opacity", needleOp);
+		css(halo, "opacity", needleOp);
+		attr(halo, "stroke-width", String(5 * g.u));
+		attr(needle, "stroke-width", String(2 * g.u));
 		const reach = (GAUGE.capW / 2 - 2) * g.u;
 		line(notch, pt(g, thG, g.capR + reach), pt(g, thG, g.capR - reach));
-		notch.setAttribute("stroke-width", String(Math.max(1.5, 1.6 * g.u)));
-		notch.style.opacity = smoothstep(blend, 0.5, 1).toFixed(3);
+		attr(notch, "stroke-width", String(Math.max(1.5, 1.6 * g.u)));
+		css(notch, "opacity", smoothstep(blend, 0.5, 1).toFixed(3));
 	};
 
 	/* ── the caption ── */
@@ -818,14 +856,21 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 
 	/* ── layout, now and whenever the card resizes or the face lands ── */
 	// A resize mid-shuffle waits for the shuffle to end (or be cut short).
+	// The observer's first report, and the fonts landing, usually find the
+	// card as it was measured: then there is nothing to redraw (`always` is
+	// for the first layout, and for a shuffle's end, which must land).
 	let relayoutPending = false;
-	function relayout() {
+	const sameGeo = (a: Geo | null, b: Geo | null) =>
+		!!a && !!b && a.w === b.w && a.h === b.h && a.u === b.u && a.py === b.py;
+	function relayout(always = true) {
 		if (shuffling) {
 			relayoutPending = true;
 			return;
 		}
 		relayoutPending = false;
-		geo = measure();
+		const next = measure();
+		if (!always && sameGeo(next, geo)) return;
+		geo = next;
 		active = -1;
 		render();
 	}
@@ -833,9 +878,9 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 	scrub.setAttribute("aria-valuemax", String(N));
 	setHeader();
 	relayout();
-	const ro = new ResizeObserver(relayout);
+	const ro = new ResizeObserver(() => relayout(false));
 	ro.observe(body);
-	document.fonts?.ready.then(() => !ac.signal.aborted && relayout());
+	document.fonts?.ready.then(() => !ac.signal.aborted && relayout(false));
 	widget.dataset.ready = "";
 
 	return {
