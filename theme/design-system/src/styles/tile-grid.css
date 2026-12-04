@@ -15,7 +15,7 @@
  * Levels: 0 is unlit, 1–2 the ink at two strengths (ordinary days), 3–4 the
  * accent (the few hits you'd look for). `data-lit` is the binary case — a
  * step that is on — and follows the theme. Each level reads --tile-1 … --tile-4
- * first, so a caller can recolour the ramp (the GitHub widget's greens)
+ * first, so a caller can recolour the ramp (to a chart's own greens, say)
  * without reaching into this sheet. */
 .ds-tile-grid-box {
 	flex: 1 1 auto;

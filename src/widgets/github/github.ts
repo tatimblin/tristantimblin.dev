@@ -1,70 +1,257 @@
-// GitHub stats — read at build time (frontmatter runs in Node) from github.json,
-// which the nightly workflow regenerates (its fetch script writes to this
-// file's path — keep them in sync). Github.astro consumes
-// the normalized shape returned by getGithubStats().
+// GitHub stats: read at build time (frontmatter runs in Node) from
+// github.json, which the nightly workflow regenerates
+// (tools/github-stats/fetch.mjs writes to this file's path, and its lib.mjs
+// decides what may be published), and shaped for Github.astro by
+// cardModel(): the year of days as a hex spiral round today, each day in its
+// leading language's colour (./palette.ts), the upstream PR days as links,
+// the streak, and the little the script needs to name a hovered day.
 //
-// Vite inlines the JSON at build time, so the data is bundled with the page — no
-// filesystem read or API call at render time, and no token shipped to the client.
-// See tools/github-stats/fetch.mjs for the shape and .github/workflows/nightly.yml
-// for the pipeline.
+// Vite inlines the JSON at build time, so the data is bundled with the page:
+// no filesystem read or API call at render time, and no token shipped to the
+// client.
 import data from "../../data/github.json";
+import { activityStep, classify, otherRamp, resolveRamps, THEME, THEMES, type DayLangs } from "./palette";
+import { centre, type ClientData, CX, CY, DESIGN_W, hexPath, R, R_DRAWN, shortDate, spiral, VIEW_H, VIEW_W } from "./shared";
 
 export interface ContribDay {
 	date: string;
 	count: number;
-	level: 0 | 1 | 2 | 3 | 4; // GitHub's contributionLevel bucketed 0–4
 }
 
-export interface Language {
-	name: string;
-	percent: number; // share of the shown languages, one decimal
-	color: string; // GitHub's official language color (hex)
+export interface Upstream {
+	date: string;
+	repo: string;
+	number: number;
+	title: string;
+	url: string;
+	state: "merged" | "closed" | "open";
 }
 
 export interface GithubStats {
 	username: string;
 	profileUrl: string;
 	totalContributions: number;
-	weeks: ContribDay[][]; // columns; each inner array is a week's (≤7) days
-	languages: Language[];
+	/** Every day of the calendar, oldest first; the last is the newest. */
+	days: ContribDay[];
+	/** date → {language: commits}. */
+	dayLanguages: Record<string, DayLangs>;
+	/** language → linguist colour. */
+	languageColors: Record<string, string>;
+	upstream: Upstream[];
 }
 
-const clampLevel = (n: unknown): ContribDay["level"] => {
-	const v = Number(n);
-	return (v >= 0 && v <= 4 ? v : 0) as ContribDay["level"];
-};
+const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
+const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v);
+const STATES = new Set(["merged", "closed", "open"]);
 
-// Defensive normalization: github.json is generated, but tolerate missing/partial
-// fields so a bad data file renders an empty widget rather than throwing the build.
-export function getGithubStats(): GithubStats {
-	const raw = (data ?? {}) as Record<string, unknown>;
-	const username = typeof raw.username === "string" ? raw.username : "tatimblin";
+// Defensive normalization: github.json is generated, but a missing or partial
+// field renders an emptier card rather than failing the build.
+export function getGithubStats(raw: unknown = data): GithubStats {
+	const r = (raw ?? {}) as Record<string, unknown>;
+	const username = str(r.username, "tatimblin");
+	const weeks = Array.isArray(r.weeks) ? (r.weeks as Array<{ days?: unknown }>) : [];
+	const days = weeks
+		.flatMap((w) => (Array.isArray(w?.days) ? (w.days as Array<Record<string, unknown>>) : []))
+		.filter((d) => isDate(d.date))
+		.map((d) => ({ date: d.date as string, count: Math.max(0, Number(d.count) || 0) }));
 
-	const weeks: ContribDay[][] = Array.isArray(raw.weeks)
-		? (raw.weeks as Array<{ days?: unknown }>).map((w) =>
-				Array.isArray(w?.days)
-					? (w.days as Array<Record<string, unknown>>).map((d) => ({
-							date: typeof d.date === "string" ? d.date : "",
-							count: Number(d.count) || 0,
-							level: clampLevel(d.level),
-						}))
-					: [],
-			)
-		: [];
+	const dayLanguages: Record<string, DayLangs> = {};
+	for (const [date, langs] of Object.entries((r.dayLanguages ?? {}) as Record<string, unknown>)) {
+		if (!isDate(date) || !langs || typeof langs !== "object") continue;
+		const day: Record<string, number> = {};
+		for (const [k, v] of Object.entries(langs)) if (Number(v) > 0) day[k] = Number(v);
+		dayLanguages[date] = day;
+	}
+	const languageColors: Record<string, string> = {};
+	for (const [k, v] of Object.entries((r.languageColors ?? {}) as Record<string, unknown>))
+		if (typeof v === "string" && /^#[0-9a-f]{3,6}$/i.test(v)) languageColors[k] = v;
 
-	const languages: Language[] = Array.isArray(raw.languages)
-		? (raw.languages as Array<Record<string, unknown>>).map((l) => ({
-				name: typeof l.name === "string" ? l.name : "",
-				percent: Number(l.percent) || 0,
-				color: typeof l.color === "string" ? l.color : "#888888",
-			}))
-		: [];
+	const upstream = (Array.isArray(r.upstream) ? (r.upstream as Array<Record<string, unknown>>) : [])
+		.filter((u) => isDate(u.date) && typeof u.url === "string" && u.url.startsWith("https://github.com/"))
+		.map((u) => ({
+			date: u.date as string,
+			repo: str(u.repo),
+			number: Number(u.number) || 0,
+			title: str(u.title),
+			url: u.url as string,
+			state: (STATES.has(u.state as string) ? u.state : "open") as Upstream["state"],
+		}));
 
 	return {
 		username,
 		profileUrl: `https://github.com/${username}`,
-		totalContributions: Number(raw.totalContributions) || 0,
-		weeks,
-		languages,
+		totalContributions: Number(r.totalContributions) || 0,
+		days,
+		dayLanguages,
+		languageColors,
+		upstream,
 	};
+}
+
+/** The run of days with contributions that ends today, or yesterday while
+ *  today has none yet (a streak is not broken until the day is over). */
+export function streak(days: readonly ContribDay[]): number {
+	let i = days.length - 1;
+	if (i >= 0 && !days[i]!.count) i--;
+	let n = 0;
+	while (i >= 0 && days[i]!.count > 0) {
+		n++;
+		i--;
+	}
+	return n;
+}
+
+/** The part of the comb a desktop card shows: its body, 208 × 162 units.
+ *  The named languages and the links are chosen from these days. */
+const SEEN_H = 162;
+export const seen = (x: number, y: number) => Math.abs(x - CX) < DESIGN_W / 2 && Math.abs(y - CY) < SEEN_H / 2;
+/** Where a day can be a link: whole on every card (a phone's body is
+ *  shorter, 148 units of its 208), and not under the label (its rest state
+ *  on a desktop card, in units), whose halo would hide the ring. An upstream
+ *  day anywhere else still counts in the label's "↗ N upstream". */
+const LINK_H = 148;
+const LABEL = { w: 96, h: 62 };
+export const linkable = (x: number, y: number) =>
+	Math.abs(x - CX) < DESIGN_W / 2 - R &&
+	Math.abs(y - CY) < LINK_H / 2 - R &&
+	!(x < CX - DESIGN_W / 2 + LABEL.w && y < CY - LINK_H / 2 + LABEL.h);
+/** Drawn: any hex that reaches into the viewBox. */
+const drawn = (x: number, y: number) => x > -R && x < VIEW_W + R && y > -R && y < VIEW_H + R;
+
+export interface Link {
+	/** Its day's spiral index. */
+	i: number;
+	up: Upstream;
+	/** Its accessible name. */
+	name: string;
+	/** The day's fill class. */
+	fill: string;
+	/** The full-R hexagon, which takes the pointer; the day; the ring. */
+	hit: string;
+	hex: string;
+	ring: string;
+}
+
+export interface CardModel {
+	streak: number;
+	/** The card's main language (the one that leads the most days shown). */
+	main: string | null;
+	/** Upstream PRs in the data, on the card or off it. */
+	upstreamCount: number;
+	/** One path per fill class: the days that are not links. */
+	paths: Array<{ cls: string; d: string }>;
+	links: Link[];
+	/** Days inside a desktop card, for the comb's accessible name. */
+	shown: number;
+	/** The fills' colours, per theme, as CSS (./palette.ts). */
+	css: string;
+	data: ClientData;
+}
+
+/** A day's fill class: `fe` empty, `fp` contributions without a language,
+ *  `fo1`–`fo4` another language by activity, `f01`–`f24` the named ones. */
+const fillClass = (cls: string, count: number, shown: readonly string[]) =>
+	cls === "empty"
+		? "fe"
+		: cls === "pr"
+			? "fp"
+			: cls === "other"
+				? `fo${activityStep(count)}`
+				: `f${shown.indexOf(cls)}${activityStep(count)}`;
+
+export function cardModel(gh: GithubStats): CardModel | null {
+	if (!gh.days.length) return null;
+	const back = gh.days.slice().reverse(); // spiral order: today first
+	const today = back[0]!.date;
+	const cells = spiral(back.length)
+		.map(([q, r], i) => {
+			const [x, y] = centre(q, r);
+			return { i, x, y, day: back[i]!, langs: gh.dayLanguages[back[i]!.date] };
+		})
+		.filter((c) => drawn(c.x, c.y));
+	const inCard = cells.filter((c) => seen(c.x, c.y));
+
+	const v = classify(inCard.map((c) => ({ count: c.day.count, langs: c.langs })));
+	const { shown } = v;
+
+	// Upstream PRs by day. Two on one day share its hex, which links the later.
+	const upBy = new Map(gh.upstream.map((u) => [u.date, u]));
+
+	const groups = new Map<string, string[]>();
+	const links: Link[] = [];
+	for (const c of cells) {
+		const fill = fillClass(v.classOf({ count: c.day.count, langs: c.langs }), c.day.count, shown);
+		const up = upBy.get(c.day.date);
+		if (up && linkable(c.x, c.y)) {
+			links.push({
+				i: c.i,
+				up,
+				name: `${up.repo} pull request #${up.number}, ${up.state}, ${shortDate(up.date, today)}`,
+				fill,
+				hit: hexPath(c.x, c.y, R + 0.01),
+				hex: hexPath(c.x, c.y, R_DRAWN),
+				ring: hexPath(c.x, c.y, R_DRAWN - 0.8),
+			});
+			continue;
+		}
+		const list = groups.get(fill) ?? [];
+		list.push(hexPath(c.x, c.y, R_DRAWN));
+		groups.set(fill, list);
+	}
+	links.sort((a, b) => a.i - b.i); // newest first: the tab order
+
+	// Every language that led a day, for the label; the named ones take their
+	// own swatch, the rest "other"'s.
+	const langs = [
+		...new Set(back.map((d) => v.dominant(gh.dayLanguages[d.date])).filter((k): k is string => !!k)),
+	];
+
+	return {
+		streak: streak(gh.days),
+		main: shown[0] ?? null,
+		upstreamCount: gh.upstream.length,
+		paths: [...groups].map(([cls, ds]) => ({ cls, d: ds.join("") })),
+		links,
+		shown: inCard.length,
+		css: paletteCss(shown, gh.languageColors),
+		data: {
+			today,
+			langs,
+			days: back.map((d) => {
+				if (!d.count) return -2;
+				const k = v.dominant(gh.dayLanguages[d.date]);
+				return k ? langs.indexOf(k) : -1;
+			}),
+			swatch: langs.map((k) => (shown.includes(k) ? String(shown.indexOf(k)) : "o")),
+		},
+	};
+}
+
+/** A language with no linguist colour: a neutral, which the ramp turns steel. */
+const NO_COLOUR = "#888888";
+
+/**
+ * The fills and swatches, for both themes: computed here, not tokens,
+ * because they come from the languages in the data. Global selectors under
+ * the card's class (its paths and swatches carry these classes), keyed on
+ * the theme attribute as every theme rule is.
+ */
+export function paletteCss(shown: readonly string[], colors: Record<string, string>): string {
+	let css = "";
+	for (const theme of THEMES) {
+		const t = THEME[theme];
+		const rules = [`.fe{fill:${t.empty}}`, `.fp{fill:${t.pr}}`, `.sw-p{background:${t.pr}}`];
+		const other = otherRamp(theme);
+		other.forEach((c, s) => rules.push(`.fo${s + 1}{fill:${c}}`));
+		rules.push(`.sw-o{background:${other[2]}}`);
+		resolveRamps(
+			shown.map((name) => ({ name, color: colors[name] ?? NO_COLOUR })),
+			theme,
+		).forEach((r, k) => {
+			r.ramp.forEach((c, s) => rules.push(`.f${k}${s + 1}{fill:${c}}`));
+			rules.push(`.sw-${k}{background:${r.ramp[2]}}`);
+		});
+		css += rules.map((rule) => `[data-theme="${theme}"] .wx-github ${rule}`).join("");
+	}
+	return css;
 }

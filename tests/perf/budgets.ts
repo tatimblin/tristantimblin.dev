@@ -38,7 +38,7 @@ export const MEDIA_REQUESTS = { desktop: 2, mobile: 3 };
  *  first viewport even below the full-screen opener, so every card loads. */
 export const JS_BEFORE_SCROLL = {
 	desktop: {
-		files: 27,
+		files: 26,
 		widgets: ["amc", "bike-stats", "cursive", "github", "hevy", "now-playing", "readers", "videos", "volo"],
 	},
 	// The cursive card (its chunk and the agent's bundle) sits within that screen
@@ -58,7 +58,7 @@ export const DOM = {
 		volo: 1450,
 		"bike-stats": 90,
 		cursive: 30,
-		github: 450,
+		github: 90,
 		hevy: 92,
 		readers: 160,
 		amc: 260,
@@ -71,7 +71,7 @@ export const WIDGET_GZIP = {
 	amc: 7500,
 	"bike-stats": 1600,
 	cursive: 1300,
-	github: 300,
+	github: 2650,
 	hevy: 2250,
 	"now-playing": 7100,
 	readers: 1300,
