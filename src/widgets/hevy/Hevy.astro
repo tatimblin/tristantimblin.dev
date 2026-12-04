@@ -122,10 +122,12 @@ const img = (name: string) => ({
 					<div class="wx-hv-top" aria-hidden="true" />
 
 					<div class="wx-hv-foot">
+						{/* The Figure: the week's change, its unit "week" at rest and
+						    the scrubbed day's date while scrubbing (./client.ts). */}
 						<div class="wx-hv-reading wx-hv-head">
 							<Figure>
 								<span class="wx-hv-patch" data-hv-num>{card.latest.num}</span>
-								<span slot="unit">week</span>
+								<span slot="unit" class="wx-hv-unit" data-hv-date>week</span>
 							</Figure>
 						</div>
 
@@ -184,13 +186,6 @@ const img = (name: string) => ({
 									</g>
 								</svg>
 							</div>
-							{/* The chart's ends at rest; the scrubbed day's date in their
-							    place while it is scrubbed (./client.ts places it). */}
-							<div class="wx-hv-labels" aria-hidden="true">
-								<Mono variant="text" class="wx-hv-end">{card.ends[0]}</Mono>
-								<Mono variant="text" class="wx-hv-end">{card.ends[1]}</Mono>
-								<Mono variant="text" class="wx-hv-date" data-hv-date />
-							</div>
 						</div>
 					</div>
 					<script is:inline type="application/json" data-hv-data set:html={JSON.stringify(card.data)} />
@@ -205,17 +200,19 @@ const img = (name: string) => ({
 	   this lays out the muscle figure behind the readings and draws the weeks
 	   chart under them. Scoped: the DS spreads the scope attribute onto each
 	   component's root, and its CSS sits in a layer under this. */
+	/* The chart sits on the card's foot: the body gives up its bottom
+	   padding (the one card that does), so the weeks run to the edge and
+	   the figure keeps the height the padding held. */
 	.wx-hv-body {
 		justify-content: space-between;
+		padding-block-end: 0;
 		/* The chart's height, with the cell: 30px on a desktop card, less on a
 		   phone's, enough for the weeks' shape while the figure keeps the body. */
 		--hv-chart: clamp(var(--space-5), calc(var(--widget-cell) * 0.14), var(--space-7));
-		/* The chart's labels: a step under the label voice. */
-		--hv-end-size: calc(var(--voice-mono-size) * 0.82);
 		/* From the body's foot to the chart's top: the figure fades out over
 		   the chart's height, so its shins sink into the blocks rather than
 		   stand whole behind them. */
-		--hv-fig-end: calc(var(--widget-pad) + var(--hv-chart) + var(--space-1) + var(--hv-end-size) + 2px);
+		--hv-fig-end: var(--hv-chart);
 		/* CONSISTENCY, planned days kept out of five, on one blue: the figure's
 		   own (--hevy) at the fourth step, paler towards none and deeper at all
 		   five. Fixed, so a colour means the same count in every week. */
@@ -275,11 +272,12 @@ const img = (name: string) => ({
 		flex-direction: column;
 		gap: var(--widget-gap);
 	}
-	/* The Figure, on its own line. */
+	/* The Figure left, the chart's span (or the scrubbed date) right, on
+	   the Figure's baseline. */
 	.wx-hv-head {
 		display: flex;
 		justify-content: space-between;
-		align-items: center;
+		align-items: baseline;
 		gap: var(--space-1);
 	}
 	/* The figure: the base and its layers stacked in one box, the art fitted
@@ -290,7 +288,7 @@ const img = (name: string) => ({
 	   images', so nothing moves as they load. */
 	.wx-hv-fig {
 		position: absolute;
-		inset-block: 0 var(--space-1);
+		inset-block: 0;
 		inset-inline: var(--widget-pad);
 		pointer-events: none;
 		mask: linear-gradient(
@@ -377,31 +375,13 @@ const img = (name: string) => ({
 		opacity: 0.75;
 	}
 
-	/* The chart's ends (its first day and its last), flush with its edges;
-	   while scrubbing, the day's date alone, under the marker. */
-	.wx-hv-labels {
-		position: relative;
-		display: flex;
-		justify-content: space-between;
-		margin-block-start: var(--space-1);
-	}
-	.wx-hv-labels :global(.ds-mono) {
-		font-family: var(--font-body);
-		font-size: var(--hv-end-size);
-		color: var(--text-subtle);
+	/* The Figure keeps its unit on its line, as on the other cards. */
+	.wx-hv-head :global(.ds-figure) {
+		flex-wrap: nowrap;
 		white-space: nowrap;
-		font-variant-numeric: tabular-nums;
-	}
-	.wx-hv-labels :global(.wx-hv-date) {
-		position: absolute;
-		inset-block-start: 0;
-		color: var(--text-primary);
-		font-weight: var(--font-weight-500);
-		transform: translateX(-50%);
-		visibility: hidden;
 	}
 	/* A pinned day (a tap, a key) wears a dot after its date. */
-	.wx-hv-labels :global(.wx-hv-date[data-pinned])::after {
+	.wx-hv-unit[data-pinned]::after {
 		content: "";
 		display: inline-block;
 		inline-size: 3px;
@@ -410,17 +390,5 @@ const img = (name: string) => ({
 		background: currentColor;
 		margin-inline-start: 3px;
 		vertical-align: 1.5px;
-	}
-	.wx-hv-labels :global(.wx-hv-date[data-align="start"]) {
-		transform: none;
-	}
-	.wx-hv-labels :global(.wx-hv-date[data-align="end"]) {
-		transform: translateX(-100%);
-	}
-	.wx-hv-meter:has(.is-scrubbing) :global(.wx-hv-end) {
-		visibility: hidden;
-	}
-	.wx-hv-meter:has(.is-scrubbing) :global(.wx-hv-date) {
-		visibility: visible;
 	}
 </style>
