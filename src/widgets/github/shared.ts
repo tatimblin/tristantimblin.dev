@@ -1,4 +1,4 @@
-// The spiral's geometry and the label's dates, shared by the build
+// The spiral's geometry, shared by the build
 // (./github.ts, Github.astro) and the browser (./client.ts), so the hex a
 // pointer is over is computed by the same numbers that drew it. Kept small:
 // everything here ships in the card's chunk.
@@ -99,28 +99,13 @@ export function cellAt(x: number, y: number): [number, number] {
 	return [Q + 0, Rr + 0]; // never -0
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** The YYYY-MM-DD `days` before `today`'s. */
-export function daysBefore(today: string, days: number): string {
-	return new Date(Date.parse(`${today}T00:00:00Z`) - days * 864e5).toISOString().slice(0, 10);
-}
-
-/** "Dec 2", or "Dec 22, 2025" outside `today`'s year. */
-export function shortDate(iso: string, today: string): string {
-	const [y, m, d] = iso.split("-").map(Number);
-	return `${MONTHS[m! - 1]} ${d}${String(y) !== today.slice(0, 4) ? `, ${y}` : ""}`;
-}
-
 /** What the script needs to name a hovered day; the rest is in the markup. */
 export interface ClientData {
-	/** The newest day: the spiral's centre. */
-	today: string;
 	/** Languages that led a day, by index. */
 	langs: string[];
 	/** Per spiral index (0 = today): the index into `langs` of the language
-	 *  that led the day, -1 for a day with contributions but no commit
-	 *  language, -2 for an empty day. */
+	 *  that led the day, or -1 for a day with no commit language (reviews
+	 *  only, or nothing), which leaves the label at rest. */
 	days: number[];
 	/** Per entry of `langs`: its swatch's class suffix (0–2, or "o"). */
 	swatch: string[];

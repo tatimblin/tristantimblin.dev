@@ -10,8 +10,17 @@
 // no filesystem read or API call at render time, and no token shipped to the
 // client.
 import data from "../../data/github.json";
-import { activityStep, classify, otherRamp, resolveRamps, THEME, THEMES, type DayLangs } from "./palette";
-import { centre, type ClientData, CX, CY, DESIGN_W, hexPath, R, R_DRAWN, shortDate, spiral, VIEW_H, VIEW_W } from "./shared";
+import { activityStep, classify, contrast, otherRamp, resolveRamps, THEME, THEMES, type DayLangs } from "./palette";
+import { centre, type ClientData, CX, CY, DESIGN_W, hexPath, R, R_DRAWN, spiral, VIEW_H, VIEW_W } from "./shared";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Dec 2", or "Dec 22, 2025" outside `today`'s year: for a link's
+ *  accessible name only (the card shows no dates). */
+export function shortDate(iso: string, today: string): string {
+	const [y, m, d] = iso.split("-").map(Number);
+	return `${MONTHS[m! - 1]} ${d}${String(y) !== today.slice(0, 4) ? `, ${y}` : ""}`;
+}
 
 export interface ContribDay {
 	date: string;
@@ -103,7 +112,7 @@ export function streak(days: readonly ContribDay[]): number {
 const SEEN_H = 162;
 export const seen = (x: number, y: number) => Math.abs(x - CX) < DESIGN_W / 2 && Math.abs(y - CY) < SEEN_H / 2;
 /** Where a day can be a link: whole on every card, and not under the
- *  label, whose halo would hide the ring. Across, a desktop body (every card
+ *  label, whose halo would hide the icon. Across, a desktop body (every card
  *  is the same number of units wide). Down, from a desktop body's top (today
  *  is lower on a phone, so more shows above it there) to the smallest phone
  *  body's foot: today sits ~84px down its 104px, so 28 units show below it.
@@ -111,7 +120,7 @@ export const seen = (x: number, y: number) => Math.abs(x - CX) < DESIGN_W / 2 &&
  *  upstream day anywhere else still counts in the label's "↗ N upstream". */
 const LINK_UP = 81;
 const LINK_DOWN = 28;
-const LABEL = { w: 96, h: 62 };
+const LABEL = { w: 96, h: 48 };
 export const linkable = (x: number, y: number) =>
 	Math.abs(x - CX) < DESIGN_W / 2 - R &&
 	y > CY - LINK_UP + R &&
@@ -128,18 +137,18 @@ export interface Link {
 	name: string;
 	/** The day's fill class. */
 	fill: string;
-	/** The full-R hexagon, which takes the pointer; the day; the ring. */
+	/** The full-R hexagon, which takes the pointer; the day. */
 	hit: string;
 	hex: string;
-	ring: string;
+	/** The PR icon's transform: the 16-unit glyph, centred in the hex at
+	 *  ICON of its inner width. */
+	icon: string;
 }
 
 export interface CardModel {
 	streak: number;
 	/** The card's main language (the one that leads the most days shown). */
 	main: string | null;
-	/** Upstream PRs in the data, on the card or off it. */
-	upstreamCount: number;
 	/** One path per fill class: the days that are not links. */
 	paths: Array<{ cls: string; d: string }>;
 	links: Link[];
@@ -192,7 +201,7 @@ export function cardModel(gh: GithubStats): CardModel | null {
 				fill,
 				hit: hexPath(c.x, c.y, R + 0.01),
 				hex: hexPath(c.x, c.y, R_DRAWN),
-				ring: hexPath(c.x, c.y, R_DRAWN - 0.8),
+				icon: `translate(${(c.x - ICON_SIZE / 2).toFixed(2)},${(c.y - ICON_SIZE / 2).toFixed(2)}) scale(${(ICON_SIZE / 16).toFixed(4)})`,
 			});
 			continue;
 		}
@@ -211,23 +220,28 @@ export function cardModel(gh: GithubStats): CardModel | null {
 	return {
 		streak: streak(gh.days),
 		main: shown[0] ?? null,
-		upstreamCount: gh.upstream.length,
 		paths: [...groups].map(([cls, ds]) => ({ cls, d: ds.join("") })),
 		links,
 		shown: inCard.length,
 		css: paletteCss(shown, gh.languageColors),
 		data: {
-			today,
 			langs,
 			days: back.map((d) => {
-				if (!d.count) return -2;
-				const k = v.dominant(gh.dayLanguages[d.date]);
+				const k = d.count ? v.dominant(gh.dayLanguages[d.date]) : null;
 				return k ? langs.indexOf(k) : -1;
 			}),
 			swatch: langs.map((k) => (shown.includes(k) ? String(shown.indexOf(k)) : "o")),
 		},
 	};
 }
+
+/** The PR icon inside an upstream day's hex: this share of the hex's inner
+ *  (flat-to-flat) width, ~7.5 units: 7.5px on a desktop card, 6px on a
+ *  phone's. The 16px glyph's 1.5-unit lines are thickened a little there
+ *  (Github.astro, .wx-gh-glyph's stroke) so it still reads as two nodes and
+ *  a branch, not a hairline sketch. */
+const ICON = 0.65;
+const ICON_SIZE = ICON * Math.sqrt(3) * R_DRAWN;
 
 /** A language with no linguist colour: a neutral, which the ramp turns steel. */
 const NO_COLOUR = "#888888";
@@ -242,15 +256,25 @@ export function paletteCss(shown: readonly string[], colors: Record<string, stri
 	let css = "";
 	for (const theme of THEMES) {
 		const t = THEME[theme];
-		const rules = [`.fe{fill:${t.empty}}`, `.fp{fill:${t.pr}}`, `.sw-p{background:${t.pr}}`];
+		const rules: string[] = [];
+		// Each fill, and the colour of a PR icon drawn on it (`ic-<class>`):
+		// the ink or the card, whichever contrasts more with that step, so
+		// pale steps take the ink and deep ones the card, in either theme.
+		const fill = (cls: string, c: string) => {
+			rules.push(`.${cls}{fill:${c}}`);
+			const ic = contrast(c, t.ink) >= contrast(c, t.card) ? t.ink : t.card;
+			rules.push(`.ic-${cls}{fill:${ic};stroke:${ic}}`);
+		};
+		fill("fe", t.empty);
+		fill("fp", t.pr);
 		const other = otherRamp(theme);
-		other.forEach((c, s) => rules.push(`.fo${s + 1}{fill:${c}}`));
+		other.forEach((c, s) => fill(`fo${s + 1}`, c));
 		rules.push(`.sw-o{background:${other[2]}}`);
 		resolveRamps(
 			shown.map((name) => ({ name, color: colors[name] ?? NO_COLOUR })),
 			theme,
 		).forEach((r, k) => {
-			r.ramp.forEach((c, s) => rules.push(`.f${k}${s + 1}{fill:${c}}`));
+			r.ramp.forEach((c, s) => fill(`f${k}${s + 1}`, c));
 			rules.push(`.sw-${k}{background:${r.ramp[2]}}`);
 		});
 		css += rules.map((rule) => `[data-theme="${theme}"] .wx-github ${rule}`).join("");

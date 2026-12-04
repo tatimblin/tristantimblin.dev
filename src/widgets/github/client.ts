@@ -1,12 +1,13 @@
 // The comb, live. Two jobs, both cheap:
 //
 //  1. NAME A DAY. A mouse over a day swaps the one label to it (its
-//     language's swatch and its date, or an upstream day's PR icon, repo
-//     and date) and outlines it; leaving the card puts the rest state back. On
+//     language's swatch and name, or an upstream day's PR icon and repo)
+//     and outlines it; a day with no commit language leaves the label at
+//     rest, and so does leaving the card. No dates, no states. On
 //     touch a tap does it instead: the first tap on an upstream day selects
 //     it and turns the label into its PR's link (a ≥24px target, where the
 //     hex is ~12px), which a second tap, on either, opens; a tap elsewhere on
-//     the page goes back to rest. Focus on a ring (the keyboard) shows its
+//     the page goes back to rest. Focus on a PR day (the keyboard) shows its
 //     label too. The days are hit-tested from the geometry that drew them
 //     (./shared.ts), through the drift's current offset, so this agrees with
 //     the browser's own hit test on the links.
@@ -24,7 +25,7 @@
 // The days' languages arrive as JSON (./github.ts cardModel); no network,
 // no persisted state.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
-import { cellAt, centre, type ClientData, daysBefore, hexPath, R_DRAWN, shortDate, spiral, VIEW_W } from "./shared";
+import { cellAt, centre, type ClientData, hexPath, R_DRAWN, spiral, VIEW_W } from "./shared";
 
 /** The drift's reach, in CSS px. */
 const MAX = 6;
@@ -41,9 +42,8 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 	const day = widget.querySelector<HTMLElement>("[data-gh-day]");
 	const sw = widget.querySelector<HTMLElement>("[data-gh-sw]");
 	const t1 = widget.querySelector<HTMLElement>("[data-gh-t1]");
-	const t2 = widget.querySelector<HTMLElement>("[data-gh-t2]");
 	const json = widget.querySelector<HTMLScriptElement>("[data-gh-data]");
-	if (!body || !layer || !hov || !label || !rest || !day || !sw || !t1 || !t2 || !json) return;
+	if (!body || !layer || !hov || !label || !rest || !day || !sw || !t1 || !json) return;
 
 	const data = JSON.parse(json.textContent ?? "{}") as ClientData;
 	const cells = spiral(data.days.length);
@@ -81,6 +81,9 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 	let asLink = false;
 	let on: SVGAElement | null = null;
 	const show = (i: number, link = false) => {
+		// A day with no commit language (reviews only, or nothing) and no
+		// link: the label stays at rest.
+		if (i >= 0 && !links.has(i) && (data.days[i] ?? -1) < 0) i = -1;
 		if (i === shown && link === asLink) return;
 		shown = i;
 		asLink = link;
@@ -96,14 +99,11 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 		}
 		rest.hidden = true;
 		day.hidden = false;
-		const date = daysBefore(data.today, i);
-		const when = i === 0 ? "today" : shortDate(date, data.today);
 		const a = links.get(i);
 		if (a) {
 			sw.className = "wx-gh-sw sw-none";
 			day.dataset.pr = ""; // its icon (Github.astro)
 			t1.textContent = a.dataset.repo ?? "";
-			t2.textContent = when;
 			a.classList.add("is-on");
 			on = a;
 			body.style.cursor = "pointer";
@@ -117,20 +117,9 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 			return;
 		}
 		delete day.dataset.pr;
-		const k = data.days[i] ?? -2;
-		if (k === -2) {
-			sw.className = "wx-gh-sw sw-none";
-			t1.textContent = when;
-			t2.textContent = "no activity";
-		} else if (k === -1) {
-			sw.className = "wx-gh-sw sw-p";
-			t1.textContent = "reviews";
-			t2.textContent = when;
-		} else {
-			sw.className = `wx-gh-sw sw-${data.swatch[k]}`;
-			t1.textContent = data.langs[k] ?? "";
-			t2.textContent = when;
-		}
+		const k = data.days[i]!;
+		sw.className = `wx-gh-sw sw-${data.swatch[k]}`;
+		t1.textContent = data.langs[k] ?? "";
 		const [x, y] = centre(...cells[i]!);
 		hov.setAttribute("d", hexPath(x, y, R_DRAWN + 0.3));
 	};
@@ -181,14 +170,14 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 			forget();
 			const i = hit(e.clientX, e.clientY);
 			const a = target.closest("a[data-i]");
-			if (a && selected === i) return; // a second tap on the selected ring opens it too
+			if (a && selected === i) return; // a second tap on the selected day opens it too
 			if (a) e.preventDefault(); // the first selects; the label becomes the link
 			selected = i;
 			show(i, true);
 		},
 		{ signal },
 	);
-	// The keyboard: a focused ring shows its label.
+	// The keyboard: a focused PR day shows its label.
 	layer.addEventListener(
 		"focusin",
 		(e) => {

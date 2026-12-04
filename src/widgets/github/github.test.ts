@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import committed from "../../data/github.json";
-import { cardModel, getGithubStats, linkable, paletteCss, streak, type ContribDay } from "./github";
+import { cardModel, getGithubStats, linkable, paletteCss, shortDate, streak, type ContribDay } from "./github";
 import {
 	activityStep,
 	classify,
@@ -18,7 +18,11 @@ import {
 	THEME,
 	THEMES,
 } from "./palette";
-import { cellAt, centre, CX, CY, daysBefore, R, shortDate, spiral } from "./shared";
+import { cellAt, centre, CX, CY, R, spiral } from "./shared";
+
+/** The YYYY-MM-DD `days` before `today`'s. */
+const daysBefore = (today: string, days: number) =>
+	new Date(Date.parse(`${today}T00:00:00Z`) - days * 864e5).toISOString().slice(0, 10);
 
 // A spread of linguist colours: the usual, the yellows, the achromatic
 // (C #555555, Crystal #000100) and some near-twins.
@@ -204,10 +208,9 @@ describe("spiral geometry", () => {
 });
 
 describe("dates", () => {
-	test("short in this year, with the year before it", () => {
+	test("a link's name: short in this year, with the year before it", () => {
 		expect(shortDate("2026-12-02", "2026-12-04")).toBe("Dec 2");
 		expect(shortDate("2025-12-22", "2026-12-04")).toBe("Dec 22, 2025");
-		expect(daysBefore("2026-03-01", 1)).toBe("2026-02-28");
 	});
 });
 
@@ -227,10 +230,9 @@ describe("the card", () => {
 	};
 	const model = cardModel(getGithubStats(raw))!;
 
-	test("streak, main language and every upstream PR counted, on the card or off it", () => {
+	test("streak and main language", () => {
 		expect(model.streak).toBe(60);
 		expect(model.main).toBe("TypeScript");
-		expect(model.upstreamCount).toBe(2); // the javascript: URL is dropped
 	});
 
 	test("an upstream day on the card is a link, named in full; one off it is not", () => {
@@ -238,19 +240,31 @@ describe("the card", () => {
 	});
 
 	test("the client data names each day by index, newest first", () => {
-		expect(model.data.today).toBe("2026-12-04");
 		expect(model.data.days).toHaveLength(60);
 		expect(model.data.langs[model.data.days[0]!]).toBe("TypeScript");
 		expect(model.data.langs[model.data.days[2]!]).toBe("Rust");
 		expect(model.data.swatch).toEqual(["0", "1"]);
+		// A day with no commit language is -1 (the label stays at rest on it).
+		const bare = cardModel(getGithubStats({ ...raw, dayLanguages: {} }))!;
+		expect(bare.data.days.every((k) => k === -1)).toBe(true);
 	});
 
 	test("the fills' CSS covers both themes for every class drawn", () => {
 		const css = paletteCss(["TypeScript", "Rust"], raw.languageColors);
 		for (const theme of THEMES)
-			for (const cls of [".fe", ".fp", ".fo1", ".fo4", ".f01", ".f14", ".sw-0", ".sw-1", ".sw-o", ".sw-p"])
+			for (const cls of [".fe", ".fp", ".fo1", ".fo4", ".f01", ".f14", ".sw-0", ".sw-1", ".sw-o"])
 				expect(css).toContain(`[data-theme="${theme}"] .wx-github ${cls}{`);
 		for (const p of model.paths) expect(css).toContain(`.${p.cls}{`);
+		// A PR icon on each fill: whichever of the ink and the card stands out
+		// more. Step 1 (paler than the card's ink on paper, dimmer in the dark)
+		// takes the ink; step 4 the card.
+		for (const theme of THEMES) {
+			const ic = (cls: string) =>
+				css.match(new RegExp(`\\[data-theme="${theme}"\\] \\.wx-github \\.ic-${cls}\\{fill:(#[0-9a-f]+);stroke:\\1\\}`))?.[1];
+			expect(ic("f01")).toBe(THEME[theme].ink);
+			expect(ic("f04")).toBe(THEME[theme].card);
+			expect(ic("fe")).toBe(THEME[theme].ink);
+		}
 	});
 
 	test("no data, no card", () => {
@@ -274,7 +288,7 @@ describe("the committed github.json", () => {
 
 	test("the client data carries language names and day indexes only", () => {
 		const { data } = model!;
-		expect(Object.keys(data).sort()).toEqual(["days", "langs", "swatch", "today"]);
+		expect(Object.keys(data).sort()).toEqual(["days", "langs", "swatch"]);
 		for (const l of data.langs) expect(Object.keys(committed.languageColors)).toContain(l);
 	});
 });

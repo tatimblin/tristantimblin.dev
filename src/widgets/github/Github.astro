@@ -11,18 +11,21 @@
 // are a flat grey, empty days the faintest. So the colours carry the
 // languages, and there is no other key.
 //
-// One label, top-left. At rest it is the current streak, the card's main
-// language under it, and, when there are any, how many pull requests went
-// upstream (to someone else's public repository) this year, on the card or
-// off it. Each upstream day on the card (a day a PR was opened) is ringed
-// and is a link to its PR: the card's only tab stops. A small
-// dot marks today.
+// One label, top-left, and only names in it: no dates, counts or states. At
+// rest it is the current streak with the card's main language under it.
+// Each upstream day on the card (a day a pull request to someone else's
+// public repository was opened) carries GitHub's PR icon in its hex, in the
+// ink or the card by how deep its colour is, and is a link to its PR: the
+// card's only tab stops, whose accessible names carry the PR's number and
+// date. A small dot marks today.
 //
 // ./client.ts brings it to life: hovering a day (or tapping one, on touch)
-// swaps the label to that day; an upstream day's label is the PR icon
-// (Octicons), its repo and the date, and on touch the first tap selects it
-// and the label becomes the link. On a fine pointer the whole comb drifts a few px toward it. Without
-// the script the card is the rest state and the rings are plain links.
+// swaps the label to that day's language, or for an upstream day to the PR
+// icon (Octicons) and its repo; a day with no commit language leaves it at
+// rest. On touch the first tap on an upstream day selects it and the label
+// becomes the link. On a fine pointer the whole comb drifts a few px toward
+// it. Without the script the card is the rest state and the PR days are plain
+// links.
 //
 // The comb is one SVG, drawn here at build time in a fixed space
 // (./shared.ts) and stretched to the body's width: one <path> per fill
@@ -71,7 +74,7 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 					    Only the upstream links take the pointer; the rest of the body
 					    is hit-tested by the script from the same geometry. The SVG
 					    itself is out of the tab order (Chromium would otherwise stop
-					    on it, as a container of links): only the rings are stops. */}
+					    on it, as a container of links): only the PR days are stops. */}
 					<div
 						class="wx-gh-comb"
 						role="group"
@@ -97,11 +100,13 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 								>
 									<path class="wx-gh-hit" d={l.hit} />
 									<path class={l.fill} d={l.hex} />
-									<path class="wx-gh-ring" d={l.ring} />
+									<g transform={l.icon}>
+										<path class={`wx-gh-glyph ic-${l.fill}`} d={PR_OPEN} />
+									</g>
 								</a>
 							))}
-							{/* Today: a dot at the centre, not a ring, so it never reads
-							    as (or crowds) an upstream day's ring beside it. */}
+							{/* Today: a dot at the centre, ringed in the card so it stays a
+							    dot apart from an upstream icon in the hex beside it. */}
 							<circle class="wx-gh-today" cx={CX} cy={CY} r="1.7" />
 							{/* The hovered day's outline (./client.ts draws it). */}
 							<path class="wx-gh-hov" d="" data-gh-hov />
@@ -122,14 +127,6 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 									{card.main}
 								</Mono>
 							)}
-							{card.upstreamCount > 0 && (
-								<Mono class="wx-gh-line wx-gh-quiet">
-									<svg class="wx-gh-icon" viewBox={OCTICON_VIEWBOX} aria-hidden="true">
-										<path d={PR_OPEN} />
-									</svg>
-									{card.upstreamCount} upstream
-								</Mono>
-							)}
 						</span>
 						<span class="wx-gh-day" data-gh-day hidden>
 							<Mono variant="value" size={1} class="wx-gh-name">
@@ -141,7 +138,6 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 								</svg>
 								<span data-gh-t1 />
 							</Mono>
-							<Mono class="wx-gh-line" data-gh-t2 />
 						</span>
 					</a>
 
@@ -168,22 +164,15 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		/* The label's small lines: under the label voice, so the label covers
 		   as little of the comb as it can. */
 		--gh-small: calc(var(--voice-mono-size) * 0.68);
-		/* The upstream rings: the ink, a little quiet until pointed at. */
-		--gh-ring: var(--text-primary);
-		--gh-ring-alpha: 0.62;
 		/* Today's floor: the label's foot at rest (its inset, padding, the
-		   figure and two small lines with their gaps), then a clearance past
-		   its halo. Today sits at the body's middle or this, whichever is
+		   figure and the language line with the gap between), then a
+		   clearance past its halo. Today sits at the body's middle or this, whichever is
 		   lower, so on a phone's short body it is in open comb below the
 		   label, not under it (the comb is drawn tall enough: ./shared.ts). */
 		--gh-label-foot: calc(
-			var(--space-2) + 4 * var(--space-1) + var(--widget-font-md) + 2.6 * var(--gh-small)
+			var(--space-2) + 3 * var(--space-1) + var(--widget-font-md) + 1.3 * var(--gh-small)
 		);
 		--gh-today-y: calc(var(--gh-label-foot) + var(--space-6));
-	}
-	:global([data-theme="dark"]) .wx-gh-body {
-		--gh-ring: white;
-		--gh-ring-alpha: 0.7;
 	}
 
 	/* The comb fills the body, padding and all; the SVG is as wide as the
@@ -217,21 +206,27 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 	.wx-gh-hit {
 		fill: transparent;
 	}
-	.wx-gh-ring {
-		fill: none;
-		stroke: var(--gh-ring);
-		stroke-opacity: var(--gh-ring-alpha);
-		stroke-width: 1.3;
+	/* An upstream day's PR icon, in the ink or the card by its fill's step
+	   (the ic-* rules, ./github.ts paletteCss). Pointed at, focused or
+	   selected, it grows a little, in place. */
+	.wx-gh-glyph {
+		/* In the glyph's 16 units: its 1.5-unit lines a third heavier, which
+		   at 6px is the difference between a branch and a hairline. */
+		stroke-width: 0.5;
 		stroke-linejoin: round;
+		transform-box: fill-box;
+		transform-origin: center;
+		transition: transform var(--duration-quick) var(--ease-standard);
 	}
-	/* Pointed at, focused or selected: full strength, heavier, and edged in
-	   the card's colour, so it stands out on any fill (a white ring on a
-	   bright day, in the dark, otherwise barely changes). */
-	.wx-gh-up.is-on .wx-gh-ring,
-	.wx-gh-up:focus-visible .wx-gh-ring {
-		stroke-opacity: 1;
-		stroke-width: 2.2;
-		filter: drop-shadow(0 0 0.5px var(--card-background)) drop-shadow(0 0 0.5px var(--card-background));
+	.wx-gh-up.is-on .wx-gh-glyph,
+	.wx-gh-up:focus-visible .wx-gh-glyph {
+		transform: scale(1.3);
+	}
+	/* The keyboard's focus also outlines the hex: a growing icon alone is too
+	   small a change to find. */
+	.wx-gh-up:focus-visible .wx-gh-hit {
+		stroke: var(--text-primary);
+		stroke-width: 1.2;
 	}
 	/* Today: the ink, ringed in the card so it reads on any fill. */
 	.wx-gh-today {
@@ -333,17 +328,14 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		align-items: center;
 		gap: var(--space-1);
 	}
-	.wx-gh-quiet {
-		color: var(--text-tertiary);
-	}
 	.wx-gh-name {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
 		white-space: nowrap;
 	}
-	/* A swatch: the language's mid step (the fills' CSS) or the PR grey. An
-	   upstream day has its PR icon instead. */
+	/* A swatch: the language's mid step (the fills' CSS). An upstream day
+	   has the PR icon instead. */
 	.wx-gh-sw {
 		display: inline-block;
 		inline-size: 6px;
@@ -358,8 +350,9 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 	.wx-gh-sw.sw-none {
 		display: none;
 	}
-	/* GitHub's PR icons (./octicons.ts), in the label's ink like the rings,
-	   not GitHub's colours, at the text's cap height. */
+	/* GitHub's PR icon (./octicons.ts), in the label's ink,
+	   not GitHub's green, at the text's cap height. Shown only for an
+	   upstream day (the script sets data-pr). */
 	.wx-gh-icon {
 		flex: none;
 		block-size: 0.72em;
@@ -367,12 +360,6 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		inline-size: auto;
 		aspect-ratio: 1;
 		fill: currentColor;
-	}
-	/* On the small caps lines a cap is ~5px, too small to read a branch in:
-	   there the icon takes the swatches' size, a step over the caps. */
-	.wx-gh-line .wx-gh-icon {
-		block-size: 7px;
-		block-size: max(1cap, 7px);
 	}
 	.wx-gh-pr {
 		display: none;

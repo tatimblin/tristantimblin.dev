@@ -57,15 +57,12 @@ const plainDay = async (el: Locator) => {
 test.describe("desktop", () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
 
-	test("rest: the streak, the main language, and the upstream count", async ({ page }) => {
+	test("rest: the streak and the main language, nothing else", async ({ page }) => {
 		const el = await open(page);
 		await expect(el.locator("[data-gh-rest]")).toBeVisible();
-		expect(await labelText(el)).toMatch(/^\d[\d,]* day streak \S.*$/i);
-		const n = await el.locator("a[data-i]").count();
-		expect(n).toBeGreaterThan(0);
-		await expect(el.locator("[data-gh-rest]")).toContainText(/\d+ upstream/);
-		// The git-pull-request icon beside it, decorative.
-		await expect(el.locator('[data-gh-rest] svg[aria-hidden="true"]')).toHaveCount(1);
+		expect(await labelText(el)).toMatch(/^\d[\d,]* day streak [A-Za-z#+]+$/i);
+		expect(await el.locator("a[data-i]").count()).toBeGreaterThan(0);
+		await expect(el.locator("[data-gh-rest] svg")).toHaveCount(0);
 		// The old flip face is gone: no tile grid, no toggle.
 		await expect(el.locator(".ds-tile, [data-gh-flip], button")).toHaveCount(0);
 	});
@@ -106,7 +103,7 @@ test.describe("desktop", () => {
 		expect(order).toEqual([...links.map((l) => l.name), null]);
 	});
 
-	test("focusing a ring shows its repo in the label", async ({ page }) => {
+	test("focusing a PR day shows its repo in the label", async ({ page }) => {
 		const el = await open(page);
 		const ring = el.locator("a[data-i]").first();
 		await ring.focus();
@@ -122,14 +119,29 @@ test.describe("desktop", () => {
 			await page.mouse.move(p.x, p.y, { steps: 4 });
 			await page.waitForTimeout(400); // the drift settles
 		}
-		expect(await labelText(el)).toContain(lang);
+		expect(await labelText(el)).toBe(lang); // the language alone: no date
 		await expect(el.locator("[data-gh-hov]")).not.toHaveAttribute("d", "");
 		await page.mouse.move(5, 5);
 		await expect(el.locator("[data-gh-rest]")).toBeVisible();
 		await expect(el.locator("[data-gh-hov]")).toHaveAttribute("d", "");
 	});
 
-	test("hovering a ring names its PR, brightens the ring, and a click opens it", async ({ page }) => {
+	test("a day with no commit language leaves the label at rest", async ({ page }) => {
+		const el = await open(page);
+		const data = await clientData(el);
+		const links = await el.locator("a[data-i]").evaluateAll((as) => as.map((a) => Number((a as HTMLElement).dataset.i)));
+		const i = data.days.findIndex((k, i) => i >= 7 && i < 37 && k < 0 && !links.includes(i));
+		test.skip(i < 0, "no such day near today in this data");
+		for (let k = 0; k < 3; k++) {
+			const p = await cellPoint(el, i);
+			await page.mouse.move(p.x, p.y, { steps: 4 });
+			await page.waitForTimeout(400);
+		}
+		await expect(el.locator("[data-gh-rest]")).toBeVisible();
+		await expect(el.locator("[data-gh-day]")).toBeHidden();
+	});
+
+	test("hovering a PR day names its repo, grows its icon, and a click opens it", async ({ page }) => {
 		const el = await open(page);
 		const ring = el.locator("a[data-i]").first();
 		const i = Number(await ring.getAttribute("data-i"));
@@ -138,12 +150,14 @@ test.describe("desktop", () => {
 			await page.mouse.move(p.x, p.y, { steps: 4 });
 			await page.waitForTimeout(400);
 		}
-		expect(await labelText(el)).toMatch(new RegExp(`${await ring.getAttribute("data-repo")} [A-Z][a-z]{2} \\d+`, "i"));
-		expect(await labelText(el)).not.toMatch(/merged|closed|open/i);
-		// The PR icon; one ring style for every upstream day.
+		expect(await labelText(el)).toBe(await ring.getAttribute("data-repo")); // the repo alone
+		// The PR icon in the label, and the hex's own icon grows; no ring.
 		await expect(el.locator("[data-gh-day] .wx-gh-pr")).toBeVisible();
-		expect(await ring.locator(".wx-gh-ring").evaluate((r) => getComputedStyle(r).strokeDasharray)).toBe("none");
 		await expect(ring).toHaveClass(/is-on/);
+		await expect(ring.locator(".wx-gh-ring")).toHaveCount(0);
+		await expect
+			.poll(() => ring.locator(".wx-gh-glyph").evaluate((g) => new DOMMatrix(getComputedStyle(g).transform).a))
+			.toBeGreaterThan(1.2);
 		const p = await cellPoint(el, i);
 		const [popup] = await Promise.all([page.waitForEvent("popup"), page.mouse.click(p.x, p.y)]);
 		expect(popup.url()).toBe(await ring.getAttribute("href"));
@@ -195,6 +209,23 @@ test.describe("desktop", () => {
 			await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
 			const el = await open(page);
 			await expect(el.locator("path.fe").first()).toHaveCSS("fill", empty);
+			// Each PR day's icon is the ink or the card, whichever stands out more
+			// on its hex.
+			for (const a of await el.locator("a[data-i]").all()) {
+				const [fill, icon] = await a.evaluate((x) => [
+					getComputedStyle(x.querySelector("path:nth-of-type(2)")!).fill,
+					getComputedStyle(x.querySelector(".wx-gh-glyph")!).fill,
+				]);
+				const lum = (c: string) => {
+					const v = c.match(/\d+/g)!.slice(0, 3).map((n) => {
+						const s = Number(n) / 255;
+						return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+					});
+					return 0.2126 * v[0]! + 0.7152 * v[1]! + 0.0722 * v[2]!;
+				};
+				const ratio = (x: string, y: string) => (Math.max(lum(x), lum(y)) + 0.05) / (Math.min(lum(x), lum(y)) + 0.05);
+				expect(ratio(fill, icon)).toBeGreaterThan(2.5);
+			}
 			// The main language's swatch is its own colour, not a grey.
 			const sw = await el.locator("[data-gh-rest] .wx-gh-sw").evaluate((s) => getComputedStyle(s).backgroundColor);
 			const [r, g, b] = sw.match(/\d+/g)!.map(Number);
@@ -206,7 +237,7 @@ test.describe("desktop", () => {
 test.describe("touch", () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-	test("the first tap on a ring selects it and the label becomes its link; the second opens it", async ({ page }) => {
+	test("the first tap on a PR day selects it and the label becomes its link; the second opens it", async ({ page }) => {
 		const el = await open(page);
 		const ring = el.locator("a[data-i]").first();
 		const i = Number(await ring.getAttribute("data-i"));
@@ -233,7 +264,7 @@ test.describe("touch", () => {
 		const { i, lang } = await plainDay(el);
 		const p = await cellPoint(el, i);
 		await page.touchscreen.tap(p.x, p.y);
-		await expect(el.locator("[data-gh-day]")).toContainText(lang);
+		await expect(el.locator("[data-gh-day]")).toHaveText(lang);
 		await expect(el.locator("[data-gh-label]")).not.toHaveAttribute("href", /./);
 		expect(await el.locator("[data-gh-layer]").evaluate((s) => s.style.transform)).toBe("");
 	});
@@ -259,7 +290,7 @@ test.describe("touch", () => {
 test.describe("without JavaScript", () => {
 	test.use({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
 
-	test("the rest state renders and the rings are plain links", async ({ page }) => {
+	test("the rest state renders and the PR days are plain links", async ({ page }) => {
 		await stubGithub(page);
 		await page.goto("/");
 		const el = card(page);
