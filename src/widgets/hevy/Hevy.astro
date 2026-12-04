@@ -252,10 +252,13 @@ const img = (name: string) => ({
 		--hv-shade: 0.18;
 		--hv-dim: 0.55;
 	}
-	/* The readings paint over the figure. */
+	/* The readings paint over the figure; the chart over the Figure's foot. */
 	.wx-hv-reading {
 		position: relative;
 		z-index: 1;
+	}
+	.wx-hv-meter {
+		z-index: 2;
 	}
 	.wx-hv-top {
 		flex: 1 1 0;
@@ -278,8 +281,11 @@ const img = (name: string) => ({
 		flex-direction: column;
 		gap: var(--widget-gap);
 	}
-	/* The Figure, on its own line. */
+	/* The Figure, on its own line, sitting down on the chart: its foot
+	   tucks behind the blocks' tops (the chart paints over it), so the
+	   number reads as standing on the weeks. */
 	.wx-hv-head {
+		margin-block-end: calc(var(--hv-chart) * -0.3);
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
