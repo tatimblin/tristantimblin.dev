@@ -47,8 +47,10 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 
 	const data = JSON.parse(json.textContent ?? "{}") as ClientData;
 	const n = data.weeks.length;
-	const last = n * 7 - 1;
-	if (!n || weeks.length !== n || data.days.length !== n * 7) return;
+	// The last day is yesterday: the newest week is usually in progress, and
+	// its days still to come are not on the slider.
+	const last = data.days.length - 1;
+	if (!n || weeks.length !== n || last < (n - 1) * 7 || last >= n * 7) return;
 
 	// The picture becomes a slider over the days (DS BarGraph's pattern: the
 	// role arrives with the script that answers it).
@@ -136,7 +138,9 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 	const at = (event: PointerEvent | MouseEvent): Scrub => {
 		const r = box ?? measure();
 		const x = Math.min(CHART_W, Math.max(0, ((event.clientX - r.left) / r.width) * CHART_W));
-		return { ...dayAt(x, n), x, pinned: false };
+		const { day } = dayAt(x, n, last);
+		// Past the last day (the week's days to come), the marker stays on it.
+		return { day, x: day === last ? Math.min(x, dayX(last, n)) : x, pinned: false };
 	};
 	const hovers = (event: PointerEvent) => event.pointerType !== "touch";
 

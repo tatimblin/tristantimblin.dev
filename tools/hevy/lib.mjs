@@ -11,11 +11,13 @@ export { addDays };
 // tomorrow in UTC, and the chart would put it in the wrong day.
 export const TIME_ZONE = "America/Los_Angeles";
 
-// The card's chart: the last WEEKS rolling seven-day blocks, the newest ending
-// YESTERDAY (lastDay): the nightly runs early in the Pacific morning, so the
-// fetch day has barely begun, and every block is seven whole days. One more
-// block before them (the lead-in) is summed too, so the oldest week has a
-// change of its own.
+// The card's chart: the last WEEKS calendar weeks, Monday to Sunday, the
+// newest the week of YESTERDAY (lastDay): the nightly runs early in the
+// Pacific morning, so the fetch day has barely begun and is in no week. The
+// newest week is usually in progress: it has only its days up to yesterday
+// (`elapsed`), and its change is like for like, against the same days of the
+// week before. One more week before the oldest (the lead-in) is summed too,
+// so the oldest week has a change of its own.
 export const WEEK_DAYS = 7;
 export const WEEKS = 8;
 
@@ -23,6 +25,9 @@ export const WEEKS = 8;
 // getUTCDay() of a "YYYY-MM-DD" date. Sunday and Monday are planned rest, so
 // training then is never a hit and resting then never a miss.
 export const PLANNED_DAYS = [2, 3, 4, 5, 6];
+
+/** 0 (Sunday) – 6 (Saturday) of a "YYYY-MM-DD" date. */
+const weekday = (date) => new Date(`${date}T12:00:00Z`).getUTCDay();
 
 // Muscle heat: how recently and how much each group was trained. A set counts
 // in full the day it is done and half as much every HEAT_HALF_LIFE_DAYS after,
@@ -69,8 +74,12 @@ export const daysBetween = (from, to) =>
 /** The last day the chart covers: the day before the fetch. */
 export const lastDay = (today) => addDays(today, -1);
 
-/** The first day the chart covers: the oldest of its WEEKS blocks. */
-export const chartStart = (today) => addDays(lastDay(today), -(WEEKS * WEEK_DAYS - 1));
+/** The Monday of a date's calendar week. */
+export const weekStart = (date) => addDays(date, -((weekday(date) + 6) % 7));
+
+/** The first day the chart covers: the Monday WEEKS − 1 weeks before the
+ *  week of its last day. */
+export const chartStart = (today) => addDays(weekStart(lastDay(today)), -(WEEKS - 1) * WEEK_DAYS);
 
 /** The first day the fetch must reach back to: the oldest chart day's heat
  *  window (which also covers the lead-in week). */
@@ -222,11 +231,16 @@ const round = (n, places) => Math.round(n * 10 ** places) / 10 ** places;
  * start times is a schedule of when its owner is at the gym. No sets,
  * weights, titles, notes, bodyweight or ids either:
  *
- * - `lead` and `weeks`: each block's first and last date and its effort; a
- *   chart week also its planned days (PLANNED_DAYS within it) and how many
- *   of them had any effort (`hit`).
- * - `days`: for every day of the chart, oldest first (day i is weeks[0].from
- *   + i), each figure group's heat that day (muscleHeat, FIGURE_GROUPS only).
+ * - `weeks`, oldest first, Monday to Sunday (`from`, `to`), each with:
+ *   `elapsed`, its days up to the chart's last (7, but fewer in the week in
+ *   progress); `effort` over them; `before`, the week before's effort over
+ *   ITS first `elapsed` days (the change is like for like; for the oldest
+ *   week, the lead-in's); `planned`, its planned days (PLANNED_DAYS) among
+ *   those days, `hit`, how many of them had any effort, and `plan`, its
+ *   planned days in all.
+ * - `days`: for every day of the weeks up to the chart's last, oldest first
+ *   (day i is weeks[0].from + i), each figure group's heat that day
+ *   (muscleHeat, FIGURE_GROUPS only).
  *
  * @param {object} input
  * @param {object[]} input.workouts       covering windowStart(today)..today
@@ -240,40 +254,42 @@ export function summarise({ workouts, templates, today, user, history = new Map(
 	const start = chartStart(today);
 	const last = lastDay(today);
 	const efforts = dayEfforts(workouts, templates, exerciseBests(history, workouts));
+	// Effort over a week's first `days` days.
+	const sum = (from, days) =>
+		Array.from({ length: days }, (_, k) => efforts[addDays(from, k)] ?? 0).reduce((a, b) => a + b, 0);
 
-	// Block i of WEEKS + 1 (block 0 the lead-in) ends 7 × (WEEKS − i) days
-	// before the chart's last day.
-	const blocks = Array.from({ length: WEEKS + 1 }, (_, i) => {
-		const to = addDays(last, -WEEK_DAYS * (WEEKS - i));
-		const from = addDays(to, -(WEEK_DAYS - 1));
-		let effort = 0;
+	const weeks = Array.from({ length: WEEKS }, (_, i) => {
+		const from = addDays(start, i * WEEK_DAYS);
+		const elapsed = Math.min(WEEK_DAYS, daysBetween(from, last) + 1);
 		let hit = 0;
 		let planned = 0;
+		let plan = 0;
 		for (let k = 0; k < WEEK_DAYS; k++) {
 			const date = addDays(from, k);
-			const e = efforts[date] ?? 0;
-			effort += e;
-			if (PLANNED_DAYS.includes(new Date(`${date}T12:00:00Z`).getUTCDay())) {
-				planned += 1;
-				if (e > 0) hit += 1;
-			}
+			if (!PLANNED_DAYS.includes(weekday(date))) continue;
+			plan += 1;
+			if (k >= elapsed) continue;
+			planned += 1;
+			if ((efforts[date] ?? 0) > 0) hit += 1;
 		}
-		return { from, to, effort: round(effort, 1), hit, planned };
+		return {
+			from,
+			to: addDays(from, WEEK_DAYS - 1),
+			elapsed,
+			effort: round(sum(from, elapsed), 1),
+			before: round(sum(addDays(from, -WEEK_DAYS), elapsed), 1),
+			hit,
+			planned,
+			plan,
+		};
 	});
-	const [lead, ...weeks] = blocks;
 
 	const groups = new Set(FIGURE_GROUPS);
-	const days = Array.from({ length: WEEKS * WEEK_DAYS }, (_, i) =>
+	const days = Array.from({ length: daysBetween(start, last) + 1 }, (_, i) =>
 		Object.fromEntries(
 			Object.entries(muscleHeat(workouts, templates, addDays(start, i))).filter(([g]) => groups.has(g)),
 		),
 	);
 
-	return {
-		username: user.username,
-		profileUrl: user.url,
-		lead: { from: lead.from, to: lead.to, effort: lead.effort },
-		weeks,
-		days,
-	};
+	return { username: user.username, profileUrl: user.url, weeks, days };
 }

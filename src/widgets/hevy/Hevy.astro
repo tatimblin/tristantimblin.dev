@@ -6,14 +6,18 @@
 // widget's headline figure sits); and under it, the last eight weeks as one
 // chart.
 //
-// The chart is a block a week (rolling seven-day blocks, the newest ending
-// the day before the nightly fetch, oldest left), their tops cut from one
-// smooth curve so the eight read as a silhouette. A block's HEIGHT is the
-// week's EFFORT — every work set as a share of that exercise's best
-// (tools/hevy/lib.mjs setEffort) — and its COLOUR its CONSISTENCY: the
-// planned days (Tue–Sat) it trained, on a fixed scale of the figure's blue,
-// pale for none to deep for all five. Every week is whole, so all eight are
-// drawn alike.
+// The chart is a block a week (calendar weeks, Monday to Sunday, oldest
+// left, the newest the week in progress up to the day before the nightly
+// fetch), their tops cut from one smooth curve so the eight read as a
+// silhouette. A block's HEIGHT is the week's EFFORT — every work set as a
+// share of that exercise's best (tools/hevy/lib.mjs setEffort) — and its
+// COLOUR its CONSISTENCY: the planned days (Tue–Sat) it trained of those that
+// have happened, on a fixed scale of the figure's blue, pale for none to deep
+// for all. The week in progress is solid to its effort so far; above it, the
+// same block cut to its projected whole (./hevy.ts projectedEffort) is drawn
+// in its colour, faint, so the solid shape is only what was done. Its Figure
+// is like for like: its days so far against the same days of the week
+// before.
 //
 // Behind the readings, as tall as the body and anchored right, the muscle
 // figure, front and back. It shows each muscle's HEAT — how recently and how
@@ -22,8 +26,9 @@
 // cooling one fades, a neglected one is simply off and the grey body shows.
 //
 // The chart scrubs time (./client.ts): the pointer over it, a tap on it, or
-// the arrow keys pick a day of the 56, and the figure shows the heat as of
+// the arrow keys pick a day, and the figure shows the heat as of
 // that day, the Figure that day's week. Leaving it is the last day again.
+// Only days up to yesterday can be picked.
 //
 // Data is read at build time from hevy.json (./hevy.ts). Every day's figure
 // and every week's Figure are computed there and handed to the script as
@@ -130,7 +135,7 @@ const img = (name: string) => ({
 						</div>
 
 						{/* The chart. A picture until ./client.ts makes it a slider over
-						    the 56 days (role, tabindex, value), as the DS BarGraph does:
+						    the days up to yesterday (role, tabindex, value), as the DS BarGraph does:
 						    without the script there is nothing to scrub. */}
 						<div class="wx-hv-reading wx-hv-meter">
 							<div
@@ -151,6 +156,15 @@ const img = (name: string) => ({
 											<stop class="wx-hv-gloss-mid" offset="0.55" />
 											<stop class="wx-hv-gloss-foot" offset="1" />
 										</linearGradient>
+										{/* The projection's fade: firmest where it leaves the solid
+										    block, softest at the height it projects. */}
+										<linearGradient id="wx-hv-ghost-fade" x1="0" y1="0" x2="0" y2="1">
+											<stop class="wx-hv-ghost-top" offset="0" stop-color="white" />
+											<stop class="wx-hv-ghost-foot" offset="0.7" stop-color="white" />
+										</linearGradient>
+										<mask id="wx-hv-ghost-mask" maskContentUnits="objectBoundingBox">
+											<rect width="1" height="1" fill="url(#wx-hv-ghost-fade)" />
+										</mask>
 										{/* The marker: a fuzzy hairline of light. */}
 										<linearGradient id="wx-hv-glow" x1="0" y1="0" x2="1" y2="0">
 											{GLOW_STOPS.map((a, i) => (
@@ -167,6 +181,7 @@ const img = (name: string) => ({
 									    together while another is scrubbed. */}
 									{card.blocks.map((b) => (
 										<g class="wx-hv-week" data-hv-week>
+											{b.ghost && <path class="wx-hv-ghost" d={b.ghost} style={`fill:${b.colour}`} />}
 											<path class="wx-hv-block" d={b.d} style={`fill:${b.colour}`} />
 											<path class="wx-hv-gloss" d={b.d} />
 										</g>
@@ -235,6 +250,8 @@ const img = (name: string) => ({
 		--hv-gloss: 0.24;
 		--hv-shade: 0.06;
 		--hv-dim: 0.72;
+		--hv-ghost: 0.38;
+		--hv-ghost-top: 0.18;
 	}
 	@supports (color: oklch(from red l c h)) {
 		.wx-hv-body {
@@ -251,6 +268,8 @@ const img = (name: string) => ({
 		--hv-gloss: 0.16;
 		--hv-shade: 0.18;
 		--hv-dim: 0.55;
+		--hv-ghost: 0.34;
+		--hv-ghost-top: 0.14;
 	}
 	/* The readings paint over the figure; the chart over the Figure's foot. */
 	.wx-hv-reading {
@@ -351,6 +370,19 @@ const img = (name: string) => ({
 		inline-size: 100%;
 		block-size: var(--hv-chart);
 		overflow: visible;
+	}
+	/* The week in progress's projected whole: its block, cut taller, in its
+	   colour but faint, behind the solid block (which covers all of it but
+	   the part still to come). No outline, dashes or stripes: a tint. */
+	.wx-hv-ghost {
+		mask: url(#wx-hv-ghost-mask);
+		pointer-events: none;
+	}
+	.wx-hv-ghost-top {
+		stop-opacity: var(--hv-ghost-top);
+	}
+	.wx-hv-ghost-foot {
+		stop-opacity: var(--hv-ghost);
 	}
 	.wx-hv-gloss {
 		fill: url(#wx-hv-gloss);

@@ -93,16 +93,18 @@ export function dayX(day: number, n: number): number {
 	return a + ((b - a) * ((day % 7) + 0.5)) / 7;
 }
 
-/** The day (0..7n − 1) and week under chart x; a gap belongs to the nearer
- *  block. */
-export function dayAt(x: number, n: number): { day: number; week: number } {
+/** The day (0..last) and week under chart x; a gap belongs to the nearer
+ *  block, and a day of the week in progress that has not happened yet is
+ *  its last (`last`, by default the newest week's Sunday). */
+export function dayAt(x: number, n: number, last = n * 7 - 1): { day: number; week: number } {
 	const s = slots(n);
 	const cx = Math.min(CHART_W, Math.max(0, x));
 	let week = s.findIndex(([, b]) => cx <= b + CHART_GAP / 2);
 	if (week < 0) week = n - 1;
 	const [a, b] = s[week]!;
 	const d = Math.min(6, Math.max(0, Math.floor(((cx - a) / (b - a)) * 7)));
-	return { day: week * 7 + d, week };
+	const day = Math.min(last, week * 7 + d);
+	return { day, week: Math.floor(day / 7) };
 }
 
 const f2 = (n: number) => String(Math.round(n * 100) / 100);
@@ -144,11 +146,14 @@ export function blockPaths(v: readonly number[]): string[] {
 
 /** One week as the card shows it while it is scrubbed. */
 export interface WeekView {
-	/** The Figure: its change on the week before ("↓31%"). */
+	/** The Figure: its change on the week before ("↓31%"); for the week in
+	 *  progress, on the same days of the week before. */
 	num: string;
-	/** Planned days (Tue–Sat) in it, and how many were trained. */
+	/** Planned days (Tue–Sat) in it so far, and how many were trained. */
 	hit: number;
 	planned: number;
+	/** The week is still going: its days so far, against the same days. */
+	partial: boolean;
 	/** "9 Oct – 15 Oct". */
 	range: string;
 }
@@ -162,15 +167,18 @@ export interface ClientData {
 	days: number[][];
 }
 
-/** The slider's words for a day: "Wed 3 Dec, week of 27 Nov – 3 Dec: effort
- *  ↓31% on the week before, 2 of 5 planned days". */
+/** The slider's words for a day: "Wed 26 Nov, week of 23 Nov – 29 Nov:
+ *  effort down 31% on the week before, 2 of 5 planned days"; in the week in
+ *  progress, "Wed 2 Dec, week of 30 Nov – 6 Dec: effort up 38% on the same
+ *  days last week, 2 of 2 planned days so far". */
 export function dayValueText(data: ClientData, day: number): string {
 	const w = data.weeks[Math.floor(day / 7)]!;
+	const on = w.partial ? "the same days last week" : "the week before";
 	const change =
 		w.num === "–"
 			? ""
 			: w.num === "±0%"
-				? "effort level with the week before, "
-				: `effort ${w.num.replace("↑", "up ").replace("↓", "down ")} on the week before, `;
-	return `${longDate(addDays(data.start, day))}, week of ${w.range}: ${change}${w.hit} of ${w.planned} planned days`;
+				? `effort level with ${on}, `
+				: `effort ${w.num.replace("↑", "up ").replace("↓", "down ")} on ${on}, `;
+	return `${longDate(addDays(data.start, day))}, week of ${w.range}: ${change}${w.hit} of ${w.planned} planned days${w.partial ? " so far" : ""}`;
 }

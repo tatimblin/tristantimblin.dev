@@ -12,6 +12,7 @@ import {
 	muscleHeat,
 	setEffort,
 	summarise,
+	weekStart,
 	windowStart,
 } from "./lib.mjs";
 
@@ -45,10 +46,19 @@ describe("dates", () => {
 		expect(addDays("2026-12-01", -1)).toBe("2026-11-30");
 	});
 
-	test("the chart ends the day before the fetch and starts 55 days before that; the fetch reaches 20 more", () => {
+	test("weeks start on Monday", () => {
+		expect(weekStart("2026-11-30")).toBe("2026-11-30"); // Mon
+		expect(weekStart("2026-12-03")).toBe("2026-11-30"); // Thu
+		expect(weekStart("2026-12-06")).toBe("2026-11-30"); // Sun ends the week
+		expect(weekStart("2026-12-01")).toBe("2026-11-30"); // across a month
+	});
+
+	test("the chart ends the day before the fetch and starts on the Monday seven weeks before that week's; the fetch reaches 20 more", () => {
 		expect(lastDay("2026-12-04")).toBe("2026-12-03");
-		expect(chartStart("2026-12-04")).toBe("2026-10-09");
-		expect(windowStart("2026-12-04")).toBe("2026-09-19");
+		expect(chartStart("2026-12-04")).toBe("2026-10-12");
+		expect(windowStart("2026-12-04")).toBe("2026-09-22");
+		// Fetched on a Monday: yesterday was Sunday, and the newest week is whole.
+		expect(chartStart("2026-11-30")).toBe("2026-10-05");
 	});
 });
 
@@ -98,8 +108,9 @@ describe("effort", () => {
 });
 
 describe("summarise", () => {
-	// Fetched on Friday 4 Dec, early: the chart runs 9 Oct (Fri) – 3 Dec (Thu),
-	// and the fetch day itself, barely begun, is in no week.
+	// Fetched on Friday 4 Dec, early: the chart runs Mon 12 Oct – Thu 3 Dec, its
+	// newest week (Mon 30 Nov – Sun 6 Dec) four days in, and the fetch day
+	// itself, barely begun, is in no week.
 	const today = "2026-12-04";
 	// Noon Pacific, on a date.
 	const on = (date, exercises) => workout(`w${date}`, `${date}T20:00:00Z`, 60, exercises);
@@ -109,47 +120,70 @@ describe("summarise", () => {
 		on("2026-12-04", [bench(set(60, 10))]), // the fetch day: not yet in the chart
 		on("2026-12-02", [bench(set(20, 10, "warmup"), set(60, 10), set(60, 10)), { exercise_template_id: "MISC", sets: [set(null, null)] }]), // Wed
 		on("2026-11-30", [bench(set(60, 10))]), // Mon: planned rest
-		on("2026-11-26", [bench(set(60, 10))]), // Thu, last week
+		on("2026-11-28", [bench(set(60, 10))]), // Sat last week: after the same days
+		on("2026-11-26", [bench(set(60, 10))]), // Thu last week: within them
 		on("2026-10-05", [bench(set(60, 10))]), // the lead-in week
 		on("2026-09-01", [bench(set(60, 10))]), // before everything
 	];
 	const out = summarise({ workouts, templates, today, user, history });
 
-	test("eight rolling weeks of whole days, the newest ending yesterday, and the lead-in before them", () => {
+	test("eight calendar weeks, Monday to Sunday; the newest has the days up to yesterday", () => {
 		expect(out.weeks).toHaveLength(8);
-		expect(out.weeks[0]).toMatchObject({ from: "2026-10-09", to: "2026-10-15" });
-		expect(out.weeks.at(-1)).toMatchObject({ from: "2026-11-27", to: "2026-12-03" });
-		expect(out.lead).toEqual({ from: "2026-10-02", to: "2026-10-08", effort: 7.5 });
+		expect(out.weeks[0]).toMatchObject({ from: "2026-10-12", to: "2026-10-18", elapsed: 7 });
+		expect(out.weeks.at(-2)).toMatchObject({ from: "2026-11-23", to: "2026-11-29", elapsed: 7 });
+		expect(out.weeks.at(-1)).toMatchObject({ from: "2026-11-30", to: "2026-12-06", elapsed: 4 });
 	});
 
 	test("a week's effort sums its work sets (a warm-up, or a set with nothing logged, adds none)", () => {
 		// Two sets of 60×10 against an 80 max on Wed, one on Mon: 3 × 7.5.
 		expect(out.weeks.at(-1).effort).toBe(22.5);
-		expect(out.weeks.at(-2).effort).toBe(7.5);
+		expect(out.weeks.at(-2).effort).toBe(15);
 		expect(out.weeks[0].effort).toBe(0);
 	});
 
-	test("consistency counts the planned days (Tue–Sat) trained, never Sunday or Monday", () => {
-		expect(out.weeks.every((w) => w.planned === 5)).toBe(true);
-		expect(out.weeks.at(-1).hit).toBe(1); // Wednesday; Monday is rest
-		expect(out.weeks.at(-2).hit).toBe(1); // Thursday
+	test("the change is like for like: the week in progress against the same days of the week before", () => {
+		// Mon–Thu last week: Thursday's set, not Saturday's.
+		expect(out.weeks.at(-1).before).toBe(7.5);
+		// A whole week against the whole week before; the oldest against the lead-in.
+		expect(out.weeks.at(-2).before).toBe(0);
+		expect(out.weeks[0].before).toBe(7.5);
+	});
+
+	test("consistency counts the planned days (Tue–Sat) trained, of those that have happened", () => {
+		expect(out.weeks.slice(0, -1).every((w) => w.planned === 5 && w.plan === 5)).toBe(true);
+		expect(out.weeks.at(-1)).toMatchObject({ hit: 1, planned: 3, plan: 5 }); // Wednesday, of Tue–Thu; Monday is rest
+		expect(out.weeks.at(-2).hit).toBe(2); // Thursday and Saturday
 		expect(out.weeks[0].hit).toBe(0);
 	});
 
-	test("a day of heat for every day of the weeks, the figure's groups only", () => {
-		expect(out.days).toHaveLength(56);
+	test("fetched on a Tuesday morning, the week has only Monday: no planned day yet", () => {
+		const tue = summarise({ workouts, templates, today: "2026-12-01", user, history });
+		expect(tue.weeks.at(-1)).toMatchObject({ from: "2026-11-30", elapsed: 1, effort: 7.5, before: 0, hit: 0, planned: 0, plan: 5 });
+		expect(tue.days).toHaveLength(7 * 7 + 1);
+	});
+
+	test("fetched on a Monday, every week is whole, and a late Sunday workout is Sunday's", () => {
+		// 9 PM Sunday 29 Nov in San Francisco is Monday in UTC.
+		const late = workout("late", "2026-11-30T05:00:00Z", 60, [bench(set(60, 10))]);
+		const mon = summarise({ workouts: [late], templates, today: "2026-11-30", user, history });
+		expect(mon.weeks.at(-1)).toMatchObject({ from: "2026-11-23", to: "2026-11-29", elapsed: 7, effort: 7.5, planned: 5 });
+		expect(mon.days).toHaveLength(56);
+	});
+
+	test("a day of heat for every day of the weeks up to yesterday, the figure's groups only", () => {
+		expect(out.days).toHaveLength(7 * 7 + 4);
 		expect(out.days.at(-1)).toEqual(muscleHeat(workouts, templates, "2026-12-03"));
 		expect(out.days.at(-2)).toEqual(muscleHeat(workouts, templates, "2026-12-02"));
 		expect(out.days.at(-2).chest).toBeGreaterThan(2); // Wednesday's two sets, and Monday's cooling
-		// 9 Oct: the lead-in's one set four days on; 1 Sep is out of its window.
-		expect(out.days[0]).toEqual({ chest: 0.4, triceps: 0.2, shoulders: 0.2 });
+		// 12 Oct: the lead-in's one set a week on; 1 Sep is out of its window.
+		expect(out.days[0]).toEqual({ chest: 0.2, triceps: 0.1, shoulders: 0.1 });
 		expect(out.days.flatMap(Object.keys).every((g) => FIGURE_GROUPS.includes(g))).toBe(true);
 	});
 
 	test("publishes only aggregates: dates, effort, days kept, heat — no sets, weights, ids, titles or times", () => {
-		expect(Object.keys(out)).toEqual(["username", "profileUrl", "lead", "weeks", "days"]);
-		expect(Object.keys(out.lead)).toEqual(["from", "to", "effort"]);
-		for (const w of out.weeks) expect(Object.keys(w)).toEqual(["from", "to", "effort", "hit", "planned"]);
+		expect(Object.keys(out)).toEqual(["username", "profileUrl", "weeks", "days"]);
+		for (const w of out.weeks)
+			expect(Object.keys(w)).toEqual(["from", "to", "elapsed", "effort", "before", "hit", "planned", "plan"]);
 		for (const d of out.days) for (const v of Object.values(d)) expect(typeof v).toBe("number");
 		const json = JSON.stringify(out);
 		expect(json).not.toMatch(/T\d\d:\d\d/);

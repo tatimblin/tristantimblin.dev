@@ -1,9 +1,10 @@
 // Hevy stats — read at build time from hevy.json (tools/hevy/fetch.mjs writes
 // it nightly; tools/hevy/lib.mjs summarise() decides what is published) and
-// shaped for Hevy.astro: the eight weeks as a chart (each week's height its
-// effort, its colour its consistency), each week's Figure, and which layers
-// of the muscle figure (public/hevy/layer-<layer>.webp) to show, how
-// strongly, on each of the 56 days. cardModel() computes all of it; the page
+// shaped for Hevy.astro: the eight calendar weeks as a chart (each week's
+// height its effort, its colour its consistency, the week in progress with a
+// faint projection of its whole), each week's Figure, and which layers of the
+// muscle figure (public/hevy/layer-<layer>.webp) to show, how strongly, on
+// each day up to yesterday. cardModel() computes all of it; the page
 // renders the last day's and hands the rest to ./client.ts, which only looks
 // it up as the chart is scrubbed.
 import data from "../../data/hevy.json";
@@ -143,7 +144,9 @@ export function deltaLabel(now: number, before: number): string {
 
 const RAMP_STEPS = 5;
 
-/** A week's colour, as CSS: its share of planned days hit across the ramp. */
+/** A week's colour, as CSS: its share of planned days hit across the ramp.
+ *  A week with no planned day yet (in progress, Monday only) is the palest:
+ *  not a miss, just nothing to count. */
 export function consistencyColour(hit: number, planned: number): string {
 	const t = planned > 0 ? Math.min(1, Math.max(0, hit / planned)) : 0;
 	const s = t * (RAMP_STEPS - 1);
@@ -157,23 +160,31 @@ export function consistencyColour(hit: number, planned: number): string {
 // ── The data ─────────────────────────────────────────────────────────────
 
 export interface Week {
+	/** Its Monday and Sunday. */
 	from: string;
 	to: string;
-	/** Work sets as a share of each exercise's best, summed (lib.mjs setEffort). */
+	/** Its days up to the chart's last: 7, fewer in the week in progress. */
+	elapsed: number;
+	/** Work sets as a share of each exercise's best, summed over those days
+	 *  (lib.mjs setEffort). */
 	effort: number;
-	/** Planned days (Tue–Sat) in the week, and how many were trained. */
+	/** The week before's, over its first `elapsed` days: like for like. */
+	before: number;
+	/** Planned days (Tue–Sat) among its days so far, how many of them were
+	 *  trained, and its planned days in all. */
 	hit: number;
 	planned: number;
+	plan: number;
 }
 
 export interface HevyStats {
 	username: string;
 	profileUrl: string;
-	/** The week before the first, for the first week's change. */
-	lead: Pick<Week, "from" | "to" | "effort">;
-	/** Oldest first, back to back; the last ends the day before the fetch. */
+	/** Oldest first, Monday to Sunday, back to back; the last is the week of
+	 *  the day before the fetch, and has its days up to that one. */
 	weeks: Week[];
-	/** Per day of the weeks, oldest first: each group's heat that day. */
+	/** Per day of the weeks up to the last, oldest first: each group's heat
+	 *  that day. */
 	days: Record<string, number>[];
 }
 
@@ -185,15 +196,27 @@ const str = (v: unknown, or = "") => (typeof v === "string" ? v : or);
 const numbers = (v: Record<string, unknown>): Record<string, number> =>
 	Object.fromEntries(Object.entries(v).filter((e): e is [string, number] => isNum(e[1])));
 
-/** A whole week, the day after the one before it (none before the first). */
-const isWeek = (w: unknown, before: Week | undefined): w is Week =>
-	isObject(w) &&
-	isDate(w.from) &&
-	w.to === addDays(w.from, 6) &&
-	(!before || w.from === addDays(before.to, 1)) &&
-	isNum(w.effort) &&
-	isNum(w.hit) &&
-	isNum(w.planned);
+/** A Monday-to-Sunday week, the day after the one before it (none before
+ *  the first), all its days in but the last week's. */
+const isWeek = (w: unknown, i: number, all: unknown[]): w is Week => {
+	const before = all[i - 1] as Week | undefined;
+	return (
+		isObject(w) &&
+		isDate(w.from) &&
+		new Date(`${w.from}T12:00:00Z`).getUTCDay() === 1 &&
+		w.to === addDays(w.from, 6) &&
+		(!before || w.from === addDays(before.to, 1)) &&
+		Number.isInteger(w.elapsed) &&
+		(w.elapsed as number) >= 1 &&
+		(w.elapsed as number) <= 7 &&
+		(i === all.length - 1 || w.elapsed === 7) &&
+		isNum(w.effort) &&
+		isNum(w.before) &&
+		isNum(w.hit) &&
+		isNum(w.planned) &&
+		isNum(w.plan)
+	);
+};
 
 // Defensive: hevy.json is generated, but a broken file should render the
 // empty card rather than throw the build. A day's date is its place in the
@@ -202,31 +225,54 @@ const isWeek = (w: unknown, before: Week | undefined): w is Week =>
 // rather than shown with its dates shifted.
 export function getHevyStats(raw: unknown = data): HevyStats {
 	const r = isObject(raw) ? raw : {};
-	const lead = isObject(r.lead) ? r.lead : {};
 	const rawWeeks = Array.isArray(r.weeks) ? r.weeks : [];
 	const rawDays = Array.isArray(r.days) ? r.days : [];
 	const whole =
-		rawWeeks.every((w, i) => isWeek(w, rawWeeks[i - 1])) &&
-		rawDays.length === rawWeeks.length * 7 &&
+		rawWeeks.every(isWeek) &&
+		rawDays.length === (rawWeeks.length ? (rawWeeks.length - 1) * 7 + (rawWeeks.at(-1) as Week).elapsed : 0) &&
 		rawDays.every(isObject);
 	return {
 		username: str(r.username),
 		profileUrl: str(r.profileUrl, "https://hevy.com"),
-		lead: { from: str(lead.from), to: str(lead.to), effort: isNum(lead.effort) ? lead.effort : 0 },
-		weeks: whole ? rawWeeks.map(({ from, to, effort, hit, planned }: Week) => ({ from, to, effort, hit, planned })) : [],
+		weeks: whole
+			? rawWeeks.map(({ from, to, elapsed, effort, before, hit, planned, plan }: Week) => ({
+					from,
+					to,
+					elapsed,
+					effort,
+					before,
+					hit,
+					planned,
+					plan,
+				}))
+			: [],
 		days: whole ? rawDays.map(numbers) : [],
 	};
+}
+
+/** The week in progress's whole-week effort, as the card projects it: its
+ *  effort so far at the pace of its planned days so far (so far × planned
+ *  days in all ÷ planned days so far), or, with none of them yet, the week
+ *  before's. Never under what is done, nor over `cap` (the most of any
+ *  whole week: a projection does not claim a record). A whole week is its
+ *  effort. */
+export function projectedEffort(w: Week, lastWeek: number, cap: number): number {
+	if (w.elapsed >= 7) return w.effort;
+	const full = w.planned > 0 ? (w.effort * w.plan) / w.planned : lastWeek;
+	return Math.max(w.effort, Math.min(full, cap));
 }
 
 // ── The card ─────────────────────────────────────────────────────────────
 
 /** Everything Hevy.astro renders and ./client.ts is handed. */
 export interface CardModel {
-	/** The chart's blocks: outline and colour. */
-	blocks: { d: string; colour: string }[];
+	/** The chart's blocks: outline and colour; the week in progress also its
+	 *  projected whole (`ghost`), the block cut to that height, drawn faint
+	 *  behind it. */
+	blocks: { d: string; colour: string; ghost?: string }[];
 	/** The marker at the last day. */
 	marker: { x: number };
-	/** The chart's two ends: the first day and the last. */
+	/** The chart's two ends: the first day and the last (yesterday). */
 	ends: [string, string];
 	/** The last day, as the card shows it at rest: its week's Figure, the
 	 *  figure and its alt. */
@@ -237,21 +283,31 @@ export interface CardModel {
 export function cardModel(h: HevyStats): CardModel | null {
 	const n = h.weeks.length;
 	if (!n) return null;
-	const weeks: WeekView[] = h.weeks.map((w, i) => ({
-		num: deltaLabel(w.effort, i ? h.weeks[i - 1]!.effort : h.lead.effort),
+	const weeks: WeekView[] = h.weeks.map((w) => ({
+		num: deltaLabel(w.effort, w.before),
 		hit: w.hit,
 		planned: w.planned,
+		partial: w.elapsed < 7,
 		range: `${shortDate(w.from)} – ${shortDate(w.to)}`,
 	}));
 	const data: ClientData = { start: h.weeks[0]!.from, weeks, days: h.days.map(dayFigure) };
-	const last = n * 7 - 1;
+	const last = h.days.length - 1;
+	const efforts = h.weeks.map((w) => w.effort);
+	const now = h.weeks.at(-1)!;
+	const cap = Math.max(0, ...h.weeks.filter((w) => w.elapsed >= 7).map((w) => w.effort));
+	const projected = projectedEffort(now, h.weeks.at(-2)?.effort ?? now.before, cap);
+	// One scale for both, so the solid block is its real share of the chart.
+	const scale = [...efforts, projected];
+	const solid = heights(scale).slice(0, n);
+	const ghost = projected > now.effort ? blockPaths([...solid.slice(0, -1), heights(scale)[n]!])[n - 1] : undefined;
 	return {
-		blocks: blockPaths(heights(h.weeks.map((w) => w.effort))).map((d, i) => ({
+		blocks: blockPaths(solid).map((d, i) => ({
 			d,
 			colour: consistencyColour(h.weeks[i]!.hit, h.weeks[i]!.planned),
+			...(i === n - 1 && ghost ? { ghost } : {}),
 		})),
 		marker: { x: Math.round(dayX(last, n) * 100) / 100 },
-		ends: [shortDate(h.weeks[0]!.from), shortDate(h.weeks.at(-1)!.to)],
+		ends: [shortDate(h.weeks[0]!.from), shortDate(addDays(h.weeks[0]!.from, last))],
 		latest: { num: weeks.at(-1)!.num, figure: data.days[last]!, alt: heatAlt(h.days[last]!), day: last },
 		data,
 	};
@@ -259,5 +315,6 @@ export function cardModel(h: HevyStats): CardModel | null {
 
 /** The chart's accessible name; its value is the day it shows
  *  (dayValueText). */
-export const CHART_NAME = "Training, last 8 weeks: a block a week, as tall as its effort, as deep a blue as its planned days were kept";
+export const CHART_NAME =
+	"Training, last 8 weeks: a block a week, as tall as its effort, as deep a blue as its planned days were kept; this week so far, with a faint projection of its whole";
 export { dayValueText };

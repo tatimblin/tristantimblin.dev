@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Hevy workouts — the last eight weeks' effort and consistency, and each
- * muscle group's heat on every day of them, for the homepage's Hevy card.
+ * Hevy workouts — the last eight calendar weeks' effort and consistency (the
+ * newest so far), and each muscle group's heat on every day of them, for the homepage's Hevy card.
  *
  * Mirrors tools/volo/fetch.mjs: the nightly Action runs this, it writes
  * src/data/hevy.json, and the workflow commits the file if it changed. Astro
@@ -139,5 +139,6 @@ await writeFile(OUT_PATH, `${json}\n`);
 console.log(
 	`Wrote ${OUT_PATH}: ${workouts.length} workouts in the window, ${history.size} exercises' histories, ` +
 		`${WEEKS} weeks: effort ${summary.weeks.map((w) => Math.round(w.effort)).join(" ")} ` +
-		`(lead-in ${Math.round(summary.lead.effort)}), days hit ${summary.weeks.map((w) => `${w.hit}/${w.planned}`).join(" ")}.`,
+		`(the last ${summary.weeks.at(-1).elapsed} days: ${Math.round(summary.weeks.at(-1).before)} the week before), ` +
+		`days hit ${summary.weeks.map((w) => `${w.hit}/${w.planned}`).join(" ")}.`,
 );
