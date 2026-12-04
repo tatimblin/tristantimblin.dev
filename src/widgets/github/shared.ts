@@ -7,16 +7,22 @@
 // SVG's viewBox, in "units"): a desktop body (DESIGN_W units wide) plus
 // OVERSCAN units past every edge, so the drift (at most 6px) never shows an
 // edge. CSS stretches it to the body's width (Github.astro), so a phone's
-// card shows the same days in smaller hexes and a tablet's in bigger ones,
-// and centres it, so today is the body's centre on every card.
+// card shows the same days in smaller hexes and a tablet's in bigger ones.
+// Today sits at the body's centre, or lower where the centre would be under
+// the label (a phone's short body): never higher than the label's foot plus
+// a clearance (Github.astro, --gh-today-y). So the comb is drawn taller than
+// any body, to cover from a low today up past the top edge.
 
 const S3 = Math.sqrt(3);
 
 /** Units across a desktop card's body (its CSS px there). */
 export const DESIGN_W = 208;
-/** Units down the tallest body the comb must cover, as a share of its width
- *  (a desktop body is 0.78 of its width, a tablet's 0.86). */
-export const DESIGN_H = 184;
+/** Units down the comb, so that from today it reaches past the top edge
+ *  however low today sits: on the smallest card (a 150px phone body, 0.72px
+ *  a unit) today's floor of ~84px is 117 units down, and the drawing is
+ *  symmetric about today. Taller than any body's own share (a tablet's is
+ *  0.86 of its width). */
+export const DESIGN_H = 236;
 /** Drawn past every edge, in units: ≥ the drift's max + 2px on the smallest
  *  card (12 units are 8.7px on a 150px phone body). */
 export const OVERSCAN = 12;

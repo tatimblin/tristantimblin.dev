@@ -7,8 +7,9 @@
  * changed.
  *
  * One GraphQL query against the *viewer* (the token's owner), paged:
- *   1. The contribution calendar for the past year: the total and each day's
- *      count/level. Querying `viewer` (not a named user) counts private
+ *   1. The contribution calendar for the past two years (two requests: one
+ *      window is at most a year): each day's count/level, and the past
+ *      year's total. Querying `viewer` (not a named user) counts private
  *      contributions whatever the profile's visibility.
  *   2. commitContributionsByRepository: each repository's commit days and
  *      its primary language, which become `dayLanguages` (date → {language:
@@ -32,9 +33,14 @@ import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { summarise } from "./lib.mjs";
 
-// How many trailing weeks of the calendar to keep: the whole year. The card's
-// spiral draws a year of days around today, past every edge of the card.
-const WEEKS_TO_KEEP = 53;
+// How many trailing weeks of the calendar to keep: two years. The card's
+// spiral draws its days round today out past every edge of the card, and
+// today sits below the label rather than in the middle on a phone's card, so
+// the far corners need more than one year's days (src/widgets/github/shared.ts).
+// GitHub gives at most a year a request, so the year before the last is a
+// second window (main).
+const WEEKS_TO_KEEP = 105;
+const YEAR_MS = 365 * 864e5;
 // Commit days (or PRs) per repository per request: the API's maximum. A
 // repository with more is paged (see gather).
 const PAGE = 100;
@@ -44,11 +50,14 @@ const OUT_PATH = fileURLToPath(new URL("../../src/data/github.json", import.meta
 // `$after` pages every repository's contributions at once: the connection's
 // cursors are offsets, the same for every repository, so a request with one
 // repository's end cursor carries on each repository that had that cursor.
-const QUERY = `
+// `window` is the collection's arguments: none for the past year, or a
+// from/to pair for an earlier one.
+const QUERY = (window) => `
 query ($after: String) {
   viewer {
     login
-    contributionsCollection {
+    contributionsCollection${window} {
+      startedAt
       contributionCalendar {
         totalContributions
         weeks { contributionDays { date contributionCount contributionLevel } }
@@ -71,7 +80,7 @@ query ($after: String) {
   }
 }`;
 
-async function query(token, after) {
+async function query(token, after, window = "") {
 	const res = await fetch("https://api.github.com/graphql", {
 		method: "POST",
 		headers: {
@@ -80,7 +89,7 @@ async function query(token, after) {
 			// GitHub requires a User-Agent on API requests.
 			"User-Agent": "whois.timblin.io-github-widget",
 		},
-		body: JSON.stringify({ query: QUERY, variables: { after } }),
+		body: JSON.stringify({ query: QUERY(window), variables: { after } }),
 		signal: AbortSignal.timeout(30_000),
 	});
 	if (!res.ok) throw new Error(`GitHub API HTTP ${res.status} ${res.statusText}`);
@@ -94,7 +103,7 @@ async function query(token, after) {
  * (by its id, which goes no further than this). `pick` reads the list off a
  * viewer payload; `first` is the first page's.
  */
-async function gather(token, first, pick) {
+async function gather(token, first, pick, window = "") {
 	const repos = new Map();
 	const add = (list, only) => {
 		for (const e of list ?? []) {
@@ -114,7 +123,7 @@ async function gather(token, first, pick) {
 		const ids = new Set(
 			more.filter((e) => e.contributions.pageInfo.endCursor === after).map((e) => e.repository.id),
 		);
-		list = pick(await query(token, after)).filter((e) => ids.has(e?.repository?.id));
+		list = pick(await query(token, after, window)).filter((e) => ids.has(e?.repository?.id));
 		add(list, ids);
 	}
 	return [...repos.values()];
@@ -137,11 +146,18 @@ async function main() {
 		process.exit(1);
 	}
 
+	// The year before: its calendar and its commits' languages (its PRs are
+	// not "upstream this year", so they are not asked for).
+	const started = Date.parse(viewer.contributionsCollection.startedAt);
+	const earlier = `(from: "${new Date(started - YEAR_MS).toISOString()}", to: "${new Date(started - 1000).toISOString()}")`;
+	const before = await query(token, null, earlier);
+
 	const commits = (v) => v?.contributionsCollection?.commitContributionsByRepository ?? [];
 	const prs = (v) => v?.contributionsCollection?.pullRequestContributionsByRepository ?? [];
 	const out = summarise({
 		viewer,
-		commitRepos: await gather(token, viewer, commits),
+		earlierWeeks: before?.contributionsCollection?.contributionCalendar?.weeks ?? [],
+		commitRepos: [...(await gather(token, before, commits, earlier)), ...(await gather(token, viewer, commits))],
 		prRepos: await gather(token, viewer, prs),
 		// UTC date stamp (the workflow runs on a UTC cron).
 		updated: new Date().toISOString().slice(0, 10),

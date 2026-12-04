@@ -1,6 +1,6 @@
 import { test, expect } from "./fixtures/test";
 import type { Locator, Page } from "@playwright/test";
-import { centre, DESIGN_W, spiral } from "../src/widgets/github/shared";
+import { centre, spiral, VIEW_W } from "../src/widgets/github/shared";
 
 /**
  * THE GITHUB CARD. A year of days as a hex spiral round today, coloured by
@@ -32,18 +32,14 @@ const open = async (page: Page) => {
 const labelText = async (el: Locator) =>
 	((await el.locator("[data-gh-label]").innerText()) ?? "").replace(/\s+/g, " ").trim();
 
-/** A spiral index's centre on screen, through the comb's current drift. */
+/** A spiral index's centre on screen: through the comb's box, which
+ *  includes its current drift. */
 const cellPoint = async (el: Locator, i: number) => {
-	const box = (await el.locator("[data-gh-body]").boundingBox())!;
-	const [dx, dy] = await el.locator("[data-gh-layer]").evaluate((svg) => {
-		const m = new DOMMatrix(getComputedStyle(svg).transform === "none" ? undefined : getComputedStyle(svg).transform);
-		return [m.e, m.f];
-	});
-	const k = box.width / DESIGN_W;
+	const box = (await el.locator("[data-gh-layer]").boundingBox())!;
+	const k = box.width / VIEW_W;
 	const [q, r] = spiral(i + 1)[i]!;
 	const [x, y] = centre(q, r);
-	const [x0, y0] = centre(0, 0);
-	return { x: box.x + box.width / 2 + (x - x0) * k + dx, y: box.y + box.height / 2 + (y - y0) * k + dy };
+	return { x: box.x + x * k, y: box.y + y * k };
 };
 
 /** The client's JSON: per spiral index, the leading language's index or -1/-2. */
@@ -234,6 +230,15 @@ test.describe("touch", () => {
 		await expect(el.locator("[data-gh-day]")).toContainText(lang);
 		await expect(el.locator("[data-gh-label]")).not.toHaveAttribute("href", /./);
 		expect(await el.locator("[data-gh-layer]").evaluate((s) => s.style.transform)).toBe("");
+	});
+
+	test("today, and the ring of days round it, sit clear of the label", async ({ page }) => {
+		const el = await open(page);
+		const label = (await el.locator("[data-gh-rest]").boundingBox())!;
+		const k = (await el.locator("[data-gh-layer]").boundingBox())!.width / VIEW_W;
+		const today = await cellPoint(el, 0);
+		// Today's top neighbours' tops are 1.5 hexes up: below the text's foot.
+		expect(today.y - 1.5 * 7.4 * 2 * k).toBeGreaterThan(label.y + label.height);
 	});
 
 	test("the label stays inside the body", async ({ page }) => {

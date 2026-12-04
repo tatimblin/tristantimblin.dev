@@ -24,7 +24,7 @@
 // The days' languages arrive as JSON (./github.ts cardModel); no network,
 // no persisted state.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
-import { cellAt, type ClientData, daysBefore, DESIGN_W, hexPath, R_DRAWN, centre, shortDate, spiral } from "./shared";
+import { cellAt, centre, type ClientData, daysBefore, hexPath, R_DRAWN, shortDate, spiral, VIEW_W } from "./shared";
 
 /** The drift's reach, in CSS px. */
 const MAX = 6;
@@ -53,26 +53,26 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 	);
 
 	// ── Hit-testing ──────────────────────────────────────────────────────
-	// The body's box and the comb's scale (CSS px per unit) are read once per
-	// hover or tap, and again after a scroll or resize. The comb's untransformed
-	// origin is derived from the body's box (the layer's own includes the
-	// drift): it is centred on the body, OVERSCAN-wide, from the CSS.
-	let box: DOMRect | null = null;
+	// The comb's box is read once per hover or tap, and again after a scroll
+	// or resize. Its rect includes the drift's transform, so the offset
+	// applied when it was read is taken off: what is kept is the untransformed
+	// origin and the scale (CSS px per unit), whatever CSS placed it at.
+	let box: { left: number; top: number; k: number } | null = null;
 	const forget = () => (box = null);
 	window.addEventListener("scroll", forget, { signal, passive: true });
 	window.addEventListener("resize", forget, { signal, passive: true });
-	const measure = () => (box ??= body.getBoundingClientRect());
 	let ox = 0; // the drift's applied offset, in px
 	let oy = 0;
+	const measure = () => {
+		if (box) return box;
+		const r = layer.getBoundingClientRect();
+		return (box = { left: r.left - ox, top: r.top - oy, k: r.width / VIEW_W });
+	};
 
 	/** A client point → the spiral index under it, or -1. */
 	const hit = (clientX: number, clientY: number) => {
 		const b = measure();
-		const k = b.width / DESIGN_W; // px per unit
-		const [cx, cy] = centre(0, 0);
-		const x = (clientX - b.left - b.width / 2 - ox) / k + cx;
-		const y = (clientY - b.top - b.height / 2 - oy) / k + cy;
-		const [q, r] = cellAt(x, y);
+		const [q, r] = cellAt((clientX - b.left - ox) / b.k, (clientY - b.top - oy) / b.k);
 		return index.get(`${q},${r}`) ?? -1;
 	};
 

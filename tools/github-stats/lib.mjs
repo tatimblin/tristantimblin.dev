@@ -46,15 +46,25 @@ const LEVEL = {
 
 const PR_STATE = { MERGED: "merged", CLOSED: "closed", OPEN: "open" };
 
-/** The calendar's trailing weeks, normalized to {date, count, level}. */
+/**
+ * The calendar's trailing weeks, normalized to {date, count, level}, from one
+ * or more windows' contributionCalendar weeks (a window is at most a year;
+ * the card draws more than one). Days are merged by date, a later window's
+ * winning where two overlap, and regrouped into Sunday-first weeks.
+ */
 export function calendarWeeks(rawWeeks, keep) {
-	return (rawWeeks ?? []).slice(-keep).map((w) => ({
-		days: (w.contributionDays ?? []).map((d) => ({
-			date: d.date,
-			count: d.contributionCount,
-			level: LEVEL[d.contributionLevel] ?? 0,
-		})),
-	}));
+	const byDate = new Map();
+	for (const w of rawWeeks ?? [])
+		for (const d of w?.contributionDays ?? [])
+			if (d?.date)
+				byDate.set(d.date, { date: d.date, count: d.contributionCount ?? 0, level: LEVEL[d.contributionLevel] ?? 0 });
+	const weeks = [];
+	for (const date of [...byDate.keys()].sort()) {
+		const sunday = new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
+		if (sunday || !weeks.length) weeks.push({ days: [] });
+		weeks.at(-1).days.push(byDate.get(date));
+	}
+	return weeks.slice(-keep);
 }
 
 /**
@@ -126,18 +136,24 @@ export function upstreamPRs(prRepos, login) {
 }
 
 /**
- * github.json. `viewer` is the payload's viewer with every page of commit
- * and PR nodes gathered onto `commitRepos` / `prRepos` (fetch.mjs).
+ * github.json. `viewer` is the past year's payload; `earlierWeeks` the
+ * calendar weeks of any windows before it (oldest first). `commitRepos` are
+ * every window's commit days (any repository listed more than once is
+ * fine: its days add up per window, and windows do not overlap); `prRepos`
+ * the past year's PRs only, so "upstream" stays this year's (fetch.mjs).
  */
-export function summarise({ viewer, commitRepos, prRepos, updated, weeksToKeep }) {
+export function summarise({ viewer, earlierWeeks = [], commitRepos, prRepos, updated, weeksToKeep }) {
 	const calendar = viewer?.contributionsCollection?.contributionCalendar ?? null;
 	const login = viewer?.login ?? "tatimblin";
-	const days = dayLanguages(commitRepos);
+	const weeks = calendarWeeks([...earlierWeeks, ...(calendar?.weeks ?? [])], weeksToKeep);
+	// Only the calendar's days: a window's edges can reach a day past it.
+	const first = weeks[0]?.days[0]?.date ?? "";
+	const days = Object.fromEntries(Object.entries(dayLanguages(commitRepos)).filter(([d]) => d >= first));
 	return {
 		updated,
 		username: login,
 		totalContributions: calendar?.totalContributions ?? 0,
-		weeks: calendarWeeks(calendar?.weeks, weeksToKeep),
+		weeks,
 		dayLanguages: days,
 		languageColors: languageColors(commitRepos, days),
 		upstream: upstreamPRs(prRepos, login),

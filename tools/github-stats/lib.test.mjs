@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { dayLanguages, localDate, summarise, upstreamPRs } from "./lib.mjs";
+import { calendarWeeks, dayLanguages, localDate, summarise, upstreamPRs } from "./lib.mjs";
 
 /* Fixtures in the shapes of GitHub's GraphQL viewer.contributionsCollection,
    with every page of contributions gathered onto `nodes` (fetch.mjs gather). */
@@ -69,11 +69,36 @@ describe("days", () => {
 			"2026-12-01": { Rust: 3 },
 			"2026-12-02": { Rust: 1, TypeScript: 5 },
 		});
-		expect(Object.keys(out.dayLanguages)).toEqual(["2026-07-04", "2026-12-01", "2026-12-02"]);
+		// Published: only the calendar's days (the fixture's starts on 1 Dec).
+		expect(Object.keys(out.dayLanguages)).toEqual(["2026-12-01", "2026-12-02"]);
 	});
 
 	test("each published language's linguist colour, lower-case, and no others", () => {
 		expect(out.languageColors).toEqual({ Rust: "#dea584", TypeScript: "#3178c6" });
+	});
+});
+
+describe("calendar", () => {
+	const raw = (dates) => ({
+		contributionDays: dates.map((date) => ({ date, contributionCount: 1, contributionLevel: "FIRST_QUARTILE" })),
+	});
+
+	test("two windows' weeks merge by date into Sunday-first weeks, the overlap once", () => {
+		// 2026-11-29 is a Sunday. The earlier window ends mid-week, the later starts in that week.
+		const weeks = calendarWeeks(
+			[raw(["2026-11-27", "2026-11-28"]), raw(["2026-11-29", "2026-11-30"]), raw(["2026-11-30", "2026-12-01"])],
+			10,
+		);
+		expect(weeks.map((w) => w.days.map((d) => d.date))).toEqual([
+			["2026-11-27", "2026-11-28"],
+			["2026-11-29", "2026-11-30", "2026-12-01"],
+		]);
+	});
+
+	test("keeps the trailing weeks", () => {
+		expect(calendarWeeks([raw(["2026-11-21", "2026-11-22", "2026-11-29"])], 1)).toEqual([
+			{ days: [{ date: "2026-11-29", count: 1, level: 1 }] },
+		]);
 	});
 });
 

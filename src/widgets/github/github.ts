@@ -105,16 +105,21 @@ export function streak(days: readonly ContribDay[]): number {
  *  The named languages and the links are chosen from these days. */
 const SEEN_H = 162;
 export const seen = (x: number, y: number) => Math.abs(x - CX) < DESIGN_W / 2 && Math.abs(y - CY) < SEEN_H / 2;
-/** Where a day can be a link: whole on every card (a phone's body is
- *  shorter, 148 units of its 208), and not under the label (its rest state
- *  on a desktop card, in units), whose halo would hide the ring. An upstream
- *  day anywhere else still counts in the label's "↗ N upstream". */
-const LINK_H = 148;
+/** Where a day can be a link: whole on every card, and not under the
+ *  label, whose halo would hide the ring. Across, a desktop body (every card
+ *  is the same number of units wide). Down, from a desktop body's top (today
+ *  is lower on a phone, so more shows above it there) to the smallest phone
+ *  body's foot: today sits ~84px down its 104px, so 28 units show below it.
+ *  The label's zone is its rest state on a desktop card, in units. An
+ *  upstream day anywhere else still counts in the label's "↗ N upstream". */
+const LINK_UP = 81;
+const LINK_DOWN = 28;
 const LABEL = { w: 96, h: 62 };
 export const linkable = (x: number, y: number) =>
 	Math.abs(x - CX) < DESIGN_W / 2 - R &&
-	Math.abs(y - CY) < LINK_H / 2 - R &&
-	!(x < CX - DESIGN_W / 2 + LABEL.w && y < CY - LINK_H / 2 + LABEL.h);
+	y > CY - LINK_UP + R &&
+	y < CY + LINK_DOWN - R &&
+	!(x < CX - DESIGN_W / 2 + LABEL.w && y < CY - LINK_UP + LABEL.h);
 /** Drawn: any hex that reaches into the viewBox. */
 const drawn = (x: number, y: number) => x > -R && x < VIEW_W + R && y > -R && y < VIEW_H + R;
 

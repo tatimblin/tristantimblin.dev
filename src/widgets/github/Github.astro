@@ -163,6 +163,15 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		/* The upstream rings: the ink, a little quiet until pointed at. */
 		--gh-ring: var(--text-primary);
 		--gh-ring-alpha: 0.62;
+		/* Today's floor: the label's foot at rest (its inset, padding, the
+		   figure and two small lines with their gaps), then a clearance past
+		   its halo. Today sits at the body's middle or this, whichever is
+		   lower, so on a phone's short body it is in open comb below the
+		   label, not under it (the comb is drawn tall enough: ./shared.ts). */
+		--gh-label-foot: calc(
+			var(--space-2) + 4 * var(--space-1) + var(--widget-font-md) + 2.6 * var(--gh-small)
+		);
+		--gh-today-y: calc(var(--gh-label-foot) + var(--space-6));
 	}
 	:global([data-theme="dark"]) .wx-gh-body {
 		--gh-ring: white;
@@ -183,7 +192,7 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		block-size: auto;
 		aspect-ratio: var(--gh-ar);
 		inset-inline-start: var(--gh-x);
-		inset-block-start: 50%;
+		inset-block-start: max(50%, var(--gh-today-y));
 		margin-block-start: var(--gh-y);
 		pointer-events: none;
 	}
@@ -211,10 +220,14 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 	.wx-gh-up.open .wx-gh-ring {
 		stroke-dasharray: 2.1 1.5;
 	}
+	/* Pointed at, focused or selected: full strength, heavier, and edged in
+	   the card's colour, so it stands out on any fill (a white ring on a
+	   bright day, in the dark, otherwise barely changes). */
 	.wx-gh-up.is-on .wx-gh-ring,
 	.wx-gh-up:focus-visible .wx-gh-ring {
 		stroke-opacity: 1;
-		stroke-width: 1.9;
+		stroke-width: 2.2;
+		filter: drop-shadow(0 0 0.5px var(--card-background)) drop-shadow(0 0 0.5px var(--card-background));
 	}
 	/* Today: the ink, ringed in the card so it reads on any fill. */
 	.wx-gh-today {
@@ -244,25 +257,37 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		pointer-events: none;
 		outline: none;
 	}
-	/* Its halo, the card's only vignette: the card's colour from the body's
-	   corner out past the text, fading over the last --gh-feather to the
-	   right and below (two fades, intersected, which round the corner off).
-	   It runs off the card's top and left edges rather than stopping short of
-	   them, so it reads as the comb fading under the label, not a box laid
-	   on it; a feathered box-shadow read as one, most in the dark. */
+	/* Its halo, the card's only vignette: an ellipse of the card's colour
+	   sized from the label's own box (the pseudo-element's percentages are of
+	   the label, so it fits the rest state and a long repo name alike),
+	   centred up and left of the text so the text sits in its solid core, and
+	   fading out over the outer half on an eased curve. No straight edge
+	   anywhere: it reads as the comb fading under the label, not a box laid
+	   on it. The glyphs carry a tight halo of their own (text-shadow), so the
+	   text stays crisp where the ellipse has begun to fade. */
 	.wx-gh-label::before {
 		content: "";
 		position: absolute;
 		z-index: -1;
-		inset-block: calc(-1 * var(--space-5)) calc(-1 * var(--gh-feather) + var(--space-1));
-		inset-inline: calc(-1 * var(--space-5)) calc(-1 * var(--gh-feather) + var(--space-1));
-		background: var(--card-background);
-		--gh-feather: var(--space-5);
-		mask-image:
-			linear-gradient(to right, black calc(100% - var(--gh-feather)), transparent),
-			linear-gradient(to bottom, black calc(100% - var(--gh-feather)), transparent);
-		mask-composite: intersect;
-		-webkit-mask-composite: source-in;
+		inset-block: -75% -55%;
+		inset-inline: -55% -50%;
+		--gh-halo: var(--card-background);
+		background: radial-gradient(
+			closest-side,
+			var(--gh-halo) 0%,
+			var(--gh-halo) 48%,
+			color-mix(in srgb, var(--gh-halo) 88%, transparent) 60%,
+			color-mix(in srgb, var(--gh-halo) 64%, transparent) 72%,
+			color-mix(in srgb, var(--gh-halo) 34%, transparent) 84%,
+			color-mix(in srgb, var(--gh-halo) 10%, transparent) 94%,
+			transparent 100%
+		);
+		pointer-events: none;
+	}
+	.wx-gh-label {
+		text-shadow:
+			0 0 2px var(--card-background),
+			0 0 4px var(--card-background);
 	}
 	/* A selected upstream day's label is its PR's link (touch): a target of
 	   at least 24px, the name underlined. */
