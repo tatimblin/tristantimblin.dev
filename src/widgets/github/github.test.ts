@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import committed from "../../data/github.json";
-import { cardModel, getGithubStats, linkable, paletteCss, shortDate, streak, type ContribDay } from "./github";
+import { cardModel, getGithubStats, linkable, paletteCss, paletteTable, REPLAY_DAYS, shortDate, streak, type ContribDay } from "./github";
 import {
 	activityStep,
 	classify,
@@ -250,7 +250,7 @@ describe("the card", () => {
 	});
 
 	test("the fills' CSS covers both themes for every class drawn", () => {
-		const css = paletteCss(["TypeScript", "Rust"], raw.languageColors);
+		const css = paletteCss(paletteTable(["TypeScript", "Rust"], raw.languageColors));
 		for (const theme of THEMES)
 			for (const cls of [".fe", ".fp", ".fo1", ".fo4", ".f01", ".f14", ".sw-0", ".sw-1", ".sw-o"])
 				expect(css).toContain(`[data-theme="${theme}"] .wx-github ${cls}{`);
@@ -265,6 +265,24 @@ describe("the card", () => {
 			expect(ic("f04")).toBe(THEME[theme].card);
 			expect(ic("fe")).toBe(THEME[theme].ink);
 		}
+	});
+
+	test("the replay starts a fortnight back and counts the streak up to today's", () => {
+		const r = model.data.replay!;
+		expect(r.n).toBe(REPLAY_DAYS);
+		expect(r.streaks).toHaveLength(REPLAY_DAYS + 1);
+		expect(r.streaks[0]).toBe(60);
+		expect(r.streaks[REPLAY_DAYS]).toBe(60 - REPLAY_DAYS);
+		expect(r.up).toEqual([2]);
+		// Every drawn slot can look n days back; each code names a fill with both colours.
+		expect(r.seq.length).toBe(60);
+		for (const ch of r.seq) {
+			const code = ch.charCodeAt(0) - 48;
+			expect(r.fills.light[code]).toHaveLength(2);
+			expect(r.fills.dark[code]).toHaveLength(2);
+		}
+		// Day 0 (today, TypeScript, 3 commits): the main language's step 2.
+		expect(r.fills.light[r.seq.charCodeAt(0) - 48]![0]).toBe(paletteTable(["TypeScript", "Rust"], raw.languageColors).light.f02![0]);
 	});
 
 	test("no data, no card", () => {
@@ -288,7 +306,9 @@ describe("the committed github.json", () => {
 
 	test("the client data carries language names and day indexes only", () => {
 		const { data } = model!;
-		expect(Object.keys(data).sort()).toEqual(["days", "langs", "swatch"]);
+		expect(Object.keys(data).sort()).toEqual(["days", "langs", "replay", "swatch"]);
+		// The replay: fill codes and colours, link indexes, streaks, the icon. No names.
+		expect(Object.keys(data.replay!).sort()).toEqual(["fills", "icon", "iconSize", "n", "seq", "streaks", "up"]);
 		for (const l of data.langs) expect(Object.keys(committed.languageColors)).toContain(l);
 	});
 });

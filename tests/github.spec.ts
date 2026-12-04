@@ -26,6 +26,8 @@ const open = async (page: Page) => {
 	// Its entrance moves it: measure once it has landed.
 	await expect(el).toHaveAttribute("data-reveal-state", "in");
 	await el.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)));
+	// And its own entrance, the replay, has ended.
+	await expect(el).not.toHaveClass(/is-replaying/, { timeout: 5000 });
 	return el;
 };
 
@@ -231,6 +233,49 @@ test.describe("desktop", () => {
 			const [r, g, b] = sw.match(/\d+/g)!.map(Number);
 			expect(Math.max(r!, g!, b!) - Math.min(r!, g!, b!)).toBeGreaterThan(30);
 		}
+	});
+});
+
+test.describe("the entrance", () => {
+	test.use({ viewport: { width: 1440, height: 900 } });
+
+	test("replays the last fortnight on a canvas as the card is shown, once, and lands on the real card", async ({ page }) => {
+		await page.goto("/");
+		const el = card(page);
+		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
+		// Mounted ahead of its reveal: set up, the comb hidden under the canvas,
+		// the streak a fortnight back.
+		await expect(el).toHaveClass(/is-replaying/);
+		await expect(el.locator("canvas.wx-gh-replay")).toHaveCount(1);
+		const start = Number((await el.locator("[data-gh-streak]").textContent())!.replace(/,/g, "")) || 0;
+		await el.scrollIntoViewIfNeeded();
+		const seen = new Set<string>();
+		while (await el.evaluate((e) => e.classList.contains("is-replaying"))) {
+			seen.add((await el.locator("[data-gh-streak]").textContent())!);
+			await page.waitForTimeout(30);
+		}
+		// It counted up, a step at a time, and ended on today.
+		expect(seen.size).toBeGreaterThan(3);
+		await expect(el.locator("canvas")).toHaveCount(0);
+		await expect(el.locator("svg.wx-gh-layer")).toBeVisible();
+		const streak = await el.locator("[data-gh-streak]").textContent();
+		expect(Number(streak!.replace(/,/g, ""))).toBeGreaterThan(start);
+		// Never again: scrolled away and back, it stays the real card.
+		await page.evaluate(() => scrollTo(0, 0));
+		await el.scrollIntoViewIfNeeded();
+		await page.waitForTimeout(300);
+		await expect(el).not.toHaveClass(/is-replaying/);
+	});
+
+	test("under reduced motion there is no replay", async ({ page }) => {
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.goto("/");
+		const el = card(page);
+		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
+		await el.scrollIntoViewIfNeeded();
+		await page.waitForTimeout(300);
+		await expect(el).not.toHaveClass(/is-replaying/);
+		await expect(el.locator("canvas")).toHaveCount(0);
 	});
 });
 

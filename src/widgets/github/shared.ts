@@ -71,6 +71,9 @@ export function spiral(n: number): Array<[number, number]> {
 /** An axial cell's centre, in units. */
 export const centre = (q: number, r: number): [number, number] => [CX + COL * (q + r / 2), CY + ROW * r];
 
+/** Drawn: any hex that reaches into the viewBox. */
+export const drawn = (x: number, y: number) => x > -R && x < VIEW_W + R && y > -R && y < VIEW_H + R;
+
 /** A pointy-top hexagon's path. */
 export function hexPath(x: number, y: number, radius: number): string {
 	let d = "";
@@ -109,4 +112,25 @@ export interface ClientData {
 	days: number[];
 	/** Per entry of `langs`: its swatch's class suffix (0–2, or "o"). */
 	swatch: string[];
+	/** The entrance's replay (./client.ts), or none. */
+	replay?: Replay;
+}
+
+/** The entrance: the comb as of `n` days ago, stepped forward to today. */
+export interface Replay {
+	/** Days back it starts. */
+	n: number;
+	/** Each day's fill, by spiral index (0 = today), as one character a day:
+	 *  an index into `fills`. Long enough for every drawn slot to look `n`
+	 *  days back. */
+	seq: string;
+	/** Per fill: its colour and the colour of a PR icon on it, per theme. */
+	fills: Record<"light" | "dark", Array<[string, string]>>;
+	/** Spiral indexes of the days that end as links (their icon rides along). */
+	up: number[];
+	/** The streak as of 0 … n days ago. */
+	streaks: number[];
+	/** The PR icon's path (16 units) and its size in the comb's units. */
+	icon: string;
+	iconSize: number;
 }

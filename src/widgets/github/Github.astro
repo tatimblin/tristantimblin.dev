@@ -24,8 +24,9 @@
 // icon (Octicons) and its repo; a day with no commit language leaves it at
 // rest. On touch the first tap on an upstream day selects it and the label
 // becomes the link. On a fine pointer the whole comb drifts a few px toward
-// it. Without the script the card is the rest state and the PR days are plain
-// links.
+// it. The first time the page shows the card, the comb replays the last
+// fortnight up to today like a radar loop (./replay.ts). Without the script
+// the card is the rest state and the PR days are plain links.
 //
 // The comb is one SVG, drawn here at build time in a fixed space
 // (./shared.ts) and stretched to the body's width: one <path> per fill
@@ -119,7 +120,7 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 					<a class="wx-gh-label" data-gh-label>
 						<span class="wx-gh-rest" data-gh-rest>
 							<Figure unit="day streak" class="wx-gh-figure">
-								{card.streak.toLocaleString("en-US")}
+								<span data-gh-streak>{card.streak.toLocaleString("en-US")}</span>
 							</Figure>
 							{card.main && (
 								<Mono class="wx-gh-line">
@@ -195,6 +196,12 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 	}
 	/* While the pointer is over the card (and for a second after), the comb
 	   is its own compositor layer, so the drift moves it without repainting. */
+	/* The entrance (./replay.ts) plays on a canvas over the comb; the comb
+	   itself, the final state, waits under it. Only the script sets the
+	   class, and every way the entrance ends removes it. */
+	:global(.wx-github.is-replaying) svg.wx-gh-layer {
+		visibility: hidden;
+	}
 	:global(.wx-github.is-hot) .wx-gh-layer {
 		will-change: transform;
 	}

@@ -11,7 +11,8 @@
 // client.
 import data from "../../data/github.json";
 import { activityStep, classify, contrast, otherRamp, resolveRamps, THEME, THEMES, type DayLangs } from "./palette";
-import { centre, type ClientData, CX, CY, DESIGN_W, hexPath, R, R_DRAWN, spiral, VIEW_H, VIEW_W } from "./shared";
+import { centre, type ClientData, CX, CY, DESIGN_W, drawn, hexPath, R, R_DRAWN, type Replay, spiral } from "./shared";
+import { PR_OPEN } from "./octicons";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -126,8 +127,6 @@ export const linkable = (x: number, y: number) =>
 	y > CY - LINK_UP + R &&
 	y < CY + LINK_DOWN - R &&
 	!(x < CX - DESIGN_W / 2 + LABEL.w && y < CY - LINK_UP + LABEL.h);
-/** Drawn: any hex that reaches into the viewBox. */
-const drawn = (x: number, y: number) => x > -R && x < VIEW_W + R && y > -R && y < VIEW_H + R;
 
 export interface Link {
 	/** Its day's spiral index. */
@@ -184,6 +183,7 @@ export function cardModel(gh: GithubStats): CardModel | null {
 
 	const v = classify(inCard.map((c) => ({ count: c.day.count, langs: c.langs })));
 	const { shown } = v;
+	const table = paletteTable(shown, gh.languageColors);
 
 	// Upstream PRs by day. Two on one day share its hex, which links the later.
 	const upBy = new Map(gh.upstream.map((u) => [u.date, u]));
@@ -223,7 +223,7 @@ export function cardModel(gh: GithubStats): CardModel | null {
 		paths: [...groups].map(([cls, ds]) => ({ cls, d: ds.join("") })),
 		links,
 		shown: inCard.length,
-		css: paletteCss(shown, gh.languageColors),
+		css: paletteCss(table),
 		data: {
 			langs,
 			days: back.map((d) => {
@@ -231,7 +231,46 @@ export function cardModel(gh: GithubStats): CardModel | null {
 				return k ? langs.indexOf(k) : -1;
 			}),
 			swatch: langs.map((k) => (shown.includes(k) ? String(shown.indexOf(k)) : "o")),
+			replay: replayData(gh, back, cells, links, table, (d) =>
+				fillClass(v.classOf({ count: d.count, langs: gh.dayLanguages[d.date] }), d.count, shown),
+			),
 		},
+	};
+}
+
+/** How many days back the entrance starts: a fortnight, enough to read as
+ *  weather moving in, short enough to settle in about a second and a half. */
+export const REPLAY_DAYS = 14;
+
+/** The entrance's data (./shared.ts Replay): each drawn slot's day and the
+ *  days before it back to REPLAY_DAYS further, as fill codes. */
+function replayData(
+	gh: GithubStats,
+	back: readonly ContribDay[],
+	cells: ReadonlyArray<{ i: number }>,
+	links: readonly Link[],
+	table: PaletteTable,
+	fillOf: (d: ContribDay) => string,
+): Replay | undefined {
+	const n = Math.min(REPLAY_DAYS, back.length - 1);
+	if (n < 1) return undefined;
+	const last = Math.min(back.length, Math.max(...cells.map((c) => c.i)) + n + 1);
+	const codes = Object.keys(table.light);
+	const code = (cls: string) => String.fromCharCode(48 + Math.max(0, codes.indexOf(cls)));
+	let seq = "";
+	for (let i = 0; i < last; i++) seq += code(fillOf(back[i]!));
+	const fwd = gh.days;
+	return {
+		n,
+		seq,
+		fills: {
+			light: codes.map((c) => table.light[c]!),
+			dark: codes.map((c) => table.dark[c]!),
+		},
+		up: links.map((l) => l.i),
+		streaks: Array.from({ length: n + 1 }, (_, k) => streak(fwd.slice(0, fwd.length - k))),
+		icon: PR_OPEN,
+		iconSize: Number(ICON_SIZE.toFixed(3)),
 	};
 }
 
@@ -246,37 +285,53 @@ const ICON_SIZE = ICON * Math.sqrt(3) * R_DRAWN;
 /** A language with no linguist colour: a neutral, which the ramp turns steel. */
 const NO_COLOUR = "#888888";
 
+/** Per theme: each fill class → [its colour, a PR icon's colour on it];
+ *  and each swatch class → its colour. */
+export interface PaletteTable {
+	light: Record<string, [string, string]>;
+	dark: Record<string, [string, string]>;
+	swatch: Record<"light" | "dark", Record<string, string>>;
+}
+
 /**
  * The fills and swatches, for both themes: computed here, not tokens,
- * because they come from the languages in the data. Global selectors under
- * the card's class (its paths and swatches carry these classes), keyed on
- * the theme attribute as every theme rule is.
+ * because they come from the languages in the data. A PR icon on a fill is
+ * the ink or the card, whichever contrasts more with that step, so pale
+ * steps take the ink and deep ones the card, in either theme.
  */
-export function paletteCss(shown: readonly string[], colors: Record<string, string>): string {
-	let css = "";
+export function paletteTable(shown: readonly string[], colors: Record<string, string>): PaletteTable {
+	const out: PaletteTable = { light: {}, dark: {}, swatch: { light: {}, dark: {} } };
 	for (const theme of THEMES) {
 		const t = THEME[theme];
-		const rules: string[] = [];
-		// Each fill, and the colour of a PR icon drawn on it (`ic-<class>`):
-		// the ink or the card, whichever contrasts more with that step, so
-		// pale steps take the ink and deep ones the card, in either theme.
 		const fill = (cls: string, c: string) => {
-			rules.push(`.${cls}{fill:${c}}`);
-			const ic = contrast(c, t.ink) >= contrast(c, t.card) ? t.ink : t.card;
-			rules.push(`.ic-${cls}{fill:${ic};stroke:${ic}}`);
+			out[theme][cls] = [c, contrast(c, t.ink) >= contrast(c, t.card) ? t.ink : t.card];
 		};
 		fill("fe", t.empty);
 		fill("fp", t.pr);
 		const other = otherRamp(theme);
 		other.forEach((c, s) => fill(`fo${s + 1}`, c));
-		rules.push(`.sw-o{background:${other[2]}}`);
+		out.swatch[theme]["sw-o"] = other[2]!;
 		resolveRamps(
 			shown.map((name) => ({ name, color: colors[name] ?? NO_COLOUR })),
 			theme,
 		).forEach((r, k) => {
 			r.ramp.forEach((c, s) => fill(`f${k}${s + 1}`, c));
-			rules.push(`.sw-${k}{background:${r.ramp[2]}}`);
+			out.swatch[theme][`sw-${k}`] = r.ramp[2]!;
 		});
+	}
+	return out;
+}
+
+/** The table as CSS: global selectors under the card's class (its paths,
+ *  icons and swatches carry these classes), keyed on the theme attribute as
+ *  every theme rule is. */
+export function paletteCss(table: PaletteTable): string {
+	let css = "";
+	for (const theme of THEMES) {
+		const rules: string[] = [];
+		for (const [cls, [c, ic]] of Object.entries(table[theme]))
+			rules.push(`.${cls}{fill:${c}}`, `.ic-${cls}{fill:${ic};stroke:${ic}}`);
+		for (const [cls, c] of Object.entries(table.swatch[theme])) rules.push(`.${cls}{background:${c}}`);
 		css += rules.map((rule) => `[data-theme="${theme}"] .wx-github ${rule}`).join("");
 	}
 	return css;

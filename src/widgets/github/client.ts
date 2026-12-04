@@ -22,9 +22,14 @@
 //     (`is-hot`, will-change) on pointerenter and demoted a second after it
 //     settles home.
 //
+//  3. THE ENTRANCE (./replay.ts): the first time the page shows the card,
+//     the comb replays the last fortnight up to today. Both of the above
+//     wait for it.
+//
 // The days' languages arrive as JSON (./github.ts cardModel); no network,
 // no persisted state.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
+import { replay } from "./replay";
 import { cellAt, centre, type ClientData, hexPath, R_DRAWN, spiral, VIEW_W } from "./shared";
 
 /** The drift's reach, in CSS px. */
@@ -33,7 +38,8 @@ const MAX = 6;
 const TAU_IN = 90;
 const TAU_HOME = 220;
 
-export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetContext) {
+export function mount(widget: HTMLElement, ctx: WidgetContext) {
+	const { signal, frame, activity } = ctx;
 	const body = widget.querySelector<HTMLElement>("[data-gh-body]");
 	const layer = widget.querySelector<SVGSVGElement>("[data-gh-layer]");
 	const hov = widget.querySelector<SVGPathElement>("[data-gh-hov]");
@@ -46,6 +52,7 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 	if (!body || !layer || !hov || !label || !rest || !day || !sw || !t1 || !json) return;
 
 	const data = JSON.parse(json.textContent ?? "{}") as ClientData;
+	let replaying = false;
 	const cells = spiral(data.days.length);
 	const index = new Map(cells.map(([q, r], i) => [`${q},${r}`, i]));
 	const links = new Map(
@@ -81,6 +88,7 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 	let asLink = false;
 	let on: SVGAElement | null = null;
 	const show = (i: number, link = false) => {
+		if (replaying) return; // the entrance is playing: the card is inert
 		// A day with no commit language (reviews only, or nothing) and no
 		// link: the label stays at rest.
 		if (i >= 0 && !links.has(i) && (data.days[i] ?? -1) < 0) i = -1;
@@ -164,7 +172,7 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 	body.addEventListener(
 		"click",
 		(e) => {
-			if (lastType === "mouse" || lastType === "keyboard") return; // links just open
+			if (replaying || lastType === "mouse" || lastType === "keyboard") return; // links just open
 			const target = e.target as Element;
 			if (target.closest("[data-gh-label]")) return; // the label's link: the second tap opens it
 			forget();
@@ -235,7 +243,7 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 	// allowed, and a pointer that hovers. Stopping eases home.
 	let stop: AbortController | null = null;
 	const sync = () => {
-		const want = !signal.aborted && activity.animate && fine.matches;
+		const want = !signal.aborted && !replaying && activity.animate && fine.matches;
 		if (want && !stop) {
 			stop = new AbortController();
 			const o = { signal: stop.signal, passive: true };
@@ -270,6 +278,14 @@ export function mount(widget: HTMLElement, { signal, frame, activity }: WidgetCo
 	};
 	activity.subscribe(sync);
 	fine.addEventListener("change", sync, { signal });
+	// ── The entrance (./replay.ts): a fortnight stepped forward to today, as
+	// the page first shows the card. Hover and drift wait for it to end.
+	replaying =
+		!!data.replay &&
+		replay(widget, layer, widget.querySelector("[data-gh-streak]"), data.replay, ctx, () => {
+			replaying = false;
+			sync();
+		});
 	signal.addEventListener("abort", () => {
 		stop?.abort();
 		clearTimeout(demote);
