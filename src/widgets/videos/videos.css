@@ -8,8 +8,11 @@
  * stage and grid the chrome rides over, the playhead marker, and the ruler
  * and its year labels, which the two-column grid hides — the package's `fill` attribute and
  * --vc-stage-radius do the rest. The .wx-videos prefix keeps everything
- * contained to this widget; the grid rule below keys on the grid that HOLDS it
- * (:has), so the page needs no class of its own for it. */
+ * contained to this widget; the grid rule below keys on .wx-videos-host, which
+ * the page that places the card puts on its grid (HomeLayout.astro). Not a
+ * :has(.wx-videos): Blink re-matches a :has() subject on every node inserted
+ * under it, so each card's mount re-styled the whole grid as the page
+ * scrolled. */
 
 /* THE RULER'S ROOM. The carousel is `fill` with `ruler-side="right"`, so its
    ruler and the gap before it OVERHANG the cell by --vc-ruler-w + --vc-main-gap
@@ -21,7 +24,7 @@
    the margin outside the container already holds the ruler: only the part it
    can't absorb is reserved, and once the margin is wide enough the grid — and
    the card's right edge — runs to the container edge like every other row. */
-.ds-widget-grid:has(.wx-videos) {
+.ds-widget-grid.wx-videos-host {
 	padding-inline-end: max(
 		0px,
 		var(--vc-ruler-w) + var(--vc-main-gap) -
@@ -35,9 +38,9 @@
    clip sits between them (THE CLIP'S BOX, below), the phone's footer is
    restated with the scrubber's parts at the compact step, and the opener
    reads the same numbers to park the tile (HomeLayout.astro), so they are
-   declared up here on the grid, and on any grid: a :has(.wx-videos) would
-   leave them undefined for what paints before the parser reaches the card,
-   and the opener's whole geometry with them. tests/video-card.spec.ts holds
+   declared up here on the grid, and on any grid: a rule that needed the card
+   could leave them undefined for what paints before it, and the opener's
+   whole geometry with them. tests/video-card.spec.ts holds
    them to the real chrome. A band is the element plus the frame's edge
    outside it. */
 .ds-widget-grid {
@@ -381,7 +384,7 @@
    stays pointer-events: none; ./client.ts sets data-vc-docked. A viewport
    query, as the grid's is — this follows the column count, not the cell. */
 @media (max-width: 900px) {
-	.ds-widget-grid:has(.wx-videos) {
+	.ds-widget-grid.wx-videos-host {
 		--vc-ruler-w: 0px;
 		--vc-main-gap: 0px;
 	}

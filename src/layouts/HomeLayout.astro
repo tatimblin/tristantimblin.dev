@@ -90,7 +90,9 @@ const props = Astro.props;
 	</Fragment>
 	<SiteHeader />
 	<main class="container home">
-		<WidgetGrid cols={4}>
+		{/* .wx-videos-host: this grid holds the videos card, whose ruler it makes
+		     room for (videos.css). */}
+		<WidgetGrid cols={4} class="wx-videos-host">
 			{/* Phones and tablets only: the grid is never created on a wider screen.
 			     H.264 alone: an iPhone takes the AV1 .webm and stops on it, after a
 			     play or before the first frame. */}
