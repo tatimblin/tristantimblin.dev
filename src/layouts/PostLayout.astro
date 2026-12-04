@@ -147,7 +147,7 @@ const neighbours = [
 					    its Fig. 01 — the column the figure leaves empty. */}
 					{hero && (
 						<Fig no="01" caption={hero.caption ?? hero.alt} layout="ruled" class="post__fig" data-post-hero="">
-							<Img src={hero.src} alt={hero.alt} priority />
+							<Img src={hero.src} loop={hero.loop} alt={hero.alt} priority />
 						</Fig>
 					)}
 				</Grid>

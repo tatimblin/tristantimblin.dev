@@ -694,6 +694,37 @@ test.describe("/txt/<slug> — the post page", () => {
 		expect(first.y).toBeGreaterThan(lead.y + lead.height);
 	});
 
+	test("an animated hero plays like a GIF (its still under reduced motion), in the still's box; the card is its own", async ({
+		page,
+	}) => {
+		const hero = page.locator("[data-post-hero] img");
+		// What the browser actually drew, and how big.
+		const drawn = () => hero.evaluate((img: HTMLImageElement) => img.currentSrc);
+
+		await page.goto(LATEST);
+		await expect(hero).toHaveJSProperty("complete", true);
+		expect(await drawn()).toMatch(/\/_astro\/subhumans-loop\.[^/]*\.avif$/);
+		// No controls: an <img>, eager and first, sized by the still.
+		await expect(hero).toHaveAttribute("fetchpriority", "high");
+		await expect(hero).toHaveAttribute("width", "1600");
+		await expect(hero).toHaveAttribute("height", "1000");
+		await expect(hero).toHaveAttribute("src", /\/_astro\/subhumans-loop\.[^/]*\.webp$/);
+		const moving = await box(page, "[data-post-hero] img");
+		expect(Math.abs(moving.width / moving.height - 1.6)).toBeLessThan(0.01);
+		// The social card is the PNG still, not the loop's opening frame.
+		await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+			"content",
+			/\/_astro\/subhumans-terminal\.[^/]*\.jpg$/,
+		);
+
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.reload();
+		await expect(hero).toHaveJSProperty("complete", true);
+		expect(await drawn()).toMatch(/\/_astro\/subhumans-loop-still\.[^/]*\.avif$/);
+		const still = await box(page, "[data-post-hero] img");
+		expect(Math.abs(still.height - moving.height)).toBeLessThanOrEqual(1);
+	});
+
 	test("the sections: numbered 00…, 00 headed Intro, the head sticky in the first column, the text in the next two", async ({
 		page,
 	}) => {
