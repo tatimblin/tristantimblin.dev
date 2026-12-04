@@ -76,15 +76,23 @@ const genreVar = (g: string) => `var(--genre-${g.toLowerCase().replace(/[^a-z]+/
 /* Writes only what changed. A write to an inline style or an SVG attribute
    restyles the element (and an SVG geometry attribute re-lays it out) even
    when it sets the value it already had, and a redraw sets every one: on a
-   hundred-odd ticks, that was most of the card's work as it mounted. */
-const written = new WeakMap<Element, Map<string, string>>();
-/** Sets an inline style property, unless it was last set to `value` here. */
+   hundred-odd ticks, that was most of the card's work as it mounted.
+   The element's own inline value is the truth. The browser reserializes
+   some values ("0.500" reads back "0.5", the transform gains spaces), so
+   each write also remembers what it set and what that read back as: a
+   value that still reads back the same is skipped, and one changed or
+   cleared by anything else is written again. */
+const written = new WeakMap<Element, Map<string, [set: string, read: string]>>();
+/** Sets an inline style property ("" clears it), unless it already holds
+ *  `value`. */
 const css = (el: HTMLElement | SVGElement, prop: string, value: string) => {
+	const now = el.style.getPropertyValue(prop);
 	let last = written.get(el);
 	if (!last) written.set(el, (last = new Map()));
-	if (last.get(prop) === value) return;
-	last.set(prop, value);
+	const seen = last.get(prop);
+	if (now === value || (seen && seen[0] === value && seen[1] === now)) return;
 	el.style.setProperty(prop, value);
+	last.set(prop, [value, el.style.getPropertyValue(prop)]);
 };
 /** Sets an attribute, unless it already holds `value`. */
 const attr = (el: Element, name: string, value: string) => {
@@ -259,8 +267,6 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 		p.style.setProperty("--gc", genreVar(G.g));
 		return p;
 	});
-	/** Whether each tick was last drawn showing (none, before the first draw). */
-	const tickLit = films.map(() => false);
 	let capsDrawn: Geo | null = null;
 	const nowDot = mk("circle", "wx-amc-now", svg);
 	const halo = mk("line", "wx-amc-halo", svg);
@@ -301,24 +307,34 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 	const measure = (): Geo | null => {
 		const w = body.clientWidth;
 		const h = body.clientHeight;
-		let capTop = 0;
-		let u = 0;
+		if (!w || !h) return null;
+		const unit = (top: number) => Math.max(0.3, Math.min(w / 210, top / 112));
 		// The mock's 210 units across, unless the body is too short for the
 		// fan over the caption; then the height decides. The caption's gap is
 		// in --amc-u, so a new unit can move the caption it was read from:
 		// read again until it holds (once more, in practice), rather than
 		// drawing everything twice, the second time when the card's
 		// ResizeObserver happens to report. Meanwhile the unit is set on the
-		// caption alone, so each read restyles the caption, not the card.
+		// caption alone, so each read restyles the caption, not the card;
+		// once it holds it goes on the card and the caption's is cleared.
+		// The caption's place and the unit kept are always read together, so
+		// a later relayout finds the same geometry.
+		let capTop = cap.offsetTop;
+		if (capTop <= 0) return null;
+		let u = unit(capTop);
 		for (let pass = 0; pass < 3; pass++) {
-			capTop = cap.offsetTop;
-			if (!w || !h || capTop <= 0) return null;
-			const next = Math.max(0.3, Math.min(w / 210, capTop / 112));
-			if (next === u) break;
-			u = next;
 			css(cap, "--amc-u", `${u}px`);
+			capTop = cap.offsetTop;
+			if (capTop <= 0) {
+				css(cap, "--amc-u", "");
+				return null;
+			}
+			const next = unit(capTop);
+			if (next === u || pass === 2) break;
+			u = next;
 		}
 		css(widget, "--amc-u", `${u}px`);
+		css(cap, "--amc-u", "");
 		const pw = FAN.posterW * u;
 		const ph = pw * 1.5;
 		const R = GAUGE.R * u;
@@ -420,7 +436,7 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 			const c = s.el;
 			if (!s.on) {
 				css(c, "display", "none");
-				if (c.hasAttribute("data-active")) c.removeAttribute("data-active");
+				c.removeAttribute("data-active");
 				continue;
 			}
 			const w = byFilm.get(s.film)!;
@@ -441,8 +457,7 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 			// Nearer the centre on top; level, the later film (the order one
 			// card per film had in the DOM).
 			css(c, "z-index", String(p.z * N + s.film));
-			const centre = Math.abs(w.d) < 0.5;
-			if (c.hasAttribute("data-active") !== centre) c.toggleAttribute("data-active", centre);
+			c.toggleAttribute("data-active", Math.abs(w.d) < 0.5);
 		}
 	};
 
@@ -463,20 +478,18 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 		const tickOp = 1 - smoothstep(blend, 0.35, 0.9);
 		const capOp = smoothstep(blend, 0.45, 1);
 
-		// Only the ticks in sight are moved: one faded out is set to 0 once and
+		// Only the ticks in sight are moved: one faded out is hidden once and
 		// then left alone until it comes back (about 30 of them show at a time).
 		for (let i = 0; i < N; i++) {
 			const thD = (placeOf.date[i] - pd) * pitch;
 			const th = eb === 0 ? thD : lerp(thD, genreAngle(groups, g.arcs, placeOf.genre[i]), eb);
 			const op = (1 - smoothstep(Math.abs(th), span * 0.7, span * 1.15)) * tickOp;
 			if (op === 0) {
-				if (tickLit[i]) {
-					css(ticks[i], "opacity", "0");
-					tickLit[i] = false;
-				}
+				// Out of sight: its opacity cleared, back to the CSS's 0 (a tick
+				// never in sight has none to clear, so nothing is written).
+				css(ticks[i], "opacity", "");
 				continue;
 			}
-			tickLit[i] = true;
 			const inner = majors.has(i) || up[i] ? g.rMaj : g.rIn;
 			line(ticks[i], pt(g, th, g.R), pt(g, th, inner));
 			css(ticks[i], "opacity", op.toFixed(3));
@@ -493,7 +506,7 @@ export function mountFan(widget: HTMLElement, films: Film[], today = new Date(),
 		}
 		groups.forEach((H, k) => {
 			css(caps[k], "opacity", capOp.toFixed(3));
-			if (caps[k].hasAttribute("data-on") !== (H === G)) caps[k].toggleAttribute("data-on", H === G);
+			caps[k].toggleAttribute("data-on", H === G);
 		});
 
 		// NOW: between the last film seen and the first booked, DATE only.
