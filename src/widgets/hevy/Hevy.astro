@@ -339,6 +339,12 @@ const img = (name: string) => ({
 	.wx-hv-layer {
 		transition: opacity var(--duration-quick) var(--ease-standard);
 	}
+	/* In the dark the body is turned down a touch to a warm clay grey, its
+	   painted detail kept, so the blue muscles lead. */
+	:global([data-theme="dark"]) .wx-hv-base {
+		filter: grayscale(1) sepia(0.1) contrast(0.88) brightness(0.86);
+	}
+
 	/* The chart: the SVG stretched to the body's width at the chart's height.
 	   A slider once ./client.ts has made it one: a crosshair, its ring inside
 	   the box's edge, and vertical drags left to the page. */
