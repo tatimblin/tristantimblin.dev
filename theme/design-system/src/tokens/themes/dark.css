@@ -60,6 +60,9 @@
 	--contrib-3: #26a641;
 	--contrib-4: #39d353;
 	--baywheels: #958be0;
+	/* The blue Hevy paints a muscle, as the figure's art is painted (one value:
+	   the art does not change with the theme). */
+	--hevy: #5592c8;
 
 	/* GENRES. Lifted for the dark card, and muted less: a third-strength mix
 	   into near-black left the idle buckets one muddy value. */

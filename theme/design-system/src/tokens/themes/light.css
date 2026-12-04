@@ -54,6 +54,9 @@
 	--contrib-3: #30a14e;
 	--contrib-4: #216e39;
 	--baywheels: #6f63c9;
+	/* The blue Hevy paints a muscle, as the figure's art is painted (one value:
+	   the art does not change with the theme). */
+	--hevy: #5592c8;
 
 	/* GENRES. The A-List card's eight genre buckets, one colour each, at
 	   matched chroma with their lightness spread so neighbours part in value
