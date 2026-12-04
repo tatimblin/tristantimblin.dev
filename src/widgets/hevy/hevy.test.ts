@@ -152,6 +152,10 @@ describe("the committed file", () => {
 		expect(card.latest.figure).toEqual(card.data.days[55]!);
 	});
 
+	test("the chart's ends are its first and last dates, never \"today\"", () => {
+		expect(card.ends).toEqual([shortDate(stats.weeks[0]!.from), shortDate(stats.weeks.at(-1)!.to)]);
+	});
+
 	test("the slider's words for a day", () => {
 		const text = dayValueText(card.data, 55);
 		expect(text).toStartWith(`${longDate(stats.weeks.at(-1)!.to)}, week of `);

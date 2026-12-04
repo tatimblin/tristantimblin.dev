@@ -226,6 +226,8 @@ export interface CardModel {
 	blocks: { d: string; colour: string }[];
 	/** The marker at the last day. */
 	marker: { x: number };
+	/** The chart's two ends: the first day and the last. */
+	ends: [string, string];
 	/** The last day, as the card shows it at rest: its week's Figure, the
 	 *  figure and its alt. */
 	latest: { num: string; figure: number[]; alt: string; day: number };
@@ -249,6 +251,7 @@ export function cardModel(h: HevyStats): CardModel | null {
 			colour: consistencyColour(h.weeks[i]!.hit, h.weeks[i]!.planned),
 		})),
 		marker: { x: Math.round(dayX(last, n) * 100) / 100 },
+		ends: [shortDate(h.weeks[0]!.from), shortDate(h.weeks.at(-1)!.to)],
 		latest: { num: weeks.at(-1)!.num, figure: data.days[last]!, alt: heatAlt(h.days[last]!), day: last },
 		data,
 	};

@@ -4,7 +4,7 @@
 // arrow keys step a day, Page Up/Down a week, Home/End the ends, and Escape
 // or leaving it goes back to the last day. For the picked day the figure
 // shows the heat as of that day and the Figure that day's week's change; its
-// date takes the Figure's unit ("week" at rest), and the other weeks step back.
+// date replaces the chart's ends, and the other weeks step back.
 //
 // Every day's figure and every week's readings were computed at build time
 // (./hevy.ts cardModel) and arrive as JSON, so this only looks them up and
@@ -87,8 +87,12 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 		glow.setAttribute("x", String(x - glowW / 2));
 		plot.classList.toggle("is-scrubbing", Boolean(scrub));
 		weeks.forEach((g, i) => g.classList.toggle("is-active", Boolean(scrub) && i === week));
-		setText(date, scrub ? longDate(addDays(data.start, day)) : "week");
-		date.toggleAttribute("data-pinned", Boolean(scrub?.pinned));
+		if (scrub) {
+			setText(date, longDate(addDays(data.start, day)));
+			date.style.left = `${((x / CHART_W) * 100).toFixed(2)}%`;
+			date.dataset.align = x < CHART_W * 0.12 ? "start" : x > CHART_W * 0.88 ? "end" : "";
+			date.toggleAttribute("data-pinned", scrub.pinned);
+		}
 		setText(num, data.weeks[week]!.num);
 		const figure = data.days[day]!;
 		layers.forEach((img, i) => {
