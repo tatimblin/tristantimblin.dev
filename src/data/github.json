@@ -1,7 +1,7 @@
 {
-	"updated": "2026-12-03",
+	"updated": "2026-12-04",
 	"username": "tatimblin",
-	"totalContributions": 3927,
+	"totalContributions": 3972,
 	"weeks": [
 		{
 			"days": [
@@ -456,8 +456,8 @@
 				},
 				{
 					"date": "2026-02-19",
-					"count": 0,
-					"level": 0
+					"count": 2,
+					"level": 1
 				},
 				{
 					"date": "2026-02-20",
@@ -2055,42 +2055,631 @@
 				},
 				{
 					"date": "2026-12-03",
-					"count": 2,
+					"count": 25,
+					"level": 1
+				},
+				{
+					"date": "2026-12-04",
+					"count": 20,
 					"level": 1
 				}
 			]
 		}
 	],
-	"languages": [
+	"dayLanguages": {
+		"2025-12-07": {
+			"Rust": 1
+		},
+		"2025-12-08": {
+			"Rust": 3
+		},
+		"2025-12-09": {
+			"Rust": 1
+		},
+		"2025-12-10": {
+			"Rust": 1
+		},
+		"2025-12-13": {
+			"Rust": 1
+		},
+		"2025-12-16": {
+			"Rust": 2
+		},
+		"2025-12-21": {
+			"Rust": 3
+		},
+		"2025-12-28": {
+			"Rust": 1,
+			"TypeScript": 1
+		},
+		"2026-01-01": {
+			"Rust": 1
+		},
+		"2026-01-03": {
+			"Rust": 4
+		},
+		"2026-01-04": {
+			"Rust": 2
+		},
+		"2026-01-07": {
+			"Rust": 1
+		},
+		"2026-01-08": {
+			"Rust": 1
+		},
+		"2026-01-10": {
+			"Rust": 1
+		},
+		"2026-01-11": {
+			"Rust": 1
+		},
+		"2026-01-14": {
+			"Rust": 1
+		},
+		"2026-01-18": {
+			"Rust": 2
+		},
+		"2026-01-19": {
+			"Rust": 25
+		},
+		"2026-01-20": {
+			"Rust": 4
+		},
+		"2026-01-21": {
+			"Rust": 3
+		},
+		"2026-01-22": {
+			"Rust": 2
+		},
+		"2026-01-23": {
+			"Rust": 1
+		},
+		"2026-01-24": {
+			"Rust": 5
+		},
+		"2026-02-02": {
+			"Rust": 3,
+			"TypeScript": 2
+		},
+		"2026-02-03": {
+			"TypeScript": 1
+		},
+		"2026-02-06": {
+			"Rust": 1
+		},
+		"2026-02-08": {
+			"Rust": 1
+		},
+		"2026-02-16": {
+			"TypeScript": 4
+		},
+		"2026-02-18": {
+			"Rust": 1
+		},
+		"2026-02-19": {
+			"TypeScript": 1
+		},
+		"2026-02-20": {
+			"Rust": 3
+		},
+		"2026-02-21": {
+			"Rust": 2
+		},
+		"2026-02-22": {
+			"Rust": 1
+		},
+		"2026-02-23": {
+			"Rust": 2
+		},
+		"2026-02-24": {
+			"Rust": 16
+		},
+		"2026-02-25": {
+			"Rust": 1
+		},
+		"2026-02-26": {
+			"Rust": 6
+		},
+		"2026-02-27": {
+			"Rust": 1
+		},
+		"2026-02-28": {
+			"Rust": 16
+		},
+		"2026-03-01": {
+			"Rust": 14
+		},
+		"2026-03-02": {
+			"Rust": 2
+		},
+		"2026-03-03": {
+			"Rust": 1
+		},
+		"2026-03-05": {
+			"Python": 2
+		},
+		"2026-03-06": {
+			"Python": 3
+		},
+		"2026-03-07": {
+			"Python": 3
+		},
+		"2026-03-08": {
+			"Rust": 1
+		},
+		"2026-03-09": {
+			"Python": 1,
+			"Rust": 7
+		},
+		"2026-03-10": {
+			"Rust": 1
+		},
+		"2026-03-11": {
+			"Rust": 8,
+			"TypeScript": 2
+		},
+		"2026-03-12": {
+			"Rust": 2
+		},
+		"2026-03-13": {
+			"Rust": 8
+		},
+		"2026-03-14": {
+			"Ruby": 1,
+			"Rust": 9,
+			"TypeScript": 1
+		},
+		"2026-03-15": {
+			"Rust": 2
+		},
+		"2026-03-20": {
+			"Rust": 2
+		},
+		"2026-03-21": {
+			"Rust": 5
+		},
+		"2026-03-22": {
+			"Rust": 5,
+			"TypeScript": 3
+		},
+		"2026-03-23": {
+			"Rust": 1,
+			"TypeScript": 1
+		},
+		"2026-03-24": {
+			"Rust": 1
+		},
+		"2026-03-25": {
+			"Rust": 1
+		},
+		"2026-03-28": {
+			"Rust": 5
+		},
+		"2026-03-29": {
+			"Rust": 6
+		},
+		"2026-04-01": {
+			"Rust": 1
+		},
+		"2026-04-04": {
+			"Rust": 1
+		},
+		"2026-04-05": {
+			"Rust": 2
+		},
+		"2026-04-21": {
+			"Rust": 1
+		},
+		"2026-04-30": {
+			"Rust": 5
+		},
+		"2026-05-01": {
+			"Rust": 4
+		},
+		"2026-05-02": {
+			"Rust": 7
+		},
+		"2026-05-23": {
+			"Rust": 1
+		},
+		"2026-05-26": {
+			"Rust": 1
+		},
+		"2026-05-29": {
+			"Rust": 1
+		},
+		"2026-05-30": {
+			"Rust": 3
+		},
+		"2026-06-19": {
+			"TypeScript": 4
+		},
+		"2026-06-20": {
+			"TypeScript": 6
+		},
+		"2026-06-21": {
+			"TypeScript": 10
+		},
+		"2026-06-23": {
+			"TypeScript": 3
+		},
+		"2026-06-28": {
+			"TypeScript": 2
+		},
+		"2026-06-30": {
+			"TypeScript": 3
+		},
+		"2026-07-08": {
+			"Vue": 3
+		},
+		"2026-07-09": {
+			"Vue": 5
+		},
+		"2026-07-11": {
+			"TypeScript": 1
+		},
+		"2026-07-16": {
+			"TypeScript": 4
+		},
+		"2026-07-17": {
+			"TypeScript": 2
+		},
+		"2026-07-20": {
+			"TypeScript": 7
+		},
+		"2026-07-21": {
+			"TypeScript": 1
+		},
+		"2026-07-23": {
+			"TypeScript": 5
+		},
+		"2026-07-24": {
+			"TypeScript": 1
+		},
+		"2026-07-25": {
+			"TypeScript": 6
+		},
+		"2026-07-26": {
+			"TypeScript": 8
+		},
+		"2026-07-27": {
+			"TypeScript": 5
+		},
+		"2026-07-29": {
+			"TypeScript": 14
+		},
+		"2026-07-30": {
+			"TypeScript": 6
+		},
+		"2026-07-31": {
+			"TypeScript": 11
+		},
+		"2026-08-03": {
+			"TypeScript": 11
+		},
+		"2026-08-05": {
+			"TypeScript": 1
+		},
+		"2026-08-06": {
+			"TypeScript": 10
+		},
+		"2026-08-07": {
+			"TypeScript": 8
+		},
+		"2026-08-08": {
+			"TypeScript": 8
+		},
+		"2026-08-09": {
+			"TypeScript": 5
+		},
+		"2026-08-10": {
+			"TypeScript": 3
+		},
+		"2026-08-12": {
+			"Rust": 2
+		},
+		"2026-08-13": {
+			"Rust": 1
+		},
+		"2026-08-14": {
+			"Rust": 7
+		},
+		"2026-08-15": {
+			"Rust": 13,
+			"TypeScript": 11
+		},
+		"2026-08-16": {
+			"Rust": 8,
+			"TypeScript": 3
+		},
+		"2026-08-17": {
+			"Rust": 5
+		},
+		"2026-08-18": {
+			"SCSS": 2,
+			"TypeScript": 6
+		},
+		"2026-08-19": {
+			"TypeScript": 16
+		},
+		"2026-08-23": {
+			"TypeScript": 6
+		},
+		"2026-08-24": {
+			"TypeScript": 28
+		},
+		"2026-08-25": {
+			"TypeScript": 10
+		},
+		"2026-08-26": {
+			"TypeScript": 3
+		},
+		"2026-08-27": {
+			"TypeScript": 8
+		},
+		"2026-08-29": {
+			"Rust": 7
+		},
+		"2026-09-01": {
+			"TypeScript": 2
+		},
+		"2026-09-03": {
+			"Rust": 1,
+			"TypeScript": 5
+		},
+		"2026-09-14": {
+			"TypeScript": 4
+		},
+		"2026-09-16": {
+			"Rust": 3,
+			"TypeScript": 3
+		},
+		"2026-09-17": {
+			"Rust": 8
+		},
+		"2026-09-18": {
+			"Rust": 4
+		},
+		"2026-09-19": {
+			"TypeScript": 2
+		},
+		"2026-09-22": {
+			"TypeScript": 3
+		},
+		"2026-09-23": {
+			"Rust": 1
+		},
+		"2026-09-24": {
+			"Ruby": 1,
+			"Rust": 4
+		},
+		"2026-09-25": {
+			"JavaScript": 1,
+			"Rust": 2
+		},
+		"2026-09-26": {
+			"TypeScript": 50
+		},
+		"2026-09-27": {
+			"TypeScript": 5
+		},
+		"2026-09-28": {
+			"TypeScript": 101
+		},
+		"2026-09-29": {
+			"TypeScript": 27
+		},
+		"2026-09-30": {
+			"TypeScript": 60
+		},
+		"2026-10-01": {
+			"TypeScript": 8
+		},
+		"2026-10-03": {
+			"TypeScript": 4
+		},
+		"2026-10-04": {
+			"TypeScript": 13
+		},
+		"2026-10-05": {
+			"TypeScript": 15
+		},
+		"2026-10-06": {
+			"TypeScript": 12
+		},
+		"2026-10-07": {
+			"TypeScript": 62
+		},
+		"2026-10-08": {
+			"TypeScript": 81
+		},
+		"2026-10-09": {
+			"TypeScript": 24
+		},
+		"2026-10-10": {
+			"TypeScript": 39
+		},
+		"2026-10-11": {
+			"TypeScript": 25
+		},
+		"2026-10-13": {
+			"TypeScript": 3
+		},
+		"2026-10-14": {
+			"TypeScript": 69
+		},
+		"2026-10-15": {
+			"TypeScript": 184
+		},
+		"2026-10-16": {
+			"TypeScript": 93
+		},
+		"2026-10-17": {
+			"TypeScript": 57
+		},
+		"2026-10-18": {
+			"TypeScript": 73
+		},
+		"2026-10-19": {
+			"TypeScript": 1
+		},
+		"2026-10-21": {
+			"JavaScript": 2,
+			"TypeScript": 14
+		},
+		"2026-10-22": {
+			"JavaScript": 1,
+			"TypeScript": 8
+		},
+		"2026-10-23": {
+			"TypeScript": 16
+		},
+		"2026-10-24": {
+			"TypeScript": 6
+		},
+		"2026-10-25": {
+			"TypeScript": 2
+		},
+		"2026-10-26": {
+			"TypeScript": 4
+		},
+		"2026-10-28": {
+			"TypeScript": 1
+		},
+		"2026-10-30": {
+			"TypeScript": 12
+		},
+		"2026-10-31": {
+			"TypeScript": 39
+		},
+		"2026-11-01": {
+			"TypeScript": 18
+		},
+		"2026-11-02": {
+			"TypeScript": 57
+		},
+		"2026-11-03": {
+			"TypeScript": 8
+		},
+		"2026-11-07": {
+			"TypeScript": 7
+		},
+		"2026-11-08": {
+			"TypeScript": 29
+		},
+		"2026-11-09": {
+			"TypeScript": 3
+		},
+		"2026-11-10": {
+			"TypeScript": 1
+		},
+		"2026-11-12": {
+			"TypeScript": 3
+		},
+		"2026-11-13": {
+			"TypeScript": 17
+		},
+		"2026-11-14": {
+			"TypeScript": 8
+		},
+		"2026-11-15": {
+			"TypeScript": 8
+		},
+		"2026-11-16": {
+			"TypeScript": 10
+		},
+		"2026-11-18": {
+			"TypeScript": 6
+		},
+		"2026-11-19": {
+			"TypeScript": 1
+		},
+		"2026-11-20": {
+			"TypeScript": 30
+		},
+		"2026-11-21": {
+			"Rust": 40,
+			"TypeScript": 31
+		},
+		"2026-11-22": {
+			"Rust": 14,
+			"TypeScript": 25
+		},
+		"2026-11-23": {
+			"Rust": 2,
+			"TypeScript": 34
+		},
+		"2026-11-24": {
+			"TypeScript": 17
+		},
+		"2026-11-25": {
+			"TypeScript": 11
+		},
+		"2026-11-26": {
+			"TypeScript": 7
+		},
+		"2026-11-27": {
+			"Rust": 5,
+			"TypeScript": 2
+		},
+		"2026-11-28": {
+			"Rust": 15
+		},
+		"2026-11-29": {
+			"Rust": 3
+		},
+		"2026-11-30": {
+			"Rust": 49
+		},
+		"2026-12-01": {
+			"Rust": 138,
+			"TypeScript": 1
+		},
+		"2026-12-02": {
+			"Rust": 10,
+			"TypeScript": 1
+		},
+		"2026-12-03": {
+			"Python": 1,
+			"TypeScript": 7
+		},
+		"2026-12-04": {
+			"TypeScript": 12
+		}
+	},
+	"languageColors": {
+		"JavaScript": "#f1e05a",
+		"Python": "#3572a5",
+		"Ruby": "#701516",
+		"Rust": "#dea584",
+		"SCSS": "#c6538c",
+		"TypeScript": "#3178c6",
+		"Vue": "#41b883"
+	},
+	"upstream": [
 		{
-			"name": "Rust",
-			"percent": 42.9,
-			"color": "#dea584"
+			"date": "2026-01-24",
+			"repo": "lackeyjb/playwright-skill",
+			"number": 31,
+			"title": "feat: add unit tests",
+			"url": "https://github.com/lackeyjb/playwright-skill/pull/31",
+			"state": "closed"
 		},
 		{
-			"name": "TypeScript",
-			"percent": 33,
-			"color": "#3178c6"
+			"date": "2026-09-16",
+			"repo": "rxRust/rxRust",
+			"number": 287,
+			"title": "feat(ops.ref_count): timed reset on ref count zero",
+			"url": "https://github.com/rxRust/rxRust/pull/287",
+			"state": "closed"
 		},
 		{
-			"name": "JavaScript",
-			"percent": 11.4,
-			"color": "#f1e05a"
-		},
-		{
-			"name": "CSS",
-			"percent": 4.5,
-			"color": "#663399"
-		},
-		{
-			"name": "Luau",
-			"percent": 4.4,
-			"color": "#00A2FF"
-		},
-		{
-			"name": "Python",
-			"percent": 3.9,
-			"color": "#3572A5"
+			"date": "2026-12-02",
+			"repo": "vllm-project/vllm",
+			"number": 71337,
+			"title": "[Bugfix][Rust Frontend] Send a vLLM User-Agent on media URL fetches",
+			"url": "https://github.com/vllm-project/vllm/pull/71337",
+			"state": "merged"
 		}
 	]
 }
