@@ -35,15 +35,18 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 	// stretch: its width in chart units follows the plot's rendered width.
 	const glowPx = Number(glow?.dataset.px ?? 5);
 	let glowW = Number(glow?.getAttribute("width") ?? 0);
-	const sizeGlow = () => {
-		const w = plot?.getBoundingClientRect().width ?? 0;
-		if (!glow || !w) return;
+	// Sized from the ResizeObserver's own measurement, never a layout read:
+	// it fires once as observing starts, and again only when the width moves.
+	let plotW = 0;
+	const sizeGlow = (w: number) => {
+		if (!glow || !w || w === plotW) return false;
+		plotW = w;
 		glowW = (glowPx * CHART_W) / w;
 		glow.setAttribute("width", String(glowW));
+		return true;
 	};
 	const layers = [...widget.querySelectorAll<HTMLImageElement>("[data-hv-layer]")];
 	if (!json || !plot || !num || !date || !glow) return;
-	sizeGlow();
 
 	const data = JSON.parse(json.textContent ?? "{}") as ClientData;
 	const n = data.weeks.length;
@@ -125,10 +128,9 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 	window.addEventListener("scroll", forget, { signal, passive: true });
 
 	// A resize restretches the chart: keep the glow its pixels wide.
-	const resized = new ResizeObserver(() => {
+	const resized = new ResizeObserver(([entry]) => {
 		forget();
-		sizeGlow();
-		show(scrub);
+		if (entry && sizeGlow(entry.contentRect.width)) show(scrub);
 	});
 	resized.observe(plot);
 	signal.addEventListener("abort", () => resized.disconnect());
