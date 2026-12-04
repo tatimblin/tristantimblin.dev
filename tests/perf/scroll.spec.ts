@@ -56,9 +56,29 @@ for (const [device, use] of [
 		test("a scroll pass: no long script, bounded engine work", async ({ page, cdp }) => {
 			await load(page);
 			const start = await page.evaluate(() => performance.now());
+			// DIAG (temporary): trace the pass.
+			const events: any[] = [];
+			cdp.on("Tracing.dataCollected", (e: any) => events.push(...e.value));
+			const done = new Promise<void>((r) => cdp.once("Tracing.tracingComplete", () => r()));
+			await cdp.send("Tracing.start", { categories: "devtools.timeline,disabled-by-default-devtools.timeline.invalidationTracking", transferMode: "ReportEvents" });
 			const before = await engine(cdp);
 			await wheelPass(page, cdp, device);
 			const after = await engine(cdp);
+			await cdp.send("Tracing.end");
+			await done;
+			{
+				const d = (e: any) => e.args?.data ?? {};
+				const tally = (name: string, key: (e: any) => string) => {
+					const m = new Map<string, number>();
+					for (const e of events) if (e.name === name) m.set(key(e), (m.get(key(e)) ?? 0) + 1);
+					return [...m].sort((a, b) => b[1] - a[1]).slice(0, 12);
+				};
+				console.log(`DIAG2 ${device} engine`, JSON.stringify({ layouts: after.layouts - before.layouts, styles: after.styles - before.styles }), "Layout events", events.filter((e) => e.name === "Layout").length);
+				console.log(`DIAG2 ${device} layout inv`, JSON.stringify(tally("LayoutInvalidationTracking", (e) => `${d(e).nodeName} :: ${d(e).reason}`)));
+				console.log(`DIAG2 ${device} style inv`, JSON.stringify(tally("StyleRecalcInvalidationTracking", (e) => `${d(e).nodeName} :: ${d(e).reason}`)));
+				console.log(`DIAG2 ${device} fn`, JSON.stringify(tally("FunctionCall", (e) => `${d(e).url?.split("/").pop()}:${d(e).lineNumber}:${d(e).functionName}`)));
+				console.log(`DIAG2 ${device} scrollY`, await page.evaluate(() => scrollY));
+			}
 			const y = await page.evaluate(() => scrollY);
 			// To the page's end or a thousand pixels, whichever is nearer: the desktop
 			// page is shorter than one pass of the wheel now.
