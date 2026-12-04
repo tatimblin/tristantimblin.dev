@@ -346,7 +346,7 @@ const img = (name: string) => ({
 	}
 
 	/* The chart: the SVG stretched to the body's width at the chart's height.
-	   A slider once ./client.ts has made it one: a crosshair, its ring inside
+	   A slider once ./client.ts has made it one: a grab handle, its ring inside
 	   the box's edge, and vertical drags left to the page. */
 	.wx-hv-plot {
 		display: block;
@@ -356,7 +356,10 @@ const img = (name: string) => ({
 		--control-ring-offset: var(--focus-ring-offset);
 	}
 	.wx-hv-plot[role="slider"] {
-		cursor: crosshair;
+		cursor: grab;
+	}
+	.wx-hv-plot.is-pressed {
+		cursor: grabbing;
 	}
 	.wx-hv-svg {
 		display: block;
@@ -434,7 +437,7 @@ const img = (name: string) => ({
 		transform: translateX(-50%);
 		visibility: hidden;
 	}
-	/* A pinned day (a tap, a key) wears a dot after its date. */
+	/* A day the keys hold wears a dot after its date. */
 	.wx-hv-labels :global(.wx-hv-date[data-pinned])::after {
 		content: "";
 		display: inline-block;

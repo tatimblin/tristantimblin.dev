@@ -1,15 +1,16 @@
-// The weeks chart scrubs time. A pointer over it picks the day under it (a
-// thin white marker follows); a tap pins a day, and a tap on the same week,
-// or anywhere off the card, lets it go; the chart is a slider too, so the
-// arrow keys step a day, Page Up/Down a week, Home/End the ends, and Escape
-// or leaving it goes back to the last day. For the picked day the figure
+// The weeks chart scrubs time. Press on it and drag: the day under the
+// pointer is picked (the thin white marker follows) until it is released,
+// when it goes back to the last day; a hover does nothing, and on touch a
+// vertical swipe scrolls the page and cancels it. The chart is a slider too,
+// so the arrow keys step a day, Page Up/Down a week, Home/End the ends, and
+// Escape or leaving it goes back to the last day. For the picked day the figure
 // shows the heat as of that day and the Figure that day's week's change; its
 // date replaces the chart's ends, and the other weeks step back.
 //
 // Every day's figure and every week's readings were computed at build time
 // (./hevy.ts cardModel) and arrive as JSON, so this only looks them up and
 // writes them: no network, no persisted state. A burst of pointer moves is
-// one write a frame (ctx.frame), and nothing runs once the pointer has left.
+// one write a frame (ctx.frame), and nothing runs between presses.
 // The chart's box is read on the first move after the pointer enters it, a
 // resize or a scroll, and on a tap.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
@@ -144,35 +145,39 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 		// Past the last day (the week's days to come), the marker stays on it.
 		return { day, x: day === last ? Math.min(x, dayX(last, n)) : x, pinned: false };
 	};
-	const hovers = (event: PointerEvent) => event.pointerType !== "touch";
-
+	// Press and drag: the pointer is captured, so the drag keeps scrubbing
+	// past the chart's ends and the release always arrives.
+	let pressed: number | null = null;
+	const release = () => {
+		if (pressed === null) return;
+		pressed = null;
+		forget();
+		plot.classList.remove("is-pressed");
+		show(null);
+	};
+	plot.addEventListener(
+		"pointerdown",
+		(e) => {
+			if (e.button !== 0 || pressed !== null) return;
+			pressed = e.pointerId;
+			plot.setPointerCapture(e.pointerId);
+			plot.classList.add("is-pressed");
+			wake();
+			measure();
+			show(at(e));
+		},
+		{ signal },
+	);
 	plot.addEventListener(
 		"pointermove",
 		(e) => {
-			if (hovers(e) && !scrub?.pinned) show(at(e));
+			if (e.pointerId === pressed) show(at(e));
 		},
 		{ signal },
 	);
-	plot.addEventListener(
-		"pointerleave",
-		(e) => {
-			forget();
-			if (hovers(e) && !scrub?.pinned) show(null);
-		},
-		{ signal },
-	);
-	// A tap (or a click) pins the day; the same week again lets it go.
-	plot.addEventListener(
-		"click",
-		(e) => {
-			wake();
-			measure();
-			const next = at(e);
-			const week = Math.floor(next.day / 7);
-			show(scrub?.pinned && Math.floor(scrub.day / 7) === week ? null : { ...next, pinned: true });
-		},
-		{ signal },
-	);
+	for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+		plot.addEventListener(type, (e) => (e as PointerEvent).pointerId === pressed && release(), { signal });
+	// A day picked by the keys stays until a press elsewhere on the page.
 	document.addEventListener(
 		"pointerdown",
 		(e) => {
