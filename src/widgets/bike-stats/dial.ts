@@ -1,0 +1,271 @@
+// The Bay Wheels dial: its geometry, its layers' markup (drawn at build time
+// and turned there to the final reading, so the card reads without a script)
+// and the turns ./client.ts sets during the entrance. Shared by both, so the
+// dial the script turns is the one the build drew.
+//
+// THE PICTURE. One big circle, centred down the body and right of centre so
+// only its LEFT half shows: a band (the lavender track, violet where ridden)
+// running off the top and bottom edges, a faint hairline completing the
+// circle at the band's inner edge, and two scales:
+//   - outside the band, MILES: a tick every 100 mi, long at every 500,
+//     numbered 1k, 1.5k, 2k… (turning with the scale);
+//   - inside it, SPEED, 0–20 mph only: a tick every half mph, the whole
+//     ones long and further in, pointing inward, numbered every 4.
+// THE SPLIT is at 9 o'clock: the band turns violet below it, each scale has
+// its value at it (the lifetime miles, the month's mph), the tick there is
+// "activated" (violet; a short one grows 50%), and a small rounded ◀ inside
+// the band points at it. A fixed MPH tag sits at the bottom of the speed
+// ring; the odometer pill (HTML, ./BikeStats.astro) sits in the circle, MILES
+// under it.
+//
+// Coordinates are UNITS in one fixed space: a desktop card's body is
+// DESIGN_W units wide (its CSS px there), and the SVG is stretched to the
+// body's width (BikeStats.astro), so the dial keeps its shape on every card.
+// Screen angles: 0° east, 90° south. Each scale is drawn with its 0 at the
+// split's resting angle (TH, due west) and turned as a whole.
+
+/** Units across a desktop card's body. */
+export const DESIGN_W = 208;
+/** The SVG's height in units: tall enough to hold the whole circle and the
+ *  miles numerals round it, centred on the body (which clips it). */
+export const VIEW_H = 300;
+/** The dial: centre, outer radius, band width (the band's inner edge, rb,
+ *  is past the top and bottom of every body, so the band runs off both). */
+export const R = 117;
+const BAND = 24;
+export const RB = R - BAND;
+/** Room left of the band for the miles ticks and numerals. */
+const AX = 34;
+export const CX = AX + R;
+export const CY = VIEW_H / 2;
+
+/** The split's resting angle: due west. */
+export const TH = 180;
+/** Degrees per mile on the miles scale, per mph on the speed scale. */
+export const U = 0.08;
+export const DS = 8;
+/** The miles scale runs from 0 (or, once that is more than a turn, from a
+ *  turn's worth back) to this far past the lifetime miles: past the ~±47° of
+ *  it the tallest body shows round the split (±590 mi), with room. */
+const MILES_PAST = 700;
+const MILES_TURN = 4400; // < 360 / U, so no tick lands on another
+/** The entrance: the split rises this far, from off the bottom edge (the
+ *  band is wholly off-card ~73°–107°) to 9 o'clock, as the odometer runs. */
+export const RISE = 82;
+
+const rad = (d: number) => (d * Math.PI) / 180;
+/** Two decimals: short attribute strings. */
+export const f = (n: number) => n.toFixed(2);
+export const P = (r: number, a: number): [number, number] => [CX + r * Math.cos(rad(a)), CY + r * Math.sin(rad(a))];
+
+/** A half-ring, r0–r1, clockwise from angle a0 to a0 + 180°. */
+export function halfRing(r0: number, r1: number, a0: number): string {
+	const [p0, p1, q1, q0] = [P(r1, a0), P(r1, a0 + 180), P(r0, a0 + 180), P(r0, a0)];
+	return `M${f(p0[0])} ${f(p0[1])}A${f(r1)} ${f(r1)} 0 0 1 ${f(p1[0])} ${f(p1[1])}L${f(q1[0])} ${f(q1[1])}A${f(r0)} ${f(r0)} 0 0 0 ${f(q0[0])} ${f(q0[1])}Z`;
+}
+
+// ── The split and the scales' turns ─────────────────────────────────────
+// At rest the split is at TH. In the entrance its angle rises from RISE°
+// below TH to TH as the odometer runs from 0 to the lifetime miles, and each
+// scale turns, every frame, by whatever puts the current reading at the split.
+
+/** The split's angle at `mi` of `total` miles. */
+export const splitAt = (mi: number, total: number) => TH - RISE * (1 - (total > 0 ? mi / total : 1));
+/** The miles scale's turn that puts `mi` at the split. */
+export const milesTurn = (mi: number, total: number) => splitAt(mi, total) - TH - mi * U;
+/** The speed scale's turn that puts `mph` at the split. */
+export const speedTurn = (mph: number, mi: number, total: number) => splitAt(mi, total) - TH - mph * DS;
+
+// ── Ticks ───────────────────────────────────────────────────────────────
+
+/** The miles ticks' base, just outside the band. */
+const MR = R + 4;
+/** The speed scale's rings, hanging inward from the band: short ticks
+ *  (half mph) nearest it, the long ones (whole mph) further in, numerals
+ *  inside those. */
+export const RING = { m0: RB - 5, m1: RB - 9, M0: RB - 16.5, M1: RB - 30, n: RB - 36.5 };
+/** An activated short tick is this much longer. */
+const GROW = 1.5;
+
+/** The tick nearest a reading: every 100 mi, every half mph. */
+export const milesTick = (mi: number) => Math.round(mi / 100) * 100;
+export const speedTick = (mph: number) => Math.min(20, Math.max(0, Math.round(mph * 2) / 2));
+
+/** A tick's two ends, for a scale (`m` miles, `s` speed), a value, and
+ *  whether it is activated. Long ticks keep their length when activated. */
+export function tickEnds(kind: "m" | "s", v: number, on: boolean): [number, number, number] {
+	if (kind === "m") {
+		const major = v % 500 === 0;
+		return [MR, MR + (major ? 6 : on ? 3 * GROW : 3), TH + v * U];
+	}
+	if (v % 1 === 0) return [RING.M0, RING.M1, TH + v * DS];
+	return [RING.m0, on ? RING.m0 - (RING.m0 - RING.m1) * GROW : RING.m1, TH + v * DS];
+}
+
+/** Ticks as one path's segments, or (`cls` set) a path of their own. */
+const seg = (kind: "m" | "s", v: number, on = false) => {
+	const [r0, r1, a] = tickEnds(kind, v, on);
+	const [p, q] = [P(r0, a), P(r1, a)];
+	return `M${f(p[0])} ${f(p[1])}L${f(q[0])} ${f(q[1])}`;
+};
+const path = (d: string, cls: string) => `<path d="${d}" class="${cls}"/>`;
+/** Every tick of a scale from `from` to `to`, by `step`: one path for the
+ *  long ones (`isLong`), one for the short. */
+const ticks = (kind: "m" | "s", from: number, to: number, step: number, isLong: (v: number) => boolean) => {
+	let long = "";
+	let short = "";
+	for (let v = from; v <= to; v += step) isLong(v) ? (long += seg(kind, v)) : (short += seg(kind, v));
+	return path(long, `${kind}t M`) + path(short, `${kind}t m`);
+};
+
+/** A numeral on a scale, upright relative to the split. */
+const label = (r: number, a: number, size: number, txt: string, cls: string) => {
+	const [x, y] = P(r, a);
+	return `<text x="${f(x)}" y="${f(y + size * 0.36)}" font-size="${f(size)}" text-anchor="middle" class="${cls}" transform="rotate(${f(a - TH)} ${f(x)} ${f(y)})">${txt}</text>`;
+};
+
+// ── The layers ──────────────────────────────────────────────────────────
+// The dial is a stack of same-box SVGs, one per part that moves, so the
+// entrance turns each with ONE CSS transform on its <svg> (an HTML box) and
+// never rewrites inside one: no SVG layout per frame. Bottom to top:
+//   speed  the speed scale and the ghost circle (which no turn changes);
+//   track  the pale band and the MILES and MPH tags, fixed and upright;
+//   lit    the ridden violet: a half-ring whose leading edge is the split,
+//          and the ◀ at it, turned with it inside a box clipped to the
+//          circle's left half, so what shows is the band from 6 to 9 o'clock;
+//   miles  the miles scale;
+//   actS, actM  the activated tick on each scale: drawn at the split's
+//          resting angle and turned to its value; a long and a short-grown
+//          one each, an SVG each (data-bw-long on the long one), and the one
+//          that applies shows. The switch is the <svg>'s opacity, an HTML
+//          box's: on an SVG child it would cost an SVG layout each hop.
+
+export interface Layers {
+	speed: string;
+	track: string;
+	lit: string;
+	miles: string;
+	actS: { long: string; short: string };
+	actM: { long: string; short: string };
+}
+
+/** The miles scale's first and last tick for `total` lifetime miles. */
+export function milesRange(total: number): [number, number] {
+	const top = milesTick(total) + MILES_PAST;
+	return [Math.max(0, top - MILES_TURN), top];
+}
+
+export function layers(total: number): Layers {
+	const [from, top] = milesRange(total);
+	let speed = `<circle class="ghost" cx="${f(CX)}" cy="${f(CY)}" r="${f(RB)}" fill="none"/>`;
+	speed += ticks("s", 0, 20, 0.5, (v) => v % 1 === 0);
+	for (let v = 0; v <= 20; v += 4) speed += label(RING.n, TH + v * DS, 6.6, String(v), "sn");
+	let miles = ticks("m", from, top, 100, (v) => v % 500 === 0);
+	for (let v = Math.ceil(from / 500) * 500; v <= top; v += 500)
+		miles += label(R + 21, TH + v * U, 7, v === 0 ? "0" : `${v / 1000}k`, "mn");
+	const unit = (x: number, y: number, txt: string) =>
+		`<text class="unit" font-size="5" text-anchor="middle" x="${f(x)}" y="${f(y)}">${txt}</text>`;
+	const mphAt = P(RB - 45, 104);
+	// The ◀: ~1.6:1, an acute tip, its corners softened by a round-joined
+	// stroke of the same ink (CSS); at rest, pointing west on the split line.
+	const at = CX - RB + 11.2;
+	// Value 0's ticks, at the split: 0 is a long tick on both scales; the short
+	// ones are drawn at the next value back round to the split.
+	const act = (kind: "m" | "s", next: number) => ({
+		long: path(seg(kind, 0, true), `${kind}t act`),
+		short: path(seg(kind, next, true), `${kind}t act`),
+	});
+	return {
+		speed,
+		track:
+			`<path class="track" d="${halfRing(RB, R, 90)}"/>` +
+			unit(CX, CY + 21, "MILES") +
+			unit(mphAt[0], mphAt[1] + 1.8, "MPH"),
+		lit:
+			`<path class="lit" d="${halfRing(RB, R, TH - 180)}"/>` +
+			`<path class="arrow" d="M${f(at)} ${f(CY)}L${f(at + 3.2)} ${f(CY - 1)}L${f(at + 3.2)} ${f(CY + 1)}Z"/>`,
+		miles,
+		actS: act("s", 0.5),
+		actM: act("m", 100),
+	};
+}
+
+/** Each layer's turn (degrees) at a reading `mi`, `mph` of `total` miles,
+ *  and which activated tick (long or short) applies on each scale. */
+export function turns(mi: number, mph: number, total: number) {
+	const vm = milesTick(mi);
+	const vs = speedTick(mph);
+	const mLong = vm % 500 === 0;
+	const sLong = vs % 1 === 0;
+	const m = milesTurn(mi, total);
+	const s = speedTurn(mph, mi, total);
+	return {
+		speed: s,
+		miles: m,
+		split: splitAt(mi, total) - TH,
+		// the activated tick, from where it is drawn (0, or one step on) to its value
+		actM: m + (vm - (mLong ? 0 : 100)) * U,
+		actS: s + (vs - (sLong ? 0 : 0.5)) * DS,
+		mLong,
+		sLong,
+	};
+}
+
+// ── The odometer ────────────────────────────────────────────────────────
+// Five whole-mile wheels and a tenths wheel. Each wheel is a column of
+// 0–9 and a second 0, moved up a digit's height per step: the tenths wheel
+// rolls continuously and the ones above it carry as it passes 9, like a real
+// odometer. Leading zeros are ghosted.
+
+export const WHEELS = 6;
+/** A wheel's digit pitch, in em. */
+export const PITCH = 1.2;
+
+/** Each wheel's position (in digits, top wheel first) at `mi`. At rest
+ *  (`settled`), the tenths wheel sits on a digit. */
+export function wheelPos(mi: number, settled = false): number[] {
+	let v = Math.max(0, mi * 10);
+	if (settled) v = Math.round(v);
+	const pos: number[] = [v % 10];
+	for (let i = 1; i < WHEELS; i++) {
+		const below = pos[i - 1]!;
+		pos[i] = (Math.floor(v / 10 ** i) % 10) + (below > 9 ? below - 9 : 0);
+	}
+	return pos.reverse();
+}
+/** How many of the five whole-mile wheels are leading zeros. */
+export const leadingZeros = (mi: number) => 5 - String(Math.max(1, Math.floor(mi))).length;
+
+// ── The entrance's clock ────────────────────────────────────────────────
+
+/** The odometer's run, in seconds; the speed's spring settles after it. */
+export const REVEAL_S = 3.4;
+/** The share of it the stretch before the record (one flat average) takes. */
+const PRE_T = 0.15;
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+
+/** Miles on the odometer `t` seconds into the entrance: the pre-record
+ *  stretch races by, then the months, eased out so the last ones settle. */
+export function milesAt(t: number, total: number, pre: number): number {
+	const u = Math.min(1, t / REVEAL_S);
+	if (!(pre > 0 && pre < total)) return total * easeOut(u);
+	if (u < PRE_T) {
+		const s = u / PRE_T;
+		return pre * s * (0.6 + 0.4 * s);
+	}
+	return pre + (total - pre) * easeOut((u - PRE_T) / (1 - PRE_T));
+}
+
+/** The speed's spring: critically damped, rad/s. */
+const OMEGA = 11;
+/** The speed `x` and its rate `v` after `dt` seconds pulled toward `target`,
+ *  integrated in steps of at most 1/60s (one step of a slow frame would
+ *  overshoot and diverge: semi-implicit Euler needs OMEGA·step < 2). */
+export function spring(x: number, v: number, target: number, dt: number): [number, number] {
+	const n = Math.ceil(dt * 60);
+	for (let k = 0; k < n; k++) {
+		v += (OMEGA * OMEGA * (target - x) - 2 * OMEGA * v) * (dt / n);
+		x += v * (dt / n);
+	}
+	return [x, v];
+}

@@ -186,23 +186,24 @@ test.describe("reveal — safety", () => {
 		page,
 	}) => {
 		// Astro runs a component's bundled script once, but ClientRouter replaces the
-		// DOM on every navigation: anything that marks the card from module scope ends
-		// up on a detached node, and the bike (BikeStats.astro) rests at `opacity: 0`.
-		const bikeOpacity = () =>
+		// DOM on every navigation: a card whose entrance watched the old DOM would be
+		// left wound back. The Bay Wheels dial (BikeStats.astro) winds its odometer
+		// back to 0 while held and runs it up as the card is shown: after each round
+		// trip it must read its full miles again, not 0.
+		const odometerAtZero = () =>
 			page
-				.locator(".wx-baywheels .wx-bw-bike")
-				.evaluate((el: Element) => parseFloat(getComputedStyle(el).opacity));
+				.locator(".wx-baywheels [data-bw-wheel] > span")
+				.evaluateAll((cols) => cols.every((c) => /translateY\(-?0(\.0+)?em\)/.test((c as HTMLElement).style.transform)));
 
-		// Poll, don't sample: the bike has its own ~1s transition, which settleReveal()
-		// doesn't cover (it reads [data-reveal], a different element), so a single read
-		// can catch 0 mid-fade. A detached observer still fails, on the timeout.
-		const expectWatermarkShown = async (when: string) =>
+		// Poll, don't sample: the entrance runs ~3.5s after the reveal, which
+		// settleReveal() doesn't cover. A detached observer still fails, on the timeout.
+		const expectDialRanUp = async (when: string) =>
 			expect
-				.poll(bikeOpacity, {
+				.poll(odometerAtZero, {
 					timeout: 8000,
-					message: `the bike drawing never faded in (${when})`,
+					message: `the bike dial never ran up (${when})`,
 				})
-				.toBeGreaterThan(0);
+				.toBe(false);
 
 		// Plain scroll, not scrollIntoViewIfNeeded(): the grid never fully settles (its
 		// reveal and the dock lift animate it), so waiting for a still box times out on
@@ -220,7 +221,7 @@ test.describe("reveal — safety", () => {
 		await show();
 		await walkPage(page);
 		await settleReveal(page);
-		await expectWatermarkShown("first load");
+		await expectDialRanUp("first load");
 
 		// Dispatch the click rather than hit-test it, per test 6.
 		await page.evaluate(() => {
@@ -235,7 +236,7 @@ test.describe("reveal — safety", () => {
 
 		await show();
 		await settleReveal(page);
-		await expectWatermarkShown("after a round trip");
+		await expectDialRanUp("after a round trip");
 	});
 });
 

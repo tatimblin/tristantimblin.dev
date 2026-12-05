@@ -1,6 +1,7 @@
 ---
 // /credits — "Credits & privacy": what the site counts, and who supplies the
-// data it shows (Cinemoo, TMDB — TMDB's terms ask for its sentence here). On BlogLayout's plain shell (the reading measure under a page
+// data it shows (Cinemoo, TMDB — TMDB's terms ask for its sentence here), and
+// whose assets it uses (Octicons, MIT). On BlogLayout's plain shell (the reading measure under a page
 // header), like the 404. The footer's one small link comes here; the old
 // /privacy/ 301s here (public/_redirects).
 import BlogLayout from "../layouts/BlogLayout.astro";
@@ -45,6 +46,14 @@ import Anchor from "@whois/design-system/Anchor";
 			<Body data-credits="tmdb">
 				Its film posters come from <Anchor href="https://www.themoviedb.org" external>TMDB</Anchor> and load
 				from TMDB's image servers. This product uses the TMDB API but is not endorsed or certified by TMDB.
+			</Body>
+		</section>
+		<section class="credits__section" data-credits="assets" aria-labelledby="credits-assets">
+			<Heading as="h2" size={2} id="credits-assets">Icons</Heading>
+			<Body data-credits="octicons">
+				The GitHub card's pull request icons are from GitHub's
+				<Anchor href="https://github.com/primer/octicons" external>Octicons</Anchor>, © GitHub, Inc.,
+				used under the MIT License.
 			</Body>
 		</section>
 	</div>

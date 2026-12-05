@@ -1,0 +1,158 @@
+/**
+ * What the GitHub card publishes, decided from the GraphQL payload (pure: no
+ * network, no clock; fetch.mjs does both and hands the pieces in here).
+ *
+ * github.json is committed to a PUBLIC repo and inlined into the page, and
+ * many of the viewer's repositories are private, so this is the one place
+ * that decides what leaves the API, and lib.test.mjs holds it:
+ *
+ *   - `dayLanguages` is date → {language: commits}. The repository a commit
+ *     went to is used only to look up its primary language and is then
+ *     dropped: NEVER a repository's name, owner, id or URL, public or not.
+ *   - `languageColors` is language → linguist colour (GitHub's own), for the
+ *     languages in `dayLanguages` only.
+ *   - `days` is the calendar: [date, contributions] a day, nothing else.
+ *   - `stars` is one number: the stars on the viewer's own public, non-fork
+ *     repositories, summed. Not which repositories, nor any one's count.
+ *   - `upstream` is the viewer's pull requests to OTHER people's PUBLIC
+ *     repositories ("upstream" open source): those are public on GitHub
+ *     already. A private repository, or one the viewer owns, is never listed,
+ *     whatever its visibility.
+ *
+ * Days are the calendar's days. GitHub reports a commit day as local midnight
+ * in the viewer's time zone (08:00Z in winter, 07:00Z in summer, Pacific),
+ * and a pull request at the moment it was opened, so both go through the
+ * same local date: a PR opened at 21:30 Pacific (04:30Z the next day) marks
+ * the day the calendar counted it on.
+ */
+
+/** The viewer's time zone, as GitHub keeps the calendar (and Hevy's card). */
+const TIME_ZONE = "America/Los_Angeles";
+
+const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", {
+	timeZone: TIME_ZONE,
+	year: "numeric",
+	month: "2-digit",
+	day: "2-digit",
+});
+/** An ISO instant → its YYYY-MM-DD in TIME_ZONE. */
+export const localDate = (iso) => LOCAL_DATE.format(new Date(iso));
+
+/** A day's YYYY-MM-DD, `n` days before `iso`'s. */
+const daysBefore = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) - n * 864e5).toISOString().slice(0, 10);
+
+/**
+ * The calendar's last `count` days as [date, contributions], oldest first,
+ * from one or more windows' contributionCalendar weeks (a window is at most a
+ * year; the card draws more than one). Days are merged by date, a later
+ * window's winning where two overlap. Always exactly `count` days, ending on
+ * the newest: a day before the windows reach is 0 (the card's outermost
+ * slots are then empty, not missing).
+ */
+export function calendarDays(rawWeeks, count) {
+	const byDate = new Map();
+	for (const w of rawWeeks ?? [])
+		for (const d of w?.contributionDays ?? []) if (d?.date) byDate.set(d.date, d.contributionCount ?? 0);
+	const last = [...byDate.keys()].sort().at(-1);
+	if (!last) return [];
+	return Array.from({ length: count }, (_, i) => {
+		const date = daysBefore(last, count - 1 - i);
+		return [date, byDate.get(date) ?? 0];
+	});
+}
+
+/**
+ * Commits per language per day, from commitContributionsByRepository's
+ * entries ({repository: {primaryLanguage}, nodes: [{occurredAt, commitCount}]},
+ * every page of nodes gathered). A repository with no primary language adds
+ * nothing (its days read as activity without a language). Dates ascending;
+ * each day's languages by name, so the file diffs quietly.
+ */
+export function dayLanguages(commitRepos) {
+	const byDay = new Map();
+	for (const entry of commitRepos ?? []) {
+		const lang = entry?.repository?.primaryLanguage?.name;
+		if (!lang) continue;
+		for (const node of entry.nodes ?? []) {
+			const n = Number(node?.commitCount) || 0;
+			if (n <= 0 || !node.occurredAt) continue;
+			const date = localDate(node.occurredAt);
+			const day = byDay.get(date) ?? {};
+			day[lang] = (day[lang] ?? 0) + n;
+			byDay.set(date, day);
+		}
+	}
+	return Object.fromEntries(
+		[...byDay.keys()].sort().map((date) => {
+			const day = byDay.get(date);
+			return [date, Object.fromEntries(Object.keys(day).sort().map((k) => [k, day[k]]))];
+		}),
+	);
+}
+
+/** Linguist colour for each language that has a commit day. */
+export function languageColors(commitRepos, days) {
+	const used = new Set(Object.values(days).flatMap(Object.keys));
+	const out = {};
+	for (const entry of commitRepos ?? []) {
+		const l = entry?.repository?.primaryLanguage;
+		if (l?.name && used.has(l.name) && /^#[0-9a-f]{3,6}$/i.test(l.color ?? "")) out[l.name] = l.color.toLowerCase();
+	}
+	return Object.fromEntries(Object.keys(out).sort().map((k) => [k, out[k]]));
+}
+
+/**
+ * Pull requests to someone else's public repository, oldest first, from
+ * pullRequestContributionsByRepository. Anything private, or owned by the
+ * viewer (`login`), is dropped before a single field of it is read.
+ */
+export function upstreamPRs(prRepos, login) {
+	const out = [];
+	for (const entry of prRepos ?? []) {
+		const repo = entry?.repository;
+		if (!repo || repo.isPrivate !== false) continue;
+		const owner = repo.owner?.login;
+		if (!owner || owner.toLowerCase() === String(login).toLowerCase()) continue;
+		for (const node of entry.nodes ?? []) {
+			const pr = node?.pullRequest;
+			if (!pr?.url || !node.occurredAt) continue;
+			out.push({
+				date: localDate(node.occurredAt),
+				repo: repo.nameWithOwner,
+				number: pr.number,
+				url: pr.url,
+			});
+		}
+	}
+	return out.sort((a, b) => a.date.localeCompare(b.date) || a.url.localeCompare(b.url));
+}
+
+/** The stars on a list of repositories ({stargazerCount}), summed. */
+export const totalStars = (repos) =>
+	(repos ?? []).reduce((sum, r) => sum + Math.max(0, Number(r?.stargazerCount) || 0), 0);
+
+/**
+ * github.json. `viewer` is the past year's payload; `earlierWeeks` the
+ * calendar weeks of any windows before it (oldest first). `commitRepos` are
+ * every window's commit days (any repository listed more than once is
+ * fine: its days add up per window, and windows do not overlap); `prRepos`
+ * the past year's PRs only, so "upstream" stays this year's; `starRepos`
+ * the viewer's own public, non-fork repositories (fetch.mjs).
+ */
+export function summarise({ viewer, earlierWeeks = [], commitRepos, prRepos, starRepos = [], updated, dayCount }) {
+	const calendar = viewer?.contributionsCollection?.contributionCalendar ?? null;
+	const login = viewer?.login ?? "tatimblin";
+	const days = calendarDays([...earlierWeeks, ...(calendar?.weeks ?? [])], dayCount);
+	// Only the calendar's days: a window's edges can reach a day past it.
+	const first = days[0]?.[0] ?? "";
+	const langs = Object.fromEntries(Object.entries(dayLanguages(commitRepos)).filter(([d]) => d >= first));
+	return {
+		updated,
+		username: login,
+		stars: totalStars(starRepos),
+		days,
+		dayLanguages: langs,
+		languageColors: languageColors(commitRepos, langs),
+		upstream: upstreamPRs(prRepos, login),
+	};
+}

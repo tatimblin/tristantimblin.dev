@@ -1,24 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { getBikeStats, percent, pngAspect, ringShares } from "./bike-stats";
-
-describe("pngAspect", () => {
-	test("reads the shipped drawing's proportions off its header", () => {
-		const png = readFileSync(new URL("../../../public/images/lyft-ebike-ink.png", import.meta.url));
-		expect(pngAspect(png)).toBeCloseTo(1000 / 610, 6);
-	});
-
-	test("not a PNG: NaN", () => {
-		expect(pngAspect(new Uint8Array(32))).toBeNaN();
-	});
-});
+import committed from "../../data/bike-stats.csv?raw";
+import { getBikeStats } from "./bike-stats";
 
 const csv = (...rows: string[]) => ["date,rides,distance,duration", ...rows].join("\n");
 
 describe("getBikeStats", () => {
-	test("reads lifetime miles from the newest row, whole", () => {
-		const stats = getBikeStats(csv("2026-09-01,10,20.4,7200", "2026-10-02,12,30.9,10800"));
-		expect(stats?.miles).toBe(30);
+	test("reads lifetime miles from the newest row, to a tenth (the odometer's, never rounded up)", () => {
+		const stats = getBikeStats(csv("2026-09-01,10,20.4,7200", "2026-10-02,12,30.98,10800"));
+		expect(stats?.miles).toBe(30.9);
 	});
 
 	test("mph is the latest riding month's, from the gaps between rows", () => {
@@ -58,22 +47,27 @@ describe("getBikeStats", () => {
 	});
 });
 
-describe("ringShares", () => {
-	test("lifetime miles over a US crossing and a lap of the Earth", () => {
-		const s = ringShares(1640);
-		expect(s.us).toBeCloseTo(1640 / 2900, 6);
-		expect(s.earth).toBeCloseTo(1640 / 24901, 6);
+describe("speed steps", () => {
+	test("the pre-record stretch at the first row's own average, then each month's, from where it began", () => {
+		const stats = getBikeStats(
+			csv(
+				"2026-08-30,1,10,3600", // before the record: 10 mi in 1 h
+				"2026-09-20,5,30,7200", // September: 20 mi in 1 h
+				"2026-10-05,8,30,7200", // no riding
+				"2026-10-20,11,54,10800", // October: 24 mi in 1 h
+			),
+		)!;
+		expect(stats.steps.map((s) => [s.at, Math.round(s.mph * 10) / 10])).toEqual([
+			[0, 10], // before the record
+			[10, 20], // September
+			[30, 24], // October
+		]);
+		expect(stats.lifetime).toBeCloseTo(18, 5);
 	});
 
-	test("never past the whole way", () => {
-		expect(ringShares(30000)).toEqual({ us: 1, earth: 1 });
-	});
-});
-
-describe("percent", () => {
-	test("whole percents, with a decimal under 10%", () => {
-		expect(percent(0.5655)).toBe("57%");
-		expect(percent(0.0659)).toBe("6.6%");
-		expect(percent(1)).toBe("100%");
+	test("the committed file: steps rise through the miles", () => {
+		const stats = getBikeStats(committed)!;
+		for (let i = 1; i < stats.steps.length; i++) expect(stats.steps[i]!.at).toBeGreaterThanOrEqual(stats.steps[i - 1]!.at);
+		expect(stats.steps.at(-1)!.at).toBeLessThanOrEqual(stats.miles);
 	});
 });

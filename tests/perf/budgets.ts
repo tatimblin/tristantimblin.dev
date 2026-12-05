@@ -38,7 +38,7 @@ export const MEDIA_REQUESTS = { desktop: 2, mobile: 3 };
  *  first viewport even below the full-screen opener, so every card loads. */
 export const JS_BEFORE_SCROLL = {
 	desktop: {
-		files: 27,
+		files: 26,
 		widgets: ["amc", "bike-stats", "cursive", "github", "hevy", "now-playing", "readers", "videos", "volo"],
 	},
 	// The cursive card (its chunk and the agent's bundle) sits within that screen
@@ -51,14 +51,15 @@ export const JS_BEFORE_SCROLL = {
  *  the code — Volo by a few nodes a game, the A-List by one tick a film — and
  *  carry the headroom for a year of it. */
 export const DOM = {
-	total: 2600,
+	// ~1,490 measured (2026-12-04), plus Volo's headroom to its own line.
+	total: 2350,
 	widget: {
 		videos: 64,
 		"now-playing": 12,
 		volo: 1450,
-		"bike-stats": 90,
+		"bike-stats": 64,
 		cursive: 30,
-		github: 450,
+		github: 65,
 		hevy: 92,
 		readers: 160,
 		amc: 260,
@@ -69,9 +70,9 @@ export const DOM = {
  *  ~15% over what it is. */
 export const WIDGET_GZIP = {
 	amc: 7500,
-	"bike-stats": 1600,
+	"bike-stats": 1745,
 	cursive: 1300,
-	github: 300,
+	github: 3850,
 	hevy: 2250,
 	"now-playing": 7100,
 	readers: 1300,

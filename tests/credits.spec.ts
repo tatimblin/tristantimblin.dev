@@ -30,4 +30,8 @@ test("/credits/ holds the privacy note and the data credits", async ({ page }) =
 	await expect(data).toContainText(/watch history comes from Cinemoo/i);
 	await expect(data.locator('a[href="https://www.themoviedb.org"]')).toHaveCount(1);
 	await expect(data).toContainText("This product uses the TMDB API but is not endorsed or certified by TMDB.");
+
+	const assets = page.locator('[data-credits="octicons"]');
+	await expect(assets).toContainText(/Octicons, © GitHub, Inc\., used under the MIT License/);
+	await expect(assets.locator('a[href="https://github.com/primer/octicons"]')).toHaveCount(1);
 });

@@ -1,62 +1,60 @@
 ---
-// GitHub widget — a 1×1 card in the instrument UI, built from the design
-// system's pieces (theme/design-system/CONVENTIONS.md → Instrument UI). The
-// card header (`github` + the @handle, which links out to the profile) sits
-// over a toggle: tap the body to cross-fade the contribution grid out and the
-// language breakdown in (tap again to flip back). The toggle is a transparent
-// <button> laid over the body — not a <button> AROUND it, which would flatten
-// the grid, the ruler and the legend into one control's name — with a fixed
-// accessible name and aria-pressed carrying the state. Data is read at build
-// time from github.json (see ./github.ts); only the flip is client-side
-// (./client.ts, mounted by the widget runtime).
+// GitHub widget: a 1×1 card in the instrument UI (theme/design-system/
+// CONVENTIONS.md → Instrument UI). The `github` header with the @handle
+// (linking out to the profile) in its meta slot, over a year of days as a
+// full-bleed hex spiral: today at the centre, each earlier day a step further
+// round, out past every edge of the card.
+//
+// A day's COLOUR is the language that led its commits (linguist's colour,
+// turned into a four-step ramp by ./palette.ts) and its LIGHTNESS how much
+// was done; days with contributions but no commit language (reviews, PRs)
+// are a flat grey, empty days the faintest. So the colours carry the
+// languages, and there is no other key.
+//
+// One label, top-left, and only names in it: no dates, counts or states. At
+// rest it is the stars on the owner's own public repositories, with the
+// card's main language under it.
+// Each upstream day on the card (a day a pull request to someone else's
+// public repository was opened) carries GitHub's PR icon in its hex, in the
+// ink or the card by how deep its colour is, and is a link to its PR: the
+// card's only tab stops, whose accessible names carry the PR's number and
+// date. Today's hex, at the centre, is grown over the gutter round it into
+// one slightly bigger, gapless tile.
+//
+// ./client.ts brings it to life: hovering a day (or tapping one, on touch)
+// swaps the label to that day's language, or for an upstream day to the PR
+// icon (Octicons) and its repo; a day with no commit language leaves it at
+// rest. On touch the first tap on an upstream day selects it and the label
+// becomes the link. On a fine pointer the whole comb drifts a few px toward
+// it. The first time the page shows the card, the comb replays the last
+// fortnight up to today like a radar loop (./replay.ts). Without the script
+// the card is the rest state and the PR days are plain links.
+//
+// The comb is one SVG, drawn here at build time in a fixed space
+// (./shared.ts) and stretched to the body's width: one <path> per fill
+// class, ~20 nodes, plus four per link. Data is read at build time from
+// github.json (./github.ts).
 import Widget from "@whois/design-system/Widget";
 import CardBody from "@whois/design-system/CardBody";
-import Faces from "@whois/design-system/Faces";
-import Face from "@whois/design-system/Face";
-import Mono from "@whois/design-system/Mono";
 import Figure from "@whois/design-system/Figure";
-import TileGrid from "@whois/design-system/TileGrid";
-import Tile from "@whois/design-system/Tile";
-import TickRuler from "@whois/design-system/TickRuler";
-import Legend from "@whois/design-system/Legend";
-import HitArea from "@whois/design-system/HitArea";
-import { getGithubStats } from "./github";
+import Mono from "@whois/design-system/Mono";
+import WidgetEmpty from "@whois/design-system/WidgetEmpty";
+import { cardModel, getGithubStats } from "./github";
+import { PR_OPEN } from "./octicons";
+import { DESIGN_W, OVERSCAN, VIEW_H, VIEW_W } from "./shared";
 
 const gh = getGithubStats();
+const card = cardModel(gh);
 
-// Every week in the data file. The grid sizes its squares off the height it's
-// given and anchors the newest week to the right edge, so whatever doesn't fit
-// clips off the left — narrow tiles show fewer weeks, not smaller squares.
-const weeks = gh.weeks;
-
-// Each day sits at its weekday row (Sun=1 … Sat=7) so partial weeks (the current
-// one) stay aligned to the correct rows. Parse as UTC to match the API dates. A
-// date the API mangled parses to NaN, which would land as `grid-row: NaN` and
-// auto-place the tile; Sunday is the honest default.
-const weekday = (date: string): number => {
-	const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-	return (Number.isNaN(day) ? 0 : day) + 1;
-};
-
-const total = gh.totalContributions.toLocaleString("en-US");
-
-// Four named languages plus the rest summed as "other", so the list fits a 1×1
-// and still accounts for 100%. Ranked, so the ruler's segments and the legend's
-// dots take the family's tone ramp in the same order — the accent for the top
-// language, then the ink stepping down — and share one key without either
-// being told a colour. Whole percents: decimals cost width a phone lacks.
-const NAMED = 4;
-const named = gh.languages.slice(0, NAMED);
-const remainder = gh.languages.slice(NAMED).reduce((sum, l) => sum + l.percent, 0);
-const langs = [
-	...named.map((l) => ({ name: l.name, percent: l.percent })),
-	...(remainder > 0 ? [{ name: "other", percent: remainder }] : []),
-];
+// The SVG's box, in the body's own terms (see .wx-gh-layer): as wide as the
+// body plus the overscan each side, centred on it both ways. Percentages of
+// the body's WIDTH throughout (a margin's percentage is of the width too), so
+// the comb keeps its shape at any card size and today stays in the middle.
+const pct = (n: number) => `${((n / DESIGN_W) * 100).toFixed(4)}%`;
+const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(-VIEW_H / 2)};--gh-ar:${VIEW_W}/${VIEW_H}`;
 ---
 
 <Widget size="1x1" title="github" name="github" class="wx-github">
-	{/* The handle, in the header's meta slot: outside the body the toggle
-	     covers, so tapping it never flips. */}
 	<Mono
 		slot="meta"
 		as="a"
@@ -69,74 +67,304 @@ const langs = [
 		@{gh.username}
 	</Mono>
 
-	<CardBody class="wx-gh-body">
-		<Faces fill data-gh-faces>
-		{/* Face A: the contribution grid as tiles in GitHub's greens, light to
-		     dark by the day's count — over the yearly total. */}
-		<Face data-face="grid">
-			<TileGrid cols={weeks.length} rows={7} fit="height">
-				{
-					weeks.map((week, wi) =>
-						week.map((day) => (
-							<Tile
-								level={day.level}
-								style={`grid-column:${wi + 1};grid-row:${weekday(day.date)}`}
-							/>
-						)),
-					)
-				}
-			</TileGrid>
-			<Figure unit="contributions">{total}</Figure>
-		</Face>
+	<CardBody class="wx-gh-body" data-gh-body>
+		{
+			!card ? (
+				<WidgetEmpty>No contributions yet.</WidgetEmpty>
+			) : (
+				<>
+					{/* The comb: ONE layer, which the drift moves with one transform.
+					    Only the upstream links take the pointer; the rest of the body
+					    is hit-tested by the script from the same geometry. The SVG
+					    itself is out of the tab order (Chromium would otherwise stop
+					    on it, as a container of links): only the PR days are stops. */}
+					<div
+						class="wx-gh-comb"
+						role="group"
+						aria-label={`GitHub contributions: the last ${card.shown} days, as a spiral out from today`}
+					>
+						<svg
+							class="wx-gh-layer"
+							style={layerStyle}
+							viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+							tabindex="-1"
+							data-gh-layer
+						>
+							{card.paths.map((p) => <path class={p.cls} d={p.d} />)}
+							{card.links.map((l) => (
+								<a
+									class="wx-gh-up"
+									href={l.up.url}
+									target="_blank"
+									rel="noopener"
+									aria-label={l.name}
+									data-i={l.i}
+									data-repo={l.up.repo}
+								>
+									<path class="wx-gh-hit" d={l.hit} />
+									<path class={l.fill} d={l.hex} />
+									<g transform={l.icon}>
+										<path class={`wx-gh-glyph ic-${l.fill}`} d={PR_OPEN} />
+									</g>
+								</a>
+							))}
+							{/* Today: its hex grown over the gutter round it (./shared.ts
+							    R_TODAY), last so it lies over the gaps, not the neighbours.
+							    No icon unless today is a PR day (then it is the link's hex,
+							    grown the same, with its icon). */}
+							{card.today && <path class={card.today.cls} d={card.today.d} />}
+							{/* The hovered day's outline (./client.ts draws it). */}
+							<path class="wx-gh-hov" d="" data-gh-hov />
+						</svg>
+					</div>
 
-		{/* Face B: language breakdown — a tick ruler split by share over the
-		     legend, both ranked (see `langs`). */}
-		<Face class="wx-gh-face--langs" data-face="langs" inactive>
-			<TickRuler
-				class="wx-gh-ruler"
-				segments={langs.map((l) => ({ share: l.percent }))}
-			/>
-			<Legend
-				items={langs.map((l) => ({
-					label: l.name,
-					value: `${Math.round(l.percent)}%`,
-				}))}
-			/>
-		</Face>
-		</Faces>
+					{/* The one label. An <a> with no href (so neither a link nor a tab
+					    stop) until a tap on touch selects an upstream day and the
+					    script makes it that PR's link. */}
+					<a class="wx-gh-label" data-gh-label>
+						<span class="wx-gh-rest" data-gh-rest>
+							<Figure unit="stars" class="wx-gh-figure">
+								{card.stars.toLocaleString("en-US")}
+							</Figure>
+							{card.main && (
+								<Mono class="wx-gh-line">
+									<i class="wx-gh-sw sw-0" />
+									{card.main}
+								</Mono>
+							)}
+						</span>
+						<span class="wx-gh-day" data-gh-day hidden>
+							<Mono variant="value" size={1} class="wx-gh-name">
+								<i class="wx-gh-sw" data-gh-sw />
+								{/* An upstream day's PR icon (the script sets data-pr on the
+								    day, and CSS shows it). */}
+								<svg class="wx-gh-pr" viewBox="0 0 16 16" aria-hidden="true">
+									<path d={PR_OPEN} />
+								</svg>
+								<span data-gh-t1 />
+							</Mono>
+						</span>
+					</a>
 
-		{/* The flip surface: a DS HitArea — a transparent <button> over the whole
-		     body, ringed inside the clipping card — last in the DOM so the faces
-		     read before the control that swaps them. One name for both states —
-		     it always offers the languages; aria-pressed says whether they are
-		     showing. */}
-		<HitArea data-gh-flip aria-pressed="false" aria-label="Show language breakdown" />
+					<script is:inline type="application/json" data-gh-data set:html={JSON.stringify(card.data)} />
+					{/* The fills' colours for both themes, computed from the languages
+					    (./github.ts paletteCss). */}
+					<style is:inline set:html={card.css} />
+				</>
+			)
+		}
 	</CardBody>
 </Widget>
 
 <style>
-	/* The card chrome, the header, the two faces and their cross-fade, the
-	   tiles, the figure, the ruler, the legend and the flip surface are all
-	   design-system components; only the faces' own layout is here. Scoped:
-	   the DS spreads the scope attribute onto each component's root, and its
-	   CSS sits in a cascade layer under this, so a plain class here wins. */
-
-	/* GitHub's own greens on the contribution grid, so it reads as the chart it
-	   mirrors; the empty days keep the theme's wash. */
+	/* The card chrome, header, Figure and labels are design-system
+	   components; this draws the comb behind the label. Scoped: the DS
+	   spreads the scope attribute onto each component's root, and its CSS
+	   sits in a cascade layer under this. */
 	.wx-gh-body {
-		--tile-1: var(--contrib-1);
-		--tile-2: var(--contrib-2);
-		--tile-3: var(--contrib-3);
-		--tile-4: var(--contrib-4);
+		position: relative;
+		overflow: hidden;
+		isolation: isolate;
+		-webkit-tap-highlight-color: transparent;
+		/* The label's small lines: under the label voice, so the label covers
+		   as little of the comb as it can. */
+		--gh-small: calc(var(--voice-mono-size) * 0.68);
+		/* Today's floor: the label's foot at rest (its inset, padding, the
+		   figure and the language line with the gap between), then a
+		   clearance past its halo. Today sits at the body's middle or this, whichever is
+		   lower, so on a phone's short body it is in open comb below the
+		   label, not under it (the comb is drawn tall enough: ./shared.ts). */
+		--gh-label-foot: calc(
+			var(--space-2) + 3 * var(--space-1) + var(--widget-font-md) + 1.3 * var(--gh-small)
+		);
+		--gh-today-y: calc(var(--gh-label-foot) + var(--space-6));
 	}
 
-	/* The languages face: the ruler at the top, the legend at the foot. */
-	.wx-gh-face--langs {
-		justify-content: space-between;
+	/* The comb fills the body, padding and all; the SVG is as wide as the
+	   body plus its overscan, centred both ways (the custom properties are
+	   percentages of the body's width, from the frontmatter). */
+	.wx-gh-comb {
+		position: absolute;
+		inset: 0;
 	}
-	/* The language ruler takes a share of the face; the legend takes the rest. */
-	.wx-gh-ruler {
-		flex: 0 1 30%;
-		min-block-size: var(--space-6);
+	.wx-gh-layer {
+		position: absolute;
+		display: block;
+		inline-size: var(--gh-w);
+		block-size: auto;
+		aspect-ratio: var(--gh-ar);
+		inset-inline-start: var(--gh-x);
+		inset-block-start: max(50%, var(--gh-today-y));
+		margin-block-start: var(--gh-y);
+		pointer-events: none;
+	}
+	/* The entrance (./replay.ts) plays on a canvas over the comb; the comb
+	   itself, the final state, waits under it, transparent but still there,
+	   so its PR links stay in the tab order (focusing one ends the entrance).
+	   Only the script sets the class, and every way the entrance ends
+	   removes it. */
+	:global(.wx-github.is-replaying) svg.wx-gh-layer {
+		opacity: 0;
+	}
+	/* While the pointer is over the card (and for a second after), the comb
+	   is its own compositor layer, so the drift moves it without repainting. */
+	:global(.wx-github.is-hot) .wx-gh-layer {
+		will-change: transform;
+	}
+	.wx-gh-up {
+		pointer-events: auto;
+		cursor: pointer;
+		outline: none;
+	}
+	.wx-gh-hit {
+		fill: transparent;
+	}
+	/* An upstream day's PR icon, in the ink or the card by its fill's step
+	   (the ic-* rules, ./github.ts paletteCss). Pointed at, focused or
+	   selected, it grows a little, in place. */
+	.wx-gh-glyph {
+		/* In the glyph's 16 units: its 1.5-unit lines a third heavier, which
+		   at 6px is the difference between a branch and a hairline. */
+		stroke-width: 0.5;
+		stroke-linejoin: round;
+		transform-box: fill-box;
+		transform-origin: center;
+		transition: transform var(--duration-quick) var(--ease-standard);
+	}
+	.wx-gh-up.is-on .wx-gh-glyph,
+	.wx-gh-up:focus-visible .wx-gh-glyph {
+		transform: scale(1.3);
+	}
+	/* The keyboard's focus also outlines the hex: a growing icon alone is too
+	   small a change to find. */
+	.wx-gh-up:focus-visible .wx-gh-hit {
+		stroke: var(--focus-ring-color);
+		stroke-width: 1.2;
+	}
+	.wx-gh-hov {
+		fill: none;
+		stroke: var(--text-primary);
+		stroke-width: 1.2;
+		stroke-opacity: 0.75;
+	}
+
+	/* The one label, top-left over the comb, which never moves. */
+	.wx-gh-label {
+		position: absolute;
+		z-index: 1;
+		inset-block-start: var(--space-2);
+		inset-inline-start: var(--space-2);
+		display: flex;
+		flex-direction: column;
+		padding: var(--space-1);
+		color: var(--text-primary);
+		text-decoration: none;
+		pointer-events: none;
+		outline: none;
+		/* The glyphs' own tight halo (see ::before). */
+		text-shadow:
+			0 0 2px var(--card-background),
+			0 0 4px var(--card-background);
+	}
+	/* Its halo, the card's only vignette: an ellipse of the card's colour
+	   sized from the label's own box (the pseudo-element's percentages are of
+	   the label, so it fits the rest state and a long repo name alike),
+	   centred up and left of the text so the text sits in its solid core, and
+	   fading out over the outer half on an eased curve. No straight edge
+	   anywhere: it reads as the comb fading under the label, not a box laid
+	   on it. The glyphs carry a tight halo of their own (text-shadow), so the
+	   text stays crisp where the ellipse has begun to fade. */
+	.wx-gh-label::before {
+		content: "";
+		position: absolute;
+		z-index: -1;
+		inset-block: -75% -55%;
+		inset-inline: -55% -50%;
+		--gh-halo: var(--card-background);
+		background: radial-gradient(
+			closest-side,
+			var(--gh-halo) 0%,
+			var(--gh-halo) 48%,
+			color-mix(in srgb, var(--gh-halo) 88%, transparent) 60%,
+			color-mix(in srgb, var(--gh-halo) 64%, transparent) 72%,
+			color-mix(in srgb, var(--gh-halo) 34%, transparent) 84%,
+			color-mix(in srgb, var(--gh-halo) 10%, transparent) 94%,
+			transparent 100%
+		);
+		pointer-events: none;
+	}
+	/* A selected upstream day's label is its PR's link (touch): a target of
+	   at least 24px, the name underlined. */
+	.wx-gh-label[href] {
+		pointer-events: auto;
+		cursor: pointer;
+		min-block-size: 24px;
+		min-inline-size: 24px;
+	}
+	.wx-gh-label[href] [data-gh-t1] {
+		text-decoration: underline;
+		text-underline-offset: var(--link-underline-offset);
+		text-decoration-thickness: var(--link-underline-thickness);
+	}
+	.wx-gh-rest,
+	.wx-gh-day {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-1);
+	}
+	.wx-gh-rest[hidden],
+	.wx-gh-day[hidden] {
+		display: none;
+	}
+	/* The stars: the Figure, at a step under a headline figure's (it labels
+	   a picture rather than being the card's headline), its unit small. */
+	.wx-gh-figure {
+		--voice-figure-size: var(--widget-font-md);
+		column-gap: var(--space-1);
+	}
+	.wx-gh-figure :global(.ds-figure__unit),
+	.wx-gh-line {
+		font-size: var(--gh-small);
+		white-space: nowrap;
+	}
+	/* A label line: its swatch (or icon) then its name. */
+	.wx-gh-line,
+	.wx-gh-name {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		white-space: nowrap;
+	}
+	/* A swatch: the language's mid step (the fills' CSS). An upstream day
+	   has the PR icon instead. */
+	.wx-gh-sw {
+		display: inline-block;
+		inline-size: 6px;
+		block-size: 6px;
+		border-radius: 1px;
+		flex: none;
+	}
+	.wx-gh-name .wx-gh-sw {
+		inline-size: 7px;
+		block-size: 7px;
+	}
+	/* An upstream day (the script sets data-pr): the PR icon (./octicons.ts)
+	   in the swatch's place, in the label's ink, not GitHub's green, at the
+	   text's cap height. */
+	.wx-gh-pr {
+		display: none;
+		flex: none;
+		block-size: 0.72em;
+		block-size: 1cap;
+		inline-size: auto;
+		aspect-ratio: 1;
+		fill: currentColor;
+	}
+	[data-pr] .wx-gh-pr {
+		display: inline;
+	}
+	[data-pr] .wx-gh-sw {
+		display: none;
 	}
 </style>

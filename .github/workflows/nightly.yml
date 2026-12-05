@@ -121,9 +121,11 @@ jobs:
           mv "$tmp" "$FILE"
 
       # ── GitHub ─────────────────────────────────────────────────────────────
-      # Fetches the contribution calendar + top languages (incl. private repos)
-      # via the GitHub GraphQL API. The script exits non-zero if the calendar is
-      # empty (stale-auth guard), so a broken token never commits an empty widget.
+      # Fetches the contribution calendar, each day's commits by language and
+      # the upstream (other people's public repos) pull requests via the GitHub
+      # GraphQL API; tools/github-stats/lib.mjs decides what is published. The
+      # script exits non-zero if the calendar is empty (stale-auth guard), so a
+      # broken token never commits an empty widget.
       - name: "GitHub: fetch stats"
         id: github
         continue-on-error: true
