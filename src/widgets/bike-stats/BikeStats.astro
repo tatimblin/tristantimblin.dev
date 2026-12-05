@@ -1,190 +1,292 @@
 ---
-// Bike Stats (Bay Wheels) — a 1×1 card in the instrument UI, built from the
-// design system's pieces (theme/design-system/CONVENTIONS.md → Instrument UI).
+// Bike Stats (Bay Wheels): a 1×1 card in the instrument UI, the `bay wheels`
+// header over a tuner dial (./dial.ts has the whole picture): the left half
+// of one big circle, a band of lifetime miles running off the top and bottom
+// edges, a miles scale outside it and the month's speed inside, both read at
+// the split at 9 o'clock. In the circle an odometer pill rolls the lifetime
+// miles to a tenth; behind it all, faint, the Lyft e-bike, its front-wheel
+// hub under the dial's centre.
 //
-// The body is a gauge: a ring of hairline ticks round the card, lit in the
-// Bay Wheels violet for how far the lifetime miles would take you — across the
-// US by default, round the Earth when the card is tapped (the header's glyph
-// says which). The month's average speed sits top-left as a Stat, the lifetime
-// miles bottom-left as the Figure (where every widget's headline figure sits),
-// and the Lyft e-bike is drawn in ink, facing right, its tail fading out under
-// the readings. The ring and the bike's box are laid out client-side against
-// the card as drawn (./ring.ts, mounted by ./client.ts); everything else is read at build time from
-// bike-stats.csv (./bike-stats.ts).
+// Everything is drawn here at build time at the final reading, from
+// bike-stats.csv (./bike-stats.ts), so the card reads without a script. The
+// script (./client.ts) only adds the entrance: the first time the page shows
+// the card, the split climbs from off the bottom edge to 9 o'clock while the
+// odometer runs up and both scales turn to keep the reading at it.
 //
-// The flip follows the GitHub card: a DS HitArea over the body, with
-// aria-pressed carrying the state; the header glyph and the share's text
-// follow the widget's data-mode in CSS. The glyph flips it too, for the
-// pointer: it presses the HitArea, which stays the one control assistive
-// tech and the keyboard see. The bike's slide-in rides the page's
-// reveal (src/lib/reveal.ts): the coordinator marks the card
-// `data-reveal-state="in"` and the bike's CSS keys on that.
+// The dial is one SVG in a fixed space (./dial.ts DESIGN_W), stretched to the
+// body's width and centred down it, so it keeps its shape at every card size;
+// its content is a string from dial.ts (the script repaints the same
+// elements), hence the :global rules below. The body is one image to
+// assistive tech, named with the readings.
 import Widget from "@whois/design-system/Widget";
 import CardBody from "@whois/design-system/CardBody";
-import Figure from "@whois/design-system/Figure";
-import Stat from "@whois/design-system/Stat";
-import HitArea from "@whois/design-system/HitArea";
-import VisuallyHidden from "@whois/design-system/VisuallyHidden";
-import IconButton from "@whois/design-system/IconButton";
-import usGlyph from "./icons/us.svg?raw";
-import globeGlyph from "./icons/globe.svg?raw";
-import { readFileSync } from "node:fs";
-import { getBikeStats, percent, pngAspect, ringShares } from "./bike-stats";
+import { getBikeStats } from "./bike-stats";
+import { CX, CY, DESIGN_W, layers, leadingZeros, PITCH, turns, VIEW_H, WHEELS, wheelPos } from "./dial";
 
 const bike = getBikeStats();
 
-const share = bike && ringShares(bike.miles);
+// Width percentages of the body throughout (a margin's percentage is of the
+// width too): the SVG, the pill and the bike all scale with it.
+const pct = (n: number) => `${((n / DESIGN_W) * 100).toFixed(4)}%`;
 
-// The e-bike drawing: the mask in CSS (--bw-ink), and its proportions for
-// ./ring.ts (data-aspect), read off the file at build so the script needn't
-// load the image itself. Builds run from the repo root, where public/ sits.
-const INK = "/images/lyft-ebike-ink.png";
-const inkAspect = pngAspect(readFileSync(`public${INK}`));
+// The bike render (tools/bike-stats/showroom.mjs): its front-wheel hub sits
+// at (0.212, 0.666) of the image. Shown at 1.35× the body's width, the hub
+// under the dial's centre and 22 units below it.
+const BIKE = { w: 1.35 * DESIGN_W, aspect: 320 / 560, hubX: 0.212, hubY: 0.666, drop: 22 };
+const bikeStyle = [
+	`width:${pct(BIKE.w)}`,
+	`left:${pct(CX - BIKE.hubX * BIKE.w)}`,
+	`margin-top:${pct(BIKE.drop - BIKE.hubY * BIKE.w * BIKE.aspect)}`,
+].join(";");
+const bikeImg = (theme: string) => ({
+	src: `/bike-stats/bike-${theme}.webp`,
+	width: 560,
+	height: 320,
+	alt: "",
+	loading: "lazy" as const,
+	decoding: "async" as const,
+});
+
+// The dial's layers, and their turns at the final reading. Each SVG turns
+// about the dial's centre, as a share of its own box.
+const L = layers();
+const T = bike ? turns(bike.miles, bike.mph, bike.miles) : turns(0, 0, 0);
+const box = `0 0 ${DESIGN_W} ${VIEW_H}`;
+const turn = (deg: number, shown = true) => `transform:rotate(${deg.toFixed(3)}deg)${shown ? "" : ";opacity:0"}`;
+const dialStyle = [
+	`--bw-h:${pct(-VIEW_H / 2)}`,
+	`--bw-ar:${DESIGN_W}/${VIEW_H}`,
+	`--bw-origin:${((CX / DESIGN_W) * 100).toFixed(3)}% ${((CY / VIEW_H) * 100).toFixed(3)}%`,
+	`--bw-cx:${((CX / DESIGN_W) * 100).toFixed(3)}%`,
+].join(";");
+
+const name =
+	bike &&
+	`Bay Wheels: ${bike.miles.toFixed(1)} miles ridden; ${bike.mph.toFixed(1)} mph average this month, ${bike.lifetime.toFixed(1)} lifetime`;
+const wheels = bike ? wheelPos(bike.miles, true) : [];
+const lead = bike ? leadingZeros(bike.miles) : 0;
+const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
 ---
 
-{bike && share && (
-	<Widget
-		size="1x1"
-		title="bay wheels"
-		name="bike-stats"
-		class="wx-baywheels"
-		data-mode="us"
-		data-share-us={share.us}
-		data-share-earth={share.earth}
-	>
-		{/* Which distance the ring is measuring: the map of the US, or the globe.
-		     A pointer target for the flip, hidden from AT and out of the tab
-		     order: it only presses the HitArea below. */}
-		<IconButton slot="meta" variant="bare" type="button" class="wx-bw-glyph" tabindex="-1" aria-hidden="true">
-			<span class="wx-bw-glyph--us" set:html={usGlyph} />
-			<span class="wx-bw-glyph--earth" set:html={globeGlyph} />
-		</IconButton>
-
-		<CardBody class="wx-bw-body">
-			{/* Decoration, laid out by ./ring.ts; the share is in the text below. */}
-			<svg class="wx-bw-ring" aria-hidden="true"></svg>
-			<div class="wx-bw-bike" aria-hidden="true" data-aspect={inkAspect} style={`--bw-ink: url("${INK}")`}></div>
-
-			<Stat value={bike.mph.toFixed(1)} label="mph" class="wx-bw-reading wx-bw-speed" />
-			<Figure unit="miles" class="wx-bw-reading">
-				<span class="wx-bw-miles">{bike.miles.toLocaleString("en-US")}</span>
-			</Figure>
-			<VisuallyHidden class="wx-bw-share--us">{percent(share.us)} of the way across the US</VisuallyHidden>
-			<VisuallyHidden class="wx-bw-share--earth">{percent(share.earth)} of the way around the Earth</VisuallyHidden>
-
-			{/* The flip surface, last so the readings come first. */}
-			<HitArea data-bw-flip aria-pressed="false" aria-label="Measure against a lap of the Earth" />
+{bike && (
+	<Widget size="1x1" title="bay wheels" name="bike-stats" class="wx-baywheels">
+		<CardBody class="wx-bw-body" role="img" aria-label={name} data-bw-body>
+			<div class="wx-bw-bike" aria-hidden="true" style={bikeStyle}>
+				<img class="wx-bw-img wx-bw-img--light" {...bikeImg("light")} />
+				<img class="wx-bw-img wx-bw-img--dark" {...bikeImg("dark")} />
+			</div>
+			{/* The dial: a stack of same-box SVGs, one per moving part, each
+			    turned about the dial's centre by its own CSS transform
+			    (./dial.ts layers), here at the final reading. */}
+			<div class="wx-bw-dial" aria-hidden="true" style={dialStyle} data-bw-dial>
+				<svg viewBox={box} set:html={L.speed} style={turn(T.speed)} data-bw-turn="speed" />
+				<svg viewBox={box} set:html={L.track} />
+				<div class="wx-bw-lit">
+					<svg viewBox={box} set:html={L.lit} style={turn(T.split)} data-bw-turn="split" />
+				</div>
+				<svg viewBox={box} set:html={L.miles} style={turn(T.miles)} data-bw-turn="miles" />
+				<svg viewBox={box} set:html={L.actS.long} style={turn(T.actS, T.sLong)} data-bw-turn="actS" data-bw-long />
+				<svg viewBox={box} set:html={L.actS.short} style={turn(T.actS, !T.sLong)} data-bw-turn="actS" />
+				<svg viewBox={box} set:html={L.actM.long} style={turn(T.actM, T.mLong)} data-bw-turn="actM" data-bw-long />
+				<svg viewBox={box} set:html={L.actM.short} style={turn(T.actM, !T.mLong)} data-bw-turn="actM" />
+				<svg viewBox={box} set:html={L.arrow} style={turn(T.split)} data-bw-turn="split" />
+				<svg viewBox={box} set:html={L.units} />
+			</div>
+			{/* The odometer: a wheel a digit, the tenths after the point. */}
+			<div class="wx-bw-pill" aria-hidden="true" style={`left:${pct(CX)}`}>
+				{
+					Array.from({ length: WHEELS }, (_, i) => (
+						<>
+							{i === WHEELS - 1 && <b class="wx-bw-dot">.</b>}
+							<span class:list={["wx-bw-wheel", { "is-ghost": i < lead }]} data-bw-wheel>
+								<span class="wx-bw-col" style={`transform:translateY(-${(wheels[i]! * PITCH).toFixed(2)}em)`}>
+									{DIGITS.map((d) => <i>{d}</i>)}
+								</span>
+							</span>
+						</>
+					))
+				}
+			</div>
+			<script
+				is:inline
+				type="application/json"
+				data-bw-data
+				set:html={JSON.stringify({ miles: bike.miles, mph: bike.mph, steps: bike.steps })}
+			/>
 		</CardBody>
 	</Widget>
 )}
 
 <style>
-	/* The card chrome, header, Stat, Figure and flip surface are design-system
-	   components; this lays out the gauge behind the readings. Scoped: the DS
-	   spreads the scope attribute onto each component's root, and its CSS sits
-	   in a layer under this. */
-
+	/* The card chrome and header are design-system components; the dial is
+	   this card's own picture (CONVENTIONS' gate 3), on the theme's tokens:
+	   the violet (--baywheels) and its pale track (--baywheels-track), the
+	   ink at hairline strengths, the subtle ink for numerals. Scoped; the
+	   dial's content arrives as a string (./dial.ts), hence :global inside. */
 	.wx-bw-body {
-		justify-content: space-between;
-	}
-	/* The readings paint over the ring and the bike. */
-	.wx-bw-reading {
 		position: relative;
-		z-index: 1;
+		overflow: hidden;
+		/* The bike's strength; the pill's warm grey and the ghosted zeros', both
+		   a share of the way from the card to the dashed edges' warm grey. */
+		--bw-bike: 0.12;
+		--bw-pill: color-mix(in srgb, var(--border-color) 17%, var(--card-background));
+		--bw-ghost: color-mix(in srgb, var(--border-color) 63%, var(--card-background));
 	}
-	/* The speed sits inside the ring's corner. */
-	.wx-bw-speed {
-		margin: var(--space-3) 0 0 var(--space-3);
-	}
-	/* The number gets the card's own surface, feathered at its edge, so the
-	   bike's back wheel fades out behind it as its tail does before the ticks.
-	   The number only: the front wheel stands just above MILES. */
-	.wx-bw-miles {
-		background: var(--card-background);
-		box-shadow: 0 0 var(--space-2) var(--space-1) var(--card-background);
-		border-radius: var(--radius-box);
+	:global([data-theme="dark"]) .wx-bw-body {
+		--bw-bike: 0.15;
+		--bw-pill: color-mix(in srgb, var(--border-color) 19%, var(--card-background));
+		--bw-ghost: color-mix(in srgb, var(--border-color) 82%, var(--card-background));
 	}
 
-	/* The ring: 1px hairlines, the unlit ones half-way to the card so the lit
-	   run carries it. The ticks are drawn by ./ring.ts, hence :global. */
-	.wx-bw-ring {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		pointer-events: none;
-	}
-	.wx-bw-ring :global(line) {
-		stroke: color-mix(in srgb, var(--hairline) 50%, var(--card-background));
-		stroke-width: 1px;
-	}
-	.wx-bw-ring :global(line.is-lit) {
-		stroke: var(--baywheels);
-	}
-
-	/* The Lyft e-bike, drawn in ink. /images/lyft-ebike-ink.png is an alpha mask
-	   built from the product render by tools/bike-stats/ink-mask.mjs; as a mask
-	   it takes the box's fill, so it's the ink token in either theme. Flipped to
-	   face right; ./ring.ts sets its box (until then it has no size) and where
-	   its tail fades out, measured from the front wheel.
-	   Two masks on two boxes, not two layers composited on one: the box carries
-	   the tail's fade, its ::before the drawing. (WebKit composites the layers
-	   unreliably: a hard edge where the fade should be, a hairline of fill
-	   along the box's bottom.) */
+	/* The bike: faint greyscale, its fender in the violet (baked into each
+	   theme's render), under everything. Only the theme's own one shows. */
 	.wx-bw-bike {
 		position: absolute;
-		mask: linear-gradient(to right, black var(--bw-fade-from), transparent var(--bw-fade-to));
-		scale: -1 1;
+		top: 50%;
 		pointer-events: none;
-		transition:
-			translate var(--duration-reveal) var(--ease-reveal),
-			opacity var(--duration-reveal) var(--ease-reveal);
 	}
-	/* The drawing: anchored at the front and sized to the box's HEIGHT, so it
-	   keeps its proportions and its tail runs off the box (`contain` would
-	   shrink the whole bike into a narrow phone box instead of cropping it). */
-	.wx-bw-bike::before {
-		content: "";
+	.wx-bw-img {
+		display: block;
+		inline-size: 100%;
+		block-size: auto;
+		opacity: var(--bw-bike);
+	}
+	.wx-bw-img--dark,
+	:global([data-theme="dark"]) .wx-bw-img--light {
+		display: none;
+	}
+	:global([data-theme="dark"]) .wx-bw-img--dark {
+		display: block;
+	}
+
+	/* The dial: as wide as the body, centred down it; its layers stacked in
+	   one box, each turning about the dial's centre (--bw-origin). */
+	.wx-bw-dial {
+		position: absolute;
+		inset-inline-start: 0;
+		inset-block-start: 50%;
+		inline-size: 100%;
+		aspect-ratio: var(--bw-ar);
+		margin-block-start: var(--bw-h);
+		pointer-events: none;
+	}
+	.wx-bw-dial svg,
+	.wx-bw-lit {
 		position: absolute;
 		inset: 0;
-		background: var(--text-secondary);
-		mask: var(--bw-ink) no-repeat left bottom / auto 100%;
-	}
-	/* THE SLIDE-IN rides the page's reveal (src/styles/reveal.css, the same
-	   two conditions): hidden and offset only while the document is ARMED and
-	   the card has not been marked in, so every failure path lands on visible.
-	   It rolls in forward, from the left. */
-	@media (prefers-reduced-motion: no-preference) {
-		:global(html.reveal-armed) .wx-baywheels:not([data-reveal-state="in"]) .wx-bw-bike,
-		.wx-baywheels[data-reveal-state="pending"] .wx-bw-bike {
-			opacity: 0;
-			translate: calc(-1 * var(--space-8)) 0;
-		}
-	}
-
-	/* The header glyph, on the widget type scale so it scales with the card:
-	   the solid map reads heavier than the globe, so it takes a step smaller. */
-	/* It inks up under the pointer. */
-	.wx-bw-glyph {
-		--button-color: var(--text-tertiary);
-	}
-	.wx-bw-glyph:hover {
-		--button-color: var(--text-secondary);
-	}
-	.wx-bw-glyph :global(svg) {
 		display: block;
-		inline-size: auto;
+		inline-size: 100%;
+		block-size: 100%;
+		overflow: visible;
+		transform-origin: var(--bw-origin);
 	}
-	.wx-bw-glyph--us :global(svg) {
-		block-size: var(--widget-font-sm);
+	/* The ridden violet shows on the circle's left half only. */
+	.wx-bw-lit {
+		clip-path: inset(0 calc(100% - var(--bw-cx)) 0 0);
 	}
-	.wx-bw-glyph--earth :global(svg) {
-		block-size: var(--widget-font-md);
+	/* Hairlines a device pixel apart from the dial's scale: 1px on every card. */
+	.wx-bw-dial :global(:is(line, .ghost)) {
+		stroke: var(--text-primary);
+		stroke-width: 1px;
+		vector-effect: non-scaling-stroke;
+	}
+	/* Every tick of a kind looks the same everywhere; the long ones a little
+	   stronger than the short. */
+	.wx-bw-dial :global(.st.M) {
+		opacity: 0.28;
+	}
+	.wx-bw-dial :global(.st.m) {
+		opacity: 0.2;
+	}
+	.wx-bw-dial :global(.mt.M) {
+		opacity: 0.38;
+	}
+	.wx-bw-dial :global(.mt.m) {
+		opacity: 0.22;
+	}
+	.wx-bw-dial :global(.ghost) {
+		opacity: 0.12;
+	}
+	/* The ticks at the split, activated: the violet, full strength, over the
+	   scale's own (after, and as specific as, the rules above). */
+	.wx-bw-dial :global(:is(.mt, .st).act) {
+		stroke: var(--baywheels);
+		stroke-width: 1.4px;
+		opacity: 1;
+	}
+	.wx-bw-dial :global(.track) {
+		fill: var(--baywheels-track);
+	}
+	.wx-bw-dial :global(.lit) {
+		fill: var(--baywheels);
+	}
+	.wx-bw-dial :global(.arrow) {
+		fill: var(--text-primary);
+		stroke: var(--text-primary);
+		stroke-width: 0.7px;
+		stroke-linejoin: round;
+	}
+	.wx-bw-dial :global(text) {
+		font-family: var(--font-code);
+	}
+	.wx-bw-dial :global(.mn) {
+		fill: var(--text-subtle);
+		font-weight: var(--font-weight-400);
+	}
+	.wx-bw-dial :global(.sn) {
+		fill: var(--text-subtle);
+		font-weight: var(--font-weight-500);
+	}
+	.wx-bw-dial :global(.unit) {
+		fill: var(--baywheels);
+		font-weight: var(--font-weight-500);
+		letter-spacing: 0.06em;
 	}
 
-	/* One mode at a time: the glyph and the share's text follow data-mode. */
-	.wx-baywheels[data-mode="us"] :is(.wx-bw-glyph--earth, .wx-bw-share--earth),
-	.wx-baywheels[data-mode="earth"] :is(.wx-bw-glyph--us, .wx-bw-share--us) {
-		display: none;
+	/* The odometer pill: centred on the dial's centre (left: from the
+	   frontmatter), the mono face, sized with the card (17.5px on a desktop
+	   card). All ink, the leading zeros ghosted, a little see-through so the
+	   bike's wheel ghosts behind it. */
+	.wx-bw-pill {
+		position: absolute;
+		z-index: 1;
+		top: 50%;
+		translate: -50% -50%;
+		display: flex;
+		align-items: center;
+		block-size: 1.5em;
+		padding-inline: 0.5em;
+		border-radius: var(--border-radius-pill);
+		background: color-mix(in srgb, var(--bw-pill) 94%, transparent);
+		font-family: var(--font-code);
+		font-weight: var(--font-weight-400);
+		font-size: clamp(14px, calc(var(--widget-cell, 210px) * 0.0833), 26px);
+		line-height: 1.2em;
+		color: var(--text-primary);
+		white-space: nowrap;
+	}
+	.wx-bw-wheel {
+		display: inline-block;
+		inline-size: 0.6em;
+		block-size: 1.2em;
+		overflow: hidden;
+		text-align: center;
+		mask-image: linear-gradient(transparent, black 22%, black 78%, transparent);
+	}
+	.wx-bw-wheel.is-ghost {
+		color: var(--bw-ghost);
+	}
+	.wx-bw-col {
+		display: block;
+	}
+	.wx-bw-col i {
+		display: block;
+		block-size: 1.2em;
+		font-style: normal;
+	}
+	.wx-bw-dot {
+		inline-size: 0.5em;
+		text-align: center;
+		font-weight: inherit;
 	}
 </style>

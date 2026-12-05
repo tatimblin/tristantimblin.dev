@@ -14,40 +14,61 @@
 // bundled with the page — no filesystem read at render time.
 import csv from "../../data/bike-stats.csv?raw";
 
-interface Row {
+export interface Row {
 	date: string;
 	distance: number;
 	duration: number;
 }
 
-/** The distances the card's ring measures the lifetime miles against. */
-const COAST_TO_COAST_MILES = 2900; // San Francisco to New York by road
-const EARTH_MILES = 24901; // the equator
-
-/** The ring's two readings: lifetime miles as a share of each distance, at
- *  most the whole way. */
-export const ringShares = (miles: number) => ({
-	us: Math.min(1, miles / COAST_TO_COAST_MILES),
-	earth: Math.min(1, miles / EARTH_MILES),
-});
-
-/** A PNG's width / height, from its IHDR chunk (width and height are the
- *  big-endian words at bytes 16 and 20). NaN if it isn't a PNG. */
-export function pngAspect(png: Uint8Array): number {
-	const isPng = png[1] === 0x50 && png[2] === 0x4e && png[3] === 0x47; // "PNG"
-	if (!isPng || png.length < 24) return NaN;
-	const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
-	return view.getUint32(16) / view.getUint32(20);
+/** One step of the dial's speed through the record: from `at` lifetime
+ *  miles on, the average speed was `mph` (a month's, by the month's own
+ *  riding; the first step is the stretch before the record began). */
+export interface SpeedStep {
+	at: number;
+	mph: number;
+	label: string;
 }
 
-/** "57%", "6.6%": a decimal only where a whole percent would round it away. */
-export const percent = (share: number) => `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}%`;
-
 export interface BikeStats {
-	/** Lifetime miles, whole. */
+	/** Lifetime miles, to a tenth (the odometer's). */
 	miles: number;
 	/** Average speed over the latest month with riding in it (mph). */
 	mph: number;
+	/** Lifetime average speed (mph), for the accessible name. */
+	lifetime: number;
+	/** The speed through the record, oldest first, for the entrance's
+	 *  replay: the speed ring follows these as the odometer runs up. */
+	steps: SpeedStep[];
+}
+
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const mph = (miles: number, secs: number) => (secs > 0 ? miles / (secs / 3600) : 0);
+
+/** Each month's average speed, by the gaps between rows credited to the
+ *  LATER row's month, starting where the month's riding started; and before
+ *  them, the stretch from 0 to the first row at that row's own average (the
+ *  record has no months for it). */
+export function speedSteps(rows: readonly Row[]): SpeedStep[] {
+	if (!rows.length) return [];
+	const months = new Map<string, { at: number; miles: number; secs: number }>();
+	for (let i = 1; i < rows.length; i++) {
+		const dm = rows[i]!.distance - rows[i - 1]!.distance;
+		const ds = rows[i]!.duration - rows[i - 1]!.duration;
+		if (dm <= 0 || ds <= 0) continue;
+		const key = rows[i]!.date.slice(0, 7);
+		const m = months.get(key) ?? { at: rows[i - 1]!.distance, miles: 0, secs: 0 };
+		m.miles += dm;
+		m.secs += ds;
+		months.set(key, m);
+	}
+	const first = rows[0]!;
+	return [
+		{ at: 0, mph: mph(first.distance, first.duration), label: "PRE" },
+		...[...months.keys()].sort().map((k) => {
+			const m = months.get(k)!;
+			return { at: m.at, mph: mph(m.miles, m.secs), label: MONTHS[Number(k.slice(5)) - 1] ?? "" };
+		}),
+	];
 }
 
 // Minimal CSV parse — the file is a flat numeric table with a header row, so a
@@ -97,10 +118,12 @@ export function getBikeStats(text: string = csv): BikeStats | null {
 	const latest = rows[rows.length - 1];
 
 	// Falls back to the lifetime average when there's no month to measure.
-	const lifetime = latest.duration > 0 ? latest.distance / (latest.duration / 3600) : 0;
+	const lifetime = mph(latest.distance, latest.duration);
 
 	return {
-		miles: Math.floor(latest.distance),
+		miles: Math.floor(latest.distance * 10) / 10,
 		mph: latestMonthMph(rows) ?? lifetime,
+		lifetime,
+		steps: speedSteps(rows),
 	};
 }

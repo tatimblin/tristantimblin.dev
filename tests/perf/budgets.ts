@@ -56,7 +56,7 @@ export const DOM = {
 		videos: 64,
 		"now-playing": 12,
 		volo: 1450,
-		"bike-stats": 90,
+		"bike-stats": 230,
 		cursive: 30,
 		github: 90,
 		hevy: 92,
@@ -69,7 +69,7 @@ export const DOM = {
  *  ~15% over what it is. */
 export const WIDGET_GZIP = {
 	amc: 7500,
-	"bike-stats": 1600,
+	"bike-stats": 2150,
 	cursive: 1300,
 	github: 3800,
 	hevy: 2250,
