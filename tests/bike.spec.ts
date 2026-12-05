@@ -140,11 +140,33 @@ for (const [theme, violet, track] of [
 	["light", "rgb(111, 99, 201)", "rgb(217, 212, 245)"],
 	["dark", "rgb(149, 139, 224)", "rgb(201, 194, 242)"],
 ] as const) {
-	test(`${theme}: the band in the Bay Wheels violet over its pale track, and the theme's bike`, async ({ page }) => {
+	test(`${theme}: the band in the Bay Wheels violet over its pale track, cylinder-shaded, and the theme's bike`, async ({ page }) => {
 		await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
 		const el = await settled(page);
-		await expect(el.locator("[data-bw-dial] .lit")).toHaveCSS("fill", violet);
-		await expect(el.locator("[data-bw-dial] .track")).toHaveCSS("fill", track);
+		// Each part filled with its own cylinder gradient, whose middle stop is
+		// the colour itself, lighter in, deeper out.
+		await expect(el.locator("[data-bw-dial] .lit")).toHaveCSS("fill", /url\("?#wx-bw-cyl-lit"?\)/);
+		await expect(el.locator("[data-bw-dial] .track")).toHaveCSS("fill", /url\("?#wx-bw-cyl-track"?\)/);
+		for (const [id, colour] of [
+			["wx-bw-cyl-lit", violet],
+			["wx-bw-cyl-track", track],
+		] as const) {
+			// Each stop's colour as the browser paints it (a mix may compute to
+			// oklab(), so it is read back off a canvas), and its luminance.
+			const stops = await el.locator(`#${id} stop`).evaluateAll((ss) =>
+				ss.map((s) => {
+					const c = document.createElement("canvas").getContext("2d")!;
+					c.fillStyle = getComputedStyle(s).stopColor;
+					c.fillRect(0, 0, 1, 1);
+					const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+					return { rgb: `rgb(${r}, ${g}, ${b})`, lum: 0.2126 * r! + 0.7152 * g! + 0.0722 * b! };
+				}),
+			);
+			expect(stops).toHaveLength(3);
+			expect(stops[1]!.rgb).toBe(colour);
+			expect(stops[0]!.lum, `${id}: lighter at the inner edge`).toBeGreaterThan(stops[1]!.lum);
+			expect(stops[2]!.lum, `${id}: deeper at the outer edge`).toBeLessThan(stops[1]!.lum);
+		}
 		await expect(el.locator(`.wx-bw-img--${theme}`)).toBeVisible();
 		await expect(el.locator(`.wx-bw-img--${theme === "light" ? "dark" : "light"}`)).toBeHidden();
 	});

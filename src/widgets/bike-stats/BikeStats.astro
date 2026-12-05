@@ -238,14 +238,36 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		stroke-width: 1.4px;
 		opacity: 1;
 	}
-	/* The band: its two colours, and a hairline a step darker than each
+	/* The band: its two colours, shaded, and a hairline a step darker than each
 	   along its inner and outer arcs only (its own unfilled path), so it has
 	   a little depth and no seam where the violet meets the lavender. */
 	.wx-bw-dial :global(.track) {
-		fill: var(--baywheels-track);
+		fill: url(#wx-bw-cyl-track);
 	}
 	.wx-bw-dial :global(.lit) {
-		fill: var(--baywheels);
+		fill: url(#wx-bw-cyl-lit);
+	}
+	/* Its cylinder shading (./dial.ts layers): each colour lighter at the
+	   inner edge, itself across most of the band, deeper at the outer edge
+	   (the violet toward black, the lavender toward the violet). */
+	.wx-bw-dial :global(#wx-bw-cyl-lit) {
+		--bw-c: var(--baywheels);
+		--bw-c-in: color-mix(in oklab, var(--baywheels) 80%, white);
+		--bw-c-out: color-mix(in oklab, var(--baywheels) 84%, black);
+	}
+	.wx-bw-dial :global(#wx-bw-cyl-track) {
+		--bw-c: var(--baywheels-track);
+		--bw-c-in: color-mix(in oklab, var(--baywheels-track) 70%, white);
+		--bw-c-out: color-mix(in oklab, var(--baywheels-track) 86%, var(--baywheels));
+	}
+	.wx-bw-dial :global(.cyl-in) {
+		stop-color: var(--bw-c-in);
+	}
+	.wx-bw-dial :global(.cyl-mid) {
+		stop-color: var(--bw-c);
+	}
+	.wx-bw-dial :global(.cyl-out) {
+		stop-color: var(--bw-c-out);
 	}
 	.wx-bw-dial :global(:is(.track-edge, .lit-edge)) {
 		fill: none;

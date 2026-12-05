@@ -17,7 +17,7 @@
 // ./BikeStats.astro) sits in the circle, MILES under it, and lower, just
 // above the speed ring's foot, the month's speed and its unit, "11.0 MPH",
 // all three on the circle's centre line. The band is edged along its two
-// arcs only.
+// arcs only, and shaded across its thickness like a cylinder.
 //
 // THE FIT. The band (the left half) runs off the top and bottom, which
 // needs its INNER radius past the body's half-height, and the ghost circle
@@ -180,6 +180,9 @@ export interface Layers {
 	actM: { long: string; short: string };
 }
 
+/** The band's gradients' ids (in the track layer's <defs>, used by both). */
+export const CYL = { lit: "wx-bw-cyl-lit", track: "wx-bw-cyl-track" };
+
 /** The miles scale's first and last tick for `total` lifetime miles. */
 export function milesRange(total: number): [number, number] {
 	const top = milesTick(total) + MILES_PAST;
@@ -202,9 +205,19 @@ export function layers(total: number): Layers {
 		long: path(seg(kind, 0, true), `${kind}t act`),
 		short: path(seg(kind, next, true), `${kind}t act`),
 	});
+	// The band's shading: a radial gradient ACROSS its thickness for each of
+	// its two colours, lighter at the inner edge, the colour itself most of
+	// the way, deeper at the outer edge, so it reads as a gentle cylinder.
+	// Centred on the dial, so the violet's turning does not move it. The stop
+	// colours are CSS (BikeStats.astro), from the theme's tokens.
+	const cyl = (id: string) =>
+		`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${f(CX)}" cy="${f(CY)}" r="${f(R)}">` +
+		`<stop offset="${(RB / R).toFixed(4)}" class="cyl-in"/><stop offset="0.89" class="cyl-mid"/><stop offset="1" class="cyl-out"/>` +
+		`</radialGradient>`;
 	return {
 		speed,
 		track:
+			`<defs>${cyl(CYL.lit)}${cyl(CYL.track)}</defs>` +
 			`<path class="track" d="${halfRing(RB, R, 90)}"/>` +
 			`<path class="track-edge" d="${halfArcs(RB, R, 90)}"/>` +
 			unit(CX, CY + 21, "MILES"),
