@@ -15,8 +15,8 @@
 // where each month's riding began, in the lavender's own shading, so the
 // ridden band reads as blocks as long as the months' miles (a ride, at
 // this scale, is a pixel or so; a month is a block) and a cut that lands
-// on the lavender, ahead of the split as it climbs, is lost in it. A month
-// of longer rides is a deeper block: a shade over it, in steps.
+// on the lavender, ahead of the split as it climbs, is lost in it. A day
+// with a ride well past the commute is a deeper sliver, at its miles.
 // THE SPLIT is at 9 o'clock: the band turns violet below it, each scale has
 // its value at it (the lifetime miles, the month's mph), the tick there is
 // "activated" (violet; a short one grows 50%). The odometer pill (HTML,
@@ -183,7 +183,7 @@ export interface Layers {
 	track: string;
 	lit: string;
 	miles: string;
-	/** The deeper months' shade, turned with the miles. */
+	/** The long days' slivers, turned with the miles. */
 	deep: string;
 	actS: { long: string; short: string };
 	actM: { long: string; short: string };
@@ -204,11 +204,14 @@ function sector(a0: number, a1: number): string {
 	return `M${f(p0[0])} ${f(p0[1])}A${f(R)} ${f(R)} 0 0 1 ${f(p1[0])} ${f(p1[1])}L${f(q1[0])} ${f(q1[1])}A${f(RB)} ${f(RB)} 0 0 0 ${f(q0[0])} ${f(q0[1])}Z`;
 }
 
-/** `total` lifetime miles; `paving`, where each month's riding began and
- *  how deep its block is (0–3). */
-export function layers(total: number, paving: readonly { at: number; level: number }[] = []): Layers {
+/** A long day's sliver is at least this wide (degrees): a day's miles are
+ *  under a degree, a hairline at this scale. */
+const LONG_MIN = 1.4;
+
+/** `total` lifetime miles; `cuts`, where each month's riding began; `long`,
+ *  the long days' [from, to] miles. */
+export function layers(total: number, cuts: readonly number[] = [], long: readonly [number, number][] = []): Layers {
 	const [from, top] = milesRange(total);
-	const cuts = paving.map((p) => p.at);
 	let speed = `<circle class="ghost" cx="${f(CX)}" cy="${f(CY)}" r="${f(RB)}" fill="none"/>`;
 	speed += ticks("s", 0, 20, 0.5, numbered);
 	for (let v = 0; v <= 20; v += 4) speed += label(RING.n, TH + v * DS, 6.6, String(v), "sn");
@@ -224,14 +227,13 @@ export function layers(total: number, paving: readonly { at: number; level: numb
 		cut += `M${f(p[0])} ${f(p[1])}L${f(q[0])} ${f(q[1])}`;
 	}
 	if (cut) miles = `<path d="${cut}" class="cut" stroke="url(#${CYL.track})"/>` + miles;
-	// The deeper months, a path a level. On the scale, so a month's block runs
-	// from its own start to the next's (the last, to the total).
-	const deep = ["", "", "", ""];
-	paving.forEach((p, i) => {
-		const end = Math.min(paving[i + 1]?.at ?? total, total);
-		const start = Math.max(p.at, from);
-		if (p.level > 0 && end > start) deep[p.level] += sector(TH + start * U, TH + end * U);
-	});
+	// The long days, on the scale: centred on the day, widened to LONG_MIN.
+	let deep = "";
+	for (const [a, b] of long) {
+		if (a < from || b > total) continue;
+		const [mid, half] = [TH + ((a + b) / 2) * U, Math.max((b - a) * U, LONG_MIN) / 2];
+		deep += sector(mid - half, mid + half);
+	}
 	const unit = (x: number, y: number, txt: string) =>
 		`<text class="unit" font-size="5" text-anchor="middle" x="${f(x)}" y="${f(y)}">${txt}</text>`;
 	// Value 0's ticks, at the split: 0 is a long tick on both scales; the short
@@ -260,7 +262,7 @@ export function layers(total: number, paving: readonly { at: number; level: numb
 		// lavender at the split.
 		lit: `<path class="lit" d="${halfRing(RB, R, TH - 180)}"/><path class="lit-edge" d="${halfArcs(RB, R, TH - 180)}"/>`,
 		miles,
-		deep: deep.map((d, l) => (d ? path(d, `deep l${l}`) : "")).join(""),
+		deep: deep && path(deep, "deep"),
 		actS: act("s", 0.5),
 		actM: act("m", 100),
 	};

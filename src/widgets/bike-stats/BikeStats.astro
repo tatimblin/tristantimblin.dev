@@ -4,8 +4,8 @@
 // of one big circle, a band of lifetime miles running off the top and bottom
 // edges, a miles scale outside it and the month's speed inside, both read at
 // the split at 9 o'clock. In the circle an odometer pill rolls the lifetime
-// miles to a tenth; behind it all, faint, the Lyft e-bike, its front-wheel
-// hub under the dial's centre.
+// miles to a tenth; behind it all, faint, a photo of the Lyft e-bike, its
+// front wheel inside the dial.
 //
 // Everything is drawn here at build time at the final reading, from
 // bike-stats.csv (./bike-stats.ts), so the card reads without a script. The
@@ -30,23 +30,21 @@ const bike = getBikeStats();
 // with it, and with each other.
 const u = (n: number) => `calc(var(--bw-k) * ${+n.toFixed(3)})`;
 
-// The bike render (tools/bike-stats/showroom.mjs): its front-wheel hub sits
-// at (0.212, 0.666) of the image. Shown at 1.35× the body's width, the hub
-// under the dial's centre and 22 units below it.
-const BIKE = { w: 1.35 * DESIGN_W, aspect: 320 / 560, hubX: 0.212, hubY: 0.666, drop: 22 };
-const bikeStyle = [
-	`width:${u(BIKE.w)}`,
-	`left:${u(CX - BIKE.hubX * BIKE.w)}`,
-	`margin-top:${u(BIKE.drop - BIKE.hubY * BIKE.w * BIKE.aspect)}`,
-].join(";");
-const bikeImg = (theme: string) => ({
-	src: `/bike-stats/bike-${theme}.webp`,
-	width: 420,
-	height: 240,
+// The bike (tools/bike-stats/texture.mjs): the photo on its own white, its
+// top-left corner this many units right of the body's left and up from its
+// middle, this wide; the front wheel lands inside the dial, under the speed.
+// The photo's cut edges (its left and bottom) fall behind the dial's ticks
+// and off the card.
+const BIKE = { x: 104, y: -84, w: 150, aspect: 1280 / 960 };
+const bikeStyle = [`width:${u(BIKE.w)}`, `left:${u(BIKE.x)}`, `margin-top:${u(BIKE.y)}`].join(";");
+const bikeImg = {
+	src: "/bike-stats/bike.webp",
+	width: 480,
+	height: 640,
 	alt: "",
 	loading: "lazy" as const,
 	decoding: "async" as const,
-});
+};
 
 // The dial's layers, and their turns at the final reading. Each SVG turns
 // about the dial's centre, as a share of its own box.
@@ -66,7 +64,7 @@ const dialStyle = [
 // half-height over the inner radius, plus a hair.
 const scale = `--bw-k:max(100cqw / ${DESIGN_W}, (50cqh + 1px) / ${RB})`;
 const at = bike && {
-	L: layers(bike.miles, bike.paving),
+	L: layers(bike.miles, bike.cuts, bike.long),
 	T: turns(bike.miles, bike.mph, bike.miles),
 	name: `Bay Wheels: ${bike.miles.toFixed(1)} miles ridden; ${bike.mph.toFixed(1)} mph average over the latest month ridden, ${bike.lifetime.toFixed(1)} lifetime`,
 	wheels: wheelPos(bike.miles, true),
@@ -83,8 +81,7 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 	<Widget size="1x1" title="bay wheels" name="bike-stats" class="wx-baywheels">
 		<CardBody class="wx-bw-body" role="img" aria-label={at.name} style={scale} data-bw-body>
 			<div class="wx-bw-bike" aria-hidden="true" style={bikeStyle}>
-				<img class="wx-bw-img wx-bw-img--light" {...bikeImg("light")} />
-				<img class="wx-bw-img wx-bw-img--dark" {...bikeImg("dark")} />
+				<img class="wx-bw-img" {...bikeImg} />
 			</div>
 			{/* The dial at the final reading (./dial.ts layers). */}
 			<div class="wx-bw-dial" aria-hidden="true" style={dialStyle} data-bw-dial>
@@ -152,21 +149,22 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		padding: 0;
 		/* The bike's strength; the pill's warm grey and the ghosted zeros', both
 		   a share of the way from the card to the dashed edges' warm grey. */
-		--bw-bike: 0.12;
+		--bw-bike: 0.2;
 		/* The violet's edge: this much of it, the rest black. */
 		--bw-edge: 80%;
 		--bw-pill: color-mix(in srgb, var(--border-color) 17%, var(--card-background));
 		--bw-ghost: color-mix(in srgb, var(--border-color) 63%, var(--card-background));
 	}
 	:global([data-theme="dark"]) .wx-bw-body {
-		--bw-bike: 0.15;
+		--bw-bike: 0.16;
 		--bw-edge: 72%;
 		--bw-pill: color-mix(in srgb, var(--border-color) 19%, var(--card-background));
 		--bw-ghost: color-mix(in srgb, var(--border-color) 82%, var(--card-background));
 	}
 
-	/* The bike: faint greyscale, its fender in the violet (baked into each
-	   theme's render), under everything. Only the theme's own one shows. */
+	/* The bike: a faint greyscale photo on white, under everything. The
+	   white goes by blending: multiplied into the light card; inverted (a
+	   dark photo on black, its lines light) and screened into the dark. */
 	.wx-bw-bike {
 		position: absolute;
 		top: 50%;
@@ -177,13 +175,11 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		inline-size: 100%;
 		block-size: auto;
 		opacity: var(--bw-bike);
+		mix-blend-mode: multiply;
 	}
-	.wx-bw-img--dark,
-	:global([data-theme="dark"]) .wx-bw-img--light {
-		display: none;
-	}
-	:global([data-theme="dark"]) .wx-bw-img--dark {
-		display: block;
+	:global([data-theme="dark"]) .wx-bw-img {
+		filter: invert(1);
+		mix-blend-mode: screen;
 	}
 
 	/* The dial: as wide as the body, centred down it; its layers stacked in
@@ -282,20 +278,11 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 	.wx-bw-dial :global(.lit-edge) {
 		stroke: color-mix(in oklab, var(--baywheels) var(--bw-edge), black);
 	}
-	/* A month of longer rides: a deeper block, a step a level. It comes in
+	/* A day with a ride well past the commute: a deeper sliver. It comes in
 	   as the entrance settles (./client.ts), so it never shades the lavender
 	   ahead of the split while the scale turns. */
 	.wx-bw-dial :global(.deep) {
-		fill: color-mix(in oklab, var(--baywheels) 45%, black);
-	}
-	.wx-bw-dial :global(.deep.l1) {
-		opacity: 0.14;
-	}
-	.wx-bw-dial :global(.deep.l2) {
-		opacity: 0.27;
-	}
-	.wx-bw-dial :global(.deep.l3) {
-		opacity: 0.4;
+		fill: color-mix(in oklab, var(--baywheels) 55%, black);
 	}
 	.wx-bw-dial [data-bw-deep] {
 		transition: opacity 0.8s ease-out;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import committed from "../../data/bike-stats.csv?raw";
-import { getBikeStats, paving, recentDays } from "./bike-stats";
+import { getBikeStats, longDays, monthCuts, recentDays } from "./bike-stats";
 
 const csv = (...rows: string[]) => ["date,rides,distance,duration", ...rows].join("\n");
 
@@ -86,20 +86,19 @@ describe("recent days", () => {
 });
 
 describe("paving", () => {
-	const row = (date: string, rides: number, distance: number) => ({ date, rides, distance, duration: 0 });
-	test("a block a month from where its riding began; deeper for longer rides; a thin month stays 0", () => {
-		const p = paving([
-			row("2026-01-01", 0, 0),
-			row("2026-01-31", 10, 15), // Jan: 1.5 mi a ride
-			row("2026-02-28", 20, 36), // Feb: 2.1
-			row("2026-03-31", 30, 54), // Mar: 1.8
-			row("2026-04-30", 32, 60), // Apr: 3.0, but 2 rides
-		]);
-		expect(p).toEqual([
-			{ at: 0, level: 0 },
-			{ at: 15, level: 3 },
-			{ at: 36, level: 2 },
-			{ at: 54, level: 0 },
-		]);
+	const row = (date: string, distance: number) => ({ date, distance, duration: 0 });
+	const rows = [
+		row("2026-01-30", 0),
+		row("2026-01-31", 4),
+		row("2026-02-01", 4),
+		row("2026-02-02", 12), // a long day: 8 mi
+		row("2026-02-05", 25), // 13 mi over three days: not one day's
+		row("2026-03-01", 29),
+	];
+	test("a cut where each month's riding began", () => {
+		expect(monthCuts(rows)).toEqual([0, 4, 25]);
+	});
+	test("long days, from rows a day apart only", () => {
+		expect(longDays(rows)).toEqual([[4, 12]]);
 	});
 });

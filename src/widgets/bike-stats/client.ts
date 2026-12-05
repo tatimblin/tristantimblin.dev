@@ -16,8 +16,8 @@
 //    with it, to settle on the month's;
 //  - the tick at the split on each scale is activated, hopping tick to tick
 //    as the scales turn: a hard switch, no fades;
-//  - the deeper months (longer rides) are held back, and fade in as it
-//    settles: ahead of the split, they would shade the lavender.
+//  - the long days' slivers are held back, and fade in as it settles:
+//    ahead of the split, they would shade the lavender.
 //
 // Set up while the card is still held back (pending, invisible): the dial is
 // put at its start, out of sight. It plays on the shared frame loop
@@ -31,6 +31,8 @@ import { f, leadingZeros, milesAt, PITCH, revealEnd, SPEED_WHEELS, spring, turns
 
 /** However it goes, the final reading is back this long after the run's end. */
 const BACKSTOP_MS = 3000;
+/** How long a reveal waits on this card's activity to catch up (see play). */
+const GRACE_MS = 250;
 
 interface Data {
 	miles: number;
@@ -116,11 +118,13 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 	let over = false;
 	let stop: (() => void) | null = null;
 	let backstop = 0;
+	let grace = 0;
 	const finish = () => {
 		if (over) return;
 		over = true;
 		stop?.();
 		clearTimeout(backstop);
+		clearTimeout(grace);
 		watch.disconnect();
 		paint(total, mph, true);
 		if (deep) deep.style.opacity = "";
@@ -128,12 +132,22 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 	signal.addEventListener("abort", finish, { once: true });
 
 	let started = false;
+	let running = false;
 	const play = () => {
 		if (started || over || pending()) return;
 		started = true;
-		// Shown while out of sight (a jump carried the page past it): straight
-		// to the final reading.
-		if (!activity.active) return finish();
+		// The reveal and this card's activity watch the viewport separately, and
+		// the reveal can report first (its asset already decoded, it marks the
+		// card "in" in the same turn), so activity gets a moment to catch up.
+		// Still out of sight after it (a jump carried the page past the card):
+		// straight to the final reading.
+		if (activity.active) run();
+		else grace = window.setTimeout(finish, GRACE_MS);
+	};
+	const run = () => {
+		if (running || over) return;
+		running = true;
+		clearTimeout(grace);
 		backstop = window.setTimeout(finish, end * 1000 + BACKSTOP_MS);
 		let t = 0;
 		let x = 0; // the speed shown
@@ -163,6 +177,7 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 	const watch = new MutationObserver(play);
 	watch.observe(widget, { attributes: true, attributeFilter: ["data-reveal-state"] });
 	watch.observe(root, { attributes: true, attributeFilter: ["class"] });
-	// Out of sight, or the tab hidden: it simply ends.
-	activity.subscribe(({ active }) => started && !active && finish());
+	// In sight within the grace, it runs; out of sight, or the tab hidden, it
+	// simply ends.
+	activity.subscribe(({ active }) => started && (active ? run() : finish()));
 }

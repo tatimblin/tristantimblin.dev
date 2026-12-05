@@ -70,7 +70,7 @@ export const DOM = {
  *  ~15% over what it is. */
 export const WIDGET_GZIP = {
 	amc: 7500,
-	"bike-stats": 1745,
+	"bike-stats": 2000,
 	cursive: 1300,
 	github: 5000, // 2026-12-05: 4356, with the day's project (headlines, hit-testing every day, the label's keys) and the replay's scatter
 	hevy: 2250,
