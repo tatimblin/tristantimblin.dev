@@ -1,4 +1,4 @@
-// The comb, live. Two jobs, both cheap:
+// The comb, live. Three jobs, all cheap:
 //
 //  1. NAME A DAY. A mouse over a day swaps the one label to it (its
 //     language's swatch and name, or an upstream day's PR icon and repo)
@@ -109,8 +109,7 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 		day.hidden = false;
 		const a = links.get(i);
 		if (a) {
-			sw.className = "wx-gh-sw sw-none";
-			day.dataset.pr = ""; // its icon (Github.astro)
+			day.dataset.pr = ""; // its icon in the swatch's place (Github.astro)
 			t1.textContent = a.dataset.repo ?? "";
 			a.classList.add("is-on");
 			on = a;

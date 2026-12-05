@@ -78,15 +78,23 @@ export const centre = (q: number, r: number): [number, number] => [CX + COL * (q
 /** Drawn: any hex that reaches into the viewBox. */
 export const drawn = (x: number, y: number) => x > -R && x < VIEW_W + R && y > -R && y < VIEW_H + R;
 
-/** A pointy-top hexagon's path. */
+/** A pointy-top hexagon's path: its first corner (30°, lower right)
+ *  absolute, the rest relative, so every hex of a radius shares one suffix
+ *  and the comb's ~500 hexes cost the page a few KB, not ten. */
 export function hexPath(x: number, y: number, radius: number): string {
-	let d = "";
-	for (let k = 0; k < 6; k++) {
-		const a = (Math.PI / 3) * k + Math.PI / 6;
-		d += (k ? "L" : "M") + (x + radius * Math.cos(a)).toFixed(2) + "," + (y + radius * Math.sin(a)).toFixed(2);
-	}
-	return d + "Z";
+	const a = radius * (S3 / 2);
+	const b = radius / 2;
+	return `M${(x + a).toFixed(2)},${(y + b).toFixed(2)}${hexTail(a, b, radius)}`;
 }
+const tails = new Map<number, string>();
+const hexTail = (a: number, b: number, r: number) => {
+	let t = tails.get(r);
+	if (!t) {
+		const [A, B, R2] = [a, b, 2 * b].map((v) => v.toFixed(2));
+		tails.set(r, (t = `l-${A},${B}l-${A},-${B}v-${R2}l${A},-${B}l${A},${B}z`));
+	}
+	return t;
+};
 
 /** A point in units → the axial cell whose full-R hexagon holds it (cube
  *  rounding). Full-R regions tile the plane, so every point has one, and

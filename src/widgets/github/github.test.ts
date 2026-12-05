@@ -103,20 +103,22 @@ describe("collisions (rule 2)", () => {
 			],
 			"light",
 		);
-		expect(r.map((x) => x.nudge)).toEqual([0, 0]);
+		expect(r.map((x) => x.ramp)).toEqual([ramp(LINGUIST.TypeScript, "light"), ramp(LINGUIST.Rust, "light")]);
 	});
 
 	for (const theme of THEMES)
-		test(`${theme}: near-twins are pulled apart by rotating the lower-ranked one`, () => {
+		test(`${theme}: near-twins are pulled apart by rotating the lower-ranked ones`, () => {
 			const twins = [
 				{ name: "TypeScript", color: LINGUIST.TypeScript },
 				{ name: "Python", color: LINGUIST.Python },
 				{ name: "Go", color: LINGUIST.Go },
 			];
 			const r = resolveRamps(twins, theme);
-			expect(r[0]!.nudge).toBe(0);
-			expect(r.some((x) => x.nudge !== 0)).toBe(true);
-			for (const x of r) expect(x.de).toBeGreaterThanOrEqual(MIN_DE_MID);
+			expect(r[0]!.ramp).toEqual(ramp(LINGUIST.TypeScript, theme));
+			expect(r.slice(1).some((x, i) => x.ramp.join() !== ramp(twins[i + 1]!.color, theme).join())).toBe(true);
+			for (let a = 0; a < r.length; a++)
+				for (let b = 0; b < a; b++)
+					expect(deltaE(r[a]!.ramp[2]!, r[b]!.ramp[2]!)).toBeGreaterThanOrEqual(MIN_DE_MID);
 		});
 
 	test("none for no languages", () => {
@@ -215,17 +217,16 @@ describe("dates", () => {
 });
 
 describe("the card", () => {
-	const week = (dates: string[], count = 3) => ({ days: dates.map((date) => ({ date, count, level: 1 })) });
 	const dates = Array.from({ length: 60 }, (_, i) => daysBefore("2026-12-04", 59 - i));
 	const raw = {
 		username: "someone",
-		weeks: [week(dates.slice(0, 30)), week(dates.slice(30))],
+		days: dates.map((date) => [date, 3]),
 		dayLanguages: Object.fromEntries(dates.map((d, i) => [d, i % 3 ? { TypeScript: 2 } : { Rust: 1 }])),
 		languageColors: { TypeScript: "#3178c6", Rust: "#dea584" },
 		upstream: [
-			{ date: "2026-12-02", repo: "o/r", number: 7, title: "t", url: "https://github.com/o/r/pull/7" },
-			{ date: "2026-10-05", repo: "o/old", number: 1, title: "t", url: "https://github.com/o/old/pull/1" },
-			{ date: "2026-12-03", repo: "x/y", number: 2, title: "t", url: "javascript:alert(1)" },
+			{ date: "2026-12-02", repo: "o/r", number: 7, url: "https://github.com/o/r/pull/7" },
+			{ date: "2026-10-05", repo: "o/old", number: 1, url: "https://github.com/o/old/pull/1" },
+			{ date: "2026-12-03", repo: "x/y", number: 2, url: "javascript:alert(1)" },
 		],
 	};
 	const model = cardModel(getGithubStats(raw))!;

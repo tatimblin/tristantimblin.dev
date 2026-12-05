@@ -1,11 +1,12 @@
 import { test, expect } from "./fixtures/test";
 import type { Locator, Page } from "@playwright/test";
-import { centre, spiral, VIEW_W } from "../src/widgets/github/shared";
+import { centre, R, spiral, VIEW_W } from "../src/widgets/github/shared";
 
 /**
- * THE GITHUB CARD. A year of days as a hex spiral round today, coloured by
- * each day's leading language; one label (the streak at rest); the upstream
- * PR days ringed, as links, the card's only tab stops. Hovering a day (a tap
+ * THE GITHUB CARD. Two years of days as a hex spiral round today, coloured
+ * by each day's leading language; one label (the streak at rest); the
+ * upstream PR days marked with GitHub's PR icon, as links, the card's only
+ * tab stops. Hovering a day (a tap
  * on touch) names it in the label; on a fine pointer the comb drifts toward
  * the pointer as one layer. The data is the committed github.json, so counts
  * and indexes are read off the page, not assumed.
@@ -44,7 +45,7 @@ const cellPoint = async (el: Locator, i: number) => {
 	return { x: box.x + x * k, y: box.y + y * k };
 };
 
-/** The client's JSON: per spiral index, the leading language's index or -1/-2. */
+/** The client's JSON: per spiral index, the leading language's index, or -1. */
 const clientData = (el: Locator) =>
 	el.locator("[data-gh-data]").evaluate((s) => JSON.parse(s.textContent!) as { langs: string[]; days: number[] });
 
@@ -65,8 +66,6 @@ test.describe("desktop", () => {
 		expect(await labelText(el)).toMatch(/^\d[\d,]* day streak [A-Za-z#+]+$/i);
 		expect(await el.locator("a[data-i]").count()).toBeGreaterThan(0);
 		await expect(el.locator("[data-gh-rest] svg")).toHaveCount(0);
-		// The old flip face is gone: no tile grid, no toggle.
-		await expect(el.locator(".ds-tile, [data-gh-flip], button")).toHaveCount(0);
 	});
 
 	test("upstream days are links to their PRs, in a new tab, named in full, and the only tab stops", async ({
@@ -88,7 +87,7 @@ test.describe("desktop", () => {
 			expect(l.rel).toBe("noopener");
 			expect(l.name).toMatch(/^[\w.-]+\/[\w.-]+ pull request #\d+, opened [A-Z][a-z]{2} \d+/);
 		}
-		// From the handle, Tab walks the rings (newest first), then leaves the card.
+		// From the handle, Tab walks the PR days (newest first), then leaves the card.
 		// (WebKit leaves links out of the tab order unless the visitor opts in.)
 		test.skip(browserName === "webkit", "Safari tabs to links only with Option-Tab");
 		await el.locator('a[href^="https://github.com/"]:not([data-i])').first().focus();
@@ -107,9 +106,9 @@ test.describe("desktop", () => {
 
 	test("focusing a PR day shows its repo in the label", async ({ page }) => {
 		const el = await open(page);
-		const ring = el.locator("a[data-i]").first();
-		await ring.focus();
-		const repo = await ring.getAttribute("data-repo");
+		const pr = el.locator("a[data-i]").first();
+		await pr.focus();
+		const repo = await pr.getAttribute("data-repo");
 		expect(await labelText(el)).toContain(repo!);
 	});
 
@@ -145,24 +144,23 @@ test.describe("desktop", () => {
 
 	test("hovering a PR day names its repo, grows its icon, and a click opens it", async ({ page }) => {
 		const el = await open(page);
-		const ring = el.locator("a[data-i]").first();
-		const i = Number(await ring.getAttribute("data-i"));
+		const pr = el.locator("a[data-i]").first();
+		const i = Number(await pr.getAttribute("data-i"));
 		for (let k = 0; k < 3; k++) {
 			const p = await cellPoint(el, i);
 			await page.mouse.move(p.x, p.y, { steps: 4 });
 			await page.waitForTimeout(400);
 		}
-		expect(await labelText(el)).toBe(await ring.getAttribute("data-repo")); // the repo alone
-		// The PR icon in the label, and the hex's own icon grows; no ring.
+		expect(await labelText(el)).toBe(await pr.getAttribute("data-repo")); // the repo alone
+		// The PR icon in the label, and the hex's own icon grows.
 		await expect(el.locator("[data-gh-day] .wx-gh-pr")).toBeVisible();
-		await expect(ring).toHaveClass(/is-on/);
-		await expect(ring.locator(".wx-gh-ring")).toHaveCount(0);
+		await expect(pr).toHaveClass(/is-on/);
 		await expect
-			.poll(() => ring.locator(".wx-gh-glyph").evaluate((g) => new DOMMatrix(getComputedStyle(g).transform).a))
+			.poll(() => pr.locator(".wx-gh-glyph").evaluate((g) => new DOMMatrix(getComputedStyle(g).transform).a))
 			.toBeGreaterThan(1.2);
 		const p = await cellPoint(el, i);
 		const [popup] = await Promise.all([page.waitForEvent("popup"), page.mouse.click(p.x, p.y)]);
-		expect(popup.url()).toBe(await ring.getAttribute("href"));
+		expect(popup.url()).toBe(await pr.getAttribute("href"));
 		await popup.close();
 	});
 
@@ -362,15 +360,15 @@ test.describe("touch", () => {
 
 	test("the first tap on a PR day selects it and the label becomes its link; the second opens it", async ({ page }) => {
 		const el = await open(page);
-		const ring = el.locator("a[data-i]").first();
-		const i = Number(await ring.getAttribute("data-i"));
+		const pr = el.locator("a[data-i]").first();
+		const i = Number(await pr.getAttribute("data-i"));
 		const p = await cellPoint(el, i);
 		await page.touchscreen.tap(p.x, p.y);
 		const label = el.locator("[data-gh-label]");
-		await expect(label).toHaveAttribute("href", (await ring.getAttribute("href"))!);
+		await expect(label).toHaveAttribute("href", (await pr.getAttribute("href"))!);
 		await expect(label).toHaveAttribute("target", "_blank");
 		await expect(label).toHaveAttribute("rel", "noopener");
-		await expect(label).toHaveAttribute("aria-label", (await ring.getAttribute("aria-label"))!);
+		await expect(label).toHaveAttribute("aria-label", (await pr.getAttribute("aria-label"))!);
 		expect(page.url()).not.toContain("github.com");
 		const lb = (await label.boundingBox())!;
 		expect(lb.height).toBeGreaterThanOrEqual(24);
@@ -378,7 +376,7 @@ test.describe("touch", () => {
 			page.waitForEvent("popup"),
 			page.touchscreen.tap(lb.x + lb.width / 2, lb.y + lb.height / 2),
 		]);
-		expect(popup.url()).toBe(await ring.getAttribute("href"));
+		expect(popup.url()).toBe(await pr.getAttribute("href"));
 		await popup.close();
 	});
 
@@ -398,7 +396,7 @@ test.describe("touch", () => {
 		const k = (await el.locator("[data-gh-layer]").boundingBox())!.width / VIEW_W;
 		const today = await cellPoint(el, 0);
 		// Today's top neighbours' tops are 1.5 hexes up: below the text's foot.
-		expect(today.y - 1.5 * 7.4 * 2 * k).toBeGreaterThan(label.y + label.height);
+		expect(today.y - 3 * R * k).toBeGreaterThan(label.y + label.height);
 	});
 
 	test("the label stays inside the body", async ({ page }) => {
@@ -419,9 +417,9 @@ test.describe("without JavaScript", () => {
 		const el = card(page);
 		await expect(el.locator("[data-gh-rest]")).toBeVisible();
 		await expect(el.locator("[data-gh-day]")).toBeHidden();
-		const ring = el.locator("a[data-i]").first();
-		const href = await ring.getAttribute("href");
-		const [popup] = await Promise.all([page.waitForEvent("popup"), ring.click({ force: true })]);
+		const pr = el.locator("a[data-i]").first();
+		const href = await pr.getAttribute("href");
+		const [popup] = await Promise.all([page.waitForEvent("popup"), pr.click({ force: true })]);
 		expect(popup.url()).toBe(href);
 		await popup.close();
 	});

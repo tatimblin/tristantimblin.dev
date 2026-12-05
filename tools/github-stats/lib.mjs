@@ -11,6 +11,7 @@
  *     dropped: NEVER a repository's name, owner, id or URL, public or not.
  *   - `languageColors` is language → linguist colour (GitHub's own), for the
  *     languages in `dayLanguages` only.
+ *   - `days` is the calendar: [date, contributions] a day, nothing else.
  *   - `upstream` is the viewer's pull requests to OTHER people's PUBLIC
  *     repositories ("upstream" open source): those are public on GitHub
  *     already. A private repository, or one the viewer owns, is never listed,
@@ -19,12 +20,12 @@
  * Days are the calendar's days. GitHub reports a commit day as local midnight
  * in the viewer's time zone (08:00Z in winter, 07:00Z in summer, Pacific),
  * and a pull request at the moment it was opened, so both go through the
- * same local date: a PR opened at 21:30 Pacific (04:30Z the next day) rings
+ * same local date: a PR opened at 21:30 Pacific (04:30Z the next day) marks
  * the day the calendar counted it on.
  */
 
 /** The viewer's time zone, as GitHub keeps the calendar (and Hevy's card). */
-export const TIME_ZONE = "America/Los_Angeles";
+const TIME_ZONE = "America/Los_Angeles";
 
 const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", {
 	timeZone: TIME_ZONE,
@@ -35,34 +36,27 @@ const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", {
 /** An ISO instant → its YYYY-MM-DD in TIME_ZONE. */
 export const localDate = (iso) => LOCAL_DATE.format(new Date(iso));
 
-// GitHub's contributionLevel enum → 0–4 intensity buckets.
-const LEVEL = {
-	NONE: 0,
-	FIRST_QUARTILE: 1,
-	SECOND_QUARTILE: 2,
-	THIRD_QUARTILE: 3,
-	FOURTH_QUARTILE: 4,
-};
+/** A day's YYYY-MM-DD, `n` days before `iso`'s. */
+const daysBefore = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) - n * 864e5).toISOString().slice(0, 10);
 
 /**
- * The calendar's trailing weeks, normalized to {date, count, level}, from one
- * or more windows' contributionCalendar weeks (a window is at most a year;
- * the card draws more than one). Days are merged by date, a later window's
- * winning where two overlap, and regrouped into Sunday-first weeks.
+ * The calendar's last `count` days as [date, contributions], oldest first,
+ * from one or more windows' contributionCalendar weeks (a window is at most a
+ * year; the card draws more than one). Days are merged by date, a later
+ * window's winning where two overlap. Always exactly `count` days, ending on
+ * the newest: a day before the windows reach is 0 (the card's outermost
+ * slots are then empty, not missing).
  */
-export function calendarWeeks(rawWeeks, keep) {
+export function calendarDays(rawWeeks, count) {
 	const byDate = new Map();
 	for (const w of rawWeeks ?? [])
-		for (const d of w?.contributionDays ?? [])
-			if (d?.date)
-				byDate.set(d.date, { date: d.date, count: d.contributionCount ?? 0, level: LEVEL[d.contributionLevel] ?? 0 });
-	const weeks = [];
-	for (const date of [...byDate.keys()].sort()) {
-		const sunday = new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
-		if (sunday || !weeks.length) weeks.push({ days: [] });
-		weeks.at(-1).days.push(byDate.get(date));
-	}
-	return weeks.slice(-keep);
+		for (const d of w?.contributionDays ?? []) if (d?.date) byDate.set(d.date, d.contributionCount ?? 0);
+	const last = [...byDate.keys()].sort().at(-1);
+	if (!last) return [];
+	return Array.from({ length: count }, (_, i) => {
+		const date = daysBefore(last, count - 1 - i);
+		return [date, byDate.get(date) ?? 0];
+	});
 }
 
 /**
@@ -124,7 +118,6 @@ export function upstreamPRs(prRepos, login) {
 				date: localDate(node.occurredAt),
 				repo: repo.nameWithOwner,
 				number: pr.number,
-				title: pr.title,
 				url: pr.url,
 			});
 		}
@@ -139,20 +132,19 @@ export function upstreamPRs(prRepos, login) {
  * fine: its days add up per window, and windows do not overlap); `prRepos`
  * the past year's PRs only, so "upstream" stays this year's (fetch.mjs).
  */
-export function summarise({ viewer, earlierWeeks = [], commitRepos, prRepos, updated, weeksToKeep }) {
+export function summarise({ viewer, earlierWeeks = [], commitRepos, prRepos, updated, dayCount }) {
 	const calendar = viewer?.contributionsCollection?.contributionCalendar ?? null;
 	const login = viewer?.login ?? "tatimblin";
-	const weeks = calendarWeeks([...earlierWeeks, ...(calendar?.weeks ?? [])], weeksToKeep);
+	const days = calendarDays([...earlierWeeks, ...(calendar?.weeks ?? [])], dayCount);
 	// Only the calendar's days: a window's edges can reach a day past it.
-	const first = weeks[0]?.days[0]?.date ?? "";
-	const days = Object.fromEntries(Object.entries(dayLanguages(commitRepos)).filter(([d]) => d >= first));
+	const first = days[0]?.[0] ?? "";
+	const langs = Object.fromEntries(Object.entries(dayLanguages(commitRepos)).filter(([d]) => d >= first));
 	return {
 		updated,
 		username: login,
-		totalContributions: calendar?.totalContributions ?? 0,
-		weeks,
-		dayLanguages: days,
-		languageColors: languageColors(commitRepos, days),
+		days,
+		dayLanguages: langs,
+		languageColors: languageColors(commitRepos, langs),
 		upstream: upstreamPRs(prRepos, login),
 	};
 }

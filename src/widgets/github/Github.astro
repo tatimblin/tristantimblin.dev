@@ -31,7 +31,7 @@
 //
 // The comb is one SVG, drawn here at build time in a fixed space
 // (./shared.ts) and stretched to the body's width: one <path> per fill
-// class, ~20 nodes, plus three per link. Data is read at build time from
+// class, ~20 nodes, plus four per link. Data is read at build time from
 // github.json (./github.ts).
 import Widget from "@whois/design-system/Widget";
 import CardBody from "@whois/design-system/CardBody";
@@ -39,7 +39,7 @@ import Figure from "@whois/design-system/Figure";
 import Mono from "@whois/design-system/Mono";
 import WidgetEmpty from "@whois/design-system/WidgetEmpty";
 import { cardModel, getGithubStats } from "./github";
-import { OCTICON_VIEWBOX, PR_OPEN } from "./octicons";
+import { PR_OPEN } from "./octicons";
 import { DESIGN_W, OVERSCAN, VIEW_H, VIEW_W } from "./shared";
 
 const gh = getGithubStats();
@@ -137,7 +137,7 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 								<i class="wx-gh-sw" data-gh-sw />
 								{/* An upstream day's PR icon (the script sets data-pr on the
 								    day, and CSS shows it). */}
-								<svg class="wx-gh-icon wx-gh-pr" viewBox={OCTICON_VIEWBOX} aria-hidden="true">
+								<svg class="wx-gh-pr" viewBox="0 0 16 16" aria-hidden="true">
 									<path d={PR_OPEN} />
 								</svg>
 								<span data-gh-t1 />
@@ -237,7 +237,7 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 	/* The keyboard's focus also outlines the hex: a growing icon alone is too
 	   small a change to find. */
 	.wx-gh-up:focus-visible .wx-gh-hit {
-		stroke: var(--text-primary);
+		stroke: var(--focus-ring-color);
 		stroke-width: 1.2;
 	}
 	.wx-gh-hov {
@@ -260,6 +260,10 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		text-decoration: none;
 		pointer-events: none;
 		outline: none;
+		/* The glyphs' own tight halo (see ::before). */
+		text-shadow:
+			0 0 2px var(--card-background),
+			0 0 4px var(--card-background);
 	}
 	/* Its halo, the card's only vignette: an ellipse of the card's colour
 	   sized from the label's own box (the pseudo-element's percentages are of
@@ -288,11 +292,6 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		);
 		pointer-events: none;
 	}
-	.wx-gh-label {
-		text-shadow:
-			0 0 2px var(--card-background),
-			0 0 4px var(--card-background);
-	}
 	/* A selected upstream day's label is its PR's link (touch): a target of
 	   at least 24px, the name underlined. */
 	.wx-gh-label[href] {
@@ -303,8 +302,8 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 	}
 	.wx-gh-label[href] [data-gh-t1] {
 		text-decoration: underline;
-		text-underline-offset: 2px;
-		text-decoration-thickness: 1px;
+		text-underline-offset: var(--link-underline-offset);
+		text-decoration-thickness: var(--link-underline-thickness);
 	}
 	.wx-gh-rest,
 	.wx-gh-day {
@@ -328,11 +327,8 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		font-size: var(--gh-small);
 		white-space: nowrap;
 	}
-	.wx-gh-line {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-	}
+	/* A label line: its swatch (or icon) then its name. */
+	.wx-gh-line,
 	.wx-gh-name {
 		display: inline-flex;
 		align-items: center;
@@ -352,13 +348,11 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		inline-size: 7px;
 		block-size: 7px;
 	}
-	.wx-gh-sw.sw-none {
+	/* An upstream day (the script sets data-pr): the PR icon (./octicons.ts)
+	   in the swatch's place, in the label's ink, not GitHub's green, at the
+	   text's cap height. */
+	.wx-gh-pr {
 		display: none;
-	}
-	/* GitHub's PR icon (./octicons.ts), in the label's ink,
-	   not GitHub's green, at the text's cap height. Shown only for an
-	   upstream day (the script sets data-pr). */
-	.wx-gh-icon {
 		flex: none;
 		block-size: 0.72em;
 		block-size: 1cap;
@@ -366,10 +360,10 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		aspect-ratio: 1;
 		fill: currentColor;
 	}
-	.wx-gh-pr {
-		display: none;
-	}
 	[data-pr] .wx-gh-pr {
 		display: inline;
+	}
+	[data-pr] .wx-gh-sw {
+		display: none;
 	}
 </style>

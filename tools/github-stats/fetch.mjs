@@ -8,8 +8,7 @@
  *
  * One GraphQL query against the *viewer* (the token's owner), paged:
  *   1. The contribution calendar for the past two years (two requests: one
- *      window is at most a year): each day's count/level, and the past
- *      year's total. Querying `viewer` (not a named user) counts private
+ *      window is at most a year): each day's count. Querying `viewer` (not a named user) counts private
  *      contributions whatever the profile's visibility.
  *   2. commitContributionsByRepository: each repository's commit days and
  *      its primary language, which become `dayLanguages` (date → {language:
@@ -33,13 +32,15 @@ import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { summarise } from "./lib.mjs";
 
-// How many trailing weeks of the calendar to keep: two years. The card's
-// spiral draws its days round today out past every edge of the card, and
-// today sits below the label rather than in the middle on a phone's card, so
-// the far corners need more than one year's days (src/widgets/github/shared.ts).
-// GitHub gives at most a year a request, so the year before the last is a
-// second window (main).
-const WEEKS_TO_KEEP = 105;
+// How many days of the calendar to publish: two years, and always the same
+// number. The card's spiral draws its days round today out past every edge
+// of the card, and today sits below the label rather than in the middle on
+// a phone's card, so the far corners need more than one year's days; the
+// entrance's replay looks 14 days further back from its outermost drawn
+// slot (~718), so 733 keeps every slot it paints in the data
+// (src/widgets/github/shared.ts). GitHub gives at most a year a request, so
+// the year before the last is a second window (main).
+const DAYS = 733;
 const YEAR_MS = 365 * 864e5;
 // Commit days (or PRs) per repository per request: the API's maximum. A
 // repository with more is paged (see gather).
@@ -59,8 +60,7 @@ query ($after: String) {
     contributionsCollection${window} {
       startedAt
       contributionCalendar {
-        totalContributions
-        weeks { contributionDays { date contributionCount contributionLevel } }
+        weeks { contributionDays { date contributionCount } }
       }
       commitContributionsByRepository(maxRepositories: 100) {
         repository { id primaryLanguage { name color } }
@@ -73,7 +73,7 @@ query ($after: String) {
         repository { id nameWithOwner isPrivate owner { login } }
         contributions(first: ${PAGE}, after: $after) {
           pageInfo { hasNextPage endCursor }
-          nodes { occurredAt pullRequest { number title url } }
+          nodes { occurredAt pullRequest { number url } }
         }
       }
     }
@@ -161,12 +161,12 @@ async function main() {
 		prRepos: await gather(token, viewer, prs),
 		// UTC date stamp (the workflow runs on a UTC cron).
 		updated: new Date().toISOString().slice(0, 10),
-		weeksToKeep: WEEKS_TO_KEEP,
+		dayCount: DAYS,
 	});
 
 	await writeFile(OUT_PATH, `${JSON.stringify(out, null, "\t")}\n`, "utf8");
 	console.log(
-		`Wrote ${OUT_PATH}: ${out.totalContributions} contributions, ${out.weeks.length} weeks, ` +
+		`Wrote ${OUT_PATH}: ${out.days.length} days, ` +
 			`${Object.keys(out.dayLanguages).length} language days, ${out.upstream.length} upstream PRs.`,
 	);
 }

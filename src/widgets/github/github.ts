@@ -2,7 +2,7 @@
 // github.json, which the nightly workflow regenerates
 // (tools/github-stats/fetch.mjs writes to this file's path, and its lib.mjs
 // decides what may be published), and shaped for Github.astro by
-// cardModel(): the year of days as a hex spiral round today, each day in its
+// cardModel(): two years of days as a hex spiral round today, each day in its
 // leading language's colour (./palette.ts), the upstream PR days as links,
 // the streak, and the little the script needs to name a hovered day.
 //
@@ -28,18 +28,16 @@ export interface ContribDay {
 	count: number;
 }
 
-export interface Upstream {
+interface Upstream {
 	date: string;
 	repo: string;
 	number: number;
-	title: string;
 	url: string;
 }
 
-export interface GithubStats {
+interface GithubStats {
 	username: string;
 	profileUrl: string;
-	totalContributions: number;
 	/** Every day of the calendar, oldest first; the last is the newest. */
 	days: ContribDay[];
 	/** date → {language: commits}. */
@@ -57,11 +55,10 @@ const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d\
 export function getGithubStats(raw: unknown = data): GithubStats {
 	const r = (raw ?? {}) as Record<string, unknown>;
 	const username = str(r.username, "tatimblin");
-	const weeks = Array.isArray(r.weeks) ? (r.weeks as Array<{ days?: unknown }>) : [];
-	const days = weeks
-		.flatMap((w) => (Array.isArray(w?.days) ? (w.days as Array<Record<string, unknown>>) : []))
-		.filter((d) => isDate(d.date))
-		.map((d) => ({ date: d.date as string, count: Math.max(0, Number(d.count) || 0) }));
+	// [date, contributions] a day, oldest first.
+	const days = (Array.isArray(r.days) ? (r.days as unknown[]) : [])
+		.filter((d): d is [string, unknown] => Array.isArray(d) && isDate(d[0]))
+		.map(([date, count]) => ({ date, count: Math.max(0, Number(count) || 0) }));
 
 	const dayLanguages: Record<string, DayLangs> = {};
 	for (const [date, langs] of Object.entries((r.dayLanguages ?? {}) as Record<string, unknown>)) {
@@ -80,14 +77,12 @@ export function getGithubStats(raw: unknown = data): GithubStats {
 			date: u.date as string,
 			repo: str(u.repo),
 			number: Number(u.number) || 0,
-			title: str(u.title),
 			url: u.url as string,
 		}));
 
 	return {
 		username,
 		profileUrl: `https://github.com/${username}`,
-		totalContributions: Number(r.totalContributions) || 0,
 		days,
 		dayLanguages,
 		languageColors,
@@ -111,7 +106,7 @@ export function streak(days: readonly ContribDay[]): number {
 /** The part of the comb a desktop card shows: its body, 208 × 162 units.
  *  The named languages and the links are chosen from these days. */
 const SEEN_H = 162;
-export const seen = (x: number, y: number) => Math.abs(x - CX) < DESIGN_W / 2 && Math.abs(y - CY) < SEEN_H / 2;
+const seen = (x: number, y: number) => Math.abs(x - CX) < DESIGN_W / 2 && Math.abs(y - CY) < SEEN_H / 2;
 /** Where a day can be a link: whole on every card, and clear of the
  *  label's halo, which would hide its icon. Across, a desktop body (every
  *  card is the same number of units wide). Down, from a desktop body's top
@@ -201,7 +196,8 @@ export function cardModel(gh: GithubStats): CardModel | null {
 	const { shown } = v;
 	const table = paletteTable(shown, gh.languageColors);
 
-	// Upstream PRs by day. Two on one day share its hex, which links the later.
+	// Upstream PRs by day. Two opened on one day share its hex, which links
+	// the one listed last (the data sorts a day's PRs by URL).
 	const upBy = new Map(gh.upstream.map((u) => [u.date, u]));
 
 	const groups = new Map<string, string[]>();

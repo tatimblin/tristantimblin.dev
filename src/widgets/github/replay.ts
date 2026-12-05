@@ -4,9 +4,10 @@
 // shows the card (src/lib/reveal.ts marks it data-reveal-state="in").
 //
 // Stepping the spiral is an index shift (slot j shows day j + k, k stepping
-// from REPLAY_DAYS down to 0), so nothing moves: on each step every hex takes
-// its new day's colour at once, a frame a day. The steps come quick at first
-// and slow as they reach today.
+// from REPLAY_DAYS down to 0), so nothing moves: on each step a hex takes its
+// new day's colour at once, no fade, each step a front rippling out from
+// today a ring at a time. The steps come quick at first and slow as they
+// reach today.
 //
 // It is drawn on a <canvas> laid exactly over the comb, for the length of the
 // entrance only: the SVG's fills are grouped one path per colour (~20 nodes),
@@ -28,14 +29,11 @@ const DELAY = 400;
 /** The steps' spacing: with 14 steps, ~28ms between the first two, ~140ms
  *  before the last. */
 const EASE = 1.6;
-/** SYNC (false): every hex swaps on the same frame each step. STAGGER
- *  (true): each step ripples out from today a ring at a time, RING_DELAY
- *  apart, like a front crossing a radar map; the ~14 rings on a card take
- *  ~110ms, so the quick early steps overlap a little and none smears.
- *  Measured (desktop, 2x): SYNC is 16 redraws, ≤1.8ms each (3.2ms at 4x
- *  CPU throttle); STAGGER redraws every frame a wave is crossing, ~80
- *  redraws, ≤3.2ms each (3.7ms at 4x), ~80ms of script in all. */
-const STAGGER = true;
+/** Each step ripples out from today a ring at a time, RING_DELAY apart,
+ *  like a front crossing a radar map; the ~14 rings on a card take ~110ms,
+ *  so the quick early steps overlap a little and none smears. Measured
+ *  (desktop, 2x): it redraws every frame a front is crossing, ~90 redraws,
+ *  ≤3.4ms each, ~90ms of script in all. */
 const RING_DELAY = 8;
 /** However it goes, the real card is back this long after the loop starts. */
 const BACKSTOP = DURATION + DELAY + 2000;
@@ -104,7 +102,8 @@ export function replay(
 	const ringOf = axial.map(([q, s]) => Math.max(Math.abs(q), Math.abs(s), Math.abs(q + s)));
 	const slots = pos.map(([x, y], j) => ({ j, x, y, ring: ringOf[j]! })).filter((c) => drawn(c.x, c.y));
 	const rings = Math.max(0, ...slots.map((c) => c.ring)) + 1;
-	const hex = new Path2D(hexPath(0, 0, R_DRAWN));
+	// Each slot's hexagon, built once: a redraw only gathers them by colour.
+	const shape = slots.map(({ x, y }) => new Path2D(hexPath(x, y, R_DRAWN)));
 	// Today's slot, the centre, is always drawn grown (as the comb draws it).
 	const big = new Path2D(hexPath(pos[0]?.[0] ?? 0, pos[0]?.[1] ?? 0, R_TODAY));
 	const glyph = new Path2D(r.icon);
@@ -114,18 +113,17 @@ export function replay(
 	// One step: day k back. Every slot takes its day's fill at once (a hard
 	// update, no blending), batched: one path a fill, so a step is ~20 fills
 	// however many hexes; then the PR icons on their days, and the streak.
-	// `at[ring]` is the step each ring shows (days back): all the same in
-	// SYNC, a wave in STAGGER.
+	// `at[ring]` is the step each ring shows (days back): the front.
 	const draw = (at: readonly number[]) => {
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.clearRect(0, 0, canvas.width, canvas.height);
 		const batch = new Map<number, Path2D>();
-		for (const { j, x, y, ring } of slots) {
+		slots.forEach(({ j, ring }, k) => {
 			const c = code(j + at[ring]!); // slot j holds day j + k
 			let p = batch.get(c);
 			if (!p) batch.set(c, (p = new Path2D()));
-			p.addPath(hex, new DOMMatrix([1, 0, 0, 1, x, y]));
-		}
+			p.addPath(shape[k]!);
+		});
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		for (const [c, p] of batch) {
 			ctx.fillStyle = colour[c]!;
@@ -138,7 +136,11 @@ export function replay(
 		for (const d of r.up) {
 			// A PR day pops in on its step, then rides outward: it is in slot
 			// d - k of whichever ring shows it there.
-			const j = pos.findIndex((_, j) => d - j === at[ringOf[j] ?? 0]);
+			let j = -1;
+			for (let ring = 0; ring < rings && j < 0; ring++) {
+				const slot = d - at[ring]!;
+				if (slot >= 0 && ringOf[slot] === ring) j = slot;
+			}
 			if (j < 0) continue;
 			const [x, y] = pos[j]!;
 			ctx.fillStyle = ctx.strokeStyle = icon[code(d)]!;
@@ -178,20 +180,19 @@ export function replay(
 		// entrance to watch, so straight to the real card.
 		if (!activity.active) return finish();
 		backstop = window.setTimeout(finish, BACKSTOP);
-		// Step m (day n - m back) lands at DURATION · (m / n)^EASE: short
-		// intervals first, lengthening into today. A frame draws only when the
-		// step has changed, so the loop paints n + 1 times in all.
+		// Step m (day n - m back) reaches today's ring at DURATION · (m / n)^EASE:
+		// short intervals first, lengthening into today; each ring after it
+		// RING_DELAY later. A frame draws only when some ring has stepped.
 		let t0 = -1;
-		const last = DURATION + (STAGGER ? (rings - 1) * RING_DELAY : 0);
+		const last = DURATION + (rings - 1) * RING_DELAY;
 		let shown = "";
 		stop = frame((time) => {
 			if (over) return false;
 			if (t0 < 0) t0 = time + DELAY;
 			const e = time - t0;
-			// Each ring's step: the steps whose time (plus, staggered, the ring's
-			// delay) has come.
+			// Each ring's step: the steps whose time, plus the ring's delay, has come.
 			const at = Array.from({ length: rings }, (_, ring) => {
-				const t = Math.min(1, Math.max(0, (e - (STAGGER ? ring * RING_DELAY : 0)) / DURATION));
+				const t = Math.min(1, Math.max(0, (e - ring * RING_DELAY) / DURATION));
 				return n - Math.floor(n * t ** (1 / EASE) + 1e-9);
 			});
 			const key = at.join();

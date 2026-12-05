@@ -19,19 +19,19 @@
 
 // ── Colour maths ─────────────────────────────────────────────────────────
 
-export type Rgb = [number, number, number];
-export type Hex = string;
+type Rgb = [number, number, number];
+type Hex = string;
 
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const gam = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 
-export function hexToRgb(hex: Hex): Rgb {
+function hexToRgb(hex: Hex): Rgb {
 	const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : (hex.slice(1).match(/\w\w/g) ?? []);
 	const [r = 0, g = 0, b = 0] = h.map((x) => parseInt(x, 16) / 255);
 	return [r, g, b];
 }
 
-export const rgbToHex = (rgb: Rgb): Hex =>
+const rgbToHex = (rgb: Rgb): Hex =>
 	"#" +
 	rgb
 		.map((v) =>
@@ -41,7 +41,7 @@ export const rgbToHex = (rgb: Rgb): Hex =>
 		)
 		.join("");
 
-export function rgbToOklab(rgb: Rgb): Rgb {
+function rgbToOklab(rgb: Rgb): Rgb {
 	const [r, g, b] = rgb.map(lin) as Rgb;
 	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
 	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -79,7 +79,7 @@ const inGamut = (lab: Rgb) => oklabToLinear(lab).every((v) => v >= -1e-4 && v <=
 
 /** OKLCH → hex. Out of gamut, it keeps L and h and gives up chroma (a binary
  *  search), so lightness, the activity channel, is never bent. */
-export function lchToHex(L: number, C: number, h: number): Hex {
+function lchToHex(L: number, C: number, h: number): Hex {
 	let lo = 0;
 	let hi = C;
 	if (inGamut(lchToLab(L, C, h))) lo = C;
@@ -140,7 +140,7 @@ export const THEME: Record<Theme, { card: Hex; ink: Hex; empty: Hex; pr: Hex }> 
 //    the PR grey; step 4 clears 3:1 with the card; adjacent steps differ by
 //    MIN_DE_STEP. A miss nudges that step's lightness away from the card.
 
-export const STOPS: Record<Theme, readonly number[]> = {
+const STOPS: Record<Theme, readonly number[]> = {
 	light: [0.865, 0.745, 0.615, 0.475],
 	dark: [0.43, 0.555, 0.69, 0.835],
 };
@@ -157,7 +157,7 @@ export const MIN_DE_PR = 0.045;
 export const MIN_DE_STEP = 0.09;
 
 /** The hue a language's ramp starts from. */
-export function baseHue(hex: Hex): number {
+function baseHue(hex: Hex): number {
 	const [, C, h] = oklch(hex);
 	return C < 0.035 ? 230 : h;
 }
@@ -214,71 +214,36 @@ export function otherRamp(theme: Theme): Hex[] {
 }
 
 // ── Rule 2: collisions ───────────────────────────────────────────────────
-// Ramps are compared at their mid step (index 2). The top language always
-// keeps its linguist hue; each other named language may rotate by 0, ±12°,
-// ±24° … ±96°. The set of rotations with the least total rotation in which
-// every pair of mids is ≥ MIN_DE_MID apart and every mid ≥ MIN_DE_OTHER from
-// the "other" grey wins; on equal totals the lower-ranked language is the one
-// that moves. If none clears, the set with the widest smallest gap wins.
-// Lightness never separates languages (it means activity). Exhaustive: 17^(N-1)
-// sets, 289 at the cap of 3.
+// Ramps are compared at their mid step (index 2). The top language keeps
+// its linguist hue; each named language after it, in rank order, takes the
+// smallest rotation of 0, ±12°, ±24° … ±96° that puts its mid ≥ MIN_DE_MID
+// from every language already placed and ≥ MIN_DE_OTHER from the "other"
+// grey; if none clears, the rotation with the widest smallest gap. Greedy,
+// so a higher-ranked language never moves for a lower one. Lightness never
+// separates languages (it means activity).
 
 export const MIN_DE_MID = 0.085;
-export const MIN_DE_OTHER = 0.05;
+const MIN_DE_OTHER = 0.05;
 const OFFSETS = [0, ...Array.from({ length: 16 }, (_, k) => (k % 2 ? -1 : 1) * 12 * (1 + (k >> 1)))];
 
-export interface LanguageRamp {
-	name: string;
-	color: Hex;
-	ramp: Hex[];
-	/** Degrees the hue was rotated by (0 for most). */
-	nudge: number;
-	/** ΔE of its mid step from the nearest other named language's. */
-	de: number;
-}
-
-export function resolveRamps(
-	langs: readonly { name: string; color: Hex }[],
-	theme: Theme,
-	withOther = true,
-): LanguageRamp[] {
-	if (!langs.length) return [];
-	const oth = withOther ? otherRamp(theme)[2]! : null;
-	type Pick = { off: number; r: Hex[] };
-	const cand: Pick[][] = langs.map(({ color }, i) =>
-		(i ? OFFSETS : [0]).map((off) => ({ off, r: ramp(color, theme, (baseHue(color) + off + 360) % 360) })),
-	);
-	let best: { ok: boolean; cost: number; gap: number; pick: Pick[] } | null = null;
-	const walk = (i: number, pick: Pick[]) => {
-		if (i === langs.length) {
-			let gap = Infinity;
-			for (let a = 0; a < pick.length; a++) {
-				if (oth) gap = Math.min(gap, deltaE(oth, pick[a]!.r[2]!) / MIN_DE_OTHER);
-				for (let b = 0; b < a; b++) gap = Math.min(gap, deltaE(pick[a]!.r[2]!, pick[b]!.r[2]!) / MIN_DE_MID);
-			}
-			const ok = gap >= 1;
-			const cost = pick.reduce((s, p, k) => s + Math.abs(p.off) * (1 + 0.001 * (langs.length - k)), 0);
-			if (
-				!best ||
-				(ok && !best.ok) ||
-				(ok && best.ok && cost < best.cost) ||
-				(!ok && !best.ok && gap > best.gap)
-			)
-				best = { ok, cost, gap, pick: pick.slice() };
-			return;
-		}
-		for (const c of cand[i]!) {
-			pick.push(c);
-			walk(i + 1, pick);
-			pick.pop();
-		}
-	};
-	walk(0, []);
-	const chosen = best!.pick;
+/** Each named language's ramp, in rank order. */
+export function resolveRamps(langs: readonly { name: string; color: Hex }[], theme: Theme): Array<{ name: string; ramp: Hex[] }> {
+	const other = otherRamp(theme)[2]!;
+	const placed: Hex[][] = [];
 	return langs.map(({ name, color }, i) => {
-		const r = chosen[i]!.r;
-		const others = chosen.filter((_, j) => j !== i).map((p) => deltaE(p.r[2]!, r[2]!));
-		return { name, color, ramp: r, nudge: chosen[i]!.off, de: Math.min(Infinity, ...others) };
+		let best: { gap: number; r: Hex[] } | null = null;
+		for (const off of i ? OFFSETS : [0]) {
+			const r = ramp(color, theme, (baseHue(color) + off + 360) % 360);
+			// The smallest gap to what is placed, each against its own minimum.
+			const gap = Math.min(
+				deltaE(other, r[2]!) / MIN_DE_OTHER,
+				...placed.map((p) => deltaE(p[2]!, r[2]!) / MIN_DE_MID),
+			);
+			if (!best || gap > best.gap) best = { gap, r };
+			if (gap >= 1) break;
+		}
+		placed.push(best!.r);
+		return { name, ramp: best!.r };
 	});
 }
 
@@ -291,21 +256,19 @@ export function resolveRamps(
 // "other"; days with contributions but no commit language are "pr"; days
 // with none are "empty".
 
-export const CAP = 3;
-export const MIN_SHARE = 0.05;
+const CAP = 3;
+const MIN_SHARE = 0.05;
 
 export type DayLangs = Readonly<Record<string, number>>;
-export interface ClassDay {
+interface ClassDay {
 	count: number;
 	langs?: DayLangs;
 }
-export type DayClass = "empty" | "pr" | "other" | (string & {});
+type DayClass = "empty" | "pr" | "other" | (string & {});
 
-export interface Classified {
+interface Classified {
 	/** The named languages, in order: the first is the card's main language. */
 	shown: string[];
-	/** Every language by commits over the days classified. */
-	rank: string[];
 	/** The language that led a day, or null. */
 	dominant(langs: DayLangs | undefined): string | null;
 	/** A day's class: a named language, "other", "pr" or "empty" (also for
@@ -344,7 +307,7 @@ export function classify(days: readonly ClassDay[], cap = CAP): Classified {
 		const k = dominant(d.langs);
 		return !k ? "pr" : shown.includes(k) ? k : "other";
 	};
-	return { shown, rank, dominant, classOf };
+	return { shown, dominant, classOf };
 }
 
 // ── Activity ─────────────────────────────────────────────────────────────

@@ -51,14 +51,15 @@ export const JS_BEFORE_SCROLL = {
  *  the code — Volo by a few nodes a game, the A-List by one tick a film — and
  *  carry the headroom for a year of it. */
 export const DOM = {
-	total: 2600,
+	// ~1,490 measured (2026-12-04), plus Volo's headroom to its own line.
+	total: 2350,
 	widget: {
 		videos: 64,
 		"now-playing": 12,
 		volo: 1450,
 		"bike-stats": 230,
 		cursive: 30,
-		github: 90,
+		github: 65,
 		hevy: 92,
 		readers: 160,
 		amc: 260,
@@ -71,7 +72,7 @@ export const WIDGET_GZIP = {
 	amc: 7500,
 	"bike-stats": 2150,
 	cursive: 1300,
-	github: 3800,
+	github: 3900,
 	hevy: 2250,
 	"now-playing": 7100,
 	readers: 1300,
