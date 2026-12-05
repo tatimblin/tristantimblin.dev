@@ -6,7 +6,7 @@
 // Stepping the spiral is an index shift (slot j shows day j + k, k stepping
 // from REPLAY_DAYS down to 0), so nothing moves: on each step a hex takes its
 // new day's colour at once, no fade, each step a front rippling out from
-// today a ring at a time. The steps come quick at first and slow as they
+// today a ring at a time. The steps come quick at first and crawl as they
 // reach today.
 //
 // It is drawn on a <canvas> laid exactly over the comb, for the length of the
@@ -23,20 +23,30 @@
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
 import { centre, drawn, hexPath, R_DRAWN, R_TODAY, type Replay, spiral, VIEW_W } from "./shared";
 
-/** The loop's length, after a beat for the card's own fade to begin. */
-const DURATION = 1500;
+/** A beat for the card's own fade to begin. */
 const DELAY = 400;
-/** The steps' spacing: with 14 steps, ~28ms between the first two, ~140ms
- *  before the last. */
-const EASE = 1.6;
+/** The steps' spacing: a long tail. Each interval is GROW times the one
+ *  before, the last LAST ms, so over a fortnight the first days flick by
+ *  ~40ms apart and the last few crawl in; ~2.6s in all (stepTimes). */
+const LAST = 500;
+const GROW = 1.22;
+
+/** When step m (1…n) reaches today's ring, in ms from the start. */
+export function stepTimes(n: number): number[] {
+	const times: number[] = [];
+	let t = 0;
+	for (let i = 0; i < n; i++) times.push((t += LAST / GROW ** (n - 1 - i)));
+	return times;
+}
 /** Each step ripples out from today a ring at a time, RING_DELAY apart,
  *  like a front crossing a radar map; the ~14 rings on a card take ~110ms,
  *  so the quick early steps overlap a little and none smears. Measured
  *  (desktop, 2x): it redraws every frame a front is crossing, ~90 redraws,
  *  ≤3.4ms each, ~90ms of script in all. */
 const RING_DELAY = 8;
-/** However it goes, the real card is back this long after the loop starts. */
-const BACKSTOP = DURATION + DELAY + 2000;
+/** However it goes, the real card is back this long after the loop starts
+ *  (stepTimes(14) ends by ~2.6s). */
+const BACKSTOP = DELAY + 5000;
 
 /**
  * Sets the entrance up on a mounted card that has not been shown yet, and
@@ -173,11 +183,12 @@ export function replay(
 		// entrance to watch, so straight to the real card.
 		if (!activity.active) return finish();
 		backstop = window.setTimeout(finish, BACKSTOP);
-		// Step m (day n - m back) reaches today's ring at DURATION · (m / n)^EASE:
-		// short intervals first, lengthening into today; each ring after it
+		// Step m (day n - m back) reaches today's ring at times[m - 1]: short
+		// intervals first, lengthening steeply into today; each ring after it
 		// RING_DELAY later. A frame draws only when some ring has stepped.
 		let t0 = -1;
-		const last = DURATION + (rings - 1) * RING_DELAY;
+		const times = stepTimes(n);
+		const last = times[n - 1]! + (rings - 1) * RING_DELAY;
 		let shown = "";
 		stop = frame((time) => {
 			if (over) return false;
@@ -185,8 +196,10 @@ export function replay(
 			const e = time - t0;
 			// Each ring's step: the steps whose time, plus the ring's delay, has come.
 			const at = Array.from({ length: rings }, (_, ring) => {
-				const t = Math.min(1, Math.max(0, (e - ring * RING_DELAY) / DURATION));
-				return n - Math.floor(n * t ** (1 / EASE) + 1e-9);
+				const t = e - ring * RING_DELAY;
+				let m = 0;
+				while (m < n && times[m]! <= t) m++;
+				return n - m;
 			});
 			const key = at.join();
 			try {

@@ -220,12 +220,6 @@ export function cardModel(gh: GithubStats): CardModel | null {
 	}
 	links.sort((a, b) => a.i - b.i); // newest first: the tab order
 
-	// Every language that led a day, for the label; the named ones take their
-	// own swatch, the rest "other"'s.
-	const langs = [
-		...new Set(back.map((d) => v.dominant(gh.dayLanguages[d.date])).filter((k): k is string => !!k)),
-	];
-
 	return {
 		stars: gh.stars,
 		main: shown[0] ?? null,
@@ -235,12 +229,6 @@ export function cardModel(gh: GithubStats): CardModel | null {
 		shown: inCard.length,
 		css: paletteCss(table),
 		data: {
-			langs,
-			days: back.map((d) => {
-				const k = d.count ? v.dominant(gh.dayLanguages[d.date]) : null;
-				return k ? langs.indexOf(k) : -1;
-			}),
-			swatch: langs.map((k) => (shown.includes(k) ? String(shown.indexOf(k)) : "o")),
 			replay: replayData(gh, back, cells, links, table, (d) =>
 				fillClass(v.classOf({ count: d.count, langs: gh.dayLanguages[d.date] }), d.count, shown),
 			),
@@ -294,7 +282,7 @@ const ICON_SIZE = ICON * Math.sqrt(3) * R_DRAWN;
 const NO_COLOUR = "#888888";
 
 /** Per theme: each fill class → [its colour, a PR icon's colour on it];
- *  and each swatch class → its colour. */
+ *  and the main language's swatch → its colour. */
 export interface PaletteTable {
 	light: Record<string, [string, string]>;
 	dark: Record<string, [string, string]>;
@@ -302,32 +290,40 @@ export interface PaletteTable {
 }
 
 /**
- * The fills and swatches, for both themes: computed here, not tokens,
- * because they come from the languages in the data. A PR icon on a fill is
- * the ink or the card, whichever contrasts more with that step, so pale
- * steps take the ink and deep ones the card, in either theme.
+ * The fills and the main language's swatch, for both themes: computed
+ * here, not tokens, because they come from the languages in the data. A PR
+ * icon on a fill is a shade of that fill's own ramp, tone on tone: the step
+ * of the same ramp that contrasts most with it (on a pale step a deep one,
+ * on a deep step a pale one). A day with no language (the flat greys) takes
+ * the "other" ramp's.
  */
 export function paletteTable(shown: readonly string[], colors: Record<string, string>): PaletteTable {
 	const out: PaletteTable = { light: {}, dark: {}, swatch: { light: {}, dark: {} } };
 	for (const theme of THEMES) {
 		const t = THEME[theme];
-		const fill = (cls: string, c: string) => {
-			out[theme][cls] = [c, contrast(c, t.ink) >= contrast(c, t.card) ? t.ink : t.card];
+		const fill = (cls: string, c: string, family: readonly string[]) => {
+			out[theme][cls] = [c, shadeOn(c, family)];
 		};
-		fill("fe", t.empty);
-		fill("fp", t.pr);
 		const other = otherRamp(theme);
-		other.forEach((c, s) => fill(`fo${s + 1}`, c));
-		out.swatch[theme]["sw-o"] = other[2]!;
+		fill("fe", t.empty, other);
+		fill("fp", t.pr, other);
+		other.forEach((c, s) => fill(`fo${s + 1}`, c, other));
 		resolveRamps(
 			shown.map((name) => ({ name, color: colors[name] ?? NO_COLOUR })),
 			theme,
 		).forEach((r, k) => {
-			r.ramp.forEach((c, s) => fill(`f${k}${s + 1}`, c));
-			out.swatch[theme][`sw-${k}`] = r.ramp[2]!;
+			r.ramp.forEach((c, s) => fill(`f${k}${s + 1}`, c, r.ramp));
+			if (k === 0) out.swatch[theme]["sw-0"] = r.ramp[2]!;
 		});
 	}
 	return out;
+}
+
+/** The step of `family` (a ramp) that contrasts most with `c`, not `c`. */
+export function shadeOn(c: string, family: readonly string[]): string {
+	let best = family[0]!;
+	for (const s of family) if (s !== c && (best === c || contrast(s, c) > contrast(best, c))) best = s;
+	return best;
 }
 
 /** The table as CSS: global selectors under the card's class (its paths,

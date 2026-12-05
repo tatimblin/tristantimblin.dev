@@ -21,11 +21,10 @@
 // date. Today's hex, at the centre, is grown over the gutter round it into
 // one slightly bigger, gapless tile.
 //
-// ./client.ts brings it to life: hovering a day (or tapping one, on touch)
-// swaps the label to that day's language, or for an upstream day to the PR
-// icon (Octicons) and its repo; a day with no commit language leaves it at
-// rest. On touch the first tap on an upstream day selects it and the label
-// becomes the link. On a fine pointer the whole comb drifts a few px toward
+// ./client.ts brings it to life. Only the upstream PR days are interactive:
+// hovering or focusing one swaps the label to the PR icon (Octicons) and its
+// repo and shrinks its hex a little; on touch the first tap selects one and
+// the label becomes its link. Every other day is picture only. On a fine pointer the whole comb drifts a few px toward
 // it. The first time the page shows the card, the comb replays the last
 // fortnight up to today like a radar loop (./replay.ts). Without the script
 // the card is the rest state and the PR days are plain links.
@@ -67,7 +66,7 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		@{gh.username}
 	</Mono>
 
-	<CardBody class="wx-gh-body" data-gh-body>
+	<CardBody class="wx-gh-body">
 		{
 			!card ? (
 				<WidgetEmpty>No contributions yet.</WidgetEmpty>
@@ -102,9 +101,11 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 									data-repo={l.up.repo}
 								>
 									<path class="wx-gh-hit" d={l.hit} />
-									<path class={l.fill} d={l.hex} />
-									<g transform={l.icon}>
-										<path class={`wx-gh-glyph ic-${l.fill}`} d={PR_OPEN} />
+									<g class="wx-gh-cell">
+										<path class={l.fill} d={l.hex} />
+										<g transform={l.icon}>
+											<path class={`wx-gh-glyph ic-${l.fill}`} d={PR_OPEN} />
+										</g>
 									</g>
 								</a>
 							))}
@@ -113,8 +114,6 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 							    No icon unless today is a PR day (then it is the link's hex,
 							    grown the same, with its icon). */}
 							{card.today && <path class={card.today.cls} d={card.today.d} />}
-							{/* The hovered day's outline (./client.ts draws it). */}
-							<path class="wx-gh-hov" d="" data-gh-hov />
 						</svg>
 					</div>
 
@@ -135,9 +134,6 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 						</span>
 						<span class="wx-gh-day" data-gh-day hidden>
 							<Mono variant="value" size={1} class="wx-gh-name">
-								<i class="wx-gh-sw" data-gh-sw />
-								{/* An upstream day's PR icon (the script sets data-pr on the
-								    day, and CSS shows it). */}
 								<svg class="wx-gh-pr" viewBox="0 0 16 16" aria-hidden="true">
 									<path d={PR_OPEN} />
 								</svg>
@@ -219,33 +215,30 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 	.wx-gh-hit {
 		fill: transparent;
 	}
-	/* An upstream day's PR icon, in the ink or the card by its fill's step
-	   (the ic-* rules, ./github.ts paletteCss). Pointed at, focused or
-	   selected, it grows a little, in place. */
+	/* An upstream day's PR icon, tone on tone: a shade of its own hex's
+	   ramp (the ic-* rules, ./github.ts paletteTable). */
 	.wx-gh-glyph {
 		/* In the glyph's 16 units: its 1.5-unit lines a third heavier, which
 		   at 6px is the difference between a branch and a hairline. */
 		stroke-width: 0.5;
 		stroke-linejoin: round;
+	}
+	/* Pointed at, focused or selected, its hex (and icon) shrinks a little
+	   in place, the gutter round it showing more. The hit area does not. */
+	.wx-gh-cell {
 		transform-box: fill-box;
 		transform-origin: center;
 		transition: transform var(--duration-quick) var(--ease-standard);
 	}
-	.wx-gh-up.is-on .wx-gh-glyph,
-	.wx-gh-up:focus-visible .wx-gh-glyph {
-		transform: scale(1.3);
+	.wx-gh-up.is-on .wx-gh-cell,
+	.wx-gh-up:focus-visible .wx-gh-cell {
+		transform: scale(0.85);
 	}
-	/* The keyboard's focus also outlines the hex: a growing icon alone is too
-	   small a change to find. */
+	/* The keyboard's focus also outlines the full hex, in the focus ring's
+	   colour: a shrinking hex alone is too small a change to find. */
 	.wx-gh-up:focus-visible .wx-gh-hit {
 		stroke: var(--focus-ring-color);
 		stroke-width: 1.2;
-	}
-	.wx-gh-hov {
-		fill: none;
-		stroke: var(--text-primary);
-		stroke-width: 1.2;
-		stroke-opacity: 0.75;
 	}
 
 	/* The one label, top-left over the comb, which never moves. */
@@ -336,8 +329,7 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		gap: var(--space-1);
 		white-space: nowrap;
 	}
-	/* A swatch: the language's mid step (the fills' CSS). An upstream day
-	   has the PR icon instead. */
+	/* The main language's swatch: its mid step (the fills' CSS). */
 	.wx-gh-sw {
 		display: inline-block;
 		inline-size: 6px;
@@ -345,26 +337,14 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		border-radius: 1px;
 		flex: none;
 	}
-	.wx-gh-name .wx-gh-sw {
-		inline-size: 7px;
-		block-size: 7px;
-	}
-	/* An upstream day (the script sets data-pr): the PR icon (./octicons.ts)
-	   in the swatch's place, in the label's ink, not GitHub's green, at the
-	   text's cap height. */
+	/* A PR day's label: the PR icon (./octicons.ts) before the repo, in the
+	   label's ink, not GitHub's green, at the text's cap height. */
 	.wx-gh-pr {
-		display: none;
 		flex: none;
 		block-size: 0.72em;
 		block-size: 1cap;
 		inline-size: auto;
 		aspect-ratio: 1;
 		fill: currentColor;
-	}
-	[data-pr] .wx-gh-pr {
-		display: inline;
-	}
-	[data-pr] .wx-gh-sw {
-		display: none;
 	}
 </style>

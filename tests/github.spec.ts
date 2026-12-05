@@ -45,16 +45,10 @@ const cellPoint = async (el: Locator, i: number) => {
 	return { x: box.x + x * k, y: box.y + y * k };
 };
 
-/** The client's JSON: per spiral index, the leading language's index, or -1. */
-const clientData = (el: Locator) =>
-	el.locator("[data-gh-data]").evaluate((s) => JSON.parse(s.textContent!) as { langs: string[]; days: number[] });
-
-/** A day with a language, not a link, clear of the label: from ring 2 out. */
+/** An ordinary day (not a PR day), clear of the label: ring 2. */
 const plainDay = async (el: Locator) => {
-	const data = await clientData(el);
 	const links = await el.locator("a[data-i]").evaluateAll((as) => as.map((a) => Number((a as HTMLElement).dataset.i)));
-	const i = data.days.findIndex((k, i) => i >= 7 && i < 19 && k >= 0 && !links.includes(i));
-	return { i, lang: data.langs[data.days[i]!]! };
+	return [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].find((i) => !links.includes(i))!;
 };
 
 test.describe("desktop", () => {
@@ -112,37 +106,23 @@ test.describe("desktop", () => {
 		expect(await labelText(el)).toContain(repo!);
 	});
 
-	test("hover names a day and outlines it; leaving goes back to rest", async ({ page }) => {
+	test("an ordinary day is a picture: hovering it leaves the label at rest, with no pointer cursor", async ({ page }) => {
 		const el = await open(page);
-		const { i, lang } = await plainDay(el);
+		const i = await plainDay(el);
 		for (let k = 0; k < 3; k++) {
 			const p = await cellPoint(el, i);
 			await page.mouse.move(p.x, p.y, { steps: 4 });
 			await page.waitForTimeout(400); // the drift settles
 		}
-		expect(await labelText(el)).toBe(lang); // the language alone: no date
-		await expect(el.locator("[data-gh-hov]")).not.toHaveAttribute("d", "");
-		await page.mouse.move(5, 5);
-		await expect(el.locator("[data-gh-rest]")).toBeVisible();
-		await expect(el.locator("[data-gh-hov]")).toHaveAttribute("d", "");
-	});
-
-	test("a day with no commit language leaves the label at rest", async ({ page }) => {
-		const el = await open(page);
-		const data = await clientData(el);
-		const links = await el.locator("a[data-i]").evaluateAll((as) => as.map((a) => Number((a as HTMLElement).dataset.i)));
-		const i = data.days.findIndex((k, i) => i >= 7 && i < 37 && k < 0 && !links.includes(i));
-		test.skip(i < 0, "no such day near today in this data");
-		for (let k = 0; k < 3; k++) {
-			const p = await cellPoint(el, i);
-			await page.mouse.move(p.x, p.y, { steps: 4 });
-			await page.waitForTimeout(400);
-		}
 		await expect(el.locator("[data-gh-rest]")).toBeVisible();
 		await expect(el.locator("[data-gh-day]")).toBeHidden();
+		const p = await cellPoint(el, i);
+		expect(await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x!, y!)!).cursor, [p.x, p.y])).not.toBe(
+			"pointer",
+		);
 	});
 
-	test("hovering a PR day names its repo, grows its icon, and a click opens it", async ({ page }) => {
+	test("hovering a PR day names its repo, shrinks its hex a little, and a click opens it", async ({ page }) => {
 		const el = await open(page);
 		const pr = el.locator("a[data-i]").first();
 		const i = Number(await pr.getAttribute("data-i"));
@@ -152,12 +132,12 @@ test.describe("desktop", () => {
 			await page.waitForTimeout(400);
 		}
 		expect(await labelText(el)).toBe(await pr.getAttribute("data-repo")); // the repo alone
-		// The PR icon in the label, and the hex's own icon grows.
+		// The PR icon in the label, and the hex (with its icon) shrinks in place.
 		await expect(el.locator("[data-gh-day] .wx-gh-pr")).toBeVisible();
 		await expect(pr).toHaveClass(/is-on/);
 		await expect
-			.poll(() => pr.locator(".wx-gh-glyph").evaluate((g) => new DOMMatrix(getComputedStyle(g).transform).a))
-			.toBeGreaterThan(1.2);
+			.poll(() => pr.locator(".wx-gh-cell").evaluate((g) => new DOMMatrix(getComputedStyle(g).transform).a))
+			.toBeLessThan(0.9);
 		const p = await cellPoint(el, i);
 		const [popup] = await Promise.all([page.waitForEvent("popup"), page.mouse.click(p.x, p.y)]);
 		expect(popup.url()).toBe(await pr.getAttribute("href"));
@@ -209,11 +189,11 @@ test.describe("desktop", () => {
 			await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
 			const el = await open(page);
 			await expect(el.locator("path.fe").first()).toHaveCSS("fill", empty);
-			// Each PR day's icon is the ink or the card, whichever stands out more
-			// on its hex.
+			// Each PR day's icon is a shade of its own hex's ramp (tone on tone):
+			// not the ink, not the card, and apart from the hex.
 			for (const a of await el.locator("a[data-i]").all()) {
 				const [fill, icon] = await a.evaluate((x) => [
-					getComputedStyle(x.querySelector("path:nth-of-type(2)")!).fill,
+					getComputedStyle(x.querySelector(".wx-gh-cell > path")!).fill,
 					getComputedStyle(x.querySelector(".wx-gh-glyph")!).fill,
 				]);
 				const lum = (c: string) => {
@@ -224,7 +204,12 @@ test.describe("desktop", () => {
 					return 0.2126 * v[0]! + 0.7152 * v[1]! + 0.0722 * v[2]!;
 				};
 				const ratio = (x: string, y: string) => (Math.max(lum(x), lum(y)) + 0.05) / (Math.min(lum(x), lum(y)) + 0.05);
-				expect(ratio(fill, icon)).toBeGreaterThan(2.5);
+				expect(ratio(fill, icon)).toBeGreaterThan(1.6);
+				const ink = await page.evaluate(() => [
+					getComputedStyle(document.body).getPropertyValue("color"),
+					getComputedStyle(document.querySelector(".wx-github")!).backgroundColor,
+				]);
+				expect(ink).not.toContain(icon);
 			}
 			// The main language's swatch is its own colour, not a grey.
 			const sw = await el.locator("[data-gh-rest] .wx-gh-sw").evaluate((s) => getComputedStyle(s).backgroundColor);
@@ -335,29 +320,35 @@ test.describe("during the entrance", () => {
 		await expect(el.locator("canvas")).toHaveCount(0);
 	});
 
-	test("a pointer that moved during it names the right day when it ends", async ({ page }) => {
+	test("a PR day is inert while it plays, and named once it has ended", async ({ page }) => {
 		await page.goto("/");
 		const el = card(page);
 		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
 		await el.scrollIntoViewIfNeeded();
 		await expect(el).toHaveAttribute("data-reveal-state", "in");
-		const { i, lang } = await plainDay(el);
-		// Chase the day while the card rises into place and the replay runs: the
-		// card stays inert (no day named, no hex outlined) meanwhile.
+		const pr = el.locator("a[data-i]").first();
+		const i = Number(await pr.getAttribute("data-i"));
+		// Over the PR day while the card rises into place and the replay runs:
+		// the label stays at rest meanwhile (read together with the state: the
+		// entrance may end between two reads).
 		while (await el.evaluate((e) => e.classList.contains("is-replaying"))) {
 			const p = await cellPoint(el, i);
 			await page.mouse.move(p.x, p.y);
-			// Read together: the entrance may end between two reads.
-			const [still, d] = await el.evaluate((e) => [
+			const [still, rest] = await el.evaluate((e) => [
 				e.classList.contains("is-replaying"),
-				e.querySelector("[data-gh-hov]")!.getAttribute("d"),
+				!(e.querySelector("[data-gh-rest]") as HTMLElement).hidden,
 			]);
-			if (still) expect(d).toBe("");
+			if (still) expect(rest).toBe(true);
 			await page.waitForTimeout(50);
 		}
-		// Ended with the pointer still: it is hit-tested afresh against the
-		// card where it landed, and names the day under it, without a move.
-		await expect.poll(() => labelText(el)).toBe(lang);
+		// Ended: onto it again, and it is named.
+		await page.mouse.move(2, 2);
+		for (let k = 0; k < 3; k++) {
+			const p = await cellPoint(el, i);
+			await page.mouse.move(p.x, p.y, { steps: 4 });
+			await page.waitForTimeout(400);
+		}
+		await expect.poll(() => labelText(el)).toBe(await pr.getAttribute("data-repo"));
 	});
 });
 
@@ -386,12 +377,12 @@ test.describe("touch", () => {
 		await popup.close();
 	});
 
-	test("a tap on a plain day names it, not as a link, and never drifts", async ({ page }) => {
+	test("a tap on an ordinary day does nothing: the label stays at rest, and nothing drifts", async ({ page }) => {
 		const el = await open(page);
-		const { i, lang } = await plainDay(el);
-		const p = await cellPoint(el, i);
+		const p = await cellPoint(el, await plainDay(el));
 		await page.touchscreen.tap(p.x, p.y);
-		await expect(el.locator("[data-gh-day]")).toHaveText(lang);
+		await page.waitForTimeout(200);
+		await expect(el.locator("[data-gh-rest]")).toBeVisible();
 		await expect(el.locator("[data-gh-label]")).not.toHaveAttribute("href", /./);
 		expect(await el.locator("[data-gh-layer]").evaluate((s) => s.style.transform)).toBe("");
 	});
@@ -407,7 +398,7 @@ test.describe("touch", () => {
 
 	test("the label stays inside the body", async ({ page }) => {
 		const el = await open(page);
-		const body = (await el.locator("[data-gh-body]").boundingBox())!;
+		const body = (await el.locator(".wx-gh-body").boundingBox())!;
 		const label = (await el.locator("[data-gh-rest]").boundingBox())!;
 		expect(label.x + label.width).toBeLessThanOrEqual(body.x + body.width - 4);
 		expect(label.y + label.height).toBeLessThanOrEqual(body.y + body.height - 4);

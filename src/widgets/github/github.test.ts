@@ -18,7 +18,8 @@ import {
 	THEME,
 	THEMES,
 } from "./palette";
-import { cellAt, centre, CX, CY, hexPath, R, R_TODAY, spiral } from "./shared";
+import { centre, CX, CY, hexPath, R, R_TODAY, spiral } from "./shared";
+import { stepTimes } from "./replay";
 
 /** The YYYY-MM-DD `days` before `today`'s. */
 const daysBefore = (today: string, days: number) =>
@@ -184,18 +185,17 @@ describe("spiral geometry", () => {
 			if (!ringStart) expect(d).toBeCloseTo(Math.sqrt(3) * R, 5);
 		}
 	});
+});
 
-	test("a point maps back to the cell whose hexagon holds it", () => {
-		for (const [q, r] of spiral(100)) {
-			const [x, y] = centre(q, r);
-			expect(cellAt(x, y)).toEqual([q, r]);
-			// Near its corners, still inside.
-			for (let k = 0; k < 6; k++) {
-				const a = (Math.PI / 3) * k + Math.PI / 6;
-				expect(cellAt(x + 0.9 * R * Math.cos(a), y + 0.9 * R * Math.sin(a))).toEqual([q, r]);
-			}
-		}
-		expect(cellAt(CX, CY)).toEqual([0, 0]);
+describe("the replay's steps", () => {
+	test("quick at first, then a long tail: each interval longer, the last ~500ms, ~2.6s in all", () => {
+		const t = stepTimes(14);
+		const gaps = t.map((v, i) => v - (t[i - 1] ?? 0));
+		expect(gaps[0]).toBeLessThan(50);
+		for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThan(gaps[i - 1]!);
+		expect(gaps.at(-1)).toBeCloseTo(500, 6);
+		expect(t.at(-1)).toBeGreaterThan(2400);
+		expect(t.at(-1)).toBeLessThan(3200);
 	});
 });
 
@@ -231,31 +231,26 @@ describe("the card", () => {
 		expect(model.links.map((l) => [l.i, l.name])).toEqual([[2, "o/r pull request #7, opened Dec 2"]]);
 	});
 
-	test("the client data names each day by index, newest first", () => {
-		expect(model.data.days).toHaveLength(60);
-		expect(model.data.langs[model.data.days[0]!]).toBe("TypeScript");
-		expect(model.data.langs[model.data.days[2]!]).toBe("Rust");
-		expect(model.data.swatch).toEqual(["0", "1"]);
-		// A day with no commit language is -1 (the label stays at rest on it).
-		const bare = cardModel(getGithubStats({ ...raw, dayLanguages: {} }))!;
-		expect(bare.data.days.every((k) => k === -1)).toBe(true);
-	});
 
 	test("the fills' CSS covers both themes for every class drawn", () => {
 		const css = paletteCss(paletteTable(["TypeScript", "Rust"], raw.languageColors));
 		for (const theme of THEMES)
-			for (const cls of [".fe", ".fp", ".fo1", ".fo4", ".f01", ".f14", ".sw-0", ".sw-1", ".sw-o"])
+			for (const cls of [".fe", ".fp", ".fo1", ".fo4", ".f01", ".f14", ".sw-0"])
 				expect(css).toContain(`[data-theme="${theme}"] .wx-github ${cls}{`);
 		for (const p of model.paths) expect(css).toContain(`.${p.cls}{`);
-		// A PR icon on each fill: whichever of the ink and the card stands out
-		// more. Step 1 (paler than the card's ink on paper, dimmer in the dark)
-		// takes the ink; step 4 the card.
+		// A PR icon on each fill: a shade of the fill's own ramp, tone on tone,
+		// the step that contrasts most with it (on step 1 a deep one, on step 4
+		// a pale one).
+		const table = paletteTable(["TypeScript", "Rust"], raw.languageColors);
 		for (const theme of THEMES) {
-			const ic = (cls: string) =>
-				css.match(new RegExp(`\\[data-theme="${theme}"\\] \\.wx-github \\.ic-${cls}\\{fill:(#[0-9a-f]+);stroke:\\1\\}`))?.[1];
-			expect(ic("f01")).toBe(THEME[theme].ink);
-			expect(ic("f04")).toBe(THEME[theme].card);
-			expect(ic("fe")).toBe(THEME[theme].ink);
+			const ramp = [1, 2, 3, 4].map((s) => table[theme][`f0${s}`]![0]);
+			for (const s of [1, 2, 3, 4]) {
+				const [fill, icon] = table[theme][`f0${s}`]!;
+				expect(ramp).toContain(icon);
+				expect(icon).not.toBe(fill);
+				for (const other of ramp) if (other !== fill) expect(contrast(icon, fill)).toBeGreaterThanOrEqual(contrast(other, fill));
+			}
+			expect(table[theme].f01![1]).toBe(ramp[3]); // the palest step takes the deepest
 		}
 	});
 
@@ -312,11 +307,9 @@ describe("the committed github.json", () => {
 		expect(model!.main).not.toBeNull();
 	});
 
-	test("the client data carries language names and day indexes only", () => {
+	test("the client data is the replay's only: fill codes and colours, link indexes, the icon", () => {
 		const { data } = model!;
-		expect(Object.keys(data).sort()).toEqual(["days", "langs", "replay", "swatch"]);
-		// The replay: fill codes and colours, link indexes, the icon. No names.
+		expect(Object.keys(data)).toEqual(["replay"]);
 		expect(Object.keys(data.replay!).sort()).toEqual(["fills", "icon", "iconSize", "n", "seq", "up"]);
-		for (const l of data.langs) expect(Object.keys(committed.languageColors)).toContain(l);
 	});
 });
