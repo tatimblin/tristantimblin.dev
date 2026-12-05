@@ -8,8 +8,8 @@
 // takes (smoothstep 0.12–0.42), its lightness how deep. The render's soft
 // floor shadow, under the tyres, is cut off with a 5px fade. It faces left,
 // as rendered, so the wordmarks read the right way. The card shows it faint
-// (BikeStats.astro), at 1.35× the card's width: 560px covers a desktop
-// card's at 2x.
+// (BikeStats.astro), at 1.35× the card's width: 420px covers a desktop
+// card's at 1.5x, which is plenty at 12–15% opacity.
 //
 //   node tools/bike-stats/showroom.mjs [src.png] [outDir]
 import sharp from "sharp";
@@ -22,7 +22,7 @@ const [src = here("./lyft-ebike-sideview.png"), outDir = here("../../public/bike
 const WORK_W = 1000;
 const FLOOR = 566;
 const FADE = 5;
-const OUT_W = 560;
+const OUT_W = 420;
 const THEMES = [
 	["light", [111, 99, 201], 1],
 	["dark", [149, 139, 224], 0.86],
@@ -57,7 +57,7 @@ for (const [theme, violet, lift] of THEMES) {
 	await sharp(out, { raw: info })
 		.extract({ left: 0, top: 0, width: W, height })
 		.resize({ width: OUT_W })
-		.webp({ quality: 82, alphaQuality: 90 })
+		.webp({ quality: 70, alphaQuality: 60 })
 		.toFile(file);
 	console.log(`wrote ${file}`);
 }
