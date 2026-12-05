@@ -9,8 +9,7 @@
  * the panel stack and the career figure are design-system components
  * (Volo.astro). What is here is the tile's own layout — the chart, the
  * linescore table, the next-game strip — and the colours that ARE the design:
- * the GitHub card's greens for wins (--contrib-*), so the two charts read as
- * one family, --negative for a playoff loss, and the accent for the picked
+ * GitHub's contribution greens for wins (--contrib-2, --contrib-4), --negative for a playoff loss, and the accent for the picked
  * season, the latest point and the next game. */
 
 .wx-volo {

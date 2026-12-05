@@ -269,7 +269,7 @@
  * apart, 1px hairlines, ONE accent used once per card for the lit thing, and
  * everything else the ink at a few strengths. The tokens below are that
  * vocabulary. The components that consume them (Mono, Figure, Stat, Pill,
- * TickRuler, BarGraph, Legend, TileGrid, and the card chrome) are
+ * TickRuler, BarGraph, and the card chrome) are
  * documented in CONVENTIONS.md. The washes (--wash-1..3) are per-theme tints,
  * in themes/light.css and dark.css.
  *

@@ -33,10 +33,6 @@ import TickRuler from "@whois/design-system/TickRuler";
 import Chip from "@whois/design-system/Chip";
 import Tooltip from "@whois/design-system/Tooltip";
 import BarGraph from "@whois/design-system/BarGraph";
-import Legend from "@whois/design-system/Legend";
-import LegendItem from "@whois/design-system/LegendItem";
-import TileGrid from "@whois/design-system/TileGrid";
-import Tile from "@whois/design-system/Tile";
 import WidgetGrid from "@whois/design-system/WidgetGrid";
 import Widget from "@whois/design-system/Widget";
 import Faces from "@whois/design-system/Faces";
@@ -98,7 +94,7 @@ const edgeTokens = [
 	["--halftone-ink-soft", "the videos card's softer ink"],
 ] as const;
 
-// A sixteen-step sequencer row, for the tile grid: which steps are on.
+// A sixteen-step sequencer row: which steps are on.
 const steps = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0].map(Boolean);
 const graphValues = [2, 3, 3, 4, 6, 5, 7, 9, 8, 11, 13, 12, 16, 18, 21, 25];
 
@@ -808,8 +804,7 @@ const faces = [
 			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">BarGraph</Heading>
 			<p class="ds-demo__note">
 				Vertical hairlines with data heights, scaled to <code>max</code> (default: the
-				largest value); <code>mark</code> draws one bar in the accent — by INDEX (or <code>"last"</code> / <code>"max"</code>), where Tile's <code>lit</code> is a
-				boolean. <code>label</code> names it as an image; without one it is <code>aria-hidden</code>. <code>interactive</code> is for a graph a script
+				largest value); <code>mark</code> draws one bar in the accent — by INDEX (or <code>"last"</code> / <code>"max"</code>). <code>label</code> names it as an image; without one it is <code>aria-hidden</code>. <code>interactive</code> is for a graph a script
 				reads back (the visitors tile): it composes <code>ds-control</code> for the
 				ring, takes a crosshair once the script has made it a slider, and its bars
 				are moved with <code>markBar()</code> from <code>lib/bar-graph</code>.
@@ -822,55 +817,6 @@ const faces = [
 			</div>
 		</section>
 
-
-		<section class="ds-demo__section">
-			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">Legend</Heading>
-			<p class="ds-demo__note">
-				Dot · caps label · value. Dots take the rank ramp by position — the first is the
-				accent — unless a row sets <code>color</code>; <code>swatch="line"</code> /
-				<code>"dashed"</code> draws a series' line in place of the dot.
-			</p>
-			<Grid templateColumns="repeat(auto-fill, minmax(200px, 1fr))" gap={6}>
-				<Legend items={[
-					{ label: "rust", value: "46%" },
-					{ label: "typescript", value: "29%" },
-					{ label: "javascript", value: "14%" },
-					{ label: "css", value: "6%" },
-					{ label: "other", value: "6%" },
-				]} />
-				<Legend>
-					<LegendItem label="A1: 10%" />
-					<LegendItem label="A2: 20%" />
-					<LegendItem label="custom colour" value="3" color="var(--success)" />
-					<LegendItem label="value slot"><Fragment slot="value">12<Mono variant="text">/mo</Mono></Fragment></LegendItem>
-				</Legend>
-				<Legend>
-					<LegendItem label="Seed" swatch="dashed" color="var(--text-tertiary)" />
-					<LegendItem label="Finish" swatch="line" color="var(--text-primary)" />
-				</Legend>
-			</Grid>
-		</section>
-
-		<section class="ds-demo__section">
-			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">TileGrid</Heading>
-			<p class="ds-demo__note">
-				Square tiles on a small gap. <code>lit</code> tiles take <code>--lit</code> (accent
-				dark, ink light); <code>level</code> 0–4 grades them — ordinary at two ink
-				strengths, the big ones in the accent. <code>fit="width"</code> (default) shares the
-				width; <code>fit="height"</code> fills a given height and packs to the end.
-			</p>
-			<div class="ds-demo__col" style="gap: var(--space-5); align-items: stretch;">
-				<TileGrid cols={16} cells={steps.map((on) => ({ lit: on }))} />
-				<TileGrid cols={16} cells={[0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 0, 1, 1, 2, 4].map((level) => ({ level: level as 0 | 1 | 2 | 3 | 4 }))} />
-				<div style="block-size: var(--space-12); display: flex;">
-					<TileGrid cols={12} rows={7} fit="height">
-						{Array.from({ length: 84 }, (_, i) => (
-							<Tile level={((i * 7) % 5) as 0 | 1 | 2 | 3 | 4} />
-						))}
-					</TileGrid>
-				</div>
-			</div>
-		</section>
 
 		<section class="ds-demo__section">
 			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">Faces — a stack of alternatives, one showing</Heading>
@@ -891,7 +837,7 @@ const faces = [
 						</Face>
 						<Face inactive>
 							<TickRuler segments={[{ share: 46 }, { share: 29 }, { share: 25 }]} />
-							<Legend items={[{ label: "rust", value: "46%" }, { label: "typescript", value: "29%" }, { label: "other", value: "25%" }]} />
+							<Stat value="46%" label="rust" />
 						</Face>
 					</Faces>
 				</CardBody>
@@ -922,13 +868,13 @@ const faces = [
 							<Stat value="90%" label="Allocated" />
 							<Stat value="10%" label="Reserve" />
 						</div>
-						<Legend style="margin-block-start: auto;" items={[{ label: "A1", value: "10%" }, { label: "A2", value: "20%" }, { label: "A3", value: "70%" }]} />
+						<TickRuler style="margin-block-start: auto;" segments={[{ share: 10 }, { share: 20 }, { share: 70 }]} />
 					</CardBody>
 				</Widget>
 				<Widget size="2x1" title="steps">
 					<Mono slot="meta" variant="text">4 / 4</Mono>
 					<CardBody>
-						<TileGrid cols={16} cells={steps.map((on) => ({ lit: on }))} />
+						<BarGraph values={steps.map((on) => (on ? 2 : 1))} mark="max" height="var(--space-6)" />
 						<div class="ds-demo__row" style="gap: var(--space-4); flex-wrap: nowrap; justify-content: center; margin-block-start: auto;">
 							<IconButton size="sm" rounded aria-label="slower"><Icon name="chevron" /></IconButton>
 							<IconButton size="xl" rounded aria-label="pause"><Icon name="pause" /></IconButton>
@@ -1141,12 +1087,12 @@ assertions:
 		</section>
 
 		<section class="ds-demo__section" id="hit-area">
-			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">HitArea · WidgetEmpty · Legend swatches</Heading>
+			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">HitArea · WidgetEmpty</Heading>
 			<p class="ds-demo__note">
 				<code>HitArea</code> is a transparent control laid OVER something — a real
 				button, no chrome, its focus ring inside the box it fills; <code>wash</code> lights it under the pointer and while it says it is current or pressed. Tab to
 				the card: the ring is inside it. <code>WidgetEmpty</code> is a tile's empty
-				state, centred in the body's room. A <code>LegendItem</code>'s <code>swatch</code> is a dot, a <code>line</code> or a <code>dashed</code> line.
+				state, centred in the body's room.
 			</p>
 			<WidgetGrid cols={3}>
 				<Widget size="1x1" title="flip">
@@ -1161,11 +1107,7 @@ assertions:
 				</Widget>
 				<Widget size="1x1" title="rank by season">
 					<CardBody>
-						<Legend items={[
-							{ label: "finish", swatch: "line", color: "var(--text-primary)" },
-							{ label: "seed", swatch: "dashed", color: "var(--text-tertiary)" },
-							{ label: "now", value: "1st" },
-						]} />
+						<Stat value="1st" label="now" />
 						<div style="position: relative; flex: 1 1 auto; min-block-size: var(--space-8);">
 							<HitArea wash aria-current="true" aria-label="2026" style="inset-inline: 60% 0" />
 							<HitArea wash aria-label="2025" style="inset-inline: 30% 40%" />

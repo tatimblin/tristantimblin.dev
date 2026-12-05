@@ -78,13 +78,12 @@ none beyond global.css's resets.
 — including columns/gutters/breakpoints for `Grid`. Open it instead of guessing a prop; this doc
 deliberately does not duplicate per-component API tables.
 
-**Components available (49):** `Box`, `Grid`, `Text`, `EM`,
+**Components available (45):** `Box`, `Grid`, `Text`, `EM`,
 `Strong`, `Heading`, `H2`–`H4`, `Body`, `Button`, `IconButton`, `Card`,
 `CardHeader`, `CardBody`, `Pill`, `Chip`, `Anchor`, `List`, `ListItem`, `Icon`,
 `VisuallyHidden`, `Tooltip`, `WidgetGrid`, `Widget`, `WidgetEmpty`, `HitArea` — the
 instrument UI (next section): `Mono`, `Figure`, `Stat`,
-`TickRuler`, `BarGraph`, `Legend`, `LegendItem`,
-`TileGrid`, `Tile`, `Faces`, `Face` — the reading UI (the section after it):
+`TickRuler`, `BarGraph`, `Faces`, `Face` — the reading UI (the section after it):
 `PostList`, `PostGroup`, `PostRow`, `Prose`, `Blockquote`, `Fig`, `Sequence` — and the
 catalogue's tooling: `Knobs`, `KnobGroup`, `Knob`, `ThemePage`.
 
@@ -167,14 +166,14 @@ unless noted; the per-theme values in `themes/*.css`):
 | `--on-accent` | type ON the accent — white on the light theme's blue, the dark ink on the dark theme's. |
 | `--lit` | a step/tile/key that is ON — a quieter blue off the accent. Use for binary on/off; use `--accent` for the accent itself. |
 | `--wash-1/2/3` | three solid tints (the pale blue-grey tag fill, then the panel ring's blue): unlit tile & subtle pill fill; two stronger steps. |
-| `--tone-1..5` | the rank ramp: accent, primary, secondary, tertiary, `--wash-3`. For ranked things (legend, share ruler). |
+| `--tone-1..5` | the rank ramp: accent, primary, secondary, tertiary, `--wash-3`. For ranked things (a share ruler). |
 | `--text-subtle` | a quiet label ink between secondary and tertiary — a tag's, a toggle's. |
 | `--hairline`, `--hairline-strong` | the edge colour alone (a drawn stripe, a ring); a stronger edge for under the pointer. A whole edge is `--border`. |
 | `--bar-width` (`:root`, 2px) | every solid edge bar: the pull quote's. |
 | `--border-radius-tile` (2px), `--border-radius-pill` (9999px), `--tick-pitch` (4px) — `:root` | the steps below the generated scales. |
 | `--ticks-image`, `--ticks-image-ink` | the tick ruler as a gradient (hairlines on `--tick-pitch`) in currentColor, and in the ink — for a box that should read as a ruler and cannot take the classes (the player's progress bar). TickRuler draws its own on the same pitch. |
 | `--focus-ring`, `--focus-ring-color`, `--focus-ring-offset`, `--focus-ring-inset` | the focus ring for everything focusable that is not a native control, drawn by `control.css` for every `ds-control`; its colour alone, for a web component that draws its own ring (`--ct-focus`); the offset, and the inset form of it for a control that rings inside its box (set `--control-ring-offset: var(--focus-ring-inset)` in scope). |
-| `--positive`, `--negative`, `--contrib-1..4`, `--baywheels`, `--hevy` | DATA colours a widget borrows from a chart people already read: a win and a loss, GitHub's greens, the Bay Wheels violet, the blue Hevy paints a muscle. Not chrome. |
+| `--positive`, `--negative`, `--contrib-2`, `--contrib-4`, `--baywheels`, `--baywheels-track`, `--hevy` | DATA colours a widget borrows from a chart people already read: a win and a loss, GitHub's contribution greens (Volo's wins), the Bay Wheels violet and its pale track, the blue Hevy paints a muscle. Not chrome. |
 | `--genre-animation`, `-action`, `-comedy`, `-sci-fi`, `-biopic`, `-thriller`, `-drama`, `-other`; `--genre-mute` | the A-List card's eight genre buckets, one data colour each (none the accent's blue), and how far a bucket that is not current is mixed back towards the card (`color-mix(in oklab, var(--genre-x) var(--genre-mute), var(--card-background))`; less muting on the dark card). |
 | `--poster-ring`, `--poster-shadow`, `--poster-dim`, `--poster-badge-shadow` | a film poster on a card: its 1px ring, the shadow it lifts on, the brightness of a poster off the centre (1 on paper), and the shadow under a disc laid on a poster. |
 | `--shadow-3` | the upstream shadow scale's step 3 on the theme's `--shadow-color`, for the few things that float — a control panel. Cards take `--shadow-panel`. |
@@ -215,12 +214,11 @@ says it is current (`aria-current`) or on (`aria-pressed="true"`). The tap
 surface that flips a card; the band over a season on a chart.
 
 ```astro
-<Widget size="1x1" title="github">
-  <Mono slot="meta" as="a" variant="text" href="…">@handle</Mono>
+<Widget size="1x1" title="tempo">
   <CardBody>
-    <TileGrid cols={weeks.length} rows={7} fit="height">…<Tile level={3} />…</TileGrid>
-    <Figure unit="contributions">1,457</Figure>
-    <HitArea aria-pressed="false" aria-label="Show language breakdown" />
+    <Figure unit="bpm">120</Figure>
+    <TickRuler segments={[{ share: 46 }, { share: 29 }, { share: 25 }]} />
+    <HitArea aria-pressed="false" aria-label="Show the other face" />
   </CardBody>
 </Widget>
 ```
@@ -272,19 +270,13 @@ dot, a ruler segment, a team's own colour), passed as a CSS colour.
 - `TickRuler` — `segments=[{share, color?}]` (colours default to `--tone-N` by
   order): a share bar, or a plain stretch.
 - `BarGraph` — `values`, `max`, `mark={i|"last"|"max"}` (the one bar in the
-  accent, `data-mark`; an index, where Tile's `lit` is a boolean), `height`,
+  accent, `data-mark`; an index), `height`,
   `label` (its accessible name; without one it is `aria-hidden`);
   `interactive` for a graph a script reads back — it composes `ds-control`
   (the ring), takes a crosshair once the script has given it `role="slider"`
   (and its name and tabindex; without the script it stays a picture), and
   leaves vertical touch drags to the page. The script moves the accent with
   `markBar(graph, i)` from `lib/bar-graph` and never selects the bar class.
-- `Legend` — `items=[{label, value?, color?, swatch?}]` or `LegendItem`
-  children (`label`, `value` prop or slot, `color`, `swatch="dot|line|dashed"`
-  for a series drawn as one); dots take `--tone-N` by position.
-- `TileGrid` — `cols`, `rows`, `fit="width|height"`, `cells=[{level?, lit?,
-  title?}]` or `Tile` children (`level={0..4}`, `lit`, any attribute — e.g.
-  `style="grid-column:…"` to place).
 
 **Widget grid.** `WidgetGrid cols` is a query container named `widget`; it
 exposes `--widget-grid-gap` and the fluid scale (`--widget-cell`,
@@ -442,7 +434,7 @@ site uses. The file layout, class naming and `.astro` shape still apply.
 
 ### Class naming
 
-- **Base class:** `ds-<component-name>` (kebab, the whole name: `ds-tile-grid`,
+- **Base class:** `ds-<component-name>` (kebab, the whole name: `ds-tick-ruler`,
   `ds-bar-graph`, `ds-widget-grid`).
 - **Element:** `ds-<name>__<part>`.
 - **Variant class:** `ds-<name>--<key>-<value>`, key kebab-cased:
@@ -557,11 +549,10 @@ visual or a new token in `tokens.overrides.css` with its reason.
 | `CardHeader` | default, `title`, `meta` |
 | `Figure` | default, `unit` |
 | `Stat` | default (the value), `label` |
-| `Legend` / `LegendItem` | default; `value` |
 | `PostGroup` / `PostRow` | default; `label` / `meta` |
 | `Fig` | default (the image), `caption` |
 | `Knobs` | default, `meta`, `note`, `actions` |
-| `TileGrid`, `Faces`, `Prose`, `Blockquote`, `HitArea`, `ThemePage`, `Tooltip` | default |
+| `Faces`, `Prose`, `Blockquote`, `HitArea`, `ThemePage`, `Tooltip` | default |
 
 ### After adding a component
 

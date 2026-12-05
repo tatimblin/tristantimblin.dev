@@ -62,9 +62,6 @@
 		var(--widget-font-lg),
 		min(var(--widget-font-xl), calc(var(--widget-cell) * 0.13))
 	);
-	/* Between small cells of one graphic — a TileGrid's tiles, a stacked bar's
-	   segments: a hair under the smallest space step. */
-	--widget-tile-gap: clamp(2px, calc(var(--widget-cell) * 0.01), var(--space-1));
 	/* The voices' sizes, on the scale (tokens.overrides.css defines them on
 	   :root at the type steps; Mono and Figure read them). */
 	--voice-mono-size: var(--widget-font-xs);
@@ -106,8 +103,7 @@
    line — by retuning the token the caps role reads, in scope. These are
    rules about the CELL, so they are a container query on the grid: the
    fluid scale above is keyed to a 300px reference cell, and a two-column
-   grid narrower than two of those (2 × 300 + the gap) has cells below it.
-   (Legend's row gap closes up on the same query, legend.css.) */
+   grid narrower than two of those (2 × 300 + the gap) has cells below it. */
 @container widget (max-width: 624px) {
 	.ds-widget {
 		--tracking-caps: var(--tracking-mono);

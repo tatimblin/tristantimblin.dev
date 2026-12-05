@@ -56,8 +56,6 @@
 /* Hairline graphics. */
 @import "./tick-ruler.css" layer(ds.components);
 @import "./bar-graph.css" layer(ds.components);
-@import "./legend.css" layer(ds.components);
-@import "./tile-grid.css" layer(ds.components);
 /* The reading UI: the archive and the reading column. */
 @import "./post-list.css" layer(ds.components);
 @import "./prose.css" layer(ds.components);
