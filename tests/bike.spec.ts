@@ -152,7 +152,7 @@ for (const [theme, violet, track] of [
 	["light", "rgb(111, 99, 201)", "rgb(217, 212, 245)"],
 	["dark", "rgb(149, 139, 224)", "rgb(201, 194, 242)"],
 ] as const) {
-	test(`${theme}: the band in the Bay Wheels violet over its pale track, cylinder-shaded, and the theme's bike`, async ({ page }) => {
+	test(`${theme}: the band in the Bay Wheels violet over its pale track, cylinder-shaded, and the bike blended in`, async ({ page }) => {
 		await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
 		const el = await settled(page);
 		// Each part filled with its own cylinder gradient, whose middle stop is
@@ -179,7 +179,11 @@ for (const [theme, violet, track] of [
 			expect(stops[0]!.lum, `${id}: lighter at the inner edge`).toBeGreaterThan(stops[1]!.lum);
 			expect(stops[2]!.lum, `${id}: deeper at the outer edge`).toBeLessThan(stops[1]!.lum);
 		}
-		await expect(el.locator(`.wx-bw-img--${theme}`)).toBeVisible();
-		await expect(el.locator(`.wx-bw-img--${theme === "light" ? "dark" : "light"}`)).toBeHidden();
+		// The bike photo, its white blended away: multiplied in light,
+		// inverted and screened in dark.
+		const img = el.locator(".wx-bw-img");
+		await expect(img).toBeVisible();
+		await expect(img).toHaveCSS("mix-blend-mode", theme === "light" ? "multiply" : "screen");
+		await expect(img).toHaveCSS("filter", theme === "light" ? "none" : "invert(1)");
 	});
 }

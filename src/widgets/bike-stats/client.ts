@@ -3,8 +3,10 @@
 // load, as the page's reveal first shows the card (src/lib/reveal.ts marks
 // it data-reveal-state="in"):
 //
-//  - the odometer runs from 0 to the lifetime miles over ~3.4s (the stretch
-//    before the record races by, then the months, eased out to settle);
+//  - the odometer runs from 0 to where the last two weeks begin over ~3.4s
+//    (the stretch before the record races by, then the months, eased out
+//    to settle), then plays the last two weeks a day at a time: each ride's miles roll
+//    on and rest, a day off just rests (./dial.ts milesAt);
 //  - the split climbs from off the bottom edge to 9 o'clock with it, the
 //    ridden violet rising behind it, while each scale turns, every frame, by
 //    whatever puts the current reading at the split (./dial.ts turns);
@@ -13,7 +15,9 @@
 //    the speed ring turning with it and its readout under the pill counting
 //    with it, to settle on the month's;
 //  - the tick at the split on each scale is activated, hopping tick to tick
-//    as the scales turn: a hard switch, no fades.
+//    as the scales turn: a hard switch, no fades;
+//  - the long days' slivers are held back, and fade in as it settles:
+//    ahead of the split, they would shade the lavender.
 //
 // Set up while the card is still held back (pending, invisible): the dial is
 // put at its start, out of sight. It plays on the shared frame loop
@@ -23,14 +27,17 @@
 // without the script; under reduced motion it never starts.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
 import type { SpeedStep } from "./bike-stats";
-import { f, leadingZeros, milesAt, PITCH, REVEAL_S, SPEED_WHEELS, spring, turns, wheelPos, WHEELS } from "./dial";
+import { f, leadingZeros, milesAt, PITCH, revealEnd, SPEED_WHEELS, spring, turns, wheelPos, WHEELS } from "./dial";
 
-/** However it goes, the final reading is back this long after it starts. */
-const BACKSTOP_MS = REVEAL_S * 1000 + 3000;
+/** However it goes, the final reading is back this long after the run's end. */
+const BACKSTOP_MS = 3000;
+/** How long a reveal waits on this card's activity to catch up (see play). */
+const GRACE_MS = 250;
 
 interface Data {
 	miles: number;
 	steps: SpeedStep[];
+	recent?: number[];
 }
 
 export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetContext) {
@@ -52,6 +59,8 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 	const total = data.miles;
 	if (!(total > 0) || !data.steps?.length) return;
 	const pre = data.steps[1]?.at ?? total;
+	const recent = data.recent ?? [];
+	const end = revealEnd(recent);
 	const mph = data.steps.at(-1)!.mph;
 	const speedAt = (mi: number) => {
 		let cur = data.steps[0]!;
@@ -100,30 +109,46 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 		speedOdo(speedNow, settled);
 	};
 
+	const deep = dial.querySelector<SVGSVGElement>("[data-bw-deep]");
+
 	// The start, while the card is still out of sight.
 	paint(0, 0);
+	if (deep) deep.style.opacity = "0";
 
 	let over = false;
 	let stop: (() => void) | null = null;
 	let backstop = 0;
+	let grace = 0;
 	const finish = () => {
 		if (over) return;
 		over = true;
 		stop?.();
 		clearTimeout(backstop);
+		clearTimeout(grace);
 		watch.disconnect();
 		paint(total, mph, true);
+		if (deep) deep.style.opacity = "";
 	};
 	signal.addEventListener("abort", finish, { once: true });
 
 	let started = false;
+	let running = false;
 	const play = () => {
 		if (started || over || pending()) return;
 		started = true;
-		// Shown while out of sight (a jump carried the page past it): straight
-		// to the final reading.
-		if (!activity.active) return finish();
-		backstop = window.setTimeout(finish, BACKSTOP_MS);
+		// The reveal and this card's activity watch the viewport separately, and
+		// the reveal can report first (its asset already decoded, it marks the
+		// card "in" in the same turn), so activity gets a moment to catch up.
+		// Still out of sight after it (a jump carried the page past the card):
+		// straight to the final reading.
+		if (activity.active) run();
+		else grace = window.setTimeout(finish, GRACE_MS);
+	};
+	const run = () => {
+		if (running || over) return;
+		running = true;
+		clearTimeout(grace);
+		backstop = window.setTimeout(finish, end * 1000 + BACKSTOP_MS);
 		let t = 0;
 		let x = 0; // the speed shown
 		let v = 0; // and its rate
@@ -133,10 +158,10 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 			// backstop never cuts it short; a long stall is skipped.
 			const dt = Math.min(delta / 1000, 0.25);
 			t += dt;
-			const mi = milesAt(t, total, pre);
+			const mi = milesAt(t, total, pre, recent);
 			const target = speedAt(mi);
 			[x, v] = spring(x, v, target, dt);
-			if (t >= REVEAL_S && Math.abs(x - target) < 0.004 && Math.abs(v) < 0.02) {
+			if (t >= end && Math.abs(x - target) < 0.004 && Math.abs(v) < 0.02) {
 				finish();
 				return false;
 			}
@@ -152,6 +177,7 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 	const watch = new MutationObserver(play);
 	watch.observe(widget, { attributes: true, attributeFilter: ["data-reveal-state"] });
 	watch.observe(root, { attributes: true, attributeFilter: ["class"] });
-	// Out of sight, or the tab hidden: it simply ends.
-	activity.subscribe(({ active }) => started && !active && finish());
+	// In sight within the grace, it runs; out of sight, or the tab hidden, it
+	// simply ends.
+	activity.subscribe(({ active }) => started && (active ? run() : finish()));
 }

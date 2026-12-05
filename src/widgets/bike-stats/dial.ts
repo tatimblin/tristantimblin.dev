@@ -11,6 +11,12 @@
 //     numbered 1k, 1.5k, 2k… (turning with the scale);
 //   - inside it, SPEED, 0–20 mph only: a tick every half mph, the whole
 //     ones long and further in, pointing inward, numbered every 4.
+// The violet is PAVED a month at a time: a hairline cut across the band
+// where each month's riding began, in the lavender's own shading, so the
+// ridden band reads as blocks as long as the months' miles (a ride, at
+// this scale, is a pixel or so; a month is a block) and a cut that lands
+// on the lavender, ahead of the split as it climbs, is lost in it. A day
+// with a ride well past the commute is a deeper sliver, at its miles.
 // THE SPLIT is at 9 o'clock: the band turns violet below it, each scale has
 // its value at it (the lifetime miles, the month's mph), the tick there is
 // "activated" (violet; a short one grows 50%). The odometer pill (HTML,
@@ -88,9 +94,9 @@ export function halfArcs(r0: number, r1: number, a0: number): string {
 	return arc(r1) + arc(r0);
 }
 
-/** A half-ring, r0–r1, clockwise from angle a0 to a0 + 180°. */
-export function halfRing(r0: number, r1: number, a0: number): string {
-	const [p0, p1, q1, q0] = [P(r1, a0), P(r1, a0 + 180), P(r0, a0 + 180), P(r0, a0)];
+/** A ring's sector, r0–r1, clockwise from angle a0 to a1 (at most a half turn). */
+function sector(r0: number, r1: number, a0: number, a1: number): string {
+	const [p0, p1, q1, q0] = [P(r1, a0), P(r1, a1), P(r0, a1), P(r0, a0)];
 	return `M${f(p0[0])} ${f(p0[1])}A${f(r1)} ${f(r1)} 0 0 1 ${f(p1[0])} ${f(p1[1])}L${f(q1[0])} ${f(q1[1])}A${f(r0)} ${f(r0)} 0 0 0 ${f(q0[0])} ${f(q0[1])}Z`;
 }
 
@@ -177,6 +183,8 @@ export interface Layers {
 	track: string;
 	lit: string;
 	miles: string;
+	/** The long days' slivers, turned with the miles. */
+	deep: string;
 	actS: { long: string; short: string };
 	actM: { long: string; short: string };
 }
@@ -185,12 +193,21 @@ export interface Layers {
 export const CYL = { lit: "wx-bw-cyl-lit", track: "wx-bw-cyl-track" };
 
 /** The miles scale's first and last tick for `total` lifetime miles. */
+/** A half-ring, r0–r1, clockwise from angle a0 to a0 + 180°. */
+export const halfRing = (r0: number, r1: number, a0: number) => sector(r0, r1, a0, a0 + 180);
+
 export function milesRange(total: number): [number, number] {
 	const top = milesTick(total) + MILES_PAST;
 	return [Math.max(0, top - MILES_TURN), top];
 }
 
-export function layers(total: number): Layers {
+/** A long day's sliver is at least this wide (degrees): a day's miles are
+ *  under a degree, a hairline at this scale. */
+const LONG_MIN = 1.4;
+
+/** `total` lifetime miles; `cuts`, where each month's riding began; `long`,
+ *  the long days' [from, to] miles. */
+export function layers(total: number, cuts: readonly number[] = [], long: readonly [number, number][] = []): Layers {
 	const [from, top] = milesRange(total);
 	let speed = `<circle class="ghost" cx="${f(CX)}" cy="${f(CY)}" r="${f(RB)}" fill="none"/>`;
 	speed += ticks("s", 0, 20, 0.5, numbered);
@@ -198,6 +215,23 @@ export function layers(total: number): Layers {
 	let miles = ticks("m", from, top, 100, (v) => v % 500 === 0);
 	for (let v = Math.ceil(from / 500) * 500; v <= top; v += 500)
 		miles += label(R + 21, TH + v * U, 7, v === 0 ? "0" : `${v / 1000}k`, "mn");
+	// The paving: across the band, stroked with the lavender's own gradient
+	// (centred on the dial, so it matches however the scale turns).
+	let cut = "";
+	for (const v of cuts) {
+		if (v <= from || v >= total) continue;
+		const [p, q] = [P(RB, TH + v * U), P(R, TH + v * U)];
+		cut += `M${f(p[0])} ${f(p[1])}L${f(q[0])} ${f(q[1])}`;
+	}
+	if (cut) miles = `<path d="${cut}" class="cut" stroke="url(#${CYL.track})"/>` + miles;
+	// The long days, on the scale: centred on the day, widened to LONG_MIN,
+	// but never past the total (the split, at rest), into the lavender.
+	let deep = "";
+	for (const [a, b] of long) {
+		if (a <= from || b > total) continue;
+		const [mid, half] = [TH + ((a + b) / 2) * U, Math.max((b - a) * U, LONG_MIN) / 2];
+		deep += sector(RB, R, mid - half, Math.min(mid + half, TH + total * U));
+	}
 	const unit = (x: number, y: number, txt: string) =>
 		`<text class="unit" font-size="5" text-anchor="middle" x="${f(x)}" y="${f(y)}">${txt}</text>`;
 	// Value 0's ticks, at the split: 0 is a long tick on both scales; the short
@@ -226,6 +260,7 @@ export function layers(total: number): Layers {
 		// lavender at the split.
 		lit: `<path class="lit" d="${halfRing(RB, R, TH - 180)}"/><path class="lit-edge" d="${halfArcs(RB, R, TH - 180)}"/>`,
 		miles,
+		deep: deep && path(deep, "deep"),
 		actS: act("s", 0.5),
 		actM: act("m", 100),
 	};
@@ -282,15 +317,35 @@ export const leadingZeros = (value: number, n = WHEELS) => n - 1 - String(Math.m
 
 // ── The entrance's clock ────────────────────────────────────────────────
 
-/** The odometer's run, in seconds; the speed's spring settles after it. */
+/** The odometer's run to the start of its recent days, in seconds; they
+ *  follow, DAY_S each, and the speed's spring settles after. */
 export const REVEAL_S = 3.4;
+/** One recent day: the wheels roll its miles over ROLL of it, then rest. */
+export const DAY_S = 0.18;
+const ROLL = 0.65;
+/** The whole run, with these recent days (none, when none was ridden:
+ *  milesAt has no tail to play then). */
+export const revealEnd = (recent: readonly number[]) => REVEAL_S + (recent.some((m) => m > 0) ? recent.length * DAY_S : 0);
 /** The share of it the stretch before the record (one flat average) takes. */
 const PRE_T = 0.15;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 /** Miles on the odometer `t` seconds into the entrance: the pre-record
- *  stretch races by, then the months, eased out so the last ones settle. */
-export function milesAt(t: number, total: number, pre: number): number {
+ *  stretch races by, then the months, eased out to settle where the
+ *  `recent` days begin; then those a day at a time, each day's miles
+ *  rolling on and resting (a day off just rests). */
+export function milesAt(t: number, total: number, pre: number, recent: readonly number[] = []): number {
+	const tail = recent.reduce((a, b) => a + b, 0);
+	if (t > REVEAL_S && tail > 0) {
+		const k = (t - REVEAL_S) / DAY_S;
+		const i = Math.floor(k);
+		if (i >= recent.length) return total;
+		let mi = total - tail;
+		for (let j = 0; j < i; j++) mi += recent[j]!;
+		const s = Math.min(1, (k - i) / ROLL);
+		return mi + recent[i]! * s * s * (3 - 2 * s);
+	}
+	total -= tail;
 	const u = Math.min(1, t / REVEAL_S);
 	if (!(pre > 0 && pre < total)) return total * easeOut(u);
 	if (u < PRE_T) {

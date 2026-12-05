@@ -39,7 +39,49 @@ export interface BikeStats {
 	/** The speed through the record, oldest first, for the entrance's
 	 *  replay: the speed ring follows these as the odometer runs up. */
 	steps: SpeedStep[];
+	/** Miles ridden each day of the last RECENT_DAYS, oldest first (0 on a
+	 *  day off), for the entrance's tail: it plays them a day at a time. */
+	recent: number[];
+	/** The violet's paving: the miles where each month's riding began. */
+	cuts: number[];
+	/** The long days: each [from, to] in lifetime miles, a day of LONG_MI or
+	 *  more (well past the commute's usual ~4). */
+	long: [number, number][];
 }
+
+/** A day this long had a ride well past the commute. */
+const LONG_MI = 6;
+
+/** Where each month's riding began: the row before its first gain. */
+export function monthCuts(rows: readonly Row[]): number[] {
+	const seen = new Set<string>();
+	const cuts: number[] = [];
+	for (let i = 1; i < rows.length; i++) {
+		const key = rows[i]!.date.slice(0, 7);
+		if (rows[i]!.distance <= rows[i - 1]!.distance || seen.has(key)) continue;
+		seen.add(key);
+		cuts.push(rows[i - 1]!.distance);
+	}
+	return cuts;
+}
+
+/** The days of LONG_MI or more, from rows a day apart only: a row after a
+ *  gap in the export holds several days' riding, which says nothing about
+ *  any one of them. */
+export function longDays(rows: readonly Row[]): [number, number][] {
+	const out: [number, number][] = [];
+	for (let i = 1; i < rows.length; i++) {
+		const [a, b] = [rows[i - 1]!, rows[i]!];
+		if (day(b.date) - day(a.date) === 1 && b.distance - a.distance >= LONG_MI) out.push([a.distance, b.distance]);
+	}
+	return out;
+}
+
+/** How many days the entrance plays one at a time. */
+const RECENT_DAYS = 14;
+
+/** A YYYY-MM-DD date as a day number. */
+const day = (date: string) => Date.parse(date + "T00:00:00Z") / 864e5;
 
 const mph = (miles: number, secs: number) => (secs > 0 ? miles / (secs / 3600) : 0);
 
@@ -68,6 +110,21 @@ export function speedSteps(rows: readonly Row[]): SpeedStep[] {
 			return { at: m.at, mph: mph(m.miles, m.secs) };
 		}),
 	];
+}
+
+/** Miles ridden on each of the `n` days up to and including the latest row's,
+ *  oldest first: each row's gain over the row before it, on that row's day.
+ *  A day with no row is 0 (an export that skipped days puts their riding on
+ *  the next row's). */
+export function recentDays(rows: readonly Row[], n = RECENT_DAYS): number[] {
+	if (!rows.length) return [];
+	const end = day(rows.at(-1)!.date);
+	const out = new Array<number>(n).fill(0);
+	for (let i = 1; i < rows.length; i++) {
+		const k = n - 1 - (end - day(rows[i]!.date));
+		if (k >= 0) out[k]! += Math.max(0, rows[i]!.distance - rows[i - 1]!.distance);
+	}
+	return out;
 }
 
 // Minimal CSV parse — the file is a flat numeric table with a header row, so a
@@ -101,5 +158,8 @@ export function getBikeStats(text: string = csv): BikeStats | null {
 		mph: steps.at(-1)!.mph,
 		lifetime: mph(latest.distance, latest.duration),
 		steps,
+		recent: recentDays(rows),
+		cuts: monthCuts(rows),
+		long: longDays(rows),
 	};
 }
