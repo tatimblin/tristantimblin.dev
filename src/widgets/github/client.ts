@@ -143,7 +143,10 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 			if (e.pointerType !== "mouse") return;
 			px = e.clientX;
 			py = e.clientY;
-			show(hit(px, py));
+			// Not while the entrance plays: the card is still rising into place
+			// (the reveal's translate), and the box hit() would read and keep is
+			// not where it lands. The entrance's end re-hits from here.
+			if (!replaying) show(hit(px, py));
 		},
 		{ signal, passive: true },
 	);
@@ -284,6 +287,10 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 		!!data.replay &&
 		replay(widget, layer, widget.querySelector("[data-gh-streak]"), data.replay, ctx, () => {
 			replaying = false;
+			// Whatever box was read before the card landed is stale: read it
+			// afresh, and name the day under a pointer that waited.
+			forget();
+			if (px !== null) show(hit(px, py));
 			sync();
 		});
 	signal.addEventListener("abort", () => {

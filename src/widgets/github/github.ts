@@ -112,21 +112,34 @@ export function streak(days: readonly ContribDay[]): number {
  *  The named languages and the links are chosen from these days. */
 const SEEN_H = 162;
 export const seen = (x: number, y: number) => Math.abs(x - CX) < DESIGN_W / 2 && Math.abs(y - CY) < SEEN_H / 2;
-/** Where a day can be a link: whole on every card, and not under the
- *  label, whose halo would hide the icon. Across, a desktop body (every card
- *  is the same number of units wide). Down, from a desktop body's top (today
- *  is lower on a phone, so more shows above it there) to the smallest phone
- *  body's foot: today sits ~84px down its 104px, so 28 units show below it.
- *  The label's zone is its rest state on a desktop card, in units. An
- *  upstream day anywhere else still counts in the label's "↗ N upstream". */
+/** Where a day can be a link: whole on every card, and clear of the
+ *  label's halo, which would hide its icon. Across, a desktop body (every
+ *  card is the same number of units wide). Down, from a desktop body's top
+ *  (today is lower on a phone, so more shows above it there) to the
+ *  smallest phone body's foot: today sits ~84px down its 104px, so 28 units
+ *  show below it. A PR day that is not a link is a plain hex. */
 const LINK_UP = 81;
 const LINK_DOWN = 28;
-const LABEL = { w: 96, h: 48 };
+/** The label's halo (its ::before, an ellipse sized from the label at rest),
+ *  measured from the built page: centre and semi-axes in units from today,
+ *  on the widest card (1440), the compact grid's narrowest (901) and phones
+ *  (390, 360). Its units grow as the card shrinks, since the label's type
+ *  does not shrink with it. */
+const HALOS = [
+	{ x: -59.3, y: -58.6, a: 79.3, b: 40.8 },
+	{ x: -44.8, y: -73.4, a: 104.9, b: 54 },
+	{ x: -49.3, y: -70, a: 96.3, b: 51.4 },
+	{ x: -43.8, y: -77, a: 105.9, b: 56.6 },
+];
+/** Its core: out to where the halo has faded to a third (the gradient's
+ *  84% stop, Github.astro). Measured against the icon's own reach. */
+const HALO_CORE = 0.84;
+const underHalo = (x: number, y: number) =>
+	HALOS.some(
+		(h) => ((x - CX - h.x) / (h.a + ICON_SIZE / 2)) ** 2 + ((y - CY - h.y) / (h.b + ICON_SIZE / 2)) ** 2 < HALO_CORE ** 2,
+	);
 export const linkable = (x: number, y: number) =>
-	Math.abs(x - CX) < DESIGN_W / 2 - R &&
-	y > CY - LINK_UP + R &&
-	y < CY + LINK_DOWN - R &&
-	!(x < CX - DESIGN_W / 2 + LABEL.w && y < CY - LINK_UP + LABEL.h);
+	Math.abs(x - CX) < DESIGN_W / 2 - R && y > CY - LINK_UP + R && y < CY + LINK_DOWN - R && !underHalo(x, y);
 
 export interface Link {
 	/** Its day's spiral index. */

@@ -197,14 +197,16 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		margin-block-start: var(--gh-y);
 		pointer-events: none;
 	}
+	/* The entrance (./replay.ts) plays on a canvas over the comb; the comb
+	   itself, the final state, waits under it, transparent but still there,
+	   so its PR links stay in the tab order (focusing one ends the entrance).
+	   Only the script sets the class, and every way the entrance ends
+	   removes it. */
+	:global(.wx-github.is-replaying) svg.wx-gh-layer {
+		opacity: 0;
+	}
 	/* While the pointer is over the card (and for a second after), the comb
 	   is its own compositor layer, so the drift moves it without repainting. */
-	/* The entrance (./replay.ts) plays on a canvas over the comb; the comb
-	   itself, the final state, waits under it. Only the script sets the
-	   class, and every way the entrance ends removes it. */
-	:global(.wx-github.is-replaying) svg.wx-gh-layer {
-		visibility: hidden;
-	}
 	:global(.wx-github.is-hot) .wx-gh-layer {
 		will-change: transform;
 	}

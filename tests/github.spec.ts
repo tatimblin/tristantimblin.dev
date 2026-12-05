@@ -279,6 +279,84 @@ test.describe("the entrance", () => {
 	});
 });
 
+test.describe("clear of the label", () => {
+	for (const width of [390, 1440])
+		test(`${width}px: every PR day's icon lies outside the label's halo`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			const el = await open(page);
+			const out = await el.evaluate((card) => {
+				// The halo: the label's ::before, an ellipse on its box with these insets
+				// (Github.astro), faded to a third by 84% of its radius.
+				const l = card.querySelector("[data-gh-label]")!.getBoundingClientRect();
+				const L = l.left - 0.55 * l.width;
+				const R = l.right + 0.5 * l.width;
+				const T = l.top - 0.75 * l.height;
+				const B = l.bottom + 0.55 * l.height;
+				const [cx, cy, ax, ay] = [(L + R) / 2, (T + B) / 2, (R - L) / 2, (B - T) / 2];
+				return [...card.querySelectorAll(".wx-gh-up .wx-gh-glyph")].map((g) => {
+					const r = g.getBoundingClientRect();
+					const corners = [
+						[r.left, r.top],
+						[r.right, r.top],
+						[r.left, r.bottom],
+						[r.right, r.bottom],
+					];
+					return Math.min(...corners.map(([x, y]) => Math.hypot((x! - cx) / ax, (y! - cy) / ay)));
+				});
+			});
+			expect(out.length).toBeGreaterThan(0);
+			for (const r of out) expect(r).toBeGreaterThan(0.84);
+		});
+});
+
+test.describe("during the entrance", () => {
+	test.use({ viewport: { width: 1440, height: 900 } });
+
+	test("the PR links stay in the tab order, and focusing one ends it", async ({ page, browserName }) => {
+		await stubGithub(page);
+		await page.goto("/");
+		const el = card(page);
+		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
+		await expect(el).toHaveClass(/is-replaying/);
+		// WebKit leaves links out of the tab order unless the visitor opts in, so
+		// there the link is focused directly.
+		if (browserName === "webkit") await el.locator("a[data-i]").first().focus();
+		else {
+			await el.locator('a[href^="https://github.com/"]:not([data-i])').first().focus();
+			await page.keyboard.press("Tab");
+		}
+		const focused = await page.evaluate(() => document.activeElement?.closest("a[data-i]") !== null);
+		expect(focused).toBe(true);
+		await expect(el).not.toHaveClass(/is-replaying/);
+		await expect(el.locator("canvas")).toHaveCount(0);
+	});
+
+	test("a pointer that moved during it names the right day when it ends", async ({ page }) => {
+		await page.goto("/");
+		const el = card(page);
+		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
+		await el.scrollIntoViewIfNeeded();
+		await expect(el).toHaveAttribute("data-reveal-state", "in");
+		const { i, lang } = await plainDay(el);
+		// Chase the day while the card rises into place and the replay runs: the
+		// card stays inert (no day named, no hex outlined) meanwhile.
+		while (await el.evaluate((e) => e.classList.contains("is-replaying"))) {
+			const p = await cellPoint(el, i);
+			await page.mouse.move(p.x, p.y);
+			// Read together: the entrance may end between two reads.
+			const [still, d] = await el.evaluate((e) => [
+				e.classList.contains("is-replaying"),
+				e.querySelector("[data-gh-hov]")!.getAttribute("d"),
+			]);
+			if (still) expect(d).toBe("");
+			await page.waitForTimeout(50);
+		}
+		// Ended with the pointer still: it is hit-tested afresh against the
+		// card where it landed, and names the day under it, without a move.
+		await expect.poll(() => labelText(el)).toBe(lang);
+	});
+});
+
 test.describe("touch", () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

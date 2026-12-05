@@ -309,6 +309,9 @@ describe("the card", () => {
 		expect(linkable(CX, CY)).toBe(true);
 		expect(linkable(CX - 100, CY - 70)).toBe(false); // under the label
 		expect(linkable(CX + 103, CY)).toBe(false); // cut by the edge
+		// Under the label's halo (rxRust's day, Sep 16): not a link; beside today: one.
+		expect(linkable(CX - 6.4, CY - 55.5)).toBe(false);
+		expect(linkable(CX + 6.4, CY + 11.1)).toBe(true);
 	});
 });
 

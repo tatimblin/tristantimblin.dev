@@ -12,11 +12,13 @@
 // entrance only: the SVG's fills are grouped one path per colour (~20 nodes),
 // so it cannot recolour a single hex, and ~500 per-hex SVG nodes would cost
 // the page its DOM budget and a style recalc a hex a step. The canvas is one
-// batched redraw (a path a colour) a step, 15 in all. While it runs the SVG is hidden (`is-replaying`); when it
-// ends, or anything stops it (the card goes inactive, the page is torn down,
-// an error, a backstop timer), the canvas is removed and the SVG, which is
-// the final state, is shown: every way out lands on the real card. Without
-// the script, or under reduced motion, it never starts.
+// batched redraw (a path a colour) each time a ring steps. While it runs the
+// SVG is transparent under it (`is-replaying`), its PR links still in the tab
+// order; focusing one ends it. When it ends, or anything stops it (the card
+// goes inactive, the page is torn down, an error, a backstop timer), the
+// canvas is removed and the SVG, which is the final state, shows: every way
+// out lands on the real card. Without the script, or under reduced motion,
+// it never starts.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
 import { centre, drawn, hexPath, R_DRAWN, R_TODAY, type Replay, spiral, VIEW_W } from "./shared";
 
@@ -87,6 +89,9 @@ export function replay(
 		done();
 	};
 	signal.addEventListener("abort", finish, { once: true });
+	// The keyboard reaching a PR link (still in the tab order under the
+	// canvas) ends it: what has focus must be what shows.
+	widget.addEventListener("focusin", finish, { capture: true, signal });
 
 	// The slots the comb draws, and what each day looks like, in this theme.
 	const n = r.n;
