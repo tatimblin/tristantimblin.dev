@@ -21,10 +21,8 @@
 // without the script; under reduced motion it never starts.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
 import type { SpeedStep } from "./bike-stats";
-import { f, leadingZeros, milesAt, PITCH, REVEAL_S, turns, wheelPos } from "./dial";
+import { f, leadingZeros, milesAt, PITCH, REVEAL_S, spring, turns, wheelPos } from "./dial";
 
-/** The speed ring's spring: critically damped, rad/s. */
-const OMEGA = 11;
 /** However it goes, the final reading is back this long after it starts. */
 const BACKSTOP_MS = REVEAL_S * 1000 + 3000;
 
@@ -130,12 +128,13 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 		let v = 0; // and its rate
 		stop = frame((_time, delta) => {
 			if (over) return false;
-			const dt = Math.min(delta / 1000, 1 / 30);
+			// Wall time, so a slow device plays at the same pace and the
+			// backstop never cuts it short; a long stall is skipped.
+			const dt = Math.min(delta / 1000, 0.25);
 			t += dt;
 			const mi = milesAt(t, total, pre);
 			const target = speedAt(mi);
-			v += (OMEGA * OMEGA * (target - x) - 2 * OMEGA * v) * dt;
-			x += v * dt;
+			[x, v] = spring(x, v, target, dt);
 			if (t >= REVEAL_S && Math.abs(x - target) < 0.004 && Math.abs(v) < 0.02) {
 				finish();
 				return false;

@@ -55,7 +55,7 @@ test("the final reading: the odometer, one activated tick a scale, a named image
 	await expect(body).toHaveAttribute("role", "img");
 	await expect(body).toHaveAttribute(
 		"aria-label",
-		new RegExp(`^Bay Wheels: ${miles.toFixed(1)} miles ridden; \\d+\\.\\d mph average this month, \\d+\\.\\d lifetime$`),
+		new RegExp(`^Bay Wheels: ${miles.toFixed(1)} miles ridden; \\d+\\.\\d mph average over the latest month ridden, \\d+\\.\\d lifetime$`),
 	);
 	// The header is the title alone: no mode toggle, no flip.
 	await expect(el.locator("button, [role=button]")).toHaveCount(0);

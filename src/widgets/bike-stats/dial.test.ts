@@ -16,6 +16,8 @@ import {
 	speedTick,
 	speedTurn,
 	splitAt,
+	milesRange,
+	spring,
 	TH,
 	tickEnds,
 	turns,
@@ -76,7 +78,7 @@ describe("the split", () => {
 });
 
 describe("the layers", () => {
-	const L = layers();
+	const L = layers(1711.6);
 
 	test("0–20 mph, a tick a half; numerals every 4, and k numerals for miles", () => {
 		expect(L.speed.match(/class="st /g)).toHaveLength(41);
@@ -104,6 +106,37 @@ describe("the layers", () => {
 
 	test("the ridden violet is a half-ring ending at the split, so clipped to the left half it is the band from 6 to 9 o'clock", () => {
 		expect(L.lit).toBe(`<path class="lit" d="${arc(RB, R, 0, TH)}"/>`);
+	});
+});
+
+describe("the miles scale", () => {
+	// The tallest body shows ±47° round the split: ±590 mi.
+	const shown = 47 / U;
+
+	test("runs past the lifetime miles by more than a body shows", () => {
+		for (const total of [0, 1711.6, 4000, 9000]) expect(milesRange(total)[1]).toBeGreaterThan(total + shown);
+		expect(layers(1711.6).miles).toContain(">2k<");
+		expect(layers(6000).miles).toContain(">6.5k<");
+	});
+
+	test("never wraps round onto itself: less than a turn, however far the miles go", () => {
+		for (const total of [1711.6, 4000, 9000]) {
+			const [from, top] = milesRange(total);
+			expect((top - from) * U).toBeLessThan(360);
+			expect(from % 100).toBe(0);
+		}
+		expect(milesRange(1711.6)).toEqual([0, 2400]);
+	});
+});
+
+describe("the speed's spring", () => {
+	test("settles on its target in a slow frame's step as in a fast one's", () => {
+		for (const dt of [1 / 120, 1 / 15, 0.25]) {
+			let [x, v] = [0, 0];
+			for (let t = 0; t < 2; t += dt) [x, v] = spring(x, v, 11, dt);
+			expect(x).toBeCloseTo(11, 2);
+			expect(Math.abs(v)).toBeLessThan(0.02);
+		}
 	});
 });
 

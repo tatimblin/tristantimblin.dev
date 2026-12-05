@@ -49,7 +49,7 @@ const bikeImg = (theme: string) => ({
 
 // The dial's layers, and their turns at the final reading. Each SVG turns
 // about the dial's centre, as a share of its own box.
-const L = layers();
+const L = layers(bike?.miles ?? 0);
 const T = bike ? turns(bike.miles, bike.mph, bike.miles) : turns(0, 0, 0);
 const box = `0 0 ${DESIGN_W} ${VIEW_H}`;
 const turn = (deg: number, shown = true) => `transform:rotate(${deg.toFixed(3)}deg)${shown ? "" : ";opacity:0"}`;
@@ -62,7 +62,7 @@ const dialStyle = [
 
 const name =
 	bike &&
-	`Bay Wheels: ${bike.miles.toFixed(1)} miles ridden; ${bike.mph.toFixed(1)} mph average this month, ${bike.lifetime.toFixed(1)} lifetime`;
+	`Bay Wheels: ${bike.miles.toFixed(1)} miles ridden; ${bike.mph.toFixed(1)} mph average over the latest month ridden, ${bike.lifetime.toFixed(1)} lifetime`;
 const wheels = bike ? wheelPos(bike.miles, true) : [];
 const lead = bike ? leadingZeros(bike.miles) : 0;
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0];

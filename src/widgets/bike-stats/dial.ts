@@ -44,8 +44,11 @@ export const TH = 180;
 /** Degrees per mile on the miles scale, per mph on the speed scale. */
 export const U = 0.08;
 export const DS = 8;
-/** The miles scale's extent: as far as a quarter-and-a-bit of turn. */
-const MILES_SPAN = 330;
+/** The miles scale runs from 0 (or, once that is more than a turn, from a
+ *  turn's worth back) to this far past the lifetime miles: past the ~±47° of
+ *  it the tallest body shows round the split (±590 mi), with room. */
+const MILES_PAST = 700;
+const MILES_TURN = 4400; // < 360 / U, so no tick lands on another
 /** The entrance: the split rises this far, from off the bottom edge (the
  *  band is wholly off-card ~73°–107°) to 9 o'clock, as the odometer runs. */
 export const RISE = 82;
@@ -146,13 +149,20 @@ export interface Layers {
 	units: string;
 }
 
-export function layers(): Layers {
+/** The miles scale's first and last tick for `total` lifetime miles. */
+export function milesRange(total: number): [number, number] {
+	const top = milesTick(total) + MILES_PAST;
+	return [Math.max(0, top - MILES_TURN), top];
+}
+
+export function layers(total: number): Layers {
+	const [from, top] = milesRange(total);
 	let speed = `<circle class="ghost" cx="${f(CX)}" cy="${f(CY)}" r="${f(RB)}" fill="none"/>`;
 	for (let v = 0; v <= 20; v += 0.5) speed += line("s", v, false, v % 1 === 0 ? "st M" : "st m");
 	for (let v = 0; v <= 20; v += 4) speed += label(RING.n, TH + v * DS, 6.6, String(v), "sn");
 	let miles = "";
-	for (let v = 0; v * U <= MILES_SPAN; v += 100) miles += line("m", v, false, v % 500 === 0 ? "mt M" : "mt m");
-	for (let v = 0; v * U <= MILES_SPAN; v += 500)
+	for (let v = from; v <= top; v += 100) miles += line("m", v, false, v % 500 === 0 ? "mt M" : "mt m");
+	for (let v = Math.ceil(from / 500) * 500; v <= top; v += 500)
 		miles += label(R + 21, TH + v * U, 7, v === 0 ? "0" : `${v / 1000}k`, "mn");
 	const unit = (x: number, y: number, txt: string) =>
 		`<text class="unit" font-size="5" text-anchor="middle" x="${f(x)}" y="${f(y)}">${txt}</text>`;
@@ -238,4 +248,18 @@ export function milesAt(t: number, total: number, pre: number): number {
 		return pre * s * (0.6 + 0.4 * s);
 	}
 	return pre + (total - pre) * easeOut((u - PRE_T) / (1 - PRE_T));
+}
+
+/** The speed's spring: critically damped, rad/s. */
+const OMEGA = 11;
+/** The speed `x` and its rate `v` after `dt` seconds pulled toward `target`,
+ *  integrated in steps of at most 1/60s (one step of a slow frame would
+ *  overshoot and diverge: semi-implicit Euler needs OMEGA·step < 2). */
+export function spring(x: number, v: number, target: number, dt: number): [number, number] {
+	const n = Math.ceil(dt * 60);
+	for (let k = 0; k < n; k++) {
+		v += (OMEGA * OMEGA * (target - x) - 2 * OMEGA * v) * (dt / n);
+		x += v * (dt / n);
+	}
+	return [x, v];
 }
