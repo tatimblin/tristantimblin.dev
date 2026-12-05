@@ -140,8 +140,6 @@ export interface Replay {
 	fills: Record<"light" | "dark", Array<[string, string]>>;
 	/** Spiral indexes of the days that end as links (their icon rides along). */
 	up: number[];
-	/** The streak as of 0 … n days ago. */
-	streaks: number[];
 	/** The PR icon's path (16 units) and its size in the comb's units. */
 	icon: string;
 	iconSize: number;

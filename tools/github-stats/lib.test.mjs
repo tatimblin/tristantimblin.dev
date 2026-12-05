@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { calendarDays, dayLanguages, localDate, summarise, upstreamPRs } from "./lib.mjs";
+import { calendarDays, dayLanguages, localDate, summarise, totalStars, upstreamPRs } from "./lib.mjs";
 
 /* Fixtures in the shapes of GitHub's GraphQL viewer.contributionsCollection,
    with every page of contributions gathered onto `nodes` (fetch.mjs gather). */
@@ -51,7 +51,14 @@ const viewer = {
 		},
 	},
 };
-const out = summarise({ viewer, commitRepos, prRepos, updated: "2026-12-04", dayCount: 3 });
+// The viewer's own public repositories, as the stars query returns them (plus
+// names, which it does not ask for, to show none would get through).
+const starRepos = [
+	{ nameWithOwner: `${ME}/starry-repo`, stargazerCount: 30 },
+	{ nameWithOwner: `${ME}/quiet-repo`, stargazerCount: 0 },
+	{ nameWithOwner: `${ME}/other-repo`, stargazerCount: 8 },
+];
+const out = summarise({ viewer, commitRepos, prRepos, starRepos, updated: "2026-12-04", dayCount: 3 });
 
 describe("days", () => {
 	test("a commit day is GitHub's local midnight, a PR its opening moment, both on the Pacific calendar", () => {
@@ -104,6 +111,14 @@ describe("calendar", () => {
 	});
 });
 
+describe("stars", () => {
+	test("the viewer's own public repositories' stars, summed", () => {
+		expect(out.stars).toBe(38);
+		expect(totalStars([])).toBe(0);
+		expect(totalStars([{ stargazerCount: -1 }, { stargazerCount: "x" }, null, { stargazerCount: 2 }])).toBe(2);
+	});
+});
+
 describe("upstream", () => {
 	test("only pull requests to someone else's public repository, oldest first", () => {
 		expect(upstreamPRs(prRepos, ME)).toEqual([
@@ -145,6 +160,7 @@ describe("privacy", () => {
 		expect(Object.keys(out)).toEqual([
 			"updated",
 			"username",
+			"stars",
 			"days",
 			"dayLanguages",
 			"languageColors",
@@ -154,7 +170,7 @@ describe("privacy", () => {
 	});
 
 	test("no private or own repository, by name, id or URL", () => {
-		for (const leak of ["internal-thing", "acme-private", "my-public-site", "my-secret-app", "shouty", "R_"])
+		for (const leak of ["internal-thing", "acme-private", "my-public-site", "my-secret-app", "shouty", "R_", "starry-repo", "quiet-repo", "other-repo"])
 			expect(json).not.toContain(leak);
 		// The viewer's login appears once, as the username, never in a repository path.
 		expect(json.split(ME).length - 1).toBe(1);
@@ -175,6 +191,11 @@ describe("privacy", () => {
 describe("src/data/github.json", () => {
 	const file = JSON.parse(readFileSync(new URL("../../src/data/github.json", import.meta.url), "utf8"));
 	const login = String(file.username).toLowerCase();
+
+	test("stars is one number: no repository, and no one repository's count", () => {
+		expect(typeof file.stars).toBe("number");
+		expect(Number.isInteger(file.stars) && file.stars >= 0).toBe(true);
+	});
 
 	test("upstream lists only other people's repositories, as GitHub PR URLs", () => {
 		for (const u of file.upstream ?? []) {

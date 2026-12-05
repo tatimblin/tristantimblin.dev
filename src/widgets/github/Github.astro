@@ -12,7 +12,8 @@
 // languages, and there is no other key.
 //
 // One label, top-left, and only names in it: no dates, counts or states. At
-// rest it is the current streak with the card's main language under it.
+// rest it is the stars on the owner's own public repositories, with the
+// card's main language under it.
 // Each upstream day on the card (a day a pull request to someone else's
 // public repository was opened) carries GitHub's PR icon in its hex, in the
 // ink or the card by how deep its colour is, and is a link to its PR: the
@@ -122,8 +123,8 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 					    script makes it that PR's link. */}
 					<a class="wx-gh-label" data-gh-label>
 						<span class="wx-gh-rest" data-gh-rest>
-							<Figure unit="day streak" class="wx-gh-figure">
-								<span data-gh-streak>{card.streak.toLocaleString("en-US")}</span>
+							<Figure unit="stars" class="wx-gh-figure">
+								{card.stars.toLocaleString("en-US")}
 							</Figure>
 							{card.main && (
 								<Mono class="wx-gh-line">
@@ -316,7 +317,7 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 	.wx-gh-day[hidden] {
 		display: none;
 	}
-	/* The streak: the Figure, at a step under a headline figure's (it labels
+	/* The stars: the Figure, at a step under a headline figure's (it labels
 	   a picture rather than being the card's headline), its unit small. */
 	.wx-gh-figure {
 		--voice-figure-size: var(--widget-font-md);

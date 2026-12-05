@@ -45,7 +45,6 @@ const BACKSTOP = DURATION + DELAY + 2000;
 export function replay(
 	widget: HTMLElement,
 	layer: SVGSVGElement,
-	streakEl: HTMLElement | null,
 	r: Replay,
 	{ frame, activity, signal }: WidgetContext,
 	done: () => void,
@@ -70,7 +69,6 @@ export function replay(
 	canvas.setAttribute("aria-hidden", "true");
 	layer.before(canvas);
 	widget.classList.add("is-replaying");
-	const final = streakEl?.textContent ?? "";
 
 	let over = false;
 	let stop: (() => void) | null = null;
@@ -83,7 +81,6 @@ export function replay(
 		watch.disconnect();
 		canvas.remove();
 		widget.classList.remove("is-replaying");
-		if (streakEl) streakEl.textContent = final;
 		done();
 	};
 	signal.addEventListener("abort", finish, { once: true });
@@ -112,7 +109,7 @@ export function replay(
 	let scale = 0; // device px per unit
 	// One step: day k back. Every slot takes its day's fill at once (a hard
 	// update, no blending), batched: one path a fill, so a step is ~20 fills
-	// however many hexes; then the PR icons on their days, and the streak.
+	// however many hexes; then the PR icons on their days.
 	// `at[ring]` is the step each ring shows (days back): the front.
 	const draw = (at: readonly number[]) => {
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -148,10 +145,6 @@ export function replay(
 			ctx.fill(glyph);
 			ctx.stroke(glyph);
 		}
-		// The streak steps with the centre (written only when it changes: each
-		// write is a layout).
-		const streak = (r.streaks[at[0]!] ?? 0).toLocaleString("en-US");
-		if (streakEl && streakEl.textContent !== streak) streakEl.textContent = streak;
 	};
 
 	// Size the canvas to the comb's box (a read), then draw where it starts.

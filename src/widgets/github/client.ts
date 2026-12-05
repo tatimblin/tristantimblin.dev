@@ -284,7 +284,7 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 	// the page first shows the card. Hover and drift wait for it to end.
 	replaying =
 		!!data.replay &&
-		replay(widget, layer, widget.querySelector("[data-gh-streak]"), data.replay, ctx, () => {
+		replay(widget, layer, data.replay, ctx, () => {
 			replaying = false;
 			// Whatever box was read before the card landed is stale: read it
 			// afresh, and name the day under a pointer that waited.

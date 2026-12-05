@@ -4,7 +4,7 @@
 // decides what may be published), and shaped for Github.astro by
 // cardModel(): two years of days as a hex spiral round today, each day in its
 // leading language's colour (./palette.ts), the upstream PR days as links,
-// the streak, and the little the script needs to name a hovered day.
+// the stars, and the little the script needs to name a hovered day.
 //
 // Vite inlines the JSON at build time, so the data is bundled with the page:
 // no filesystem read or API call at render time, and no token shipped to the
@@ -23,7 +23,7 @@ export function shortDate(iso: string, today: string): string {
 	return `${MONTHS[m! - 1]} ${d}${String(y) !== today.slice(0, 4) ? `, ${y}` : ""}`;
 }
 
-export interface ContribDay {
+interface ContribDay {
 	date: string;
 	count: number;
 }
@@ -38,6 +38,8 @@ interface Upstream {
 interface GithubStats {
 	username: string;
 	profileUrl: string;
+	/** Stars on the owner's own public, non-fork repositories, summed. */
+	stars: number;
 	/** Every day of the calendar, oldest first; the last is the newest. */
 	days: ContribDay[];
 	/** date → {language: commits}. */
@@ -83,6 +85,7 @@ export function getGithubStats(raw: unknown = data): GithubStats {
 	return {
 		username,
 		profileUrl: `https://github.com/${username}`,
+		stars: Math.max(0, Math.floor(Number(r.stars) || 0)),
 		days,
 		dayLanguages,
 		languageColors,
@@ -90,18 +93,6 @@ export function getGithubStats(raw: unknown = data): GithubStats {
 	};
 }
 
-/** The run of days with contributions that ends today, or yesterday while
- *  today has none yet (a streak is not broken until the day is over). */
-export function streak(days: readonly ContribDay[]): number {
-	let i = days.length - 1;
-	if (i >= 0 && !days[i]!.count) i--;
-	let n = 0;
-	while (i >= 0 && days[i]!.count > 0) {
-		n++;
-		i--;
-	}
-	return n;
-}
 
 /** The part of the comb a desktop card shows: its body, 208 × 162 units.
  *  The named languages and the links are chosen from these days. */
@@ -153,7 +144,8 @@ export interface Link {
 }
 
 export interface CardModel {
-	streak: number;
+	/** Stars on the owner's own public repositories, summed: the headline. */
+	stars: number;
 	/** The card's main language (the one that leads the most days shown). */
 	main: string | null;
 	/** One path per fill class: the days that are not links, nor today. */
@@ -235,7 +227,7 @@ export function cardModel(gh: GithubStats): CardModel | null {
 	];
 
 	return {
-		streak: streak(gh.days),
+		stars: gh.stars,
 		main: shown[0] ?? null,
 		paths: [...groups].map(([cls, ds]) => ({ cls, d: ds.join("") })),
 		today: todayHex,
@@ -277,7 +269,6 @@ function replayData(
 	const code = (cls: string) => String.fromCharCode(48 + Math.max(0, codes.indexOf(cls)));
 	let seq = "";
 	for (let i = 0; i < last; i++) seq += code(fillOf(back[i]!));
-	const fwd = gh.days;
 	return {
 		n,
 		seq,
@@ -286,7 +277,6 @@ function replayData(
 			dark: codes.map((c) => table.dark[c]!),
 		},
 		up: links.map((l) => l.i),
-		streaks: Array.from({ length: n + 1 }, (_, k) => streak(fwd.slice(0, fwd.length - k))),
 		icon: PR_OPEN,
 		iconSize: Number(ICON_SIZE.toFixed(3)),
 	};

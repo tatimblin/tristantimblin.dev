@@ -72,7 +72,7 @@ export const WIDGET_GZIP = {
 	amc: 7500,
 	"bike-stats": 2150,
 	cursive: 1300,
-	github: 3900,
+	github: 3850,
 	hevy: 2250,
 	"now-playing": 7100,
 	readers: 1300,

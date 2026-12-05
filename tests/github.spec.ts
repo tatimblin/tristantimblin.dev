@@ -4,7 +4,7 @@ import { centre, R, spiral, VIEW_W } from "../src/widgets/github/shared";
 
 /**
  * THE GITHUB CARD. Two years of days as a hex spiral round today, coloured
- * by each day's leading language; one label (the streak at rest); the
+ * by each day's leading language; one label (the owner's stars at rest); the
  * upstream PR days marked with GitHub's PR icon, as links, the card's only
  * tab stops. Hovering a day (a tap
  * on touch) names it in the label; on a fine pointer the comb drifts toward
@@ -60,10 +60,10 @@ const plainDay = async (el: Locator) => {
 test.describe("desktop", () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
 
-	test("rest: the streak and the main language, nothing else", async ({ page }) => {
+	test("rest: the stars and the main language, nothing else", async ({ page }) => {
 		const el = await open(page);
 		await expect(el.locator("[data-gh-rest]")).toBeVisible();
-		expect(await labelText(el)).toMatch(/^\d[\d,]* day streak [A-Za-z#+]+$/i);
+		expect(await labelText(el)).toMatch(/^\d[\d,]* stars [A-Za-z#+]+$/i);
 		expect(await el.locator("a[data-i]").count()).toBeGreaterThan(0);
 		await expect(el.locator("[data-gh-rest] svg")).toHaveCount(0);
 	});
@@ -241,23 +241,29 @@ test.describe("the entrance", () => {
 		await page.goto("/");
 		const el = card(page);
 		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
-		// Mounted ahead of its reveal: set up, the comb hidden under the canvas,
-		// the streak a fortnight back.
+		// Mounted ahead of its reveal: set up, the comb transparent under the
+		// canvas; the stars are the stars throughout.
 		await expect(el).toHaveClass(/is-replaying/);
 		await expect(el.locator("canvas.wx-gh-replay")).toHaveCount(1);
-		const start = Number((await el.locator("[data-gh-streak]").textContent())!.replace(/,/g, "")) || 0;
+		const label = await labelText(el);
 		await el.scrollIntoViewIfNeeded();
-		const seen = new Set<string>();
+		// It steps, redrawing the canvas, and ends on the real card.
+		const frames = new Set<string>();
 		while (await el.evaluate((e) => e.classList.contains("is-replaying"))) {
-			seen.add((await el.locator("[data-gh-streak]").textContent())!);
-			await page.waitForTimeout(30);
+			const shot = await el
+				.locator("canvas.wx-gh-replay")
+				.evaluate((c) => {
+					const d = (c as HTMLCanvasElement).toDataURL();
+					return `${d.length}:${d.slice(d.length >> 1, (d.length >> 1) + 64)}`;
+				})
+				.catch(() => "");
+			if (shot) frames.add(shot);
+			expect(await labelText(el)).toBe(label);
+			await page.waitForTimeout(40);
 		}
-		// It counted up, a step at a time, and ended on today.
-		expect(seen.size).toBeGreaterThan(3);
+		expect(frames.size).toBeGreaterThan(3);
 		await expect(el.locator("canvas")).toHaveCount(0);
 		await expect(el.locator("svg.wx-gh-layer")).toBeVisible();
-		const streak = await el.locator("[data-gh-streak]").textContent();
-		expect(Number(streak!.replace(/,/g, ""))).toBeGreaterThan(start);
 		// Never again: scrolled away and back, it stays the real card.
 		await page.evaluate(() => scrollTo(0, 0));
 		await el.scrollIntoViewIfNeeded();

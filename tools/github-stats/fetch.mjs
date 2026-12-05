@@ -15,6 +15,8 @@
  *      commits}); the repositories themselves are never written.
  *   3. pullRequestContributionsByRepository: pull requests, of which only
  *      those to someone else's public repository are kept (`upstream`).
+ *   4. The viewer's own public, non-fork repositories' star counts, summed
+ *      (`stars`, the card's headline): the total only.
  * What is published is decided in lib.mjs summarise(), and held by
  * lib.test.mjs.
  *
@@ -80,7 +82,36 @@ query ($after: String) {
   }
 }`;
 
+// The stars: every public, non-fork repository the viewer owns, a page of
+// 100 at a time. Only the counts are read, and only their sum is published.
+const STARS = `
+query ($after: String) {
+  viewer {
+    repositories(first: 100, after: $after, ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC) {
+      pageInfo { hasNextPage endCursor }
+      nodes { stargazerCount }
+    }
+  }
+}`;
+
 async function query(token, after, window = "") {
+	return graphql(token, QUERY(window), { after });
+}
+
+/** Every page of the viewer's own public repositories' star counts. */
+async function starRepos(token) {
+	const nodes = [];
+	let after = null;
+	for (let page = 0; page < 50; page++) {
+		const repos = (await graphql(token, STARS, { after }))?.repositories;
+		nodes.push(...(repos?.nodes ?? []));
+		if (!repos?.pageInfo?.hasNextPage) break;
+		after = repos.pageInfo.endCursor;
+	}
+	return nodes;
+}
+
+async function graphql(token, query, variables) {
 	const res = await fetch("https://api.github.com/graphql", {
 		method: "POST",
 		headers: {
@@ -89,7 +120,7 @@ async function query(token, after, window = "") {
 			// GitHub requires a User-Agent on API requests.
 			"User-Agent": "whois.timblin.io-github-widget",
 		},
-		body: JSON.stringify({ query: QUERY(window), variables: { after } }),
+		body: JSON.stringify({ query, variables }),
 		signal: AbortSignal.timeout(30_000),
 	});
 	if (!res.ok) throw new Error(`GitHub API HTTP ${res.status} ${res.statusText}`);
@@ -159,6 +190,7 @@ async function main() {
 		earlierWeeks: before?.contributionsCollection?.contributionCalendar?.weeks ?? [],
 		commitRepos: [...(await gather(token, before, commits, earlier)), ...(await gather(token, viewer, commits))],
 		prRepos: await gather(token, viewer, prs),
+		starRepos: await starRepos(token),
 		// UTC date stamp (the workflow runs on a UTC cron).
 		updated: new Date().toISOString().slice(0, 10),
 		dayCount: DAYS,
@@ -166,7 +198,7 @@ async function main() {
 
 	await writeFile(OUT_PATH, `${JSON.stringify(out, null, "\t")}\n`, "utf8");
 	console.log(
-		`Wrote ${OUT_PATH}: ${out.days.length} days, ` +
+		`Wrote ${OUT_PATH}: ${out.stars} stars, ${out.days.length} days, ` +
 			`${Object.keys(out.dayLanguages).length} language days, ${out.upstream.length} upstream PRs.`,
 	);
 }

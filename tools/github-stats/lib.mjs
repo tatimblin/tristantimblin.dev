@@ -12,6 +12,8 @@
  *   - `languageColors` is language → linguist colour (GitHub's own), for the
  *     languages in `dayLanguages` only.
  *   - `days` is the calendar: [date, contributions] a day, nothing else.
+ *   - `stars` is one number: the stars on the viewer's own public, non-fork
+ *     repositories, summed. Not which repositories, nor any one's count.
  *   - `upstream` is the viewer's pull requests to OTHER people's PUBLIC
  *     repositories ("upstream" open source): those are public on GitHub
  *     already. A private repository, or one the viewer owns, is never listed,
@@ -125,14 +127,19 @@ export function upstreamPRs(prRepos, login) {
 	return out.sort((a, b) => a.date.localeCompare(b.date) || a.url.localeCompare(b.url));
 }
 
+/** The stars on a list of repositories ({stargazerCount}), summed. */
+export const totalStars = (repos) =>
+	(repos ?? []).reduce((sum, r) => sum + Math.max(0, Number(r?.stargazerCount) || 0), 0);
+
 /**
  * github.json. `viewer` is the past year's payload; `earlierWeeks` the
  * calendar weeks of any windows before it (oldest first). `commitRepos` are
  * every window's commit days (any repository listed more than once is
  * fine: its days add up per window, and windows do not overlap); `prRepos`
- * the past year's PRs only, so "upstream" stays this year's (fetch.mjs).
+ * the past year's PRs only, so "upstream" stays this year's; `starRepos`
+ * the viewer's own public, non-fork repositories (fetch.mjs).
  */
-export function summarise({ viewer, earlierWeeks = [], commitRepos, prRepos, updated, dayCount }) {
+export function summarise({ viewer, earlierWeeks = [], commitRepos, prRepos, starRepos = [], updated, dayCount }) {
 	const calendar = viewer?.contributionsCollection?.contributionCalendar ?? null;
 	const login = viewer?.login ?? "tatimblin";
 	const days = calendarDays([...earlierWeeks, ...(calendar?.weeks ?? [])], dayCount);
@@ -142,6 +149,7 @@ export function summarise({ viewer, earlierWeeks = [], commitRepos, prRepos, upd
 	return {
 		updated,
 		username: login,
+		stars: totalStars(starRepos),
 		days,
 		dayLanguages: langs,
 		languageColors: languageColors(commitRepos, langs),

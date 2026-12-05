@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import committed from "../../data/github.json";
-import { cardModel, getGithubStats, linkable, paletteCss, paletteTable, REPLAY_DAYS, shortDate, streak, type ContribDay } from "./github";
+import { cardModel, getGithubStats, linkable, paletteCss, paletteTable, REPLAY_DAYS, shortDate } from "./github";
 import {
 	activityStep,
 	classify,
@@ -163,16 +163,6 @@ describe("cap and days (rule 3)", () => {
 	});
 });
 
-describe("streak", () => {
-	const days = (counts: number[]): ContribDay[] =>
-		counts.map((count, i) => ({ date: daysBefore("2026-12-04", counts.length - 1 - i), count }));
-
-	test("the run ending today", () => expect(streak(days([1, 0, 2, 3, 1]))).toBe(3));
-	test("today with nothing yet does not break it", () => expect(streak(days([0, 2, 3, 0]))).toBe(2));
-	test("two empty days do", () => expect(streak(days([4, 0, 0]))).toBe(0));
-	test("no days", () => expect(streak([])).toBe(0));
-});
-
 describe("spiral geometry", () => {
 	test("today at the centre, then each ring in full: 1, 6, 12 …", () => {
 		const s = spiral(1 + 6 + 12);
@@ -220,6 +210,7 @@ describe("the card", () => {
 	const dates = Array.from({ length: 60 }, (_, i) => daysBefore("2026-12-04", 59 - i));
 	const raw = {
 		username: "someone",
+		stars: 38,
 		days: dates.map((date) => [date, 3]),
 		dayLanguages: Object.fromEntries(dates.map((d, i) => [d, i % 3 ? { TypeScript: 2 } : { Rust: 1 }])),
 		languageColors: { TypeScript: "#3178c6", Rust: "#dea584" },
@@ -231,8 +222,8 @@ describe("the card", () => {
 	};
 	const model = cardModel(getGithubStats(raw))!;
 
-	test("streak and main language", () => {
-		expect(model.streak).toBe(60);
+	test("stars and main language", () => {
+		expect(model.stars).toBe(38);
 		expect(model.main).toBe("TypeScript");
 	});
 
@@ -268,12 +259,9 @@ describe("the card", () => {
 		}
 	});
 
-	test("the replay starts a fortnight back and counts the streak up to today's", () => {
+	test("the replay starts a fortnight back", () => {
 		const r = model.data.replay!;
 		expect(r.n).toBe(REPLAY_DAYS);
-		expect(r.streaks).toHaveLength(REPLAY_DAYS + 1);
-		expect(r.streaks[0]).toBe(60);
-		expect(r.streaks[REPLAY_DAYS]).toBe(60 - REPLAY_DAYS);
 		expect(r.up).toEqual([2]);
 		// Every drawn slot can look n days back; each code names a fill with both colours.
 		expect(r.seq.length).toBe(60);
@@ -327,8 +315,8 @@ describe("the committed github.json", () => {
 	test("the client data carries language names and day indexes only", () => {
 		const { data } = model!;
 		expect(Object.keys(data).sort()).toEqual(["days", "langs", "replay", "swatch"]);
-		// The replay: fill codes and colours, link indexes, streaks, the icon. No names.
-		expect(Object.keys(data.replay!).sort()).toEqual(["fills", "icon", "iconSize", "n", "seq", "streaks", "up"]);
+		// The replay: fill codes and colours, link indexes, the icon. No names.
+		expect(Object.keys(data.replay!).sort()).toEqual(["fills", "icon", "iconSize", "n", "seq", "up"]);
 		for (const l of data.langs) expect(Object.keys(committed.languageColors)).toContain(l);
 	});
 });
