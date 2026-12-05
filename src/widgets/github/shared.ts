@@ -37,10 +37,6 @@ export const R = 7.4;
 /** The gap between neighbours: each hex is drawn this much under R. */
 export const GUTTER = 1.2;
 export const R_DRAWN = R - GUTTER / S3;
-/** Today's hex: grown across the gutter round it to its neighbours' edges,
- *  so it reads as one slightly bigger, gapless tile (and the centre needs no
- *  other mark). Drawn last, it touches them without covering them. */
-export const R_TODAY = R + GUTTER / S3;
 /** Horizontal distance between neighbours in a row. */
 const COL = S3 * R;
 const ROW = 1.5 * R;
@@ -96,10 +92,97 @@ const hexTail = (a: number, b: number, r: number) => {
 	return t;
 };
 
-/** What the script needs from the build beyond the markup: the replay. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The YYYY-MM-DD `days` before `today`'s. */
+export const daysBefore = (today: string, days: number) =>
+	new Date(Date.parse(`${today}T00:00:00Z`) - days * 864e5).toISOString().slice(0, 10);
+
+/** "Dec 2", or "Dec 22, 2025" outside `today`'s year: for accessible names
+ *  only (the card shows no dates). */
+export function shortDate(iso: string, today: string): string {
+	const [y, m, d] = iso.split("-").map(Number);
+	return `${MONTHS[m! - 1]} ${d}${String(y) !== today.slice(0, 4) ? `, ${y}` : ""}`;
+}
+
+/** A point in units → the axial cell whose full-R hexagon holds it (cube
+ *  rounding): the hit test for hovering and tapping any day, the same
+ *  geometry that drew it. */
+export function cellAt(x: number, y: number): [number, number] {
+	const r = (y - CY) / ROW;
+	const q = (x - CX) / COL - r / 2;
+	const s = -q - r;
+	let Q = Math.round(q);
+	let Rr = Math.round(r);
+	const S = Math.round(s);
+	const dq = Math.abs(Q - q);
+	const dr = Math.abs(Rr - r);
+	const ds = Math.abs(S - s);
+	if (dq > dr && dq > ds) Q = -Rr - S;
+	else if (dr > ds) Rr = -Q - S;
+	return [Q + 0, Rr + 0]; // never -0
+}
+
+/** A project as the client gets it: [owner/name, url, language or "",
+ *  swatch class or "", the label's big text]. */
+export type ClientRepo = [string, string, string, string, string];
+
+/** What the script needs from the build beyond the markup. */
 export interface ClientData {
+	/** The newest day (the spiral's centre), YYYY-MM-DD. */
+	today: string;
+	/** The stars, as shown ("1,234"), and where they link (the owner's
+	 *  repositories on GitHub). */
+	stars: string;
+	starsUrl: string;
+	/** The projects it may name. */
+	repos: ClientRepo[];
+	/** A character a day by spiral index (0 = today), for every day the comb
+	 *  draws: 48 for no project (the stars instead), 48 + k for repos[k - 1]. */
+	days: string;
 	/** The entrance's replay (./client.ts), or none. */
 	replay?: Replay;
+}
+
+/** What the label shows: a project's name over its language, a PR's
+ *  repository with the PR icon, or the stars. */
+export interface Headline {
+	kind: "repo" | "pr" | "stars";
+	/** The big text: a project's or PR's repository ("" for the stars). */
+	big: string;
+	/** A project's language as named ("" for none: no language line). */
+	lang: string;
+	/** Its swatch class. */
+	sw: string;
+	/** Where the label links. */
+	url: string;
+	/** Its accessible name. */
+	name: string;
+}
+
+/** THE headline, for the server's markup and the script alike. `when` names
+ *  the day ("Today", "Dec 2"); none for the stars at rest. A day with a PR
+ *  link names the PR; one with a project names that; anything else (rest,
+ *  or a day whose top repository is private or that has no commits) the
+ *  stars, which link to the owner's repositories. */
+export function headline(
+	d: { pr?: { repo: string; url: string; name: string }; repo?: ClientRepo | null; when?: string },
+	data: Pick<ClientData, "stars" | "starsUrl">,
+): Headline {
+	if (d.pr) return { kind: "pr", big: d.pr.repo, lang: "", sw: "", url: d.pr.url, name: d.pr.name };
+	const at = d.when ? `${d.when}: ` : "";
+	if (d.repo) {
+		const [full, url, lang, sw, short] = d.repo;
+		return { kind: "repo", big: short, lang, sw, url, name: `${at}${full}${lang ? `, ${lang}` : ""}, on GitHub` };
+	}
+	return {
+		kind: "stars",
+		big: "",
+		lang: "",
+		sw: "",
+		url: data.starsUrl,
+		name: `${at}${d.when ? "no public project. " : ""}${data.stars} stars on GitHub`,
+	};
 }
 
 /** The entrance: the comb as of `n` days ago, stepped forward to today. */

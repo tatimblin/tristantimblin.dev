@@ -4,28 +4,47 @@
 // decides what may be published), and shaped for Github.astro by
 // cardModel(): two years of days as a hex spiral round today, each day in its
 // leading language's colour (./palette.ts), the upstream PR days as links,
-// the stars, and the entrance's replay data for the script.
+// the stars, each day's project (./client.ts names it), and the entrance's
+// replay data for the script.
 //
 // Vite inlines the JSON at build time, so the data is bundled with the page:
 // no filesystem read or API call at render time, and no token shipped to the
 // client.
 import data from "../../data/github.json";
 import { activityStep, classify, contrast, otherRamp, resolveRamps, THEME, THEMES, type DayLangs } from "./palette";
-import { centre, type ClientData, CX, CY, DESIGN_W, drawn, hexPath, R, R_DRAWN, R_TODAY, type Replay, spiral } from "./shared";
+import {
+	centre,
+	type ClientData,
+	type ClientRepo,
+	CX,
+	CY,
+	DESIGN_W,
+	drawn,
+	type Headline,
+	headline,
+	hexPath,
+	R,
+	R_DRAWN,
+	type Replay,
+	shortDate,
+	spiral,
+} from "./shared";
 import { PR_OPEN } from "./octicons";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "Dec 2", or "Dec 22, 2025" outside `today`'s year: for a link's
- *  accessible name only (the card shows no dates). */
-export function shortDate(iso: string, today: string): string {
-	const [y, m, d] = iso.split("-").map(Number);
-	return `${MONTHS[m! - 1]} ${d}${String(y) !== today.slice(0, 4) ? `, ${y}` : ""}`;
-}
 
 interface ContribDay {
 	date: string;
 	count: number;
+	/** The day's project, an index into `repos`, or null (a private top
+	 *  repository, or no commits). */
+	project: number | null;
+}
+
+/** A public repository that was a day's project. */
+export interface Repo {
+	/** owner/name. */
+	name: string;
+	url: string;
+	lang: string | null;
 }
 
 interface Upstream {
@@ -42,6 +61,7 @@ interface GithubStats {
 	stars: number;
 	/** Every day of the calendar, oldest first; the last is the newest. */
 	days: ContribDay[];
+	repos: Repo[];
 	/** date → {language: commits}. */
 	dayLanguages: Record<string, DayLangs>;
 	/** language → linguist colour. */
@@ -57,10 +77,19 @@ const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d\
 export function getGithubStats(raw: unknown = data): GithubStats {
 	const r = (raw ?? {}) as Record<string, unknown>;
 	const username = str(r.username, "tatimblin");
-	// [date, contributions] a day, oldest first.
+	// The public repositories that were a day's project; only github.com URLs.
+	const repos = (Array.isArray(r.repos) ? (r.repos as Array<Record<string, unknown>>) : []).map((x) => ({
+		name: str(x.name),
+		url: typeof x.url === "string" && x.url.startsWith("https://github.com/") ? x.url : "",
+		lang: typeof x.lang === "string" ? x.lang : null,
+	}));
+	// [date, contributions, project] a day, oldest first.
 	const days = (Array.isArray(r.days) ? (r.days as unknown[]) : [])
-		.filter((d): d is [string, unknown] => Array.isArray(d) && isDate(d[0]))
-		.map(([date, count]) => ({ date, count: Math.max(0, Number(count) || 0) }));
+		.filter((d): d is [string, unknown, unknown] => Array.isArray(d) && isDate(d[0]))
+		.map(([date, count, p]) => {
+			const project = typeof p === "number" && repos[p]?.url ? p : null;
+			return { date, count: Math.max(0, Number(count) || 0), project };
+		});
 
 	const dayLanguages: Record<string, DayLangs> = {};
 	for (const [date, langs] of Object.entries((r.dayLanguages ?? {}) as Record<string, unknown>)) {
@@ -87,6 +116,7 @@ export function getGithubStats(raw: unknown = data): GithubStats {
 		profileUrl: `https://github.com/${username}`,
 		stars: Math.max(0, Math.floor(Number(r.stars) || 0)),
 		days,
+		repos,
 		dayLanguages,
 		languageColors,
 		upstream,
@@ -149,12 +179,11 @@ export interface CardModel {
 	stars: number;
 	/** The card's main language (the one that leads the most days shown). */
 	main: string | null;
-	/** One path per fill class: the days that are not links, nor today. */
+	/** One path per fill class: the days that are not links. */
 	paths: Array<{ cls: string; d: string }>;
-	/** Today's hex, grown over its gutter (R_TODAY), unless today is a link
-	 *  (then its link's hex is the grown one). */
-	today: { cls: string; d: string } | null;
 	links: Link[];
+	/** The label at rest: the stars (./shared.ts headline). */
+	rest: Headline;
 	/** Days inside a desktop card, for the comb's accessible name. */
 	shown: number;
 	/** The fills' colours, per theme, as CSS (./palette.ts). */
@@ -194,7 +223,6 @@ export function cardModel(gh: GithubStats): CardModel | null {
 	const upBy = new Map(gh.upstream.map((u) => [u.date, u]));
 
 	const groups = new Map<string, string[]>();
-	let todayHex: CardModel["today"] = null;
 	const links: Link[] = [];
 	for (const c of cells) {
 		const fill = fillClass(v.classOf({ count: c.day.count, langs: c.langs }), c.day.count, shown);
@@ -206,13 +234,9 @@ export function cardModel(gh: GithubStats): CardModel | null {
 				name: `${up.repo} pull request #${up.number}, opened ${shortDate(up.date, today)}`,
 				fill,
 				hit: hexPath(c.x, c.y, R + 0.01),
-				hex: hexPath(c.x, c.y, c.i === 0 ? R_TODAY : R_DRAWN),
+				hex: hexPath(c.x, c.y, R_DRAWN),
 				icon: `translate(${(c.x - ICON_SIZE / 2).toFixed(2)},${(c.y - ICON_SIZE / 2).toFixed(2)}) scale(${(ICON_SIZE / 16).toFixed(4)})`,
 			});
-			continue;
-		}
-		if (c.i === 0) {
-			todayHex = { cls: fill, d: hexPath(c.x, c.y, R_TODAY) };
 			continue;
 		}
 		const list = groups.get(fill) ?? [];
@@ -221,21 +245,43 @@ export function cardModel(gh: GithubStats): CardModel | null {
 	}
 	links.sort((a, b) => a.i - b.i); // newest first: the tab order
 
+	// A language's swatch class: a named language's own, any other "other"'s.
+	const swatch = (lang: string | null) => (lang === null ? "" : shown.includes(lang) ? `sw-${shown.indexOf(lang)}` : "sw-o");
+	// The projects the client may name: those of the days the comb draws.
+	const last = Math.max(...cells.map((c) => c.i)) + 1;
+	const used = [...new Set(back.slice(0, last).map((d) => d.project).filter((p): p is number => p !== null))];
+	const repos: ClientRepo[] = used.map((p) => {
+		const r = gh.repos[p]!;
+		return [r.name, r.url, r.lang ?? "", swatch(r.lang), shortName(r.name, gh.username)];
+	});
+	const project = (d: ContribDay) => (d.project === null ? 0 : used.indexOf(d.project) + 1);
+	const stars = { stars: gh.stars.toLocaleString("en-US"), starsUrl: `${gh.profileUrl}?tab=repositories` };
+
 	return {
 		stars: gh.stars,
 		main: shown[0] ?? null,
 		paths: [...groups].map(([cls, ds]) => ({ cls, d: ds.join("") })),
-		today: todayHex,
 		links,
+		rest: headline({}, stars),
 		shown: inCard.length,
 		css: paletteCss(table),
 		data: {
+			today,
+			...stars,
+			repos,
+			// A character a day by spiral index (0 = today): 48 + 0 for no
+			// project, 48 + k for repos[k - 1].
+			days: back.slice(0, last).map((d) => String.fromCharCode(48 + project(d))).join(""),
 			replay: replayData(gh, back, cells, links, table, (d) =>
 				fillClass(v.classOf({ count: d.count, langs: gh.dayLanguages[d.date] }), d.count, shown),
 			),
 		},
 	};
 }
+
+/** A repository's name as the label's big text: the name alone for one
+ *  of the owner's, owner/name for anyone else's. Long names ellipsise in CSS. */
+const shortName = (name: string, owner: string) => (name.split("/")[0] === owner ? name.split("/")[1]! : name);
 
 /** How many days back the entrance starts: a fortnight, enough to read as
  *  weather moving in, short enough to settle in about a second and a half. */
@@ -310,12 +356,13 @@ export function paletteTable(shown: readonly string[], colors: Record<string, st
 		fill("fe", t.empty, other);
 		fill("fp", t.pr, other);
 		other.forEach((c, s) => fill(`fo${s + 1}`, c, other));
+		out.swatch[theme]["sw-o"] = other[2]!;
 		resolveRamps(
 			shown.map((name) => ({ name, color: colors[name] ?? NO_COLOUR })),
 			theme,
 		).forEach((r, k) => {
 			r.ramp.forEach((c, s) => fill(`f${k}${s + 1}`, c, r.ramp));
-			if (k === 0) out.swatch[theme]["sw-0"] = r.ramp[2]!;
+			out.swatch[theme][`sw-${k}`] = r.ramp[2]!;
 		});
 	}
 	return out;

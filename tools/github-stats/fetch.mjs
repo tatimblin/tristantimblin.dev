@@ -12,7 +12,9 @@
  *      contributions whatever the profile's visibility.
  *   2. commitContributionsByRepository: each repository's commit days and
  *      its primary language, which become `dayLanguages` (date → {language:
- *      commits}); the repositories themselves are never written.
+ *      commits}), and each day's project: the repository with the most of
+ *      its commits, named only if it is public (`repos`, and each day's
+ *      index into it in `days`); a private one is never written.
  *   3. pullRequestContributionsByRepository: pull requests, of which only
  *      those to someone else's public repository are kept (`upstream`).
  *   4. The viewer's own public, non-fork repositories' star counts, summed
@@ -65,7 +67,7 @@ query ($after: String) {
         weeks { contributionDays { date contributionCount } }
       }
       commitContributionsByRepository(maxRepositories: 100) {
-        repository { id primaryLanguage { name color } }
+        repository { id nameWithOwner isPrivate url primaryLanguage { name color } }
         contributions(first: ${PAGE}, after: $after) {
           pageInfo { hasNextPage endCursor }
           nodes { occurredAt commitCount }

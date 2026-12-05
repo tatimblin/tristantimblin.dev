@@ -72,7 +72,7 @@ export const WIDGET_GZIP = {
 	amc: 7500,
 	"bike-stats": 1745,
 	cursive: 1300,
-	github: 3850,
+	github: 5000, // 2026-12-05: 4356, with the day's project (headlines, hit-testing every day, the label's keys) and the replay's scatter
 	hevy: 2250,
 	"now-playing": 7100,
 	readers: 1300,
@@ -92,6 +92,10 @@ export const ENGINE = {
 	// 2026-12-04 with the Hevy card (each card's reveal adds style work as
 	// it scrolls in): 31/295 on CI.
 	load: { desktop: { layouts: 105, styles: 212 }, mobile: { layouts: 110, styles: 258 } },
+	// 2026-12-05: the GitHub card's label steps through the fortnight's
+	// projects as its replay plays in this pass. Text-only writes, quick
+	// beats merged: 24 / 37 most seen (20 / 32 without the steps), inside
+	// the budgets as they were.
 	scroll: { desktop: { layouts: 42, styles: 438 }, mobile: { layouts: 47, styles: 443 } },
 };
 

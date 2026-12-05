@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import committed from "../../data/github.json";
-import { cardModel, getGithubStats, ICON_MIN, linkable, paletteCss, paletteTable, REPLAY_DAYS, shortDate } from "./github";
+import { cardModel, getGithubStats, ICON_MIN, linkable, paletteCss, paletteTable, REPLAY_DAYS } from "./github";
 import {
 	activityStep,
 	classify,
@@ -18,8 +18,8 @@ import {
 	THEME,
 	THEMES,
 } from "./palette";
-import { centre, CX, CY, hexPath, R, R_TODAY, spiral } from "./shared";
-import { stepTimes } from "./replay";
+import { cellAt, centre, CX, CY, headline, hexPath, R, R_DRAWN, spiral } from "./shared";
+import { bucketOf, stepTimes, swapTimes } from "./replay";
 
 /** The YYYY-MM-DD `days` before `today`'s. */
 const daysBefore = (today: string, days: number) =>
@@ -188,21 +188,54 @@ describe("spiral geometry", () => {
 });
 
 describe("the replay's steps", () => {
-	test("quick at first, then a long tail: each interval longer, the last ~500ms, ~2.6s in all", () => {
+	test("quick at first, then a long tail: each interval longer, the last ~850ms, ~3.2s of beats", () => {
 		const t = stepTimes(14);
 		const gaps = t.map((v, i) => v - (t[i - 1] ?? 0));
-		expect(gaps[0]).toBeLessThan(50);
+		expect(gaps[0]).toBeLessThan(30);
 		for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThan(gaps[i - 1]!);
-		expect(gaps.at(-1)).toBeCloseTo(500, 6);
-		expect(t.at(-1)).toBeGreaterThan(2400);
-		expect(t.at(-1)).toBeLessThan(3200);
+		expect(gaps.at(-1)).toBeCloseTo(850, 6);
+		expect(t.at(-1)).toBeGreaterThan(2900);
+		expect(t.at(-1)).toBeLessThan(3400);
+	});
+
+	test("the scatter: seeded buckets, ≤25% of the room early and ≤60% late, never past the next beat; settled by ~3.7s", () => {
+		const t = stepTimes(14);
+		const swap = swapTimes(t);
+		// Seeded: the same buckets every time, all eight used, none dominant.
+		const counts = Array(8).fill(0);
+		for (let j = 0; j < 500; j++) {
+			expect(bucketOf(j)).toBe(bucketOf(j));
+			counts[bucketOf(j)]++;
+		}
+		for (const c of counts) expect(c).toBeGreaterThan(40);
+		for (let m = 0; m < 14; m++) {
+			const room = m < 13 ? t[m + 1]! - t[m]! : t[m]! - t[m - 1]!;
+			const most = swap(m, 0, 7) - t[m]!;
+			expect(swap(m, 0, 0)).toBeCloseTo(t[m]!, 6); // bucket 0 is on the beat
+			expect(most).toBeLessThanOrEqual((m < 4 ? 0.25 : 0.6) * room + 1e-9);
+			// Each slot's times rise step on step.
+			if (m < 13) for (let b = 0; b < 8; b++) expect(swap(m, 5, b)).toBeLessThan(swap(m + 1, 5, b));
+			// And the outward bias holds: a ring further out swaps later.
+			expect(swap(m, 3, 2)).toBeGreaterThan(swap(m, 2, 2));
+		}
+		expect(swap(13, 0, 7) - t[13]!).toBeGreaterThan(0.45 * (t[13]! - t[12]!)); // looser in the tail
+		const settled = swap(13, 13, 7);
+		expect(settled).toBeGreaterThan(3300);
+		expect(settled).toBeLessThan(3900);
 	});
 });
 
-describe("dates", () => {
-	test("a link's name: short in this year, with the year before it", () => {
-		expect(shortDate("2026-12-02", "2026-12-04")).toBe("Dec 2");
-		expect(shortDate("2025-12-22", "2026-12-04")).toBe("Dec 22, 2025");
+describe("hit-testing", () => {
+	test("a point maps back to the cell whose hexagon holds it", () => {
+		for (const [q, r] of spiral(100)) {
+			const [x, y] = centre(q, r);
+			expect(cellAt(x, y)).toEqual([q, r]);
+			for (let k = 0; k < 6; k++) {
+				const a = (Math.PI / 3) * k + Math.PI / 6;
+				expect(cellAt(x + 0.9 * R * Math.cos(a), y + 0.9 * R * Math.sin(a))).toEqual([q, r]);
+			}
+		}
+		expect(cellAt(CX, CY)).toEqual([0, 0]);
 	});
 });
 
@@ -211,7 +244,12 @@ describe("the card", () => {
 	const raw = {
 		username: "someone",
 		stars: 38,
-		days: dates.map((date) => [date, 3]),
+		// A project on most days: own public repos, someone else's, none.
+		days: dates.map((date, i) => [date, 3, i === 59 ? 0 : i === 58 ? 1 : i === 57 ? null : i % 2 ? 0 : null]),
+		repos: [
+			{ name: "someone/site", url: "https://github.com/someone/site", lang: "TypeScript" },
+			{ name: "else/engine", url: "https://github.com/else/engine", lang: "Rust" },
+		],
 		dayLanguages: Object.fromEntries(dates.map((d, i) => [d, i % 3 ? { TypeScript: 2 } : { Rust: 1 }])),
 		languageColors: { TypeScript: "#3178c6", Rust: "#dea584" },
 		upstream: [
@@ -270,20 +308,67 @@ describe("the card", () => {
 		expect(r.fills.light[r.seq.charCodeAt(0) - 48]![0]).toBe(paletteTable(["TypeScript", "Rust"], raw.languageColors).light.f02![0]);
 	});
 
-	test("today is its own grown hex, over the gutter, and in no other path", () => {
-		expect(model.today).not.toBeNull();
-		const [x0] = model.today!.d.slice(1).split(",").map(Number);
-		// Its first corner (30°) is R_TODAY out from the centre, past where a
-		// neighbour's begins (R_DRAWN).
-		expect(x0! - CX).toBeCloseTo(R_TODAY * Math.cos(Math.PI / 6), 1);
-		for (const p of model.paths) expect(p.d).not.toContain(model.today!.d);
-		// Today a PR day: no separate hex; its link's is the grown one.
-		const up = cardModel(
-			getGithubStats({ ...raw, upstream: [{ ...raw.upstream[0], date: "2026-12-04" }] }),
+	test("today's hex is the same size as any other", () => {
+		const t = hexPath(CX, CY, R_DRAWN);
+		expect(model.paths.some((p) => p.d.includes(t))).toBe(true);
+	});
+
+	test("the label at rest is the stars, linking to the owner's repositories", () => {
+		expect(model.rest).toEqual({
+			kind: "stars",
+			big: "",
+			lang: "",
+			sw: "",
+			url: "https://github.com/someone?tab=repositories",
+			name: `${model.data.stars} stars on GitHub`,
+		});
+	});
+
+	test("a day's headline: its project, the name alone for the owner's, owner/name for anyone else's", () => {
+		const { data } = model;
+		const at = (i: number) => data.repos[data.days.charCodeAt(i) - 49] ?? null;
+		expect(headline({ repo: at(0), when: "Today" }, data)).toEqual({
+			kind: "repo",
+			big: "site",
+			lang: "TypeScript",
+			sw: "sw-0",
+			url: "https://github.com/someone/site",
+			name: "Today: someone/site, TypeScript, on GitHub",
+		});
+		expect(headline({ repo: at(1), when: "Dec 3" }, data).big).toBe("else/engine");
+		// No project: the stars, said as a day without one.
+		expect(headline({ repo: at(2), when: "Dec 2" }, data)).toMatchObject({
+			kind: "stars",
+			url: data.starsUrl,
+			name: `Dec 2: no public project. ${data.stars} stars on GitHub`,
+		});
+		// A PR day names its PR.
+		const pr = { repo: "else/docs", url: "https://github.com/else/docs/pull/1", name: "else/docs pull request #1" };
+		expect(headline({ pr, repo: at(0) }, data)).toMatchObject({ kind: "pr", big: "else/docs", url: pr.url, name: pr.name });
+	});
+
+	test("a project index that names no published repository counts as none", () => {
+		const none = cardModel(getGithubStats({ ...raw, days: dates.map((date) => [date, 3, 9]) }))!;
+		expect(none.data.repos).toEqual([]);
+		expect([...none.data.days].every((c) => c === "0")).toBe(true);
+	});
+
+	test("a repository without a primary language has no language (and no swatch)", () => {
+		const bare = cardModel(
+			getGithubStats({ ...raw, repos: [{ name: "someone/site", url: "https://github.com/someone/site" }, raw.repos[1]] }),
 		)!;
-		expect(up.today).toBeNull();
-		expect(up.links[0]!.i).toBe(0);
-		expect(up.links[0]!.hex).toBe(hexPath(CX, CY, R_TODAY));
+		expect(bare.data.repos[0]).toEqual(["someone/site", "https://github.com/someone/site", "", "", "site"]);
+	});
+
+	test("the client data: each day's project by spiral index, the projects it may name, and today", () => {
+		const { data } = model;
+		expect(data.today).toBe("2026-12-04");
+		// Today: someone/site; yesterday: else/engine; the day before: none.
+		const at = (i: number) => data.days.charCodeAt(i) - 48;
+		expect(data.repos[at(0) - 1]).toEqual(["someone/site", "https://github.com/someone/site", "TypeScript", "sw-0", "site"]);
+		expect(data.repos[at(1) - 1]).toEqual(["else/engine", "https://github.com/else/engine", "Rust", "sw-1", "else/engine"]);
+		expect(at(2)).toBe(0);
+		expect(data.days.length).toBe(60);
 	});
 
 	test("no data, no card", () => {
@@ -308,9 +393,15 @@ describe("the committed github.json", () => {
 		expect(model!.main).not.toBeNull();
 	});
 
-	test("the client data is the replay's only: fill codes and colours, link indexes, the icon", () => {
+	test("the client data: today, the projects (public repositories only, from the file), a day each, the replay", () => {
 		const { data } = model!;
-		expect(Object.keys(data)).toEqual(["replay"]);
+		expect(Object.keys(data).sort()).toEqual(["days", "replay", "repos", "stars", "starsUrl", "today"]);
+		expect(data.starsUrl).toBe(`https://github.com/${committed.username}?tab=repositories`);
+		const published = new Set(committed.repos.map((r) => r.name));
+		for (const [name, url] of data.repos) {
+			expect(published.has(name)).toBe(true);
+			expect(url).toBe(`https://github.com/${name}`);
+		}
 		expect(Object.keys(data.replay!).sort()).toEqual(["fills", "icon", "iconSize", "n", "seq", "up"]);
 	});
 });

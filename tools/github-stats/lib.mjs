@@ -11,7 +11,19 @@
  *     dropped: NEVER a repository's name, owner, id or URL, public or not.
  *   - `languageColors` is language → linguist colour (GitHub's own), for the
  *     languages in `dayLanguages` only.
- *   - `days` is the calendar: [date, contributions] a day, nothing else.
+ *   - `days` is the calendar: [date, contributions, project] a day, the
+ *     project an index into `repos` or null.
+ *   - `repos` is the PUBLIC repositories that were a day's project: name
+ *     (owner/name), URL and primary language. A day's project is the
+ *     repository with the most of its commits; when that one is private
+ *     (or a private one ties it) the day has none, even if a smaller public
+ *     repository had commits that day. A private repository's name, owner
+ *     or URL is never read into the output. The pick is only as good as
+ *     what the token sees: a private repository it cannot see (restricted
+ *     contributions), or one past the query's 100 repositories a window,
+ *     cannot null its day, so on such a day a smaller PUBLIC repository may
+ *     be named instead. That names nothing private (only public repositories
+ *     are ever listed); it can just name a day's second project as its first.
  *   - `stars` is one number: the stars on the viewer's own public, non-fork
  *     repositories, summed. Not which repositories, nor any one's count.
  *   - `upstream` is the viewer's pull requests to OTHER people's PUBLIC
@@ -90,6 +102,59 @@ export function dayLanguages(commitRepos) {
 	);
 }
 
+/**
+ * Each day's project: date → the repository (an entry's `repository`) with
+ * the most of that day's commits, across every window's entries (a
+ * repository may appear once per window), or null when that is private or
+ * a private one ties it. Visibility unknown counts as private. Only what the
+ * payload holds is weighed: a repository the token cannot see, or past the
+ * query's 100 a window, is not here, and cannot outweigh a public one.
+ */
+export function dayProjects(commitRepos) {
+	const byDay = new Map(); // date → Map(repo id → { repository, n })
+	for (const entry of commitRepos ?? []) {
+		const repo = entry?.repository;
+		if (!repo?.id) continue;
+		for (const node of entry.nodes ?? []) {
+			const n = Number(node?.commitCount) || 0;
+			if (n <= 0 || !node.occurredAt) continue;
+			const date = localDate(node.occurredAt);
+			const day = byDay.get(date) ?? new Map();
+			const at = day.get(repo.id) ?? { repository: repo, n: 0 };
+			at.n += n;
+			day.set(repo.id, at);
+			byDay.set(date, day);
+		}
+	}
+	const out = new Map();
+	for (const [date, day] of byDay) {
+		const top = Math.max(...[...day.values()].map((r) => r.n));
+		const leaders = [...day.values()].filter((r) => r.n === top);
+		const pub = leaders.every((r) => r.repository.isPrivate === false && r.repository.url);
+		// Ties between public repositories: the name, for a stable file.
+		leaders.sort((a, b) => String(a.repository.nameWithOwner).localeCompare(String(b.repository.nameWithOwner)));
+		out.set(date, pub ? leaders[0].repository : null);
+	}
+	return out;
+}
+
+/** The public repositories that are a day's project, as published: a table
+ *  (by name) and, per calendar day, an index into it or null. */
+export function projectTable(days, projects) {
+	const repos = [];
+	const at = new Map();
+	const index = days.map(([date]) => {
+		const repo = projects.get(date);
+		if (!repo || repo.isPrivate !== false) return null;
+		if (!at.has(repo.nameWithOwner)) {
+			at.set(repo.nameWithOwner, repos.length);
+			repos.push({ name: repo.nameWithOwner, url: repo.url, lang: repo.primaryLanguage?.name ?? null });
+		}
+		return at.get(repo.nameWithOwner);
+	});
+	return { repos, index };
+}
+
 /** Linguist colour for each language that has a commit day. */
 export function languageColors(commitRepos, days) {
 	const used = new Set(Object.values(days).flatMap(Object.keys));
@@ -146,11 +211,13 @@ export function summarise({ viewer, earlierWeeks = [], commitRepos, prRepos, sta
 	// Only the calendar's days: a window's edges can reach a day past it.
 	const first = days[0]?.[0] ?? "";
 	const langs = Object.fromEntries(Object.entries(dayLanguages(commitRepos)).filter(([d]) => d >= first));
+	const { repos, index } = projectTable(days, dayProjects(commitRepos));
 	return {
 		updated,
 		username: login,
 		stars: totalStars(starRepos),
-		days,
+		days: days.map(([date, n], i) => [date, n, index[i]]),
+		repos,
 		dayLanguages: langs,
 		languageColors: languageColors(commitRepos, langs),
 		upstream: upstreamPRs(prRepos, login),
