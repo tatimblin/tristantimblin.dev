@@ -13,6 +13,8 @@ import {
 	R,
 	RB,
 	REVEAL_S,
+	RING,
+	SPEED_DY,
 	RISE,
 	speedTick,
 	speedTurn,
@@ -27,19 +29,32 @@ import {
 	wheelPos,
 } from "./dial";
 
-// Half a body's height, in units of its width (208 units): a desktop card's
-// (208 × 175px) and a 390px phone's (165 × 132px). A taller one (the
+// Half a body's height, in units of its width (208 units), and its px per
+// unit: a desktop card's (208 × 167px), a 500px phone's (216 × 175), a 390px
+// phone's (165 × 124) and a 360px one's (150 × 109). A taller one (the
 // two-column grid's) is met by scaling the dial up (BikeStats.astro --bw-k).
-const HALF = { desktop: (175 / 208) * 104, phone: (132 / 165) * 104 };
+const BODIES = [
+	[208, 167],
+	[216, 175],
+	[165, 124],
+	[150, 109],
+].map(([w, h]) => ({ half: (h! / w!) * 104, k: w! / 208 }));
 
 describe("the fit", () => {
 	test("the band runs off the top and bottom: its inner edge is past both", () => {
-		expect(RB).toBeGreaterThan(HALF.desktop);
-		expect(RB).toBeGreaterThan(HALF.phone);
+		for (const { half } of BODIES) expect(RB).toBeGreaterThan(half + 1);
 	});
 
-	test("the ghost circle crosses the top and bottom edges inside the body, with room", () => {
-		for (const half of [HALF.desktop, HALF.phone]) expect(CX + Math.sqrt(RB ** 2 - half ** 2)).toBeLessThan(DESIGN_W - 12);
+	test("the ghost circle crosses the top and bottom edges at least 8px inside the right edge", () => {
+		for (const { half, k } of BODIES) expect(CX + Math.sqrt(RB ** 2 - half ** 2)).toBeLessThan(DESIGN_W - 8 / k);
+	});
+
+	test("the speed readout clears the speed ring's ticks and numerals, however it is turned", () => {
+		// "10.5 MPH": ~18.5 units either side at its widest (a phone's 6px floor),
+		// 4.5 up and down; the numerals reach ~4 units in from their centre.
+		const corner = Math.hypot(18.5, SPEED_DY + 4.5);
+		expect(corner).toBeLessThan(RING.n - 4);
+		expect(corner).toBeLessThan(RING.long);
 	});
 
 	test("the miles numerals stay inside the left edge", () => {

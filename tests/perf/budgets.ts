@@ -57,7 +57,7 @@ export const DOM = {
 		videos: 64,
 		"now-playing": 12,
 		volo: 1450,
-		"bike-stats": 64,
+		"bike-stats": 72,
 		cursive: 30,
 		github: 65,
 		hevy: 92,

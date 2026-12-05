@@ -112,8 +112,9 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 					))
 				}
 			</div>
-			{/* The month's speed, on the same centre line, below MILES: the same
-			    wheels, small, in the violet, counting with the entrance. */}
+			{/* The month's speed, on the same centre line, just above the speed
+			    ring's lower ticks: the same wheels, small, in the violet, counting
+			    with the entrance. */}
 			<div class="wx-bw-speed" aria-hidden="true" style={`left:${u(CX)};margin-top:${u(SPEED_DY)}`}>
 				{
 					at.speed.map((pos, i) => (
@@ -237,20 +238,25 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		stroke-width: 1.4px;
 		opacity: 1;
 	}
-	/* The band, each part edged inside and out in a step darker than its
-	   own colour: a hairline that gives it a little depth. */
-	.wx-bw-dial :global(:is(.track, .lit)) {
-		stroke-width: 1px;
-		vector-effect: non-scaling-stroke;
-		stroke-linejoin: round;
-	}
+	/* The band: its two colours, and a hairline a step darker than each
+	   along its inner and outer arcs only (its own unfilled path), so it has
+	   a little depth and no seam where the violet meets the lavender. */
 	.wx-bw-dial :global(.track) {
 		fill: var(--baywheels-track);
-		/* the lavender's edge: a step toward the violet, not toward grey */
-		stroke: color-mix(in oklab, var(--baywheels-track) 62%, var(--baywheels));
 	}
 	.wx-bw-dial :global(.lit) {
 		fill: var(--baywheels);
+	}
+	.wx-bw-dial :global(:is(.track-edge, .lit-edge)) {
+		fill: none;
+		stroke-width: 1px;
+		vector-effect: non-scaling-stroke;
+	}
+	/* the lavender's edge: a step toward the violet, not toward grey */
+	.wx-bw-dial :global(.track-edge) {
+		stroke: color-mix(in oklab, var(--baywheels-track) 62%, var(--baywheels));
+	}
+	.wx-bw-dial :global(.lit-edge) {
 		stroke: color-mix(in oklab, var(--baywheels) var(--bw-edge), black);
 	}
 	.wx-bw-dial :global(text) {
@@ -299,7 +305,8 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		text-align: center;
 		mask-image: linear-gradient(transparent, black 22%, black 78%, transparent);
 	}
-	/* The month's speed and its unit, centred under MILES, in the violet. */
+	/* The month's speed and its unit, on the dial's centre line just above
+	   the speed ring's foot, in the violet. */
 	.wx-bw-speed {
 		position: absolute;
 		top: 50%;

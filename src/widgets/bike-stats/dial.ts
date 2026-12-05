@@ -14,18 +14,21 @@
 // THE SPLIT is at 9 o'clock: the band turns violet below it, each scale has
 // its value at it (the lifetime miles, the month's mph), the tick there is
 // "activated" (violet; a short one grows 50%). The odometer pill (HTML,
-// ./BikeStats.astro) sits in the circle, MILES under it, and below them the
-// month's speed and its unit, "11.0 MPH", all three on the circle's centre
-// line.
+// ./BikeStats.astro) sits in the circle, MILES under it, and lower, just
+// above the speed ring's foot, the month's speed and its unit, "11.0 MPH",
+// all three on the circle's centre line. The band is edged along its two
+// arcs only.
 //
 // THE FIT. The band (the left half) runs off the top and bottom, which
 // needs its INNER radius past the body's half-height, and the ghost circle
 // at that radius curves back in at the top and bottom right, crossing those
 // edges inside the card with room to spare (the prototype's look). A desktop
-// body is 87.5 units to its middle, a 390px phone's 83: the inner radius is
-// 93. A taller body (the two-column grid's at 768–900px, up to 95 units)
-// has the dial scaled up by its height instead (BikeStats.astro, --bw-k), so
-// the band still runs off and the arc crosses a little further right.
+// body is 83.5 units to its middle, a 500px phone's 84.3, a 360px phone's
+// 75.6: the inner radius is 86, just past the tallest of them, which keeps
+// the crossing ~30 units in from the right on the shortest. A taller body
+// (the two-column grid's at 600–900px, up to 93 units) has the dial scaled
+// up by its height instead (BikeStats.astro, --bw-k), so the band still runs
+// off and the arc crosses further right, still inside.
 //
 // Coordinates are UNITS in one fixed space: a desktop card's body is
 // DESIGN_W units wide (its CSS px there), and the SVG is stretched to the
@@ -41,7 +44,7 @@ export const VIEW_H = 300;
 /** The dial's inner radius (the band's inner edge, the ghost circle): past a
  *  desktop body's half-height, so the band runs off its top and bottom.
  *  BikeStats.astro scales the dial up for a taller body. */
-export const RB = 93;
+export const RB = 86;
 /** The band's width, and the outer radius. */
 const BAND = 24;
 export const R = RB + BAND;
@@ -49,8 +52,11 @@ export const R = RB + BAND;
 const AX = 34;
 export const CX = AX + R;
 export const CY = VIEW_H / 2;
-/** The speed readout, below the pill: its centre, units below the dial's. */
-export const SPEED_DY = 38;
+/** The speed readout, just above the speed ring's lower ticks and numerals
+ *  (where the prototype's MPH tag sat): its centre, units below the dial's.
+ *  Its corners stay inside the numerals' inner reach (RING.n less a glyph)
+ *  whatever way the ring is turned. */
+export const SPEED_DY = 47;
 
 /** The split's resting angle: due west. */
 export const TH = 180;
@@ -70,6 +76,16 @@ const rad = (d: number) => (d * Math.PI) / 180;
 /** Two decimals: short attribute strings. */
 export const f = (n: number) => n.toFixed(2);
 export const P = (r: number, a: number): [number, number] => [CX + r * Math.cos(rad(a)), CY + r * Math.sin(rad(a))];
+
+/** A half-ring's two arcs alone, r0 and r1, from angle a0 to a0 + 180°:
+ *  the band's edge, with no line across it at its ends. */
+export function halfArcs(r0: number, r1: number, a0: number): string {
+	const arc = (r: number) => {
+		const [p, q] = [P(r, a0), P(r, a0 + 180)];
+		return `M${f(p[0])} ${f(p[1])}A${f(r)} ${f(r)} 0 0 1 ${f(q[0])} ${f(q[1])}`;
+	};
+	return arc(r1) + arc(r0);
+}
 
 /** A half-ring, r0–r1, clockwise from angle a0 to a0 + 180°. */
 export function halfRing(r0: number, r1: number, a0: number): string {
@@ -188,8 +204,13 @@ export function layers(total: number): Layers {
 	});
 	return {
 		speed,
-		track: `<path class="track" d="${halfRing(RB, R, 90)}"/>` + unit(CX, CY + 21, "MILES"),
-		lit: `<path class="lit" d="${halfRing(RB, R, TH - 180)}"/>`,
+		track:
+			`<path class="track" d="${halfRing(RB, R, 90)}"/>` +
+			`<path class="track-edge" d="${halfArcs(RB, R, 90)}"/>` +
+			unit(CX, CY + 21, "MILES"),
+		// The violet and its edge, the arcs only: no line where it meets the
+		// lavender at the split.
+		lit: `<path class="lit" d="${halfRing(RB, R, TH - 180)}"/><path class="lit-edge" d="${halfArcs(RB, R, TH - 180)}"/>`,
 		miles,
 		actS: act("s", 0.5),
 		actM: act("m", 100),
