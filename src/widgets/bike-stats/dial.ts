@@ -11,6 +11,11 @@
 //     numbered 1k, 1.5k, 2k… (turning with the scale);
 //   - inside it, SPEED, 0–20 mph only: a tick every half mph, the whole
 //     ones long and further in, pointing inward, numbered every 4.
+// The violet is PAVED a month at a time: a hairline cut across the band
+// where each month's riding began, in the lavender's own shading, so the
+// ridden band reads as blocks as long as the months' miles (a ride, at
+// this scale, is a pixel or so; a month is a block) and a cut that lands
+// on the lavender, ahead of the split as it climbs, is lost in it.
 // THE SPLIT is at 9 o'clock: the band turns violet below it, each scale has
 // its value at it (the lifetime miles, the month's mph), the tick there is
 // "activated" (violet; a short one grows 50%). The odometer pill (HTML,
@@ -190,7 +195,9 @@ export function milesRange(total: number): [number, number] {
 	return [Math.max(0, top - MILES_TURN), top];
 }
 
-export function layers(total: number): Layers {
+/** `total` lifetime miles; `cuts`, the miles where each month's riding
+ *  began (the violet's paving). */
+export function layers(total: number, cuts: readonly number[] = []): Layers {
 	const [from, top] = milesRange(total);
 	let speed = `<circle class="ghost" cx="${f(CX)}" cy="${f(CY)}" r="${f(RB)}" fill="none"/>`;
 	speed += ticks("s", 0, 20, 0.5, numbered);
@@ -198,6 +205,15 @@ export function layers(total: number): Layers {
 	let miles = ticks("m", from, top, 100, (v) => v % 500 === 0);
 	for (let v = Math.ceil(from / 500) * 500; v <= top; v += 500)
 		miles += label(R + 21, TH + v * U, 7, v === 0 ? "0" : `${v / 1000}k`, "mn");
+	// The paving: across the band, stroked with the lavender's own gradient
+	// (centred on the dial, so it matches however the scale turns).
+	let cut = "";
+	for (const v of cuts) {
+		if (v <= from || v >= total) continue;
+		const [p, q] = [P(RB, TH + v * U), P(R, TH + v * U)];
+		cut += `M${f(p[0])} ${f(p[1])}L${f(q[0])} ${f(q[1])}`;
+	}
+	if (cut) miles = `<path d="${cut}" class="cut" stroke="url(#${CYL.track})"/>` + miles;
 	const unit = (x: number, y: number, txt: string) =>
 		`<text class="unit" font-size="5" text-anchor="middle" x="${f(x)}" y="${f(y)}">${txt}</text>`;
 	// Value 0's ticks, at the split: 0 is a long tick on both scales; the short
@@ -282,15 +298,34 @@ export const leadingZeros = (value: number, n = WHEELS) => n - 1 - String(Math.m
 
 // ── The entrance's clock ────────────────────────────────────────────────
 
-/** The odometer's run, in seconds; the speed's spring settles after it. */
+/** The odometer's run to the start of its recent days, in seconds; they
+ *  follow, DAY_S each, and the speed's spring settles after. */
 export const REVEAL_S = 3.4;
+/** One recent day: the wheels roll its miles over ROLL of it, then rest. */
+export const DAY_S = 0.18;
+const ROLL = 0.65;
+/** The whole run, with `days` recent days. */
+export const revealEnd = (days: number) => REVEAL_S + days * DAY_S;
 /** The share of it the stretch before the record (one flat average) takes. */
 const PRE_T = 0.15;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 /** Miles on the odometer `t` seconds into the entrance: the pre-record
- *  stretch races by, then the months, eased out so the last ones settle. */
-export function milesAt(t: number, total: number, pre: number): number {
+ *  stretch races by, then the months, eased out to settle where the
+ *  `recent` days begin; then those a day at a time, each day's miles
+ *  rolling on and resting (a day off just rests). */
+export function milesAt(t: number, total: number, pre: number, recent: readonly number[] = []): number {
+	const tail = recent.reduce((a, b) => a + b, 0);
+	if (t > REVEAL_S && tail > 0) {
+		const k = (t - REVEAL_S) / DAY_S;
+		const i = Math.floor(k);
+		if (i >= recent.length) return total;
+		let mi = total - tail;
+		for (let j = 0; j < i; j++) mi += recent[j]!;
+		const s = Math.min(1, (k - i) / ROLL);
+		return mi + recent[i]! * s * s * (3 - 2 * s);
+	}
+	total -= tail;
 	const u = Math.min(1, t / REVEAL_S);
 	if (!(pre > 0 && pre < total)) return total * easeOut(u);
 	if (u < PRE_T) {

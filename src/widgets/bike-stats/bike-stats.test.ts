@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import committed from "../../data/bike-stats.csv?raw";
-import { getBikeStats } from "./bike-stats";
+import { getBikeStats, recentDays } from "./bike-stats";
 
 const csv = (...rows: string[]) => ["date,rides,distance,duration", ...rows].join("\n");
 
@@ -69,5 +69,18 @@ describe("speed steps", () => {
 		const stats = getBikeStats(committed)!;
 		for (let i = 1; i < stats.steps.length; i++) expect(stats.steps[i]!.at).toBeGreaterThanOrEqual(stats.steps[i - 1]!.at);
 		expect(stats.steps.at(-1)!.at).toBeLessThanOrEqual(stats.miles);
+	});
+});
+
+describe("recent days", () => {
+	const row = (date: string, distance: number) => ({ date, distance, duration: 0 });
+	test("each day's gain, oldest first, 0 on a day off; a skipped day's riding lands on the next row", () => {
+		const rows = [row("2026-11-28", 100), row("2026-11-29", 103), row("2026-12-01", 109), row("2026-12-02", 109)];
+		expect(recentDays(rows, 4)).toEqual([3, 0, 6, 0]);
+	});
+	test("the committed file: two weeks, none negative", () => {
+		const r = getBikeStats(committed)!.recent;
+		expect(r).toHaveLength(14);
+		for (const m of r) expect(m).toBeGreaterThanOrEqual(0);
 	});
 });

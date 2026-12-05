@@ -4,7 +4,9 @@
 // it data-reveal-state="in"):
 //
 //  - the odometer runs from 0 to the lifetime miles over ~3.4s (the stretch
-//    before the record races by, then the months, eased out to settle);
+//    before the record races by, then the months, eased out to settle),
+//    then plays the last two weeks a day at a time: each ride's miles roll
+//    on and rest, a day off just rests (./dial.ts milesAt);
 //  - the split climbs from off the bottom edge to 9 o'clock with it, the
 //    ridden violet rising behind it, while each scale turns, every frame, by
 //    whatever puts the current reading at the split (./dial.ts turns);
@@ -23,14 +25,15 @@
 // without the script; under reduced motion it never starts.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
 import type { SpeedStep } from "./bike-stats";
-import { f, leadingZeros, milesAt, PITCH, REVEAL_S, SPEED_WHEELS, spring, turns, wheelPos, WHEELS } from "./dial";
+import { f, leadingZeros, milesAt, PITCH, revealEnd, SPEED_WHEELS, spring, turns, wheelPos, WHEELS } from "./dial";
 
-/** However it goes, the final reading is back this long after it starts. */
-const BACKSTOP_MS = REVEAL_S * 1000 + 3000;
+/** However it goes, the final reading is back this long after the run's end. */
+const BACKSTOP_MS = 3000;
 
 interface Data {
 	miles: number;
 	steps: SpeedStep[];
+	recent?: number[];
 }
 
 export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetContext) {
@@ -52,6 +55,8 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 	const total = data.miles;
 	if (!(total > 0) || !data.steps?.length) return;
 	const pre = data.steps[1]?.at ?? total;
+	const recent = data.recent ?? [];
+	const end = revealEnd(recent.length);
 	const mph = data.steps.at(-1)!.mph;
 	const speedAt = (mi: number) => {
 		let cur = data.steps[0]!;
@@ -123,7 +128,7 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 		// Shown while out of sight (a jump carried the page past it): straight
 		// to the final reading.
 		if (!activity.active) return finish();
-		backstop = window.setTimeout(finish, BACKSTOP_MS);
+		backstop = window.setTimeout(finish, end * 1000 + BACKSTOP_MS);
 		let t = 0;
 		let x = 0; // the speed shown
 		let v = 0; // and its rate
@@ -133,10 +138,10 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 			// backstop never cuts it short; a long stall is skipped.
 			const dt = Math.min(delta / 1000, 0.25);
 			t += dt;
-			const mi = milesAt(t, total, pre);
+			const mi = milesAt(t, total, pre, recent);
 			const target = speedAt(mi);
 			[x, v] = spring(x, v, target, dt);
-			if (t >= REVEAL_S && Math.abs(x - target) < 0.004 && Math.abs(v) < 0.02) {
+			if (t >= end && Math.abs(x - target) < 0.004 && Math.abs(v) < 0.02) {
 				finish();
 				return false;
 			}

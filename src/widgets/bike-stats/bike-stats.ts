@@ -39,7 +39,13 @@ export interface BikeStats {
 	/** The speed through the record, oldest first, for the entrance's
 	 *  replay: the speed ring follows these as the odometer runs up. */
 	steps: SpeedStep[];
+	/** Miles ridden each day of the last RECENT_DAYS, oldest first (0 on a
+	 *  day off), for the entrance's tail: it plays them a day at a time. */
+	recent: number[];
 }
+
+/** How many days the entrance plays one at a time. */
+export const RECENT_DAYS = 14;
 
 const mph = (miles: number, secs: number) => (secs > 0 ? miles / (secs / 3600) : 0);
 
@@ -68,6 +74,22 @@ export function speedSteps(rows: readonly Row[]): SpeedStep[] {
 			return { at: m.at, mph: mph(m.miles, m.secs) };
 		}),
 	];
+}
+
+/** Miles ridden on each of the `n` days up to and including the latest row's,
+ *  oldest first: each row's gain over the row before it, on that row's day.
+ *  A day with no row is 0 (an export that skipped days puts their riding on
+ *  the next row's). */
+export function recentDays(rows: readonly Row[], n = RECENT_DAYS): number[] {
+	if (!rows.length) return [];
+	const day = (date: string) => Date.parse(date + "T00:00:00Z") / 864e5;
+	const end = day(rows.at(-1)!.date);
+	const out = new Array<number>(n).fill(0);
+	for (let i = 1; i < rows.length; i++) {
+		const k = n - 1 - (end - day(rows[i]!.date));
+		if (k >= 0) out[k]! += Math.max(0, rows[i]!.distance - rows[i - 1]!.distance);
+	}
+	return out;
 }
 
 // Minimal CSV parse — the file is a flat numeric table with a header row, so a
@@ -101,5 +123,6 @@ export function getBikeStats(text: string = csv): BikeStats | null {
 		mph: steps.at(-1)!.mph,
 		lifetime: mph(latest.distance, latest.duration),
 		steps,
+		recent: recentDays(rows),
 	};
 }

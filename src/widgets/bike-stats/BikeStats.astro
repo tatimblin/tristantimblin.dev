@@ -66,14 +66,17 @@ const dialStyle = [
 // half-height over the inner radius, plus a hair.
 const scale = `--bw-k:max(100cqw / ${DESIGN_W}, (50cqh + 1px) / ${RB})`;
 const at = bike && {
-	L: layers(bike.miles),
+	L: layers(
+		bike.miles,
+		bike.steps.slice(1).map((s) => s.at),
+	),
 	T: turns(bike.miles, bike.mph, bike.miles),
 	name: `Bay Wheels: ${bike.miles.toFixed(1)} miles ridden; ${bike.mph.toFixed(1)} mph average over the latest month ridden, ${bike.lifetime.toFixed(1)} lifetime`,
 	wheels: wheelPos(bike.miles, true),
 	lead: leadingZeros(bike.miles),
 	speed: wheelPos(bike.mph, true, SPEED_WHEELS),
 	speedLead: leadingZeros(bike.mph, SPEED_WHEELS),
-	data: JSON.stringify({ miles: bike.miles, steps: bike.steps }),
+	data: JSON.stringify({ miles: bike.miles, steps: bike.steps, recent: bike.recent.map((m) => Math.round(m * 100) / 100) }),
 };
 /** A wheel's column: 0–9 and a second 0, a line each. */
 const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";

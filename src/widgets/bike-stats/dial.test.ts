@@ -4,6 +4,7 @@ import {
 	CY,
 	halfRing,
 	DS,
+	CYL,
 	layers,
 	leadingZeros,
 	milesAt,
@@ -12,7 +13,9 @@ import {
 	DESIGN_W,
 	R,
 	RB,
+	DAY_S,
 	REVEAL_S,
+	revealEnd,
 	RING,
 	SPEED_DY,
 	RISE,
@@ -218,5 +221,32 @@ describe("the entrance's clock", () => {
 		expect(milesAt(0, 1711.6, 937.6)).toBe(0);
 		expect(milesAt(REVEAL_S * 0.15, 1711.6, 937.6)).toBeCloseTo(937.6, 6);
 		expect(milesAt(REVEAL_S, 1711.6, 937.6)).toBeCloseTo(1711.6, 6);
+	});
+
+	test("then the recent days, one at a time: each ride rolls on and rests, a day off just rests", () => {
+		const recent = [2, 0, 3.5];
+		expect(revealEnd(3)).toBeCloseTo(REVEAL_S + 3 * DAY_S, 9);
+		// the main run settles where the recent days begin
+		expect(milesAt(REVEAL_S, 1711.6, 937.6, recent)).toBeCloseTo(1706.1, 6);
+		// each day ends on its own total, and holds through its rest
+		expect(milesAt(REVEAL_S + DAY_S * 0.99, 1711.6, 937.6, recent)).toBeCloseTo(1708.1, 6);
+		expect(milesAt(REVEAL_S + DAY_S * 1.5, 1711.6, 937.6, recent)).toBeCloseTo(1708.1, 6);
+		expect(milesAt(revealEnd(3), 1711.6, 937.6, recent)).toBeCloseTo(1711.6, 6);
+		let last = -1;
+		for (let t = 0; t <= revealEnd(3) + 0.1; t += 0.01) {
+			const m = milesAt(t, 1711.6, 937.6, recent);
+			expect(m).toBeGreaterThanOrEqual(last - 1e-9);
+			last = m;
+		}
+	});
+});
+
+describe("the violet's paving", () => {
+	test("a cut where each month began, within the scale and short of the total", () => {
+		const cut = (miles: string) => miles.match(/<path d="([^"]*)" class="cut"/)?.[1] ?? "";
+		const L = layers(1711.6, [937.6, 1000, 1711.6, 1800]);
+		expect(cut(L.miles).match(/M/g)).toHaveLength(2);
+		expect(L.miles).toContain(`stroke="url(#${CYL.track})"`);
+		expect(cut(layers(1711.6).miles)).toBe("");
 	});
 });
