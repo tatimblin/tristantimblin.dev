@@ -21,7 +21,13 @@
 // hero, PostLayout): fetched eagerly at high priority (Astro sets
 // loading/decoding/fetchpriority from the flag). Hero or body, an image sits
 // on the wide row (three columns): a body figure bleeds.
-import { Picture } from "astro:assets";
+//
+// `loop` (a hero's, content.config.ts) is an animated AVIF and an animated
+// WebP that skip the pipeline: sharp would flatten or mislabel them, so they
+// ship as they are, one width each, and play like a GIF (no controls). `src`
+// stays their still, cut and re-encoded as usual, for a reader who asks for
+// reduced motion; its width/height reserve the box for all three.
+import { getImage, Picture } from "astro:assets";
 import type { ImageMetadata } from "astro";
 import { RULED_SIZES, RULED_WIDTHS } from "../../lib/ruled-image";
 
@@ -31,20 +37,59 @@ interface Props {
 	title?: string;
 	/** The page's LCP image: eager, fetchpriority high. */
 	priority?: boolean;
+	/** Animated AVIF and WebP of `src`, the same shape, drawn in its place. */
+	loop?: { avif: ImageMetadata; webp: ImageMetadata };
 	[key: string]: unknown;
 }
 
 // `title` is the figure's caption (post-sections.ts), not a tooltip.
-const { src, alt = "", priority = false, title: _caption, ...rest } = Astro.props;
+const { src, alt = "", priority = false, loop, title: _caption, ...rest } = Astro.props;
+
+const widths = [...RULED_WIDTHS.wide];
+const sizes = RULED_SIZES.wide;
+
+for (const frames of loop ? [loop.avif, loop.webp] : []) {
+	if (Math.abs(frames.width / frames.height - src.width / src.height) > 0.01) {
+		throw new Error(
+			`Img: a loop (${frames.width}×${frames.height}) and its still (${src.width}×${src.height}) differ in shape`,
+		);
+	}
+}
+const still =
+	loop &&
+	(await Promise.all(
+		(["avif", "webp"] as const).map((format) => getImage({ src, format, widths, sizes, priority })),
+	));
 ---
 
-<Picture
-	src={src}
-	alt={alt}
-	formats={["avif"]}
-	fallbackFormat="webp"
-	widths={[...RULED_WIDTHS.wide]}
-	sizes={RULED_SIZES.wide}
-	priority={priority}
-	{...rest}
-/>
+{loop && still ? (
+	<picture>
+		{still.map((image) => (
+			<source
+				media="(prefers-reduced-motion: reduce)"
+				srcset={image.srcSet.attribute}
+				sizes={sizes}
+				type={`image/${image.options.format}`}
+			/>
+		))}
+		<source srcset={`${loop.avif.src} ${loop.avif.width}w`} sizes={sizes} type="image/avif" />
+		<img
+			{...still[1].attributes}
+			src={loop.webp.src}
+			srcset={`${loop.webp.src} ${loop.webp.width}w`}
+			alt={alt}
+			{...rest}
+		/>
+	</picture>
+) : (
+	<Picture
+		src={src}
+		alt={alt}
+		formats={["avif"]}
+		fallbackFormat="webp"
+		widths={widths}
+		sizes={sizes}
+		priority={priority}
+		{...rest}
+	/>
+)}

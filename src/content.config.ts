@@ -30,10 +30,16 @@ const txt = defineCollection({
 				// that opens with an image names it here rather than in the body, so the
 				// page can set it on the grid. Optional — a post without one shows no
 				// figure block. `caption` is the mono line under it; the alt stands in
-				// when there is none.
+				// when there is none. `loop` makes it move, like a GIF: an animated AVIF
+				// and an animated WebP the same shape as `src`, shipped as they are
+				// (sharp cannot decode an AVIF sequence, and re-encodes an animated
+				// WebP to AVIF or JPEG by falling back to its bytes under the wrong
+				// name). The AVIF plays where AVIF is read, the WebP elsewhere; `src`
+				// is then their still, for a reader who asks for reduced motion.
 				hero: z
 					.object({
 						src: image(),
+						loop: z.object({ avif: image(), webp: image() }).strict().optional(),
 						alt: z.string(),
 						caption: z.string().optional(),
 					})
