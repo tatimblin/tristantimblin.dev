@@ -96,7 +96,10 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 		"pointerdown",
 		(e) => {
 			lastType = e.pointerType;
-			if (selected && !widget.contains(e.target as Node)) {
+			// A press anywhere but a PR day or the label (the selection's link)
+			// clears a touch selection: elsewhere on the page, or an ordinary day.
+			const t = e.target as Element;
+			if (selected && !prDay(t) && !(t instanceof Element && t.closest("[data-gh-label]"))) {
 				selected = null;
 				show(null);
 			}
@@ -201,6 +204,10 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 		!!data.replay &&
 		replay(widget, layer, data.replay, ctx, () => {
 			replaying = false;
+			// A mouse already resting on a PR day while it played: name it now,
+			// without waiting for a move.
+			const resting = layer.querySelector<SVGAElement>("a[data-i]:hover");
+			if (resting && fine.matches) show(resting);
 			sync();
 		});
 	signal.addEventListener("abort", () => {

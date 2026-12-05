@@ -59,7 +59,7 @@ export const DOM = {
 		volo: 1450,
 		"bike-stats": 82,
 		cursive: 30,
-		github: 65,
+		github: 46,
 		hevy: 92,
 		readers: 160,
 		amc: 260,

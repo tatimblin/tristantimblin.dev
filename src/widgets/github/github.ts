@@ -4,7 +4,7 @@
 // decides what may be published), and shaped for Github.astro by
 // cardModel(): two years of days as a hex spiral round today, each day in its
 // leading language's colour (./palette.ts), the upstream PR days as links,
-// the stars, and the little the script needs to name a hovered day.
+// the stars, and the entrance's replay data for the script.
 //
 // Vite inlines the JSON at build time, so the data is bundled with the page:
 // no filesystem read or API call at render time, and no token shipped to the
@@ -94,28 +94,29 @@ export function getGithubStats(raw: unknown = data): GithubStats {
 }
 
 
-/** The part of the comb a desktop card shows: its body, 208 × 162 units.
- *  The named languages and the links are chosen from these days. */
-const SEEN_H = 162;
+/** The part of the comb a desktop card shows: its body, 208 × 167 units.
+ *  The named languages are chosen from these days. */
+const SEEN_H = 167;
 const seen = (x: number, y: number) => Math.abs(x - CX) < DESIGN_W / 2 && Math.abs(y - CY) < SEEN_H / 2;
 /** Where a day can be a link: whole on every card, and clear of the
  *  label's halo, which would hide its icon. Across, a desktop body (every
  *  card is the same number of units wide). Down, from a desktop body's top
- *  (today is lower on a phone, so more shows above it there) to the
- *  smallest phone body's foot: today sits ~84px down its 104px, so 28 units
- *  show below it. A PR day that is not a link is a plain hex. */
-const LINK_UP = 81;
-const LINK_DOWN = 28;
+ *  (83.5 units above today; today is lower on a phone, so more shows above
+ *  it there) to the smallest phone body's foot (a 360px phone's: 43 units
+ *  below today). A PR day that is not a link is a plain hex. Measured from
+ *  the built page, with the card headers at 8 + 24 + 8. */
+const LINK_UP = 83.5;
+const LINK_DOWN = 43;
 /** The label's halo (its ::before, an ellipse sized from the label at rest),
  *  measured from the built page: centre and semi-axes in units from today,
  *  on the widest card (1440), the compact grid's narrowest (901) and phones
  *  (390, 360). Its units grow as the card shrinks, since the label's type
  *  does not shrink with it. */
 const HALOS = [
-	{ x: -59.3, y: -58.6, a: 79.3, b: 40.8 },
-	{ x: -44.8, y: -73.4, a: 104.9, b: 54 },
-	{ x: -49.3, y: -70, a: 96.3, b: 51.4 },
-	{ x: -43.8, y: -77, a: 105.9, b: 56.6 },
+	{ x: -65.7, y: -61.3, a: 65.4, b: 40.8 },
+	{ x: -53.4, y: -73.4, a: 86.5, b: 54 },
+	{ x: -57.5, y: -70, a: 78.7, b: 51.4 },
+	{ x: -52.8, y: -77, a: 86.6, b: 56.6 },
 ];
 /** Its core: out to where the halo has faded to a third (the gradient's
  *  84% stop, Github.astro). Measured against the icon's own reach. */
@@ -294,15 +295,16 @@ export interface PaletteTable {
  * here, not tokens, because they come from the languages in the data. A PR
  * icon on a fill is a shade of that fill's own ramp, tone on tone: the step
  * of the same ramp that contrasts most with it (on a pale step a deep one,
- * on a deep step a pale one). A day with no language (the flat greys) takes
- * the "other" ramp's.
+ * on a deep step a pale one), where that reaches ICON_MIN; else the theme's
+ * ink or card (shadeOn). A day with no language (the flat greys) takes the
+ * "other" ramp's.
  */
 export function paletteTable(shown: readonly string[], colors: Record<string, string>): PaletteTable {
 	const out: PaletteTable = { light: {}, dark: {}, swatch: { light: {}, dark: {} } };
 	for (const theme of THEMES) {
 		const t = THEME[theme];
 		const fill = (cls: string, c: string, family: readonly string[]) => {
-			out[theme][cls] = [c, shadeOn(c, family)];
+			out[theme][cls] = [c, shadeOn(c, family, [t.ink, t.card])];
 		};
 		const other = otherRamp(theme);
 		fill("fe", t.empty, other);
@@ -319,12 +321,18 @@ export function paletteTable(shown: readonly string[], colors: Record<string, st
 	return out;
 }
 
-/** The step of `family` (a ramp) that contrasts most with `c`, not `c`. */
-export function shadeOn(c: string, family: readonly string[]): string {
+/** A PR icon's colour on `c`: the step of `family` (a ramp) that contrasts
+ *  most with it, not `c` itself; or, where even that is under ICON_MIN
+ *  (the near-neutral "other" ramp's middle steps), whichever of `inks` (the
+ *  theme's ink and card) contrasts more. */
+export function shadeOn(c: string, family: readonly string[], inks: readonly [string, string]): string {
 	let best = family[0]!;
 	for (const s of family) if (s !== c && (best === c || contrast(s, c) > contrast(best, c))) best = s;
-	return best;
+	if (contrast(best, c) >= ICON_MIN) return best;
+	return contrast(inks[0], c) >= contrast(inks[1], c) ? inks[0] : inks[1];
 }
+/** The least contrast a tone-on-tone PR icon may have with its hex. */
+export const ICON_MIN = 3;
 
 /** The table as CSS: global selectors under the card's class (its paths,
  *  icons and swatches carry these classes), keyed on the theme attribute as

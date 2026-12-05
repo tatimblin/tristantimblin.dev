@@ -299,8 +299,9 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 	}
 
 	/* The odometer pill: centred on the dial's centre (left: from the
-	   frontmatter), the mono face, sized with the card (17.5px on a desktop
-	   card). All ink, the leading zeros ghosted, a little see-through so the
+	   frontmatter), the mono face, sized with the dial (17.5 units: 17.5px on
+	   a desktop card; not from --widget-cell, which inside this size
+	   container would measure the body, not the grid's cell). All ink, the leading zeros ghosted, a little see-through so the
 	   bike's wheel ghosts behind it. */
 	.wx-bw-pill {
 		position: absolute;
@@ -314,7 +315,7 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		background: color-mix(in srgb, var(--bw-pill) 94%, transparent);
 		font-family: var(--font-code);
 		font-weight: var(--font-weight-400);
-		font-size: clamp(14px, calc(var(--widget-cell, 210px) * 0.0833), 26px);
+		font-size: clamp(14px, calc(var(--bw-k) * 17.5), 26px);
 		line-height: 1.2em;
 		color: var(--text-primary);
 		white-space: nowrap;

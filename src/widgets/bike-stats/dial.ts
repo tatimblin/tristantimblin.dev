@@ -25,7 +25,8 @@
 // edges inside the card with room to spare (the prototype's look). A desktop
 // body is 83.5 units to its middle, a 500px phone's 84.3, a 360px phone's
 // 75.6: the inner radius is 86, just past the tallest of them, which keeps
-// the crossing ~30 units in from the right on the shortest. A taller body
+// the crossing ~23 units in from the right on the shortest (and more on
+// the taller). A taller body
 // (the two-column grid's at 600–900px, up to 93 units) has the dial scaled
 // up by its height instead (BikeStats.astro, --bw-k), so the band still runs
 // off and the arc crosses further right, still inside.

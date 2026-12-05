@@ -189,8 +189,8 @@ test.describe("desktop", () => {
 			await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
 			const el = await open(page);
 			await expect(el.locator("path.fe").first()).toHaveCSS("fill", empty);
-			// Each PR day's icon is a shade of its own hex's ramp (tone on tone):
-			// not the ink, not the card, and apart from the hex.
+			// Each PR day's icon is a shade of its own hex's ramp (tone on tone),
+			// or the ink or the card where no shade reaches 3:1 with it.
 			for (const a of await el.locator("a[data-i]").all()) {
 				const [fill, icon] = await a.evaluate((x) => [
 					getComputedStyle(x.querySelector(".wx-gh-cell > path")!).fill,
@@ -204,12 +204,7 @@ test.describe("desktop", () => {
 					return 0.2126 * v[0]! + 0.7152 * v[1]! + 0.0722 * v[2]!;
 				};
 				const ratio = (x: string, y: string) => (Math.max(lum(x), lum(y)) + 0.05) / (Math.min(lum(x), lum(y)) + 0.05);
-				expect(ratio(fill, icon)).toBeGreaterThan(1.6);
-				const ink = await page.evaluate(() => [
-					getComputedStyle(document.body).getPropertyValue("color"),
-					getComputedStyle(document.querySelector(".wx-github")!).backgroundColor,
-				]);
-				expect(ink).not.toContain(icon);
+				expect(ratio(fill, icon)).toBeGreaterThanOrEqual(2.95); // ICON_MIN, less rounding
 			}
 			// The main language's swatch is its own colour, not a grey.
 			const sw = await el.locator("[data-gh-rest] .wx-gh-sw").evaluate((s) => getComputedStyle(s).backgroundColor);
@@ -328,7 +323,8 @@ test.describe("during the entrance", () => {
 		await expect(el).toHaveAttribute("data-reveal-state", "in");
 		const pr = el.locator("a[data-i]").first();
 		const i = Number(await pr.getAttribute("data-i"));
-		// Over the PR day while the card rises into place and the replay runs:
+		// Over the PR day while the card rises into place and the replay runs
+		// (its last move, near the end, leaves the mouse on it):
 		// the label stays at rest meanwhile (read together with the state: the
 		// entrance may end between two reads).
 		while (await el.evaluate((e) => e.classList.contains("is-replaying"))) {
@@ -341,13 +337,7 @@ test.describe("during the entrance", () => {
 			if (still) expect(rest).toBe(true);
 			await page.waitForTimeout(50);
 		}
-		// Ended: onto it again, and it is named.
-		await page.mouse.move(2, 2);
-		for (let k = 0; k < 3; k++) {
-			const p = await cellPoint(el, i);
-			await page.mouse.move(p.x, p.y, { steps: 4 });
-			await page.waitForTimeout(400);
-		}
+		// Ended with the mouse resting on it, unmoved: it is named.
 		await expect.poll(() => labelText(el)).toBe(await pr.getAttribute("data-repo"));
 	});
 });
@@ -375,6 +365,18 @@ test.describe("touch", () => {
 		]);
 		expect(popup.url()).toBe(await pr.getAttribute("href"));
 		await popup.close();
+	});
+
+	test("a tap on an ordinary day clears a PR day's selection", async ({ page }) => {
+		const el = await open(page);
+		const pr = el.locator("a[data-i]").first();
+		const p = await cellPoint(el, Number(await pr.getAttribute("data-i")));
+		await page.touchscreen.tap(p.x, p.y);
+		await expect(el.locator("[data-gh-label]")).toHaveAttribute("href", /./);
+		const q = await cellPoint(el, await plainDay(el));
+		await page.touchscreen.tap(q.x, q.y);
+		await expect(el.locator("[data-gh-rest]")).toBeVisible();
+		await expect(el.locator("[data-gh-label]")).not.toHaveAttribute("href", /./);
 	});
 
 	test("a tap on an ordinary day does nothing: the label stays at rest, and nothing drifts", async ({ page }) => {

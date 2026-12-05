@@ -96,7 +96,7 @@ const hexTail = (a: number, b: number, r: number) => {
 	return t;
 };
 
-/** What the script needs to name a hovered day; the rest is in the markup. */
+/** What the script needs from the build beyond the markup: the replay. */
 export interface ClientData {
 	/** The entrance's replay (./client.ts), or none. */
 	replay?: Replay;

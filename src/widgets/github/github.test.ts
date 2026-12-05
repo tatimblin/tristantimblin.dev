@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import committed from "../../data/github.json";
-import { cardModel, getGithubStats, linkable, paletteCss, paletteTable, REPLAY_DAYS, shortDate } from "./github";
+import { cardModel, getGithubStats, ICON_MIN, linkable, paletteCss, paletteTable, REPLAY_DAYS, shortDate } from "./github";
 import {
 	activityStep,
 	classify,
@@ -231,7 +231,6 @@ describe("the card", () => {
 		expect(model.links.map((l) => [l.i, l.name])).toEqual([[2, "o/r pull request #7, opened Dec 2"]]);
 	});
 
-
 	test("the fills' CSS covers both themes for every class drawn", () => {
 		const css = paletteCss(paletteTable(["TypeScript", "Rust"], raw.languageColors));
 		for (const theme of THEMES)
@@ -240,17 +239,19 @@ describe("the card", () => {
 		for (const p of model.paths) expect(css).toContain(`.${p.cls}{`);
 		// A PR icon on each fill: a shade of the fill's own ramp, tone on tone,
 		// the step that contrasts most with it (on step 1 a deep one, on step 4
-		// a pale one).
+		// a pale one), never under ICON_MIN; where no step of the ramp reaches
+		// that, the theme's ink or card.
 		const table = paletteTable(["TypeScript", "Rust"], raw.languageColors);
 		for (const theme of THEMES) {
 			const ramp = [1, 2, 3, 4].map((s) => table[theme][`f0${s}`]![0]);
-			for (const s of [1, 2, 3, 4]) {
-				const [fill, icon] = table[theme][`f0${s}`]!;
-				expect(ramp).toContain(icon);
-				expect(icon).not.toBe(fill);
-				for (const other of ramp) if (other !== fill) expect(contrast(icon, fill)).toBeGreaterThanOrEqual(contrast(other, fill));
-			}
 			expect(table[theme].f01![1]).toBe(ramp[3]); // the palest step takes the deepest
+			expect(table[theme].f04![1]).toBe(ramp[0]); // and the other way round
+			for (const [fill, icon] of Object.values(table[theme])) {
+				expect(icon).not.toBe(fill);
+				expect(contrast(icon, fill)).toBeGreaterThanOrEqual(ICON_MIN);
+			}
+			// The "other" ramp's middle steps are too close for tone on tone.
+			expect([THEME[theme].ink, THEME[theme].card]).toContain(table[theme].fo2![1]);
 		}
 	});
 

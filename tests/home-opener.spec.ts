@@ -549,8 +549,8 @@ test.describe("the opener is its own first screen", () => {
 		const s = await at(page, 0);
 		expect(s.picture.y, "under the copy").toBeGreaterThanOrEqual(s.intro.bottom);
 		expect(s.picture.y - s.intro.bottom, "by about a step").toBeLessThan(40);
-		// The card's header band (--vc-head-band: 4 + 24 + 4 and its rules, ~34px).
-		expect(s.picture.y - s.card.y, "the header's empty band above the picture").toBeGreaterThan(30);
+		// The card's header band (--vc-head-band: 8 + 24 + 8 and its rules, ~42px).
+		expect(s.picture.y - s.card.y, "the header's empty band above the picture").toBeGreaterThan(40);
 	});
 
 	test("a short window is top-anchored, not pushed under the header", async ({ page }) => {

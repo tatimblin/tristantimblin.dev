@@ -116,7 +116,7 @@ test.describe("without JavaScript", () => {
 });
 
 test("the fit: the band runs off the top and bottom, and the ghost circle crosses both inside the right edge", async ({ page }) => {
-	for (const width of [1440, 390]) {
+	for (const width of [1440, 768, 390]) {
 		await page.setViewportSize({ width, height: 900 });
 		const el = await settled(page);
 		const r = await el.locator("[data-bw-body]").evaluate((body) => {
@@ -133,6 +133,18 @@ test("the fit: the band runs off the top and bottom, and the ghost circle crosse
 		});
 		expect(r.rb, `${width}: the band's inner edge clears the top and bottom`).toBeGreaterThan(r.half);
 		expect(r.cross, `${width}: the ghost arc crosses the edges inside the right edge`).toBeLessThan(r.width - 8);
+	}
+});
+
+test("the odometer pill is sized with the dial: 17.5px on a desktop card, larger on the two-column grid's", async ({ page }) => {
+	for (const [width, px] of [
+		[1440, 17.5],
+		[768, 26],
+	] as const) {
+		await page.setViewportSize({ width, height: 900 });
+		const el = await settled(page);
+		const size = await el.locator(".wx-bw-pill").evaluate((p) => parseFloat(getComputedStyle(p).fontSize));
+		expect(size, `${width}px`).toBeCloseTo(px, 1);
 	}
 });
 
