@@ -1,5 +1,5 @@
 {
-	"updated": "2026-11-27",
+	"updated": "2026-12-04",
 	"source": "goatcounter",
 	"code": "tristantimblin",
 	"metric": "visitors",
@@ -487,6 +487,34 @@
 		{
 			"date": "2026-11-27",
 			"visitors": 4
+		},
+		{
+			"date": "2026-11-28",
+			"visitors": 3
+		},
+		{
+			"date": "2026-11-29",
+			"visitors": 2
+		},
+		{
+			"date": "2026-11-30",
+			"visitors": 3
+		},
+		{
+			"date": "2026-12-01",
+			"visitors": 8
+		},
+		{
+			"date": "2026-12-02",
+			"visitors": 13
+		},
+		{
+			"date": "2026-12-03",
+			"visitors": 9
+		},
+		{
+			"date": "2026-12-04",
+			"visitors": 7
 		}
 	],
 	"pathDays": [
@@ -694,6 +722,36 @@
 			"date": "2026-11-25",
 			"path": "/txt/webography/",
 			"visitors": 1
+		},
+		{
+			"date": "2026-12-01",
+			"path": "/txt/webography/",
+			"visitors": 3
+		},
+		{
+			"date": "2026-12-02",
+			"path": "/txt/asserting-on-agent-behavior/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-02",
+			"path": "/txt/webography/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-02",
+			"path": "/txt/why-i-joined-fisker/",
+			"visitors": 2
+		},
+		{
+			"date": "2026-12-03",
+			"path": "/txt/subhumans/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-03",
+			"path": "/txt/why-i-joined-fisker/",
+			"visitors": 3
 		}
 	],
 	"paths": {
@@ -714,8 +772,8 @@
 			"recent": 7
 		},
 		"/txt/asserting-on-agent-behavior/": {
-			"reads": 4,
-			"recent": 1
+			"reads": 5,
+			"recent": 2
 		},
 		"/txt/mega-desk/": {
 			"reads": 2,
@@ -726,7 +784,7 @@
 			"recent": 5
 		},
 		"/txt/subhumans/": {
-			"reads": 11,
+			"reads": 12,
 			"recent": 7
 		},
 		"/txt/tahoe-mountain-hair/": {
@@ -734,12 +792,12 @@
 			"recent": 1
 		},
 		"/txt/webography/": {
-			"reads": 2,
-			"recent": 2
+			"reads": 6,
+			"recent": 6
 		},
 		"/txt/why-i-joined-fisker/": {
-			"reads": 17,
-			"recent": 1
+			"reads": 22,
+			"recent": 6
 		}
 	}
 }
