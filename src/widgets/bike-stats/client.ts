@@ -15,7 +15,9 @@
 //    the speed ring turning with it and its readout under the pill counting
 //    with it, to settle on the month's;
 //  - the tick at the split on each scale is activated, hopping tick to tick
-//    as the scales turn: a hard switch, no fades.
+//    as the scales turn: a hard switch, no fades;
+//  - the deeper months (longer rides) are held back, and fade in as it
+//    settles: ahead of the split, they would shade the lavender.
 //
 // Set up while the card is still held back (pending, invisible): the dial is
 // put at its start, out of sight. It plays on the shared frame loop
@@ -105,8 +107,11 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 		speedOdo(speedNow, settled);
 	};
 
+	const deep = dial.querySelector<SVGSVGElement>("[data-bw-deep]");
+
 	// The start, while the card is still out of sight.
 	paint(0, 0);
+	if (deep) deep.style.opacity = "0";
 
 	let over = false;
 	let stop: (() => void) | null = null;
@@ -118,6 +123,7 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 		clearTimeout(backstop);
 		watch.disconnect();
 		paint(total, mph, true);
+		if (deep) deep.style.opacity = "";
 	};
 	signal.addEventListener("abort", finish, { once: true });
 

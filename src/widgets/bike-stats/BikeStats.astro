@@ -66,10 +66,7 @@ const dialStyle = [
 // half-height over the inner radius, plus a hair.
 const scale = `--bw-k:max(100cqw / ${DESIGN_W}, (50cqh + 1px) / ${RB})`;
 const at = bike && {
-	L: layers(
-		bike.miles,
-		bike.steps.slice(1).map((s) => s.at),
-	),
+	L: layers(bike.miles, bike.paving),
 	T: turns(bike.miles, bike.mph, bike.miles),
 	name: `Bay Wheels: ${bike.miles.toFixed(1)} miles ridden; ${bike.mph.toFixed(1)} mph average over the latest month ridden, ${bike.lifetime.toFixed(1)} lifetime`,
 	wheels: wheelPos(bike.miles, true),
@@ -96,6 +93,7 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 				<div class="wx-bw-lit">
 					<svg viewBox={box} set:html={at.L.lit} style={turn(at.T.split)} data-bw-turn="split" />
 				</div>
+				<svg viewBox={box} set:html={at.L.deep} style={turn(at.T.miles)} data-bw-turn="miles" data-bw-deep />
 				<svg viewBox={box} set:html={at.L.miles} style={turn(at.T.miles)} data-bw-turn="miles" />
 				<svg viewBox={box} set:html={at.L.actS.long} style={turn(at.T.actS, at.T.sLong)} data-bw-turn="actS" data-bw-long />
 				<svg viewBox={box} set:html={at.L.actS.short} style={turn(at.T.actS, !at.T.sLong)} data-bw-turn="actS" />
@@ -283,6 +281,24 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 	}
 	.wx-bw-dial :global(.lit-edge) {
 		stroke: color-mix(in oklab, var(--baywheels) var(--bw-edge), black);
+	}
+	/* A month of longer rides: a deeper block, a step a level. It comes in
+	   as the entrance settles (./client.ts), so it never shades the lavender
+	   ahead of the split while the scale turns. */
+	.wx-bw-dial :global(.deep) {
+		fill: color-mix(in oklab, var(--baywheels) 45%, black);
+	}
+	.wx-bw-dial :global(.deep.l1) {
+		opacity: 0.14;
+	}
+	.wx-bw-dial :global(.deep.l2) {
+		opacity: 0.27;
+	}
+	.wx-bw-dial :global(.deep.l3) {
+		opacity: 0.4;
+	}
+	.wx-bw-dial [data-bw-deep] {
+		transition: opacity 0.8s ease-out;
 	}
 	.wx-bw-dial :global(text) {
 		font-family: var(--font-code);

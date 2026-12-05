@@ -16,6 +16,8 @@ import csv from "../../data/bike-stats.csv?raw";
 
 export interface Row {
 	date: string;
+	/** Lifetime rides (0 where a test leaves it out). */
+	rides?: number;
 	distance: number;
 	duration: number;
 }
@@ -42,6 +44,38 @@ export interface BikeStats {
 	/** Miles ridden each day of the last RECENT_DAYS, oldest first (0 on a
 	 *  day off), for the entrance's tail: it plays them a day at a time. */
 	recent: number[];
+	/** The violet's paving: where each month's riding began, and how long
+	 *  its rides ran on average, as a level 0–3 (deeper is longer). */
+	paving: Pave[];
+}
+
+/** A month's block of the violet: from `at` lifetime miles, `level` 0–3 by
+ *  its average ride length, among the months with MIN_RIDES or more (a
+ *  month of a few rides says little; it stays 0). */
+export interface Pave {
+	at: number;
+	level: number;
+}
+const MIN_RIDES = 10;
+
+export function paving(rows: readonly Row[]): Pave[] {
+	const months = new Map<string, { at: number; miles: number; rides: number }>();
+	for (let i = 1; i < rows.length; i++) {
+		const dm = rows[i]!.distance - rows[i - 1]!.distance;
+		if (dm <= 0) continue;
+		const key = rows[i]!.date.slice(0, 7);
+		const m = months.get(key) ?? { at: rows[i - 1]!.distance, miles: 0, rides: 0 };
+		m.miles += dm;
+		m.rides += (rows[i]!.rides ?? 0) - (rows[i - 1]!.rides ?? 0);
+		months.set(key, m);
+	}
+	const list = [...months.keys()].sort().map((k) => months.get(k)!);
+	const per = list.filter((m) => m.rides >= MIN_RIDES).map((m) => m.miles / m.rides);
+	const [lo, hi] = [Math.min(...per), Math.max(...per)];
+	return list.map((m) => ({
+		at: m.at,
+		level: m.rides >= MIN_RIDES && hi > lo ? Math.round(((m.miles / m.rides - lo) / (hi - lo)) * 3) : 0,
+	}));
 }
 
 /** How many days the entrance plays one at a time. */
@@ -99,9 +133,10 @@ function parse(text: string): Row[] {
 	return lines
 		.slice(1) // drop header
 		.map((line) => {
-			const [date, , distance, duration] = line.split(","); // rides: not shown
+			const [date, rides, distance, duration] = line.split(",");
 			return {
 				date: date?.trim() ?? "",
+				rides: Number(rides) || 0,
 				distance: Number(distance),
 				duration: Number(duration),
 			};
@@ -124,5 +159,6 @@ export function getBikeStats(text: string = csv): BikeStats | null {
 		lifetime: mph(latest.distance, latest.duration),
 		steps,
 		recent: recentDays(rows),
+		paving: paving(rows),
 	};
 }

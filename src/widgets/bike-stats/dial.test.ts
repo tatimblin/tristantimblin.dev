@@ -244,9 +244,26 @@ describe("the entrance's clock", () => {
 describe("the violet's paving", () => {
 	test("a cut where each month began, within the scale and short of the total", () => {
 		const cut = (miles: string) => miles.match(/<path d="([^"]*)" class="cut"/)?.[1] ?? "";
-		const L = layers(1711.6, [937.6, 1000, 1711.6, 1800]);
+		const L = layers(1711.6, [937.6, 1000, 1711.6, 1800].map((at) => ({ at, level: 0 })));
 		expect(cut(L.miles).match(/M/g)).toHaveLength(2);
 		expect(L.miles).toContain(`stroke="url(#${CYL.track})"`);
 		expect(cut(layers(1711.6).miles)).toBe("");
+	});
+});
+
+describe("the deeper months", () => {
+	test("a path a level used, each month's block to the next month's start", () => {
+		const L = layers(1711.6, [
+			{ at: 937.6, level: 0 },
+			{ at: 1000, level: 3 },
+			{ at: 1400, level: 3 },
+			{ at: 1600, level: 1 },
+		]);
+		expect(L.deep).toContain('class="deep l3"');
+		expect(L.deep).toContain('class="deep l1"');
+		expect(L.deep).not.toContain("l2");
+		expect(L.deep.match(/class="deep l3"/g)).toHaveLength(1);
+		expect(L.deep.match(/Z/g)).toHaveLength(3);
+		expect(layers(1711.6).deep).toBe("");
 	});
 });

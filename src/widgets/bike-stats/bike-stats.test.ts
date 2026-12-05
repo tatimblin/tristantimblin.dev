@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import committed from "../../data/bike-stats.csv?raw";
-import { getBikeStats, recentDays } from "./bike-stats";
+import { getBikeStats, paving, recentDays } from "./bike-stats";
 
 const csv = (...rows: string[]) => ["date,rides,distance,duration", ...rows].join("\n");
 
@@ -82,5 +82,24 @@ describe("recent days", () => {
 		const r = getBikeStats(committed)!.recent;
 		expect(r).toHaveLength(14);
 		for (const m of r) expect(m).toBeGreaterThanOrEqual(0);
+	});
+});
+
+describe("paving", () => {
+	const row = (date: string, rides: number, distance: number) => ({ date, rides, distance, duration: 0 });
+	test("a block a month from where its riding began; deeper for longer rides; a thin month stays 0", () => {
+		const p = paving([
+			row("2026-01-01", 0, 0),
+			row("2026-01-31", 10, 15), // Jan: 1.5 mi a ride
+			row("2026-02-28", 20, 36), // Feb: 2.1
+			row("2026-03-31", 30, 54), // Mar: 1.8
+			row("2026-04-30", 32, 60), // Apr: 3.0, but 2 rides
+		]);
+		expect(p).toEqual([
+			{ at: 0, level: 0 },
+			{ at: 15, level: 3 },
+			{ at: 36, level: 2 },
+			{ at: 54, level: 0 },
+		]);
 	});
 });
