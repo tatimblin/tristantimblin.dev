@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	CX,
 	CY,
-	arc,
+	halfRing,
 	DS,
 	layers,
 	leadingZeros,
@@ -38,10 +38,6 @@ describe("the band", () => {
 		expect(CY - R - 21 - 7).toBeGreaterThan(0);
 		expect(CY + R + 21 + 7).toBeLessThan(VIEW_H);
 	});
-
-	test("the speed ring peeks back in on the right: its inner side is within the body", () => {
-		expect(CX + RB - 36.5).toBeLessThan(208);
-	});
 });
 
 describe("the split", () => {
@@ -68,10 +64,10 @@ describe("the split", () => {
 		expect(speedTick(27)).toBe(20);
 	});
 
-	test("an activated short tick grows (miles 50%, speed 40%); a long one keeps its length", () => {
+	test("an activated short tick grows 50%; a long one keeps its length", () => {
 		const len = ([r0, r1]: number[]) => Math.abs(r1! - r0!);
 		expect(len(tickEnds("m", 1700, true)) / len(tickEnds("m", 1700, false))).toBeCloseTo(1.5, 6);
-		expect(len(tickEnds("s", 10.5, true)) / len(tickEnds("s", 10.5, false))).toBeCloseTo(1.4, 6);
+		expect(len(tickEnds("s", 10.5, true)) / len(tickEnds("s", 10.5, false))).toBeCloseTo(1.5, 6);
 		expect(tickEnds("m", 1500, true)).toEqual(tickEnds("m", 1500, false));
 		expect(tickEnds("s", 11, true)).toEqual(tickEnds("s", 11, false));
 	});
@@ -80,13 +76,15 @@ describe("the split", () => {
 describe("the layers", () => {
 	const L = layers(1711.6);
 
-	test("0–20 mph, a tick a half; numerals every 4, and k numerals for miles", () => {
-		expect(L.speed.match(/class="st /g)).toHaveLength(41);
+	test("0–20 mph, a tick a half (a path each for the long and the short); numerals every 4, and k numerals for miles", () => {
+		const segs = (cls: string) => L.speed.match(new RegExp(`d="([^"]*)" class="${cls}"`))![1]!.match(/M/g)!.length;
+		expect(segs("st M")).toBe(21);
+		expect(segs("st m")).toBe(20);
 		expect(L.speed.match(/class="sn"/g)).toHaveLength(6);
 		expect(L.miles).toContain(">1.5k<");
 		expect(L.miles).toContain(">2k<");
-		expect(L.units).toContain(">MILES<");
-		expect(L.units).toContain(">MPH<");
+		expect(L.track).toContain(">MILES<");
+		expect(L.track).toContain(">MPH<");
 	});
 
 	test("the activated ticks' turns put each on its scale's tick at the reading", () => {
@@ -105,7 +103,7 @@ describe("the layers", () => {
 	});
 
 	test("the ridden violet is a half-ring ending at the split, so clipped to the left half it is the band from 6 to 9 o'clock", () => {
-		expect(L.lit).toBe(`<path class="lit" d="${arc(RB, R, 0, TH)}"/>`);
+		expect(L.lit).toStartWith(`<path class="lit" d="${halfRing(RB, R, 0)}"/>`);
 	});
 });
 

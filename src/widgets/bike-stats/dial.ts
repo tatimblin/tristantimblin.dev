@@ -13,7 +13,7 @@
 //     ones long and further in, pointing inward, numbered every 4.
 // THE SPLIT is at 9 o'clock: the band turns violet below it, each scale has
 // its value at it (the lifetime miles, the month's mph), the tick there is
-// "activated" (violet; a short one grows 40%), and a small rounded ◀ inside
+// "activated" (violet; a short one grows 50%), and a small rounded ◀ inside
 // the band points at it. A fixed MPH tag sits at the bottom of the speed
 // ring; the odometer pill (HTML, ./BikeStats.astro) sits in the circle, MILES
 // under it.
@@ -55,19 +55,13 @@ export const RISE = 82;
 
 const rad = (d: number) => (d * Math.PI) / 180;
 /** Two decimals: short attribute strings. */
-export const f = (n: number) => (+n).toFixed(2);
+export const f = (n: number) => n.toFixed(2);
 export const P = (r: number, a: number): [number, number] => [CX + r * Math.cos(rad(a)), CY + r * Math.sin(rad(a))];
 
-/** An annular sector, r0–r1, from angle a0 to a1. */
-export function arc(r0: number, r1: number, a0: number, a1: number): string {
-	if (Math.abs(a1 - a0) < 0.01) return "M0 0";
-	const [lo, hi] = a0 < a1 ? [a0, a1] : [a1, a0];
-	const big = hi - lo > 180 ? 1 : 0;
-	const p0 = P(r1, lo);
-	const p1 = P(r1, hi);
-	const q1 = P(r0, hi);
-	const q0 = P(r0, lo);
-	return `M${f(p0[0])} ${f(p0[1])}A${f(r1)} ${f(r1)} 0 ${big} 1 ${f(p1[0])} ${f(p1[1])}L${f(q1[0])} ${f(q1[1])}A${f(r0)} ${f(r0)} 0 ${big} 0 ${f(q0[0])} ${f(q0[1])}Z`;
+/** A half-ring, r0–r1, clockwise from angle a0 to a0 + 180°. */
+export function halfRing(r0: number, r1: number, a0: number): string {
+	const [p0, p1, q1, q0] = [P(r1, a0), P(r1, a0 + 180), P(r0, a0 + 180), P(r0, a0)];
+	return `M${f(p0[0])} ${f(p0[1])}A${f(r1)} ${f(r1)} 0 0 1 ${f(p1[0])} ${f(p1[1])}L${f(q1[0])} ${f(q1[1])}A${f(r0)} ${f(r0)} 0 0 0 ${f(q0[0])} ${f(q0[1])}Z`;
 }
 
 // ── The split and the scales' turns ─────────────────────────────────────
@@ -91,7 +85,7 @@ const MR = R + 4;
  *  inside those. */
 export const RING = { m0: RB - 5, m1: RB - 9, M0: RB - 16.5, M1: RB - 30, n: RB - 36.5 };
 /** An activated short tick is this much longer. */
-const GROW = 1.4;
+const GROW = 1.5;
 
 /** The tick nearest a reading: every 100 mi, every half mph. */
 export const milesTick = (mi: number) => Math.round(mi / 100) * 100;
@@ -102,17 +96,26 @@ export const speedTick = (mph: number) => Math.min(20, Math.max(0, Math.round(mp
 export function tickEnds(kind: "m" | "s", v: number, on: boolean): [number, number, number] {
 	if (kind === "m") {
 		const major = v % 500 === 0;
-		return [MR, MR + (major ? 6 : on ? 3 * 1.5 : 3), TH + v * U];
+		return [MR, MR + (major ? 6 : on ? 3 * GROW : 3), TH + v * U];
 	}
 	if (v % 1 === 0) return [RING.M0, RING.M1, TH + v * DS];
 	return [RING.m0, on ? RING.m0 - (RING.m0 - RING.m1) * GROW : RING.m1, TH + v * DS];
 }
 
-const line = (kind: "m" | "s", v: number, on: boolean, cls: string) => {
+/** Ticks as one path's segments, or (`cls` set) a path of their own. */
+const seg = (kind: "m" | "s", v: number, on = false) => {
 	const [r0, r1, a] = tickEnds(kind, v, on);
-	const p = P(r0, a);
-	const q = P(r1, a);
-	return `<line x1="${f(p[0])}" y1="${f(p[1])}" x2="${f(q[0])}" y2="${f(q[1])}" class="${cls}"/>`;
+	const [p, q] = [P(r0, a), P(r1, a)];
+	return `M${f(p[0])} ${f(p[1])}L${f(q[0])} ${f(q[1])}`;
+};
+const path = (d: string, cls: string) => `<path d="${d}" class="${cls}"/>`;
+/** Every tick of a scale from `from` to `to`, by `step`: one path for the
+ *  long ones (`isLong`), one for the short. */
+const ticks = (kind: "m" | "s", from: number, to: number, step: number, isLong: (v: number) => boolean) => {
+	let long = "";
+	let short = "";
+	for (let v = from; v <= to; v += step) isLong(v) ? (long += seg(kind, v)) : (short += seg(kind, v));
+	return path(long, `${kind}t M`) + path(short, `${kind}t m`);
 };
 
 /** A numeral on a scale, upright relative to the split. */
@@ -122,31 +125,28 @@ const label = (r: number, a: number, size: number, txt: string, cls: string) => 
 };
 
 // ── The layers ──────────────────────────────────────────────────────────
-// The dial is a stack of SVGs, one per part that moves, each the same box,
-// so the entrance turns each with ONE CSS transform on its <svg> (an HTML
-// box): no attribute is rewritten while it plays, so the page does no SVG
-// layout per frame, only a style recalc and a repaint. Bottom to top:
+// The dial is a stack of same-box SVGs, one per part that moves, so the
+// entrance turns each with ONE CSS transform on its <svg> (an HTML box) and
+// never rewrites inside one: no SVG layout per frame. Bottom to top:
 //   speed  the speed scale and the ghost circle (which no turn changes);
-//   track  the pale band, fixed;
+//   track  the pale band and the MILES and MPH tags, fixed and upright;
 //   lit    the ridden violet: a half-ring whose leading edge is the split,
-//          turned with it, inside a box clipped to the circle's left half, so
-//          what shows is exactly the band from straight down to the split;
+//          and the ◀ at it, turned with it inside a box clipped to the
+//          circle's left half, so what shows is the band from 6 to 9 o'clock;
 //   miles  the miles scale;
-//   act    the activated ticks: one violet tick per scale, drawn at the
-//          split's resting angle and turned to its value on its scale (a
-//          long and a short-grown one each; the one that applies shows);
-//   arrow  the ◀, turned with the split;
-//   units  MILES and MPH, fixed and upright.
+//   actS, actM  the activated tick on each scale: drawn at the split's
+//          resting angle and turned to its value; a long and a short-grown
+//          one each, an SVG each (data-bw-long on the long one), and the one
+//          that applies shows. The switch is the <svg>'s opacity, an HTML
+//          box's: on an SVG child it would cost an SVG layout each hop.
 
 export interface Layers {
 	speed: string;
 	track: string;
 	lit: string;
 	miles: string;
-	actM: { long: string; short: string };
 	actS: { long: string; short: string };
-	arrow: string;
-	units: string;
+	actM: { long: string; short: string };
 }
 
 /** The miles scale's first and last tick for `total` lifetime miles. */
@@ -158,10 +158,9 @@ export function milesRange(total: number): [number, number] {
 export function layers(total: number): Layers {
 	const [from, top] = milesRange(total);
 	let speed = `<circle class="ghost" cx="${f(CX)}" cy="${f(CY)}" r="${f(RB)}" fill="none"/>`;
-	for (let v = 0; v <= 20; v += 0.5) speed += line("s", v, false, v % 1 === 0 ? "st M" : "st m");
+	speed += ticks("s", 0, 20, 0.5, (v) => v % 1 === 0);
 	for (let v = 0; v <= 20; v += 4) speed += label(RING.n, TH + v * DS, 6.6, String(v), "sn");
-	let miles = "";
-	for (let v = from; v <= top; v += 100) miles += line("m", v, false, v % 500 === 0 ? "mt M" : "mt m");
+	let miles = ticks("m", from, top, 100, (v) => v % 500 === 0);
 	for (let v = Math.ceil(from / 500) * 500; v <= top; v += 500)
 		miles += label(R + 21, TH + v * U, 7, v === 0 ? "0" : `${v / 1000}k`, "mn");
 	const unit = (x: number, y: number, txt: string) =>
@@ -170,17 +169,24 @@ export function layers(total: number): Layers {
 	// The ◀: ~1.6:1, an acute tip, its corners softened by a round-joined
 	// stroke of the same ink (CSS); at rest, pointing west on the split line.
 	const at = CX - RB + 11.2;
+	// Value 0's ticks, at the split: 0 is a long tick on both scales; the short
+	// ones are drawn at the next value back round to the split.
+	const act = (kind: "m" | "s", next: number) => ({
+		long: path(seg(kind, 0, true), `${kind}t act`),
+		short: path(seg(kind, next, true), `${kind}t act`),
+	});
 	return {
 		speed,
-		track: `<path class="track" d="${arc(RB, R, 90, 270)}"/>`,
-		lit: `<path class="lit" d="${arc(RB, R, TH - 180, TH)}"/>`,
+		track:
+			`<path class="track" d="${halfRing(RB, R, 90)}"/>` +
+			unit(CX, CY + 21, "MILES") +
+			unit(mphAt[0], mphAt[1] + 1.8, "MPH"),
+		lit:
+			`<path class="lit" d="${halfRing(RB, R, TH - 180)}"/>` +
+			`<path class="arrow" d="M${f(at)} ${f(CY)}L${f(at + 3.2)} ${f(CY - 1)}L${f(at + 3.2)} ${f(CY + 1)}Z"/>`,
 		miles,
-		// Value 0's ticks, at the split: 0 is a long tick on both scales; the
-		// short ones are drawn at the next value back round to the split.
-		actM: { long: line("m", 0, true, "mt act"), short: line("m", 100, true, "mt act") },
-		actS: { long: line("s", 0, true, "st act"), short: line("s", 0.5, true, "st act") },
-		arrow: `<path class="arrow" d="M${f(at)} ${f(CY)}L${f(at + 3.2)} ${f(CY - 1)}L${f(at + 3.2)} ${f(CY + 1)}Z"/>`,
-		units: unit(CX, CY + 21, "MILES") + unit(mphAt[0], mphAt[1] + 1.8, "MPH"),
+		actS: act("s", 0.5),
+		actM: act("m", 100),
 	};
 }
 

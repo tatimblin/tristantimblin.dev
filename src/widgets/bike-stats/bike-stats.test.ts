@@ -57,20 +57,17 @@ describe("speed steps", () => {
 				"2026-10-20,11,54,10800", // October: 24 mi in 1 h
 			),
 		)!;
-		expect(stats.steps.map((s) => [s.label, s.at, Math.round(s.mph * 10) / 10])).toEqual([
-			["PRE", 0, 10],
-			["SEP", 10, 20],
-			["OCT", 30, 24],
+		expect(stats.steps.map((s) => [s.at, Math.round(s.mph * 10) / 10])).toEqual([
+			[0, 10], // before the record
+			[10, 20], // September
+			[30, 24], // October
 		]);
 		expect(stats.lifetime).toBeCloseTo(18, 5);
-		// The dial's speed and the last step agree.
-		expect(stats.mph).toBeCloseTo(stats.steps.at(-1)!.mph, 6);
 	});
 
-	test("the committed file: steps rise through the miles, and end at the month's speed", () => {
+	test("the committed file: steps rise through the miles", () => {
 		const stats = getBikeStats(committed)!;
 		for (let i = 1; i < stats.steps.length; i++) expect(stats.steps[i]!.at).toBeGreaterThanOrEqual(stats.steps[i - 1]!.at);
 		expect(stats.steps.at(-1)!.at).toBeLessThanOrEqual(stats.miles);
-		expect(stats.mph).toBeCloseTo(stats.steps.at(-1)!.mph, 6);
 	});
 });

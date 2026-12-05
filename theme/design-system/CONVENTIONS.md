@@ -299,8 +299,8 @@ is its `client.ts`, whose `mount(el, ctx)` the widget runtime calls when
 **A widget's shape** (`src/widgets/*`): a `<Widget>` with a plain class of its
 own, reading its data at build time; no props unless a page varies one. The entrance is `<Widget>`'s own
 (`reveal`, in WIDGETS.md), so neither the page nor the widget stages it; a
-widget that must react to its reveal keys its CSS on `data-reveal-state="in"` (the bike's slide-in) rather
-than observing on its own. The HEADLINE FIGURE sits at the FOOT of the body
+widget that must react to its reveal keys its CSS on `data-reveal-state="in"` rather
+than observing on its own (a scripted entrance, the Bay Wheels dial's, watches that attribute). The HEADLINE FIGURE sits at the FOOT of the body
 (the contributions total, the visitors, the miles), with the graphic or the
 stat pairs above it, so a row of tiles reads its figures on one line. A
 widget's own rules go in a scoped `<style>` unless one has to reach a DS

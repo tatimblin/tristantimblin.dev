@@ -197,7 +197,7 @@ test.describe("reveal — safety", () => {
 
 		// Poll, don't sample: the entrance runs ~3.5s after the reveal, which
 		// settleReveal() doesn't cover. A detached observer still fails, on the timeout.
-		const expectWatermarkShown = async (when: string) =>
+		const expectDialRanUp = async (when: string) =>
 			expect
 				.poll(odometerAtZero, {
 					timeout: 8000,
@@ -221,7 +221,7 @@ test.describe("reveal — safety", () => {
 		await show();
 		await walkPage(page);
 		await settleReveal(page);
-		await expectWatermarkShown("first load");
+		await expectDialRanUp("first load");
 
 		// Dispatch the click rather than hit-test it, per test 6.
 		await page.evaluate(() => {
@@ -236,7 +236,7 @@ test.describe("reveal — safety", () => {
 
 		await show();
 		await settleReveal(page);
-		await expectWatermarkShown("after a round trip");
+		await expectDialRanUp("after a round trip");
 	});
 });
 

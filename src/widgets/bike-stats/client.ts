@@ -28,7 +28,6 @@ const BACKSTOP_MS = REVEAL_S * 1000 + 3000;
 
 interface Data {
 	miles: number;
-	mph: number;
 	steps: SpeedStep[];
 }
 
@@ -51,29 +50,21 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 	const total = data.miles;
 	if (!(total > 0) || !data.steps?.length) return;
 	const pre = data.steps[1]?.at ?? total;
+	const mph = data.steps.at(-1)!.mph;
 	const speedAt = (mi: number) => {
 		let cur = data.steps[0]!;
 		for (const s of data.steps) if (mi >= s.at) cur = s;
 		return cur.mph;
 	};
 
-	// Each moving layer is an <svg> turned by one CSS transform (./dial.ts
-	// layers): nothing inside an SVG is rewritten while this plays, so a frame
-	// costs a style recalc and a repaint, never an SVG layout.
-	const turned = (key: string) => [...dial.querySelectorAll<SVGSVGElement>(`[data-bw-turn="${key}"]`)];
-	const L = {
-		speed: turned("speed"),
-		miles: turned("miles"),
-		split: turned("split"),
-		actS: turned("actS"),
-		actM: turned("actM"),
-	};
+	// Each moving layer is an <svg> turned by one CSS transform (./dial.ts layers).
+	const layer = (key: string) => [...dial.querySelectorAll<SVGSVGElement>(`[data-bw-turn="${key}"]`)];
+	const [speed, miles, split, actS, actM] = [layer("speed"), layer("miles"), layer("split"), layer("actS"), layer("actM")];
 	const wheels = [...widget.querySelectorAll<HTMLElement>("[data-bw-wheel]")];
 	const cols = wheels.map((w) => w.firstElementChild as HTMLElement);
 
 	const set = (els: SVGSVGElement[], deg: number) => {
-		const t = `rotate(${deg.toFixed(3)}deg)`;
-		for (const el of els) el.style.transform = t;
+		for (const el of els) el.style.transform = `rotate(${deg.toFixed(3)}deg)`;
 	};
 	// The activated tick: the long or the short one shows, a hard switch.
 	const show = (els: SVGSVGElement[], long: boolean) => {
@@ -81,15 +72,15 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 	};
 
 	let lead = -1;
-	const paint = (mi: number, mph: number, settled = false) => {
-		const t = turns(mi, mph, total);
-		set(L.speed, t.speed);
-		set(L.miles, t.miles);
-		set(L.split, t.split);
-		set(L.actS, t.actS);
-		set(L.actM, t.actM);
-		show(L.actS, t.sLong);
-		show(L.actM, t.mLong);
+	const paint = (mi: number, speedNow: number, settled = false) => {
+		const t = turns(mi, speedNow, total);
+		set(speed, t.speed);
+		set(miles, t.miles);
+		set(split, t.split);
+		set(actS, t.actS);
+		set(actM, t.actM);
+		show(actS, t.sLong);
+		show(actM, t.mLong);
 		const pos = wheelPos(mi, settled);
 		cols.forEach((c, i) => (c.style.transform = `translateY(${f(-pos[i]! * PITCH)}em)`));
 		const z = leadingZeros(mi);
@@ -111,7 +102,7 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 		stop?.();
 		clearTimeout(backstop);
 		watch.disconnect();
-		paint(total, data.mph, true);
+		paint(total, mph, true);
 	};
 	signal.addEventListener("abort", finish, { once: true });
 

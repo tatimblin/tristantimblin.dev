@@ -100,7 +100,9 @@ the entrance is another, at the in-view line, through `arrivals()`, the
 one-shot form that reports what came into view together. Don't start an
 IntersectionObserver for a widget; take a subscription. Never hold a card's content
 back for the entrance from inside the widget; key CSS on
-`data-reveal-state="in"` if something must wait for it (the bike's slide-in).
+`data-reveal-state="in"` if something must wait for it. A scripted entrance
+(the Bay Wheels dial's run-up) watches that attribute from its `mount`, with
+a MutationObserver, and lands on the built state on every way out.
 
 ## Containment (`<Widget contain>`)
 

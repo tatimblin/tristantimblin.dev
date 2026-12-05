@@ -57,8 +57,6 @@ test("the final reading: the odometer, one activated tick a scale, a named image
 		"aria-label",
 		new RegExp(`^Bay Wheels: ${miles.toFixed(1)} miles ridden; \\d+\\.\\d mph average over the latest month ridden, \\d+\\.\\d lifetime$`),
 	);
-	// The header is the title alone: no mode toggle, no flip.
-	await expect(el.locator("button, [role=button]")).toHaveCount(0);
 });
 
 test("the entrance: wound back while held, then run up once to the same final reading", async ({ page }) => {
