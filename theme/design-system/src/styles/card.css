@@ -32,15 +32,15 @@
    stripe). The row is LAYOUT only: the title is a Mono (CardHeader.astro), a
    Pill or handle in the meta slot carries its own voice. Fixed line-height of
    1 so the row is exactly as tall as its label plus padding. The block
-   padding is a third of --space-6 (10.67px), so the header's rule sits where
-   the old site's did. */
+   padding is --card-header-pad-block (a space step), so the header is a
+   tight band over the body. */
 .ds-card-header {
 	position: relative;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
 	gap: var(--space-2);
-	padding-block: calc(var(--space-6) / 3);
+	padding-block: var(--card-header-pad-block, var(--space-1));
 	padding-inline: var(--card-header-pad, var(--space-4));
 	line-height: 1;
 	white-space: nowrap;

@@ -314,6 +314,13 @@
 	 * pull quote's accent bar. One width, so the bars agree. */
 	--bar-width: 2px;
 
+	/* A card header's block padding, each side: a space step above and below
+	 * the row's reserved pill height (--space-5), so the header is 4 + 24 + 4
+	 * and its rule. Tight, since every pixel the chrome takes is one the
+	 * card's graphic loses. A token because the videos card's opener parks
+	 * its tile on the header's height (videos.css --vc-head-h). */
+	--card-header-pad-block: var(--space-1);
+
 	/* THE VOICES, as custom properties, for a consumer that cannot take the
 	 * classes — a web component's shadow DOM styled through ::part(), a
 	 * canvas: the LABEL voice (Mono's caps/text voice — the UI face, small;
