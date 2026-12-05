@@ -32,10 +32,10 @@ const u = (n: number) => `calc(var(--bw-k) * ${+n.toFixed(3)})`;
 
 // The bike (tools/bike-stats/texture.mjs): the photo on its own white, its
 // top-left corner this many units right of the body's left and up from its
-// middle, this wide. The photo cuts the front wheel off at its left edge:
-// that edge sits under the band, so the wheel runs behind the dial rather
-// than stopping short; its bottom and right edges are off the card.
-const BIKE = { x: 50, y: -84, w: 172 };
+// middle, this wide: the front (basket, fork, wheel) inside the dial. The
+// photo cuts the front wheel off at its left edge, so that edge fades in
+// (.wx-bw-img's mask); its bottom and right edges are off the card.
+const BIKE = { x: 86, y: -84, w: 172 };
 const bikeStyle = [`width:${u(BIKE.w)}`, `left:${u(BIKE.x)}`, `margin-top:${u(BIKE.y)}`].join(";");
 const bikeImg = {
 	src: "/bike-stats/bike.webp",
@@ -176,6 +176,7 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		block-size: auto;
 		opacity: var(--bw-bike);
 		mix-blend-mode: multiply;
+		mask-image: linear-gradient(90deg, transparent, #000 12%);
 	}
 	:global([data-theme="dark"]) .wx-bw-img {
 		filter: invert(1);
