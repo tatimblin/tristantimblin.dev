@@ -19,7 +19,7 @@ import {
 	THEMES,
 } from "./palette";
 import { cellAt, centre, CX, CY, hexPath, R, R_DRAWN, spiral } from "./shared";
-import { stepTimes } from "./replay";
+import { bucketOf, stepTimes, swapTimes } from "./replay";
 
 /** The YYYY-MM-DD `days` before `today`'s. */
 const daysBefore = (today: string, days: number) =>
@@ -188,14 +188,40 @@ describe("spiral geometry", () => {
 });
 
 describe("the replay's steps", () => {
-	test("quick at first, then a long tail: each interval longer, the last ~500ms, ~2.6s in all", () => {
+	test("quick at first, then a long tail: each interval longer, the last ~850ms, ~3.2s of beats", () => {
 		const t = stepTimes(14);
 		const gaps = t.map((v, i) => v - (t[i - 1] ?? 0));
-		expect(gaps[0]).toBeLessThan(50);
+		expect(gaps[0]).toBeLessThan(30);
 		for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThan(gaps[i - 1]!);
-		expect(gaps.at(-1)).toBeCloseTo(500, 6);
-		expect(t.at(-1)).toBeGreaterThan(2400);
-		expect(t.at(-1)).toBeLessThan(3200);
+		expect(gaps.at(-1)).toBeCloseTo(850, 6);
+		expect(t.at(-1)).toBeGreaterThan(2900);
+		expect(t.at(-1)).toBeLessThan(3400);
+	});
+
+	test("the scatter: seeded buckets, ≤25% of the room early and ≤60% late, never past the next beat; settled by ~3.7s", () => {
+		const t = stepTimes(14);
+		const swap = swapTimes(t);
+		// Seeded: the same buckets every time, all eight used, none dominant.
+		const counts = Array(8).fill(0);
+		for (let j = 0; j < 500; j++) {
+			expect(bucketOf(j)).toBe(bucketOf(j));
+			counts[bucketOf(j)]++;
+		}
+		for (const c of counts) expect(c).toBeGreaterThan(40);
+		for (let m = 0; m < 14; m++) {
+			const room = m < 13 ? t[m + 1]! - t[m]! : t[m]! - t[m - 1]!;
+			const most = swap(m, 0, 7) - t[m]!;
+			expect(swap(m, 0, 0)).toBeCloseTo(t[m]!, 6); // bucket 0 is on the beat
+			expect(most).toBeLessThanOrEqual((m < 4 ? 0.25 : 0.6) * room + 1e-9);
+			// Each slot's times rise step on step.
+			if (m < 13) for (let b = 0; b < 8; b++) expect(swap(m, 5, b)).toBeLessThan(swap(m + 1, 5, b));
+			// And the outward bias holds: a ring further out swaps later.
+			expect(swap(m, 3, 2)).toBeGreaterThan(swap(m, 2, 2));
+		}
+		expect(swap(13, 0, 7) - t[13]!).toBeGreaterThan(0.45 * (t[13]! - t[12]!)); // looser in the tail
+		const settled = swap(13, 13, 7);
+		expect(settled).toBeGreaterThan(3300);
+		expect(settled).toBeLessThan(3900);
 	});
 });
 
