@@ -11,23 +11,25 @@
 // are a flat grey, empty days the faintest. So the colours carry the
 // languages, and there is no other key.
 //
-// One label, top-left, and only names in it: no dates, counts or states. At
-// rest it is the stars on the owner's own public repositories, with the
-// card's main language under it. Each upstream day on the card (a day a
-// pull request to someone else's public repository was opened) carries
-// GitHub's PR icon in its hex, a shade of the hex's own colour (or the ink
-// or the card where no shade stands out enough), and is a link to its PR: the
-// card's only tab stops, whose accessible names carry the PR's number and
-// date. Today's hex, at the centre, is grown over the gutter round it into
-// one slightly bigger, gapless tile.
+// One label, top-left, naming a day: what the owner worked on. Its big text
+// is the day's PROJECT, the public repository with the most of that day's
+// commits, over that repository's language; a day without one (its top
+// repository private, or no commits) shows the stars on the owner's own
+// public repositories instead. A day with a project links to it. At rest
+// the label names today. Each upstream day on the card (a day a pull request
+// to someone else's public repository was opened) carries GitHub's PR icon
+// in its hex, a shade of the hex's own colour (or the ink or the card where
+// no shade stands out enough), and is a link to its PR, with an accessible
+// name carrying the PR's number and date; its label is the PR's repository
+// with the icon.
 //
-// ./client.ts brings it to life. Only the upstream PR days are interactive:
-// hovering or focusing one swaps the label to the PR icon (Octicons) and its
-// repo and shrinks its hex a little; on touch the first tap selects one and
-// the label becomes its link. Every other day is picture only. On a fine pointer the whole comb drifts a few px toward
-// it. The first time the page shows the card, the comb replays the last
-// fortnight up to today like a radar loop (./replay.ts). Without the script
-// the card is the rest state and the PR days are plain links.
+// ./client.ts brings it to life: hovering any day (or tapping it, on touch)
+// names it, and a click opens its link; the keyboard reaches the PR days
+// as tab stops and every day through the label (arrow keys). On a fine
+// pointer the whole comb drifts a few px toward it. The first time the page
+// shows the card, the comb replays the last fortnight up to today like a
+// radar loop (./replay.ts), the label naming each day as it comes. Without
+// the script the card is the rest state and its links are plain links.
 //
 // The comb is one SVG, drawn here at build time in a fixed space
 // (./shared.ts) and stretched to the body's width: one <path> per fill
@@ -109,37 +111,40 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 									</g>
 								</a>
 							))}
-							{/* Today: its hex grown over the gutter round it (./shared.ts
-							    R_TODAY), last so it lies over the gaps, not the neighbours.
-							    No icon unless today is a PR day (then it is the link's hex,
-							    grown the same, with its icon). */}
-							{card.today && <path class={card.today.cls} d={card.today.d} />}
+							{/* The day pointed at, selected or stepped to: an outline in the
+							    card's colour over its edge, which reads as the hex shrinking
+							    a little, as a PR day's does (./client.ts draws it). */}
+							<path class="wx-gh-hov" d="" data-gh-hov />
 						</svg>
 					</div>
 
-					{/* The one label. An <a> with no href (so neither a link nor a tab
-					    stop) until a tap on touch selects an upstream day and the
-					    script makes it that PR's link. */}
-					<a class="wx-gh-label" data-gh-label>
-						<span class="wx-gh-rest" data-gh-rest>
-							<Figure unit="stars" class="wx-gh-figure">
-								{card.stars.toLocaleString("en-US")}
-							</Figure>
-							{card.main && (
-								<Mono class="wx-gh-line">
-									<i class="wx-gh-sw sw-0" />
-									{card.main}
-								</Mono>
-							)}
+					{/* The one label: a day's headline (./github.ts headline), here
+					    today's. Its kind (data-kind) picks what shows: a project's
+					    name over its language, a PR's repository with the PR icon, or
+					    the stars. A day with a link makes the label that link; without
+					    the script it is today's. */}
+					<a
+						class="wx-gh-label"
+						data-gh-label
+						data-kind={card.rest.kind}
+						data-stars={card.stars.toLocaleString("en-US")}
+						{...(card.rest.kind === "repo"
+							? { href: card.rest.url, target: "_blank", rel: "noopener", "aria-label": card.rest.label }
+							: {})}
+					>
+						<span class="wx-gh-big">
+							<svg class="wx-gh-pr" viewBox="0 0 16 16" aria-hidden="true">
+								<path d={PR_OPEN} />
+							</svg>
+							<span class="wx-gh-name" data-gh-big>{card.rest.kind === "repo" ? card.rest.short : ""}</span>
 						</span>
-						<span class="wx-gh-day" data-gh-day hidden>
-							<Mono variant="value" size={1} class="wx-gh-name">
-								<svg class="wx-gh-pr" viewBox="0 0 16 16" aria-hidden="true">
-									<path d={PR_OPEN} />
-								</svg>
-								<span data-gh-t1 />
-							</Mono>
-						</span>
+						<Figure unit="stars" class="wx-gh-figure">
+							{card.stars.toLocaleString("en-US")}
+						</Figure>
+						<Mono class="wx-gh-line">
+							<i class={`wx-gh-sw ${card.rest.kind === "repo" ? card.rest.sw : ""}`} data-gh-sw />
+							<span data-gh-lang>{card.rest.kind === "repo" ? (card.rest.lang ?? "") : ""}</span>
+						</Mono>
 					</a>
 
 					<script is:inline type="application/json" data-gh-data set:html={JSON.stringify(card.data)} />
@@ -215,6 +220,16 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 	.wx-gh-hit {
 		fill: transparent;
 	}
+	/* The day pointed at, selected or stepped to (./client.ts): an outline
+	   in the card's colour over its edge, so it reads as the hex shrinking a
+	   little, as a PR day's does. */
+	.wx-gh-hov {
+		fill: none;
+		stroke: var(--card-background);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+		pointer-events: none;
+	}
 	/* An upstream day's PR icon, tone on tone: a shade of its own hex's
 	   ramp (the ic-* rules, ./github.ts paletteTable). */
 	.wx-gh-glyph {
@@ -250,6 +265,8 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		display: flex;
 		flex-direction: column;
 		padding: var(--space-1);
+		/* A long project name ellipsises short of the card's far edge. */
+		max-inline-size: calc(100% - 2 * var(--space-2));
 		color: var(--text-primary);
 		text-decoration: none;
 		pointer-events: none;
@@ -286,29 +303,61 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		);
 		pointer-events: none;
 	}
-	/* A selected upstream day's label is its PR's link (touch): a target of
-	   at least 24px, the name underlined. */
+	/* With a link (the day has a project or a PR), the label is that link:
+	   a target of at least 24px on touch, the name underlined. */
 	.wx-gh-label[href] {
 		pointer-events: auto;
 		cursor: pointer;
 		min-block-size: 24px;
 		min-inline-size: 24px;
 	}
-	.wx-gh-label[href] [data-gh-t1] {
+	.wx-gh-label[href] .wx-gh-name {
 		text-decoration: underline;
 		text-underline-offset: var(--link-underline-offset);
 		text-decoration-thickness: var(--link-underline-thickness);
 	}
-	.wx-gh-rest,
-	.wx-gh-day {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-1);
+	/* The keyboard's path through the days (./client.ts): its ring. */
+	.wx-gh-label:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-ring-offset);
+		border-radius: var(--radius-box);
 	}
-	.wx-gh-rest[hidden],
-	.wx-gh-day[hidden] {
+	/* What shows, by the day's kind: a project's name over its language; a
+	   PR's repository with the PR icon; or the stars alone. */
+	.wx-gh-big,
+	.wx-gh-figure,
+	.wx-gh-line,
+	.wx-gh-pr {
 		display: none;
+	}
+	.wx-gh-label:is([data-kind="repo"], [data-kind="pr"]) .wx-gh-big,
+	.wx-gh-label[data-kind="repo"] .wx-gh-line,
+	.wx-gh-label[data-kind="pr"] .wx-gh-pr {
+		display: inline-flex;
+	}
+	.wx-gh-label[data-kind="stars"] .wx-gh-figure {
+		display: flex;
+	}
+	/* The big text: a project's name, in the figure voice at the step the
+	   stars take, ellipsised where a long name meets the card's middle. */
+	.wx-gh-big {
+		align-items: center;
+		gap: var(--space-1);
+		max-inline-size: 100%;
+		font-family: var(--voice-figure-family);
+		font-weight: var(--voice-figure-weight);
+		letter-spacing: var(--voice-figure-tracking);
+		font-size: var(--widget-font-md);
+		line-height: 1.1;
+	}
+	.wx-gh-name {
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.wx-gh-label > * + * {
+		margin-block-start: var(--space-1);
 	}
 	/* The stars: the Figure, at a step under a headline figure's (it labels
 	   a picture rather than being the card's headline), its unit small. */
@@ -321,15 +370,12 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		font-size: var(--gh-small);
 		white-space: nowrap;
 	}
-	/* A label line: its swatch (or icon) then its name. */
-	.wx-gh-line,
-	.wx-gh-name {
-		display: inline-flex;
+	/* The language line: its swatch, then its name. */
+	.wx-gh-line {
 		align-items: center;
 		gap: var(--space-1);
-		white-space: nowrap;
 	}
-	/* The main language's swatch: its mid step (the fills' CSS). */
+	/* A language's swatch: its mid step (the fills' CSS). */
 	.wx-gh-sw {
 		display: inline-block;
 		inline-size: 6px;
@@ -337,8 +383,8 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		border-radius: 1px;
 		flex: none;
 	}
-	/* A PR day's label: the PR icon (./octicons.ts) before the repo, in the
-	   label's ink, not GitHub's green, at the text's cap height. */
+	/* A PR day's icon (./octicons.ts) before its repository, in the label's
+	   ink, not GitHub's green, at the text's cap height. */
 	.wx-gh-pr {
 		flex: none;
 		block-size: 0.72em;

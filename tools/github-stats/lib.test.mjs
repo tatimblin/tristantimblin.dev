@@ -1,22 +1,29 @@
 import { readFileSync } from "node:fs";
-import { calendarDays, dayLanguages, localDate, summarise, totalStars, upstreamPRs } from "./lib.mjs";
+import { calendarDays, dayLanguages, dayProjects, localDate, projectTable, summarise, totalStars, upstreamPRs } from "./lib.mjs";
 
 /* Fixtures in the shapes of GitHub's GraphQL viewer.contributionsCollection,
    with every page of contributions gathered onto `nodes` (fetch.mjs gather). */
 const ME = "me-the-viewer";
 const commit = (occurredAt, commitCount) => ({ occurredAt, commitCount });
+const repo = (id, name, isPrivate, lang) => ({
+	id,
+	nameWithOwner: name,
+	isPrivate,
+	url: `https://github.com/${name}`,
+	primaryLanguage: lang,
+});
 const commitRepos = [
 	// The viewer's own private repository: its language may be published, never its name.
 	{
-		repository: { id: "R_secret", primaryLanguage: { name: "Rust", color: "#DEA584" } },
-		nodes: [commit("2026-12-01T08:00:00Z", 3), commit("2026-12-02T08:00:00Z", 1)],
+		repository: repo("R_secret", `${ME}/secret-engine`, true, { name: "Rust", color: "#DEA584" }),
+		nodes: [commit("2026-12-01T08:00:00Z", 3), commit("2026-12-02T08:00:00Z", 1), commit("2026-12-03T08:00:00Z", 4)],
 	},
 	{
-		repository: { id: "R_site", primaryLanguage: { name: "TypeScript", color: "#3178c6" } },
-		nodes: [commit("2026-12-02T08:00:00Z", 5), commit("2026-07-04T07:00:00Z", 2)],
+		repository: repo("R_site", `${ME}/public-site`, false, { name: "TypeScript", color: "#3178c6" }),
+		nodes: [commit("2026-12-02T08:00:00Z", 5), commit("2026-07-04T07:00:00Z", 2), commit("2026-12-01T08:00:00Z", 1)],
 	},
-	// No primary language: counted in the calendar, never as a language.
-	{ repository: { id: "R_docs", primaryLanguage: null }, nodes: [commit("2026-12-03T08:00:00Z", 4)] },
+	// No primary language: counted in the calendar, never as a language; public, so a project.
+	{ repository: repo("R_docs", "someone/docs", false, null), nodes: [commit("2026-12-03T08:00:00Z", 4)] },
 ];
 const pr = (repo, isPrivate, owner, nodes) => ({
 	repository: { id: `R_${repo}`, nameWithOwner: repo, isPrivate, owner: { login: owner } },
@@ -70,11 +77,12 @@ describe("days", () => {
 	test("commits per language per day, summed across repositories, dates ascending", () => {
 		expect(dayLanguages(commitRepos)).toEqual({
 			"2026-07-04": { TypeScript: 2 },
-			"2026-12-01": { Rust: 3 },
+			"2026-12-01": { Rust: 3, TypeScript: 1 },
 			"2026-12-02": { Rust: 1, TypeScript: 5 },
+			"2026-12-03": { Rust: 4 },
 		});
 		// Published: only the calendar's days (the fixture's starts on 1 Dec).
-		expect(Object.keys(out.dayLanguages)).toEqual(["2026-12-01", "2026-12-02"]);
+		expect(Object.keys(out.dayLanguages)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
 	});
 
 	test("each published language's linguist colour, lower-case, and no others", () => {
@@ -108,6 +116,40 @@ describe("calendar", () => {
 			["2026-11-30", 3],
 		]);
 		expect(calendarDays([raw([["2026-11-29", 2], ["2026-11-30", 3]])], 1)).toEqual([["2026-11-30", 3]]);
+	});
+});
+
+describe("projects", () => {
+	const projects = dayProjects(commitRepos);
+
+	test("a day's project is the repository with the most of its commits, if public", () => {
+		expect(projects.get("2026-12-02")?.nameWithOwner).toBe(`${ME}/public-site`);
+		expect(projects.get("2026-07-04")?.nameWithOwner).toBe(`${ME}/public-site`);
+	});
+
+	test("a private top repository makes the day null, even beside a smaller public one", () => {
+		// 1 Dec: the private repo 3 commits, the public site 1.
+		expect(projects.get("2026-12-01")).toBeNull();
+	});
+
+	test("a private repository tying the top makes the day null", () => {
+		// 3 Dec: the private repo 4, someone/docs 4.
+		expect(projects.get("2026-12-03")).toBeNull();
+	});
+
+	test("unknown visibility counts as private", () => {
+		const unknown = [{ repository: { ...commitRepos[1].repository, isPrivate: undefined }, nodes: commitRepos[1].nodes }];
+		expect(dayProjects(unknown).get("2026-12-02")).toBeNull();
+	});
+
+	test("published as a table of the public ones and an index a day, null for private or empty", () => {
+		const days = [["2026-12-01", 4], ["2026-12-02", 6], ["2026-12-03", 8], ["2026-12-04", 0]];
+		expect(projectTable(days, projects)).toEqual({
+			repos: [{ name: `${ME}/public-site`, url: `https://github.com/${ME}/public-site`, lang: "TypeScript" }],
+			index: [null, 0, null, null],
+		});
+		expect(out.days.map((d) => d[2])).toEqual([null, 0, null]);
+		expect(out.repos).toEqual([{ name: `${ME}/public-site`, url: `https://github.com/${ME}/public-site`, lang: "TypeScript" }]);
 	});
 });
 
@@ -162,6 +204,7 @@ describe("privacy", () => {
 			"username",
 			"stars",
 			"days",
+			"repos",
 			"dayLanguages",
 			"languageColors",
 			"upstream",
@@ -169,11 +212,22 @@ describe("privacy", () => {
 		for (const u of out.upstream) expect(Object.keys(u)).toEqual(["date", "repo", "number", "url"]);
 	});
 
-	test("no private or own repository, by name, id or URL", () => {
-		for (const leak of ["internal-thing", "acme-private", "my-public-site", "my-secret-app", "shouty", "R_", "starry-repo", "quiet-repo", "other-repo"])
+	test("no private repository, by name, id or URL; no repository but a public project's or an upstream PR's", () => {
+		for (const leak of [
+			"secret-engine",
+			"internal-thing",
+			"acme-private",
+			"my-public-site",
+			"my-secret-app",
+			"shouty",
+			"R_",
+			"starry-repo",
+			"quiet-repo",
+			"other-repo",
+		])
 			expect(json).not.toContain(leak);
-		// The viewer's login appears once, as the username, never in a repository path.
-		expect(json.split(ME).length - 1).toBe(1);
+		// The viewer's login: the username, and the public project's name and URL.
+		expect(json.split(ME).length - 1).toBe(3);
 	});
 
 	test("the language map holds language names and counts, nothing else", () => {
@@ -205,8 +259,19 @@ describe("src/data/github.json", () => {
 		}
 	});
 
-	test("no repository path anywhere but upstream's", () => {
-		const allowed = new Set((file.upstream ?? []).flatMap((u) => [u.repo, u.url]));
+	test("each project is a public repository's name and its github.com URL, and every day's index is in range", () => {
+		for (const r of file.repos ?? []) {
+			expect(Object.keys(r)).toEqual(["name", "url", "lang"]);
+			expect(r.url).toBe(`https://github.com/${r.name}`);
+		}
+		for (const [, , i] of file.days) if (i !== null) expect(file.repos[i]).toBeDefined();
+	});
+
+	test("no repository path anywhere but the projects' and upstream's", () => {
+		const allowed = new Set([
+			...(file.upstream ?? []).flatMap((u) => [u.repo, u.url]),
+			...(file.repos ?? []).flatMap((r) => [r.name, r.url]),
+		]);
 		const rest = strings({ ...file, upstream: undefined }).filter((s) => !allowed.has(s));
 		// A repository path (owner/name) or a github.com URL other than the profile's.
 		for (const s of rest) {

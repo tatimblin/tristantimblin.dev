@@ -72,7 +72,7 @@ export const WIDGET_GZIP = {
 	amc: 7500,
 	"bike-stats": 1745,
 	cursive: 1300,
-	github: 3850,
+	github: 4600, // 2026-12-05: 3985 with the per-day projects (headline, hit-testing every day, the label's keys)
 	hevy: 2250,
 	"now-playing": 7100,
 	readers: 1300,
@@ -92,7 +92,11 @@ export const ENGINE = {
 	// 2026-12-04 with the Hevy card (each card's reveal adds style work as
 	// it scrolls in): 31/295 on CI.
 	load: { desktop: { layouts: 105, styles: 212 }, mobile: { layouts: 110, styles: 258 } },
-	scroll: { desktop: { layouts: 42, styles: 438 }, mobile: { layouts: 47, styles: 443 } },
+	// 2026-12-05: the GitHub card's label now steps through the fortnight's
+	// projects as its replay plays in the scroll pass (owner's ask): +19
+	// layouts measured at either width (desktop 20 → 39, phone 32 → 51, the
+	// replay with and without the steps), added to the old budgets.
+	scroll: { desktop: { layouts: 61, styles: 438 }, mobile: { layouts: 66, styles: 443 } },
 };
 
 /** Longest script time inside one animation frame during the wheel pass (ms). */

@@ -21,7 +21,7 @@
 // out lands on the real card. Without the script, or under reduced motion,
 // it never starts.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
-import { centre, drawn, hexPath, R_DRAWN, R_TODAY, type Replay, spiral, VIEW_W } from "./shared";
+import { centre, drawn, hexPath, R_DRAWN, type Replay, spiral, VIEW_W } from "./shared";
 
 /** A beat for the card's own fade to begin. */
 const DELAY = 400;
@@ -50,13 +50,16 @@ const BACKSTOP = DELAY + 5000;
 
 /**
  * Sets the entrance up on a mounted card that has not been shown yet, and
- * returns whether it did. `done` runs once it has ended, however it ended.
+ * returns whether it did. `day(k)` runs each time the centre steps to the
+ * day k back (the label follows it), from n down to 0; `done` once it has
+ * ended, however it ended.
  */
 export function replay(
 	widget: HTMLElement,
 	layer: SVGSVGElement,
 	r: Replay,
 	{ frame, activity, signal }: WidgetContext,
+	day: (k: number) => void,
 	done: () => void,
 ): boolean {
 	const root = document.documentElement;
@@ -111,8 +114,6 @@ export function replay(
 	const rings = Math.max(0, ...slots.map((c) => c.ring)) + 1;
 	// Each slot's hexagon, built once: a redraw only gathers them by colour.
 	const shape = slots.map(({ x, y }) => new Path2D(hexPath(x, y, R_DRAWN)));
-	// Today's slot, the centre, is always drawn grown (as the comb draws it).
-	const big = new Path2D(hexPath(pos[0]?.[0] ?? 0, pos[0]?.[1] ?? 0, R_TODAY));
 	const glyph = new Path2D(r.icon);
 	const isz = r.iconSize;
 
@@ -136,8 +137,6 @@ export function replay(
 			ctx.fillStyle = colour[c]!;
 			ctx.fill(p);
 		}
-		ctx.fillStyle = colour[code(at[0]!)]!;
-		ctx.fill(big);
 		const g = (isz / 16) * scale;
 		ctx.lineWidth = 0.5;
 		for (const d of r.up) {
@@ -171,6 +170,7 @@ export function replay(
 	);
 	frame(() => {
 		if (!over && scale) draw(Array(rings).fill(n));
+		if (!over) day(n);
 		return false;
 	});
 
@@ -204,6 +204,7 @@ export function replay(
 			const key = at.join();
 			try {
 				if (key !== shown && scale) {
+					if (at[0] !== Number(shown.split(",")[0])) day(at[0]!);
 					shown = key;
 					draw(at);
 				}
