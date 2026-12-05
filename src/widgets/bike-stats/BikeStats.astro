@@ -206,6 +206,11 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		clip-path: inset(0 calc(100% - var(--bw-cx)) 0 0);
 	}
 	/* Hairlines a device pixel apart from the dial's scale: 1px on every card. */
+	/* the paving's cuts: hairlines too, in the lavender (dial.ts) */
+	.wx-bw-dial :global(.cut) {
+		stroke-width: 1px;
+		vector-effect: non-scaling-stroke;
+	}
 	.wx-bw-dial :global(:is(.mt, .st, .ghost)) {
 		fill: none;
 		stroke: var(--text-primary);
@@ -285,7 +290,7 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 	.wx-bw-dial :global(.deep) {
 		fill: color-mix(in oklab, var(--baywheels) 55%, black);
 	}
-	.wx-bw-dial [data-bw-deep] {
+	:global(.wx-baywheels[data-reveal-state="in"]) .wx-bw-dial [data-bw-deep] {
 		transition: opacity 0.8s ease-out;
 	}
 	.wx-bw-dial :global(text) {

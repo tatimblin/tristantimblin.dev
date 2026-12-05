@@ -94,9 +94,9 @@ export function halfArcs(r0: number, r1: number, a0: number): string {
 	return arc(r1) + arc(r0);
 }
 
-/** A half-ring, r0–r1, clockwise from angle a0 to a0 + 180°. */
-export function halfRing(r0: number, r1: number, a0: number): string {
-	const [p0, p1, q1, q0] = [P(r1, a0), P(r1, a0 + 180), P(r0, a0 + 180), P(r0, a0)];
+/** A ring's sector, r0–r1, clockwise from angle a0 to a1 (at most a half turn). */
+function sector(r0: number, r1: number, a0: number, a1: number): string {
+	const [p0, p1, q1, q0] = [P(r1, a0), P(r1, a1), P(r0, a1), P(r0, a0)];
 	return `M${f(p0[0])} ${f(p0[1])}A${f(r1)} ${f(r1)} 0 0 1 ${f(p1[0])} ${f(p1[1])}L${f(q1[0])} ${f(q1[1])}A${f(r0)} ${f(r0)} 0 0 0 ${f(q0[0])} ${f(q0[1])}Z`;
 }
 
@@ -193,15 +193,12 @@ export interface Layers {
 export const CYL = { lit: "wx-bw-cyl-lit", track: "wx-bw-cyl-track" };
 
 /** The miles scale's first and last tick for `total` lifetime miles. */
+/** A half-ring, r0–r1, clockwise from angle a0 to a0 + 180°. */
+export const halfRing = (r0: number, r1: number, a0: number) => sector(r0, r1, a0, a0 + 180);
+
 export function milesRange(total: number): [number, number] {
 	const top = milesTick(total) + MILES_PAST;
 	return [Math.max(0, top - MILES_TURN), top];
-}
-
-/** A band's sector, RB–R, from `a0` to `a1` degrees (under a half turn). */
-function sector(a0: number, a1: number): string {
-	const [p0, p1, q1, q0] = [P(R, a0), P(R, a1), P(RB, a1), P(RB, a0)];
-	return `M${f(p0[0])} ${f(p0[1])}A${f(R)} ${f(R)} 0 0 1 ${f(p1[0])} ${f(p1[1])}L${f(q1[0])} ${f(q1[1])}A${f(RB)} ${f(RB)} 0 0 0 ${f(q0[0])} ${f(q0[1])}Z`;
 }
 
 /** A long day's sliver is at least this wide (degrees): a day's miles are
@@ -227,12 +224,13 @@ export function layers(total: number, cuts: readonly number[] = [], long: readon
 		cut += `M${f(p[0])} ${f(p[1])}L${f(q[0])} ${f(q[1])}`;
 	}
 	if (cut) miles = `<path d="${cut}" class="cut" stroke="url(#${CYL.track})"/>` + miles;
-	// The long days, on the scale: centred on the day, widened to LONG_MIN.
+	// The long days, on the scale: centred on the day, widened to LONG_MIN,
+	// but never past the total (the split, at rest), into the lavender.
 	let deep = "";
 	for (const [a, b] of long) {
-		if (a < from || b > total) continue;
+		if (a <= from || b > total) continue;
 		const [mid, half] = [TH + ((a + b) / 2) * U, Math.max((b - a) * U, LONG_MIN) / 2];
-		deep += sector(mid - half, mid + half);
+		deep += sector(RB, R, mid - half, Math.min(mid + half, TH + total * U));
 	}
 	const unit = (x: number, y: number, txt: string) =>
 		`<text class="unit" font-size="5" text-anchor="middle" x="${f(x)}" y="${f(y)}">${txt}</text>`;
@@ -325,8 +323,9 @@ export const REVEAL_S = 3.4;
 /** One recent day: the wheels roll its miles over ROLL of it, then rest. */
 export const DAY_S = 0.18;
 const ROLL = 0.65;
-/** The whole run, with `days` recent days. */
-export const revealEnd = (days: number) => REVEAL_S + days * DAY_S;
+/** The whole run, with these recent days (none, when none was ridden:
+ *  milesAt has no tail to play then). */
+export const revealEnd = (recent: readonly number[]) => REVEAL_S + (recent.some((m) => m > 0) ? recent.length * DAY_S : 0);
 /** The share of it the stretch before the record (one flat average) takes. */
 const PRE_T = 0.15;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;

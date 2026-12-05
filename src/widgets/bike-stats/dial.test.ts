@@ -5,6 +5,8 @@ import {
 	halfRing,
 	DS,
 	CYL,
+	f,
+	P,
 	layers,
 	leadingZeros,
 	milesAt,
@@ -225,15 +227,16 @@ describe("the entrance's clock", () => {
 
 	test("then the recent days, one at a time: each ride rolls on and rests, a day off just rests", () => {
 		const recent = [2, 0, 3.5];
-		expect(revealEnd(3)).toBeCloseTo(REVEAL_S + 3 * DAY_S, 9);
+		expect(revealEnd(recent)).toBeCloseTo(REVEAL_S + 3 * DAY_S, 9);
+		expect(revealEnd([0, 0, 0])).toBe(REVEAL_S); // nothing ridden: no tail to wait for
 		// the main run settles where the recent days begin
 		expect(milesAt(REVEAL_S, 1711.6, 937.6, recent)).toBeCloseTo(1706.1, 6);
 		// each day ends on its own total, and holds through its rest
 		expect(milesAt(REVEAL_S + DAY_S * 0.99, 1711.6, 937.6, recent)).toBeCloseTo(1708.1, 6);
 		expect(milesAt(REVEAL_S + DAY_S * 1.5, 1711.6, 937.6, recent)).toBeCloseTo(1708.1, 6);
-		expect(milesAt(revealEnd(3), 1711.6, 937.6, recent)).toBeCloseTo(1711.6, 6);
+		expect(milesAt(revealEnd(recent), 1711.6, 937.6, recent)).toBeCloseTo(1711.6, 6);
 		let last = -1;
-		for (let t = 0; t <= revealEnd(3) + 0.1; t += 0.01) {
+		for (let t = 0; t <= revealEnd(recent) + 0.1; t += 0.01) {
 			const m = milesAt(t, 1711.6, 937.6, recent);
 			expect(m).toBeGreaterThanOrEqual(last - 1e-9);
 			last = m;
@@ -259,6 +262,10 @@ describe("the long days", () => {
 			[1711, 1718], // past the total: not shown
 		]);
 		expect(L.deep.match(/Z/g)).toHaveLength(2);
+		// widened, a sliver still stops at the total: the split, at rest
+		const last = layers(1711.6, [], [[1705.1, 1711.6]]).deep;
+		const end = last.match(/A[\d.]+ [\d.]+ 0 0 1 ([\d.-]+) ([\d.-]+)/)!;
+		expect([+end[1]!, +end[2]!]).toEqual(P(R, TH + 1711.6 * U).map((n) => +f(n)));
 		expect(L.deep).toContain('class="deep"');
 		expect(layers(1711.6).deep).toBe("");
 	});

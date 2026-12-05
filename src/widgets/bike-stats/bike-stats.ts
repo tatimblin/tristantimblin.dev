@@ -50,7 +50,7 @@ export interface BikeStats {
 }
 
 /** A day this long had a ride well past the commute. */
-export const LONG_MI = 6;
+const LONG_MI = 6;
 
 /** Where each month's riding began: the row before its first gain. */
 export function monthCuts(rows: readonly Row[]): number[] {
@@ -69,7 +69,6 @@ export function monthCuts(rows: readonly Row[]): number[] {
  *  gap in the export holds several days' riding, which says nothing about
  *  any one of them. */
 export function longDays(rows: readonly Row[]): [number, number][] {
-	const day = (date: string) => Date.parse(date + "T00:00:00Z") / 864e5;
 	const out: [number, number][] = [];
 	for (let i = 1; i < rows.length; i++) {
 		const [a, b] = [rows[i - 1]!, rows[i]!];
@@ -79,7 +78,10 @@ export function longDays(rows: readonly Row[]): [number, number][] {
 }
 
 /** How many days the entrance plays one at a time. */
-export const RECENT_DAYS = 14;
+const RECENT_DAYS = 14;
+
+/** A YYYY-MM-DD date as a day number. */
+const day = (date: string) => Date.parse(date + "T00:00:00Z") / 864e5;
 
 const mph = (miles: number, secs: number) => (secs > 0 ? miles / (secs / 3600) : 0);
 
@@ -116,7 +118,6 @@ export function speedSteps(rows: readonly Row[]): SpeedStep[] {
  *  the next row's). */
 export function recentDays(rows: readonly Row[], n = RECENT_DAYS): number[] {
 	if (!rows.length) return [];
-	const day = (date: string) => Date.parse(date + "T00:00:00Z") / 864e5;
 	const end = day(rows.at(-1)!.date);
 	const out = new Array<number>(n).fill(0);
 	for (let i = 1; i < rows.length; i++) {

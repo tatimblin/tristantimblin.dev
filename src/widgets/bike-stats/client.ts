@@ -3,9 +3,9 @@
 // load, as the page's reveal first shows the card (src/lib/reveal.ts marks
 // it data-reveal-state="in"):
 //
-//  - the odometer runs from 0 to the lifetime miles over ~3.4s (the stretch
-//    before the record races by, then the months, eased out to settle),
-//    then plays the last two weeks a day at a time: each ride's miles roll
+//  - the odometer runs from 0 to where the last two weeks begin over ~3.4s
+//    (the stretch before the record races by, then the months, eased out
+//    to settle), then plays the last two weeks a day at a time: each ride's miles roll
 //    on and rest, a day off just rests (./dial.ts milesAt);
 //  - the split climbs from off the bottom edge to 9 o'clock with it, the
 //    ridden violet rising behind it, while each scale turns, every frame, by
@@ -60,7 +60,7 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 	if (!(total > 0) || !data.steps?.length) return;
 	const pre = data.steps[1]?.at ?? total;
 	const recent = data.recent ?? [];
-	const end = revealEnd(recent.length);
+	const end = revealEnd(recent);
 	const mph = data.steps.at(-1)!.mph;
 	const speedAt = (mi: number) => {
 		let cur = data.steps[0]!;
