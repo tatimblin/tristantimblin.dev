@@ -96,34 +96,8 @@ const hexTail = (a: number, b: number, r: number) => {
 	return t;
 };
 
-/** A point in units → the axial cell whose full-R hexagon holds it (cube
- *  rounding). Full-R regions tile the plane, so every point has one, and
- *  they are the shape of each link's hit area. */
-export function cellAt(x: number, y: number): [number, number] {
-	const r = (y - CY) / ROW;
-	const q = (x - CX) / COL - r / 2;
-	const s = -q - r;
-	let Q = Math.round(q);
-	let Rr = Math.round(r);
-	const S = Math.round(s);
-	const dq = Math.abs(Q - q);
-	const dr = Math.abs(Rr - r);
-	const ds = Math.abs(S - s);
-	if (dq > dr && dq > ds) Q = -Rr - S;
-	else if (dr > ds) Rr = -Q - S;
-	return [Q + 0, Rr + 0]; // never -0
-}
-
-/** What the script needs to name a hovered day; the rest is in the markup. */
+/** What the script needs from the build beyond the markup: the replay. */
 export interface ClientData {
-	/** Languages that led a day, by index. */
-	langs: string[];
-	/** Per spiral index (0 = today): the index into `langs` of the language
-	 *  that led the day, or -1 for a day with no commit language (reviews
-	 *  only, or nothing), which leaves the label at rest. */
-	days: number[];
-	/** Per entry of `langs`: its swatch's class suffix (0–2, or "o"). */
-	swatch: string[];
 	/** The entrance's replay (./client.ts), or none. */
 	replay?: Replay;
 }

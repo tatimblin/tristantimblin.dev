@@ -549,6 +549,7 @@ test.describe("the opener is its own first screen", () => {
 		const s = await at(page, 0);
 		expect(s.picture.y, "under the copy").toBeGreaterThanOrEqual(s.intro.bottom);
 		expect(s.picture.y - s.intro.bottom, "by about a step").toBeLessThan(40);
+		// The card's header band (--vc-head-band: 8 + 24 + 8 and its rules, ~42px).
 		expect(s.picture.y - s.card.y, "the header's empty band above the picture").toBeGreaterThan(40);
 	});
 

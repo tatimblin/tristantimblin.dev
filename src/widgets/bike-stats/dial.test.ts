@@ -9,9 +9,12 @@ import {
 	milesAt,
 	milesTick,
 	milesTurn,
+	DESIGN_W,
 	R,
 	RB,
 	REVEAL_S,
+	RING,
+	SPEED_DY,
 	RISE,
 	speedTick,
 	speedTurn,
@@ -26,12 +29,38 @@ import {
 	wheelPos,
 } from "./dial";
 
-// The tallest body the dial must cover, as units (a tablet's: 0.86 of its width).
-const TALLEST = 0.86 * 208;
+// Half a body's height, in units of its width (208 units), and its px per
+// unit: a desktop card's (208 × 167px), a 500px phone's (216 × 175), a 390px
+// phone's (165 × 124) and a 360px one's (150 × 109). A taller one (the
+// two-column grid's) is met by scaling the dial up (BikeStats.astro --bw-k).
+const BODIES = [
+	[208, 167],
+	[216, 175],
+	[165, 124],
+	[150, 109],
+].map(([w, h]) => ({ half: (h! / w!) * 104, k: w! / 208 }));
 
-describe("the band", () => {
-	test("runs off the top and bottom of every body: its inner edge is past both", () => {
-		expect(RB).toBeGreaterThan(TALLEST / 2);
+describe("the fit", () => {
+	test("the band runs off the top and bottom: its inner edge is past both", () => {
+		for (const { half } of BODIES) expect(RB).toBeGreaterThan(half + 1);
+	});
+
+	test("the ghost circle crosses the top and bottom edges at least 8px inside the right edge", () => {
+		for (const { half, k } of BODIES) expect(CX + Math.sqrt(RB ** 2 - half ** 2)).toBeLessThan(DESIGN_W - 8 / k);
+	});
+
+	test("the speed readout clears the speed ring's ticks and numerals, however it is turned", () => {
+		// "10.5 MPH": ~18.5 units either side at its widest (a phone's 6px floor),
+		// 4.5 up and down; the numerals reach ~4 units in from their centre.
+		const corner = Math.hypot(18.5, SPEED_DY + 4.5);
+		expect(corner).toBeLessThan(RING.n - 4);
+		expect(corner).toBeLessThan(RING.long);
+	});
+
+	test("the miles numerals stay inside the left edge", () => {
+		// "1.5k" at 7 units, ~0.6em a glyph, its centre R + 21 out: at 9 o'clock it
+		// reaches half its width further.
+		expect(CX - (R + 21) - (4 * 0.6 * 7) / 2).toBeGreaterThan(0);
 	});
 
 	test("the whole circle fits the SVG, so only the body clips it", () => {
@@ -68,8 +97,17 @@ describe("the split", () => {
 		const len = ([r0, r1]: number[]) => Math.abs(r1! - r0!);
 		expect(len(tickEnds("m", 1700, true)) / len(tickEnds("m", 1700, false))).toBeCloseTo(1.5, 6);
 		expect(len(tickEnds("s", 10.5, true)) / len(tickEnds("s", 10.5, false))).toBeCloseTo(1.5, 6);
+		expect(len(tickEnds("s", 11, true)) / len(tickEnds("s", 11, false))).toBeCloseTo(1.5, 6);
 		expect(tickEnds("m", 1500, true)).toEqual(tickEnds("m", 1500, false));
-		expect(tickEnds("s", 11, true)).toEqual(tickEnds("s", 11, false));
+		expect(tickEnds("s", 12, true)).toEqual(tickEnds("s", 12, false));
+	});
+
+	test("a speed tick without a numeral is half as long as one with, from the same baseline", () => {
+		const len = ([r0, r1]: number[]) => Math.abs(r1! - r0!);
+		for (const v of [0.5, 1, 3, 11, 19.5]) {
+			expect(len(tickEnds("s", v, false))).toBeCloseTo(len(tickEnds("s", 12, false)) / 2, 6);
+			expect(tickEnds("s", v, false)[0]).toBe(tickEnds("s", 12, false)[0]);
+		}
 	});
 });
 
@@ -78,13 +116,14 @@ describe("the layers", () => {
 
 	test("0–20 mph, a tick a half (a path each for the long and the short); numerals every 4, and k numerals for miles", () => {
 		const segs = (cls: string) => L.speed.match(new RegExp(`d="([^"]*)" class="${cls}"`))![1]!.match(/M/g)!.length;
-		expect(segs("st M")).toBe(21);
-		expect(segs("st m")).toBe(20);
+		expect(segs("st M")).toBe(6);
+		expect(segs("st m")).toBe(35);
 		expect(L.speed.match(/class="sn"/g)).toHaveLength(6);
 		expect(L.miles).toContain(">1.5k<");
 		expect(L.miles).toContain(">2k<");
 		expect(L.track).toContain(">MILES<");
-		expect(L.track).toContain(">MPH<");
+		expect(L.track).not.toContain("MPH"); // the speed readout is HTML, under the pill
+		expect(Object.values(L).join()).not.toContain("arrow"); // no ◀
 	});
 
 	test("the activated ticks' turns put each on its scale's tick at the reading", () => {
@@ -93,9 +132,12 @@ describe("the layers", () => {
 		const t = turns(1711.6, 11.04, 1711.6);
 		expect(t.mLong).toBe(false);
 		expect(TH + 100 * U + t.actM).toBeCloseTo(TH + 1700 * U + t.miles, 9);
-		expect(t.sLong).toBe(true);
-		expect(TH + t.actS).toBeCloseTo(TH + 11 * DS + t.speed, 9);
-		// At rest the split is at 9 o'clock, so the arrow and the ridden edge are unturned.
+		expect(t.sLong).toBe(false); // 11 has no numeral
+		expect(TH + 0.5 * DS + t.actS).toBeCloseTo(TH + 11 * DS + t.speed, 9);
+		const numbered = turns(1711.6, 12.1, 1711.6);
+		expect(numbered.sLong).toBe(true);
+		expect(TH + numbered.actS).toBeCloseTo(TH + 12 * DS + numbered.speed, 9);
+		// At rest the split is at 9 o'clock, so the ridden edge is unturned.
 		expect(t.split).toBe(0);
 		const half = turns(1711.6, 11.3, 1711.6);
 		expect(half.sLong).toBe(false);
@@ -149,6 +191,13 @@ describe("the odometer", () => {
 		expect(p[4]).toBeCloseTo(9.5, 6); // the ones: half-way from 9 to 10
 		expect(p[3]).toBeCloseTo(0.5, 6); // so the tens too, from 0 to 1
 		expect(p[2]).toBe(0);
+	});
+
+	test("the speed's: two whole-mph wheels and a tenth", () => {
+		expect(wheelPos(11.04, true, 3)).toEqual([1, 1, 0]);
+		expect(leadingZeros(11.04, 3)).toBe(0);
+		expect(wheelPos(9.4, true, 3)).toEqual([0, 9, 4]);
+		expect(leadingZeros(9.4, 3)).toBe(1);
 	});
 
 	test("ghosts the leading zeros", () => {

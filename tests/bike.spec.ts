@@ -11,9 +11,10 @@ import type { Locator, Page } from "@playwright/test";
 
 const card = (page: Page) => page.locator('[data-widget="bike-stats"]');
 
-/** The odometer as it reads: each wheel's digit, from its column's offset. */
-const odometer = (el: Locator) =>
-	el.locator("[data-bw-wheel] > span").evaluateAll((cols) =>
+/** An odometer as it reads: each wheel's digit, from its column's offset
+ *  (the miles', or with `which` the speed's). */
+const odometer = (el: Locator, which = "[data-bw-wheel]") =>
+	el.locator(`${which} > span`).evaluateAll((cols) =>
 		cols
 			.map((c) => {
 				const em = -parseFloat((c as HTMLElement).style.transform.replace(/[^\d.-]/g, "")) / 1.2;
@@ -53,6 +54,13 @@ test("the final reading: the odometer, one activated tick a scale, a named image
 	]);
 	const body = el.locator("[data-bw-body]");
 	await expect(body).toHaveAttribute("role", "img");
+	// The speed readout under the pill: the month's mph, as the name gives it.
+	const name = (await body.getAttribute("aria-label"))!;
+	const mph = name.match(/; (\d+\.\d) mph/)![1]!;
+	await expect.poll(() => odometer(el, "[data-bw-speed]")).toBe(mph.replace(".", "").padStart(3, "0"));
+	await expect(el.locator(".wx-bw-speed")).toContainText("MPH");
+	// No ◀ at the split.
+	await expect(el.locator("[data-bw-dial] .arrow")).toHaveCount(0);
 	await expect(body).toHaveAttribute(
 		"aria-label",
 		new RegExp(`^Bay Wheels: ${miles.toFixed(1)} miles ridden; \\d+\\.\\d mph average over the latest month ridden, \\d+\\.\\d lifetime$`),
@@ -67,6 +75,7 @@ test("the entrance: wound back while held, then run up once to the same final re
 	// Mounted ahead of its reveal: wound back to 0, out of sight.
 	await expect(el).toHaveAttribute("data-reveal-state", "pending");
 	expect(await odometer(el)).toBe("000000");
+	expect(await odometer(el, "[data-bw-speed]")).toBe("000"); // the speed warms up from 0 too
 	const miles = await finalMiles(el);
 	await el.scrollIntoViewIfNeeded();
 	const seen = new Set<string>();
@@ -106,15 +115,70 @@ test.describe("without JavaScript", () => {
 	});
 });
 
+test("the fit: the band runs off the top and bottom, and the ghost circle crosses both inside the right edge", async ({ page }) => {
+	for (const width of [1440, 768, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		const el = await settled(page);
+		const r = await el.locator("[data-bw-body]").evaluate((body) => {
+			const b = body.getBoundingClientRect();
+			// The ghost circle, from its own attributes and the dial's box (the
+			// layer it is on is turned about its centre, so its own box is not it).
+			const ghost = body.querySelector<SVGCircleElement>("[data-bw-dial] .ghost")!;
+			const d = body.querySelector("[data-bw-dial]")!.getBoundingClientRect();
+			const k = d.width / 208;
+			const rb = Number(ghost.getAttribute("r")) * k;
+			const cx = d.left + Number(ghost.getAttribute("cx")) * k - b.left;
+			const half = b.height / 2;
+			return { rb, half, cross: cx + Math.sqrt(Math.max(0, rb * rb - half * half)), width: b.width };
+		});
+		expect(r.rb, `${width}: the band's inner edge clears the top and bottom`).toBeGreaterThan(r.half);
+		expect(r.cross, `${width}: the ghost arc crosses the edges inside the right edge`).toBeLessThan(r.width - 8);
+	}
+});
+
+test("the odometer pill is sized with the dial: 17.5px on a desktop card, larger on the two-column grid's", async ({ page }) => {
+	for (const [width, px] of [
+		[1440, 17.5],
+		[768, 26],
+	] as const) {
+		await page.setViewportSize({ width, height: 900 });
+		const el = await settled(page);
+		const size = await el.locator(".wx-bw-pill").evaluate((p) => parseFloat(getComputedStyle(p).fontSize));
+		expect(size, `${width}px`).toBeCloseTo(px, 1);
+	}
+});
+
 for (const [theme, violet, track] of [
 	["light", "rgb(111, 99, 201)", "rgb(217, 212, 245)"],
 	["dark", "rgb(149, 139, 224)", "rgb(201, 194, 242)"],
 ] as const) {
-	test(`${theme}: the band in the Bay Wheels violet over its pale track, and the theme's bike`, async ({ page }) => {
+	test(`${theme}: the band in the Bay Wheels violet over its pale track, cylinder-shaded, and the theme's bike`, async ({ page }) => {
 		await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
 		const el = await settled(page);
-		await expect(el.locator("[data-bw-dial] .lit")).toHaveCSS("fill", violet);
-		await expect(el.locator("[data-bw-dial] .track")).toHaveCSS("fill", track);
+		// Each part filled with its own cylinder gradient, whose middle stop is
+		// the colour itself, lighter in, deeper out.
+		await expect(el.locator("[data-bw-dial] .lit")).toHaveCSS("fill", /url\("?#wx-bw-cyl-lit"?\)/);
+		await expect(el.locator("[data-bw-dial] .track")).toHaveCSS("fill", /url\("?#wx-bw-cyl-track"?\)/);
+		for (const [id, colour] of [
+			["wx-bw-cyl-lit", violet],
+			["wx-bw-cyl-track", track],
+		] as const) {
+			// Each stop's colour as the browser paints it (a mix may compute to
+			// oklab(), so it is read back off a canvas), and its luminance.
+			const stops = await el.locator(`#${id} stop`).evaluateAll((ss) =>
+				ss.map((s) => {
+					const c = document.createElement("canvas").getContext("2d")!;
+					c.fillStyle = getComputedStyle(s).stopColor;
+					c.fillRect(0, 0, 1, 1);
+					const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+					return { rgb: `rgb(${r}, ${g}, ${b})`, lum: 0.2126 * r! + 0.7152 * g! + 0.0722 * b! };
+				}),
+			);
+			expect(stops).toHaveLength(3);
+			expect(stops[1]!.rgb).toBe(colour);
+			expect(stops[0]!.lum, `${id}: lighter at the inner edge`).toBeGreaterThan(stops[1]!.lum);
+			expect(stops[2]!.lum, `${id}: deeper at the outer edge`).toBeLessThan(stops[1]!.lum);
+		}
 		await expect(el.locator(`.wx-bw-img--${theme}`)).toBeVisible();
 		await expect(el.locator(`.wx-bw-img--${theme === "light" ? "dark" : "light"}`)).toBeHidden();
 	});

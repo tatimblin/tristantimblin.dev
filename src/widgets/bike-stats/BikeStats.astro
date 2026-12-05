@@ -21,22 +21,23 @@
 import Widget from "@whois/design-system/Widget";
 import CardBody from "@whois/design-system/CardBody";
 import { getBikeStats } from "./bike-stats";
-import { CX, CY, DESIGN_W, layers, leadingZeros, PITCH, turns, VIEW_H, WHEELS, wheelPos } from "./dial";
+import { CX, CY, DESIGN_W, layers, leadingZeros, PITCH, RB, SPEED_DY, SPEED_WHEELS, turns, VIEW_H, WHEELS, wheelPos } from "./dial";
 
 const bike = getBikeStats();
 
-// Width percentages of the body throughout (a margin's percentage is of the
-// width too): the SVG, the pill and the bike all scale with it.
-const pct = (n: number) => `${((n / DESIGN_W) * 100).toFixed(4)}%`;
+// Everything is placed in dial units times --bw-k, the body's px per unit
+// (see .wx-bw-body): the SVG, the pill, the speed and the bike all scale
+// with it, and with each other.
+const u = (n: number) => `calc(var(--bw-k) * ${+n.toFixed(3)})`;
 
 // The bike render (tools/bike-stats/showroom.mjs): its front-wheel hub sits
 // at (0.212, 0.666) of the image. Shown at 1.35× the body's width, the hub
 // under the dial's centre and 22 units below it.
 const BIKE = { w: 1.35 * DESIGN_W, aspect: 320 / 560, hubX: 0.212, hubY: 0.666, drop: 22 };
 const bikeStyle = [
-	`width:${pct(BIKE.w)}`,
-	`left:${pct(CX - BIKE.hubX * BIKE.w)}`,
-	`margin-top:${pct(BIKE.drop - BIKE.hubY * BIKE.w * BIKE.aspect)}`,
+	`width:${u(BIKE.w)}`,
+	`left:${u(CX - BIKE.hubX * BIKE.w)}`,
+	`margin-top:${u(BIKE.drop - BIKE.hubY * BIKE.w * BIKE.aspect)}`,
 ].join(";");
 const bikeImg = (theme: string) => ({
 	src: `/bike-stats/bike-${theme}.webp`,
@@ -53,17 +54,25 @@ const box = `0 0 ${DESIGN_W} ${VIEW_H}`;
 const turn = (deg: number, shown = true) => `transform:rotate(${deg.toFixed(3)}deg)${shown ? "" : ";opacity:0"}`;
 const origin = (n: number, of: number) => `${((n / of) * 100).toFixed(3)}%`;
 const dialStyle = [
-	`--bw-h:${pct(-VIEW_H / 2)}`,
-	`--bw-ar:${DESIGN_W}/${VIEW_H}`,
+	`width:${u(DESIGN_W)}`,
+	`height:${u(VIEW_H)}`,
+	`margin-top:${u(-VIEW_H / 2)}`,
 	`--bw-cx:${origin(CX, DESIGN_W)}`,
 	`--bw-origin:var(--bw-cx) ${origin(CY, VIEW_H)}`,
 ].join(";");
+// The body's px per unit (--bw-k): its width over DESIGN_W, unless that would
+// leave the band's inner edge short of the top and bottom (a body taller for
+// its width than a desktop card's: the two-column grid's), when it is its
+// half-height over the inner radius, plus a hair.
+const scale = `--bw-k:max(100cqw / ${DESIGN_W}, (50cqh + 1px) / ${RB})`;
 const at = bike && {
 	L: layers(bike.miles),
 	T: turns(bike.miles, bike.mph, bike.miles),
 	name: `Bay Wheels: ${bike.miles.toFixed(1)} miles ridden; ${bike.mph.toFixed(1)} mph average over the latest month ridden, ${bike.lifetime.toFixed(1)} lifetime`,
 	wheels: wheelPos(bike.miles, true),
 	lead: leadingZeros(bike.miles),
+	speed: wheelPos(bike.mph, true, SPEED_WHEELS),
+	speedLead: leadingZeros(bike.mph, SPEED_WHEELS),
 	data: JSON.stringify({ miles: bike.miles, steps: bike.steps }),
 };
 /** A wheel's column: 0–9 and a second 0, a line each. */
@@ -72,7 +81,7 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 
 {at && (
 	<Widget size="1x1" title="bay wheels" name="bike-stats" class="wx-baywheels">
-		<CardBody class="wx-bw-body" role="img" aria-label={at.name} data-bw-body>
+		<CardBody class="wx-bw-body" role="img" aria-label={at.name} style={scale} data-bw-body>
 			<div class="wx-bw-bike" aria-hidden="true" style={bikeStyle}>
 				<img class="wx-bw-img wx-bw-img--light" {...bikeImg("light")} />
 				<img class="wx-bw-img wx-bw-img--dark" {...bikeImg("dark")} />
@@ -91,7 +100,7 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 				<svg viewBox={box} set:html={at.L.actM.short} style={turn(at.T.actM, !at.T.mLong)} data-bw-turn="actM" />
 			</div>
 			{/* The odometer: a wheel a digit, the tenths after the point. */}
-			<div class="wx-bw-pill" aria-hidden="true" style={`left:${pct(CX)}`}>
+			<div class="wx-bw-pill" aria-hidden="true" style={`left:${u(CX)}`}>
 				{
 					at.wheels.map((pos, i) => (
 						<>
@@ -102,6 +111,22 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 						</>
 					))
 				}
+			</div>
+			{/* The month's speed, on the same centre line, just above the speed
+			    ring's lower ticks: the same wheels, small, in the violet, counting
+			    with the entrance. */}
+			<div class="wx-bw-speed" aria-hidden="true" style={`left:${u(CX)};margin-top:${u(SPEED_DY)}`}>
+				{
+					at.speed.map((pos, i) => (
+						<>
+							{i === SPEED_WHEELS - 1 && <span class="wx-bw-dot">.</span>}
+							<span class:list={["wx-bw-wheel", { "is-ghost": i < at.speedLead }]} data-bw-speed>
+								<span class="wx-bw-col" style={`transform:translateY(-${(pos * PITCH).toFixed(2)}em)`}>{DIGITS}</span>
+							</span>
+						</>
+					))
+				}
+				<span class="wx-bw-unit">MPH</span>
 			</div>
 			<script is:inline type="application/json" data-bw-data set:html={at.data} />
 		</CardBody>
@@ -117,14 +142,24 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 	.wx-bw-body {
 		position: relative;
 		overflow: hidden;
+		/* A size container, so --bw-k (its px per dial unit, set inline) can
+		   read its width and height. Its size is the grid's, never its
+		   content's: everything in it is placed absolutely. */
+		container-type: size;
+		/* No padding: everything is placed absolutely, and container units
+		   measure the content box. */
+		padding: 0;
 		/* The bike's strength; the pill's warm grey and the ghosted zeros', both
 		   a share of the way from the card to the dashed edges' warm grey. */
 		--bw-bike: 0.12;
+		/* The violet's edge: this much of it, the rest black. */
+		--bw-edge: 80%;
 		--bw-pill: color-mix(in srgb, var(--border-color) 17%, var(--card-background));
 		--bw-ghost: color-mix(in srgb, var(--border-color) 63%, var(--card-background));
 	}
 	:global([data-theme="dark"]) .wx-bw-body {
 		--bw-bike: 0.15;
+		--bw-edge: 72%;
 		--bw-pill: color-mix(in srgb, var(--border-color) 19%, var(--card-background));
 		--bw-ghost: color-mix(in srgb, var(--border-color) 82%, var(--card-background));
 	}
@@ -156,9 +191,6 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		position: absolute;
 		inset-inline-start: 0;
 		inset-block-start: 50%;
-		inline-size: 100%;
-		aspect-ratio: var(--bw-ar);
-		margin-block-start: var(--bw-h);
 		pointer-events: none;
 	}
 	.wx-bw-dial svg,
@@ -206,17 +238,48 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		stroke-width: 1.4px;
 		opacity: 1;
 	}
+	/* The band: its two colours, shaded, and a hairline a step darker than each
+	   along its inner and outer arcs only (its own unfilled path), so it has
+	   a little depth and no seam where the violet meets the lavender. */
 	.wx-bw-dial :global(.track) {
-		fill: var(--baywheels-track);
+		fill: url(#wx-bw-cyl-track);
 	}
 	.wx-bw-dial :global(.lit) {
-		fill: var(--baywheels);
+		fill: url(#wx-bw-cyl-lit);
 	}
-	.wx-bw-dial :global(.arrow) {
-		fill: var(--text-primary);
-		stroke: var(--text-primary);
-		stroke-width: 0.7px;
-		stroke-linejoin: round;
+	/* Its cylinder shading (./dial.ts layers): each colour lighter at the
+	   inner edge, itself across most of the band, deeper at the outer edge
+	   (the violet toward black, the lavender toward the violet). */
+	.wx-bw-dial :global(#wx-bw-cyl-lit) {
+		--bw-c: var(--baywheels);
+		--bw-c-in: color-mix(in oklab, var(--baywheels) 80%, white);
+		--bw-c-out: color-mix(in oklab, var(--baywheels) 84%, black);
+	}
+	.wx-bw-dial :global(#wx-bw-cyl-track) {
+		--bw-c: var(--baywheels-track);
+		--bw-c-in: color-mix(in oklab, var(--baywheels-track) 70%, white);
+		--bw-c-out: color-mix(in oklab, var(--baywheels-track) 86%, var(--baywheels));
+	}
+	.wx-bw-dial :global(.cyl-in) {
+		stop-color: var(--bw-c-in);
+	}
+	.wx-bw-dial :global(.cyl-mid) {
+		stop-color: var(--bw-c);
+	}
+	.wx-bw-dial :global(.cyl-out) {
+		stop-color: var(--bw-c-out);
+	}
+	.wx-bw-dial :global(:is(.track-edge, .lit-edge)) {
+		fill: none;
+		stroke-width: 1px;
+		vector-effect: non-scaling-stroke;
+	}
+	/* the lavender's edge: a step toward the violet, not toward grey */
+	.wx-bw-dial :global(.track-edge) {
+		stroke: color-mix(in oklab, var(--baywheels-track) 62%, var(--baywheels));
+	}
+	.wx-bw-dial :global(.lit-edge) {
+		stroke: color-mix(in oklab, var(--baywheels) var(--bw-edge), black);
 	}
 	.wx-bw-dial :global(text) {
 		font-family: var(--font-code);
@@ -236,8 +299,9 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 	}
 
 	/* The odometer pill: centred on the dial's centre (left: from the
-	   frontmatter), the mono face, sized with the card (17.5px on a desktop
-	   card). All ink, the leading zeros ghosted, a little see-through so the
+	   frontmatter), the mono face, sized with the dial (17.5 units: 17.5px on
+	   a desktop card; not from --widget-cell, which inside this size
+	   container would measure the body, not the grid's cell). All ink, the leading zeros ghosted, a little see-through so the
 	   bike's wheel ghosts behind it. */
 	.wx-bw-pill {
 		position: absolute;
@@ -251,7 +315,7 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		background: color-mix(in srgb, var(--bw-pill) 94%, transparent);
 		font-family: var(--font-code);
 		font-weight: var(--font-weight-400);
-		font-size: clamp(14px, calc(var(--widget-cell, 210px) * 0.0833), 26px);
+		font-size: clamp(14px, calc(var(--bw-k) * 17.5), 26px);
 		line-height: 1.2em;
 		color: var(--text-primary);
 		white-space: nowrap;
@@ -263,6 +327,29 @@ const DIGITS = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 		overflow: hidden;
 		text-align: center;
 		mask-image: linear-gradient(transparent, black 22%, black 78%, transparent);
+	}
+	/* The month's speed and its unit, on the dial's centre line just above
+	   the speed ring's foot, in the violet. */
+	.wx-bw-speed {
+		position: absolute;
+		top: 50%;
+		translate: -50% -50%;
+		display: flex;
+		align-items: baseline;
+		font-family: var(--font-code);
+		font-weight: var(--font-weight-500);
+		font-size: max(6px, calc(var(--bw-k) * 7));
+		line-height: 1.2em;
+		color: var(--baywheels);
+		white-space: nowrap;
+	}
+	.wx-bw-speed .wx-bw-wheel.is-ghost {
+		color: color-mix(in srgb, var(--baywheels) 35%, var(--card-background));
+	}
+	.wx-bw-unit {
+		margin-inline-start: 0.4em;
+		font-size: 0.72em;
+		letter-spacing: 0.06em;
 	}
 	.wx-bw-wheel.is-ghost {
 		color: var(--bw-ghost);

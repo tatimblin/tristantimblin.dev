@@ -44,7 +44,7 @@
    them to the real chrome. A band is the element plus the frame's edge
    outside it. */
 .ds-widget-grid {
-	--vc-head-h: calc(2 * var(--space-6) / 3 + var(--space-5) + var(--border-width));
+	--vc-head-h: calc(2 * var(--card-header-pad-block) + var(--space-5) + var(--border-width));
 	--vc-foot-h: calc(
 		var(--border-width) + 2 * var(--space-3) + var(--voice-mono-size) * var(--line-height-ui)
 	);
