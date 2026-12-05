@@ -13,10 +13,19 @@
 //     ones long and further in, pointing inward, numbered every 4.
 // THE SPLIT is at 9 o'clock: the band turns violet below it, each scale has
 // its value at it (the lifetime miles, the month's mph), the tick there is
-// "activated" (violet; a short one grows 50%), and a small rounded ◀ inside
-// the band points at it. A fixed MPH tag sits at the bottom of the speed
-// ring; the odometer pill (HTML, ./BikeStats.astro) sits in the circle, MILES
-// under it.
+// "activated" (violet; a short one grows 50%). The odometer pill (HTML,
+// ./BikeStats.astro) sits in the circle, MILES under it, and below them the
+// month's speed and its unit, "11.0 MPH", all three on the circle's centre
+// line.
+//
+// THE FIT. The band (the left half) runs off the top and bottom, which
+// needs its INNER radius past the body's half-height, and the ghost circle
+// at that radius curves back in at the top and bottom right, crossing those
+// edges inside the card with room to spare (the prototype's look). A desktop
+// body is 87.5 units to its middle, a 390px phone's 83: the inner radius is
+// 93. A taller body (the two-column grid's at 768–900px, up to 95 units)
+// has the dial scaled up by its height instead (BikeStats.astro, --bw-k), so
+// the band still runs off and the arc crosses a little further right.
 //
 // Coordinates are UNITS in one fixed space: a desktop card's body is
 // DESIGN_W units wide (its CSS px there), and the SVG is stretched to the
@@ -29,15 +38,19 @@ export const DESIGN_W = 208;
 /** The SVG's height in units: tall enough to hold the whole circle and the
  *  miles numerals round it, centred on the body (which clips it). */
 export const VIEW_H = 300;
-/** The dial: centre, outer radius, band width (the band's inner edge, rb,
- *  is past the top and bottom of every body, so the band runs off both). */
-export const R = 117;
+/** The dial's inner radius (the band's inner edge, the ghost circle): past a
+ *  desktop body's half-height, so the band runs off its top and bottom.
+ *  BikeStats.astro scales the dial up for a taller body. */
+export const RB = 93;
+/** The band's width, and the outer radius. */
 const BAND = 24;
-export const RB = R - BAND;
+export const R = RB + BAND;
 /** Room left of the band for the miles ticks and numerals. */
 const AX = 34;
 export const CX = AX + R;
 export const CY = VIEW_H / 2;
+/** The speed readout, below the pill: its centre, units below the dial's. */
+export const SPEED_DY = 38;
 
 /** The split's resting angle: due west. */
 export const TH = 180;
@@ -80,10 +93,12 @@ export const speedTurn = (mph: number, mi: number, total: number) => splitAt(mi,
 
 /** The miles ticks' base, just outside the band. */
 const MR = R + 4;
-/** The speed scale's rings, hanging inward from the band: short ticks
- *  (half mph) nearest it, the long ones (whole mph) further in, numerals
- *  inside those. */
-export const RING = { m0: RB - 5, m1: RB - 9, M0: RB - 16.5, M1: RB - 30, n: RB - 36.5 };
+/** The speed scale, hanging inward from one baseline near the band: the
+ *  numbered ticks (every 4 mph) long, every other one half as long,
+ *  numerals inside them. */
+export const RING = { base: RB - 5, short: RB - 11.75, long: RB - 18.5, n: RB - 25 };
+/** A speed tick with a numeral. */
+const numbered = (v: number) => v % 4 === 0;
 /** An activated short tick is this much longer. */
 const GROW = 1.5;
 
@@ -98,8 +113,8 @@ export function tickEnds(kind: "m" | "s", v: number, on: boolean): [number, numb
 		const major = v % 500 === 0;
 		return [MR, MR + (major ? 6 : on ? 3 * GROW : 3), TH + v * U];
 	}
-	if (v % 1 === 0) return [RING.M0, RING.M1, TH + v * DS];
-	return [RING.m0, on ? RING.m0 - (RING.m0 - RING.m1) * GROW : RING.m1, TH + v * DS];
+	if (numbered(v)) return [RING.base, RING.long, TH + v * DS];
+	return [RING.base, on ? RING.base - (RING.base - RING.short) * GROW : RING.short, TH + v * DS];
 }
 
 /** Ticks as one path's segments, or (`cls` set) a path of their own. */
@@ -129,14 +144,14 @@ const label = (r: number, a: number, size: number, txt: string, cls: string) => 
 // entrance turns each with ONE CSS transform on its <svg> (an HTML box) and
 // never rewrites inside one: no SVG layout per frame. Bottom to top:
 //   speed  the speed scale and the ghost circle (which no turn changes);
-//   track  the pale band and the MILES and MPH tags, fixed and upright;
+//   track  the pale band and the MILES tag, fixed and upright;
 //   lit    the ridden violet: a half-ring whose leading edge is the split,
-//          and the ◀ at it, turned with it inside a box clipped to the
-//          circle's left half, so what shows is the band from 6 to 9 o'clock;
+//          turned with it inside a box clipped to the circle's left half, so
+//          what shows is the band from 6 to 9 o'clock;
 //   miles  the miles scale;
 //   actS, actM  the activated tick on each scale: drawn at the split's
-//          resting angle and turned to its value; a long and a short-grown
-//          one each, an SVG each (data-bw-long on the long one), and the one
+//          resting angle and turned to its value; a long (numbered) and a
+//          short-grown one each, an SVG each (data-bw-long on the long one), and the one
 //          that applies shows. The switch is the <svg>'s opacity, an HTML
 //          box's: on an SVG child it would cost an SVG layout each hop.
 
@@ -158,17 +173,13 @@ export function milesRange(total: number): [number, number] {
 export function layers(total: number): Layers {
 	const [from, top] = milesRange(total);
 	let speed = `<circle class="ghost" cx="${f(CX)}" cy="${f(CY)}" r="${f(RB)}" fill="none"/>`;
-	speed += ticks("s", 0, 20, 0.5, (v) => v % 1 === 0);
+	speed += ticks("s", 0, 20, 0.5, numbered);
 	for (let v = 0; v <= 20; v += 4) speed += label(RING.n, TH + v * DS, 6.6, String(v), "sn");
 	let miles = ticks("m", from, top, 100, (v) => v % 500 === 0);
 	for (let v = Math.ceil(from / 500) * 500; v <= top; v += 500)
 		miles += label(R + 21, TH + v * U, 7, v === 0 ? "0" : `${v / 1000}k`, "mn");
 	const unit = (x: number, y: number, txt: string) =>
 		`<text class="unit" font-size="5" text-anchor="middle" x="${f(x)}" y="${f(y)}">${txt}</text>`;
-	const mphAt = P(RB - 45, 104);
-	// The ◀: ~1.6:1, an acute tip, its corners softened by a round-joined
-	// stroke of the same ink (CSS); at rest, pointing west on the split line.
-	const at = CX - RB + 11.2;
 	// Value 0's ticks, at the split: 0 is a long tick on both scales; the short
 	// ones are drawn at the next value back round to the split.
 	const act = (kind: "m" | "s", next: number) => ({
@@ -177,13 +188,8 @@ export function layers(total: number): Layers {
 	});
 	return {
 		speed,
-		track:
-			`<path class="track" d="${halfRing(RB, R, 90)}"/>` +
-			unit(CX, CY + 21, "MILES") +
-			unit(mphAt[0], mphAt[1] + 1.8, "MPH"),
-		lit:
-			`<path class="lit" d="${halfRing(RB, R, TH - 180)}"/>` +
-			`<path class="arrow" d="M${f(at)} ${f(CY)}L${f(at + 3.2)} ${f(CY - 1)}L${f(at + 3.2)} ${f(CY + 1)}Z"/>`,
+		track: `<path class="track" d="${halfRing(RB, R, 90)}"/>` + unit(CX, CY + 21, "MILES"),
+		lit: `<path class="lit" d="${halfRing(RB, R, TH - 180)}"/>`,
 		miles,
 		actS: act("s", 0.5),
 		actM: act("m", 100),
@@ -196,7 +202,7 @@ export function turns(mi: number, mph: number, total: number) {
 	const vm = milesTick(mi);
 	const vs = speedTick(mph);
 	const mLong = vm % 500 === 0;
-	const sLong = vs % 1 === 0;
+	const sLong = numbered(vs);
 	const m = milesTurn(mi, total);
 	const s = speedTurn(mph, mi, total);
 	return {
@@ -211,30 +217,33 @@ export function turns(mi: number, mph: number, total: number) {
 	};
 }
 
-// ── The odometer ────────────────────────────────────────────────────────
-// Five whole-mile wheels and a tenths wheel. Each wheel is a column of
-// 0–9 and a second 0, moved up a digit's height per step: the tenths wheel
-// rolls continuously and the ones above it carry as it passes 9, like a real
+// ── The odometers ───────────────────────────────────────────────────────
+// The miles: five whole-mile wheels and a tenths wheel; the speed: two
+// whole-mph wheels and a tenths wheel. Each wheel is a column of 0–9 and a
+// second 0, moved up a digit's height per step: the tenths wheel rolls
+// continuously and the ones above it carry as it passes 9, like a real
 // odometer. Leading zeros are ghosted.
 
 export const WHEELS = 6;
+export const SPEED_WHEELS = 3;
 /** A wheel's digit pitch, in em. */
 export const PITCH = 1.2;
 
-/** Each wheel's position (in digits, top wheel first) at `mi`. At rest
- *  (`settled`), the tenths wheel sits on a digit. */
-export function wheelPos(mi: number, settled = false): number[] {
-	let v = Math.max(0, mi * 10);
+/** Each of `n` wheels' position (in digits, top wheel first) at `value`, to
+ *  a tenth. At rest (`settled`), the tenths wheel sits on a digit. */
+export function wheelPos(value: number, settled = false, n = WHEELS): number[] {
+	let v = Math.max(0, value * 10);
 	if (settled) v = Math.round(v);
 	const pos: number[] = [v % 10];
-	for (let i = 1; i < WHEELS; i++) {
+	for (let i = 1; i < n; i++) {
 		const below = pos[i - 1]!;
 		pos[i] = (Math.floor(v / 10 ** i) % 10) + (below > 9 ? below - 9 : 0);
 	}
 	return pos.reverse();
 }
-/** How many of the five whole-mile wheels are leading zeros. */
-export const leadingZeros = (mi: number) => 5 - String(Math.max(1, Math.floor(mi))).length;
+/** How many of `n` wheels' whole-number wheels (all but the tenths) are
+ *  leading zeros. */
+export const leadingZeros = (value: number, n = WHEELS) => n - 1 - String(Math.max(1, Math.floor(value))).length;
 
 // ── The entrance's clock ────────────────────────────────────────────────
 

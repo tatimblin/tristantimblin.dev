@@ -9,7 +9,9 @@
 //    ridden violet rising behind it, while each scale turns, every frame, by
 //    whatever puts the current reading at the split (./dial.ts turns);
 //  - the speed "warms up" from 0 on a critically damped spring toward the
-//    average of whichever month the odometer is in (bike-stats.ts steps);
+//    average of whichever month the odometer is in (bike-stats.ts steps),
+//    the speed ring turning with it and its readout under the pill counting
+//    with it, to settle on the month's;
 //  - the tick at the split on each scale is activated, hopping tick to tick
 //    as the scales turn: a hard switch, no fades.
 //
@@ -21,7 +23,7 @@
 // without the script; under reduced motion it never starts.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
 import type { SpeedStep } from "./bike-stats";
-import { f, leadingZeros, milesAt, PITCH, REVEAL_S, spring, turns, wheelPos } from "./dial";
+import { f, leadingZeros, milesAt, PITCH, REVEAL_S, SPEED_WHEELS, spring, turns, wheelPos, WHEELS } from "./dial";
 
 /** However it goes, the final reading is back this long after it starts. */
 const BACKSTOP_MS = REVEAL_S * 1000 + 3000;
@@ -60,8 +62,22 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 	// Each moving layer is an <svg> turned by one CSS transform (./dial.ts layers).
 	const layer = (key: string) => [...dial.querySelectorAll<SVGSVGElement>(`[data-bw-turn="${key}"]`)];
 	const [speed, miles, split, actS, actM] = [layer("speed"), layer("miles"), layer("split"), layer("actS"), layer("actM")];
-	const wheels = [...widget.querySelectorAll<HTMLElement>("[data-bw-wheel]")];
-	const cols = wheels.map((w) => w.firstElementChild as HTMLElement);
+	// The two odometers: the miles, and the month's speed under them.
+	const odometer = (sel: string, n: number) => {
+		const wheels = [...widget.querySelectorAll<HTMLElement>(sel)];
+		const cols = wheels.map((w) => w.firstElementChild as HTMLElement);
+		let lead = -1;
+		return (value: number, settled: boolean) => {
+			const pos = wheelPos(value, settled, n);
+			cols.forEach((c, i) => (c.style.transform = `translateY(${f(-pos[i]! * PITCH)}em)`));
+			const z = leadingZeros(value, n);
+			if (z === lead) return;
+			lead = z;
+			wheels.slice(0, n - 1).forEach((w, i) => w.classList.toggle("is-ghost", i < z));
+		};
+	};
+	const milesOdo = odometer("[data-bw-wheel]", WHEELS);
+	const speedOdo = odometer("[data-bw-speed]", SPEED_WHEELS);
 
 	const set = (els: SVGSVGElement[], deg: number) => {
 		for (const el of els) el.style.transform = `rotate(${deg.toFixed(3)}deg)`;
@@ -71,7 +87,6 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 		for (const el of els) el.style.opacity = el.hasAttribute("data-bw-long") === long ? "" : "0";
 	};
 
-	let lead = -1;
 	const paint = (mi: number, speedNow: number, settled = false) => {
 		const t = turns(mi, speedNow, total);
 		set(speed, t.speed);
@@ -81,13 +96,8 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 		set(actM, t.actM);
 		show(actS, t.sLong);
 		show(actM, t.mLong);
-		const pos = wheelPos(mi, settled);
-		cols.forEach((c, i) => (c.style.transform = `translateY(${f(-pos[i]! * PITCH)}em)`));
-		const z = leadingZeros(mi);
-		if (z !== lead) {
-			lead = z;
-			wheels.slice(0, 5).forEach((w, i) => w.classList.toggle("is-ghost", i < z));
-		}
+		milesOdo(mi, settled);
+		speedOdo(speedNow, settled);
 	};
 
 	// The start, while the card is still out of sight.

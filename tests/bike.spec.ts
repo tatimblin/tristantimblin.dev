@@ -11,9 +11,10 @@ import type { Locator, Page } from "@playwright/test";
 
 const card = (page: Page) => page.locator('[data-widget="bike-stats"]');
 
-/** The odometer as it reads: each wheel's digit, from its column's offset. */
-const odometer = (el: Locator) =>
-	el.locator("[data-bw-wheel] > span").evaluateAll((cols) =>
+/** An odometer as it reads: each wheel's digit, from its column's offset
+ *  (the miles', or with `which` the speed's). */
+const odometer = (el: Locator, which = "[data-bw-wheel]") =>
+	el.locator(`${which} > span`).evaluateAll((cols) =>
 		cols
 			.map((c) => {
 				const em = -parseFloat((c as HTMLElement).style.transform.replace(/[^\d.-]/g, "")) / 1.2;
@@ -53,6 +54,13 @@ test("the final reading: the odometer, one activated tick a scale, a named image
 	]);
 	const body = el.locator("[data-bw-body]");
 	await expect(body).toHaveAttribute("role", "img");
+	// The speed readout under the pill: the month's mph, as the name gives it.
+	const name = (await body.getAttribute("aria-label"))!;
+	const mph = name.match(/; (\d+\.\d) mph/)![1]!;
+	await expect.poll(() => odometer(el, "[data-bw-speed]")).toBe(mph.replace(".", "").padStart(3, "0"));
+	await expect(el.locator(".wx-bw-speed")).toContainText("MPH");
+	// No ◀ at the split.
+	await expect(el.locator("[data-bw-dial] .arrow")).toHaveCount(0);
 	await expect(body).toHaveAttribute(
 		"aria-label",
 		new RegExp(`^Bay Wheels: ${miles.toFixed(1)} miles ridden; \\d+\\.\\d mph average over the latest month ridden, \\d+\\.\\d lifetime$`),
@@ -67,6 +75,7 @@ test("the entrance: wound back while held, then run up once to the same final re
 	// Mounted ahead of its reveal: wound back to 0, out of sight.
 	await expect(el).toHaveAttribute("data-reveal-state", "pending");
 	expect(await odometer(el)).toBe("000000");
+	expect(await odometer(el, "[data-bw-speed]")).toBe("000"); // the speed warms up from 0 too
 	const miles = await finalMiles(el);
 	await el.scrollIntoViewIfNeeded();
 	const seen = new Set<string>();
@@ -104,6 +113,27 @@ test.describe("without JavaScript", () => {
 		expect(await odometer(el)).toBe(final);
 		expect(await activated(el)).toHaveLength(2);
 	});
+});
+
+test("the fit: the band runs off the top and bottom, and the ghost circle crosses both inside the right edge", async ({ page }) => {
+	for (const width of [1440, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		const el = await settled(page);
+		const r = await el.locator("[data-bw-body]").evaluate((body) => {
+			const b = body.getBoundingClientRect();
+			// The ghost circle, from its own attributes and the dial's box (the
+			// layer it is on is turned about its centre, so its own box is not it).
+			const ghost = body.querySelector<SVGCircleElement>("[data-bw-dial] .ghost")!;
+			const d = body.querySelector("[data-bw-dial]")!.getBoundingClientRect();
+			const k = d.width / 208;
+			const rb = Number(ghost.getAttribute("r")) * k;
+			const cx = d.left + Number(ghost.getAttribute("cx")) * k - b.left;
+			const half = b.height / 2;
+			return { rb, half, cross: cx + Math.sqrt(Math.max(0, rb * rb - half * half)), width: b.width };
+		});
+		expect(r.rb, `${width}: the band's inner edge clears the top and bottom`).toBeGreaterThan(r.half);
+		expect(r.cross, `${width}: the ghost arc crosses the edges inside the right edge`).toBeLessThan(r.width - 8);
+	}
 });
 
 for (const [theme, violet, track] of [
