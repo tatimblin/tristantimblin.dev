@@ -78,15 +78,19 @@ export function swapTimes(times: readonly number[]) {
 	};
 }
 
+/** The label skips a beat that the next follows within this (ms): a
+ *  flicker of text is not read, and each change is a layout. */
+const MERGE = 50;
+
 /** However it goes, the real card is back this long after the loop starts
  *  (the comb has settled by ~3.7s). */
 const BACKSTOP = DELAY + 6000;
 
 /**
  * Sets the entrance up on a mounted card that has not been shown yet, and
- * returns whether it did. `day(k)` runs each time the centre steps to the
- * day k back (the label follows it), from n down to 0; `done` once it has
- * ended, however it ended.
+ * returns whether it did. `day(k)` runs on the beat the centre steps to the
+ * day k back (the label follows it), from n down to 0 (quick beats merged);
+ * `done` once it has ended, however it ended.
  */
 export function replay(
 	widget: HTMLElement,
@@ -145,7 +149,8 @@ export function replay(
 	const pos = axial.map(([q, s]) => centre(q, s));
 	const ringOf = axial.map(([q, s]) => Math.max(Math.abs(q), Math.abs(s), Math.abs(q + s)));
 	const slots = pos
-		.map(([x, y], j) => ({ j, x, y, ring: ringOf[j]!, b: bucketOf(j) }))
+		// The centre swaps on the beat, with the label.
+		.map(([x, y], j) => ({ j, x, y, ring: ringOf[j]!, b: j === 0 ? 0 : bucketOf(j) }))
 		.filter((c) => drawn(c.x, c.y));
 	const rings = Math.max(0, ...slots.map((c) => c.ring)) + 1;
 	// Each slot's hexagon, built once: a redraw only gathers them by colour.
@@ -182,7 +187,7 @@ export function replay(
 			let j = -1;
 			for (let x = 0; x < at.length && j < 0; x++) {
 				const slot = d - at[x]!;
-				if (slot >= 0 && ringOf[slot] === ((x / BUCKETS) | 0) && bucketOf(slot) === x % BUCKETS) j = slot;
+				if (slot >= 0 && ringOf[slot] === ((x / BUCKETS) | 0) && (slot && bucketOf(slot)) === x % BUCKETS) j = slot;
 			}
 			if (j < 0) continue;
 			const [x, y] = pos[j]!;
@@ -238,9 +243,11 @@ export function replay(
 			if (over) return false;
 			if (t0 < 0) t0 = time + DELAY;
 			const e = time - t0;
-			// The beat: the label's day.
+			// The beat: the label's day. Beats closer than MERGE to the next are
+			// passed over (the label goes straight to the later day).
 			let m = 0;
 			while (m < n && times[m]! <= e) m++;
+			while (m > 0 && m < n && times[m]! - times[m - 1]! < MERGE) m--;
 			// Each ring's bucket: the steps whose swap time has come.
 			const at = when.map((w) => {
 				let k = 0;

@@ -11,12 +11,12 @@
 // are a flat grey, empty days the faintest. So the colours carry the
 // languages, and there is no other key.
 //
-// One label, top-left, naming a day: what the owner worked on. Its big text
-// is the day's PROJECT, the public repository with the most of that day's
-// commits, over that repository's language; a day without one (its top
-// repository private, or no commits) shows the stars on the owner's own
-// public repositories instead. A day with a project links to it. At rest
-// the label names today. Each upstream day on the card (a day a pull request
+// One label, top-left. At rest it is the stars on the owner's own public
+// repositories (linking to them); a day, once chosen, is what the owner
+// worked on: its big text the day's PROJECT, the public repository with the
+// most of that day's commits, over that repository's language, linking to
+// it. A day without one (its top repository private, or no commits) shows
+// the stars. Each upstream day on the card (a day a pull request
 // to someone else's public repository was opened) carries GitHub's PR icon
 // in its hex, a shade of the hex's own colour (or the ink or the card where
 // no shade stands out enough), and is a link to its PR, with an accessible
@@ -28,8 +28,9 @@
 // as tab stops and every day through the label (arrow keys). On a fine
 // pointer the whole comb drifts a few px toward it. The first time the page
 // shows the card, the comb replays the last fortnight up to today like a
-// radar loop (./replay.ts), the label naming each day as it comes. Without
-// the script the card is the rest state and its links are plain links.
+// radar loop (./replay.ts), the label naming each day as it comes, then
+// settling on the stars. Without the script the card is the rest state and
+// its links are plain links.
 //
 // The comb is one SVG, drawn here at build time in a fixed space
 // (./shared.ts) and stretched to the body's width: one <path> per fill
@@ -39,6 +40,7 @@ import Widget from "@whois/design-system/Widget";
 import CardBody from "@whois/design-system/CardBody";
 import Figure from "@whois/design-system/Figure";
 import Mono from "@whois/design-system/Mono";
+import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import WidgetEmpty from "@whois/design-system/WidgetEmpty";
 import { cardModel, getGithubStats } from "./github";
 import { PR_OPEN } from "./octicons";
@@ -118,34 +120,39 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 						</svg>
 					</div>
 
-					{/* The one label: a day's headline (./github.ts headline), here
-					    today's. Its kind (data-kind) picks what shows: a project's
-					    name over its language, a PR's repository with the PR icon, or
-					    the stars. A day with a link makes the label that link; without
-					    the script it is today's. */}
+					{/* The one label: a headline (./shared.ts headline), here the rest
+					    state's, the stars, linking to the owner's repositories. Its kind
+					    (data-kind) picks what shows: a project's name over its language,
+					    a PR's repository with the PR icon, or the stars. It is always a
+					    link: to the day's project or PR, or, for the stars, to the
+					    owner's repositories. */}
 					<a
 						class="wx-gh-label"
 						data-gh-label
 						data-kind={card.rest.kind}
-						data-stars={card.stars.toLocaleString("en-US")}
-						{...(card.rest.kind === "repo"
-							? { href: card.rest.url, target: "_blank", rel: "noopener", "aria-label": card.rest.label }
-							: {})}
+						href={card.rest.url}
+						target="_blank"
+						rel="noopener"
+						aria-label={card.rest.name}
 					>
 						<span class="wx-gh-big">
 							<svg class="wx-gh-pr" viewBox="0 0 16 16" aria-hidden="true">
 								<path d={PR_OPEN} />
 							</svg>
-							<span class="wx-gh-name" data-gh-big>{card.rest.kind === "repo" ? card.rest.short : ""}</span>
+							<span class="wx-gh-name" data-gh-big>{card.rest.big}</span>
 						</span>
 						<Figure unit="stars" class="wx-gh-figure">
-							{card.stars.toLocaleString("en-US")}
+							{card.data.stars}
 						</Figure>
 						<Mono class="wx-gh-line">
-							<i class={`wx-gh-sw ${card.rest.kind === "repo" ? card.rest.sw : ""}`} data-gh-sw />
-							<span data-gh-lang>{card.rest.kind === "repo" ? (card.rest.lang ?? "") : ""}</span>
+							<i class={`wx-gh-sw ${card.rest.sw}`} data-gh-sw />
+							<span data-gh-lang>{card.rest.lang}</span>
 						</Mono>
 					</a>
+					{/* The day the keys step to, said aloud (./client.ts): the label's
+					    own name changes too, but a focused element's new name is not
+					    reliably announced. */}
+					<VisuallyHidden as="span" aria-live="polite" data-gh-live />
 
 					<script is:inline type="application/json" data-gh-data set:html={JSON.stringify(card.data)} />
 					{/* The fills' colours for both themes, computed from the languages
@@ -331,7 +338,8 @@ const layerStyle = `--gh-w:${pct(VIEW_W)};--gh-x:${pct(-OVERSCAN)};--gh-y:${pct(
 		display: none;
 	}
 	.wx-gh-label:is([data-kind="repo"], [data-kind="pr"]) .wx-gh-big,
-	.wx-gh-label[data-kind="repo"] .wx-gh-line,
+	/* (a repository without a primary language has no language line) */
+	.wx-gh-label[data-kind="repo"] .wx-gh-line:not(:has([data-gh-lang]:empty)),
 	.wx-gh-label[data-kind="pr"] .wx-gh-pr {
 		display: inline-flex;
 	}

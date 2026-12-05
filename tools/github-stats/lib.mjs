@@ -18,7 +18,12 @@
  *     repository with the most of its commits; when that one is private
  *     (or a private one ties it) the day has none, even if a smaller public
  *     repository had commits that day. A private repository's name, owner
- *     or URL is never read into the output.
+ *     or URL is never read into the output. The pick is only as good as
+ *     what the token sees: a private repository it cannot see (restricted
+ *     contributions), or one past the query's 100 repositories a window,
+ *     cannot null its day, so on such a day a smaller PUBLIC repository may
+ *     be named instead. That names nothing private (only public repositories
+ *     are ever listed); it can just name a day's second project as its first.
  *   - `stars` is one number: the stars on the viewer's own public, non-fork
  *     repositories, summed. Not which repositories, nor any one's count.
  *   - `upstream` is the viewer's pull requests to OTHER people's PUBLIC
@@ -101,7 +106,9 @@ export function dayLanguages(commitRepos) {
  * Each day's project: date → the repository (an entry's `repository`) with
  * the most of that day's commits, across every window's entries (a
  * repository may appear once per window), or null when that is private or
- * a private one ties it. Visibility unknown counts as private.
+ * a private one ties it. Visibility unknown counts as private. Only what the
+ * payload holds is weighed: a repository the token cannot see, or past the
+ * query's 100 a window, is not here, and cannot outweigh a public one.
  */
 export function dayProjects(commitRepos) {
 	const byDay = new Map(); // date → Map(repo id → { repository, n })

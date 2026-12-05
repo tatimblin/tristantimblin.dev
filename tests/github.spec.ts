@@ -7,8 +7,9 @@ import { centre, R, spiral, VIEW_W } from "../src/widgets/github/shared";
  * by each day's leading language. One label names a day: its project (the
  * public repository with the most of its commits) over that repository's
  * language, or the owner's stars where there is none (a private top
- * repository, or no commits); at rest, today. A day with a project links to
- * it; the upstream PR days are marked with GitHub's PR icon and link to their
+ * repository, or no commits); at rest, the stars. The label is always a
+ * link: to the day's project, or for the stars, the owner's repositories;
+ * the upstream PR days are marked with GitHub's PR icon and link to their
  * PRs. Hovering any day (a tap on touch) names it; the label is one tab stop
  * whose arrow keys step through the days. On a fine pointer the comb drifts
  * toward the pointer as one layer. The data is the committed github.json, as
@@ -17,6 +18,11 @@ import { centre, R, spiral, VIEW_W } from "../src/widgets/github/shared";
  */
 
 const card = (page: Page) => page.locator('[data-widget="github"]');
+
+// WebKit runs the whole page (its WebGL halftones, every card) several times
+// slower, and with ten workers sharing a machine a desktop page alone can take
+// 20s to mount this card: more time there, not less checking.
+test.beforeEach(({ browserName }) => test.slow(browserName === "webkit", "WebKit loads the page slowly under parallel workers"));
 
 /** GitHub itself, for the links a test opens: answered locally. */
 const stubGithub = (page: Page) =>
@@ -27,17 +33,33 @@ const open = async (page: Page) => {
 	await page.goto("/");
 	const el = card(page);
 	await el.scrollIntoViewIfNeeded();
-	await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
+	await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 30_000 });
 	// Its entrance moves it: measure once it has landed.
-	await expect(el).toHaveAttribute("data-reveal-state", "in");
+	await expect(el).toHaveAttribute("data-reveal-state", "in", { timeout: 10_000 });
 	await el.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)));
 	// And its own entrance, the replay, has ended.
-	await expect(el).not.toHaveClass(/is-replaying/, { timeout: 5000 });
+	await expect(el).not.toHaveClass(/is-replaying/, { timeout: 10_000 });
 	return el;
 };
 
 const label = (el: Locator) => el.locator("[data-gh-label]");
 /** The label as read (its language line is set in capitals), in lower case. */
+/** The page, with the card mounted ahead of its reveal: its entrance set up.
+ *  A page whose script runs only after the reveal's 3s fallback has shown
+ *  every card shows this one at once, with no entrance (by design), which a
+ *  machine loaded with parallel browsers can cause; so it is loaded again,
+ *  a moment later, up to five times. */
+const armed = async (page: Page) => {
+	for (let k = 0; k < 5; k++) {
+		if (k) await page.waitForTimeout(1000);
+		await page.goto("/");
+		const el = card(page);
+		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 30_000 });
+		if (await el.evaluate((e) => e.classList.contains("is-replaying"))) return el;
+	}
+	throw new Error("the card's entrance was never set up: the page ran its script after the reveal's fallback, five times");
+};
+
 const labelText = async (el: Locator) =>
 	((await label(el).innerText()) ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 /** A PR day's repository, as the label names it. */
@@ -56,6 +78,8 @@ const dayData = async (el: Locator) =>
 		return { projects, prs };
 	});
 
+/** The label at rest, as read. */
+const STARS = /^\d[\d,]* stars$/;
 /** The headline the label shows for a day with this project (or none). */
 const headline = (p: Project | null) => (p ? `${p[4]} ${p[2]}`.trim().toLowerCase() : null);
 
@@ -70,24 +94,31 @@ const cellPoint = async (el: Locator, i: number) => {
 };
 
 /** A day of this kind, not a PR day, clear of the label: from ring 2 out
- *  (or a later index). */
+ *  (or a later index). One read of the page. */
 const findDay = async (el: Locator, kind: "repo" | "stars", from = 7) => {
 	const { projects, prs } = await dayData(el);
-	for (let i = from; i < projects.length; i++) {
-		if (prs.includes(i) || !projects[i] === (kind === "repo")) continue;
-		const p = await cellPoint(el, i);
-		const free = await el.evaluate(
-			(e, [x, y]) => {
-				const l = e.querySelector("[data-gh-label]")!.getBoundingClientRect();
-				const b = e.querySelector(".wx-gh-body")!.getBoundingClientRect();
-				const inside = (r: DOMRect, m: number) => x! > r.left - m && x! < r.right + m && y! > r.top - m && y! < r.bottom + m;
-				return !inside(l, 12) && inside(b, -12);
-			},
-			[p.x, p.y],
-		);
-		if (free) return { i, project: projects[i] };
-	}
-	throw new Error(`no ${kind} day clear of the label`);
+	const units = spiral(projects.length).map(([q, r]) => centre(q, r));
+	const i = await el.evaluate(
+		(e, { units, want, from, prs, has, W }) => {
+			const box = e.querySelector("[data-gh-layer]")!.getBoundingClientRect();
+			const l = e.querySelector("[data-gh-label]")!.getBoundingClientRect();
+			const b = e.querySelector(".wx-gh-body")!.getBoundingClientRect();
+			const k = box.width / W;
+			const inside = (r: DOMRect, x: number, y: number, m: number) =>
+				x > r.left - m && x < r.right + m && y > r.top - m && y < r.bottom + m;
+			for (let i = from; i < units.length; i++) {
+				if (prs.includes(i) || has[i] !== want) continue;
+				const [ux, uy] = units[i]!;
+				const x = box.x + ux * k;
+				const y = box.y + uy * k;
+				if (!inside(l, x, y, 12) && inside(b, x, y, -12)) return i;
+			}
+			return -1;
+		},
+		{ units, want: kind === "repo", from, prs, has: projects.map((p) => !!p), W: VIEW_W },
+	);
+	if (i < 0) throw new Error(`no ${kind} day clear of the label`);
+	return { i, project: projects[i]! };
 };
 
 /** The mouse onto a day, and kept there while the drift settles under it. */
@@ -106,23 +137,15 @@ const cursorAt = (page: Page, p: { x: number; y: number }) =>
 test.describe("desktop", () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
 
-	test("rest: today's headline, its project over its language and a link to it, or the stars alone", async ({ page }) => {
+	test("rest: the stars alone, linking to the owner's repositories, named", async ({ page }) => {
 		const el = await open(page);
-		const { projects, prs } = await dayData(el);
-		expect(prs.length).toBeGreaterThan(0);
-		const today = projects[0]!;
-		if (today) {
-			await expect(label(el)).toHaveAttribute("data-kind", "repo");
-			expect(await labelText(el)).toBe(headline(today));
-			await expect(label(el)).toHaveAttribute("href", today[1]);
-			await expect(label(el).locator(".wx-gh-sw")).toBeVisible();
-			await expect(label(el).locator(".wx-gh-figure")).toBeHidden();
-		} else {
-			await expect(label(el)).toHaveAttribute("data-kind", "stars");
-			expect(await labelText(el)).toMatch(/^\d[\d,]* stars$/);
-			await expect(label(el)).not.toHaveAttribute("href", /./);
-		}
+		await expect(label(el)).toHaveAttribute("data-kind", "stars");
+		expect(await labelText(el)).toMatch(STARS);
+		await expect(label(el)).toHaveAttribute("href", /^https:\/\/github\.com\/[\w-]+\?tab=repositories$/);
+		await expect(label(el)).toHaveAttribute("aria-label", /^\d[\d,]* stars on GitHub$/);
 		await expect(label(el).locator(".wx-gh-pr")).toBeHidden();
+		await expect(label(el).locator(".wx-gh-line")).toBeHidden();
+		await expect(el.locator("[data-gh-hov]")).toHaveAttribute("d", "");
 	});
 
 	test("the headlines: a project is a public github.com repository, named short when it is the owner's", async ({ page }) => {
@@ -199,25 +222,29 @@ test.describe("desktop", () => {
 		await popup.close();
 	});
 
-	test("hovering a day without one (private, or no commits) shows the stars, links nowhere, and leaving returns to today", async ({
+	test("hovering a day without one (private, or no commits) shows the stars, and its hex opens nothing; leaving returns to rest", async ({
 		page,
 	}) => {
 		const el = await open(page);
-		const rest = await labelText(el);
+		const { i: j, project } = await findDay(el, "repo");
 		const { i } = await findDay(el, "stars");
+		await hover(page, el, j);
+		expect(await labelText(el)).toBe(headline(project));
 		const p = await hover(page, el, i);
 		await expect(label(el)).toHaveAttribute("data-kind", "stars");
-		expect(await labelText(el)).toMatch(/^\d[\d,]* stars$/);
-		await expect(label(el)).not.toHaveAttribute("href", /./);
-		await expect(label(el)).toHaveAttribute("aria-disabled", "true");
+		expect(await labelText(el)).toMatch(STARS);
+		await expect(label(el)).toHaveAttribute("aria-label", /: no public project\. \d[\d,]* stars on GitHub$/);
+		expect(await el.locator("[data-gh-hov]").getAttribute("d")).not.toBe("");
 		expect(await cursorAt(page, p)).not.toBe("pointer");
 		const popups: unknown[] = [];
 		page.on("popup", (x) => popups.push(x));
 		await page.mouse.click(p.x, p.y);
 		await page.waitForTimeout(300);
 		expect(popups).toHaveLength(0);
+		await hover(page, el, j);
 		await page.mouse.move(2, 2);
-		await expect.poll(() => labelText(el)).toBe(rest);
+		await expect.poll(() => labelText(el)).toMatch(STARS);
+		await expect(label(el)).toHaveAttribute("aria-label", /^\d[\d,]* stars on GitHub$/);
 		await expect(el.locator("[data-gh-hov]")).toHaveAttribute("d", "");
 	});
 
@@ -239,41 +266,78 @@ test.describe("desktop", () => {
 		await popup.close();
 	});
 
-	test("the label's keys: arrows step through the days, Home returns to today, Enter opens the day's link", async ({
+	test("the label's keys: ArrowLeft steps back from the stars through the days, ArrowRight forward to them, Escape returns; each day said; Enter opens", async ({
 		page,
 	}) => {
 		const el = await open(page);
 		const { projects, prs } = await dayData(el);
 		const expected = async (i: number) =>
-			prs.includes(i)
-				? prRepo(el, i)
-				: (headline(projects[i]!) ?? /^\d[\d,]* stars$/);
+			i < 0 ? STARS : prs.includes(i) ? prRepo(el, i) : (headline(projects[i]!) ?? STARS);
 		const check = async (i: number) => {
 			const want = await expected(i);
 			if (typeof want === "string") await expect.poll(() => labelText(el)).toBe(want);
-			else await expect.poll(() => labelText(el)).toMatch(want!);
+			else await expect.poll(() => labelText(el)).toMatch(want);
 		};
+		const live = el.locator("[data-gh-live]");
 		await label(el).focus();
 		await expect(label(el)).toHaveAttribute("aria-keyshortcuts", /ArrowLeft/);
-		await check(0);
-		for (let i = 1; i <= 3; i++) {
+		await check(-1);
+		for (let i = 0; i <= 3; i++) {
 			await page.keyboard.press("ArrowLeft");
 			await check(i);
+			await expect(live).toHaveText((await label(el).getAttribute("aria-label"))!);
 		}
+		await expect(live).toHaveText(/^Dec \d+: |^[A-Z][a-z]{2} \d+: |pull request/);
 		await page.keyboard.press("ArrowRight");
 		await check(2);
 		expect(await el.locator("[data-gh-hov]").getAttribute("d")).not.toBe("");
-		await page.keyboard.press("Home");
+		await page.keyboard.press("Escape");
+		await check(-1);
+		await page.keyboard.press("ArrowLeft");
 		await check(0);
-		// Enter on a day with a link opens it.
+		await page.keyboard.press("ArrowRight");
+		await check(-1);
+		// Enter on a day with a project opens it.
 		const linked = projects.findIndex((p, i) => p && !prs.includes(i));
-		for (let k = 0; k < linked; k++) await page.keyboard.press("ArrowLeft");
+		for (let k = 0; k <= linked; k++) await page.keyboard.press("ArrowLeft");
+		await check(linked);
 		const [popup] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Enter")]);
 		expect(popup.url()).toBe(projects[linked]![1]);
 		await popup.close();
-		// Leaving the label returns it to today.
-		await page.keyboard.press("Escape");
-		await check(0);
+		// Leaving the label returns it to the stars.
+		await label(el).evaluate((l) => (l as HTMLElement).blur());
+		await check(-1);
+	});
+
+	test("the keys step only through the days the card shows", async ({ page }) => {
+		const el = await open(page);
+		const { projects } = await dayData(el);
+		await label(el).focus();
+		// Stepped in the page (hundreds of presses): each outlined hex's centre
+		// must be inside the body, until the keys stop moving.
+		const { steps, outside } = await el.evaluate((e, n) => {
+			const l = e.querySelector<HTMLElement>("[data-gh-label]")!;
+			const hov = e.querySelector<SVGGraphicsElement>("[data-gh-hov]")!;
+			const v = e.querySelector(".wx-gh-body")!.getBoundingClientRect();
+			const seen = new Set<string>();
+			let outside = 0;
+			let prev = "";
+			for (let k = 0; k < n + 5; k++) {
+				l.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+				const d = hov.getAttribute("d") ?? "";
+				if (!d) continue; // a PR day (its own hex shrinks)
+				if (d === prev) break; // the last day the card shows: it stays
+				prev = d;
+				seen.add(d);
+				const h = hov.getBoundingClientRect();
+				const [x, y] = [h.left + h.width / 2, h.top + h.height / 2];
+				if (!(x > v.left && x < v.right && y > v.top && y < v.bottom)) outside++;
+			}
+			return { steps: seen.size, outside };
+		}, projects.length);
+		expect(outside).toBe(0);
+		expect(steps).toBeGreaterThan(100);
+		expect(steps).toBeLessThan(projects.length);
 	});
 
 	test("the comb drifts toward the pointer as one layer, up to 6px, and eases home", async ({ page }) => {
@@ -291,7 +355,7 @@ test.describe("desktop", () => {
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 		await page.mouse.move(box.x + box.width * 0.98, box.y + box.height * 0.98, { steps: 8 });
 		await expect
-			.poll(() => layer.evaluate((s) => new DOMMatrix(getComputedStyle(s).transform).e))
+			.poll(() => layer.evaluate((s) => new DOMMatrix(getComputedStyle(s).transform).e), { timeout: 10_000 })
 			.toBeGreaterThan(5);
 		const m = await layer.evaluate((s) => new DOMMatrix(getComputedStyle(s).transform));
 		expect(m.e).toBeLessThanOrEqual(6);
@@ -314,12 +378,13 @@ test.describe("desktop", () => {
 	});
 
 	test("the day fills take the card's colours in each theme", async ({ page }) => {
+		// One load, the theme switched as the page's own toggle does.
+		const el = await open(page);
 		for (const [theme, empty] of [
 			["light", "rgb(241, 240, 236)"],
 			["dark", "rgb(38, 37, 33)"],
 		] as const) {
-			await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
-			const el = await open(page);
+			await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
 			await expect(el.locator("path.fe").first()).toHaveCSS("fill", empty);
 			// Each PR day's icon is a shade of its own hex's ramp (tone on tone),
 			// or the ink or the card where no shade reaches 3:1 with it.
@@ -357,47 +422,63 @@ test.describe("desktop", () => {
 test.describe("the entrance", () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
 
-	test("replays the last fortnight on a canvas as the card is shown, once, and lands on the real card", async ({ page }) => {
-		await page.goto("/");
-		const el = card(page);
-		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
-		// Mounted ahead of its reveal: set up, the comb transparent under the
-		// canvas; the stars are the stars throughout.
-		await expect(el).toHaveClass(/is-replaying/);
+	test("replays the last fortnight on a canvas as the card is shown, once, naming its days, and settles on the stars", async ({
+		page,
+	}) => {
+		// Recorded in the page, not polled from here (a canvas read from the
+		// test is slow enough in WebKit to miss frames): a few pixels of the
+		// canvas a frame, and the label's text as it changes.
+		await page.addInitScript(() => {
+			const rec: { frames: Set<string>; named: string[] } = { frames: new Set(), named: [] };
+			(window as unknown as { __gh: typeof rec }).__gh = rec;
+			addEventListener("DOMContentLoaded", () => {
+				const card = document.querySelector('[data-widget="github"]')!;
+				const label = card.querySelector<HTMLElement>("[data-gh-label]")!;
+				const read = () => label.innerText.replace(/\s+/g, " ").trim().toLowerCase();
+				rec.named.push(read());
+				new MutationObserver(() => rec.named.at(-1) !== read() && rec.named.push(read())).observe(label, {
+					subtree: true,
+					childList: true,
+					characterData: true,
+					attributes: true,
+				});
+				const tick = () => {
+					const c = card.querySelector<HTMLCanvasElement>("canvas.wx-gh-replay");
+					if (c && c.width > 1) {
+						const g = c.getContext("2d")!;
+						let h = "";
+						for (let k = 1; k < 8; k++) h += g.getImageData((c.width * k) >> 3, (c.height * k) >> 3, 1, 1).data.join();
+						rec.frames.add(h);
+					}
+					requestAnimationFrame(tick);
+				};
+				requestAnimationFrame(tick);
+			});
+		});
+		// Mounted ahead of its reveal: set up, the comb transparent under the canvas.
+		const el = await armed(page);
 		await expect(el.locator("canvas.wx-gh-replay")).toHaveCount(1);
 		const { projects, prs } = await dayData(el);
 		await el.scrollIntoViewIfNeeded();
-		// It steps, redrawing the canvas and naming each day in the label as
-		// the centre reaches it, and ends on the real card at today.
-		const frames = new Set<string>();
-		const named: string[] = [];
-		while (await el.evaluate((e) => e.classList.contains("is-replaying"))) {
-			const shot = await el
-				.locator("canvas.wx-gh-replay")
-				.evaluate((c) => {
-					const d = (c as HTMLCanvasElement).toDataURL();
-					return `${d.length}:${d.slice(d.length >> 1, (d.length >> 1) + 64)}`;
-				})
-				.catch(() => "");
-			if (shot) frames.add(shot);
-			const t = await labelText(el);
-			if (named.at(-1) !== t) named.push(t);
-			await page.waitForTimeout(40);
-		}
-		expect(frames.size).toBeGreaterThan(3);
+		await expect(el).not.toHaveClass(/is-replaying/, { timeout: 10_000 });
+		const { frames, named } = await page.evaluate(() => {
+			const r = (window as unknown as { __gh: { frames: Set<string>; named: string[] } }).__gh;
+			return { frames: r.frames.size, named: r.named };
+		});
+		expect(frames).toBeGreaterThan(3);
 		// The fortnight's headlines, oldest first, as far as they differ.
-		const fortnight: string[] = [];
-		for (let i = 14; i >= 0; i--) {
-			const t = prs.includes(i)
-				? await prRepo(el, i)
-				: (headline(projects[i]!) ?? "stars");
-			if (fortnight.at(-1) !== t) fortnight.push(t);
-		}
-		const norm = (t: string) => (/^\d[\d,]* stars$/.test(t) ? "stars" : t);
+		const fortnight = new Set<string>(["stars"]);
+		for (let i = 14; i >= 0; i--) fortnight.add(prs.includes(i) ? await prRepo(el, i) : (headline(projects[i]!) ?? "stars"));
+		const norm = (t: string) => (STARS.test(t) ? "stars" : t);
 		const seen = named.map(norm);
-		expect(new Set(seen).size).toBeGreaterThan(1);
+		// It starts and settles on the stars, and names several of the days between.
+		expect(seen[0]).toBe("stars");
+		expect(seen.at(-1)).toBe("stars");
+		expect(new Set(seen).size).toBeGreaterThan(2);
 		for (const t of seen) expect(fortnight).toContain(t);
-		expect(norm(await labelText(el))).toBe(fortnight.at(-1));
+		// Settled: the stars' link and name.
+		await expect(label(el)).toHaveAttribute("href", /\?tab=repositories$/);
+		await expect(label(el)).toHaveAttribute("aria-label", /^\d[\d,]* stars on GitHub$/);
 		await expect(el.locator("canvas")).toHaveCount(0);
 		await expect(el.locator("svg.wx-gh-layer")).toBeVisible();
 		// Never again: scrolled away and back, it stays the real card.
@@ -411,7 +492,7 @@ test.describe("the entrance", () => {
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		await page.goto("/");
 		const el = card(page);
-		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
+		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 30_000 });
 		await el.scrollIntoViewIfNeeded();
 		await page.waitForTimeout(300);
 		await expect(el).not.toHaveClass(/is-replaying/);
@@ -454,10 +535,7 @@ test.describe("during the entrance", () => {
 
 	test("the PR links stay in the tab order, and focusing one ends it", async ({ page, browserName }) => {
 		await stubGithub(page);
-		await page.goto("/");
-		const el = card(page);
-		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
-		await expect(el).toHaveClass(/is-replaying/);
+		const el = await armed(page);
 		// WebKit leaves links out of the tab order unless the visitor opts in, so
 		// there the link is focused directly.
 		if (browserName === "webkit") await el.locator("a[data-i]").first().focus();
@@ -472,9 +550,7 @@ test.describe("during the entrance", () => {
 	});
 
 	test("a day is inert while it plays (the label follows the replay), and named once it has ended", async ({ page }) => {
-		await page.goto("/");
-		const el = card(page);
-		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
+		const el = await armed(page);
 		await el.scrollIntoViewIfNeeded();
 		await expect(el).toHaveAttribute("data-reveal-state", "in");
 		// A day with a project, older than the fortnight the replay names.
@@ -549,21 +625,32 @@ test.describe("touch", () => {
 		await popup.close();
 	});
 
-	test("a tap on a day without a project shows the stars and links nowhere; a tap elsewhere returns to today", async ({
+	test("a tap on a day without a project shows the stars and opens nothing; a tap elsewhere returns to rest", async ({
 		page,
 	}) => {
 		const el = await open(page);
-		const rest = await labelText(el);
+		const { i: j } = await findDay(el, "repo");
+		const q = await cellPoint(el, j);
+		await page.touchscreen.tap(q.x, q.y);
+		await expect(label(el)).toHaveAttribute("data-kind", "repo");
 		const { i } = await findDay(el, "stars");
 		const p = await cellPoint(el, i);
+		const popups: unknown[] = [];
+		page.on("popup", (x) => popups.push(x));
 		await page.touchscreen.tap(p.x, p.y);
 		await expect(label(el)).toHaveAttribute("data-kind", "stars");
-		await expect(label(el)).not.toHaveAttribute("href", /./);
+		await expect(label(el)).toHaveAttribute("aria-label", /: no public project\./);
+		await page.touchscreen.tap(p.x, p.y); // a second tap: nothing to open
+		await page.waitForTimeout(300);
+		expect(popups).toHaveLength(0);
 		expect(await el.locator("[data-gh-layer]").evaluate((s) => s.style.transform)).toBe("");
-		// Off the card: back to today.
+		// Off the card: back to rest.
+		await page.touchscreen.tap(q.x, q.y);
+		await expect(label(el)).toHaveAttribute("data-kind", "repo");
 		const box = (await el.boundingBox())!;
 		await page.touchscreen.tap(3, box.y + box.height / 2); // the page's margin
-		await expect.poll(() => labelText(el)).toBe(rest);
+		await expect.poll(() => labelText(el)).toMatch(STARS);
+		await expect(label(el)).toHaveAttribute("aria-label", /^\d[\d,]* stars on GitHub$/);
 	});
 
 	test("a tap on another day moves the selection to it", async ({ page }) => {
@@ -572,11 +659,40 @@ test.describe("touch", () => {
 		const p = await cellPoint(el, Number(await pr.getAttribute("data-i")));
 		await page.touchscreen.tap(p.x, p.y);
 		await expect(label(el)).toHaveAttribute("data-kind", "pr");
-		const { i } = await findDay(el, "stars");
+		const { i, project } = await findDay(el, "repo");
 		const q = await cellPoint(el, i);
 		await page.touchscreen.tap(q.x, q.y);
-		await expect(label(el)).toHaveAttribute("data-kind", "stars");
-		await expect(label(el)).not.toHaveAttribute("href", /./);
+		await expect(label(el)).toHaveAttribute("data-kind", "repo");
+		await expect(label(el)).toHaveAttribute("href", project![1]);
+	});
+
+	test("Enter on a PR link opens it, with the card partly scrolled off the top", async ({ page, browserName }) => {
+		const el = await open(page);
+		const pr = el.locator("a[data-i]").first();
+		const href = (await pr.getAttribute("href"))!;
+		// From the handle (focused without scrolling, WebKit straight onto the
+		// PR: it tabs to links only with Option-Tab) …
+		if (browserName === "webkit") await pr.evaluate((a) => (a as SVGAElement).focus({ preventScroll: true }));
+		else
+			await el
+				.locator('a[href^="https://github.com/"]:not([data-i])')
+				.first()
+				.evaluate((a) => (a as HTMLElement).focus({ preventScroll: true }));
+		// … with the card's top third above the viewport (the comb under the
+		// viewport's corner, where a keyboard's click "happens"), the PR day
+		// still on screen …
+		await el.evaluate((e) => {
+			document.body.style.paddingBottom = "100vh"; // room to scroll it up (it is near the page's foot)
+			const r = e.getBoundingClientRect();
+			scrollBy({ top: r.top + r.height / 3, behavior: "instant" });
+		});
+		await expect.poll(async () => (await el.locator("[data-gh-layer]").boundingBox())!.y).toBeLessThan(0);
+		// … Tab onto it, and Enter.
+		if (browserName !== "webkit") await page.keyboard.press("Tab");
+		await expect(pr).toBeFocused();
+		const [popup] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Enter")]);
+		expect(popup.url()).toBe(href);
+		await popup.close();
 	});
 
 	test("today, and the ring of days round it, sit clear of the label", async ({ page }) => {
@@ -600,12 +716,14 @@ test.describe("touch", () => {
 test.describe("without JavaScript", () => {
 	test.use({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
 
-	test("today's headline renders and the PR days are plain links", async ({ page }) => {
+	test("the stars render, a named link, and the PR days are plain links", async ({ page }) => {
 		await stubGithub(page);
 		await page.goto("/");
 		const el = card(page);
 		await expect(label(el)).toBeVisible();
-		expect(await labelText(el)).not.toBe("");
+		expect(await labelText(el)).toMatch(STARS);
+		await expect(label(el)).toHaveAttribute("href", /\?tab=repositories$/);
+		await expect(label(el)).toHaveAttribute("aria-label", /^\d[\d,]* stars on GitHub$/);
 		const pr = el.locator("a[data-i]").first();
 		const href = await pr.getAttribute("href");
 		const [popup] = await Promise.all([page.waitForEvent("popup"), pr.click({ force: true })]);

@@ -12,10 +12,24 @@
 // client.
 import data from "../../data/github.json";
 import { activityStep, classify, contrast, otherRamp, resolveRamps, THEME, THEMES, type DayLangs } from "./palette";
-import { centre, type ClientData, CX, CY, DESIGN_W, drawn, hexPath, R, R_DRAWN, type Replay, shortDate, spiral } from "./shared";
+import {
+	centre,
+	type ClientData,
+	type ClientRepo,
+	CX,
+	CY,
+	DESIGN_W,
+	drawn,
+	type Headline,
+	headline,
+	hexPath,
+	R,
+	R_DRAWN,
+	type Replay,
+	shortDate,
+	spiral,
+} from "./shared";
 import { PR_OPEN } from "./octicons";
-
-export { shortDate };
 
 interface ContribDay {
 	date: string;
@@ -168,7 +182,7 @@ export interface CardModel {
 	/** One path per fill class: the days that are not links. */
 	paths: Array<{ cls: string; d: string }>;
 	links: Link[];
-	/** The label at rest: today's headline. */
+	/** The label at rest: the stars (./shared.ts headline). */
 	rest: Headline;
 	/** Days inside a desktop card, for the comb's accessible name. */
 	shown: number;
@@ -233,25 +247,27 @@ export function cardModel(gh: GithubStats): CardModel | null {
 
 	// A language's swatch class: a named language's own, any other "other"'s.
 	const swatch = (lang: string | null) => (lang === null ? "" : shown.includes(lang) ? `sw-${shown.indexOf(lang)}` : "sw-o");
-	// The projects the client may name: the ones of the days it can show.
-	const last = Math.max(...cells.map((c) => c.i)) + REPLAY_DAYS + 1;
+	// The projects the client may name: those of the days the comb draws.
+	const last = Math.max(...cells.map((c) => c.i)) + 1;
 	const used = [...new Set(back.slice(0, last).map((d) => d.project).filter((p): p is number => p !== null))];
 	const repos: ClientRepo[] = used.map((p) => {
 		const r = gh.repos[p]!;
 		return [r.name, r.url, r.lang ?? "", swatch(r.lang), shortName(r.name, gh.username)];
 	});
 	const project = (d: ContribDay) => (d.project === null ? 0 : used.indexOf(d.project) + 1);
+	const stars = { stars: gh.stars.toLocaleString("en-US"), starsUrl: `${gh.profileUrl}?tab=repositories` };
 
 	return {
 		stars: gh.stars,
 		main: shown[0] ?? null,
 		paths: [...groups].map(([cls, ds]) => ({ cls, d: ds.join("") })),
 		links,
-		rest: headline(back[0]!, gh.repos, swatch, "today", gh.username),
+		rest: headline({}, stars),
 		shown: inCard.length,
 		css: paletteCss(table),
 		data: {
 			today,
+			...stars,
 			repos,
 			// A character a day by spiral index (0 = today): 48 + 0 for no
 			// project, 48 + k for repos[k - 1].
@@ -263,39 +279,9 @@ export function cardModel(gh: GithubStats): CardModel | null {
 	};
 }
 
-/** What the label shows for a day: its project (a public repository with
- *  the most of the day's commits), or, without one, the stars. */
-export type Headline =
-	| { kind: "repo"; name: string; short: string; url: string; lang: string | null; sw: string; label: string }
-	| { kind: "stars" };
-
 /** A repository's name as the label's big text: the name alone for one
  *  of the owner's, owner/name for anyone else's. Long names ellipsise in CSS. */
-export const shortName = (name: string, owner: string) => (name.split("/")[0] === owner ? name.split("/")[1]! : name);
-
-export function headline(
-	d: ContribDay,
-	repos: readonly Repo[],
-	swatch: (lang: string | null) => string,
-	when: string,
-	owner: string,
-): Headline {
-	const r = d.project === null ? null : repos[d.project];
-	if (!r) return { kind: "stars" };
-	return {
-		kind: "repo",
-		name: r.name,
-		short: shortName(r.name, owner),
-		url: r.url,
-		lang: r.lang,
-		sw: swatch(r.lang),
-		label: `${when}: ${r.name}${r.lang ? `, ${r.lang}` : ""}, on GitHub`,
-	};
-}
-
-/** A project as the client gets it: [owner/name, url, language or "",
- *  swatch class or "", the label's big text]. */
-export type ClientRepo = [string, string, string, string, string];
+const shortName = (name: string, owner: string) => (name.split("/")[0] === owner ? name.split("/")[1]! : name);
 
 /** How many days back the entrance starts: a fortnight, enough to read as
  *  weather moving in, short enough to settle in about a second and a half. */

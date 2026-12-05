@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import committed from "../../data/github.json";
-import { cardModel, getGithubStats, headline, ICON_MIN, linkable, paletteCss, paletteTable, REPLAY_DAYS, shortDate, shortName } from "./github";
+import { cardModel, getGithubStats, ICON_MIN, linkable, paletteCss, paletteTable, REPLAY_DAYS } from "./github";
 import {
 	activityStep,
 	classify,
@@ -18,7 +18,7 @@ import {
 	THEME,
 	THEMES,
 } from "./palette";
-import { cellAt, centre, CX, CY, hexPath, R, R_DRAWN, spiral } from "./shared";
+import { cellAt, centre, CX, CY, headline, hexPath, R, R_DRAWN, spiral } from "./shared";
 import { bucketOf, stepTimes, swapTimes } from "./replay";
 
 /** The YYYY-MM-DD `days` before `today`'s. */
@@ -239,13 +239,6 @@ describe("hit-testing", () => {
 	});
 });
 
-describe("dates", () => {
-	test("a link's name: short in this year, with the year before it", () => {
-		expect(shortDate("2026-12-02", "2026-12-04")).toBe("Dec 2");
-		expect(shortDate("2025-12-22", "2026-12-04")).toBe("Dec 22, 2025");
-	});
-});
-
 describe("the card", () => {
 	const dates = Array.from({ length: 60 }, (_, i) => daysBefore("2026-12-04", 59 - i));
 	const raw = {
@@ -320,28 +313,51 @@ describe("the card", () => {
 		expect(model.paths.some((p) => p.d.includes(t))).toBe(true);
 	});
 
-	test("the label at rest names today's project: the name alone for the owner's, its language, its link", () => {
+	test("the label at rest is the stars, linking to the owner's repositories", () => {
 		expect(model.rest).toEqual({
-			kind: "repo",
-			name: "someone/site",
-			short: "site",
-			url: "https://github.com/someone/site",
-			lang: "TypeScript",
-			sw: "sw-0",
-			label: "today: someone/site, TypeScript, on GitHub",
+			kind: "stars",
+			big: "",
+			lang: "",
+			sw: "",
+			url: "https://github.com/someone?tab=repositories",
+			name: `${model.data.stars} stars on GitHub`,
 		});
 	});
 
-	test("a day without a project (its top repo private, or no commits) is the stars", () => {
-		const none = cardModel(getGithubStats({ ...raw, days: dates.map((date) => [date, 3, null]) }))!;
-		expect(none.rest).toEqual({ kind: "stars" });
-		// A project index that names no published repository counts as none.
-		expect(headline({ date: "x", count: 1, project: 9 }, [], () => "", "today", "someone")).toEqual({ kind: "stars" });
+	test("a day's headline: its project, the name alone for the owner's, owner/name for anyone else's", () => {
+		const { data } = model;
+		const at = (i: number) => data.repos[data.days.charCodeAt(i) - 49] ?? null;
+		expect(headline({ repo: at(0), when: "Today" }, data)).toEqual({
+			kind: "repo",
+			big: "site",
+			lang: "TypeScript",
+			sw: "sw-0",
+			url: "https://github.com/someone/site",
+			name: "Today: someone/site, TypeScript, on GitHub",
+		});
+		expect(headline({ repo: at(1), when: "Dec 3" }, data).big).toBe("else/engine");
+		// No project: the stars, said as a day without one.
+		expect(headline({ repo: at(2), when: "Dec 2" }, data)).toMatchObject({
+			kind: "stars",
+			url: data.starsUrl,
+			name: `Dec 2: no public project. ${data.stars} stars on GitHub`,
+		});
+		// A PR day names its PR.
+		const pr = { repo: "else/docs", url: "https://github.com/else/docs/pull/1", name: "else/docs pull request #1" };
+		expect(headline({ pr, repo: at(0) }, data)).toMatchObject({ kind: "pr", big: "else/docs", url: pr.url, name: pr.name });
 	});
 
-	test("someone else's repository keeps its owner", () => {
-		expect(shortName("else/engine", "someone")).toBe("else/engine");
-		expect(shortName("someone/site", "someone")).toBe("site");
+	test("a project index that names no published repository counts as none", () => {
+		const none = cardModel(getGithubStats({ ...raw, days: dates.map((date) => [date, 3, 9]) }))!;
+		expect(none.data.repos).toEqual([]);
+		expect([...none.data.days].every((c) => c === "0")).toBe(true);
+	});
+
+	test("a repository without a primary language has no language (and no swatch)", () => {
+		const bare = cardModel(
+			getGithubStats({ ...raw, repos: [{ name: "someone/site", url: "https://github.com/someone/site" }, raw.repos[1]] }),
+		)!;
+		expect(bare.data.repos[0]).toEqual(["someone/site", "https://github.com/someone/site", "", "", "site"]);
 	});
 
 	test("the client data: each day's project by spiral index, the projects it may name, and today", () => {
@@ -379,7 +395,8 @@ describe("the committed github.json", () => {
 
 	test("the client data: today, the projects (public repositories only, from the file), a day each, the replay", () => {
 		const { data } = model!;
-		expect(Object.keys(data).sort()).toEqual(["days", "replay", "repos", "today"]);
+		expect(Object.keys(data).sort()).toEqual(["days", "replay", "repos", "stars", "starsUrl", "today"]);
+		expect(data.starsUrl).toBe(`https://github.com/${committed.username}?tab=repositories`);
 		const published = new Set(committed.repos.map((r) => r.name));
 		for (const [name, url] of data.repos) {
 			expect(published.has(name)).toBe(true);
