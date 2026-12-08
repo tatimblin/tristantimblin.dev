@@ -9,7 +9,7 @@
 		{"from":"2026-11-09","to":"2026-11-15","elapsed":7,"effort":435.7,"before":484.3,"hit":3,"planned":5,"plan":5},
 		{"from":"2026-11-16","to":"2026-11-22","elapsed":7,"effort":492.8,"before":435.7,"hit":4,"planned":5,"plan":5},
 		{"from":"2026-11-23","to":"2026-11-29","elapsed":7,"effort":162.3,"before":492.8,"hit":1,"planned":5,"plan":5},
-		{"from":"2026-11-30","to":"2026-12-06","elapsed":6,"effort":475,"before":162.3,"hit":5,"planned":5,"plan":5}
+		{"from":"2026-11-30","to":"2026-12-06","elapsed":7,"effort":475,"before":162.3,"hit":5,"planned":5,"plan":5}
 	],
 	"days": [
 		{"biceps":13.27,"shoulders":10.64,"hamstrings":10.61,"chest":9.38,"quadriceps":9.13,"lats":7.46,"glutes":5.55,"triceps":5.24,"upper_back":5.14,"abdominals":3.13,"calves":2.41},
@@ -66,6 +66,7 @@
 		{"chest":15.27,"shoulders":13.79,"upper_back":7.44,"lats":7.25,"triceps":6.38,"biceps":5.19,"quadriceps":3.1,"hamstrings":1.65,"glutes":1.6,"calves":1.47,"abdominals":0.9},
 		{"chest":12.12,"shoulders":10.94,"quadriceps":8.46,"upper_back":6.91,"lats":6.75,"hamstrings":6.31,"glutes":5.27,"triceps":5.07,"biceps":4.12,"abdominals":2.71,"calves":1.17},
 		{"chest":13.53,"biceps":13.23,"shoulders":10.63,"lats":7.29,"quadriceps":6.71,"upper_back":6.43,"triceps":5.98,"hamstrings":5.01,"glutes":4.18,"abdominals":3.15,"calves":0.93},
-		{"chest":10.71,"biceps":10.42,"quadriceps":9.33,"shoulders":8.38,"hamstrings":5.97,"lats":5.76,"glutes":5.32,"upper_back":5.09,"triceps":4.72,"abdominals":2.49,"calves":0.74}
+		{"chest":10.71,"biceps":10.42,"quadriceps":9.33,"shoulders":8.38,"hamstrings":5.97,"lats":5.76,"glutes":5.32,"upper_back":5.09,"triceps":4.72,"abdominals":2.49,"calves":0.74},
+		{"chest":8.5,"biceps":8.27,"quadriceps":7.4,"shoulders":6.65,"hamstrings":4.74,"lats":4.57,"glutes":4.22,"upper_back":4.04,"triceps":3.74,"abdominals":1.98,"calves":0.58}
 	]
 }
