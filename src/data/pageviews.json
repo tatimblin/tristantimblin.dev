@@ -1,5 +1,5 @@
 {
-	"updated": "2026-12-04",
+	"updated": "2026-12-08",
 	"source": "goatcounter",
 	"code": "tristantimblin",
 	"metric": "visitors",
@@ -515,6 +515,22 @@
 		{
 			"date": "2026-12-04",
 			"visitors": 7
+		},
+		{
+			"date": "2026-12-05",
+			"visitors": 7
+		},
+		{
+			"date": "2026-12-06",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-07",
+			"visitors": 3
+		},
+		{
+			"date": "2026-12-08",
+			"visitors": 2
 		}
 	],
 	"pathDays": [
@@ -752,6 +768,11 @@
 			"date": "2026-12-03",
 			"path": "/txt/why-i-joined-fisker/",
 			"visitors": 3
+		},
+		{
+			"date": "2026-12-05",
+			"path": "/txt/subhumans/",
+			"visitors": 2
 		}
 	],
 	"paths": {
@@ -784,8 +805,8 @@
 			"recent": 5
 		},
 		"/txt/subhumans/": {
-			"reads": 12,
-			"recent": 7
+			"reads": 14,
+			"recent": 6
 		},
 		"/txt/tahoe-mountain-hair/": {
 			"reads": 1,

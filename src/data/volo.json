@@ -1,5 +1,5 @@
 {
-	"updated": "2026-12-02T12:22:46.991Z",
+	"updated": "2026-12-09T00:37:09.834Z",
 	"username": "tristimb",
 	"seasons": [
 		{
@@ -1803,14 +1803,14 @@
 				"rank": 3,
 				"teams": 6
 			},
-			"seed": null,
+			"seed": 3,
 			"champion": false,
 			"games": [
 				{
 					"startTime": "2026-10-14T03:00:00+00:00",
 					"opponent": "CPK",
 					"opponentRank": 4,
-					"opponentSeed": null,
+					"opponentSeed": 4,
 					"playoff": false,
 					"round": null,
 					"roundOrder": null,
@@ -1824,7 +1824,7 @@
 					"startTime": "2026-10-21T04:00:00+00:00",
 					"opponent": "Arroz con Pacificos",
 					"opponentRank": 2,
-					"opponentSeed": null,
+					"opponentSeed": 2,
 					"playoff": false,
 					"round": null,
 					"roundOrder": null,
@@ -1852,7 +1852,7 @@
 					"startTime": "2026-11-04T04:00:00+00:00",
 					"opponent": "Diamond Dogs",
 					"opponentRank": 1,
-					"opponentSeed": null,
+					"opponentSeed": 1,
 					"playoff": false,
 					"round": null,
 					"roundOrder": null,
@@ -1880,7 +1880,7 @@
 					"startTime": "2026-11-18T04:00:00+00:00",
 					"opponent": "CPK",
 					"opponentRank": 4,
-					"opponentSeed": null,
+					"opponentSeed": 4,
 					"playoff": false,
 					"round": null,
 					"roundOrder": null,
@@ -1888,6 +1888,20 @@
 					"result": "W",
 					"for": 16,
 					"against": 9,
+					"forfeit": false
+				},
+				{
+					"startTime": "2026-12-10T04:30:00+00:00",
+					"opponent": "Arroz con Pacificos",
+					"opponentRank": 2,
+					"opponentSeed": 2,
+					"playoff": true,
+					"round": "Semifinals",
+					"roundOrder": 1,
+					"week": null,
+					"result": null,
+					"for": null,
+					"against": null,
 					"forfeit": false
 				}
 			]
