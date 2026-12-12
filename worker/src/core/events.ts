@@ -27,13 +27,30 @@ export interface WidgetEvent {
 	href?: string;
 }
 
+/** A phrase in a heading that does something when clicked: it asks the
+ *  core `ask`, so its answer (a widget, or more text) prints below. */
+export interface HeadingLink {
+	text: string;
+	ask: string;
+}
+
+/** Large text that breaks out of the terminal, full width, in the heading
+ *  face, like a widget does. Plain strings are text; links are drawn with a
+ *  dotted underline. A surface without large type (SSH) prints it as text. */
+export interface HeadingEvent {
+	type: "heading";
+	parts: (string | HeadingLink)[];
+}
+
 export type AskEvent =
 	/** A tool the answer used, shown as a dim line so visitors see what ran. */
 	| { type: "tool"; name: ToolName; args: Record<string, string> }
 	/** A short paragraph in Tristan's voice. */
 	| { type: "text"; text: string }
 	| WidgetEvent
-	/** One of Tristan's drawings, by name. Not drawn yet: room for later. */
+	| HeadingEvent
+	/** One of Tristan's drawings, by name, slapped on the widget just before
+	 *  it like a sticker. Only when the drawing fits what the answer is about. */
 	| { type: "doodle"; name: string }
 	/** A link to open, such as a story. */
 	| { type: "link"; text: string; href: string }
@@ -43,6 +60,9 @@ export type AskEvent =
 	| { type: "error"; text: string }
 	/** The end of one answer. */
 	| { type: "done" };
+
+/** A heading as plain text, for surfaces without large type. */
+export const headingText = (h: HeadingEvent) => h.parts.map((p) => (typeof p === "string" ? p : p.text)).join("");
 
 /** One event as one NDJSON line. */
 export const encodeEvent = (e: AskEvent) => JSON.stringify(e) + "\n";

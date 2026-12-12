@@ -6,7 +6,7 @@
 
 import { rides, type RideRow } from "../tools/biking";
 import type { NowPlaying } from "../tools/music";
-import type { AskEvent, ToolName } from "./events";
+import type { AskEvent, HeadingEvent, ToolName } from "./events";
 import { keywordRoute, type Route, type ToolCall } from "./route";
 import { toolText, toolWidget, type ToolResult } from "./write";
 
@@ -41,13 +41,51 @@ export const SUGGESTIONS = [
 
 export const MAX_QUESTION = 200;
 
-const OPENING =
-	"Hi, I'm an uploaded copy of Tristan. So far I know two things about him: his bike rides and what he's listening to. Ask me about either.";
+// STICKERS. One of Tristan's drawings gets slapped on a widget only when it
+// is plainly about the same thing, like the bike wheel on a ride count. At
+// most one per answer, and none when no drawing fits: music has none yet.
+const STICKERS: Partial<Record<ToolName, string>> = { rides: "wheel" };
+
+// WHEN A HEADING SHOWS. By how much the thing matters to Tristan, not by
+// how much there is to say. A heading is for who he is: the opening, "who
+// are you", and later where he's worked, what he's building, what he's
+// written, with the places or projects as links and the detail as body text
+// (a bulleted list is fine) under it. Everyday data (bike stats, what's
+// playing) never gets one: no "My bike stats are" above a widget. So at most
+// one heading per answer, never on an answer with a widget, and always with
+// body text under it. The "I don't know about that yet" answer gets one too,
+// so a dead end links to what I do know.
+
+/** The two things I know, as links that ask about each. */
+const KNOWS: HeadingEvent["parts"] = [
+	{ text: "his bike rides", ask: "how far have you biked?" },
+	" and ",
+	{ text: "what he's listening to", ask: "what are you listening to?" },
+	".",
+];
+
+/** The opening line: each capability is a phrase to click. */
+const OPENING: HeadingEvent = {
+	type: "heading",
+	parts: ["Hi, I'm an uploaded copy of Tristan. So far I know two things about him: ", ...KNOWS],
+};
+
+const OPENING_TEXT = "Click either, or ask me something below.";
+
+const HELP_HEADING: HeadingEvent = {
+	type: "heading",
+	parts: ["I'm an uploaded copy of Tristan, and so far I know ", ...KNOWS],
+};
 
 const HELP =
-	"I can tell you about my Bay Wheels rides (all time, or a month like November) and what I'm playing on Spotify. More of me is still uploading.";
+	"Ask about my Bay Wheels rides, all time or a month like November, or what I'm playing on Spotify. More of me is still uploading.";
 
-const SHRUG = "I don't know about that yet. So far I only know my bike rides and my music.";
+const SHRUG_HEADING: HeadingEvent = {
+	type: "heading",
+	parts: ["I don't know about that yet. So far I only know ", ...KNOWS],
+};
+
+const SHRUG = "More of me is still uploading.";
 
 const normal = (q: string) => q.trim().toLowerCase().replace(/[?.!\s]+$/, "");
 
@@ -57,7 +95,8 @@ export const isSuggestion = (q: string) => SUGGESTIONS.some((s) => normal(s) ===
 
 /** The first thing the terminal says. A model can write this nightly later. */
 export async function* opening(): AsyncGenerator<AskEvent> {
-	yield { type: "text", text: OPENING };
+	yield OPENING;
+	yield { type: "text", text: OPENING_TEXT };
 	yield { type: "suggest", questions: SUGGESTIONS };
 	yield { type: "done" };
 }
@@ -87,12 +126,14 @@ export async function* ask(question: string, src: Sources, opts: AskOptions = {}
 	const route: Route = step?.kind === "tools" && step.calls.length ? { kind: "tools", calls: step.calls } : keywordRoute(q, today);
 	const write = step?.kind === "tools" && step.calls.length ? step.write : undefined;
 	if (route.kind === "help") {
+		yield HELP_HEADING;
 		yield { type: "text", text: HELP };
 		yield { type: "suggest", questions: SUGGESTIONS };
 		yield { type: "done" };
 		return;
 	}
 	if (route.kind === "none") {
+		yield SHRUG_HEADING;
 		yield { type: "text", text: SHRUG };
 		yield { type: "suggest", questions: SUGGESTIONS };
 		yield { type: "done" };
@@ -117,9 +158,16 @@ export async function* ask(question: string, src: Sources, opts: AskOptions = {}
 		}
 	}
 	yield { type: "text", text: text ?? fallback };
+	let stuck = false;
 	for (const r of results) {
 		const w = toolWidget(r);
-		if (w) yield w;
+		if (!w) continue;
+		yield w;
+		const sticker = STICKERS[r.name];
+		if (sticker && !stuck) {
+			stuck = true;
+			yield { type: "doodle", name: sticker };
+		}
 	}
 	yield { type: "done" };
 }

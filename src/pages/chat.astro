@@ -89,6 +89,38 @@ import Layout from "../layouts/Layout.astro";
 		overflow: hidden;
 	}
 
+	/* A heading: large text in the heading face, breaking out of the
+	   terminal full width the way a widget does. Its phrases ask questions. */
+	.terminal :global(.th-wrap) {
+		pointer-events: auto;
+		overflow: hidden;
+		background: var(--background);
+	}
+	.terminal :global(.th) {
+		box-sizing: border-box;
+		max-width: 36em;
+		margin: 0;
+		padding: 0.25em 2ch 0;
+		font-family: var(--font-heading);
+		font-weight: var(--font-heading-weight);
+		font-size: clamp(20px, 3vw, 27px);
+		line-height: 1.5;
+		color: var(--text-primary);
+		text-wrap: pretty;
+	}
+	.terminal :global(.th-link) {
+		cursor: pointer;
+		text-decoration: underline dotted 2px;
+		text-decoration-color: var(--text-secondary);
+		text-underline-offset: 0.2em;
+	}
+	.terminal :global(.th-link:hover),
+	.terminal :global(.th-link:focus-visible) {
+		color: var(--hyperlink);
+		text-decoration-color: currentColor;
+		outline: none;
+	}
+
 	/* Bare widgets: a box, a number, a caption, a short list. Placeholders,
 	   to be designed one at a time. */
 	.terminal :global(.tw) {
@@ -97,7 +129,12 @@ import Layout from "../layouts/Layout.astro";
 		background: var(--background);
 		font-family: var(--font-code);
 	}
+	.terminal :global(.xterm-decoration.has-sticker) {
+		overflow: visible;
+		z-index: 1;
+	}
 	.terminal :global(.tw-box) {
+		position: relative;
 		box-sizing: border-box;
 		height: calc(100% - 0.6em);
 		margin: 0.3em 0 0 2ch;
@@ -132,6 +169,41 @@ import Layout from "../layouts/Layout.astro";
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+	/* A sticker: his drawing with a paper edge, slapped on the box's corner. */
+	.terminal :global(.tw-sticker) {
+		position: absolute;
+		top: -0.6em;
+		right: -1.2em;
+		width: 88px;
+		height: auto;
+		pointer-events: none;
+		transform: rotate(var(--tilt, -6deg));
+		filter: drop-shadow(2px 0 0 var(--background)) drop-shadow(-2px 0 0 var(--background))
+			drop-shadow(0 2px 0 var(--background)) drop-shadow(0 -2px 0 var(--background))
+			drop-shadow(0 3px 4px rgb(0 0 0 / 0.18));
+		animation: tw-slap 320ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+	}
+	@keyframes tw-slap {
+		from {
+			opacity: 0;
+			transform: rotate(calc(var(--tilt, -6deg) - 12deg)) scale(1.6);
+		}
+		to {
+			opacity: 1;
+			transform: rotate(var(--tilt, -6deg)) scale(1);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.terminal :global(.tw-sticker) {
+			animation: none;
+		}
+	}
+	@media (max-width: 560px) {
+		.terminal :global(.tw-sticker) {
+			width: 64px;
+			right: -0.4em;
+		}
 	}
 	.terminal :global(.tw-items li) {
 		display: flex;

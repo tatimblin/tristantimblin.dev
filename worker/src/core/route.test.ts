@@ -49,6 +49,8 @@ describe("keywordRoute", () => {
 		expect(keywordRoute("help", TODAY)).toEqual({ kind: "help" });
 		expect(keywordRoute("  ", TODAY)).toEqual({ kind: "help" });
 		expect(keywordRoute("what can you do?", TODAY)).toEqual({ kind: "help" });
+		for (const q of ["who are you?", "Who is this", "what are you", "tell me about yourself"])
+			expect(keywordRoute(q, TODAY)).toEqual({ kind: "help" });
 	});
 	test("anything else", () => expect(keywordRoute("where should I eat?", TODAY)).toEqual({ kind: "none" }));
 });

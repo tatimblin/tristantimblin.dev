@@ -2,8 +2,8 @@
 
 A Cloudflare Worker that answers questions about Tristan for the
 [`/chat/`](../src/pages/chat.astro) page. It streams NDJSON events
-(`tool`, `text`, `widget`, `link`, `suggest`, `error`, `done`; `doodle` is
-reserved) from the shared core in `src/core/`.
+(`tool`, `text`, `widget`, `heading`, `doodle`, `link`, `suggest`, `error`,
+`done`; a `doodle` is one of Tristan's drawings, slapped on the widget before it) from the shared core in `src/core/`.
 
 Two tools so far:
 

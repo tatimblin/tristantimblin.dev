@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { parseRides } from "../tools/biking";
 import { ask, isSuggestion, opening, SUGGESTIONS, type Model, type Sources } from "./ask";
-import type { AskEvent } from "./events";
+import { headingText, type AskEvent, type HeadingEvent } from "./events";
 
 const CSV = `date,rides,distance,duration
 2026-11-01,100,500.0,200000
@@ -20,9 +20,10 @@ const all = async (g: AsyncGenerator<AskEvent>) => {
 const TODAY = { today: "2026-12-12" };
 
 describe("ask", () => {
-	test("biking: tool line, text, widget, done", async () => {
+	test("biking: tool line, text, widget, its wheel sticker, done", async () => {
 		const ev = await all(ask("how far have you biked?", src(), TODAY));
-		expect(ev.map((e) => e.type)).toEqual(["tool", "text", "widget", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["tool", "text", "widget", "doodle", "done"]);
+		expect(ev[3]).toEqual({ type: "doodle", name: "wheel" });
 		expect(ev[1]).toEqual({
 			type: "text",
 			text: "I've ridden 552.3 miles on Bay Wheels bikes over 125 rides. In the last week I rode 12.3 miles.",
@@ -52,15 +53,31 @@ describe("ask", () => {
 		ev = await all(ask("what are you listening to", src(null), TODAY));
 		expect(ev.map((e) => e.type)).toEqual(["tool", "text", "done"]);
 	});
+	test("no sticker when no drawing fits or nothing was drawn", async () => {
+		const np = { playing: true, track: "New Slang", artists: "The Shins" };
+		const music = await all(ask("what are you listening to", src(np), TODAY));
+		expect(music.some((e) => e.type === "doodle")).toBe(false);
+		const help = await all(ask("help", src(), TODAY));
+		expect(help.some((e) => e.type === "doodle")).toBe(false);
+	});
 	test("a tool that throws still answers", async () => {
 		const broken: Sources = { rides: () => { throw new Error("x"); }, nowPlaying: async () => null };
 		const ev = await all(ask("how far have you biked", broken, TODAY));
 		expect((ev[1] as { text: string }).text).toStartWith("My ride log is empty");
 	});
-	test("help and unknown questions offer suggestions", async () => {
-		for (const q of ["help", "where should I eat?"]) {
+	test("help, who-are-you and unknown questions open with a heading linking what I know", async () => {
+		for (const q of ["help", "who are you?", "where should I eat?"]) {
 			const ev = await all(ask(q, src(), TODAY));
-			expect(ev.map((e) => e.type)).toEqual(["text", "suggest", "done"]);
+			expect(ev.map((e) => e.type)).toEqual(["heading", "text", "suggest", "done"]);
+			const links = (ev[0] as HeadingEvent).parts.filter((p) => typeof p !== "string");
+			expect(links.map((l) => l.ask)).toEqual(["how far have you biked?", "what are you listening to?"]);
+		}
+	});
+	test("an answer with a widget has no heading: one breakout per answer", async () => {
+		for (const q of ["how far have you biked?", "how much did you ride in november?", "what are you listening to?"]) {
+			const ev = await all(ask(q, src({ playing: true, track: "New Slang", artists: "The Shins" }), TODAY));
+			expect(ev.some((e) => e.type === "widget")).toBe(true);
+			expect(ev.some((e) => e.type === "heading")).toBe(false);
 		}
 	});
 	test("a model's tools and words replace the keywords and templates", async () => {
@@ -106,5 +123,16 @@ describe("ask", () => {
 
 test("opening", async () => {
 	const ev = await all(opening());
-	expect(ev.map((e) => e.type)).toEqual(["text", "suggest", "done"]);
+	expect(ev.map((e) => e.type)).toEqual(["heading", "text", "suggest", "done"]);
+	// Each clickable phrase asks a question the core answers with its widget.
+	const links = (ev[0] as HeadingEvent).parts.filter((p) => typeof p !== "string");
+	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to"]);
+	for (const l of links) {
+		const answer = await all(ask(l.ask, src({ playing: true, track: "New Slang", artists: "The Shins" }), TODAY));
+		expect(answer.some((e) => e.type === "widget")).toBe(true);
+	}
+});
+
+test("a heading's text reads as one line without its links' markup", () => {
+	expect(headingText({ type: "heading", parts: ["a ", { text: "b", ask: "c" }, "."] })).toBe("a b.");
 });

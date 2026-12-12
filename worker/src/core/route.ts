@@ -17,7 +17,8 @@ export type Route =
 
 const BIKING = /\b(bik(e|es|ed|ing)|rid(e|es|ing)|rode|cycl(e|ed|ing)|miles?|bay ?wheels|lyft|commut\w*|pedal\w*)\b/i;
 const MUSIC = /\b(music|listen\w*|song|songs|track|album|artist|playing|spotify|hear\w*|band)\b/i;
-const HELP = /^\s*(help|\?|what can (you|i) (do|ask)\b.*|what do you know\b.*)\s*$/i;
+const HELP =
+	/^\s*(help|\?|what can (you|i) (do|ask)\b.*|what do you know\b.*|who (are|is) (you|this|tristan)\b.*|what are you\??|tell me about (yourself|you|tristan)\b.*)\s*$/i;
 
 /** "november", "nov 2025", "in may", "last month" → "2025-11", relative to
  *  `today` ("YYYY-MM-DD"). A month with no year is its latest one that has
