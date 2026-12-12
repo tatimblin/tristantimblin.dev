@@ -1,8 +1,9 @@
 ---
-// An uploaded Tristan, in a terminal. A skeleton: the core answers from two
-// capabilities (biking, music) with bare widgets, to be designed later. The
-// homepage is untouched. Notes: worker/README.md. The chrome and all the CSS
-// are in ChatLayout.
+// An uploaded Tristan, as a transcript styled like a terminal. The core
+// answers from two capabilities (biking, music) with bare widgets, to be
+// designed later. Notes: worker/README.md. The chrome and all the CSS are in
+// ChatLayout; the client is src/chat/client.ts.
+import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import ChatLayout from "../layouts/ChatLayout.astro";
 ---
 
@@ -12,18 +13,42 @@ import ChatLayout from "../layouts/ChatLayout.astro";
 	footer={false}
 	noindex
 >
-	<div class="terminal-wrap"><div id="terminal" class="terminal"></div></div>
-	<nav id="terminal-suggest" class="terminal-suggest" aria-label="Suggested questions"></nav>
+	<div id="chat-scroll" class="chat-scroll">
+		<div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation"></div>
+		<form id="chat-form" class="chat-form" autocomplete="off">
+			<label for="chat-q" class="chat-label">
+				<span class="chat-prompt" aria-hidden="true"
+					><span class="chat-user">you</span><span class="chat-dim">@tristan</span> ~ $</span
+				>
+				<VisuallyHidden as="span">Ask Tristan a question</VisuallyHidden>
+			</label>
+			<input
+				id="chat-q"
+				name="q"
+				type="text"
+				class="chat-input"
+				autocapitalize="off"
+				autocorrect="off"
+				spellcheck="false"
+				enterkeyhint="send"
+			/>
+		</form>
+	</div>
+	<nav id="chat-suggest" class="chat-suggest" aria-label="Suggested questions"></nav>
 	<script>
-		import { start } from "../terminal/client";
-		// The site's ClientRouter runs this module once per visit, so the
-		// terminal starts on every arrival at /chat (Back and Forward too) and
-		// is torn down before the page is swapped away.
+		import { start } from "../chat/client";
+		// The site's ClientRouter runs this module once per visit, so the chat
+		// starts on every arrival at /chat (Back and Forward too) and is torn
+		// down before the page is swapped away.
 		let running: Promise<() => void> | undefined;
+		const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 		document.addEventListener("astro:page-load", () => {
-			const root = document.getElementById("terminal");
-			const bar = document.getElementById("terminal-suggest");
-			if (root && bar && !running) running = start(root, bar);
+			const scroller = byId("chat-scroll");
+			const log = byId("chat-log");
+			const form = byId<HTMLFormElement>("chat-form");
+			const input = byId<HTMLInputElement>("chat-q");
+			const suggestBar = byId("chat-suggest");
+			if (scroller && log && form && input && suggestBar && !running) running = start({ scroller, log, form, input, suggestBar });
 		});
 		document.addEventListener("astro:before-swap", () => {
 			const stop = running;

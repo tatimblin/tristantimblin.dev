@@ -47,7 +47,7 @@ Two kinds:
 `wrangler dev --env local`, falling back to the bundled copies when that isn't running. Empty
 means bundled copies only.
 
-The `/chat` page's in-browser fallback (`src/terminal/local.ts` at the
+The `/chat` page's in-browser fallback (`src/chat/local.ts` at the
 repo root) runs the same capabilities on the copies of `src/data` bundled
 into the page, each its own lazy chunk.
 

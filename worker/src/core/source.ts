@@ -10,7 +10,7 @@
 //   The Worker reads it from there (src/load.ts), cached for `ttlSeconds`,
 //   and falls back to the copy bundled into it (src/snapshots.ts) when the
 //   site doesn't answer or the file doesn't parse. The page's in-browser
-//   fallback reads its own bundled copy (src/terminal/local.ts).
+//   fallback reads its own bundled copy (src/chat/local.ts).
 // - A LIVE source is read on demand (the Spotify feed); a surface may read
 //   it its own way (the page uses EventSource).
 

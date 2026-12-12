@@ -1,6 +1,6 @@
 // The core: a question in, a stream of events out. Every surface calls this
 // one function: the /ask Worker (src/handler.ts), the website's terminal when
-// no Worker is set (src/terminal/client.ts), and later an SSH server.
+// no Worker is set (src/chat/client.ts), and later an SSH server.
 // Capabilities read data through a `Load` (core/source.ts), so each surface
 // supplies its own way to reach the datasets and live feeds. What the core can talk
 // about is the capability registry (src/capabilities/index.ts).

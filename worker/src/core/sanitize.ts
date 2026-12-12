@@ -18,7 +18,7 @@
 // - a third-party capability's result, before the model, the template
 //   sentence, the facts and the widget are derived from it (capability.ts);
 // - the page client, again, for whatever arrives over the network
-//   (`parseEvent`, and `draw` in src/terminal/client.ts).
+//   (`parseEvent`, and `draw` in src/chat/transcript.ts).
 // Renderers then add their OWN escapes (dim, bold, links) to clean text.
 //
 // WHAT `cleanText` DOES, in order

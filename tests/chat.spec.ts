@@ -2,75 +2,205 @@ import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "./fixtures/test";
 
 /**
- * THE /chat TERMINAL (src/pages/chat.astro, src/terminal/client.ts). The
- * build has no PUBLIC_ASK_URL, so the core runs in the page: the suggested
- * questions answer from the bundled bike log, and a typed question says the
- * AI isn't on. The Spotify feed (worker/src/tools/music.ts's SPOTIFY_SSE_URL)
- * is refused, so nothing here reaches the network.
+ * THE /chat TRANSCRIPT (src/pages/chat.astro, src/chat/). The build has no
+ * PUBLIC_ASK_URL, so the core runs in the page: the suggested questions
+ * answer from the bundled bike log, and a typed question says the AI isn't
+ * on. A test that wants the /ask Worker sets `window.__chatAskUrl` (read only
+ * under automation) to a stub host and routes it. The Spotify feed
+ * (worker/src/tools/music.ts's SPOTIFY_SSE_URL) is refused, so nothing here
+ * reaches the network.
  */
 
 const SSE = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/**";
-const PROMPT = "you@tristan ~ $";
+const ASK = "https://ask.example.test";
 
-/** What the terminal shows, one string, xterm's non-breaking spaces as spaces. */
-const screenText = (page: Page) =>
-	page.locator("#terminal .xterm-rows").evaluate((el) => (el.textContent ?? "").replace(/ /g, " "));
+const log = (page: Page) => page.locator("#chat-log");
+const input = (page: Page) => page.getByRole("textbox", { name: "Ask Tristan a question" });
+const turns = (page: Page) => log(page).locator(".chat-turn");
 
-/** Opens /chat and waits for the opening to finish and the prompt to show. */
-async function open(page: Page) {
+/** Opens /chat and waits for the opening to finish: the log no longer busy. */
+async function open(page: Page, opts: { worker?: boolean } = {}) {
 	await page.route(SSE, (route) => route.abort());
+	if (opts.worker) await page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
 	await page.goto("/chat/");
-	await expect(page.locator("#terminal .th")).toBeVisible({ timeout: 15_000 });
-	await expect.poll(() => screenText(page), { timeout: 15_000 }).toContain(PROMPT);
+	await expect(log(page).locator(".th")).toBeVisible({ timeout: 15_000 });
+	await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 }
 
-/** How many prompts the terminal shows: one more once an answer is done. */
-const prompts = async (page: Page) => (await screenText(page)).split(PROMPT).length - 1;
+/** Events as the Worker's NDJSON body. */
+const ndjson = (events: object[]) => events.map((e) => JSON.stringify(e)).join("\n") + "\n";
+
+const OPENING = [
+	{ type: "start", v: 2, id: "m1" },
+	{ type: "heading", id: "h1", runs: [{ text: "Hi from the Worker. Ask about " }, { text: "rides", action: { type: "ask", prompt: "how far have you biked?" } }] },
+	{ type: "suggest", id: "s1", items: [{ id: "bike.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } }] },
+	{ type: "done" },
+];
+
+const STAT = { name: "biking", title: "bay wheels · lifetime", value: "40", unit: "mi", items: [{ label: "rides", value: "12" }] };
+
+/** An answer that streams: a repeated text id, a tool going running → done,
+ *  a widget going loading → ready → patched, a sticker on it, and lines the
+ *  page must ignore (an unknown type, not JSON). */
+const STREAM = [
+	{ type: "start", v: 2, id: "m1" },
+	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "running" },
+	{ type: "widget", id: "w1", tool: "c1", kind: "stat", v: 1, status: "loading", text: "loading" },
+	{ type: "text", id: "t1", delta: "I rode " },
+	{ type: "sparkle", id: "x1" },
+	{ type: "text", id: "t1", delta: "40 miles " },
+	{ type: "text", id: "t1", delta: "this year." },
+	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "done" },
+	{ type: "widget", id: "w1", tool: "c1", kind: "stat", v: 1, status: "ready", data: STAT, text: "bay wheels · lifetime: 40 mi" },
+	{ type: "doodle", id: "d1", target: "w1", sticker: "wheel" },
+	{ type: "widget-patch", id: "w1", patch: [{ op: "replace", path: "/value", value: "41.5" }] },
+	{ type: "done" },
+];
 
 test.describe("/chat", () => {
-	test("opens with the heading and the suggestions", async ({ page }) => {
+	test("opens with the heading, the suggestions and the prompt line", async ({ page }) => {
 		await open(page);
-		const heading = page.locator("#terminal .th");
+		await expect(page.getByRole("log", { name: "Conversation" })).toBeVisible();
+		await expect(turns(page).first().locator(".chat-echo")).toHaveText("$ whoami");
+		const heading = log(page).locator(".th");
 		await expect(heading).toContainText("Hi, I'm an uploaded copy of Tristan");
-		await expect(heading.locator(".th-link")).toHaveText(["his bike rides", "what he's listening to"]);
-		const suggestions = page.locator("#terminal-suggest button");
-		await expect(suggestions).toHaveText([
-			"how far have you biked?",
-			"what are you listening to?",
-			"how much did you ride last month?",
-			"help",
-		]);
+		await expect(heading.getByRole("button")).toHaveText(["his bike rides", "what he's listening to"]);
+		const suggestions = page.getByRole("navigation", { name: "Suggested questions" }).getByRole("button");
+		await expect(suggestions).toHaveText(["how far have you biked?", "what are you listening to?", "how much did you ride last month?", "help"]);
+		await expect(input(page)).toBeVisible();
+		await expect(page.locator(".chat-form .chat-prompt")).toHaveText("you@tristan ~ $");
 	});
 
 	test("a suggestion draws the rides widget with an unclipped sticker", async ({ page }) => {
 		await open(page);
-		await page.locator("#terminal-suggest button", { hasText: "how far have you biked?" }).click();
-		const box = page.locator("#terminal .tw-box.tw-biking");
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("how far have you biked?");
+		const box = log(page).locator(".tw-box.tw-biking");
 		await expect(box).toBeVisible({ timeout: 15_000 });
 		await expect(box.locator(".tw-value")).toContainText("mi");
+		await expect(log(page).locator(".chat-tool").first()).toHaveText(/^▸ rides\(/);
 		const sticker = box.locator(".tw-sticker");
-		await expect(sticker).toBeAttached();
-		// The sticker hangs over the box's edge: its decoration must not clip it.
-		const deco = sticker.locator("xpath=ancestor::div[contains(concat(' ', @class, ' '), ' xterm-decoration ')]");
-		await expect(deco).toHaveClass(/\bhas-sticker\b/);
-		await expect(deco).toHaveCSS("overflow", "visible");
+		await expect(sticker).toBeVisible();
+		await expect(sticker).toHaveAttribute("aria-hidden", "true");
+		// Nothing between the sticker and the scrolling column clips it, and it
+		// lies inside the column's box, so the column can't either.
+		const clipped = await sticker.evaluate((img) => {
+			const scroller = document.getElementById("chat-scroll")!;
+			for (let n = img.parentElement; n && n !== scroller; n = n.parentElement) {
+				const s = getComputedStyle(n);
+				if (s.overflowX !== "visible" || s.overflowY !== "visible") return `clipped by ${n.className}`;
+			}
+			const r = img.getBoundingClientRect();
+			const c = scroller.getBoundingClientRect();
+			return r.left >= c.left && r.right <= c.right ? "" : `outside the column: ${r.left}–${r.right} in ${c.left}–${c.right}`;
+		});
+		expect(clipped).toBe("");
 	});
 
-	test("a typed question says the AI isn't switched on", async ({ page }) => {
+	test("keyboard only: Tab to the prompt line, type, Enter", async ({ page }) => {
 		await open(page);
-		const before = await prompts(page);
-		await page.locator("#terminal .xterm-helper-textarea").focus();
-		for (const key of "who are you") await page.keyboard.press(key === " " ? "Space" : key);
+		// From the top of the page, as a keyboard user arrives.
+		await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+		for (let i = 0; i < 12 && !(await input(page).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+		await expect(input(page)).toBeFocused();
+		await page.keyboard.type("who are you");
 		await page.keyboard.press("Enter");
-		await expect.poll(() => screenText(page), { timeout: 15_000 }).toContain("it isn't switched on yet");
-		await expect.poll(() => prompts(page)).toBe(before + 1);
+		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("who are you");
+		await expect(turns(page).nth(1).locator(".chat-answer")).toContainText("it isn't switched on yet", { timeout: 15_000 });
+		await expect(log(page)).toHaveAttribute("aria-busy", "false");
+		await expect(input(page)).toBeFocused();
+		await expect(input(page)).toHaveValue("");
+		// ↑ brings the question back.
+		await page.keyboard.press("ArrowUp");
+		await expect(input(page)).toHaveValue("who are you");
 	});
 
 	test("a heading phrase asks its question", async ({ page }) => {
 		await open(page);
-		await page.locator("#terminal .th-link", { hasText: "his bike rides" }).click();
-		await expect.poll(() => screenText(page), { timeout: 15_000 }).toContain(`${PROMPT} how far have you biked?`);
-		await expect(page.locator("#terminal .tw-box.tw-biking")).toBeVisible({ timeout: 15_000 });
+		await log(page).locator(".th").getByRole("button", { name: "his bike rides" }).click();
+		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("how far have you biked?");
+		await expect(log(page).locator(".tw-box.tw-biking")).toBeVisible({ timeout: 15_000 });
+	});
+
+	test("the Worker's stream updates in place by id", async ({ page }) => {
+		await page.route((url) => url.origin === ASK && url.pathname === "/opening", (route) => route.fulfill({ contentType: "application/x-ndjson", body: ndjson(OPENING) }));
+		await page.route((url) => url.origin === ASK && url.pathname === "/ask", (route) =>
+			route.fulfill({ contentType: "application/x-ndjson", body: ndjson(STREAM).replace("\n", "\nnot json\n") }),
+		);
+		await open(page, { worker: true });
+		await expect(log(page).locator(".th")).toContainText("Hi from the Worker.");
+		await expect(page.locator("#chat-suggest button")).toHaveText(["how far have you biked?"]);
+		// Count every node each id puts into the answer, from here on.
+		await page.evaluate(() => {
+			const added: Record<string, number> = {};
+			(window as { __added?: Record<string, number> }).__added = added;
+			new MutationObserver((records) => {
+				for (const r of records)
+					for (const n of r.addedNodes) if (n instanceof HTMLElement && n.dataset.id) added[n.dataset.id] = (added[n.dataset.id] ?? 0) + 1;
+			}).observe(document.getElementById("chat-log")!, { childList: true, subtree: true });
+		});
+		await input(page).fill("how far have you biked?");
+		await input(page).press("Enter");
+		const answer = turns(page).nth(1).locator(".chat-answer");
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+
+		// One paragraph for t1, its deltas joined.
+		await expect(answer.locator('[data-id="t1"]')).toHaveCount(1);
+		await expect(answer.locator('[data-id="t1"]')).toHaveText("I rode 40 miles this year.");
+		// One tool line, now done.
+		await expect(answer.locator('[data-id="c1"]')).toHaveCount(1);
+		await expect(answer.locator('[data-id="c1"]')).toHaveText("▸ rides(view: by_day)");
+		await expect(answer.locator('[data-id="c1"]')).toHaveAttribute("data-state", "done");
+		// One widget, patched, still wearing its sticker, where it first landed
+		// (before the text, as its loading placeholder was).
+		const widget = answer.locator('[data-id="w1"]');
+		await expect(widget).toHaveCount(1);
+		await expect(widget.locator(".tw-value")).toHaveText("41.5 mi");
+		await expect(widget.locator(".tw-figures")).toHaveText("rides 12");
+		await expect(widget.locator(".tw-sticker")).toHaveCount(1);
+		expect(await answer.locator(":scope > [data-id]").evaluateAll((ns) => ns.map((n) => (n as HTMLElement).dataset.id))).toEqual(["c1", "w1", "t1"]);
+		// Nothing for the unknown type or the bad line.
+		await expect(answer.locator('[data-id="x1"]')).toHaveCount(0);
+		await expect(answer).not.toContainText("not json");
+
+		const added = await page.evaluate(() => (window as { __added?: Record<string, number> }).__added!);
+		// The paragraph and the tool line were each added once and updated in
+		// place; the widget was swapped in its slot (loading → ready → patched).
+		expect(added).toMatchObject({ t1: 1, c1: 1, w1: 3 });
+	});
+
+	test("when the Worker fails, the page answers on its own", async ({ page }) => {
+		await page.route(`${ASK}/**`, (route) => route.abort());
+		await open(page, { worker: true });
+		const first = turns(page).first().locator(".chat-answer");
+		await expect(first.locator(".chat-note")).toHaveText("(the /ask Worker didn't answer, so this page answered on its own)");
+		await expect(first.locator(".th")).toContainText("Hi, I'm an uploaded copy of Tristan");
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(log(page).locator(".tw-box.tw-biking")).toBeVisible({ timeout: 15_000 });
+	});
+
+	test("reads at 390px wide with no sideways scroll", async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await open(page);
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(log(page).locator(".tw-box.tw-biking .tw-sticker")).toBeVisible({ timeout: 15_000 });
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		const overflow = await page.evaluate(() => {
+			const scroller = document.getElementById("chat-scroll")!;
+			return {
+				page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+				column: scroller.scrollWidth - scroller.clientWidth,
+				// Any text or box that runs past the viewport's right edge.
+				past: [...document.querySelectorAll<HTMLElement>(".chat-text, .chat-tool, .chat-echo, .th, .tw-box")]
+					.filter((n) => n.getBoundingClientRect().right > innerWidth)
+					.map((n) => n.className),
+			};
+		});
+		expect(overflow).toEqual({ page: 0, column: 0, past: [] });
+		// The answer's text wrapped onto more than one line rather than running on.
+		const text = log(page).locator(".chat-turn").nth(1).locator(".chat-text").first();
+		const lines = await text.evaluate((p) => Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight)));
+		expect(lines).toBeGreaterThan(1);
 	});
 
 	test("publishes the datasets the /ask Worker reads, as in src/data", async ({ request }) => {

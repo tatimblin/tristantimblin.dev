@@ -1,12 +1,14 @@
 ---
 // ChatLayout — the /chat page's shell: a full-height column with a small
 // header (the way home, what this is), then the page's own content (the
-// default slot: the terminal, its suggestions bar and the script that starts
-// it, src/terminal/client.ts). It owns the page's CSS, the terminal's and
-// what the client draws into it (headings .th, widgets .tw, stickers)
-// included: all of that is slotted or made at runtime, so it is reached
-// through :global under .terminal-page.
+// default slot: the transcript's scrolling column with its log and prompt
+// line, the suggestions bar, and the script that starts it all,
+// src/chat/client.ts). It owns the page's CSS, including what the client
+// draws at runtime (turns, tool lines, headings .th, widgets .tw, stickers):
+// that is slotted or made in the browser, so it's reached through :global
+// under .chat-page.
 import type { ComponentProps } from "astro/types";
+import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import Layout from "./Layout.astro";
 
 type Props = Pick<ComponentProps<typeof Layout>, "title" | "description" | "noindex" | "footer">;
@@ -15,8 +17,9 @@ const props = Astro.props;
 ---
 
 <Layout {...props}>
-	<main class="terminal-page">
-		<header class="terminal-head">
+	<main class="chat-page">
+		<header class="chat-head">
+			<VisuallyHidden as="h1">Chat with an uploaded copy of Tristan</VisuallyHidden>
 			<a href="/">tristantimblin.dev</a>
 			<span>uploaded tristan · skeleton</span>
 		</header>
@@ -25,10 +28,14 @@ const props = Astro.props;
 </Layout>
 
 <style>
-	.terminal-page {
+	.chat-page {
 		/* Bespoke: a heading's largest size (past --font-size-6, short of -7),
-		   and the sticker's size, offset, paper edge and slap. */
+		   body text's indent under the prompt (two cells, as in a shell), a
+		   widget's widest, and the sticker's size, offset, paper edge and
+		   slap. */
 		--chat-heading-max: 27px;
+		--chat-indent: 2ch;
+		--chat-widget-max: 60ch;
 		--sticker-width: 88px;
 		--sticker-width-narrow: 64px;
 		--sticker-top: -0.6em;
@@ -45,8 +52,10 @@ const props = Astro.props;
 		background: var(--background);
 		color: var(--text-primary);
 		font-family: var(--font-code);
+		font-size: var(--font-size-1);
+		line-height: var(--line-height-body);
 	}
-	.terminal-head {
+	.chat-head {
 		display: flex;
 		justify-content: space-between;
 		gap: var(--space-3);
@@ -54,25 +63,94 @@ const props = Astro.props;
 		font-size: var(--font-size-0);
 		color: var(--text-secondary);
 	}
-	.terminal-head a {
+	.chat-head a {
 		color: var(--text-primary);
 	}
-	.terminal-page :global(.terminal-wrap) {
+
+	/* The scrolling column: the log, then the prompt line under it. Text
+	   wraps at any width; nothing scrolls sideways. */
+	.chat-page :global(.chat-scroll) {
 		flex: 1;
 		min-height: 0;
-		padding: 0 var(--space-4);
+		overflow-x: hidden;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: var(--space-2) var(--space-4) var(--space-5);
 	}
-	.terminal-page :global(.terminal) {
-		height: 100%;
+	.chat-page :global(.chat-turn) {
+		margin-block-end: var(--space-5);
 	}
-	.terminal-page :global(.terminal-suggest) {
+	.chat-page :global(.chat-echo),
+	.chat-page :global(.chat-text),
+	.chat-page :global(.chat-tool) {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+	/* Everything an answer draws sits two cells in, under the question. */
+	.chat-page :global(.chat-answer) {
+		padding-inline-start: var(--chat-indent);
+	}
+	.chat-page :global(.chat-answer > *) {
+		margin-block-start: var(--space-2);
+	}
+	.chat-page :global(.chat-answer > .chat-tool) {
+		margin-block-start: var(--space-1);
+	}
+	.chat-page :global(.chat-text) {
+		white-space: pre-line;
+	}
+	.chat-page :global(.chat-tool),
+	.chat-page :global(.chat-dim) {
+		color: var(--text-secondary);
+	}
+	.chat-page :global(.chat-tool[data-state="error"]) {
+		text-decoration: line-through;
+	}
+	.chat-page :global(.chat-prompt) {
+		white-space: nowrap;
+	}
+	.chat-page :global(.chat-user) {
+		color: var(--link-color);
+	}
+
+	/* The prompt line: the input sits right after the prompt, borderless,
+	   with a block caret. */
+	.chat-page :global(.chat-form) {
+		display: flex;
+		align-items: baseline;
+		gap: 1ch;
+	}
+	.chat-page :global(.chat-input) {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--text-primary);
+		font: inherit;
+		caret-color: var(--text-primary);
+		caret-shape: block;
+		outline: none;
+	}
+	.chat-page :global(.chat-form.is-busy .chat-input) {
+		caret-color: transparent;
+	}
+	/* A phone zooms into an input under 16px when it's focused. */
+	@media (pointer: coarse) {
+		.chat-page :global(.chat-input) {
+			font-size: var(--font-size-3);
+		}
+	}
+
+	.chat-page :global(.chat-suggest) {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-1) var(--space-4);
 		padding: var(--space-2) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
 		border-top: var(--border);
 	}
-	.terminal-page :global(.terminal-suggest button) {
+	.chat-page :global(.chat-suggestion) {
 		font: inherit;
 		font-size: var(--font-size-1);
 		color: var(--text-secondary);
@@ -80,114 +158,107 @@ const props = Astro.props;
 		border: 0;
 		padding: var(--space-1) 0;
 		cursor: pointer;
+		text-align: start;
+		text-decoration: none;
 	}
-	.terminal-page :global(.terminal-suggest button:hover),
-	.terminal-page :global(.terminal-suggest button:focus-visible) {
+	.chat-page :global(.chat-suggestion:hover),
+	.chat-page :global(.chat-suggestion:focus-visible) {
 		color: var(--text-primary);
 	}
-	.terminal-page :global(.terminal-suggest button)::before {
+	.chat-page :global(.chat-suggestion)::before {
 		content: "› ";
 		color: var(--link-color);
 	}
 
-	/* xterm draws its own background; let the page's show through, and clip a
-	   widget that is half scrolled away. */
-	.terminal-page :global(.terminal .xterm-viewport) {
-		background: transparent !important;
-	}
-	.terminal-page :global(.terminal .xterm .xterm-screen) {
-		overflow: hidden;
-	}
-
-	/* A heading: large text in the heading face, breaking out of the
-	   terminal full width the way a widget does. Its phrases ask questions.
-	   --term-indent (set by the client from the terminal's cell width) lines
-	   its text up with the indented body text. */
-	.terminal-page :global(.terminal .th-wrap) {
-		pointer-events: auto;
-		overflow: hidden;
-		background: var(--background);
-	}
-	.terminal-page :global(.terminal .th) {
-		box-sizing: border-box;
+	/* A heading: large text in the heading face. Its phrases ask questions
+	   (buttons) or open links. */
+	.chat-page :global(.th) {
 		max-width: 36em;
-		margin: 0;
-		padding: 0.25em var(--term-indent, 2ch) 0;
+		margin-block: var(--space-4);
 		font-family: var(--font-heading);
 		font-weight: var(--font-heading-weight);
 		font-size: clamp(var(--font-size-5), 3vw, var(--chat-heading-max));
 		line-height: 1.5;
 		color: var(--text-primary);
 		text-wrap: pretty;
+		overflow-wrap: anywhere;
 	}
-	.terminal-page :global(.terminal .th-link) {
+	.chat-page :global(.th-link) {
+		max-width: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		color: inherit;
+		text-align: start;
 		cursor: pointer;
 		text-decoration: underline dotted 2px;
 		text-decoration-color: var(--text-secondary);
 		text-underline-offset: 0.2em;
 	}
-	.terminal-page :global(.terminal .th-link:hover),
-	.terminal-page :global(.terminal .th-link:focus-visible) {
+	.chat-page :global(.th-link:hover),
+	.chat-page :global(.th-link:focus-visible) {
 		color: var(--link-color);
 		text-decoration-color: currentColor;
-		outline: none;
 	}
 
-	/* Bare widgets: a box, a number, a caption, a short list. Placeholders,
-	   to be designed one at a time. */
-	.terminal-page :global(.terminal .tw) {
-		pointer-events: auto;
-		overflow: hidden;
-		background: var(--background);
-		font-family: var(--font-code);
-	}
-	.terminal-page :global(.terminal .xterm-decoration.has-sticker) {
-		overflow: visible;
-		z-index: 1;
-	}
-	.terminal-page :global(.terminal .tw-box) {
+	/* Bare widgets: a dashed box with a title, a figure, a caption, a list.
+	   Placeholders, to be designed one at a time (DS components next). */
+	.chat-page :global(.tw-box) {
 		position: relative;
 		box-sizing: border-box;
-		height: calc(100% - 0.6em);
-		margin: 0.3em 0 0 var(--term-indent, 2ch);
-		max-width: 60ch;
-		padding: 0.3em 1ch;
+		max-width: var(--chat-widget-max);
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
 		border: var(--border);
 		border-radius: var(--radius-box);
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
-		gap: 0.1em;
-		line-height: 1.2;
+		gap: var(--space-0);
+		line-height: var(--line-height-ui);
+		overflow-wrap: anywhere;
 	}
-	.terminal-page :global(.terminal .tw-title),
-	.terminal-page :global(.terminal .tw-caption),
-	.terminal-page :global(.terminal .tw-items) {
+	.chat-page :global(.tw-title),
+	.chat-page :global(.tw-caption),
+	.chat-page :global(.tw-figures),
+	.chat-page :global(.tw-detail) {
+		margin: 0;
 		color: var(--text-secondary);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
-	.terminal-page :global(.terminal .tw-value) {
+	.chat-page :global(.tw-value) {
 		color: var(--text-primary);
 		font-weight: var(--font-weight-500);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
-	.terminal-page :global(.terminal .tw-items) {
+	.chat-page :global(.tw-figures) {
 		display: flex;
-		gap: 2ch;
+		flex-wrap: wrap;
+		gap: 0 2ch;
+		padding: 0;
+		list-style: none;
+	}
+	.chat-page :global(.tw-rows) {
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
-	.terminal-page :global(.terminal .tw-items li) {
+	.chat-page :global(.tw-actions) {
 		display: flex;
-		gap: 1ch;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+		margin-block-start: var(--space-1);
 	}
+	.chat-page :global(.tw-action) {
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		color: var(--link-color);
+		cursor: pointer;
+	}
+
 	/* A sticker: his drawing with a paper edge, slapped on the box's corner. */
-	.terminal-page :global(.terminal .tw-sticker) {
+	.chat-page :global(.tw-sticker) {
 		position: absolute;
 		top: var(--sticker-top);
 		right: var(--sticker-right);
@@ -212,12 +283,12 @@ const props = Astro.props;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.terminal-page :global(.terminal .tw-sticker) {
+		.chat-page :global(.tw-sticker) {
 			animation: none;
 		}
 	}
-	@media (max-width: 560px) {
-		.terminal-page :global(.terminal .tw-sticker) {
+	@media (max-width: 640px) {
+		.chat-page :global(.tw-sticker) {
 			width: var(--sticker-width-narrow);
 			right: var(--sticker-right-narrow);
 		}
