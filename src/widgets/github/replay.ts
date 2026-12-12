@@ -221,9 +221,22 @@ export function replay(
 	const play = () => {
 		if (started || over || pending()) return;
 		started = true;
-		// Shown while out of sight (a jump carried the page past it): no
-		// entrance to watch, so straight to the real card.
-		if (!activity.active) return finish();
+		if (activity.active) return begin();
+		// Not known to be in view yet. The reveal and the card's activity are
+		// two observers that report in the same task, in either order, so a
+		// card that a jump lands on can be shown a moment before its activity
+		// hears that it is in view. Decided on the next frame, when both have
+		// reported: shown while out of sight (a jump carried the page past it),
+		// there is no entrance to watch, so straight to the real card.
+		frame(
+			() => {
+				if (!over) (activity.active ? begin : finish)();
+				return false;
+			},
+			{ phase: "read" },
+		);
+	};
+	const begin = () => {
 		backstop = window.setTimeout(finish, BACKSTOP);
 		// Step m (day n - m back) is on the beat at times[m - 1]: short
 		// intervals first, lengthening steeply into today. The label takes it
