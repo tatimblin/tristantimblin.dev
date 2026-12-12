@@ -1,6 +1,7 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { recentMonths } from "../core/format";
-import { fenced, numbersCheck, ungrounded } from "./shared";
+import { addressesVisitor, fenced, numbersCheck, ungrounded, unknownNames } from "./shared";
+import { profileFacts, profileText } from "../capabilities/profile";
 
 test("recentMonths", () => {
 	expect(recentMonths("2026-02-10", 3)).toEqual(["2026-02", "2026-01", "2025-12"]);
@@ -68,4 +69,43 @@ test("ungrounded: a span of days passes only when the sources state it", () => {
 	// A made-up number still fails beside grounded ones.
 	expect(ungrounded("This week I rode 22.5 miles, most on Dec 10 with 4.7.", WEEK)).toEqual(["22.5"]);
 	expect(numbersCheck("This week I rode 22.5 miles.", WEEK)).toBe(false);
+});
+
+describe("unknownNames", () => {
+	const facts = [...profileFacts(), profileText("overview")];
+	test("names from the facts pass, at any position and any case", () => {
+		for (const s of [
+			"I'm Tristan Timblin, a software engineer in San Francisco.",
+			"San Francisco is home.",
+			"My code is at github.com/tatimblin, and my posts at tristantimblin.dev/txt.",
+			"On GitHub I'm tatimblin; I'm on Bluesky too.",
+			"In December I live in San Francisco.",
+			"Thanks, glad it helped.",
+		])
+			expect(unknownNames(s, facts)).toEqual([]);
+	});
+	test("a name, link or handle not in the facts fails, even first in the sentence", () => {
+		expect(unknownNames("I work at Google in Mountain View.", facts)).toEqual(["Google", "Mountain View"]);
+		expect(unknownNames("Fisker hired me.", facts)).toEqual(["Fisker"]);
+		expect(unknownNames("I went to Drexel University.", facts)).toEqual(["Drexel University"]);
+		expect(unknownNames("I live in San Francisco, California.", facts)).toEqual(["California"]);
+		expect(unknownNames("Email me at me@gmail.com or see tristan.io.", facts).length).toBeGreaterThanOrEqual(2);
+		expect(unknownNames("Find me at https://example.com/me.", facts)).toEqual(["https://example.com/me"]);
+	});
+	test("the limit: a claim in lowercase words isn't a name", () => {
+		expect(unknownNames("I have a dog and studied art.", facts)).toEqual([]);
+	});
+});
+
+describe("addressesVisitor", () => {
+	test("Tristan's data said as the visitor's fails; his first person passes", () => {
+		expect(addressesVisitor("Your lifetime total is 552.3 miles.")).toBe(true);
+		expect(addressesVisitor("Yours is 552.3 miles over 125 rides.")).toBe(true);
+		expect(addressesVisitor("You rode 12 miles last week.")).toBe(true);
+		expect(addressesVisitor("you've ridden 552.3 miles.")).toBe(true);
+		expect(addressesVisitor("You were listening to New Slang.")).toBe(true);
+		expect(addressesVisitor("My lifetime total is 552.3 miles.")).toBe(false);
+		expect(addressesVisitor("I've ridden 552.3 miles over 125 rides.")).toBe(false);
+		expect(addressesVisitor("You can ask me about my rides.")).toBe(false);
+	});
 });

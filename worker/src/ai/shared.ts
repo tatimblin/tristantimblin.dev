@@ -120,3 +120,95 @@ export function ungrounded(text: string, sources: string[]): string[] {
 /** True when every number and date in `text` comes from the sources (see
  *  `ungrounded`). */
 export const numbersCheck = (text: string, sources: string[]): boolean => ungrounded(text, sources).length === 0;
+
+// NAMES ----------------------------------------------------------------------
+
+/** Capitalised words any sentence may use: "I", the months and days, "AI". */
+const ANY_NAME = new Set([
+	"i", "i'm", "i've", "i'd", "i'll", "ai", "ok",
+	"january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+	"jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+	"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+]);
+
+/** Ordinary words a sentence may open with, capitalised only for being
+ *  first. A first word not on this list is checked like any other name, so
+ *  "Fisker hired me." can't pass for being first. */
+const OPENERS = new Set(
+	(
+		"a about actually after all also an and any anything as at back based before both but by can check currently do does each even every " +
+		"find for from glad good great happy he her here here's hey hi his honestly how however if in is it it's its just last lately like " +
+		"look me mine more most mostly my no nope not nothing now of on once one only or other our over pretty right she since so some sorry " +
+		"still sure thanks thank that that's the their then there there's these they this those though to today too try until up we well " +
+		"what what's when where which while who why with yes yep yet you you're your " +
+		"absolutely alright always anytime being besides building cheers cool definitely everything few first follow go having head " +
+		"living lots many maybe much never nice nobody okay often otherwise perhaps plenty plus probably read second see someone " +
+		"something sometimes sounds usually visit welcome working writing"
+	).split(" "),
+);
+
+/** A capitalised word, with an inner apostrophe, dot or hyphen ("Timblin",
+ *  "O'Neil", "St.", "Jean-Luc"). */
+const CAP_WORD = /^[A-Z][\p{L}\p{N}'’.-]*$/u;
+/** URLs, domains and handles: "https://x.dev/a", "tristantimblin.dev/txt", "@tatimblin". */
+const LINKISH = /\b(?:https?:\/\/\S+|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:dev|com|io|app|org|net|co|me|ai|xyz)(?:\/\S*)?)|@[a-z0-9_.-]+/gi;
+
+const stripEnds = (w: string) => w.replace(/^[\s"'“”‘’(\[]+|[\s"'“”‘’)\],;:!?.]+$/g, "");
+
+/** The names in `text` that don't come from the sources: each run of
+ *  capitalised words (bar an ordinary first word, "I", months, days), and
+ *  each URL, domain or handle, must appear in the sources as written (any
+ *  case). Empty when every name is grounded.
+ *
+ *  This catches invented proper nouns (an employer, a school, a city, a
+ *  link). It can't catch a claim in lowercase words ("I have a dog", "I
+ *  studied art"): those need the prompt and the evals. Pass tool data and
+ *  template sentences, never the visitor's question. */
+export function unknownNames(text: string, sources: string[]): string[] {
+	const known = sources.join("\n").toLowerCase();
+	const bad: string[] = [];
+	const rest = text.replace(LINKISH, (m) => {
+		const link = stripEnds(m).toLowerCase();
+		if (!known.includes(link)) bad.push(stripEnds(m));
+		return " ";
+	});
+	for (const sentence of rest.split(/(?<=[.!?:;])\s+|\s+[–—-]\s+/)) {
+		let run: string[] = [];
+		const flush = () => {
+			const name = run.join(" ");
+			run = [];
+			if (name && !known.includes(name.toLowerCase())) bad.push(name);
+		};
+		sentence
+			.split(/\s+/)
+			.filter(Boolean)
+			.forEach((raw, i) => {
+				const bare = stripEnds(raw);
+				const w = bare.replace(/['’]s$/, "");
+				const plain = ANY_NAME.has(w.toLowerCase()) || (i === 0 && OPENERS.has(w.toLowerCase()));
+				// An opening quote or bracket starts a new name.
+				if (/^["'“‘(\[]/.test(raw)) flush();
+				if (CAP_WORD.test(w) && !plain) run.push(w);
+				else flush();
+				// A possessive, or punctuation after the word, ends a name.
+				if (w !== bare || /["'”’)\],;:!?.]$/.test(raw)) flush();
+			});
+		flush();
+	}
+	return bad;
+}
+
+// VOICE ----------------------------------------------------------------------
+
+/** Words about Tristan's data. */
+const DATA_WORD = String.raw`(?:\d|miles?|rides?|rode|ridden|riding|bik(?:e|ed|es|ing)|lifetime|total|log|week|month|listening|listened|playing|played|track|song|album|music|spotify|bay wheels)`;
+/** "your lifetime total", "Your rides", "yours is". */
+const YOUR = new RegExp(String.raw`\byours?\b.*${DATA_WORD}|${DATA_WORD}.*\byours\b`, "i");
+/** "you rode", "you've ridden", "you were listening". */
+const YOU_DID = /\byou(?:'ve|’ve| have| had|'re|’re| are| were)?\s+(?:rode|ridden|biked|ride|listened|listening|played|playing)\b/i;
+
+/** True when a sentence speaks of Tristan's data as the visitor's ("Your
+ *  lifetime total is…", "you rode 12 miles"): the reply is always Tristan's
+ *  first person, whoever "my" meant in the question. Independent of the
+ *  facts: a correct figure said to the wrong person still fails. */
+export const addressesVisitor = (sentence: string): boolean => YOUR.test(sentence) || YOU_DID.test(sentence);
