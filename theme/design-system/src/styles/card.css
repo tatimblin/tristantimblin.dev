@@ -26,6 +26,26 @@
 	overflow: visible;
 }
 
+/* clip={false}: the frame and the fill stay, the clip goes, so something
+   laid over the card's corner (the chat's sticker) is not cut off. With no
+   clip the header's square fill would show past the rounded corner, so it
+   rounds itself to the corner inside the edge; and a title too long for
+   the row would run out of the card rather than be cut, so it wraps. */
+.ds-card--clip-false {
+	overflow: visible;
+}
+.ds-card--clip-false > .ds-card-header {
+	border-start-start-radius: calc(var(--radius-box) - var(--border-width));
+	border-start-end-radius: calc(var(--radius-box) - var(--border-width));
+	white-space: normal;
+}
+.ds-card--clip-false > .ds-card-header > .ds-card-header__title {
+	min-inline-size: 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	line-height: var(--line-height-ui);
+}
+
 /* CardHeader — the header row: the title left, an optional pill or meta
    right, on the panel-header fill and cut off from the body by the panel's
    own dashed edge (a real border, so it is the card's edge and not a drawn
@@ -100,4 +120,12 @@
    the same distance below it rather than a full pad away. */
 .ds-card-header + .ds-card-body {
 	padding-block-start: var(--space-4);
+}
+
+/* stack: the body's children down a column a small step apart, as a widget
+   cell's body is (widget-grid.css) but outside a grid. */
+.ds-card-body--stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
 }

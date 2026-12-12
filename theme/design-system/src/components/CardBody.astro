@@ -1,16 +1,20 @@
 ---
 // Card.Body — the card's content box (styles/card.css); inside a Widget it
-// fills the rest of the cell as a flex column.
+// fills the rest of the cell as a flex column. `stack` makes it one anywhere
+// else: its children down a column a small step apart (a figure, a caption,
+// a row of stats).
 import { cx } from "../lib/cx";
 
 interface Props {
 	as?: string;
+	/** Its children in a column, --space-2 apart. */
+	stack?: boolean;
 	class?: string;
 	[key: string]: unknown;
 }
 
-const { as = "div", class: className, ...rest } = Astro.props;
+const { as = "div", stack = false, class: className, ...rest } = Astro.props;
 const Tag = as as any;
 ---
 
-<Tag class={cx("ds-card-body", className)} {...rest}><slot /></Tag>
+<Tag class={cx("ds-card-body", stack && "ds-card-body--stack", className)} {...rest}><slot /></Tag>

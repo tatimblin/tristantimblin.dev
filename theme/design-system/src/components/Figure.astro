@@ -6,24 +6,42 @@
 //
 //   <Figure unit="contributions">1,457</Figure>
 //   <Figure><Fragment slot="unit">…custom unit markup…</Fragment>3.2</Figure>
+//   <Figure unit="mi" href="https://…" newTab>552.3</Figure>
+//
+// With an `href` the whole figure, number and unit, is one link (a control:
+// the ink at rest, underlined, the accent under the pointer). `newTab` opens
+// it in one and says so to a screen reader, after the unit.
+//
+// The runtime twin is ../dom/figure.ts (the chat draws figures from events);
+// it renders this same markup, and tests/ds-dom.spec.ts holds them together.
+// A space between the number and the unit (no width in the flex row) keeps
+// them two words when the figure is copied or named: `552.3 mi`.
 import { cx } from "../lib/cx";
 import Mono from "./Mono.astro";
+import VisuallyHidden from "./VisuallyHidden.astro";
+import { NEW_TAB_CUE, NEW_TAB_REL } from "../lib/new-tab";
 
 interface Props {
 	as?: string;
 	unit?: string;
+	/** A link: the figure is an <a>. */
+	href?: string;
+	/** With `href`: opens in a new tab, and says so. */
+	newTab?: boolean;
 	class?: string;
 	[key: string]: unknown;
 }
 
-const { as = "span", unit, class: className, ...rest } = Astro.props;
+const { as = "span", unit, href, newTab = false, class: className, ...rest } = Astro.props;
 
-const Tag = as as any;
+const Tag = (href ? "a" : as) as any;
 const hasUnitSlot = Astro.slots.has("unit");
+const link = href ? { href, ...(newTab ? { target: "_blank", rel: NEW_TAB_REL } : {}) } : {};
 ---
 
-<Tag class={cx("ds-figure", className)} {...rest}>
+<Tag class={cx("ds-figure", href && "ds-control", className)} {...link} {...rest}>
 	<span class="ds-figure__num"><slot /></span>
+	{(hasUnitSlot || unit) && " "}
 	{
 		hasUnitSlot ? (
 			<Mono class="ds-figure__unit">
@@ -33,4 +51,5 @@ const hasUnitSlot = Astro.slots.has("unit");
 			<Mono class="ds-figure__unit">{unit}</Mono>
 		) : null
 	}
+	{href && newTab && <VisuallyHidden as="span">{NEW_TAB_CUE}</VisuallyHidden>}
 </Tag>

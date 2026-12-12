@@ -14,6 +14,10 @@
 //   <Stat value="3 min"><Fragment slot="label">read</Fragment></Stat>
 //   <Stat variant="numeral" value="05" label="Posts" />
 //   <Stat variant="numeral" value="05"><Fragment slot="label">Title<br />Feb 2026 · 554 w</Fragment></Stat>
+//
+// A space between the value and the label (no room in the flex stack) keeps
+// them two words when copied or read: `1,135 rides`. The runtime twin is
+// ../dom/stat.ts.
 import { cx } from "../lib/cx";
 import Mono from "./Mono.astro";
 
@@ -44,6 +48,7 @@ const hasLabel = hasLabelSlot || !!label;
 			<Mono variant="value" size={1} class="ds-stat__value">{value ?? <slot />}</Mono>
 		)
 	}
+	{hasLabel && " "}
 	{
 		hasLabel && (
 			<Mono variant={numeral ? "caps" : "text"} class="ds-stat__label">
