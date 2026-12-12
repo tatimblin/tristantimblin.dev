@@ -37,13 +37,15 @@ export const SUGGESTIONS = [
 
 export const MAX_QUESTION = 200;
 
-// WHEN A HEADING SHOWS. One breakout per answer: a widget when there is data
-// to show, a heading when there isn't. So a heading opens an answer that is
-// an overview, never one that already has a widget, and body text always
-// follows it with the detail. Today that is the opening, "help" or "who are
-// you", and the "I don't know that yet" answer, which turns a dead end into
-// links to what I do know. Narrow answers (a month's rides, what's playing)
-// stay body text and their widget.
+// WHEN A HEADING SHOWS. By how much the thing matters to Tristan, not by
+// how much there is to say. A heading is for who he is: the opening, "who
+// are you", and later where he's worked, what he's building, what he's
+// written, with the places or projects as links and the detail as body text
+// (a bulleted list is fine) under it. Everyday data (bike stats, what's
+// playing) never gets one: no "My bike stats are" above a widget. So at most
+// one heading per answer, never on an answer with a widget, and always with
+// body text under it. The "I don't know about that yet" answer gets one too,
+// so a dead end links to what I do know.
 
 /** The two things I know, as links that ask about each. */
 const KNOWS: HeadingEvent["parts"] = [
