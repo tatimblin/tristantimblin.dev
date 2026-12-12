@@ -4,6 +4,7 @@
 //   POST /ask  {"q": "and the week before?", "state": {…}}   a conversation
 //   GET  /ask?q=how+far+have+you+biked                       one question
 //   GET  /opening
+//   GET  /budget   (with the BUDGET_READ_TOKEN)   {"spentUsd": 0.42, "capUsd": 2}
 //
 // Each answer is a stream of events (NDJSON), one object per line, as
 // src/core/events.ts describes.
@@ -18,12 +19,23 @@
 //
 // The visitor leaving (the request's signal, or the response stream
 // cancelled) stops the answer, and with it the model's stream.
+//
+// LIMITS on the model, each answered with a `limit` line and the
+// suggestions (which still answer): the visitor's rate (ASK_LIMIT, by IP,
+// never logged), the conversation's length (MAX_CONVERSATION_TURNS), and
+// the day's budget (budget/gate.ts, the Budget Durable Object).
+//
+// LOGS are keyed by conversation, never by visitor: every line a turn logs
+// (chat_data, chat_state, claude_usage, claude_reply, budget) carries the
+// conversation's `cid` (random, signed into its state) and the `turn`
+// (1 for the first). Never an IP, a user agent or the question.
 
 import { ask, isSuggestion, MAX_QUESTION, opening, type AskOptions, type Load } from "./core/ask";
 import { encodeEvent, type AskEvent } from "./core/events";
 import { importKey, newCid, randomKey, sign, verify, type Transcript, type TranscriptTurn } from "./core/transcript";
-import { anthropicStream, type StreamMessage } from "./ai/claude";
+import { anthropicStream, type Log, type StreamMessage } from "./ai/claude";
 import { claudeModel } from "./ai/converse";
+import { budgeted, BUDGET_INSTANCE, type BudgetNamespace } from "./budget/gate";
 
 /** The part of the Workers rate limit binding this file uses. */
 export interface RateLimit {
@@ -47,6 +59,20 @@ export interface Env {
 	 *  put CHAT_SIGNING_KEY`. Unset in local dev: a random key per isolate.
 	 *  Unset anywhere else: every question stands alone. */
 	CHAT_SIGNING_KEY?: string;
+	/** The daily budget's Durable Object (wrangler.jsonc). Without it the
+	 *  model never runs: the budget fails closed. */
+	BUDGET?: BudgetNamespace;
+	/** The day's cap in USD, read by the Durable Object (budget/pricing.ts). */
+	DAILY_BUDGET_USD?: string;
+	/** Optional secret: GET /budget with `authorization: Bearer <it>` reads
+	 *  today's spend. Unset, /budget is a 404. */
+	BUDGET_READ_TOKEN?: string;
+}
+
+/** A loader made per request, so its log lines carry the conversation
+ *  (src/index.ts). */
+export interface LoadFor {
+	forLog(log: Log): Load;
 }
 
 /** The longest POST body taken: a question and a transcript (24 KB at
@@ -141,12 +167,54 @@ export type Connect = (apiKey: string) => StreamMessage;
 /** Claude answers typed questions when AI_ENABLED is "true" and its key is
  *  set. Otherwise there's no model: typed questions are told the AI isn't on,
  *  and suggestions still answer. */
-export function options(env: Env, connect: Connect = anthropicStream): AskOptions {
+export function options(env: Env, connect: Connect = anthropicStream, log: Log = console.log, onCost?: (micros: number) => void): AskOptions {
 	if (env.AI_ENABLED !== "true" || !env.ANTHROPIC_API_KEY) return {};
-	return { model: claudeModel(connect(env.ANTHROPIC_API_KEY)) };
+	return { model: claudeModel(connect(env.ANTHROPIC_API_KEY), log, onCost ? { onCost } : {}) };
 }
 
 export const SLOW_DOWN = "You're asking faster than I can think. Give me a minute, or try one of the suggestions.";
+
+/** Turns one signed conversation may have before typed questions stop
+ *  reaching the model (suggestions still answer). `clear` starts anew. */
+export const MAX_CONVERSATION_TURNS = 30;
+export const TOO_LONG = "We've talked a while, and that's as long as one conversation goes. Type clear to start a new one, or try a suggestion.";
+
+/** A log that adds the conversation and turn to every JSON line, after
+ *  its `event`. */
+export function tagged(log: Log, tag: { cid: string; turn: number }): Log {
+	return (line) => {
+		try {
+			const o = JSON.parse(line) as Record<string, unknown>;
+			log(JSON.stringify({ event: o.event, ...tag, ...o }));
+		} catch {
+			log(line);
+		}
+	};
+}
+
+/** Equal strings, compared in time that doesn't depend on where they differ. */
+function same(a: string, b: string): boolean {
+	const x = new TextEncoder().encode(a);
+	const y = new TextEncoder().encode(b);
+	let d = x.length ^ y.length;
+	for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] ?? 0) ^ (y[i] ?? 0);
+	return d === 0;
+}
+
+/** GET /budget: today's spend and the cap, in USD, and nothing else, for
+ *  whoever holds BUDGET_READ_TOKEN. Anyone else (or with no token set)
+ *  gets the same 404 as any unknown path. */
+async function budgetStatus(req: Request, env: Env): Promise<Response> {
+	const token = env.BUDGET_READ_TOKEN;
+	const given = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+	if (!token || !env.BUDGET || !same(given, token)) return new Response("Not found", { status: 404 });
+	try {
+		const s = await env.BUDGET.getByName(BUDGET_INSTANCE).status();
+		return Response.json({ spentUsd: s.spentMicros / 1e6, capUsd: s.capMicros / 1e6 }, { headers: { "cache-control": "no-store" } });
+	} catch {
+		return new Response("Budget unreachable", { status: 503, headers: { "cache-control": "no-store" } });
+	}
+}
 
 /** Typed questions (the ones that reach the model) are capped per visitor,
  *  keyed by IP, by the ASK_LIMIT binding: 10 a minute, set in wrangler.jsonc.
@@ -201,8 +269,16 @@ function parseBody(text: string): { q: string; state?: unknown } | null {
 	}
 }
 
-export async function handle(req: Request, env: Env, load: Load, connect: Connect = anthropicStream, log: (line: string) => void = console.log): Promise<Response> {
+export async function handle(
+	req: Request,
+	env: Env,
+	load: Load | LoadFor,
+	connect: Connect = anthropicStream,
+	log: Log = console.log,
+	waitUntil?: (p: Promise<unknown>) => void,
+): Promise<Response> {
 	const url = new URL(req.url);
+	if (req.method === "GET" && url.pathname === "/budget") return budgetStatus(req, env);
 	const origin = allowedOrigin(req.headers.get("origin"));
 	const cors: Record<string, string> = origin
 		? { "access-control-allow-origin": origin, vary: "origin", "access-control-allow-headers": "content-type" }
@@ -231,22 +307,27 @@ export async function handle(req: Request, env: Env, load: Load, connect: Connec
 	if (req.signal?.aborted) gone();
 	else req.signal?.addEventListener("abort", gone, { once: true });
 
-	const opts: AskOptions = { ...options(env, connect), signal: leave.signal };
 	// A conversation: only by POST, and only with a key to sign it.
 	const key = post ? signingKey(env, log) : null;
 	// The conversation: its id and the turns before this one (a new one
 	// unless a state verifies).
 	let cid = newCid();
 	let turns = 0;
+	let history: Transcript = [];
+	let refused: string | undefined;
+	if (key && state !== undefined) {
+		const v = await verify(await key, state);
+		if (v.ok) ({ transcript: history, cid, turns } = v);
+		else refused = v.reason;
+	}
+	const turnLog = tagged(log, { cid, turn: turns + 1 });
+	// What the model spends this turn, for the budget's settle.
+	let spent = 0;
+	const opts: AskOptions = { ...options(env, connect, turnLog, (m) => (spent += m)), signal: leave.signal };
 	if (key) {
-		let history: Transcript = [];
-		if (state !== undefined) {
-			const v = await verify(await key, state);
-			if (v.ok) ({ transcript: history, cid, turns } = v);
-			else {
-				log(JSON.stringify({ event: "chat_state", refused: v.reason }));
-				opts.note = FRESH_START;
-			}
+		if (refused) {
+			turnLog(JSON.stringify({ event: "chat_state", refused }));
+			opts.note = FRESH_START;
 		}
 		opts.history = history;
 		opts.onTurn = async (turn: TranscriptTurn | null) => {
@@ -254,10 +335,18 @@ export async function handle(req: Request, env: Env, load: Load, connect: Connec
 			return [{ type: "state", id: "x1", state: await sign(await key, next, Date.now(), { cid, turns: turns + (turn ? 1 : 0) }) }];
 		};
 	}
-	// Over the rate: no model for this one (a suggestion still answers).
-	if (opts.model && (await limited(env, req, q))) {
+	// A long conversation, or over the rate: no model for this one (a
+	// suggestion still answers). Otherwise the model sits behind the day's
+	// budget.
+	if (opts.model && key && turns >= MAX_CONVERSATION_TURNS) {
 		delete opts.model;
-		opts.unavailable = SLOW_DOWN;
+		opts.limit = { reason: "turns", text: TOO_LONG };
+	} else if (opts.model && (await limited(env, req, q))) {
+		delete opts.model;
+		opts.limit = { reason: "rate", text: SLOW_DOWN };
 	}
-	return stream(ask(q, load, opts), cors, gone);
+	if (opts.model)
+		opts.model = budgeted(opts.model, { budget: env.BUDGET, id: `${cid}:${turns + 1}:${newCid()}`, spent: () => spent, log: turnLog, waitUntil });
+	const loader = typeof load === "function" ? load : load.forLog(turnLog);
+	return stream(ask(q, loader, opts), cors, gone);
 }

@@ -238,3 +238,26 @@ test("opening", async () => {
 test("a heading's text reads as one line without its links' markup", () => {
 	expect(headingText({ runs: [{ text: "a " }, { text: "b", action: { type: "ask", prompt: "c" } }, { text: "." }] })).toBe("a b.");
 });
+
+describe("a limit", () => {
+	const limit = { reason: "budget" as const, text: "I've used up today's thinking budget." };
+	test("a typed question gets the limit line and the suggestions, and no model runs", async () => {
+		let ran = false;
+		const model: Model = async function* () {
+			ran = true;
+			yield { type: "done" };
+		};
+		const turns: unknown[] = [];
+		const ev = await all(ask("did you ride today", src(), { model, limit, onTurn: (t) => (turns.push(t), []) }));
+		expect(ev.map((e) => e.type)).toEqual(["start", "limit", "suggest", "done"]);
+		expect(ev[1]).toEqual({ type: "limit", ...limit });
+		expect(ran).toBe(false);
+		// The transcript keeps what the visitor saw.
+		expect(turns).toEqual([{ q: "did you ride today", rounds: [], a: limit.text }]);
+	});
+	test("a suggestion still answers", async () => {
+		const ev = await all(ask(SUGGESTIONS[0]!, src(), { limit }));
+		expect(ev.map((e) => e.type)).toContain("widget");
+		expect(ev.some((e) => e.type === "limit")).toBe(false);
+	});
+});

@@ -51,6 +51,10 @@ export interface AskOptions {
 	model?: Model;
 	/** What a typed question gets when there's no model to answer it. */
 	unavailable?: string;
+	/** A typed question over a limit (the visitor's rate, the conversation's
+	 *  length): a `limit` event instead of the model. Suggestions still
+	 *  answer. */
+	limit?: Limit;
 	/** What the core can talk about. The site's registry by default. */
 	registry?: Registry;
 	/** The conversation so far (already verified): a model reads it before
@@ -65,6 +69,12 @@ export interface AskOptions {
 	note?: string;
 	/** Fires when the visitor has gone. */
 	signal?: AbortSignal;
+}
+
+/** Why a typed question gets no model, and what the visitor reads. */
+export interface Limit {
+	reason: "rate" | "budget" | "turns";
+	text: string;
 }
 
 /** The suggested questions, as offered under an answer, help last. */
@@ -137,6 +147,14 @@ export async function* closing(t: Turn, text: string, heading?: HeadingRun[]): A
 	yield { type: "done" };
 }
 
+/** A typed question refused for a limit: the plain `limit` line, then the
+ *  suggestions, which still answer. */
+export async function* limited(t: Turn, l: Limit): AsyncGenerator<AskEvent> {
+	yield { type: "limit", reason: l.reason, text: l.text };
+	yield suggest(t.id, t.registry);
+	yield { type: "done" };
+}
+
 /** The fixed answer to "who are you" and "help". */
 export const help = (t: Turn) => {
 	const words = copy(t.registry);
@@ -205,6 +223,7 @@ function shown() {
 		see(e: AskEvent) {
 			if (e.type === "text") parts.set(e.id, (parts.get(e.id) ?? "") + e.delta);
 			else if (e.type === "heading") parts.set(e.id, headingText(e));
+			else if (e.type === "limit") parts.set("limit", e.text);
 		},
 		text: () => [...parts.values()].map((p) => p.trim()).filter(Boolean).join(" "),
 	};
@@ -253,6 +272,7 @@ async function* answer(q: string, t: Turn, opts: AskOptions): AsyncGenerator<Ask
 		yield { type: "text", id: t.id("t"), delta: templateText(ran) };
 		return yield { type: "done" };
 	}
+	if (opts.limit) return yield* limited(t, opts.limit);
 	if (!opts.model) return yield* closing(t, opts.unavailable ?? NOT_ON);
 	let said = false;
 	try {

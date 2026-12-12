@@ -137,8 +137,9 @@ export const ComposeEvent = z.object({
 	caption: z.string().optional(),
 });
 
-/** A refusal for being over a limit: the visitor's rate, or the day's budget. */
-export const LimitEvent = z.object({ type: z.literal("limit"), reason: z.enum(["rate", "budget"]), text: z.string() });
+/** A refusal for being over a limit: the visitor's rate, the day's budget,
+ *  or the conversation's length. The page shows its text plainly. */
+export const LimitEvent = z.object({ type: z.literal("limit"), reason: z.enum(["rate", "budget", "turns"]), text: z.string() });
 
 /** Something went wrong; the text is safe to show. `id`, when given, is what
  *  it's about (a widget, a tool). */

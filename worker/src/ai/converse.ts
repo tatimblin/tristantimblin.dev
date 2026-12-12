@@ -41,7 +41,9 @@
 //
 // Logs: one `claude_usage` line per request (its step), and one
 // `claude_reply` per turn. Never the question, the reply or visitor data:
-// only counts, reasons and the figures a reply made up.
+// only counts, reasons and the figures a reply made up. (The handler tags
+// each line with the conversation id and turn.) Each request's cost goes
+// to `onCost`, for the daily budget.
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { REGISTRY } from "../capabilities";
@@ -49,7 +51,8 @@ import { followups, help, NO_ANSWER, record, runTools, shrug, closing, templateT
 import { DECLINE_TOOL, DeclineInput } from "../core/capability";
 import type { AskEvent } from "../core/events";
 import { cleanText } from "../core/sanitize";
-import { request, type Log, type MessageStream, type StreamMessage } from "./claude";
+import { costMicros } from "../budget/pricing";
+import { MODEL, request, type Log, type MessageStream, type StreamMessage } from "./claude";
 import { historyMessages, historySources } from "./history";
 import { sentences } from "./sentences";
 import { addressesVisitor, fenced, MAX_REPLY, ungrounded, unknownNames } from "./shared";
@@ -90,6 +93,10 @@ export interface ConverseOptions {
 	maxRounds?: number;
 	deadlineMs?: number;
 	idleMs?: number;
+	/** Called after every request with what it cost, in micro-dollars
+	 *  (budget/pricing.ts), as the model that answered it is priced: the
+	 *  daily budget's settle (budget/gate.ts). */
+	onCost?: (micros: number) => void;
 }
 
 class Timeout extends Error {}
@@ -295,6 +302,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 			} finally {
 				const line = m.line(step, aborted);
 				for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] += m.usage[k] ?? 0;
+				opts.onCost?.(costMicros(line.model ?? MODEL, m.usage));
 				log(JSON.stringify(line));
 			}
 
