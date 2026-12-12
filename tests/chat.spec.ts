@@ -579,6 +579,91 @@ test.describe("/chat", () => {
 		});
 	});
 
+	test("a conversation: each POST carries the last state, a click joins it, clear and a refusal drop it", async ({ page }) => {
+		/** A signed state as the Worker sends it (the page never checks the
+		 *  signature, only the shape). */
+		const state = (n: number) => ({
+			v: 1,
+			issuedAt: 1_765_000_000_000 + n,
+			transcript: [{ q: `question ${n}`, rounds: [], a: `answer ${n}` }],
+			sig: String(n).padEnd(43, "A"),
+		});
+		const bodies: { method: string; q?: string; state?: { issuedAt: number } }[] = [];
+		/** What the next answer ends with: a state, or (a refusal) a note and none. */
+		let next: "state" | "refuse" = "state";
+		let n = 0;
+		await page.route((url) => url.origin === ASK && url.pathname === "/opening", (route) => route.fulfill({ contentType: "application/x-ndjson", body: ndjson(OPENING) }));
+		await page.route((url) => url.origin === ASK && url.pathname === "/ask", (route) => {
+			const req = route.request();
+			const body = req.postDataJSON() as { q?: string; state?: { issuedAt: number } } | null;
+			bodies.push({ method: req.method(), ...body });
+			n++;
+			const events: object[] = [{ type: "start", v: 2, id: "m1" }];
+			if (next === "refuse") events.push({ type: "note", id: "n1", text: "(starting a new conversation)" });
+			events.push({ type: "text", id: "t1", delta: `Answer ${n}.` });
+			if (next === "state") events.push({ type: "state", id: "x1", state: state(n) });
+			events.push({ type: "done" });
+			return route.fulfill({ contentType: "application/x-ndjson", body: ndjson(events) });
+		});
+		await open(page, { worker: true });
+		const answered = async (count: number) => {
+			await expect(log(page).locator(".chat-text", { hasText: `Answer ${count}.` })).toBeVisible();
+			await expect(log(page)).toHaveAttribute("aria-busy", "false");
+		};
+
+		// The first question: by POST, no state yet; the answer's state isn't drawn.
+		await askTyped(page, "how far all told?");
+		await answered(1);
+		expect(bodies[0]).toEqual({ method: "POST", q: "how far all told?" });
+		await expect(log(page)).not.toContainText("question 1");
+		expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem("chat-state") ?? "null")?.issuedAt)).toBe(state(1).issuedAt);
+
+		// The next carries it; a clicked suggestion joins the conversation too.
+		await askTyped(page, "and this week?");
+		await answered(2);
+		expect(bodies[1]).toMatchObject({ method: "POST", q: "and this week?", state: state(1) });
+		await page.getByRole("navigation", { name: "Suggested questions" }).getByRole("button", { name: "how far have you biked?" }).click();
+		await answered(3);
+		expect(bodies[2]).toMatchObject({ q: "how far have you biked?", state: state(2) });
+
+		// A reload keeps the conversation (the same tab).
+		await page.reload();
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await askTyped(page, "and the week before?");
+		await answered(4);
+		expect(bodies[3]!.state).toEqual(state(3));
+
+		// clear: the screen and the conversation; nothing is asked.
+		await askTyped(page, "clear");
+		await expect(turns(page)).toHaveCount(0);
+		await expect(page.locator("#chat-status")).toHaveText(/Cleared/);
+		expect(bodies).toHaveLength(4);
+		expect(await page.evaluate(() => sessionStorage.getItem("chat-state"))).toBeNull();
+		await askTyped(page, "hello again");
+		await answered(5);
+		expect(bodies[4]).toEqual({ method: "POST", q: "hello again" });
+
+		// A Worker that refuses the state: a note, no new state, and the page drops it.
+		next = "refuse";
+		await askTyped(page, "and then?");
+		await answered(6);
+		expect(bodies[5]!.state).toEqual(state(5));
+		await expect(log(page).locator(".chat-note", { hasText: "starting a new conversation" })).toBeVisible();
+		await askTyped(page, "still there?");
+		await answered(7);
+		expect(bodies[6]).toEqual({ method: "POST", q: "still there?" });
+	});
+
+	test("a new tab starts a new conversation", async ({ page, context }) => {
+		await page.route(SSE, (route) => route.abort());
+		await page.goto("/chat/");
+		await page.evaluate(() => sessionStorage.setItem("chat-state", JSON.stringify({ v: 1 })));
+		const other = await context.newPage();
+		await other.route(SSE, (route) => route.abort());
+		await other.goto("/chat/");
+		expect(await other.evaluate(() => sessionStorage.getItem("chat-state"))).toBeNull();
+	});
+
 	test("publishes the datasets the /ask Worker reads, as in src/data", async ({ request }) => {
 		const res = await request.get("/chat-data/bike-stats.csv");
 		expect(res.status()).toBe(200);

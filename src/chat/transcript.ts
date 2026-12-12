@@ -209,8 +209,12 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 				case "error":
 					drawn = true;
 					return add(undefined, el("p", "chat-text chat-dim", e.text));
+				case "note":
+					// An aside about the answer ("starting a new conversation").
+					return add(e.id, el("p", "chat-text chat-dim chat-note", e.text));
 				default:
-					// start, done, compose (reserved), and any type added later.
+					// start, done, state (the page keeps it, client.ts), compose
+					// (reserved), and any type added later.
 					return;
 			}
 		}

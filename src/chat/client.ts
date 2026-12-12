@@ -10,10 +10,23 @@
 // that doesn't start answering within FIRST_EVENT_MS, or stalls for
 // STALL_MS, is given up on, and left alone for DOWN_MS: the page answers
 // meanwhile, and says so once.
+//
+// A conversation: each question goes to the Worker by POST with the state
+// its last answer ended with (a `state` event: the transcript the Worker
+// signed, worker/src/core/transcript.ts), so a follow-up ("and the week
+// before?") is understood. The page keeps the newest state in memory and in
+// sessionStorage (so a reload keeps the conversation, and a new tab starts
+// one), never reads inside it, and drops it when `clear` is typed at the
+// prompt, or when a Worker answer ends without one (it refused the state,
+// or it has no key and answers one question at a time). The page's own core
+// (no Worker) answers one question at a time and leaves the state alone.
+// Leaving the page, or a request superseded, aborts its fetch; the Worker
+// then stops the model.
 
 import { REGISTRY } from "../../worker/src/capabilities";
 import { ask, opening } from "../../worker/src/core/ask";
 import { decodeEvents, type Action, type AskEvent, type SuggestEvent } from "../../worker/src/core/events";
+import { SignedState } from "../../worker/src/core/transcript";
 import { actionControl } from "./dom";
 import { safeHref } from "./format";
 import { promptLine } from "./input";
@@ -46,6 +59,37 @@ let downUntil = 0;
 export const UNREACHABLE = "I couldn't reach the AI just now, so I can only answer the suggestions. Try one of them, or ask again in a minute.";
 /** The note on the first answer the page gives in the Worker's place. */
 export const FALLBACK_NOTE = "(I couldn't reach my server, so this page is answering on its own)";
+/** Where the conversation's state is kept for the tab. */
+export const STATE_KEY = "chat-state";
+/** What typed at the prompt clears the screen and the conversation. */
+export const CLEAR = "clear";
+
+/** The conversation's newest state: in memory, and in sessionStorage. */
+function conversation() {
+	const read = (): SignedState | null => {
+		try {
+			const raw = sessionStorage.getItem(STATE_KEY);
+			const p = raw ? SignedState.safeParse(JSON.parse(raw)) : null;
+			return p?.success ? p.data : null;
+		} catch {
+			return null;
+		}
+	};
+	let state = read();
+	return {
+		get: () => state,
+		set(s: SignedState | null) {
+			state = s;
+			try {
+				if (s) sessionStorage.setItem(STATE_KEY, JSON.stringify(s));
+				else sessionStorage.removeItem(STATE_KEY);
+			} catch {
+				// Storage off or full: memory holds it for the page.
+			}
+		},
+	};
+}
+
 /** How close to the bottom (px) still counts as following the answer. */
 const FOLLOW_SLACK = 48;
 
@@ -109,6 +153,10 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 		suggestBar.replaceChildren(...s.items.map((item) => actionControl(item.label, item.action, act, "chat-suggestion")));
 	};
 
+	const talk = conversation();
+	/** The Worker request in flight, if any. */
+	let current: AbortController | undefined;
+
 	const chat = transcript(log, {
 		act: (a, clicked) => act(a, clicked),
 		wait,
@@ -122,14 +170,21 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 	 *  STALL_MS (only time spent waiting on the network counts, not the
 	 *  drawing), takes past ANSWER_MS in all, or ends without `done`. */
 	const remote = async function* (path: string, q?: string): AsyncGenerator<AskEvent> {
-		const url = `${ASK_URL}${path}${q === undefined ? "" : `?q=${encodeURIComponent(q)}`}`;
 		const ctl = new AbortController();
+		// A newer request supersedes this one.
+		current?.abort();
+		current = ctl;
 		const giveUp = () => ctl.abort();
 		signal.addEventListener("abort", giveUp, { signal: ctl.signal });
 		const total = setTimeout(giveUp, ANSWER_MS);
 		let quiet = setTimeout(giveUp, FIRST_EVENT_MS);
+		// A question goes by POST, with the conversation so far.
+		const init: RequestInit =
+			q === undefined
+				? {}
+				: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q, ...(talk.get() ? { state: talk.get() } : {}) }) };
 		try {
-			const res = await fetch(url, { signal: ctl.signal });
+			const res = await fetch(`${ASK_URL}${path}`, { ...init, signal: ctl.signal });
 			if (!res.ok || !res.body) throw new Error(`ask ${res.status}`);
 			let done = false;
 			for await (const e of decodeEvents(res.body)) {
@@ -143,6 +198,7 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 			clearTimeout(quiet);
 			clearTimeout(total);
 			ctl.abort();
+			if (current === ctl) current = undefined;
 		}
 	};
 
@@ -165,10 +221,19 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 		if (ASK_URL && Date.now() < downUntil) noteFallback(turn);
 		else if (ASK_URL) {
 			try {
+				let kept = false;
 				for await (const e of remote(q === null ? "/opening" : "/ask", q ?? undefined)) {
 					if (stopped) return;
+					if (e.type === "state") {
+						talk.set(e.state);
+						kept = true;
+						continue;
+					}
 					await turn.draw(e);
 				}
+				// An answer with no state: the Worker didn't continue the
+				// conversation, so the next question starts a new one.
+				if (q !== null && !kept) talk.set(null);
 				return;
 			} catch {
 				if (stopped) return;
@@ -227,7 +292,10 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 			}
 		} finally {
 			if (!stopped) {
-				const next = line.takeQueued();
+				const queued = line.takeQueued();
+				const clears = queued !== null && queued.trim().toLowerCase() === CLEAR;
+				const next = clears ? null : queued;
+				if (clears) clear();
 				if (next !== null) void turnFor(next, "you");
 				else {
 					log.setAttribute("aria-busy", "false");
@@ -255,7 +323,19 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 			}
 		}
 	};
-	const submit = (q: string) => (busy ? undefined : turnFor(q, "you"));
+	/** `clear`: the screen and the conversation, as a terminal's clear does. */
+	const clear = () => {
+		talk.set(null);
+		log.replaceChildren();
+		say("");
+		status.textContent = "Cleared. A new conversation starts with the next question.";
+		changed();
+	};
+	const submit = (q: string) => {
+		if (busy) return;
+		if (q.trim().toLowerCase() === CLEAR) return clear();
+		return turnFor(q, "you");
+	};
 
 	/** Types a question into the prompt line, as if the visitor had, and asks it. */
 	const run = async (q: string, clicked?: HTMLElement) => {
