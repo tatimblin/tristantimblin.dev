@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { monthEnd, monthRides, parseRides, rides, weekSpans, weekTotals } from "./biking";
+import { bestDays, entries, monthEnd, monthRides, parseRides, rides, weekSpans, weekTotals } from "./biking";
 
 const CSV = `date,rides,distance,duration
 2025-11-22,701,937.6,396842
@@ -174,5 +174,55 @@ describe("rides", () => {
 		const real = parseRides(readFileSync(new URL("../../../src/data/bike-stats.csv", import.meta.url), "utf8"));
 		expect(real.length).toBeGreaterThan(10);
 		expect(rides(real)!.miles).toBeGreaterThan(900);
+	});
+});
+
+describe("entries and bestDays", () => {
+	// Sep 3–4 missing (the totals moved: Sep 5 covers Sep 3–5), Sep 8–30
+	// missing across more than a week, Sep 7 a day off.
+	const SYN = parseRides(`date,rides,distance,duration
+2026-09-01,100,500.0,0
+2026-09-02,102,503.0,0
+2026-09-05,106,511.0,0
+2026-09-06,107,516.0,0
+2026-09-07,107,516.0,0
+2026-10-01,120,560.0,0
+2026-10-02,121,562.5,0
+2026-10-03,123,566.5,0
+`);
+	test("each snapshot's change since the one before, a gap the totals moved over as a span", () => {
+		const e = entries(SYN);
+		expect(e.map((x) => [x.from ?? "", x.date, x.miles, x.rides])).toEqual([
+			["", "2026-09-02", 3, 2],
+			["2026-09-03", "2026-09-05", 8, 4],
+			["", "2026-09-06", 5, 1],
+			["", "2026-09-07", 0, 0],
+			["2026-09-08", "2026-10-01", 44, 13],
+			["", "2026-10-02", 2.5, 1],
+			["", "2026-10-03", 4, 2],
+		]);
+	});
+	test("since the log began: most miles first, a short span ranked and flagged, a long one left out", () => {
+		const b = bestDays(SYN);
+		expect(b.days.map((d) => [d.from ?? "", d.date, d.miles, d.days])).toEqual([
+			["2026-09-03", "2026-09-05", 8, 3],
+			["", "2026-09-06", 5, 1],
+			["", "2026-10-03", 4, 1],
+			["", "2026-09-02", 3, 1],
+			["", "2026-10-02", 2.5, 1],
+		]);
+		expect(b).toMatchObject({ scope: "all", known: true, ridden: 5, unranked: 1 });
+		expect(b.furthestDay).toMatchObject({ date: "2026-09-06", miles: 5 });
+	});
+	test("a month: the entries ending in it", () => {
+		const b = bestDays(SYN, "2026-10");
+		expect(b.days.map((d) => d.date)).toEqual(["2026-10-03", "2026-10-02"]);
+		expect(b).toMatchObject({ known: true, ridden: 2, unranked: 1 });
+		expect(bestDays(SYN, "2026-11")).toMatchObject({ known: false, days: [], ridden: 0 });
+		expect(bestDays(SYN, "2026-08")).toMatchObject({ known: false, days: [] });
+	});
+	test("rides carries them only when asked", () => {
+		expect(rides(SYN)!.best).toBeUndefined();
+		expect(rides(SYN, { best: "2026-09" })!.best!.days).toHaveLength(3);
 	});
 });
