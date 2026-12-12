@@ -166,7 +166,9 @@ describe("claudeModel", () => {
 		].join("\n");
 		const call = REGISTRY.call("rides", { month: "all", view: "by_day" }, TODAY, "toolu_rides")!;
 		const out = await REGISTRY.run(call, { load: memoryLoader(() => csv), today: TODAY });
-		expect(out.text).toBe("In the last 7 days I rode 19.4 miles over 10 rides, the most on Dec 10 with 4.7 miles.");
+		expect(out.text).toBe(
+			"In the last 7 days I rode 19.4 miles over 10 rides, the most on Dec 10 with 4.7 miles. My log has no record for Dec 7, so Dec 7–8 is counted together.",
+		);
 		const write = async (words: string) => {
 			const lines: string[] = [];
 			const { create } = fake({ stop_reason: "tool_use", content: [use("rides", { month: "all", view: "by_day" })] }, { content: [text(words)] });
@@ -175,8 +177,8 @@ describe("claudeModel", () => {
 			return { shown, log: JSON.parse(lines.at(-1)!) };
 		};
 		for (const words of [
-			"This week I rode 19.4 miles, most on Dec 10 with 4.7. Dec 6 and 7 were rest days.",
-			"Over the last 7 days I rode 19.4 miles on 5 days, with Dec 6-7 off and my longest day on the 10th at 4.7 miles.",
+			"This week I rode 19.4 miles, most on Dec 10 with 4.7. My log missed Dec 7, so Dec 7–8 came to 4.1 together.",
+			"Over the last 7 days I rode 19.4 miles on 5 days, with Dec 6 off and my longest day on the 10th at 4.7 miles.",
 			"I took 10 rides in the past 7 days, 3 of them on Dec 10.",
 		]) {
 			const { shown, log } = await write(words);

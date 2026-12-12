@@ -93,21 +93,29 @@ describe("dispatch", () => {
 		expect(ev.find((e) => e.type === "tool")).toMatchObject({ args: { month: "2026-11", view: "by_day" } });
 		const w = ev.find((e) => e.type === "widget");
 		expect(w).toMatchObject({ kind: "list", v: 1, data: { name: "biking", title: "bay wheels · last 7 days" } });
-		expect((w as { data: { items?: unknown[] } }).data.items).toHaveLength(7);
+		// The log has no rows between Nov 30 and Dec 11, so Dec 11's riding
+		// covers all of it: one entry, not six days off.
+		expect((w as { data: { items?: unknown[] } }).data.items).toEqual([{ label: "Dec 1–11", value: "12.3 mi", detail: "11 days" }]);
 	});
 	test("the template follows the input, like the card", async () => {
 		const text = async (input: Record<string, unknown>, csv = CSV) =>
 			(await REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load: memoryLoader(() => csv), today: TODAY })).text;
 		expect(await text({})).toBe("I've ridden 552.3 miles on Bay Wheels bikes over 125 rides. In the last 7 days I rode 12.3 miles.");
 		expect(await text({ month: "2026-11" })).toBe("In November 2026 I rode 60.0 miles over 30 rides.");
-		// by_day is the last 7 days, whatever the month, as its list is.
-		expect(await text({ view: "by_day" })).toBe("In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 11.");
-		expect(await text({ month: "2026-11", view: "by_day" })).toBe("In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 11.");
-		expect(await text({ view: "by_day" }, CSV.replace("2026-12-11,125,", "2026-12-11,121,"))).toBe(
+		// by_day is the last 7 days, whatever the month, as its list is. The
+		// log skips Dec 1–10, so Dec 11's row covers them, and says so.
+		const gap = "My log has no record for Dec 1–10, so Dec 1–11 is counted together.";
+		expect(await text({ view: "by_day" })).toBe(`In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 1–11. ${gap}`);
+		expect(await text({ month: "2026-11", view: "by_day" })).toBe(`In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 1–11. ${gap}`);
+		const daily = CSV.replace("2026-12-11,125,552.3", "2026-12-10,120,540.0,214400\n2026-12-11,125,552.3");
+		expect(await text({ view: "by_day" }, daily)).toBe("In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 11.");
+		expect(await text({ view: "by_day" }, daily.replace("2026-12-11,125,", "2026-12-11,121,"))).toBe(
 			"In the last 7 days I rode 12.3 miles over 1 ride, all on Dec 11.",
 		);
 		const two = CSV.replace("2026-12-11,125,552.3", "2026-12-10,124,550.0,217000\n2026-12-11,125,552.3");
-		expect(await text({ view: "by_day" }, two)).toBe("In the last 7 days I rode 12.3 miles over 5 rides, the most on Dec 10 with 10.0 miles.");
+		expect(await text({ view: "by_day" }, two)).toBe(
+			"In the last 7 days I rode 12.3 miles over 5 rides, the most on Dec 1–10 with 10.0 miles. My log has no record for Dec 1–9, so Dec 1–10 is counted together.",
+		);
 		expect(await text({ view: "by_day" }, "date,rides,distance,duration\n2026-11-01,100,500.0,200000\n2026-12-11,100,500.0,200000\n")).toBe(
 			"I haven't ridden in the last 7 days.",
 		);

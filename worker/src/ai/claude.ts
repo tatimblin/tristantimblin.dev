@@ -115,10 +115,10 @@ export function claudeModel(create: CreateMessage, reg: Registry = REGISTRY, log
 		// Below 512 tokens nothing caches, silently. Any byte change in tools or
 		// system misses the cache, so neither may carry the date, the question
 		// or anything else per request: the date goes in the user turn. The
-		// one change that is meant to happen: the rides tool's month enum is
-		// built from today (recentMonths), so the prefix changes on the 1st of
-		// each month (UTC). A request answered by the fallback model has its
-		// own cache. No automatic caching: it would mark the unique tail (the
+		// one change that is meant to happen: the rides tool's month enum runs
+		// from a fixed first month through today's (rideMonths), so the prefix
+		// changes on the 1st of each month (UTC). A request answered by the
+		// fallback model has its own cache. No automatic caching: it would mark the unique tail (the
 		// question, the tool results) and only add write cost.
 		const base = {
 			model: MODEL,
