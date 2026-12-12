@@ -216,8 +216,8 @@ sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 
 **Phase 2: the web transcript**
 8. DOM transcript and input line replace xterm; reflow, a11y, mobile. (Done 2026-12-12: `src/chat/`, one renderer per widget kind in `src/chat/widgets/`; `widget-patch` applies in `blocks()`; xterm is out of the site's dependencies until the ANSI preview page needs it.)
-9. DOM renderers for `stat` and `list` from DS components; stickers on widgets.
-10. `tests/chat.spec.ts` grows: resize, keyboard-only, screen-reader names.
+9. DOM renderers for `stat` and `list` from DS components; stickers on widgets. (Done 2026-12-12: runtime twins in `theme/design-system/src/dom/`, kept in step by `tests/ds-dom.spec.ts`; style is honed at the end.)
+10. `tests/chat.spec.ts` grows: resize, keyboard-only, screen-reader names. (Done 2026-12-12 through three `chat-validate` rounds: the spec covers these, and the workflow re-checks them each unit.)
 
 **Phase 3: conversation**
 11. `converse()` loop, streaming, sentence-level grounding (single turn).
