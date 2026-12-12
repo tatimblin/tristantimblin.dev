@@ -96,6 +96,11 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	// The topic the question names, which the set's expectations don't pin.
 	"posts.topic#0": { kind: "tools", calls: [{ name: "posts", input: { query: "dashboards" } }] },
 	"posts.none#0": { kind: "tools", calls: [{ name: "posts", input: { query: "sourdough baking" } }] },
+	// Reading a post: the post and the question as a model would pass them.
+	"posts.about_latest#1": (d) => ({ kind: "tools", calls: [{ name: "read_post", input: { post: d.searchPosts({ kind: "txt", sort: "newest", limit: 1 }).hits[0]!.entry.slug, question: "" } }] }),
+	"posts.plugin#0": { kind: "tools", calls: [{ name: "posts", input: { query: "claude code plugin" } }] },
+	"posts.how_it_works#0": { kind: "tools", calls: [{ name: "read_post", input: { post: "sub-human", question: "how does it work" } }] },
+	"posts.quote#0": { kind: "tools", calls: [{ name: "read_post", input: { post: "dashboard", question: "" } }] },
 	// The second newest, after the newest.
 	"posts.before#1": (d) => {
 		const second = d.searchPosts({ kind: "txt", sort: "newest", limit: 2 }).hits[1]!.entry;

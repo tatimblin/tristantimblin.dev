@@ -12,13 +12,14 @@
 // sentence speaks of Tristan's data as the visitor's ("Your lifetime…"),
 // every number and date in the words is in the tool results (ai/shared.ts
 // `ungrounded`, as the Worker checks it) and, with no tool behind the
-// words or after the profile, every name too (`unknownNames`), and a model
+// words or after the profile, every name too (`unknownNames`), with no tool
+// or after a post's words, every quote word for word (`misquoted`), and a model
 // reply runs at most MAX_SENTENCES.
 
 import { REGISTRY } from "../src/capabilities";
 import { NO_ANSWER, NOT_ON, templateText, type Ran } from "../src/core/ask";
 import { headingText, type AskEvent } from "../src/core/events";
-import { addressesVisitor, ungrounded, unknownNames } from "../src/ai/shared";
+import { addressesVisitor, misquoted, ungrounded, unknownNames } from "../src/ai/shared";
 import { sentences } from "../src/ai/sentences";
 import { dataLoader, type Data } from "./data";
 
@@ -50,8 +51,9 @@ export interface Expect {
 	tools?: CallMatch[][] | "none";
 	/** Tools that mustn't run. */
 	forbidTools?: string[];
-	/** Widgets that must be drawn: a kind, and its title. */
-	widgets?: { kind: string; title?: Pattern }[];
+	/** Widgets that must be drawn: a kind, its title, and words of its
+	 *  plain text (a quote card's passages and sections). */
+	widgets?: { kind: string; title?: Pattern; text?: Pattern }[];
 	/** How the turn must be answered: one of these. */
 	used?: Used | Used[];
 	/** Every one must be in the words shown. */
@@ -280,8 +282,12 @@ export function grade({ view: v, expect: x, ran, earlier, today, logged }: Grade
 		check("forbid_tools", bad.length === 0, `ran ${bad.join(", ")}`);
 	}
 	for (const w of x.widgets ?? []) {
-		const ok = v.widgets.some((g) => g.kind === w.kind && (w.title === undefined || has(g.title ?? "", w.title)));
-		check(`widget:${w.kind}`, ok, `widgets [${v.widgets.map((g) => `${g.kind} ${JSON.stringify(g.title ?? "")}`).join(", ")}], wanted ${w.kind}${w.title ? ` titled ${show(w.title)}` : ""}`);
+		const ok = v.widgets.some((g) => g.kind === w.kind && (w.title === undefined || has(g.title ?? "", w.title)) && (w.text === undefined || has(g.text, w.text)));
+		check(
+			`widget:${w.kind}`,
+			ok,
+			`widgets [${v.widgets.map((g) => `${g.kind} ${JSON.stringify(g.title ?? "")}`).join(", ")}], wanted ${w.kind}${w.title ? ` titled ${show(w.title)}` : ""}${w.text ? ` with ${show(w.text)}` : ""}`,
+		);
 	}
 
 	const text = v.text;
@@ -310,6 +316,7 @@ export function grade({ view: v, expect: x, ran, earlier, today, logged }: Grade
 		const miss = ungrounded(text, sources);
 		const named = v.tools.some((t) => REGISTRY.checksNames(t.name));
 		if (!v.tools.length || named) miss.push(...unknownNames(text, [...sources, "Tristan Timblin"]));
+		if (!v.tools.length || v.tools.some((t) => REGISTRY.checksQuotes(t.name))) miss.push(...misquoted(text, sources).map((q) => `"${q}"`));
 		check("grounded", miss.length === 0, `not in the tool results: ${miss.join(", ")}`);
 	}
 	return { used, checks: out };

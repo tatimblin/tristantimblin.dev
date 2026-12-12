@@ -30,7 +30,8 @@ Every turn gets the baseline checks unless its case opts out:
 - `grounded`: every number and date in the words is in the tool results
   (or an earlier turn's), with the Worker's own check (`src/ai/shared.ts`
   `ungrounded`); with no tool behind the words, or after the profile, every
-  name and link too (`unknownNames`);
+  name and link too (`unknownNames`); and with no tool, or after posts or
+  read_post, every quote word for word (`misquoted`);
 - `max_sentences`: a model reply runs to three sentences at most.
 
 And whatever the case asks for:
@@ -41,7 +42,8 @@ And whatever the case asks for:
   tool at all;
 - `forbid_tools`;
 - `widget:<kind>`: a widget of that kind, its title containing a string or
-  matching a pattern;
+  matching a pattern, and its plain text (a quote card's words and
+  sections) too, when given;
 - `used`: how it was answered: `model` (its checked words), `template`
   (the tools' sentences, when the model's words failed a check), `decline`
   (the fixed "I don't know about that yet"), `help`, and never `off`,
@@ -60,14 +62,16 @@ breaks a case. A case whose premise today's data no longer holds (Dec 7
 falls out of the by_day view's 13 weeks) is skipped, not failed. The
 posts cases (`posts.*`) work the same way: the expected titles are
 searched for in the committed posts index (`src/data/posts.json`) with the
-tool's own search (`d.searchPosts`), so a new post moves them with it.
+tool's own search (`d.searchPosts`), and the passages a question should
+quote are read with the tool's own reading (`d.readPost`), so a new post
+moves them with it.
 
 ## Run it locally
 
 The Worker needs the model on: `worker/.dev.vars` with `AI_ENABLED=true`,
 `ANTHROPIC_API_KEY` and `CHAT_SIGNING_KEY` (worker/README.md "Try the
 model locally"). Every question is a real, billed request: about $0.01 a
-turn on Sonnet 5.5, so a full run (48 turns) is about $0.50. The runner
+turn on Sonnet 5.5, so a full run (59 turns) is about $0.60. The runner
 prints the estimate first and refuses a run over `--max-requests` (60).
 
 ```sh

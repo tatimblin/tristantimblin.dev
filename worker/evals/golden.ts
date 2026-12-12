@@ -115,6 +115,9 @@ const answered: Expect["used"] = ["model", "template"];
 
 /** The title of the nth newest post, and of the nth newest post or demo:
  *  "your latest post" may fairly be read either way. */
+/** The newest written post: what "your latest post" is. */
+const latestPost = (d: Data) => d.searchPosts({ kind: "txt", sort: "newest", limit: 1 }).hits[0]?.entry;
+
 const newestTitles = (d: Data, n: number): string[] => [
 	...new Set([d.searchPosts({ kind: "txt", sort: "newest", limit: 5 }), d.searchPosts({ sort: "newest", limit: 5 })].flatMap((r) => (r.hits[n] ? [r.hits[n]!.entry.title] : []))),
 ];
@@ -444,6 +447,78 @@ export const GOLDEN: GoldenCase[] = [
 				data: (d) => ({ includesAny: newestTitles(d, 0) }),
 			},
 			{ q: "and the one before that?", expect: { used: answered, forbidTools: ["rides", "profile"] }, data: (d) => ({ includesAny: newestTitles(d, 1) }) },
+		],
+	},
+	// Reading a post: read_post, a quote card of its passages. The expected
+	// post and passages are read from the index at run time with the tool's
+	// own code (d.readPost), so a new post moves them with it.
+	{
+		id: "posts.about_latest",
+		about: "the latest post, then 'what's it about?': read_post on that post (its slug from the result), a quote card from its opening",
+		turns: [
+			{
+				q: "what's your latest post?",
+				expect: { tools: [[{ name: "posts", args: { sort: "newest", kind: ["txt", "any"] } }]], used: answered },
+				data: (d) => ({ includesAny: newestTitles(d, 0) }),
+			},
+			{
+				q: "what's it about?",
+				expect: { used: answered, forbidTools: ["rides", "profile", "decline"] },
+				data: (d) => {
+					const latest = latestPost(d);
+					if (!latest) return { skip: "no posts in the index" };
+					const opening = d.readPost({ post: latest.slug }).passages[0];
+					return {
+						tools: [[{ name: "read_post", args: { post: [latest.slug, ""] } }]],
+						widgets: [{ kind: "quote", title: latest.title, ...(opening ? { text: opening.quote.slice(0, 40) } : {}) }],
+					};
+				},
+			},
+		],
+	},
+	{
+		id: "posts.plugin",
+		about: "a Claude Code plugin he's made: sub-human, and that it is a plugin, as the post says",
+		turns: [
+			{
+				q: "what's a claude code plugin you've made?",
+				expect: { tools: [[{ name: "posts" }], [{ name: "read_post" }]], used: answered, forbidTools: ["decline"] },
+				data: (d) => {
+					const hit = d.searchPosts({ query: "claude code plugin" }).hits[0];
+					if (hit?.entry.slug !== "subhumans" || !/\bplugin\b/.test(hit.passage?.text ?? "")) return { skip: "the index's claude code plugin post isn't sub-human, or doesn't say plugin" };
+					return { includes: [/sub-human/i, /\bplugin\b/i], excludes: [/can'?t say|don'?t know|not sure/i] };
+				},
+			},
+		],
+	},
+	{
+		id: "posts.how_it_works",
+		about: "how does sub-human work: read_post, the quote card from the section that says how it's built",
+		turns: [
+			{
+				q: "how does sub-human work?",
+				expect: { tools: [[{ name: "read_post" }]], used: answered, forbidTools: ["decline"] },
+				data: (d) => {
+					const r = d.readPost({ post: "sub-human", question: "how does sub-human work" });
+					const top = r.passages[0]?.passage;
+					if (!r.entry || r.mode !== "question" || !top?.heading) return { skip: "the index has no section on how sub-human works" };
+					return { widgets: [{ kind: "quote", title: r.entry.title, text: `(${top.heading})` }] };
+				},
+			},
+		],
+	},
+	{
+		id: "posts.quote",
+		about: "a quote from the dashboard post: read_post on it, a quote card, the words quoted exactly",
+		turns: [
+			{
+				q: "quote something from your dashboard post",
+				expect: { tools: [[{ name: "read_post" }]], used: answered, includes: [/["“]/], forbidTools: ["decline"] },
+				data: (d) => {
+					const r = d.readPost({ post: "dashboard" });
+					return r.entry ? { widgets: [{ kind: "quote", title: r.entry.title }] } : { skip: "no dashboard post in the index" };
+				},
+			},
 		],
 	},
 
