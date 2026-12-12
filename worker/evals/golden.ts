@@ -20,7 +20,7 @@
 import { monthLabel, shortDate } from "../src/core/format";
 import { weekTotals } from "../src/tools/biking";
 import type { CallMatch, Expect, GoldenCase } from "./checks";
-import { anyOf, date, monthCovers, num, range, type Data } from "./data";
+import { anyOf, date, monthCovers, num, range, spanEnd, type Data } from "./data";
 
 const LIFETIME: CallMatch = { name: "rides", args: { month: "all", view: "total" } };
 const byDay = (weeks: number | number[]): CallMatch => ({ name: "rides", args: { view: "by_day", weeks_ago: weeks } });
@@ -63,7 +63,7 @@ function spanOf(d: Data, key: string): Expect {
 	const r = d.rides({ month: key });
 	const c = monthCovers(r);
 	if (!c || !r.month) return {};
-	const ends = [...(r.month.from ? [date(c.from)] : []), ...(r.month.to ? [date(c.to)] : [])];
+	const ends = [...(r.month.from ? [spanEnd(c.from)] : []), ...(r.month.to ? [spanEnd(c.to)] : [])];
 	return { includesAny: [anyOf(...ends)] };
 }
 

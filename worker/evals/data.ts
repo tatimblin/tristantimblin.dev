@@ -105,14 +105,25 @@ export function date(iso: string): RegExp {
 	return new RegExp([`\\b${monthWord(m)}\\s+${ordinal(d)}`, `\\b${ordinal(d)}\\s+(?:of\\s+)?${monthWord(m)}`, `\\b${escape(iso)}\\b`, `\\b${m}/${d}\\b`].join("|"), "i");
 }
 
+/** Between the two ends of a span: "–", "-", " to ", " and ", " through "… */
+const JOIN = String.raw`\s*(?:–|—|-|to|and|through|until|thru|&)\s*`;
+
 /** A span of days as one: "Dec 7–8", "Dec 7-8", "Dec 7 to 8", "December 7
  *  and 8", "Nov 30–Dec 1", "Dec 7 through Dec 8". */
 export function range(from: string, to: string): RegExp {
 	const [, m1, d1] = from.split("-").map(Number) as [number, number, number];
 	const [, m2, d2] = to.split("-").map(Number) as [number, number, number];
-	const join = String.raw`\s*(?:–|—|-|to|and|through|until|thru|&)\s*`;
 	const second = m1 === m2 ? `(?:${monthWord(m2)}\\s+)?${ordinal(d2)}` : `${monthWord(m2)}\\s+${ordinal(d2)}`;
-	return new RegExp(`\\b${monthWord(m1)}\\s+${ordinal(d1)}${join}${second}`, "i");
+	return new RegExp(`\\b${monthWord(m1)}\\s+${ordinal(d1)}${JOIN}${second}`, "i");
+}
+
+/** One end of a span of days, as a reply may name it: on its own (`date`),
+ *  or as the end of a compact range whose month comes once ("November 1 to
+ *  29", "Nov 1–29, 2026"). A bare "29" with no month before it isn't a
+ *  date. */
+export function spanEnd(iso: string): RegExp {
+	const [, m, d] = iso.split("-").map(Number) as [number, number, number];
+	return new RegExp(`${date(iso).source}|\\b${monthWord(m)}\\s+\\d{1,2}(?:st|nd|rd|th)?${JOIN}${ordinal(d)}`, "i");
 }
 
 /** Any one of the patterns. */

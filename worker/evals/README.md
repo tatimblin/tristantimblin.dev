@@ -53,8 +53,9 @@ And whatever the case asks for:
 
 Figures are never written into a case. A `data` function works them out
 from the ride log at run time with the Worker's own code (`num`, `date`,
-`range` in `data.ts` match "1,731.8" or "1,732", "Dec 7" or "December
-7th", "Dec 7–8" or "December 7 and 8"), so the nightly data refresh never
+`range`, `spanEnd` in `data.ts` match "1,731.8" or "1,732", "Dec 7" or
+"December 7th", "Dec 7–8" or "December 7 and 8", a month's last day as
+"Nov 29" or "November 1 to 29"), so the nightly data refresh never
 breaks a case. A case whose premise today's data no longer holds (Dec 7
 falls out of the by_day view's 13 weeks) is skipped, not failed.
 

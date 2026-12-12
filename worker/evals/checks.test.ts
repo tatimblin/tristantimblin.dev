@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import type { AskEvent } from "../src/core/events";
 import { NOT_ON } from "../src/core/ask";
 import { FIRST_PERSON, grade, groundsFor, merge, observe, rerun, sentenceCount, usedOf, type CheckResult, type Expect } from "./checks";
-import { anyOf, date, makeData, monthCovers, num, range } from "./data";
+import { anyOf, date, makeData, monthCovers, num, range, spanEnd } from "./data";
 import { parseLog, turnLog } from "./logs";
 
 // A log with a missed night that moved the totals (Nov 29, folded into
@@ -239,6 +239,16 @@ describe("patterns", () => {
 		for (const s of ["Dec 7", "Dec 8", "Dec 7–9"]) expect(r.test(s)).toBe(false);
 		expect(range("2026-11-30", "2026-12-01").test("Nov 30–Dec 1")).toBe(true);
 		expect(anyOf(date("2026-12-07"), /zzz/).test("zzz")).toBe(true);
+	});
+	test("spanEnd: a span's end on its own or as a compact range's end, never a bare day", () => {
+		const r = spanEnd("2026-11-29");
+		// The live Haiku reply that named November's last snapshot.
+		expect(r.test("From November 1 to 29, 2026, I rode 54.6 miles over 29 rides.")).toBe(true);
+		for (const s of ["Nov 29", "November 29th", "Nov 1–29", "Nov 1-29, 2026", "Nov 1 - 29", "November 1st through 29th", "2026-11-29"]) expect(r.test(s)).toBe(true);
+		// 29 as a count, or with no month before the range.
+		for (const s of ["I rode 54.6 miles over 29 rides.", "1 to 29", "Nov 1–290", "Dec 1–29", "Nov 1–2"]) expect(r.test(s)).toBe(false);
+		// A start keeps its own form.
+		expect(spanEnd("2026-11-22").test("Nov 22–30")).toBe(true);
 	});
 	test("monthCovers: the days a month's figure covers, or null when exact", () => {
 		// November: from the log's first day, and Nov 30 is its last snapshot.
