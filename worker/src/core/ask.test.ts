@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseRides } from "../tools/biking";
-import { ask, opening, type Sources } from "./ask";
+import { ask, isSuggestion, opening, SUGGESTIONS, type Model, type Sources } from "./ask";
 import { headingText, type AskEvent, type HeadingEvent } from "./events";
 
 const CSV = `date,rides,distance,duration
@@ -80,15 +80,44 @@ describe("ask", () => {
 			expect(ev.some((e) => e.type === "heading")).toBe(false);
 		}
 	});
-	test("a writer's words replace the templates; null keeps them", async () => {
-		let ev = await all(ask("how far have you biked", src(), { ...TODAY, writer: async () => "Plenty." }));
-		expect((ev[1] as { text: string }).text).toBe("Plenty.");
-		ev = await all(ask("how far have you biked", src(), { ...TODAY, writer: async () => null }));
-		expect((ev[1] as { text: string }).text).toStartWith("I've ridden");
+	test("a model's tools and words replace the keywords and templates", async () => {
+		const model: Model = async () => ({
+			kind: "tools",
+			calls: [{ name: "rides", args: { month: "2026-11" } }],
+			write: async () => "Plenty.",
+		});
+		const ev = await all(ask("did you get out much?", src(), { ...TODAY, model }));
+		expect(ev[0]).toEqual({ type: "tool", name: "rides", args: { month: "2026-11" } });
+		expect(ev[1]).toEqual({ type: "text", text: "Plenty." });
+		expect(ev[2]).toMatchObject({ widget: "biking", title: "bay wheels · November 2026" });
 	});
-	test("a router that throws falls back to keywords", async () => {
-		const ev = await all(ask("how far have you biked", src(), { ...TODAY, router: async () => { throw new Error("x"); } }));
-		expect(ev[0]).toMatchObject({ type: "tool", name: "rides" });
+	test("a write that returns null or throws keeps the templates", async () => {
+		for (const write of [async () => null, async () => { throw new Error("x"); }]) {
+			const model: Model = async () => ({ kind: "tools", calls: [{ name: "rides", args: {} }], write });
+			const ev = await all(ask("how far have you biked", src(), { ...TODAY, model }));
+			expect((ev[1] as { text: string }).text).toStartWith("I've ridden");
+		}
+	});
+	test("a model reply with no tools", async () => {
+		const ev = await all(ask("hi there", src(), { ...TODAY, model: async () => ({ kind: "reply", text: "Hi." }) }));
+		expect(ev).toEqual([{ type: "text", text: "Hi." }, { type: "suggest", questions: SUGGESTIONS }, { type: "done" }]);
+	});
+	test("a model that throws or gives up falls back to keywords", async () => {
+		for (const model of [async () => { throw new Error("x"); }, async () => null] as Model[]) {
+			const ev = await all(ask("how far have you biked", src(), { ...TODAY, model }));
+			expect(ev[0]).toMatchObject({ type: "tool", name: "rides" });
+			expect((ev[1] as { text: string }).text).toStartWith("I've ridden");
+		}
+	});
+	test("suggested questions never reach the model", async () => {
+		let calls = 0;
+		const model: Model = async () => {
+			calls++;
+			return { kind: "reply", text: "Hi." };
+		};
+		for (const q of [...SUGGESTIONS, "How far have you biked", "  HELP  "]) await all(ask(q, src(), { ...TODAY, model }));
+		expect(calls).toBe(0);
+		expect(isSuggestion("how far have you biked today?")).toBe(false);
 	});
 });
 

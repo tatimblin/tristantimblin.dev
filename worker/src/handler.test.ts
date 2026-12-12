@@ -49,9 +49,9 @@ describe("handle", () => {
 	});
 });
 
-test("the model path is off unless AI_ENABLED is true and AI is bound", () => {
-	const ai = { run: async () => ({}) };
-	expect(options({ AI: ai })).toEqual({});
+test("the model path is off unless AI_ENABLED is true and the key is set", () => {
+	expect(options({ ANTHROPIC_API_KEY: "sk-test" })).toEqual({});
 	expect(options({ AI_ENABLED: "true" })).toEqual({});
-	expect(Object.keys(options({ AI: ai, AI_ENABLED: "true" }))).toEqual(["router", "writer"]);
+	expect(options({ AI_ENABLED: "true", ANTHROPIC_API_KEY: "" })).toEqual({});
+	expect(Object.keys(options({ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test" }))).toEqual(["model"]);
 });
