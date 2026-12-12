@@ -1,10 +1,11 @@
 // Tristan's Bay Wheels rides, from his ride log (src/data/bike-stats.csv,
-// the `rideLog` dataset in src/tools/biking.ts): lifetime totals, a month, the last 7 days.
+// the `rideLog` dataset in src/tools/biking.ts): lifetime totals, a month, the last 7 days,
+// the best days.
 
 import { z } from "zod";
 import { defineCapability } from "../core/capability";
 import { count, dayRange, longDate, miles, monthLabel, monthsSince, recentMonths, shortDate } from "../core/format";
-import { monthEnd, rideLog, rides, weekSpans, weekTotals, type MonthRides, type RidesResult, type WeekDay } from "../tools/biking";
+import { entryDays, MAX_BEST_SPAN, monthEnd, rideLog, rides, weekSpans, weekTotals, type BestDays, type Entry, type MonthRides, type RidesResult, type WeekDay } from "../tools/biking";
 import { list, stat } from "../widgets";
 
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -22,6 +23,19 @@ export const monthQuestion = (key: string) => `how much did you ride in ${monthL
  *  "… a week ago?", "… 3 weeks ago?" (weeks_ago, by_day). */
 export const weekQuestion = (n: number) =>
 	`how much did you ride ${n === 0 ? "this week" : n === 1 ? "a week ago" : `${n} weeks ago`}?`;
+
+/** The follow-up that asks for the best days: "what was your best day
+ *  ever?", "… in October 2026?" (view best). */
+export const bestQuestion = (key: string) => `what was your best day ${key === "all" ? "ever" : `in ${monthLabel(key)}`}?`;
+
+/** The scope a best-day question names: "ever" → "all", "in october 2026" → "2026-10". */
+function parseBestQuestion(q: string): string | null {
+	const m = /^what was your best day (ever|in ([a-z]+) (\d{4}))[?.!\s]*$/i.exec(q.trim());
+	if (!m) return null;
+	if (m[1]!.toLowerCase() === "ever") return "all";
+	const i = MONTH_NAMES.indexOf(m[2]!.toLowerCase());
+	return i < 0 ? null : `${m[3]}-${String(i + 1).padStart(2, "0")}`;
+}
 
 /** The month a question names, as the template reads it: "how much did you
  *  ride in october 2026" → "2026-10". */
@@ -52,13 +66,13 @@ export const EARLIEST_MONTH = "2024-11";
 export const rideMonths = (today: string) => monthsSince(today, EARLIEST_MONTH);
 
 /** A week entry's day, or the days it covers: "Dec 8", "Dec 7–8". */
-const dayLabel = (d: WeekDay) => (d.from ? dayRange(d.from, d.date) : shortDate(d.date));
+const dayLabel = (d: { date: string; from?: string }) => (d.from ? dayRange(d.from, d.date) : shortDate(d.date));
 
 /** "2026-12-08" → "2026-12-07": the last day a span's missing nights cover. */
 const dayBefore = (date: string) => new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10);
 
 /** Days in a span, both ends counted. */
-const spanDays = (d: WeekDay) => (d.from ? Math.round((Date.parse(d.date) - Date.parse(d.from)) / 864e5) + 1 : 1);
+const spanDays = entryDays;
 
 /** What a month's figure covers: its first and last days, and why that
  *  isn't the month when it isn't (see `MonthRides`). */
@@ -107,15 +121,17 @@ const input = (today: string) =>
 			month: z
 				.enum(["all", ...rideMonths(today)])
 				.default("all")
-				.describe("\"all\", or a month as YYYY-MM, worked out from today's date for words like \"last month\"."),
+				.describe("\"all\", or a month as YYYY-MM, worked out from today's date for words like \"last month\". With view \"best\", \"all\" means since the log began."),
 			view: z
-				.enum(["total", "by_day"])
+				.enum(["total", "by_day", "best"])
 				.default("total")
-				.describe("How the card shows it: \"total\" for the number, \"by_day\" for miles on each of 7 days."),
+				.describe(
+					"How the card shows it: \"total\" for the number, \"by_day\" for miles on each of 7 days, \"best\" for the days with the most miles (the furthest, longest or biggest day) since the log began or in the month.",
+				),
 			weeks_ago: z
 				.literal(WEEKS_AGO)
 				.default(0)
-				.describe("For view \"by_day\": which 7 days. 0 is the log's last 7 days, 1 the 7 days before those, and so on. Use 0 with view \"total\"."),
+				.describe("For view \"by_day\": which 7 days. 0 is the log's last 7 days, 1 the 7 days before those, and so on. Use 0 with views \"total\" and \"best\"."),
 		})
 		.strict();
 
@@ -140,11 +156,92 @@ export function weekText(r: RidesResult): string {
 	return `In ${name} I rode ${miles(t.miles)} miles over ${rideCount}${best}.${gap}`;
 }
 
+/** "since the log began" or the month, as a best-days answer opens. */
+const bestScope = (r: RidesResult, b: BestDays) => (b.scope === "all" ? `Since my log began on ${longDate(r.since)}` : `In ${monthLabel(b.scope)}`);
+
+const ridesCount = (n: number) => `${count(n)} ride${n === 1 ? "" : "s"}`;
+
+/** The best days, as said: the top entry, honest about a span (days the
+ *  log missed, counted together) and that a day's total isn't one ride. */
+export function bestText(r: RidesResult, b: BestDays): string {
+	if (!b.known)
+		return b.scope < r.since
+			? `My ride log only starts on ${longDate(r.since)}, so I can't see ${monthLabel(b.scope)}.`
+			: `My ride log has no record for ${monthLabel(b.scope)}, so I can't pick a best day there.`;
+	const top = b.days[0];
+	if (!top)
+		return b.unranked
+			? `${bestScope(r, b)} I can't single out a day: my log only has riding there across gaps longer than a week.`
+			: `${bestScope(r, b)} my log shows no riding.`;
+	const daily = "My log keeps daily totals, not single rides.";
+	if (!top.from) return `${bestScope(r, b)}, my furthest day was ${shortDate(top.date)} with ${miles(top.miles)} miles over ${ridesCount(top.rides)}. ${daily}`;
+	const single = b.furthestDay ? ` My furthest single day was ${shortDate(b.furthestDay.date)} with ${miles(b.furthestDay.miles)} miles.` : "";
+	return `${bestScope(r, b)}, my biggest stretch was ${dayLabel(top)} with ${miles(top.miles)} miles over ${ridesCount(top.rides)}, but that covers ${top.days} days my log counts together.${single} ${daily}`;
+}
+
+/** What the model reads for the best days: the ranking, and how to say it. */
+function bestModel(r: RidesResult, b: BestDays) {
+	if (!b.known) {
+		const before = b.scope < r.since;
+		return {
+			logStart: r.since,
+			asOf: r.asOf,
+			month: { key: b.scope, known: false, why: before ? "before the log starts" : "no record in the log" },
+			note: `There are no days to rank in ${monthLabel(b.scope)}: ${before ? "it is before the log starts on logStart" : "the log has no record of it"}. Say so; never name a best day for it.`,
+		};
+	}
+	const entry = (e: Entry & { days: number }) => ({ date: e.date, ...(e.from ? { from: e.from, days: e.days, span: true } : {}), miles: e.miles, rides: e.rides });
+	return {
+		logStart: r.since,
+		asOf: r.asOf,
+		bestDays: {
+			scope: b.scope === "all" ? "since logStart" : b.scope,
+			top: b.days.map(entry),
+			...(b.furthestDay ? { furthestSingleDay: entry(b.furthestDay) } : {}),
+			daysRidden: b.ridden,
+			...(b.unranked ? { unrankedLongGaps: b.unranked } : {}),
+		},
+		note: [
+			`bestDays.top is the entries with the most miles, most first${b.scope === "all" ? ", since logStart only (not his whole account): say \"since\" logStart" : ""}.`,
+			"Each is a day's total from a nightly snapshot, often several rides: the log has no single-ride distances, so say \"day\", never \"ride\" (\"my furthest day\", not \"my longest ride\"), and if asked for the longest single ride, say the log can't tell.",
+			"An entry with span covers every day from `from` through `date` (`days` days) that the log missed, counted together: say it as a range and that it covers that many days, never as one day's riding; furthestSingleDay is the best single day.",
+			...(b.unranked ? [`unrankedLongGaps stretches of more than ${MAX_BEST_SPAN} days the log missed are not ranked: their riding can't be split by day.`] : []),
+		].join(" "),
+	};
+}
+
+/** The best days as a list: each entry's day or span (flagged with its
+ *  days, like the by_day list), miles and rides. */
+function bestWidget(r: RidesResult, b: BestDays) {
+	const title = `bay wheels · best days ${b.scope === "all" ? `since ${shortDate(r.since)}, ${r.since.slice(0, 4)}` : `in ${monthLabel(b.scope)}`}`;
+	const top = b.days[0];
+	const caption = !b.known
+		? b.scope < r.since
+			? `my log starts ${shortDate(r.since)}, ${r.since.slice(0, 4)}`
+			: "no record in my log"
+		: [
+				...(top?.from && b.furthestDay ? [`furthest single day ${shortDate(b.furthestDay.date)}: ${miles(b.furthestDay.miles)} mi`] : []),
+				...(b.unranked ? [`${b.unranked} longer gap${b.unranked === 1 ? "" : "s"} in my log not ranked`] : []),
+				"daily totals, not single rides",
+			].join("; ");
+	return list.make({
+		name: "biking",
+		title,
+		items: b.days.map((e) => ({
+			label: dayLabel(e),
+			value: `${miles(e.miles)} mi`,
+			detail: e.from ? `${e.days} days, ${ridesCount(e.rides)}` : ridesCount(e.rides),
+		})),
+		caption,
+	});
+}
+
 /** The template sentence, following the input like the card does: by_day
  *  is the last 7 days (whatever the month), a month is that month, and "all"
  *  is the lifetime totals with the last 7 days after them. */
 export function ridesText(r: RidesResult | null, input: { month?: string; view?: string } = {}): string {
 	if (!r) return "My ride log is empty right now, so I can't tell you about my riding.";
+	if (r.best) return bestText(r, r.best);
 	if (input.view === "by_day") return weekText(r);
 	const week = weekTotals(r.week).miles;
 	const life = `I've ridden ${miles(r.miles)} miles on Bay Wheels bikes over ${count(r.rides)} rides.`;
@@ -187,15 +284,19 @@ export const bikeRides = defineCapability({
 	topic: "his bike rides",
 	hint: "my Bay Wheels rides, all time or a month like November",
 	description:
-		"Tristan's Bay Wheels bike riding, from his ride log. With month \"all\": lifetime miles, rides and average speed (for his whole Bay Wheels account, including riding from before the log), plus the last 7 days. With a month: that month's miles and rides, and the days the figure really covers. The daily log starts in late 2025 (logStart); sinceLogStart is the riding since then, which is less than the lifetime total. Pick view \"by_day\" when the question is about recent days, a week or a day-by-day breakdown, otherwise \"total\"; with by_day, weeks_ago picks the 7 days (\"the week before\" is one more than the week already shown). The days are the log's, which ends on asOf, usually yesterday.",
+		"Tristan's Bay Wheels bike riding, from his ride log. With month \"all\": lifetime miles, rides and average speed (for his whole Bay Wheels account, including riding from before the log), plus the last 7 days. With a month: that month's miles and rides, and the days the figure really covers. The daily log starts in late 2025 (logStart); sinceLogStart is the riding since then, which is less than the lifetime total. Pick view \"by_day\" when the question is about recent days, a week or a day-by-day breakdown; view \"best\" for the furthest, longest or biggest day (\"when did you ride the furthest?\", \"best day in October\"), the top days by miles since the log began (month \"all\") or in a month; otherwise \"total\". With by_day, weeks_ago picks the 7 days (\"the week before\" is one more than the week already shown). The log keeps daily totals, not single rides, so it can't tell the longest single ride. The days are the log's, which ends on asOf, usually yesterday.",
 	input,
 	trust: "own",
 	sources: [rideLog],
 	ttlSeconds: Infinity,
 	// weeks_ago moves the 7 days only for the by_day view: the totals always
 	// give the last 7.
+	// best ranks days since the log began ("all") or in the month, instead of the month's figure.
 	run: async ({ month, view, weeks_ago }, ctx) =>
-		rides(await ctx.load(rideLog), { ...(month === "all" ? {} : { month }), ...(view === "by_day" && weeks_ago ? { weeksAgo: weeks_ago } : {}) }),
+		rides(
+			await ctx.load(rideLog),
+			view === "best" ? { best: month } : { ...(month === "all" ? {} : { month }), ...(view === "by_day" && weeks_ago ? { weeksAgo: weeks_ago } : {}) },
+		),
 	// The week's totals are worked out here, so the model reads the same
 	// numbers the card and the template show instead of adding them up. The
 	// week is as the card shows it: a night the log missed folds into the
@@ -203,6 +304,7 @@ export const bikeRides = defineCapability({
 	// unknown, not days off.
 	toModel: (r) => {
 		if (!r) return null;
+		if (r.best) return bestModel(r, r.best);
 		const { miles: weekMiles, rides: weekRides, days, off, noRecord, best } = weekTotals(r.week);
 		const strip = ({ known, ...d }: WeekDay) => (known ? d : { date: d.date, noRecord: true });
 		const { since, asOf, miles: lifeMiles, rides: lifeRides, hours, mph, sinceLog, month } = r;
@@ -303,6 +405,18 @@ export const bikeRides = defineCapability({
 			...(r.month ? [r.month.key, r.month.miles, r.month.rides] : []),
 			// The days a month's figure covers, its ends named in the template.
 			...(r.month?.known ? Object.values(monthSpan(r, r.month)).filter((v) => typeof v === "string") : []),
+			// The best days: each entry's day (a span's first day and length
+			// too), miles and rides; how many were ranked and left out.
+			...(r.best
+				? [
+						...(r.best.scope === "all" ? [] : [r.best.scope]),
+						...[...r.best.days, ...(r.best.furthestDay ? [r.best.furthestDay] : [])].flatMap((e) => [e.date, e.miles, e.rides, ...(e.from ? [e.from, `${e.days} days`] : [])]),
+						r.best.days.length,
+						r.best.ridden,
+						r.best.unranked,
+						`${MAX_BEST_SPAN} days`,
+					]
+				: []),
 		];
 	},
 	toText: (r, input) => ridesText(r, input),
@@ -310,6 +424,7 @@ export const bikeRides = defineCapability({
 	// under it. "by_day": the last 7 days as a list, whatever the month.
 	toWidget: (r, { view }) => {
 		if (!r) return null;
+		if (r.best) return bestWidget(r, r.best);
 		const week = weekTotals(r.week).miles;
 		if (view === "by_day")
 			return list.make({
@@ -368,6 +483,7 @@ export const bikeRides = defineCapability({
 	// like a suggestion, while the month or week is one the tool takes.
 	templates: [
 		{ id: "bike.month", parse: (q) => ((m) => (m ? { month: m } : null))(parseMonthQuestion(q)) },
+		{ id: "bike.best", parse: (q) => ((m) => (m ? { view: "best" as const, month: m } : null))(parseBestQuestion(q)) },
 		{ id: "bike.week", parse: (q) => ((n) => (n === null ? null : { view: "by_day" as const, weeks_ago: n as (typeof WEEKS_AGO)[number] }))(parseWeekQuestion(q)) },
 	],
 	// After a month: the month before (when the log reaches it), this week,
@@ -376,6 +492,19 @@ export const bikeRides = defineCapability({
 	// month, music.
 	followups: ({ month, view, weeks_ago }, r, today) => {
 		const logMonth = r?.since.slice(0, 7);
+		// After the best days: the month's total, the month before's best
+		// (while the log reaches it), the best ever. After the best ever:
+		// last month's best, this week, the lifetime.
+		if (view === "best") {
+			const best = (key: string) => ({ label: bestQuestion(key), input: { view: "best" as const, month: key } });
+			if (month === "all") return [...(logMonth && lastMonth(today) >= logMonth ? [best(lastMonth(today))] : []), { label: weekQuestion(0), input: { view: "by_day" as const, weeks_ago: 0 as const } }, "bike.lifetime"];
+			const before = monthBefore(month);
+			return [
+				...(r?.best?.known ? [{ label: monthQuestion(month), input: { month } }] : []),
+				...(logMonth && before >= logMonth ? [best(before)] : []),
+				best("all"),
+			];
+		}
 		if (view === "by_day") {
 			const older = weeks_ago + 1;
 			const reaches = r && WEEKS_AGO.includes(older as (typeof WEEKS_AGO)[number]) && r.week[0]!.date > r.since;

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { REGISTRY } from ".";
 import { ungrounded } from "../ai/shared";
 import { monthsSince } from "../core/format";
@@ -17,6 +18,8 @@ const CSV = `date,rides,distance,duration
 2026-12-11,1133,1727.6,621826
 2026-12-12,1135,1731.8,623219
 `;
+/** The repo's ride log. */
+const DEFAULT_CSV = new URL("../../../src/data/bike-stats.csv", import.meta.url);
 const r = rides(parseRides(CSV))!;
 const cap = bikeRides as unknown as {
 	toWidget: (r: unknown, input: { view: string }) => { data: { items: { label: string; value?: string; detail?: string }[]; caption?: string } };
@@ -246,5 +249,108 @@ describe("weeks_ago: an earlier week, day by day", () => {
 	test("a week before the log says so", async () => {
 		const r = rides(parseRides(CSV), { weeksAgo: 12 })!;
 		expect(weekText(r)).toBe("My ride log only starts on November 22, 2025, so I can't see the 7 days from Sep 13 to Sep 19.");
+	});
+});
+
+describe("view best: the days with the most miles", () => {
+	const TODAY = "2026-12-12";
+	// Sep 3–5 missed two nights (one span, the top entry), Sep 8–30 more
+	// than a week (left out), then October.
+	const SYN = `date,rides,distance,duration
+2026-09-01,100,500.0,0
+2026-09-02,102,503.0,0
+2026-09-05,106,511.0,0
+2026-09-06,107,516.0,0
+2026-09-07,107,516.0,0
+2026-10-01,120,560.0,0
+2026-10-02,121,562.5,0
+2026-10-03,123,566.5,0
+`;
+	const run = async (input: Record<string, unknown>, csv = SYN) => {
+		const { memoryLoader } = await import("../core/source");
+		const call = REGISTRY.call("rides", input, TODAY)!;
+		const out = await REGISTRY.run(call, { load: memoryLoader(() => csv), today: TODAY });
+		return { ...out, call, data: JSON.parse(out.content).data, list: out.widget!.data as { title: string; items: { label: string; value?: string; detail?: string }[]; caption?: string } };
+	};
+	test("in the schema, and its args stay short", () => {
+		const def = REGISTRY.tools(TODAY).find((t) => t.name === "rides")!;
+		expect((def.input_schema as { properties: Record<string, { enum?: unknown[] }> }).properties.view!.enum).toEqual(["total", "by_day", "best"]);
+		expect(def.description).toContain('view "best" for the furthest, longest or biggest day');
+		expect(REGISTRY.args(REGISTRY.call("rides", { view: "best" }, TODAY)!, TODAY)).toEqual({ view: "best" });
+	});
+	test("a span on top: flagged as its days, never one day's ride, with the best single day after it", async () => {
+		const out = await run({ view: "best" });
+		expect(out.text).toBe(
+			"Since my log began on September 1, 2026, my biggest stretch was Sep 3–5 with 8.0 miles over 4 rides, but that covers 3 days my log counts together. My furthest single day was Sep 6 with 5.0 miles. My log keeps daily totals, not single rides.",
+		);
+		expect(out.data.bestDays.top[0]).toEqual({ date: "2026-09-05", from: "2026-09-03", days: 3, span: true, miles: 8, rides: 4 });
+		expect(out.data.bestDays).toMatchObject({ scope: "since logStart", furthestSingleDay: { date: "2026-09-06", miles: 5, rides: 1 }, daysRidden: 5, unrankedLongGaps: 1 });
+		expect(out.data.logStart).toBe("2026-09-01");
+		expect(out.data.note).toContain('never "ride"');
+		expect(out.data.note).toContain("never as one day's riding");
+		expect(out.data.week).toBeUndefined();
+		expect(out.list).toEqual({
+			name: "biking",
+			title: "bay wheels · best days since Sep 1, 2026",
+			items: [
+				{ label: "Sep 3–5", value: "8.0 mi", detail: "3 days, 4 rides" },
+				{ label: "Sep 6", value: "5.0 mi", detail: "1 ride" },
+				{ label: "Oct 3", value: "4.0 mi", detail: "2 rides" },
+				{ label: "Sep 2", value: "3.0 mi", detail: "2 rides" },
+				{ label: "Oct 2", value: "2.5 mi", detail: "1 ride" },
+			],
+			caption: "furthest single day Sep 6: 5.0 mi; 1 longer gap in my log not ranked; daily totals, not single rides",
+		});
+		expect(ungrounded(out.text, out.facts)).toEqual([]);
+		expect(ungrounded("My best was Sep 3 to 5, 8 miles over 3 days, and Oct 3 came to 4 miles over 2 rides; 5 days ridden.", out.facts)).toEqual([]);
+	});
+	test("a month: its days only", async () => {
+		const out = await run({ view: "best", month: "2026-10" });
+		expect(out.text).toBe("In October 2026, my furthest day was Oct 3 with 4.0 miles over 2 rides. My log keeps daily totals, not single rides.");
+		expect(out.list.title).toBe("bay wheels · best days in October 2026");
+		expect(out.list.items.map((i) => i.label)).toEqual(["Oct 3", "Oct 2"]);
+		expect(out.data.bestDays.scope).toBe("2026-10");
+		expect(ungrounded(out.text, out.facts)).toEqual([]);
+	});
+	test("a month with no data, after the log starts or before it", async () => {
+		const nov = await run({ view: "best", month: "2026-11" });
+		expect(nov.text).toBe("My ride log has no record for November 2026, so I can't pick a best day there.");
+		expect(nov.data).toMatchObject({ month: { key: "2026-11", known: false, why: "no record in the log" } });
+		expect(nov.data.bestDays).toBeUndefined();
+		expect(nov.list).toMatchObject({ items: [], caption: "no record in my log" });
+		const jun = await run({ view: "best", month: "2026-06" });
+		expect(jun.text).toBe("My ride log only starts on September 1, 2026, so I can't see June 2026.");
+		expect(jun.list.caption).toBe("my log starts Sep 1, 2026");
+	});
+	test("on the repo's log: the top 5, the span flagged, grounded", async () => {
+		const out = await run({ view: "best" }, readFileSync(DEFAULT_CSV, "utf8"));
+		const top = out.data.bestDays.top as { date: string; from?: string; days?: number; miles: number }[];
+		expect(top).toHaveLength(5);
+		expect(top.map((d) => d.miles)).toEqual([...top.map((d) => d.miles)].sort((a, b) => b - a));
+		for (const d of top) expect(d.days ?? 1).toBeLessThanOrEqual(7);
+		expect(out.list.title).toBe("bay wheels · best days since Nov 22, 2025");
+		expect(out.list.items).toHaveLength(5);
+		for (const [i, d] of top.entries()) expect(out.list.items[i]!.detail!.includes(" days")).toBe(!!d.from);
+		expect(out.text).toStartWith("Since my log began on November 22, 2025, my ");
+		expect(ungrounded(out.text, out.facts)).toEqual([]);
+	});
+	test("follow-ups: a month's total and the month before's best; after the best ever, last month's best", async () => {
+		const labels = async (input: Record<string, unknown>) => {
+			const out = await run(input, GAPS);
+			return REGISTRY.followups([{ call: out.call, result: out.result }], TODAY).map((f) => f.label);
+		};
+		expect(await labels({ view: "best", month: "2026-10" })).toEqual([
+			"how much did you ride in October 2026?",
+			"what was your best day in September 2026?",
+			"what was your best day ever?",
+		]);
+		expect(await labels({ view: "best" })).toEqual(["what was your best day in November 2026?", "how much did you ride this week?", "how far have you biked?"]);
+		// A month the log can't see offers no total for it.
+		expect(await labels({ view: "best", month: "2025-06" })).toEqual(["what was your best day ever?"]);
+	});
+	test("its template questions are free", () => {
+		expect(REGISTRY.isSuggestion("what was your best day ever?", TODAY)).toBe(true);
+		expect(REGISTRY.isSuggestion("what was your best day in October 2026?", TODAY)).toBe(true);
+		expect(REGISTRY.isSuggestion("when did you ride the furthest?", TODAY)).toBe(false);
 	});
 });

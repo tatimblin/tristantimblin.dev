@@ -130,6 +130,41 @@ describe("converse", () => {
 		expect(words(ev)).toBe("My log only starts on October 1, 2026. Since then I've ridden 102.3 miles over 45 rides.");
 	});
 
+	test("the best days: the list card, the ranking with its span flagged, a grounded reply, follow-ups for the view", async () => {
+		// Dec 3–4 missed: Dec 5's figure covers Dec 3–5, the top entry.
+		const load = src(`date,rides,distance,duration
+2026-12-01,100,500.0,0
+2026-12-02,102,504.0,0
+2026-12-05,105,512.5,0
+2026-12-06,107,518.5,0
+`);
+		const best = { month: "all", view: "best" };
+		const say = "Since my log began on December 1, 2026, my furthest single day was Dec 6 with 6.0 miles. Dec 3–5 came to 8.5 miles, but that's 3 days counted together.";
+		const { ev, fake } = await run("when did you ride the furthest?", [{ content: [use("rides", best)] }, { content: [text(say)] }], { load });
+		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { view: "best" }, state: "running" });
+		const card = ev.find((e) => e.type === "widget")!;
+		expect(card).toMatchObject({ kind: "list", data: { title: "bay wheels · best days since Dec 1, 2026" } });
+		expect((card.data as { items: { label: string; detail?: string }[] }).items[0]).toEqual({ label: "Dec 3–5", value: "8.5 mi", detail: "3 days, 3 rides" });
+		const results = fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
+		const { summary, data } = JSON.parse(results[0]!.content as string);
+		expect(summary).toBe(await template(best, load));
+		expect(data.bestDays.top[0]).toEqual({ date: "2026-12-05", from: "2026-12-03", days: 3, span: true, miles: 8.5, rides: 3 });
+		expect(data.bestDays.furthestSingleDay).toMatchObject({ date: "2026-12-06", miles: 6 });
+		expect(words(ev)).toBe(say);
+		const suggest = ev.find((e) => e.type === "suggest") as { items: { label: string }[] };
+		// No "best day in November 2026?": the log starts in December.
+		expect(suggest.items.map((i) => i.label)).toEqual(["how much did you ride this week?", "how far have you biked?"]);
+	});
+
+	test("the best days: a longest-ride figure the log doesn't have falls back to the template", async () => {
+		const best = { month: "all", view: "best" };
+		const load = src("date,rides,distance,duration\n2026-12-01,100,500.0,0\n2026-12-02,102,504.0,0\n");
+		const { ev, reply } = await run("what was your longest ride?", [{ content: [use("rides", best)] }, { content: [text("My longest ride was 3.2 miles on Dec 2.")] }], { load });
+		expect(words(ev)).toBe(await template(best, load));
+		expect(words(ev)).toBe("Since my log began on December 1, 2026, my furthest day was Dec 2 with 4.0 miles over 2 rides. My log keeps daily totals, not single rides.");
+		expect(reply).toEqual([expect.objectContaining({ used: "template", reason: "ungrounded", ungrounded: ["3.2"] })]);
+	});
+
 	test("a tool that fails: its line ends in error, the model is told, and its words still show", async () => {
 		const { ev, fake } = await run("how far?", [
 			{ content: [use("rides", ALL)] },

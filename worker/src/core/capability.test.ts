@@ -41,7 +41,7 @@ describe("the registry's tool definitions", () => {
 	test("the rides tool offers the view to the model", () => {
 		const rides = tools.find((t) => t.name === "rides")!;
 		const props = rides.input_schema.properties as Record<string, { enum: string[] }>;
-		expect(props.view!.enum).toEqual(["total", "by_day"]);
+		expect(props.view!.enum).toEqual(["total", "by_day", "best"]);
 	});
 	test("the same day gives the same bytes", () => {
 		expect(JSON.stringify(REGISTRY.tools(TODAY))).toBe(JSON.stringify(tools));
