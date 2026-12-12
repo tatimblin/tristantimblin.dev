@@ -28,6 +28,7 @@
 import { z } from "zod";
 import { widgetKind } from "../widgets";
 import { cleanEvent } from "./sanitize";
+import { SignedState } from "./transcript";
 import { HttpsUrl } from "./url";
 
 export { HttpsUrl, isHttpsUrl } from "./url";
@@ -143,6 +144,17 @@ export const LimitEvent = z.object({ type: z.literal("limit"), reason: z.enum(["
  *  it's about (a widget, a tool). */
 export const ErrorEvent = z.object({ type: z.literal("error"), id: Id.optional(), text: z.string() });
 
+/** The conversation so far, signed by the Worker (core/transcript.ts): the
+ *  last event before `done` of an answer that continues a conversation. The
+ *  page keeps the newest and sends it back with the next question; it never
+ *  reads inside it. A client that doesn't know it skips it (and stays
+ *  single-turn). */
+export const StateEvent = z.object({ type: z.literal("state"), id: Id, state: SignedState });
+
+/** A dim aside about the answer, not in Tristan's voice: "(starting a new
+ *  conversation)". */
+export const NoteEvent = z.object({ type: z.literal("note"), id: Id, text: z.string().min(1).max(200) });
+
 /** The end of one answer. */
 export const DoneEvent = z.object({ type: z.literal("done") });
 
@@ -158,6 +170,8 @@ export const AskEvent = z.discriminatedUnion("type", [
 	ComposeEvent,
 	LimitEvent,
 	ErrorEvent,
+	StateEvent,
+	NoteEvent,
 	DoneEvent,
 ]);
 export type AskEvent = z.infer<typeof AskEvent>;
@@ -173,6 +187,8 @@ export type ComposeEvent = z.infer<typeof ComposeEvent>;
 export type LimitEvent = z.infer<typeof LimitEvent>;
 export type ErrorEvent = z.infer<typeof ErrorEvent>;
 export type DoneEvent = z.infer<typeof DoneEvent>;
+export type StateEvent = z.infer<typeof StateEvent>;
+export type NoteEvent = z.infer<typeof NoteEvent>;
 export type EventType = AskEvent["type"];
 
 export const PROTOCOL = 2;
@@ -190,7 +206,7 @@ export const headingText = (h: Pick<HeadingEvent, "runs">) => h.runs.map((r) => 
 /** Ids for one stream: `next("w")` → "w1", then "w2"; each prefix counts on
  *  its own, so ids don't shift when another kind of event is added. The
  *  prefixes in use: m (start), t (text), c (tool call), w (widget), h
- *  (heading), d (doodle), s (suggest), k (compose). */
+ *  (heading), d (doodle), s (suggest), k (compose), x (state), n (note). */
 export function ids() {
 	const counts = new Map<string, number>();
 	return (prefix: string) => {
