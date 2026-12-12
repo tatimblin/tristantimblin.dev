@@ -195,6 +195,9 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 				el.classList.add(cls);
 				el.append(content);
 			}
+			// A sticker hangs over the box's edge, so its decoration can't clip.
+			// It may land before the content is attached, so check every render.
+			el.classList.toggle("has-sticker", content.querySelector(".tw-sticker") !== null);
 			// xterm hides a decoration once its first row scrolls off; keep it
 			// drawn, and sized, while any of its rows can be seen.
 			const cell = cellHeight();
@@ -225,6 +228,7 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 		img.alt = "";
 		img.style.setProperty("--tilt", `${(Math.random() * 16 - 8).toFixed(1)}deg`);
 		box.append(img);
+		// Already drawn: lift the clip now. Not yet: pin()'s onRender will.
 		box.closest(".xterm-decoration")?.classList.add("has-sticker");
 	};
 	// A heading takes as many rows as its text needs at the terminal's width,
