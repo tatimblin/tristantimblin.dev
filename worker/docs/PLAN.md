@@ -220,7 +220,7 @@ sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 10. `tests/chat.spec.ts` grows: resize, keyboard-only, screen-reader names. (Done 2026-12-12 through three `chat-validate` rounds: the spec covers these, and the workflow re-checks them each unit.)
 
 **Phase 3: conversation**
-11. `converse()` loop, streaming, sentence-level grounding (single turn).
+11. `converse()` loop, streaming, sentence-level grounding (single turn). (Done 2026-12-12, not yet run against the live API: `worker/src/ai/converse.ts`; at most 3 tool rounds, the step after the last may only write, a 20s turn deadline and an 8s quiet limit per stream; widgets land before the words; tests run on a fake of the SDK stream, `ai/fake-stream.ts`.)
 12. `POST /ask` with the signed transcript; multi-turn; abort cancels the model call.
 13. `profile`, `decline`, `suggest_followups`.
 14. Daily budget Durable Object, `limit` event, logging by conversation id (no IPs).
