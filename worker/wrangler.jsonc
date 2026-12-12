@@ -12,6 +12,13 @@
 	// minute. Suggestions don't count. namespace_id is any number unique in
 	// the account.
 	"ratelimits": [{ "name": "ASK_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+	// The daily budget for the model (src/budget/do.ts): one SQLite-backed
+	// Durable Object for the site, capped by DAILY_BUDGET_USD below. Every
+	// typed question that reaches the model reserves its ceiling there first
+	// and settles what it cost after; past the cap, the model stays off
+	// until midnight UTC (README "The daily budget").
+	"durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "Budget" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Budget"] }],
 	"vars": {
 		// "true" turns on the model: Claude Sonnet 5.5 picks the tools and
 		// writes the line (src/ai/claude.ts). It also needs the
@@ -24,6 +31,9 @@
 		// deploy answers one question at a time, and the local env makes up
 		// a key per isolate (README "Conversations").
 		"AI_ENABLED": "false",
+		// The most the model may spend in a UTC day, in USD ("0" turns it
+		// off). The Claude Console's spend limit stays the backstop.
+		"DAILY_BUDGET_USD": "2",
 		// Where the site publishes the chat's datasets: SITE_URL/chat-data/<name>,
 		// rebuilt with every site deploy (the nightly's too), cached an hour.
 		// Plain `wrangler dev` reads production's. Empty: the bundled copies.
@@ -34,12 +44,14 @@
 	// running, from the bundled copies. 127.0.0.1, not localhost: Astro's dev
 	// server and Wrangler resolve localhost differently (::1 and 127.0.0.1).
 	// The AI stays off unless worker/.dev.vars turns it on, and there's no
-	// rate limit (bindings don't inherit into an env). Neither this nor plain
+	// rate limit (bindings don't inherit into an env; the budget's Durable
+	// Object is repeated below, kept by wrangler dev on disk). Neither this nor plain
 	// `wrangler dev` needs a Cloudflare login. (Vars don't inherit into an env
 	// either: list them all.)
 	"env": {
 		"local": {
-			"vars": { "AI_ENABLED": "false", "SITE_URL": "http://127.0.0.1:4321" }
+			"vars": { "AI_ENABLED": "false", "DAILY_BUDGET_USD": "2", "SITE_URL": "http://127.0.0.1:4321" },
+			"durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "Budget" }] }
 		}
 	}
 }

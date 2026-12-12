@@ -7,6 +7,9 @@ import { handle, type Env } from "./handler";
 import { workerLoader } from "./load";
 import { SNAPSHOTS } from "./snapshots";
 
+/** The daily budget's Durable Object class (wrangler.jsonc). */
+export { Budget } from "./budget/do";
+
 /** Values loaded in this isolate, shared across its requests. */
 const memo = new Map<string, { until: number; value: unknown }>();
 
