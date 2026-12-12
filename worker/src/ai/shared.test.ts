@@ -50,6 +50,16 @@ test("ungrounded: lists of days in one month are dates, each checked", () => {
 	expect(ungrounded("Dec 10, 2026 and Dec 10, 2025.", ["2026-12-10"])).toEqual(["Dec 10, 2025"]);
 });
 
+test("ungrounded: a word that starts like a month isn't one", () => {
+	// The live Haiku reply about Dec 7 fell back to the template on "separate"
+	// (read as September).
+	const dec = [...SRC, JSON.stringify({ date: "2026-12-08", from: "2026-12-07", miles: 4.1 })];
+	expect(ungrounded("I can't split Dec 7 from Dec 8: they're counted together, not as separate days, 4.1 miles in all.", dec)).toEqual([]);
+	for (const w of ["separate", "Separately", "decided", "marathon", "Octopus", "novel", "augment", "janitor", "juniper", "Mayor"]) expect(ungrounded(`That was ${w}.`, [])).toEqual([]);
+	// The months themselves still are, whole or cut short.
+	for (const m of ["Sep", "Sept", "September", "sep.", "Mar", "March", "June", "Jun", "July", "Dec."]) expect(ungrounded(`I rode in ${m} 3.`, [])).toEqual([`${m.replace(/\.$/, "")} 3`]);
+});
+
 test("ungrounded: ordinals are days of a month the sources name", () => {
 	expect(ungrounded("Most on Dec 10th, with 4.7.", WEEK)).toEqual([]);
 	expect(ungrounded("Most on the 10th.", WEEK)).toEqual([]);

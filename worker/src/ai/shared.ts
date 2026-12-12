@@ -18,11 +18,11 @@ const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?(?!\d|\.\d)`;
  *  unit is a count ("Dec 6 and 7 rides"). */
 const NOT_A_COUNT = String.raw`(?!\s*(?:rides?|trips?|miles?|mi\b|mph|hours?|hrs?|minutes?|mins?|days?|times|songs?|plays?)\b)`;
 const MORE_DAYS = String.raw`(?:(?:\s*,\s*${DAY}${NOT_A_COUNT})*\s*,?\s+(?:and|or|to|through|until)\s+${DAY}${NOT_A_COUNT}|\s*[-–]\s*${DAY}${NOT_A_COUNT})?`;
+/** A month's name, whole or cut to three letters ("Sept" too): never a word
+ *  that only starts like one ("separate", "decided", "marathon"). */
+const MONTH_WORD = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b`;
 /** "Dec 5", "Dec 5th", "December 5, 2026", "Dec 6 and 7", "November 2026", "Nov". */
-const NAMED_DATE = new RegExp(
-	String.raw`\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s+(${DAY})(${MORE_DAYS}))?(?:,?\s+(\d{4}))?\b`,
-	"gi",
-);
+const NAMED_DATE = new RegExp(String.raw`\b(${MONTH_WORD})\.?(?:\s+(${DAY})(${MORE_DAYS}))?(?:,?\s+(\d{4}))?\b`, "gi");
 /** "2026-12-05" or "2026-12". */
 const ISO_DATE = /\b(\d{4})-(\d{2})(?:-(\d{2}))?\b/g;
 /** A day of the month on its own, "the 10th". */
