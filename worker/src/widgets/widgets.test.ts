@@ -3,8 +3,9 @@ import stringWidth from "string-width";
 import { checkEvent, type WidgetEvent } from "../core/events";
 import { plain, truncate } from "./ansi";
 import type { AnsiContext } from "./define";
-import { box, list, stat, WIDGETS, widgetKind } from "./index";
+import { box, list, quote, stat, WIDGETS, widgetKind } from "./index";
 import type { ListData } from "./list";
+import type { QuoteData } from "./quote";
 import type { StatData } from "./stat";
 
 const LIFETIME: StatData = {
@@ -58,6 +59,23 @@ const LONG: StatData = {
 	href: "https://open.spotify.com/track/abc",
 };
 
+const QUOTES: QuoteData = {
+	name: "posts",
+	title: "Introducing sub-human: subagents, for humans",
+	meta: "txt / 007 · Oct 2026",
+	href: "https://tristantimblin.dev/txt/subhumans/",
+	items: [
+		{
+			text: "sub-human doesn't add a workflow of its own. It runs as a Claude Code hooks module and adds a networking layer between sessions. …",
+			cite: "How it's built",
+			href: "https://tristantimblin.dev/txt/subhumans/#how-its-built",
+		},
+		{ text: "… Install the plugin from any Claude Code session.", cite: "Try it with a friend", href: "https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend" },
+	],
+};
+/** One quote, no meta, no link, a word too long for any line. */
+const BARE: QuoteData = { title: "a quote", items: [{ text: `Short words then ${"supercalifragilistic".repeat(4)} and more.` }] };
+
 const WIDTHS = [40, 80, 120];
 const CTXS: AnsiContext[] = [];
 for (const width of WIDTHS)
@@ -69,7 +87,7 @@ const show = (lines: string[]) => "\n" + lines.join("\n").replaceAll("\x1b", "\\
 /** A line's width as a reader sees it, measured with its codes removed. */
 const seen = (line: string) => stringWidth(plain(line));
 
-const CASES = { stat: { kind: stat, data: [LIFETIME, SONG, LONG] }, list: { kind: list, data: [WEEK, POSTS] } } as const;
+const CASES = { stat: { kind: stat, data: [LIFETIME, SONG, LONG] }, list: { kind: list, data: [WEEK, POSTS] }, quote: { kind: quote, data: [QUOTES, BARE] } } as const;
 
 for (const [name, { kind, data }] of Object.entries(CASES))
 	describe(`${name}@1 ansi`, () => {
@@ -85,6 +103,7 @@ describe("every line fits its width", () => {
 	const all: [string, (ctx: AnsiContext) => string[]][] = [
 		...[LIFETIME, SONG, LONG].map((d) => [`stat ${d.title}`, (c: AnsiContext) => stat.ansi(d, c)] as [string, (c: AnsiContext) => string[]]),
 		...[WEEK, POSTS].map((d) => [`list ${d.title}`, (c: AnsiContext) => list.ansi(d, c)] as [string, (c: AnsiContext) => string[]]),
+		...[QUOTES, BARE].map((d) => [`quote ${d.title}`, (c: AnsiContext) => quote.ansi(d, c)] as [string, (c: AnsiContext) => string[]]),
 	];
 	for (const [name, render] of all)
 		test(name, () => {
@@ -154,6 +173,15 @@ describe("ansi", () => {
 		expect(lines).toHaveLength(3);
 		expect(lines.join("")).not.toContain("\x1b");
 	});
+	test("a quote wraps its words, never cuts them; its cite links to the section", () => {
+		const lines = quote.ansi(QUOTES, { ...ctx, width: 40 });
+		const words = lines.map((l) => l.replace(/^┆ │? ?|\s*┆$/g, "")).join(" ");
+		expect(words.replace(/\s+/g, " ")).toContain("It runs as a Claude Code hooks module and adds a networking layer between sessions.");
+		expect(lines.join("\n")).not.toMatch(/\w…\s*┆/);
+		const linked = quote.ansi(QUOTES, { ...ctx, osc8: true }).join("\n");
+		expect(linked).toContain(`\x1b]8;;${QUOTES.items[0]!.href}\x1b\\How it's built`);
+		expect(linked).toContain(`\x1b]8;;${QUOTES.href}\x1b\\txt / 007 · Oct 2026`);
+	});
 	test("an empty list says so", () => {
 		expect(list.ansi({ title: "commits", items: [] }, ctx)[1]).toContain("none");
 	});
@@ -180,6 +208,12 @@ describe("text", () => {
 		expect(list.text(POSTS)).toBe("recent posts: No honey, we have a dashboard at home, A halftone for the hero");
 		expect(list.text({ title: "commits", items: [] })).toBe("commits: none");
 	});
+	test("quote: one plain line, each quote with where it's from", () => {
+		expect(quote.text(QUOTES)).toBe(
+			"Introducing sub-human: subagents, for humans (txt / 007 · Oct 2026): “sub-human doesn't add a workflow of its own. It runs as a Claude Code hooks module and adds a networking layer between sessions. …” (How it's built); “… Install the plugin from any Claude Code session.” (Try it with a friend)",
+		);
+		expect(quote.text(BARE)).toStartWith("a quote: “Short words");
+	});
 	test("make writes the text beside the data", () => {
 		expect(stat.make(SONG)).toEqual({ kind: "stat", v: 1, data: SONG, text: stat.text(SONG) });
 	});
@@ -197,6 +231,15 @@ describe("schemas", () => {
 		expect(ok({ ...LIFETIME, items: Array(5).fill({ label: "a", value: "b" }) })).toBe(false);
 		expect(ok({ ...SONG, value: 5 })).toBe(false);
 	});
+	test("quote rejects what it can't draw", () => {
+		const ok = (d: unknown) => quote.schema.safeParse(d).success;
+		expect(ok(QUOTES)).toBe(true);
+		expect(ok({ ...QUOTES, items: [] })).toBe(false);
+		expect(ok({ ...QUOTES, items: Array(6).fill({ text: "a" }) })).toBe(false);
+		expect(ok({ ...QUOTES, href: "http://x.y/" })).toBe(false);
+		expect(ok({ title: "t", items: [{ text: "a", href: "javascript:alert(1)" }] })).toBe(false);
+		expect(ok({ title: "t", items: [{ text: "" }] })).toBe(false);
+	});
 	test("list rejects what it can't draw", () => {
 		const ok = (d: unknown) => list.schema.safeParse(d).success;
 		expect(ok(WEEK)).toBe(true);
@@ -210,7 +253,7 @@ describe("schemas", () => {
 
 describe("the registry", () => {
 	test("every kind by kind@v, box kept", () => {
-		expect([...WIDGETS.keys()]).toEqual(["box@1", "stat@1", "list@1"]);
+		expect([...WIDGETS.keys()]).toEqual(["box@1", "stat@1", "list@1", "quote@1"]);
 		expect(widgetKind("stat", 1)).toBe(stat);
 		expect(widgetKind("box", 1)).toBe(box);
 		expect(widgetKind("stat", 2)).toBeUndefined();

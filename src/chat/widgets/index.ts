@@ -9,11 +9,13 @@ import { NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
 import { widgetData, type Action, type WidgetEvent } from "../../../worker/src/core/events";
 import type { BoxData } from "../../../worker/src/widgets/box";
 import type { ListData } from "../../../worker/src/widgets/list";
+import type { QuoteData } from "../../../worker/src/widgets/quote";
 import type { StatData } from "../../../worker/src/widgets/stat";
 import { byPointer, el, type Act } from "../dom";
 import { safeHref } from "../format";
 import { renderBox } from "./box";
 import { renderList } from "./list";
+import { renderQuote } from "./quote";
 import { renderStat } from "./stat";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -23,6 +25,7 @@ export const RENDERERS: ReadonlyMap<string, Render> = new Map<string, Render>([
 	["box@1", (d: BoxData) => renderBox(d)],
 	["stat@1", (d: StatData) => renderStat(d)],
 	["list@1", (d: ListData) => renderList(d)],
+	["quote@1", (d: QuoteData) => renderQuote(d)],
 ]);
 
 /** A widget's button as a DS Chip: a chip button that asks, or a chip link

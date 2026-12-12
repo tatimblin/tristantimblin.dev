@@ -140,3 +140,20 @@ export function frame(title: string, rows: Row[], ctx: AnsiContext): string[] {
 	const bottom = edge(g.bl + g.h.repeat(w + 2) + g.br);
 	return [top, ...rows.map((r) => `${edge(g.v)} ${draw(r, w, ctx, true)} ${edge(g.v)}`), bottom];
 }
+
+/** `s` as lines of at most `max` cells, broken between words (a word longer
+ *  than a line gets a line of its own, and `draw` cuts it). Cleaned as one
+ *  line first, like `truncate`. For the kinds whose rows are prose (a
+ *  quote): the one place a widget wraps rather than cuts. */
+export function wrap(s: string, max: number): string[] {
+	const out: string[] = [];
+	let line = "";
+	for (const w of cleanLine(s, { collapse: true }).split(" ").filter(Boolean)) {
+		if (line && cells(line) + 1 + cells(w) > max) {
+			out.push(line);
+			line = w;
+		} else line = line ? `${line} ${w}` : w;
+	}
+	if (line) out.push(line);
+	return out;
+}

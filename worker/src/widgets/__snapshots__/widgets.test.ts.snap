@@ -503,3 +503,279 @@ exports[`list@1 ansi 120 cols, color 256, ascii, osc8 1`] = `
 \\e[2m+---------------------------------------+\\e[0m
 "
 `;
+
+exports[`quote@1 ansi 40 cols, color none, unicode 1`] = `
+"
+╭┄ Introducing sub-human: subagents,… ┄╮
+┆ txt / 007 · Oct 2026                 ┆
+┆                                      ┆
+┆ │ sub-human doesn't add a workflow   ┆
+┆ │ of its own. It runs as a Claude    ┆
+┆ │ Code hooks module and adds a       ┆
+┆ │ networking layer between sessions. ┆
+┆ │ …                                  ┆
+┆   — How it's built                   ┆
+┆                                      ┆
+┆ │ … Install the plugin from any      ┆
+┆ │ Claude Code session.               ┆
+┆   — Try it with a friend             ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ a quote ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Short words then                   ┆
+┆ │ supercalifragilisticsupercalifrag… ┆
+┆ │ and more.                          ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@1 ansi 40 cols, color none, ascii 1`] = `
+"
++- Introducing sub-human: subagent... -+
+| txt / 007 · Oct 2026                 |
+|                                      |
+| | sub-human doesn't add a workflow   |
+| | of its own. It runs as a Claude    |
+| | Code hooks module and adds a       |
+| | networking layer between sessions. |
+| | …                                  |
+|   - How it's built                   |
+|                                      |
+| | … Install the plugin from any      |
+| | Claude Code session.               |
+|   - Try it with a friend             |
++--------------------------------------+
+
++- a quote ----------------------------+
+| | Short words then                   |
+| | supercalifragilisticsupercalifr... |
+| | and more.                          |
++--------------------------------------+
+"
+`;
+
+exports[`quote@1 ansi 40 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mIntroducing sub-human: subagents,…\\e[0m \\e[2m┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                 \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msub-human doesn't add a workflow   \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mof its own. It runs as a Claude    \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mCode hooks module and adds a       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mnetworking layer between sessions. \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0m…                                  \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                   \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0m… Install the plugin from any      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mClaude Code session.               \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\             \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2ma quote\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mShort words then                   \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msupercalifragilisticsupercalifrag… \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mand more.                          \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@1 ansi 40 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mIntroducing sub-human: subagent...\\e[0m \\e[2m-+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                 \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msub-human doesn't add a workflow   \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mof its own. It runs as a Claude    \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mCode hooks module and adds a       \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mnetworking layer between sessions. \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0m…                                  \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                   \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0m… Install the plugin from any      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mClaude Code session.               \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\             \\e[2m|\\e[0m
+\\e[2m+--------------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2ma quote\\e[0m \\e[2m----------------------------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mShort words then                   \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msupercalifragilisticsupercalifr... \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mand more.                          \\e[2m|\\e[0m
+\\e[2m+--------------------------------------+\\e[0m
+"
+`;
+
+exports[`quote@1 ansi 80 cols, color none, unicode 1`] = `
+"
+╭┄ Introducing sub-human: subagents, for humans ┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ txt / 007 · Oct 2026                                        ┆
+┆                                                             ┆
+┆ │ sub-human doesn't add a workflow of its own. It runs as a ┆
+┆ │ Claude Code hooks module and adds a networking layer      ┆
+┆ │ between sessions. …                                       ┆
+┆   — How it's built                                          ┆
+┆                                                             ┆
+┆ │ … Install the plugin from any Claude Code session.        ┆
+┆   — Try it with a friend                                    ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ a quote ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Short words then                                           ┆
+┆ │ supercalifragilisticsupercalifragilisticsupercalifragilis… ┆
+┆ │ and more.                                                  ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@1 ansi 80 cols, color none, ascii 1`] = `
+"
++- Introducing sub-human: subagents, for humans --------------+
+| txt / 007 · Oct 2026                                        |
+|                                                             |
+| | sub-human doesn't add a workflow of its own. It runs as a |
+| | Claude Code hooks module and adds a networking layer      |
+| | between sessions. …                                       |
+|   - How it's built                                          |
+|                                                             |
+| | … Install the plugin from any Claude Code session.        |
+|   - Try it with a friend                                    |
++-------------------------------------------------------------+
+
++- a quote ----------------------------------------------------+
+| | Short words then                                           |
+| | supercalifragilisticsupercalifragilisticsupercalifragil... |
+| | and more.                                                  |
++--------------------------------------------------------------+
+"
+`;
+
+exports[`quote@1 ansi 80 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mIntroducing sub-human: subagents, for humans\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                                        \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                                             \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msub-human doesn't add a workflow of its own. It runs as a \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mClaude Code hooks module and adds a networking layer      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mbetween sessions. …                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                                          \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                                             \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0m… Install the plugin from any Claude Code session.        \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\                                    \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2ma quote\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mShort words then                                           \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msupercalifragilisticsupercalifragilisticsupercalifragilis… \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mand more.                                                  \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@1 ansi 80 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mIntroducing sub-human: subagents, for humans\\e[0m \\e[2m--------------+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                                        \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                                             \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msub-human doesn't add a workflow of its own. It runs as a \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mClaude Code hooks module and adds a networking layer      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mbetween sessions. …                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                                          \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                                             \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0m… Install the plugin from any Claude Code session.        \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\                                    \\e[2m|\\e[0m
+\\e[2m+-------------------------------------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2ma quote\\e[0m \\e[2m----------------------------------------------------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mShort words then                                           \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msupercalifragilisticsupercalifragilisticsupercalifragil... \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mand more.                                                  \\e[2m|\\e[0m
+\\e[2m+--------------------------------------------------------------+\\e[0m
+"
+`;
+
+exports[`quote@1 ansi 120 cols, color none, unicode 1`] = `
+"
+╭┄ Introducing sub-human: subagents, for humans ┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ txt / 007 · Oct 2026                                        ┆
+┆                                                             ┆
+┆ │ sub-human doesn't add a workflow of its own. It runs as a ┆
+┆ │ Claude Code hooks module and adds a networking layer      ┆
+┆ │ between sessions. …                                       ┆
+┆   — How it's built                                          ┆
+┆                                                             ┆
+┆ │ … Install the plugin from any Claude Code session.        ┆
+┆   — Try it with a friend                                    ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ a quote ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Short words then                                           ┆
+┆ │ supercalifragilisticsupercalifragilisticsupercalifragilis… ┆
+┆ │ and more.                                                  ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@1 ansi 120 cols, color none, ascii 1`] = `
+"
++- Introducing sub-human: subagents, for humans --------------+
+| txt / 007 · Oct 2026                                        |
+|                                                             |
+| | sub-human doesn't add a workflow of its own. It runs as a |
+| | Claude Code hooks module and adds a networking layer      |
+| | between sessions. …                                       |
+|   - How it's built                                          |
+|                                                             |
+| | … Install the plugin from any Claude Code session.        |
+|   - Try it with a friend                                    |
++-------------------------------------------------------------+
+
++- a quote ----------------------------------------------------+
+| | Short words then                                           |
+| | supercalifragilisticsupercalifragilisticsupercalifragil... |
+| | and more.                                                  |
++--------------------------------------------------------------+
+"
+`;
+
+exports[`quote@1 ansi 120 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mIntroducing sub-human: subagents, for humans\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                                        \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                                             \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msub-human doesn't add a workflow of its own. It runs as a \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mClaude Code hooks module and adds a networking layer      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mbetween sessions. …                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                                          \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                                             \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0m… Install the plugin from any Claude Code session.        \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\                                    \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2ma quote\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mShort words then                                           \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msupercalifragilisticsupercalifragilisticsupercalifragilis… \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mand more.                                                  \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@1 ansi 120 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mIntroducing sub-human: subagents, for humans\\e[0m \\e[2m--------------+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                                        \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                                             \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msub-human doesn't add a workflow of its own. It runs as a \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mClaude Code hooks module and adds a networking layer      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mbetween sessions. …                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                                          \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                                             \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0m… Install the plugin from any Claude Code session.        \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\                                    \\e[2m|\\e[0m
+\\e[2m+-------------------------------------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2ma quote\\e[0m \\e[2m----------------------------------------------------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mShort words then                                           \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msupercalifragilisticsupercalifragilisticsupercalifragil... \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mand more.                                                  \\e[2m|\\e[0m
+\\e[2m+--------------------------------------------------------------+\\e[0m
+"
+`;

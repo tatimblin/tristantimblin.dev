@@ -195,7 +195,7 @@ export type EventType = AskEvent["type"];
 export const PROTOCOL = 2;
 
 // WIDGET KINDS --------------------------------------------------------------
-// Each kind (`box@1`, `stat@1`, `list@1`) is a module in src/widgets/, with
+// Each kind (`box@1`, `stat@1`, `list@1`, `quote@1`) is a module in src/widgets/, with
 // its data schema, its plain text and its ANSI renderer; `widgetKind` finds
 // one by kind and v.
 

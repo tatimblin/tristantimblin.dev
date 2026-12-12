@@ -25,4 +25,4 @@ export function widgetCard(title: string, ...body: Child[]): HTMLElement {
 export const headline = (value: string, unit?: string, href?: string) => figure({ unit, href: safeHref(href), newTab: true }, value);
 
 /** A line under the figures, in the label voice, a step stronger than its default dim: it is a sentence to read, not a label. */
-export const caption = (text: string) => mono({ as: "p", variant: "text", size: 1, tone: "secondary" }, text);
+export const caption = (text: Child) => mono({ as: "p", variant: "text", size: 1, tone: "secondary" }, text);
