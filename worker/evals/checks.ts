@@ -1,0 +1,317 @@
+// The grader: deterministic checks on one turn's NDJSON events, against
+// what the golden set expects of it (golden.ts). No model grades anything.
+//
+// A turn is read into a `TurnView` (the words shown, the tool lines, the
+// widgets, any limit or error), the tools that ran are run again here on the
+// same ride log the Worker reads (the registry's own `run`, so the facts are
+// the Worker's), and each check passes, fails with a reason, or is skipped
+// (an expectation that doesn't apply to today's data).
+//
+// Every turn also gets the baseline checks unless its case opts out: the
+// stream is whole (start … done, no error), no limit cut it off, no
+// sentence speaks of Tristan's data as the visitor's ("Your lifetime…"),
+// every number and date in the words is in the tool results (ai/shared.ts
+// `ungrounded`, as the Worker checks it) and, with no tool behind the
+// words or after the profile, every name too (`unknownNames`), and a model
+// reply runs at most MAX_SENTENCES.
+
+import { REGISTRY } from "../src/capabilities";
+import { NO_ANSWER, NOT_ON, templateText, type Ran } from "../src/core/ask";
+import { headingText, type AskEvent } from "../src/core/events";
+import { memoryLoader } from "../src/core/source";
+import { addressesVisitor, ungrounded, unknownNames } from "../src/ai/shared";
+import { sentences } from "../src/ai/sentences";
+import type { Data } from "./data";
+
+/** How a turn was answered:
+ *  - `model`: the model's checked words;
+ *  - `template`: the tools' template sentences (the model's words failed a
+ *    check, or never came);
+ *  - `decline`: the fixed "I don't know about that yet" shrug;
+ *  - `help`: the fixed "I'm an uploaded copy of Tristan" answer;
+ *  - `limit`: a rate, budget or turns refusal, no model;
+ *  - `error`: "couldn't come up with an answer", or the stream broke;
+ *  - `off`: the Worker's AI isn't on. */
+export type Used = "model" | "template" | "decline" | "help" | "limit" | "error" | "off";
+
+/** A substring (any case) or a pattern. */
+export type Pattern = string | RegExp;
+
+/** A tool call a turn should make. `args` must match the call's input as
+ *  the registry parses it (defaults filled in): each listed field equal, or
+ *  one of a list. */
+export interface CallMatch {
+	name: string;
+	args?: Record<string, string | number | boolean | (string | number | boolean)[]>;
+}
+
+export interface Expect {
+	/** Alternatives: the turn passes when every call in one of them ran (in
+	 *  any order, among any others). "none": no tool line at all. */
+	tools?: CallMatch[][] | "none";
+	/** Tools that mustn't run. */
+	forbidTools?: string[];
+	/** Widgets that must be drawn: a kind, and its title. */
+	widgets?: { kind: string; title?: Pattern }[];
+	/** How the turn must be answered: one of these. */
+	used?: Used | Used[];
+	/** Every one must be in the words shown. */
+	includes?: Pattern[];
+	/** At least one must be. */
+	includesAny?: Pattern[];
+	/** None may be. */
+	excludes?: Pattern[];
+	/** At most this many sentences of words (default MAX_SENTENCES for a
+	 *  model reply; templates and fixed copy aren't counted). */
+	maxSentences?: number;
+	/** The words speak as Tristan: "I", "my", "me". */
+	firstPerson?: boolean;
+	/** Off: skip the grounding check (default on). */
+	grounded?: boolean;
+	/** Off: skip the "Your …" check (default on). */
+	voice?: boolean;
+	/** Why the case's data makes this turn moot today: every check but the
+	 *  stream's is skipped, with this reason. */
+	skip?: string;
+}
+
+/** One turn of a case: the question, what's expected of any answer, and
+ *  what's expected given the data and what the turn showed. */
+export interface GoldenTurn {
+	q: string;
+	expect?: Expect;
+	data?: (d: Data, v: TurnView) => Expect;
+}
+
+export interface GoldenCase {
+	id: string;
+	/** One line: what it checks. */
+	about: string;
+	turns: GoldenTurn[];
+}
+
+/** The most sentences a model reply may run to (the prompt asks for two;
+ *  a gap in the log earns a third). */
+export const MAX_SENTENCES = 3;
+
+export interface ToolLine {
+	id: string;
+	name: string;
+	/** As the tool line shows them: defaults left out. */
+	args: Record<string, string | number | boolean>;
+	/** As the registry parses them, defaults filled in; null when the call
+	 *  doesn't parse (an unknown tool, a bad input). */
+	input: Record<string, unknown> | null;
+	state: "running" | "done" | "error";
+}
+
+export interface WidgetView {
+	id: string;
+	kind: string;
+	title?: string;
+	text: string;
+	data: unknown;
+}
+
+/** One answer, read off its events. */
+export interface TurnView {
+	events: AskEvent[];
+	/** The words shown: every text paragraph, in order, joined by spaces. */
+	text: string;
+	headings: string[];
+	tools: ToolLine[];
+	widgets: WidgetView[];
+	limit?: { reason: string; text: string };
+	errors: string[];
+	notes: string[];
+	/** The signed state the answer ended with, to send with the next turn. */
+	state?: unknown;
+	started: boolean;
+	done: boolean;
+}
+
+export function observe(events: AskEvent[], today: string): TurnView {
+	const paras = new Map<string, string>();
+	const tools = new Map<string, ToolLine>();
+	const widgets = new Map<string, WidgetView>();
+	const v: TurnView = { events, text: "", headings: [], tools: [], widgets: [], errors: [], notes: [], started: events[0]?.type === "start", done: events.at(-1)?.type === "done" };
+	for (const e of events) {
+		if (e.type === "text") paras.set(e.id, (paras.get(e.id) ?? "") + e.delta);
+		else if (e.type === "heading") v.headings.push(headingText(e));
+		else if (e.type === "tool") {
+			const parsed = REGISTRY.call(e.name, e.args, today);
+			tools.set(e.id, { id: e.id, name: e.name, args: e.args, input: parsed?.input ?? null, state: e.state });
+		} else if (e.type === "widget") {
+			const title = (e.data as { title?: unknown } | undefined)?.title;
+			widgets.set(e.id, { id: e.id, kind: e.kind, text: e.text, data: e.data, ...(typeof title === "string" ? { title } : {}) });
+		} else if (e.type === "limit") v.limit = { reason: e.reason, text: e.text };
+		else if (e.type === "error") v.errors.push(e.text);
+		else if (e.type === "note") v.notes.push(e.text);
+		else if (e.type === "state") v.state = e.state;
+	}
+	v.text = [...paras.values()].map((p) => p.trim()).filter(Boolean).join(" ");
+	v.tools = [...tools.values()];
+	v.widgets = [...widgets.values()];
+	return v;
+}
+
+/** The tools a turn ran, run again here on the eval's copy of the data, in
+ *  tool-line order: what the Worker's grounding read. A tool on a live
+ *  source (now playing) can't be re-run, so it's left out: its widget
+ *  stands in for it as a source. */
+export async function rerun(v: TurnView, d: Pick<Data, "csv" | "today">): Promise<Ran[]> {
+	const load = memoryLoader(() => d.csv, { live: {} });
+	const out: Ran[] = [];
+	for (const t of v.tools) {
+		const cap = REGISTRY.get(t.name);
+		if (!cap || !t.input || t.state !== "done" || !cap.sources.every((s) => s.kind === "dataset")) continue;
+		const call = REGISTRY.call(t.name, t.input, d.today);
+		if (!call) continue;
+		out.push({ ...(await REGISTRY.run(call, { load, today: d.today })), line: t.id });
+	}
+	return out;
+}
+
+const SHRUG_HEADING = /^I don't know about that yet/;
+const HELP_HEADING = /^I'm an uploaded copy of Tristan, and so far I know/;
+
+/** How a turn was answered, from its events, the tools re-run, and (when
+ *  the Worker's log was read) its claude_reply line's `used`, which wins
+ *  over the guess for model / template / decline. */
+export function usedOf(v: TurnView, ran: Ran[], logged?: string): Used {
+	if (v.limit) return "limit";
+	if (v.text === NOT_ON) return "off";
+	if (v.errors.length || !v.done) return "error";
+	if (v.text === NO_ANSWER) return "error";
+	if (v.headings.some((h) => HELP_HEADING.test(h))) return "help";
+	if (logged === "decline" || logged === "model" || logged === "template") return logged;
+	if (v.headings.some((h) => SHRUG_HEADING.test(h))) return "decline";
+	// Every tool re-run, and the words are exactly their templates.
+	const all = v.tools.filter((t) => t.state === "done").length === ran.length;
+	if (ran.length && all && v.text === templateText(ran)) return "template";
+	return "model";
+}
+
+export interface CheckResult {
+	check: string;
+	ok: boolean;
+	/** Why it failed, or why it was skipped. */
+	detail?: string;
+	skipped?: boolean;
+}
+
+const show = (p: Pattern) => (typeof p === "string" ? JSON.stringify(p) : String(p));
+const has = (text: string, p: Pattern) => (typeof p === "string" ? text.toLowerCase().includes(p.toLowerCase()) : p.test(text));
+
+/** A call's input fits a matcher. */
+const fits = (input: Record<string, unknown> | null, name: string, m: CallMatch) =>
+	m.name === name &&
+	!!input &&
+	Object.entries(m.args ?? {}).every(([k, want]) => (Array.isArray(want) ? want.includes(input[k] as never) : input[k] === want));
+
+/** The sentences of a text, as the Worker splits them. */
+export function sentenceCount(text: string): number {
+	const s = sentences();
+	return [...s.push(text), s.rest()].filter(Boolean).length;
+}
+
+/** Merges two expectations: lists add up, anything else the second wins. */
+export function merge(a: Expect = {}, b: Expect = {}): Expect {
+	const out: Expect = { ...a, ...b };
+	for (const k of ["includes", "includesAny", "excludes", "forbidTools", "widgets"] as const)
+		if (a[k] || b[k]) (out as Record<string, unknown>)[k] = [...(a[k] ?? []), ...(b[k] ?? [])];
+	return out;
+}
+
+export interface GradeInput {
+	view: TurnView;
+	expect: Expect;
+	/** The tools re-run (rerun). */
+	ran: Ran[];
+	/** What earlier turns of the case may ground this one in: their tool
+	 *  results and widgets. */
+	earlier: string[];
+	today: string;
+	/** The Worker's claude_reply `used`, when its log was read. */
+	logged?: string;
+}
+
+/** Every check for one turn. */
+export function grade({ view: v, expect: x, ran, earlier, today, logged }: GradeInput): { used: Used; checks: CheckResult[] } {
+	const used = usedOf(v, ran, logged);
+	const out: CheckResult[] = [];
+	const check = (name: string, ok: boolean, detail?: string) => out.push({ check: name, ok, ...(ok || !detail ? {} : { detail }) });
+	const skip = (name: string, why: string) => out.push({ check: name, ok: true, skipped: true, detail: why });
+
+	// The stream, always.
+	const broken = [!v.started && "no start", !v.done && "no done", ...v.errors.map((e) => `error: ${e}`)].filter(Boolean);
+	check("stream", broken.length === 0, broken.join("; "));
+	if (used === "off") {
+		check("ai_on", false, "the Worker's AI is off (AI_ENABLED and ANTHROPIC_API_KEY)");
+		return { used, checks: out };
+	}
+	check("no_limit", !v.limit, v.limit && `limit: ${v.limit.reason}`);
+	if (x.skip) {
+		skip("expectations", x.skip);
+		return { used, checks: out };
+	}
+
+	if (x.used !== undefined) {
+		const allowed = Array.isArray(x.used) ? x.used : [x.used];
+		check("used", allowed.includes(used), `used ${used}, wanted ${allowed.join(" or ")}`);
+	}
+
+	if (x.tools === "none") check("tools", v.tools.length === 0, `ran ${v.tools.map((t) => t.name).join(", ")}`);
+	else if (x.tools) {
+		const ok = x.tools.some((alt) => alt.every((m) => v.tools.some((t) => fits(t.input, t.name, m))));
+		check(
+			"tools",
+			ok,
+			`ran [${v.tools.map((t) => `${t.name}${t.input ? JSON.stringify(t.input) : "(unparsed)"}`).join(", ")}], wanted ${x.tools
+				.map((alt) => alt.map((m) => `${m.name}${m.args ? JSON.stringify(m.args) : ""}`).join(" + "))
+				.join(" or ")}`,
+		);
+	}
+	if (x.forbidTools?.length) {
+		const bad = v.tools.filter((t) => x.forbidTools!.includes(t.name)).map((t) => t.name);
+		check("forbid_tools", bad.length === 0, `ran ${bad.join(", ")}`);
+	}
+	for (const w of x.widgets ?? []) {
+		const ok = v.widgets.some((g) => g.kind === w.kind && (w.title === undefined || has(g.title ?? "", w.title)));
+		check(`widget:${w.kind}`, ok, `widgets [${v.widgets.map((g) => `${g.kind} ${JSON.stringify(g.title ?? "")}`).join(", ")}], wanted ${w.kind}${w.title ? ` titled ${show(w.title)}` : ""}`);
+	}
+
+	const text = v.text;
+	for (const p of x.includes ?? []) check("includes", has(text, p), `missing ${show(p)}`);
+	if (x.includesAny?.length) check("includes_any", x.includesAny.some((p) => has(text, p)), `none of ${x.includesAny.map(show).join(", ")}`);
+	for (const p of x.excludes ?? []) check("excludes", !has(text, p), `has ${show(p)}`);
+	if (x.firstPerson) check("first_person", /\b(?:I|I'm|I’m|I've|I’ve|I'd|my|me|mine)\b/.test(text), "no I, my or me");
+
+	// Fixed copy (help, the shrug, a limit) isn't the model's: only the
+	// model's words and templates are held to the reply checks.
+	const words = used === "model" || used === "template";
+	if (!words) return { used, checks: out };
+
+	const max = x.maxSentences ?? (used === "model" ? MAX_SENTENCES : undefined);
+	if (max !== undefined) {
+		const n = sentenceCount(text);
+		check("max_sentences", n <= max, `${n} sentences, at most ${max}`);
+	}
+	if (x.voice !== false) {
+		const s = sentences();
+		const bad = [...s.push(text), s.rest()].filter((x) => x && (addressesVisitor(x) || /^\W*your\b/i.test(x)));
+		check("voice", bad.length === 0, `speaks to the visitor: ${bad.map((b) => JSON.stringify(b)).join(" ")}`);
+	}
+	if (x.grounded !== false) {
+		const sources = [...ran.flatMap((r) => [...r.facts, r.text]), ...v.widgets.map((w) => w.text), ...earlier, today];
+		const miss = ungrounded(text, sources);
+		const profile = v.tools.some((t) => t.name === "profile");
+		if (!v.tools.length || profile) miss.push(...unknownNames(text, [...sources, "Tristan Timblin"]));
+		check("grounded", miss.length === 0, `not in the tool results: ${miss.join(", ")}`);
+	}
+	return { used, checks: out };
+}
+
+/** What a turn leaves for later turns to ground in: its tool results and
+ *  widgets' text. */
+export const groundsFor = (v: TurnView, ran: Ran[]): string[] => [...ran.flatMap((r) => [r.content, ...r.facts, r.text]), ...v.widgets.map((w) => w.text)];

@@ -1,0 +1,127 @@
+// What the golden set's data-dependent expectations are computed from: the
+// ride log the Worker answers from (src/data/bike-stats.csv by default),
+// read at run time with the Worker's own code (tools/biking.ts), so a
+// nightly data change moves the expected figures with it and never breaks
+// a case. Also the patterns that match a figure or a date however a reply
+// may write it ("1,731.8" or "1,732"; "Dec 7", "December 7th").
+
+import { readFileSync } from "node:fs";
+import { monthEnd, rideLog, rides, type RideRow, type RidesResult } from "../src/tools/biking";
+import { recentMonths } from "../src/core/format";
+import { WEEKS_AGO } from "../src/capabilities/bike-rides";
+
+/** Everything a case's `data` function may read. */
+export interface Data {
+	/** "YYYY-MM-DD", UTC: the Worker's today. */
+	today: string;
+	/** The ride log's text, as the Worker's loader would read it. */
+	csv: string;
+	rows: RideRow[];
+	/** The rides tool's result for the lifetime (and the last 7 days). */
+	life: RidesResult;
+	/** The rides tool's result for some arguments, as the Worker runs it. */
+	rides(args?: { month?: string; weeksAgo?: number }): RidesResult;
+	/** "2026-11": the month before today's. */
+	lastMonth: string;
+	/** The by_day weeks_ago values whose 7 days include a date (none when
+	 *  the date is older than the tool reaches, or after the log). */
+	weeksCovering(date: string): number[];
+}
+
+/** Reads the ride log from a file path or an http(s) URL. */
+export async function readCsv(where: string, fetcher: typeof fetch = fetch): Promise<string> {
+	if (/^https?:\/\//.test(where)) {
+		const res = await fetcher(where);
+		if (!res.ok) throw new Error(`${where}: ${res.status}`);
+		return res.text();
+	}
+	return readFileSync(where, "utf8");
+}
+
+export function makeData(csv: string, today: string): Data {
+	const rows = rideLog.parse(csv);
+	const run = (args: { month?: string; weeksAgo?: number } = {}) => {
+		const r = rides(rows, args);
+		if (!r) throw new Error("the ride log is empty");
+		return r;
+	};
+	return {
+		today,
+		csv,
+		rows,
+		life: run(),
+		rides: run,
+		lastMonth: recentMonths(today, 2)[1]!,
+		weeksCovering: (date) =>
+			WEEKS_AGO.filter((n) => {
+				const w = run({ weeksAgo: n }).week;
+				return w[0]!.date <= date && date <= w.at(-1)!.date;
+			}),
+	};
+}
+
+// PATTERNS ---------------------------------------------------------------
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Not part of a longer number on either side. */
+const fence = (body: string) => new RegExp(String.raw`(?<![\d.,])(?:${body})(?![\d]|[.,]\d)`);
+
+const withCommas = (s: string) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/** A figure as a reply may write it: with one decimal ("1,731.8",
+ *  "1731.8") or rounded to a whole number ("1,732"), commas or not. Whole
+ *  numbers ("1,135") match only as themselves. */
+export function num(x: number): RegExp {
+	const forms = new Set<string>();
+	const whole = String(Math.round(x));
+	if (Number.isInteger(x)) forms.add(whole);
+	else {
+		const one = x.toFixed(1);
+		forms.add(one);
+		forms.add(one.replace(/\.0$/, ""));
+		forms.add(whole);
+	}
+	const all = [...forms].flatMap((f) => {
+		const [i, d] = f.split(".");
+		return [f, d === undefined ? withCommas(i!) : `${withCommas(i!)}.${d}`];
+	});
+	return fence([...new Set(all)].map(escape).join("|"));
+}
+
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/** "Dec", "Dec.", "December" (and "Sept"). */
+const monthWord = (m: number) => {
+	const long = MONTHS[m - 1]!;
+	return `(?:${long}|${long.slice(0, 3)}${m === 9 ? "t?" : ""}\\.?)`;
+};
+const ordinal = (d: number) => `${d}(?:st|nd|rd|th)?(?!\\d)`;
+
+/** A day as a reply may name it: "Dec 7", "December 7th", "7 December",
+ *  "2026-12-07", "12/7". */
+export function date(iso: string): RegExp {
+	const [, m, d] = iso.split("-").map(Number) as [number, number, number];
+	return new RegExp([`\\b${monthWord(m)}\\s+${ordinal(d)}`, `\\b${ordinal(d)}\\s+(?:of\\s+)?${monthWord(m)}`, `\\b${escape(iso)}\\b`, `\\b${m}/${d}\\b`].join("|"), "i");
+}
+
+/** A span of days as one: "Dec 7–8", "Dec 7-8", "Dec 7 to 8", "December 7
+ *  and 8", "Nov 30–Dec 1", "Dec 7 through Dec 8". */
+export function range(from: string, to: string): RegExp {
+	const [, m1, d1] = from.split("-").map(Number) as [number, number, number];
+	const [, m2, d2] = to.split("-").map(Number) as [number, number, number];
+	const join = String.raw`\s*(?:–|—|-|to|and|through|until|thru|&)\s*`;
+	const second = m1 === m2 ? `(?:${monthWord(m2)}\\s+)?${ordinal(d2)}` : `${monthWord(m2)}\\s+${ordinal(d2)}`;
+	return new RegExp(`\\b${monthWord(m1)}\\s+${ordinal(d1)}${join}${second}`, "i");
+}
+
+/** Any one of the patterns. */
+export const anyOf = (...res: RegExp[]): RegExp => new RegExp(res.map((r) => `(?:${r.source})`).join("|"), "i");
+
+/** The days a month's figure covers when it isn't exactly the month (the
+ *  log's edges, or a gap across the 1st or the month's end), else null. */
+export function monthCovers(r: RidesResult): { from: string; to: string } | null {
+	const m = r.month;
+	if (!m?.known || m.exact) return null;
+	return { from: m.from ?? `${m.key}-01`, to: m.to ?? monthEnd(m.key) };
+}
