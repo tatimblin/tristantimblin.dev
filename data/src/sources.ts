@@ -2,6 +2,7 @@
 // line here, and its cron in wrangler.jsonc.
 
 import { music } from "./music";
+import { pageviews } from "./pageviews";
 import type { Source } from "./source";
 
-export const SOURCES: Source[] = [music];
+export const SOURCES: Source[] = [music, pageviews];
