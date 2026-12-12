@@ -22,13 +22,13 @@ export interface RateLimit {
 export interface Env {
 	/** "true" turns on the model path. Off by default (wrangler.jsonc). */
 	AI_ENABLED?: string;
-	/** Which model answers: "workers-ai" (the default) or "claude". */
+	/** Which model answers: "claude" (the default) or "workers-ai". */
 	AI_PROVIDER?: string;
 	/** The Workers AI binding (wrangler.jsonc). */
 	AI?: AiBinding;
 	/** An AI Gateway id to send Workers AI calls through, for caching and caps. */
 	AI_GATEWAY?: string;
-	/** For AI_PROVIDER "claude" only, a Worker secret: `wrangler secret put ANTHROPIC_API_KEY`. */
+	/** For Claude (the default provider), a Worker secret: `wrangler secret put ANTHROPIC_API_KEY`. */
 	ANTHROPIC_API_KEY?: string;
 	/** Caps typed questions per visitor (wrangler.jsonc `ratelimits`). Missing
  *  in tests and `wrangler dev --env local`, where nothing is capped. */
@@ -78,14 +78,15 @@ export function sources(env: Env, csv: string, fetchImpl: typeof fetch = fetch):
 	};
 }
 
-/** The model runs only when AI_ENABLED is "true". Workers AI needs its
- *  binding; Claude (AI_PROVIDER "claude") needs its key. Without one, typed
- *  questions are told the AI isn't on, and suggestions still answer. */
+/** The model runs only when AI_ENABLED is "true". Claude, the default,
+ *  needs its key; Workers AI (AI_PROVIDER "workers-ai") needs its binding.
+ *  Without one, typed questions are told the AI isn't on, and suggestions
+ *  still answer. */
 export function options(env: Env): AskOptions {
 	if (env.AI_ENABLED !== "true") return {};
-	if ((env.AI_PROVIDER ?? "").trim().toLowerCase() === "claude")
-		return env.ANTHROPIC_API_KEY ? { model: claudeModel(anthropicCreate(env.ANTHROPIC_API_KEY)) } : {};
-	return env.AI ? { model: workersAiModel(env.AI, env.AI_GATEWAY || undefined) } : {};
+	if ((env.AI_PROVIDER ?? "").trim().toLowerCase() === "workers-ai")
+		return env.AI ? { model: workersAiModel(env.AI, env.AI_GATEWAY || undefined) } : {};
+	return env.ANTHROPIC_API_KEY ? { model: claudeModel(anthropicCreate(env.ANTHROPIC_API_KEY)) } : {};
 }
 
 export const SLOW_DOWN = "You're asking faster than I can think. Give me a minute, or try one of the suggestions.";

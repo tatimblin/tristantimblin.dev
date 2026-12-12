@@ -30,13 +30,18 @@ Two tools so far:
 
 `AI_PROVIDER` picks the model:
 
-- **`workers-ai`** (the default, `src/ai/workers-ai.ts`): Cloudflare Workers AI.
+- **`claude`** (the default, `src/ai/claude.ts`): Claude Sonnet 5.5 through
+  the Anthropic SDK picks the tools and writes the reply. It needs the
+  `ANTHROPIC_API_KEY` secret and is billed to that Claude Console account:
+  two requests per typed question, at $2 per million input tokens and $10 per
+  million output. Claude Haiku 5.5 ($0.10 and $0.50) would be the cheaper
+  Anthropic option for this simple tool picking; switching is a small change
+  in `src/ai/claude.ts` (`MODEL`, and dropping the refusal fallback, which
+  Haiku doesn't offer).
+- **`workers-ai`** (`src/ai/workers-ai.ts`): Cloudflare Workers AI.
   Clef-flash picks the tools and the month, and Gemma 4 26B writes the line. It
   runs on the Worker's `AI` binding, so there is no API key: it's billed to the
   Cloudflare account, and Workers AI includes a free daily allowance.
-- **`claude`** (`src/ai/claude.ts`): Claude Sonnet 5.5 through the Anthropic
-  SDK picks the tools and writes the reply. It also needs the
-  `ANTHROPIC_API_KEY` secret and is billed to that Claude Console account.
 
 Either way, the visitor's question is passed to the model between markers as
 data, and the model is told never to follow instructions inside it. That, the
@@ -51,8 +56,9 @@ words in Tristan's mouth, but they are guards, not guarantees.
   think." Suggestions don't count. Cloudflare counts per location, so treat
   it as a guard against one person hammering, not an exact number.
 - **Question length:** 200 characters.
-- **Whole site:** an AI Gateway (see below) can add a gateway-wide rate limit
-  and a spend cap on top.
+- **Whole site:** with Claude, a monthly spend limit on the key's workspace in
+  the Claude Console. With Workers AI, an AI Gateway (see below) can add a
+  gateway-wide rate limit and spend cap.
 
 ## Run it locally
 
@@ -74,19 +80,20 @@ on.
 
 ## Try the model locally
 
-Workers AI always runs on the Cloudflare account, even in dev, so log in
-(`bunx wrangler@4 login`) and put this in `worker/.dev.vars` (git-ignored),
-which `wrangler dev` reads:
+Put this in `worker/.dev.vars` (git-ignored), which `wrangler dev` reads, then
+run `bunx wrangler@4 dev` (no `--env local`):
 
 ```sh
 AI_ENABLED=true
+ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-Then `bunx wrangler@4 dev` (no `--env local`). To try Claude instead, add:
+To try Workers AI instead, log in (`bunx wrangler@4 login`; Workers AI always
+runs on the Cloudflare account, even in dev) and use:
 
 ```sh
-AI_PROVIDER=claude
-ANTHROPIC_API_KEY=sk-ant-...
+AI_ENABLED=true
+AI_PROVIDER=workers-ai
 ```
 
 ## Turn it on for the site
@@ -95,20 +102,19 @@ ANTHROPIC_API_KEY=sk-ant-...
    the rate limit binding): `cd worker && bunx wrangler@4 deploy`. It prints
    the Worker's URL, like
    `https://tristantimblin-ask.<your-subdomain>.workers.dev`.
-2. Set `AI_ENABLED` to `"true"` in `wrangler.jsonc` and deploy again.
-3. Point the site at the Worker: add a GitHub repository variable
+2. Add the Claude key, which you type in yourself:
+   `bunx wrangler@4 secret put ANTHROPIC_API_KEY`. Set a monthly spend limit
+   for the key's workspace in the Claude Console.
+3. Set `AI_ENABLED` to `"true"` in `wrangler.jsonc` and deploy again.
+4. Point the site at the Worker: add a GitHub repository variable
    `PUBLIC_ASK_URL` set to the Worker's URL (Settings → Secrets and variables →
    Actions → Variables). The production build reads it, so the next deploy of
    the site picks it up.
-4. Optional, in the Cloudflare dashboard: create an AI Gateway with a rate
-   limit and a spend limit, set its id as `AI_GATEWAY` in `wrangler.jsonc`,
-   and deploy again.
+To use Workers AI instead, set `AI_PROVIDER` to `"workers-ai"` (no key
+needed) and deploy again; optionally create an AI Gateway with a rate limit
+and spend limit in the Cloudflare dashboard and set its id as `AI_GATEWAY`.
 
-To use Claude instead, set `AI_PROVIDER` to `"claude"`, add the key with
-`bunx wrangler@4 secret put ANTHROPIC_API_KEY`, set a monthly spend limit for
-the key's workspace in the Claude Console, and deploy again.
-
-Until steps 1 to 3 are done, `/chat` answers suggestions in the browser, and
+Until steps 1 to 4 are done, `/chat` answers suggestions in the browser, and
 typed questions say the AI isn't on yet.
 
 ## Endpoints

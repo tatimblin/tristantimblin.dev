@@ -16,13 +16,14 @@
 		// "true" turns on the model. Off, suggestions still answer and typed
 		// questions say the AI isn't on yet.
 		"AI_ENABLED": "false",
+		// "claude" (the default): Claude Sonnet 5.5 picks the tools and writes
+		// the line (src/ai/claude.ts). It needs the ANTHROPIC_API_KEY secret:
+		// `bunx wrangler@4 secret put ANTHROPIC_API_KEY`. Locally, put the key
+		// in worker/.dev.vars (git-ignored) instead.
 		// "workers-ai": Clef-flash picks the tools and Gemma 4 writes the line
-		// (src/ai/workers-ai.ts). No API key needed.
-		// "claude": Claude Sonnet 5.5 does both (src/ai/claude.ts). It also needs
-		// the ANTHROPIC_API_KEY secret: `bunx wrangler@4 secret put ANTHROPIC_API_KEY`.
-		// Locally, put the key in worker/.dev.vars (git-ignored) instead.
-		"AI_PROVIDER": "workers-ai",
-		// An AI Gateway id, once one exists, for caching, rate limits and spend caps.
+		// (src/ai/workers-ai.ts), on the AI binding. No API key needed.
+		"AI_PROVIDER": "claude",
+		// Workers AI only: an AI Gateway id, for caching, rate limits and spend caps.
 		"AI_GATEWAY": ""
 	},
 	// `wrangler dev --env local`: no AI binding, so it runs with no Cloudflare
