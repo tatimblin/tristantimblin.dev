@@ -8,7 +8,7 @@ protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `doodle`,
 `target` names), from the shared core in `src/core/`. The zod schemas in
 `src/core/events.ts` are the protocol, rules included.
 
-Four capabilities so far, each one file in `src/capabilities/` (its tool,
+Five capabilities so far, each one file in `src/capabilities/` (its tool,
 template sentence, widget, suggestions and sticker), listed in
 `src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
 the tool definitions, dispatch, suggestions and the opening's links from them:
@@ -21,11 +21,26 @@ the tool definitions, dispatch, suggestions and the opening's links from them:
   publishes (`src/data/posts.json`, written from `src/content` by `bun run
   chat:posts`, which `build` runs first; `src/lib/chat-posts.ts`). A topic
   finds the posts about it (stemmed words over title, tags, description,
-  headings and the opening prose, weighted in that order); none finds the
+  headings and the whole prose, weighted in that order); none finds the
   newest; a topic nothing matches finds nothing, and says so. A list card,
-  each row linking its post. The model reads each post's title, number,
-  date, link, description and matched sentence only, and a reply after it
-  may name nothing else (the capability's `names`, as the profile's).
+  each row linking its post. The model reads each post's slug, title,
+  number, date, description and the passage the search matched best, and a
+  reply after it may name nothing else (the capability's `names`, as the
+  profile's) and quote nothing else (`quotes`).
+- **read_post**: the second tool of the posts topic (`partOf: "posts"`: not
+  named in the opening or help on its own). It reads one post (a slug from
+  a posts result, or a few words of a title) for a question: the index
+  keeps each post's whole prose as passages of a paragraph or so, each with
+  its section's heading and the heading's id on the page, and the search's
+  scoring over them (headings weighted, "how does it work" also looking
+  for the mechanism's words) returns the top three, or for "what's it
+  about?" the opening and the outline. A `quote@1` card: each passage cut
+  to a sentence or two, its section linking `url#anchor`. The model reads
+  the passages whole, and anything a reply puts in quotation marks must be
+  in them word for word (`ai/shared.ts` misquoted), or the sentence falls
+  back like any ungrounded one; the template quotes the best sentence: In
+  "Title" I wrote: "…". "what's your latest post about?" answers free and
+  is offered after the latest post.
 
 ## How data reaches the Worker
 

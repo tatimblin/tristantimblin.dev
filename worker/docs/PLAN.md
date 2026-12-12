@@ -256,7 +256,15 @@ have you written lately?" joined the suggestions; "show me a demo" and
 "what have you written about <tag>?" answer free and come back as
 follow-ups. Five golden cases, `posts.*`. The system prompt's hand-written
 lines are unchanged; its topic list (derived) gained "what he's written",
-so the cache misses once.)
+so the cache misses once.) (Reading a post done 2026-12-12: the model could
+only restate a post's description, so the index now keeps each post's whole
+prose as passages (200 to 700 characters, whole sentences, each with its
+section's heading and anchor, as github-slugger slugs it for the site; 34 KB
+for eleven entries), a `read_post` tool returns the top three for a
+question, a `quote@1` card shows them linked to their sections (the DS's
+Blockquote and Body got runtime twins), and quoted words in a reply must be
+the passages' own. Four golden cases, `posts.about_latest`, `posts.plugin`,
+`posts.how_it_works`, `posts.quote`.)
 `cursive` calls Tristan's Cursive MCP server from code (the capability
 fetches, cleans and checks the results; the model never connects to it).
 `compose` once three are in; tool search once there are 10+ tools.
