@@ -1,6 +1,6 @@
 // Keyword routing: which tools a question needs, with no model at all. It is
-// the default, and the fallback whenever the model router fails
-// (src/ai/workers-ai.ts).
+// the default, and the fallback whenever the model fails or is off
+// (src/ai/claude.ts).
 
 import type { ToolName } from "./events";
 import { MONTHS } from "./format";

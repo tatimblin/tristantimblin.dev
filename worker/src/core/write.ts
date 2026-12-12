@@ -1,6 +1,6 @@
 // The no-model writer: a sentence or two in Tristan's voice for each tool
-// result, from templates. The model writer (src/ai/workers-ai.ts) falls back
-// to this whenever its own words fail the number check.
+// result, from templates. The model (src/ai/claude.ts) falls back to this
+// whenever its own words fail the number check.
 
 import type { RidesResult } from "../tools/biking";
 import type { NowPlaying } from "../tools/music";
