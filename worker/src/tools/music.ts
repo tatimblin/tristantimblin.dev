@@ -5,6 +5,7 @@
 // hangs up.
 
 import { cleanLine } from "../core/sanitize";
+import { defineLive } from "../core/source";
 
 export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/";
 
@@ -93,3 +94,11 @@ export async function readNowPlaying(
 		ctrl.abort();
 	}
 }
+
+/** The feed as a source: read live, a result reused for 20 seconds.
+ *  SPOTIFY_SSE_URL in the surface's vars points it elsewhere. */
+export const spotify = defineLive<NowPlaying | null>({
+	name: "spotify",
+	ttlSeconds: 20,
+	read: ({ fetch, env }) => readNowPlaying(fetch, env.SPOTIFY_SSE_URL || SPOTIFY_SSE_URL),
+});

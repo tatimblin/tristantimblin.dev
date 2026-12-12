@@ -4,6 +4,8 @@
 // difference between their rows (the same reading as the homepage card's,
 // src/widgets/bike-stats/bike-stats.ts).
 
+import { defineDataset } from "../core/source";
+
 export interface RideRow {
 	date: string;
 	rides: number;
@@ -48,6 +50,20 @@ export function parseRides(text: string): RideRow[] {
 		.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && [r.rides, r.miles, r.seconds].every(Number.isFinite))
 		.sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/** The ride log as a source: published by the site, refreshed nightly, so
+ *  an hour's reuse is plenty. Malformed (another header, or no rows that
+ *  read) throws, and the loader falls back to its bundled copy. */
+export const rideLog = defineDataset<RideRow[]>({
+	name: "bike-stats.csv",
+	ttlSeconds: 3600,
+	parse(text) {
+		if (!/^date,rides,distance,duration\s*$/.test(text.split(/\r?\n/, 1)[0] ?? "")) throw new Error("bike-stats.csv: unexpected header");
+		const rows = parseRides(text);
+		if (!rows.length) throw new Error("bike-stats.csv: no rows");
+		return rows;
+	},
+});
 
 const dayNumber = (date: string) => Date.parse(date + "T00:00:00Z") / 864e5;
 const dateOf = (n: number) => new Date(n * 864e5).toISOString().slice(0, 10);

@@ -13,9 +13,48 @@ template sentence, widget, suggestions and sticker), listed in
 `src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
 the tool definitions, dispatch, suggestions and the opening's links from them:
 
-- **rides**: Bay Wheels totals from `src/data/bike-stats.csv`, bundled at
-  deploy time, so the Worker's numbers are as fresh as its last deploy.
+- **rides**: Bay Wheels totals from the site's `src/data/bike-stats.csv`,
+  which the Worker reads from the site (see "How data reaches the Worker").
 - **now_playing**: one read of the spotify-stream-player feed.
+
+## How data reaches the Worker
+
+A capability lists the sources it reads (`sources`) and loads one with
+`ctx.load(source)` (`src/core/source.ts`); each surface supplies the loader.
+Two kinds:
+
+- **Datasets**, files in the site's `src/data`, named by file name
+  (`bike-stats.csv`, the `rideLog` dataset in `src/tools/biking.ts`). Every
+  site build publishes each dataset a capability lists at
+  `/chat-data/<name>` (`src/pages/chat-data/[name].ts`, parsed first, so a
+  malformed file fails the build), and the nightly data refresh rebuilds
+  the site. The Worker (`src/load.ts`) reads `SITE_URL/chat-data/<name>`
+  and keeps it for the dataset's TTL (an hour for the ride log) in the
+  isolate's memory and the Cache API (which does nothing on `*.workers.dev`,
+  so there memory carries it). If the site doesn't answer, answers with an
+  error, or sends something that doesn't parse, the Worker uses the copy
+  bundled into it at deploy (`src/snapshots.ts`) and tries the site again a
+  minute later. Each load logs which copy it used:
+  `{"event":"chat_data","name":"bike-stats.csv","from":"site"}` (or
+  `"cache"`, or `"snapshot"` with a `reason`). So the Worker is as fresh as
+  the site, and a data change never needs a Worker deploy.
+- **Live sources**, read on demand (the Spotify feed, `spotify` in
+  `src/tools/music.ts`), a result reused for its TTL (20 seconds).
+
+`SITE_URL` is set in `wrangler.jsonc`: production
+(`https://tristantimblin.dev`) for a deploy and plain `wrangler dev`;
+`http://localhost:4321` (the site's `bun run dev`) for `wrangler dev --env
+local`, falling back to the bundled copies when that isn't running. Empty
+means bundled copies only.
+
+The `/chat` page's in-browser fallback (`src/terminal/local.ts` at the
+repo root) runs the same capabilities on the copies of `src/data` bundled
+into the page, each its own lazy chunk.
+
+A new dataset is a `defineDataset` beside its tool, listed in its
+capability's `sources`, and a line in `src/snapshots.ts` (a test checks every
+dataset has one). The site publishes it and the page bundles it with no
+further change.
 
 Widgets come in kinds, each one module in `src/widgets/` (`stat`, `list`, and
 the old `box`): a zod schema for its data, a plain-text fallback, and a pure
@@ -133,8 +172,8 @@ AI_PROVIDER=workers-ai
 ## Turn it on for the site
 
 1. Deploy the Worker, logged in to Cloudflare (Wrangler 4.36 or newer, for
-   the rate limit binding): `cd worker && bunx wrangler@4 deploy`. It prints
-   the Worker's URL, like
+   the rate limit binding): `cd worker && bunx wrangler@4 deploy --env=""`.
+   It prints the Worker's URL, like
    `https://tristantimblin-ask.<your-subdomain>.workers.dev`.
 2. Add the Claude key, which you type in yourself:
    `bunx wrangler@4 secret put ANTHROPIC_API_KEY`. Set a monthly spend limit

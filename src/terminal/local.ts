@@ -1,11 +1,12 @@
-// The page's own sources, for when no /ask Worker is set (PUBLIC_ASK_URL):
-// the core then runs right in the browser, on the bike log bundled into the
-// page and the same Spotify feed the homepage card opens.
+// The page's own loader, for when no /ask Worker is set (PUBLIC_ASK_URL):
+// the core then runs right in the browser, on the datasets bundled into the
+// page (src/data, the same files the site publishes at /chat-data/; read by
+// src/lib/chat-data.ts, so a new dataset needs no line here) and the same
+// Spotify feed the homepage card opens.
 
-import csv from "../data/bike-stats.csv?raw";
-import type { Sources } from "../../worker/src/core/ask";
-import { parseRides } from "../../worker/src/tools/biking";
-import { parseNowPlaying, SPOTIFY_SSE_URL, type NowPlaying } from "../../worker/src/tools/music";
+import { bundled } from "../lib/chat-data";
+import { memoryLoader, type Load } from "../../worker/src/core/source";
+import { parseNowPlaying, spotify, SPOTIFY_SSE_URL, type NowPlaying } from "../../worker/src/tools/music";
 
 /** The first message with a track from the feed, via EventSource (which the
  *  feed already allows from this site); null after `timeoutMs`. */
@@ -30,7 +31,4 @@ export function nowPlayingFromFeed(timeoutMs = 5000): Promise<NowPlaying | null>
 	});
 }
 
-export const localSources: Sources = {
-	rides: () => parseRides(csv),
-	nowPlaying: () => nowPlayingFromFeed(),
-};
+export const localLoad: Load = memoryLoader(bundled, { live: { [spotify.name]: () => nowPlayingFromFeed() } });

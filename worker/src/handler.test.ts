@@ -1,14 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import type { Sources } from "./core/ask";
 import { decodeEvents, type AskEvent } from "./core/events";
 import { NO_ANSWER, NOT_ON } from "./core/ask";
 import { allowedOrigin, handle, options, SLOW_DOWN, stream, type Env } from "./handler";
-import { parseRides } from "./tools/biking";
+import { memoryLoader } from "./core/source";
 
-const src: Sources = {
-	rides: () => parseRides("date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n"),
-	nowPlaying: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }),
-};
+const src = memoryLoader(() => "date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n", {
+	live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }) },
+});
 const events = async (res: Response) => {
 	const out: AskEvent[] = [];
 	for await (const e of decodeEvents(res.body!)) out.push(e);
@@ -24,7 +22,7 @@ describe("handle", () => {
 	});
 	test("a bad event never goes out: the answer ends with an error instead", async () => {
 		// A track that isn't a string makes a widget that fails its schema.
-		const bad: Sources = { ...src, nowPlaying: async () => ({ playing: true, track: 5 }) as never };
+		const bad = memoryLoader(() => "", { live: { spotify: async () => ({ playing: true, track: 5 }) } });
 		const ev = await events(await handle(new Request("https://w/ask?q=what+are+you+listening+to"), {}, bad));
 		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "text", "error", "done"]);
 	});

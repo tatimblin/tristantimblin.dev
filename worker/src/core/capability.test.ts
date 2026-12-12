@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { REGISTRY } from "../capabilities";
-import { parseRides } from "../tools/biking";
-import { ask, opening, type Model, type Sources } from "./ask";
+import { ask, opening, type Model } from "./ask";
+import { memoryLoader } from "./source";
 import { stat } from "../widgets";
 import { defineCapability, defineRegistry } from "./capability";
 import { checkEvent, type AskEvent, type HeadingEvent } from "./events";
 
 const TODAY = "2026-12-12";
 const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";
-const src: Sources = { rides: () => parseRides(CSV), nowPlaying: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }) };
+const src = memoryLoader(() => CSV, { live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }) } });
 const all = async (g: AsyncGenerator<AskEvent>) => {
 	const out: AskEvent[] = [];
 	for await (const e of g) out.push(checkEvent(e));
@@ -53,7 +53,7 @@ describe("dispatch", () => {
 		expect(REGISTRY.call("rides", "nope", TODAY)).toBeNull();
 	});
 	test("run refuses a call that doesn't fit", async () => {
-		await expect(REGISTRY.run({ name: "rides", input: { view: "chart" } }, { sources: src, today: TODAY })).rejects.toThrow();
+		await expect(REGISTRY.run({ name: "rides", input: { view: "chart" } }, { load: src, today: TODAY })).rejects.toThrow();
 	});
 	test("a tool line shows only what differs from the defaults", () => {
 		const args = (input: Record<string, unknown>) => REGISTRY.args(REGISTRY.call("rides", input, TODAY)!, TODAY);
@@ -113,7 +113,7 @@ describe("suggestions", () => {
 		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.label(id)).toBeString();
 	});
 	test("a registry with a next id that doesn't resolve, or a duplicate id, won't load", () => {
-		const base = { topic: "t", hint: "h", description: "d", input: z.object({}).strict(), trust: "own" as const, ttlSeconds: 0, run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const base = { topic: "t", hint: "h", description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], ttlSeconds: 0, run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
 		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: [{ id: "a.x", label: "a?", input: {} }], next: ["nope"] })])).toThrow();
 		expect(() =>
 			defineRegistry([
@@ -135,6 +135,7 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 		description: "How many coffees Tristan has had today.",
 		input: z.object({ size: z.enum(["cup", "pot"]).default("cup") }).strict(),
 		trust: "own",
+		sources: [],
 		ttlSeconds: 60,
 		run: ({ size }) => (size === "pot" ? 0.5 : 3),
 		toModel: (n) => ({ n }),

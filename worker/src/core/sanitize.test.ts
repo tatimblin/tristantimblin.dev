@@ -6,6 +6,7 @@ import type { AnsiContext } from "../widgets";
 import { ask, type Model, type Outcome } from "./ask";
 import { encodeEvent, parseEvent, type AskEvent } from "./events";
 import { cleanDeep, cleanEvent, cleanLine, cleanText } from "./sanitize";
+import { memoryLoader } from "./source";
 
 const ESC = "\x1b";
 /** Anything no clean string may hold: C0 but \n, DEL, C1, bidi controls,
@@ -160,7 +161,7 @@ describe("end to end: a hostile track name", () => {
 	};
 	const events = async (model?: Model, q = "what are you listening to?") => {
 		const out: AskEvent[] = [];
-		for await (const e of ask(q, { rides: () => [], nowPlaying: async () => HOSTILE }, { today: "2026-12-12", model })) out.push(e);
+		for await (const e of ask(q, memoryLoader(() => "", { live: { spotify: async () => HOSTILE } }), { today: "2026-12-12", model })) out.push(e);
 		return out;
 	};
 

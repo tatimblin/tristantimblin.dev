@@ -4,7 +4,9 @@
 	"name": "tristantimblin-ask",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-12-01",
-	// The bike log ships inside the Worker, read as text.
+	// The Worker reads its datasets (the bike log) from the site, SITE_URL
+	// below; copies ship inside it too, read as text, for when the site can't
+	// be reached (src/load.ts, src/snapshots.ts).
 	"rules": [{ "type": "Text", "globs": ["**/*.csv"], "fallthrough": true }],
 	// Workers AI, billed to the Cloudflare account. Unused until AI_ENABLED is "true".
 	"ai": { "binding": "AI" },
@@ -24,14 +26,20 @@
 		// (src/ai/workers-ai.ts), on the AI binding. No API key needed.
 		"AI_PROVIDER": "claude",
 		// Workers AI only: an AI Gateway id, for caching, rate limits and spend caps.
-		"AI_GATEWAY": ""
+		"AI_GATEWAY": "",
+		// Where the site publishes the chat's datasets: SITE_URL/chat-data/<name>,
+		// rebuilt with every site deploy (the nightly's too), cached an hour.
+		// Plain `wrangler dev` reads production's. Empty: the bundled copies.
+		"SITE_URL": "https://tristantimblin.dev"
 	},
 	// `wrangler dev --env local`: no AI binding, so it runs with no Cloudflare
 	// login (Workers AI always runs on the account, even in dev). Suggestions
-	// answer; typed questions say the AI isn't on.
+	// answer; typed questions say the AI isn't on. Datasets come from the
+	// local site (`bun run dev`, port 4321), or, when it isn't running, from
+	// the bundled copies. (Vars don't inherit into an env: list them all.)
 	"env": {
 		"local": {
-			"vars": { "AI_ENABLED": "false" }
+			"vars": { "AI_ENABLED": "false", "SITE_URL": "http://localhost:4321" }
 		}
 	}
 }

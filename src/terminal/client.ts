@@ -15,7 +15,7 @@ import { ask, MAX_QUESTION, opening } from "../../worker/src/core/ask";
 import { blocks } from "../../worker/src/core/blocks";
 import { decodeEvents, type Action, type AskEvent, type HeadingEvent, type SuggestEvent } from "../../worker/src/core/events";
 import { cleanEvent, cleanLine } from "../../worker/src/core/sanitize";
-import { localSources } from "./local";
+import { localLoad } from "./local";
 import { ACCENT, DIM, INDENT, RESET, safeHref, toolLine, widgetRows, widgetView, wrapText, type BoxView } from "./render";
 
 const ASK_URL = (import.meta.env.PUBLIC_ASK_URL as string | undefined)?.replace(/\/$/, "") || "";
@@ -365,7 +365,7 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 	 *  instead; if it fails partway, the answer is left as it is with a note,
 	 *  so the visitor never sees two answers to one question. */
 	const answer = async (q: string | null) => {
-		const local = () => (q === null ? opening() : ask(q, localSources));
+		const local = () => (q === null ? opening() : ask(q, localLoad));
 		const fresh = () => {
 			view = blocks();
 			boxes.clear();

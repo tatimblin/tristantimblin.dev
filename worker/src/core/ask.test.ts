@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { parseRides } from "../tools/biking";
-import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, SUGGESTIONS, type Model, type Sources } from "./ask";
+import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, SUGGESTIONS, type Model } from "./ask";
+import { memoryLoader, type Load } from "./source";
+import type { NowPlaying } from "../tools/music";
 import { checkEvent, headingText, type AskEvent, type HeadingEvent } from "./events";
 
 const CSV = `date,rides,distance,duration
@@ -8,10 +9,7 @@ const CSV = `date,rides,distance,duration
 2026-11-30,120,540.0,214400
 2026-12-11,125,552.3,218000
 `;
-const src = (np: Awaited<ReturnType<Sources["nowPlaying"]>> = null): Sources => ({
-	rides: () => parseRides(CSV),
-	nowPlaying: async () => np,
-});
+const src = (np: NowPlaying | null = null): Load => memoryLoader(() => CSV, { live: { spotify: async () => np } });
 /** Every event the core emits, each checked against the protocol (a bad
  *  one throws), with ids unique per stream except where the rules allow. */
 const all = async (g: AsyncGenerator<AskEvent>) => {
@@ -126,7 +124,7 @@ describe("ask", () => {
 		expect(help.some((e) => e.type === "doodle")).toBe(false);
 	});
 	test("a tool that throws ends in error and still answers", async () => {
-		const broken: Sources = { rides: () => { throw new Error("x"); }, nowPlaying: async () => null };
+		const broken = memoryLoader(() => { throw new Error("x"); }, { live: { spotify: async () => null } });
 		const ev = await all(ask("how far have you biked", broken, TODAY));
 		expect(ev[2]).toMatchObject({ type: "tool", id: "c1", state: "error" });
 		expect(textOf(ev[3])).toStartWith("My ride log is empty");

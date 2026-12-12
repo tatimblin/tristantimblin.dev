@@ -1,10 +1,10 @@
 // Tristan's Bay Wheels rides, from his ride log (src/data/bike-stats.csv,
-// read by src/tools/biking.ts): lifetime totals, a month, the last 7 days.
+// the `rideLog` dataset in src/tools/biking.ts): lifetime totals, a month, the last 7 days.
 
 import { z } from "zod";
 import { defineCapability } from "../core/capability";
 import { count, longDate, miles, monthLabel, recentMonths, shortDate } from "../core/format";
-import { rides, type RidesResult } from "../tools/biking";
+import { rideLog, rides, type RidesResult } from "../tools/biking";
 import { list, stat } from "../widgets";
 
 /** "2026-12-12" → "2026-11". */
@@ -45,8 +45,9 @@ export const bikeRides = defineCapability({
 		"Tristan's Bay Wheels bike riding, from his ride log. With month \"all\": lifetime miles, rides and average speed, plus the last 7 days. With a month: that month's miles and rides. The log starts in late 2025. Pick view \"by_day\" when the question is about recent days or a day-by-day breakdown, otherwise \"total\".",
 	input,
 	trust: "own",
+	sources: [rideLog],
 	ttlSeconds: Infinity,
-	run: async ({ month }, ctx) => rides(await ctx.sources.rides(), month === "all" ? {} : { month }),
+	run: async ({ month }, ctx) => rides(await ctx.load(rideLog), month === "all" ? {} : { month }),
 	toModel: (r) => r,
 	facts: (r) =>
 		r

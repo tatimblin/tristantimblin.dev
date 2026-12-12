@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "./fixtures/test";
 
 /**
@@ -70,5 +71,12 @@ test.describe("/chat", () => {
 		await page.locator("#terminal .th-link", { hasText: "his bike rides" }).click();
 		await expect.poll(() => screenText(page), { timeout: 15_000 }).toContain(`${PROMPT} how far have you biked?`);
 		await expect(page.locator("#terminal .tw-box.tw-biking")).toBeVisible({ timeout: 15_000 });
+	});
+
+	test("publishes the datasets the /ask Worker reads, as in src/data", async ({ request }) => {
+		const res = await request.get("/chat-data/bike-stats.csv");
+		expect(res.status()).toBe(200);
+		expect(res.headers()["content-type"]).toContain("text/csv");
+		expect(await res.text()).toBe(readFileSync("src/data/bike-stats.csv", "utf8"));
 	});
 });

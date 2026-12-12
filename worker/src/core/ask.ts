@@ -1,8 +1,8 @@
 // The core: a question in, a stream of events out. Every surface calls this
 // one function: the /ask Worker (src/handler.ts), the website's terminal when
 // no Worker is set (src/terminal/client.ts), and later an SSH server.
-// Capabilities read data through `Sources`, so each surface supplies its own
-// way to reach the bike log and the Spotify feed. What the core can talk
+// Capabilities read data through a `Load` (core/source.ts), so each surface
+// supplies its own way to reach the datasets and live feeds. What the core can talk
 // about is the capability registry (src/capabilities/index.ts).
 //
 // A typed question is answered by a model, and only by a model: it picks the
@@ -12,11 +12,14 @@
 // costs nothing and works even with the model off.
 
 import { REGISTRY } from "../capabilities";
-import { things, type Outcome, type Registry, type Sources, type ToolCall } from "./capability";
+import { things, type Outcome, type Registry, type ToolCall } from "./capability";
 import { ids, type AskEvent, type HeadingRun } from "./events";
 import { cleanLine, cleanText } from "./sanitize";
 
-export type { Outcome, Sources, ToolCall } from "./capability";
+import type { Load } from "./source";
+
+export type { Outcome, ToolCall } from "./capability";
+export type { Load } from "./source";
 
 /** What a model makes of a question: tools to run and then a line to write
  *  about their results (`write` returning null keeps the templates' words),
@@ -124,7 +127,7 @@ async function* closing(id: Ids, reg: Registry, text: string, heading?: HeadingR
 	yield { type: "done" };
 }
 
-export async function* ask(question: string, src: Sources, opts: AskOptions = {}): AsyncGenerator<AskEvent> {
+export async function* ask(question: string, load: Load, opts: AskOptions = {}): AsyncGenerator<AskEvent> {
 	const reg = opts.registry ?? REGISTRY;
 	// One line, without escapes or invisible characters, for the model and
 	// for matching a suggestion.
@@ -158,7 +161,7 @@ export async function* ask(question: string, src: Sources, opts: AskOptions = {}
 	for (const call of calls) {
 		const tool = { type: "tool", id: id("c"), name: call.name, args: reg.args(call, today) } as const;
 		yield { ...tool, state: "running" };
-		const out = await reg.run(call, { sources: src, today });
+		const out = await reg.run(call, { load, today });
 		ran.push({ tool: tool.id, out });
 		yield { ...tool, state: out.ok ? "done" : "error" };
 	}

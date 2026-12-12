@@ -11,30 +11,26 @@
 //   parsed by it: the model's input, a suggestion's input, a test's. Fields
 //   with a default are presentation choices the model may make (`view`); a
 //   tool line shows only what differs from the defaults.
-// - `run` reads data only through `ctx.sources`, so every surface (the
-//   Worker, the page, tests) runs the same code on its own sources.
+// - `run` reads data only through `ctx.load(source)`, and only from the
+//   sources the capability lists in `sources` (core/source.ts), so every
+//   surface (the Worker, the page, tests) runs the same code on its own
+//   loader, and the site knows which datasets to publish.
 // - Everything after `run` is pure over the result: `toText` is the
 //   template sentence (the no-model voice and the fallback), `toModel` what
 //   the model reads, `facts` what a reply may state (the number check),
 //   `toWidget` what's drawn. A null result means the source didn't answer.
 
 import { z } from "zod";
-import type { RideRow } from "../tools/biking";
-import type { NowPlaying } from "../tools/music";
 import type { Widget } from "../widgets";
 import type { HeadingRun, ToolEvent } from "./events";
 import { cleanDeep, cleanLine, cleanText } from "./sanitize";
+import type { Dataset, Load, Source } from "./source";
 
 export type { Widget } from "../widgets";
 
-/** Where capabilities read their data; each surface supplies its own. */
-export interface Sources {
-	rides: () => RideRow[] | Promise<RideRow[]>;
-	nowPlaying: () => Promise<NowPlaying | null>;
-}
-
 export interface ToolContext {
-	sources: Sources;
+	/** Loads one of the capability's `sources`; each surface supplies its own. */
+	load: Load;
 	/** "YYYY-MM-DD": what "last month" is relative to. */
 	today: string;
 }
@@ -68,6 +64,10 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	 *  titles): `run`'s result is cleaned (core/sanitize.ts) before anything
 	 *  is derived from it, and the prompt treats it as data. */
 	trust: "own" | "third-party";
+	/** Every source `run` loads. The registry lets `run` load only these, and
+	 *  the site publishes the datasets among them. */
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	sources: Source<any>[];
 	/** How long a result may be reused. Not used yet: the loop's cache. */
 	ttlSeconds: number;
 	run(input: z.output<I>, ctx: ToolContext): R | null | Promise<R | null>;
@@ -163,6 +163,15 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	}
 	const capabilities = [...caps.values()];
 
+	// Sources by name: one definition per name, shared by whoever reads it.
+	const sources = new Map<string, Source<unknown>>();
+	for (const c of capabilities)
+		for (const s of c.sources) {
+			const seen = sources.get(s.name);
+			if (seen && seen !== s) throw new Error(`two sources named ${s.name}`);
+			sources.set(s.name, s);
+		}
+
 	// Suggestions, interleaved: each capability's first, then each one's
 	// second, and so on, with help last.
 	const owner = new Map<string, { cap: Capability; s: Suggestion<Input> }>();
@@ -217,7 +226,10 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		let result: unknown = null;
 		let ok = true;
 		try {
-			result = await cap.run(parsed.input, ctx);
+			// Only the capability's own sources load.
+			const load = (<T>(s: Source<T>): Promise<T> =>
+				cap.sources.includes(s) ? ctx.load(s) : Promise.reject(new Error(`${cap.name} doesn't list source ${s.name}`))) as Load;
+			result = await cap.run(parsed.input, { ...ctx, load });
 		} catch {
 			ok = false;
 			result = null;
@@ -279,6 +291,10 @@ export function defineRegistry(list: Capability<any, any>[]) {
 
 	return {
 		capabilities,
+		/** Every source a capability reads, by name. */
+		sources,
+		/** The datasets among them: what the site publishes at /chat-data/. */
+		datasets: [...sources.values()].filter((s): s is Dataset<unknown> => s.kind === "dataset"),
 		get: (name: string) => caps.get(name),
 		call,
 		args,

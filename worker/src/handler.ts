@@ -1,5 +1,5 @@
-// The /ask Worker's request handling, apart from the bundled bike log
-// (src/index.ts) so tests can hand it any sources.
+// The /ask Worker's request handling, apart from its loader (src/index.ts,
+// src/load.ts) so tests can hand it any data.
 //
 //   GET  /ask?q=how+far+have+you+biked
 //   GET  /opening
@@ -7,12 +7,10 @@
 // Each answer is a stream of events (NDJSON), one object per line, as
 // src/core/events.ts describes.
 
-import { ask, isSuggestion, MAX_QUESTION, opening, type AskOptions, type Sources } from "./core/ask";
+import { ask, isSuggestion, MAX_QUESTION, opening, type AskOptions, type Load } from "./core/ask";
 import { encodeEvent, type AskEvent } from "./core/events";
 import { anthropicCreate, claudeModel } from "./ai/claude";
 import { workersAiModel, type AiBinding } from "./ai/workers-ai";
-import { parseRides } from "./tools/biking";
-import { readNowPlaying, SPOTIFY_SSE_URL } from "./tools/music";
 
 /** The part of the Workers rate limit binding this file uses. */
 export interface RateLimit {
@@ -34,6 +32,9 @@ export interface Env {
  *  in tests and `wrangler dev --env local`, where nothing is capped. */
 	ASK_LIMIT?: RateLimit;
 	SPOTIFY_SSE_URL?: string;
+	/** Where the site publishes the chat's datasets (/chat-data/<name>).
+	 *  Empty: the Worker answers from its bundled copies. */
+	SITE_URL?: string;
 }
 
 /** Origins the terminal page runs on: the site, its Pages previews, local dev. */
@@ -80,14 +81,6 @@ export function stream(events: AsyncGenerator<AskEvent>, cors: Record<string, st
 	});
 }
 
-/** The live sources: the bundled bike log and the Spotify feed. */
-export function sources(env: Env, csv: string, fetchImpl: typeof fetch = fetch): Sources {
-	return {
-		rides: () => parseRides(csv),
-		nowPlaying: () => readNowPlaying(fetchImpl, env.SPOTIFY_SSE_URL || SPOTIFY_SSE_URL),
-	};
-}
-
 /** The model runs only when AI_ENABLED is "true". Claude, the default,
  *  needs its key; Workers AI (AI_PROVIDER "workers-ai") needs its binding.
  *  Without one, typed questions are told the AI isn't on, and suggestions
@@ -114,7 +107,7 @@ async function limited(env: Env, req: Request, q: string): Promise<boolean> {
 	}
 }
 
-export async function handle(req: Request, env: Env, src: Sources): Promise<Response> {
+export async function handle(req: Request, env: Env, load: Load): Promise<Response> {
 	const url = new URL(req.url);
 	const origin = allowedOrigin(req.headers.get("origin"));
 	const cors: Record<string, string> = origin
@@ -127,6 +120,6 @@ export async function handle(req: Request, env: Env, src: Sources): Promise<Resp
 	const q = url.searchParams.get("q") ?? "";
 	if (q.length > MAX_QUESTION) return new Response(`Questions are capped at ${MAX_QUESTION} characters`, { status: 413, headers: cors });
 	const opts = options(env);
-	if (opts.model && (await limited(env, req, q))) return stream(ask(q, src, { unavailable: SLOW_DOWN }), cors);
-	return stream(ask(q, src, opts), cors);
+	if (opts.model && (await limited(env, req, q))) return stream(ask(q, load, { unavailable: SLOW_DOWN }), cors);
+	return stream(ask(q, load, opts), cors);
 }
