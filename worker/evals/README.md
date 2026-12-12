@@ -11,7 +11,7 @@ before it ships, and how Sonnet 5.5 and Haiku 5.5 are compared
 | `checks.ts` | The grader: deterministic checks on one answer's NDJSON events |
 | `data.ts` | The figures, worked out from the ride log at run time, and the patterns that match them however a reply writes them |
 | `logs.ts` | Reads `wrangler dev`'s log for each turn's cost, model and verdict |
-| `run.ts` | The runner |
+| `run.ts` | The runner, and `--regrade` for a saved report |
 | `stub.ts` | A stand-in Worker with a scripted Claude, for trying the runner for free |
 
 Nothing grades with a model: every check is code, so a run is
@@ -100,6 +100,22 @@ checks) and exits 0 when the run is within the threshold, 1 when it
 isn't (or the AI is off, or the budget ran out), 2 for a bad command line
 or a refused run.
 
+## Grade a saved report again
+
+A change to a check or a case can be tried on answers already paid for:
+
+```sh
+bun worker/evals/run.ts --regrade evals-sonnet.json --out evals-sonnet.regraded.json
+```
+
+It asks nothing (no Worker, no spend): each turn's recorded events are
+graded with today's checks and golden set, against the report's own
+`today` and ride log (`--data` to use another). A report saved before the
+events were kept is rebuilt from its words, tool lines, widget titles and
+the logged verdict; a case with a live tool (now playing) can't be rebuilt
+and keeps its saved grade. A fix to the Worker itself (its data, its
+grounding) shows only in a new live run.
+
 ## Compare Sonnet and Haiku
 
 The Worker decides the model: start a second one on Haiku 5.5 with
@@ -133,6 +149,35 @@ pass everything; `--brain decline` should pass only the declines.
 bun worker/evals/stub.ts --port 8799 > stub.log &
 bun worker/evals/run.ts --url http://127.0.0.1:8799 --pace-ms 0 --worker-log stub.log
 ```
+
+## Findings from the first live run (Dec 12, 2026)
+
+Sonnet 5.5 38/40, Haiku 5.5 37/40. What each failure was, and what was done:
+
+- `voice.my_total` (Sonnet): "My lifetime total is 1,731.8 miles…" failed
+  `first_person`, which missed a capitalised "My". A grader bug, fixed.
+- `month.last` (Haiku): "From November 1 to 29, 2026, …" wasn't read as
+  naming Nov 29. Span ends now match compact ranges (`spanEnd`); a bare
+  "29" still doesn't count.
+- `month.before_log` (Sonnet): for June 2025 the card showed the riding
+  since the log starts (794.2 mi) but the words gave the lifetime total. A
+  real answer issue: for a month the log can't see, the rides tool now
+  hands the model the since-log figure first, a note that it's the answer,
+  and the lifetime last as context. Needs a live run to confirm.
+- `gap.dec_7` (Haiku): the Worker dropped the model's reply for the
+  template (`claude_reply` reason `ungrounded`, token `separate`): the
+  grounding check took any word starting with a month's three letters for
+  a month, so "separate" read as September. A grounding false positive in
+  the Worker, fixed (`ai/shared.ts`): only month names and their
+  abbreviations are months now. The template itself doesn't give Dec
+  7–8's miles, so the case rightly failed it.
+- `week.by_day` (Haiku): listed every day's miles without the week's
+  total. For "day by day", the days are the answer, so the case now takes
+  the week's total or every day's miles (`allOf`).
+
+Re-graded offline after the grader fixes, both runs are 39/40: what's left
+is Sonnet's `month.before_log` and Haiku's `gap.dec_7`, whose fixes are in
+the Worker.
 
 ## In CI
 
