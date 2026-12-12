@@ -1,0 +1,140 @@
+---
+// An uploaded Tristan, in a terminal. A skeleton: the core answers from two
+// capabilities (biking, music) with bare widgets, to be designed later. The
+// homepage is untouched. Notes: worker/README.md.
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout
+	title="Chat"
+	description="Ask an uploaded copy of Tristan about his bike rides and his music."
+	footer={false}
+	noindex
+>
+	<main class="terminal-page">
+		<header class="terminal-head">
+			<a href="/">tristantimblin.dev</a>
+			<span>uploaded tristan · skeleton</span>
+		</header>
+		<div class="terminal-wrap"><div id="terminal" class="terminal"></div></div>
+		<nav id="terminal-suggest" class="terminal-suggest" aria-label="Suggested questions"></nav>
+	</main>
+	<script>
+		import { start } from "../terminal/client";
+		const root = document.getElementById("terminal");
+		const bar = document.getElementById("terminal-suggest");
+		if (root && bar) void start(root, bar);
+	</script>
+</Layout>
+
+<style>
+	.terminal-page {
+		display: flex;
+		flex-direction: column;
+		height: 100dvh;
+		background: var(--background);
+		color: var(--text-primary);
+		font-family: var(--font-code);
+	}
+	.terminal-head {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--space-3);
+		padding: var(--space-3) var(--space-4) var(--space-2);
+		font-size: var(--font-size-0);
+		color: var(--text-secondary);
+	}
+	.terminal-head a {
+		color: var(--text-primary);
+	}
+	.terminal-wrap {
+		flex: 1;
+		min-height: 0;
+		padding: 0 var(--space-4);
+	}
+	.terminal {
+		height: 100%;
+	}
+	.terminal-suggest {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+		padding: var(--space-2) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+		border-top: var(--border);
+	}
+	.terminal-suggest :global(button) {
+		font: inherit;
+		font-size: var(--font-size-1);
+		color: var(--text-secondary);
+		background: none;
+		border: 0;
+		padding: var(--space-1) 0;
+		cursor: pointer;
+	}
+	.terminal-suggest :global(button:hover),
+	.terminal-suggest :global(button:focus-visible) {
+		color: var(--text-primary);
+	}
+	.terminal-suggest :global(button)::before {
+		content: "› ";
+		color: var(--hyperlink);
+	}
+
+	/* xterm draws its own background; let the page's show through, and clip a
+	   widget that is half scrolled away. */
+	.terminal :global(.xterm-viewport) {
+		background: transparent !important;
+	}
+	.terminal :global(.xterm .xterm-screen) {
+		overflow: hidden;
+	}
+
+	/* Bare widgets: a box, a number, a caption, a short list. Placeholders,
+	   to be designed one at a time. */
+	.terminal :global(.tw) {
+		pointer-events: auto;
+		overflow: hidden;
+		background: var(--background);
+		font-family: var(--font-code);
+	}
+	.terminal :global(.tw-box) {
+		box-sizing: border-box;
+		height: calc(100% - 0.6em);
+		margin: 0.3em 0 0 2ch;
+		max-width: 60ch;
+		padding: 0.3em 1ch;
+		border: var(--border);
+		border-radius: var(--radius-box);
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 0.1em;
+		line-height: 1.2;
+	}
+	.terminal :global(.tw-title),
+	.terminal :global(.tw-caption),
+	.terminal :global(.tw-items) {
+		color: var(--text-secondary);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.terminal :global(.tw-value) {
+		color: var(--text-primary);
+		font-weight: 500;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.terminal :global(.tw-items) {
+		display: flex;
+		gap: 2ch;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.terminal :global(.tw-items li) {
+		display: flex;
+		gap: 1ch;
+	}
+</style>

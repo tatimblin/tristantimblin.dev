@@ -20,6 +20,9 @@ bun run test          # Playwright, against the built site
 bun run test:unit     # unit tests beside the code
 ```
 
+The skeleton terminal chat page lives at `/chat/` (not linked or indexed yet),
+and its `/ask` Worker is in [`worker/`](worker/README.md).
+
 See [AGENTS.md](AGENTS.md) for the repo layout, the build chain, and the design
 system rules. The VS Code embed is built in
 [tatimblin/vscode-fleet](https://github.com/tatimblin/vscode-fleet).

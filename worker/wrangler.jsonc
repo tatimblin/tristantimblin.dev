@@ -1,0 +1,23 @@
+{
+	// The /ask Worker for the /chat page (src/pages/chat.astro).
+	// Run locally:  cd worker && bunx wrangler dev
+	"name": "tristantimblin-ask",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	// The bike log ships inside the Worker, read as text.
+	"rules": [{ "type": "Text", "globs": ["**/*.csv"], "fallthrough": true }],
+	// Workers AI. Unused until AI_ENABLED is "true".
+	"ai": { "binding": "AI" },
+	"vars": {
+		"AI_ENABLED": "false",
+		// An AI Gateway id, once one exists, for caching, rate limits and spend caps.
+		"AI_GATEWAY": ""
+	},
+	// `wrangler dev --env local`: no AI binding, so it runs with no Cloudflare
+	// login (Workers AI always runs on the account, even in dev).
+	"env": {
+		"local": {
+			"vars": { "AI_ENABLED": "false", "AI_GATEWAY": "" }
+		}
+	}
+}

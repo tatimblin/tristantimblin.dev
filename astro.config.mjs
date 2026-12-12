@@ -70,14 +70,15 @@ export default defineConfig({
 		mdx(),
 		// Keep noindex pages out of the sitemap: the /txt tag lists (thin
 		// archive — /txt and the posts carry the content), and the
-		// workbenches, /dotgrid and /design-system.
+		// workbenches, /dotgrid and /design-system, and the /chat skeleton.
 		sitemap({
 			filter: (page) => {
 				const { pathname } = new URL(page);
 				return (
 					!pathname.startsWith('/txt/tag/') &&
 					!pathname.startsWith('/dotgrid/') &&
-					!pathname.startsWith('/design-system/')
+					!pathname.startsWith('/design-system/') &&
+					!pathname.startsWith('/chat/')
 				);
 			},
 			// A post or demo carries its `modified` (else `date`) as lastmod;

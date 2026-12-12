@@ -93,13 +93,24 @@ const cellPoint = async (el: Locator, i: number) => {
 	return { x: box.x + x * k, y: box.y + y * k };
 };
 
-/** A day of this kind, not a PR day, clear of the label: from ring 2 out
- *  (or a later index). One read of the page. */
+/** A day of this kind, not a PR day nor beside one, clear of the label:
+ *  from ring 2 out (or a later index). Beside one, a tap is not the day's:
+ *  Chromium's touch adjustment moves a tap that lands next to a link onto
+ *  the link, the PR day's. One read of the page. */
 const findDay = async (el: Locator, kind: "repo" | "stars", from = 7) => {
 	const { projects, prs } = await dayData(el);
-	const units = spiral(projects.length).map(([q, r]) => centre(q, r));
+	const cells = spiral(projects.length);
+	const units = cells.map(([q, r]) => centre(q, r));
+	const besidePr = cells.map(([q, r]) =>
+		prs.some((p) => {
+			const [pq, pr] = cells[p]!;
+			const dq = q - pq;
+			const dr = r - pr;
+			return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2 === 1;
+		}),
+	);
 	const i = await el.evaluate(
-		(e, { units, want, from, prs, has, W }) => {
+		(e, { units, want, from, prs, besidePr, has, W }) => {
 			const box = e.querySelector("[data-gh-layer]")!.getBoundingClientRect();
 			const l = e.querySelector("[data-gh-label]")!.getBoundingClientRect();
 			const b = e.querySelector(".wx-gh-body")!.getBoundingClientRect();
@@ -107,7 +118,7 @@ const findDay = async (el: Locator, kind: "repo" | "stars", from = 7) => {
 			const inside = (r: DOMRect, x: number, y: number, m: number) =>
 				x > r.left - m && x < r.right + m && y > r.top - m && y < r.bottom + m;
 			for (let i = from; i < units.length; i++) {
-				if (prs.includes(i) || has[i] !== want) continue;
+				if (prs.includes(i) || besidePr[i] || has[i] !== want) continue;
 				const [ux, uy] = units[i]!;
 				const x = box.x + ux * k;
 				const y = box.y + uy * k;
@@ -115,7 +126,7 @@ const findDay = async (el: Locator, kind: "repo" | "stars", from = 7) => {
 			}
 			return -1;
 		},
-		{ units, want: kind === "repo", from, prs, has: projects.map((p) => !!p), W: VIEW_W },
+		{ units, want: kind === "repo", from, prs, besidePr, has: projects.map((p) => !!p), W: VIEW_W },
 	);
 	if (i < 0) throw new Error(`no ${kind} day clear of the label`);
 	return { i, project: projects[i]! };
