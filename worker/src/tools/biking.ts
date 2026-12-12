@@ -20,8 +20,19 @@ export interface MonthRides {
 	known: boolean;
 	miles: number;
 	rides: number;
-	/** The month began before the log did: counted from `from` only. */
+	/** The first day the figure covers, when it isn't the 1st: the log's
+	 *  first day (the month began before the log did), or a day in the month
+	 *  before (the log has no snapshot across the 1st and the totals moved
+	 *  over the gap, so that riding can't be split off). */
 	from?: string;
+	/** The last day the figure covers, when it isn't the month's last: the
+	 *  log's latest day (the month isn't over), or its last snapshot in the
+	 *  month (the nights after it are missing and the totals moved before
+	 *  the next one, which the following month counts instead). */
+	to?: string;
+	/** True when the figure covers exactly the month, the 1st to its last
+	 *  day; false whenever `from` or `to` is set. */
+	exact: boolean;
 }
 
 /** One of the last 7 days. The log is a snapshot a night, and a night can
@@ -50,6 +61,9 @@ export interface RidesResult {
 	hours: number;
 	/** Lifetime average speed. */
 	mph: number;
+	/** Riding since the log's first day: the latest row less the first.
+	 *  The lifetime totals above include the account's riding before it. */
+	sinceLog: { miles: number; rides: number };
 	/** Each of the last 7 days, oldest first. See `WeekDay`. */
 	week: WeekDay[];
 	month?: MonthRides;
@@ -85,19 +99,45 @@ export const rideLog = defineDataset<RideRow[]>({
 const dayNumber = (date: string) => Date.parse(date + "T00:00:00Z") / 864e5;
 const dateOf = (n: number) => new Date(n * 864e5).toISOString().slice(0, 10);
 
-/** Riding in one month: the last row of the month less the last row before it. */
+/** The last day of a month: "2026-02" → "2026-02-28". */
+export const monthEnd = (key: string) => {
+	const [y, m] = key.split("-").map(Number) as [number, number];
+	return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+
+const same = (a: RideRow, b: RideRow) => a.miles === b.miles && a.rides === b.rides;
+
+/** Riding in one month: the last row of the month less the last row before
+ *  it, which covers the day after that row through the month's last row.
+ *  The log can miss nights, so that span isn't always the month: across a
+ *  gap the totals moved over, it starts before the 1st (`from`) or stops
+ *  short of the month's end (`to`), the same way a missed night folds into
+ *  the next day in the week. A gap the totals didn't move across is days
+ *  off, and the month's edge stays exact. */
 export function monthRides(rows: readonly RideRow[], key: string): MonthRides {
 	const inMonth = rows.filter((r) => r.date.startsWith(key));
+	const first = inMonth[0];
 	const last = inMonth.at(-1);
-	if (!last) return { key, known: false, miles: 0, rides: 0 };
+	if (!first || !last) return { key, known: false, miles: 0, rides: 0, exact: false };
 	const before = rows.filter((r) => r.date < key).at(-1);
-	const base = before ?? inMonth[0]!;
+	const after = rows.find((r) => r.date > last.date);
+	const base = before ?? first;
+	const firstDay = `${key}-01`;
+	const lastDay = monthEnd(key);
+	// Before the log: from its first row. Across a gap into the month the
+	// totals moved over: from the day after the row before it.
+	const start = !before ? first.date : dateOf(dayNumber(before.date) + 1) < firstDay && !same(before, first) ? dateOf(dayNumber(before.date) + 1) : firstDay;
+	// The month's last row, unless the nights after it to the next row were days off.
+	const end = last.date === lastDay || (after && same(last, after)) ? lastDay : last.date;
 	return {
 		key,
 		known: true,
 		miles: Math.max(0, last.miles - base.miles),
 		rides: Math.max(0, last.rides - base.rides),
-		...(before ? {} : { from: base.date }),
+		// The log's first day is named even on a 1st: the figure is the riding after its snapshot.
+		...(start !== firstDay || !before ? { from: start } : {}),
+		...(end !== lastDay ? { to: end } : {}),
+		exact: start === firstDay && !!before && end === lastDay,
 	};
 }
 
@@ -162,6 +202,7 @@ export function rides(rows: readonly RideRow[], args: { month?: string } = {}): 
 		rides: last.rides,
 		hours,
 		mph: hours > 0 ? last.miles / hours : 0,
+		sinceLog: { miles: Math.max(0, last.miles - first.miles), rides: Math.max(0, last.rides - first.rides) },
 		week,
 		...(args.month ? { month: monthRides(rows, args.month) } : {}),
 	};

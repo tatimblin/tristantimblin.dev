@@ -23,6 +23,17 @@ const cap = bikeRides as unknown as {
 	toModel: (r: unknown) => Record<string, any>;
 	facts: (r: unknown) => (string | number)[];
 };
+/** The real log around its Sep 15–30, 2026 gap and Nov 30 (no snapshot either). */
+const GAPS = `date,rides,distance,duration
+2025-11-22,701,937.6283337570001,396842
+2026-09-14,1038,1551.353363602,571451
+2026-10-01,1060,1594.5193856009998,583360
+2026-10-31,1090,1648.6128380060002,599693
+2026-11-01,1090,1648.6128380060002,599693
+2026-11-29,1119,1703.19655213,614415
+2026-12-01,1120,1705.1563562640001,614990
+2026-12-12,1135,1731.803851599,623219
+`;
 const sources = (input: { view?: string } = {}) => [...cap.facts(r).map(String), ridesText(r, input)];
 
 describe("a night the log missed", () => {
@@ -88,5 +99,77 @@ describe("the month a question can name", () => {
 	test("monthsSince", () => {
 		expect(monthsSince("2025-02-10", "2024-11")).toEqual(["2025-02", "2025-01", "2024-12", "2024-11"]);
 		expect(monthsSince("2024-11-01", "2024-11")).toEqual(["2024-11"]);
+	});
+});
+
+describe("a month the log's gaps spill over", () => {
+	const at = (month: string) => rides(parseRides(GAPS), { month })!;
+	const oct = at("2026-10");
+	const nov = at("2026-11");
+	test("October is measured from Sep 15, and says so", () => {
+		expect(oct.month).toMatchObject({ from: "2026-09-15", rides: 52, exact: false });
+		expect(ridesText(oct, { month: "2026-10" })).toBe(
+			"I can't count October 2026 exactly: my log has a gap across its start. From September 15 to October 31, 2026 I rode 97.3 miles over 52 rides.",
+		);
+		const w = cap.toWidget(oct, { view: "total" });
+		expect(w.data.caption).toBe("covers Sep 15 – Oct 31: gaps in my log");
+	});
+	test("November stops at its last snapshot, Nov 29", () => {
+		expect(ridesText(nov, { month: "2026-11" })).toBe(
+			"I can't count November 2026 exactly: my log has a gap across its end. From November 1 to November 29, 2026 I rode 54.6 miles over 29 rides.",
+		);
+		expect(cap.toWidget(nov, { view: "total" }).data.caption).toBe("covers Nov 1 – Nov 29: gaps in my log");
+	});
+	test("the model gets the span and is told not to compare months as exact", () => {
+		const m = cap.toModel(oct);
+		expect(m.month.covers).toEqual({ from: "2026-09-15", to: "2026-10-31" });
+		expect(m.note).toContain("NOT exactly October 2026");
+		expect(m.note).toContain("never compare it with another month");
+	});
+	test("the span's dates ground", () => {
+		const src = [...cap.facts(oct).map(String), ridesText(oct, { month: "2026-10" })];
+		expect(ungrounded("From Sep 15 to Oct 31 I rode 97.3 miles over 52 rides.", src)).toEqual([]);
+		expect(ungrounded("Sep 15 – Oct 31: 97.3 miles.", src)).toEqual([]);
+	});
+	test("an exact month says just the month", () => {
+		const full = rides(parseRides(GAPS.replace("2026-11-29,", "2026-11-30,")), { month: "2026-11" })!;
+		expect(full.month!.exact).toBe(true);
+		expect(ridesText(full, { month: "2026-11" })).toBe("In November 2026 I rode 54.6 miles over 29 rides.");
+		expect(cap.toWidget(full, { view: "total" }).data.caption).toBeUndefined();
+		expect(cap.toModel(full).month.covers).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+	});
+	test("this month, still running, says so", () => {
+		const dec = rides(parseRides(GAPS.replace("2026-11-29,", "2026-11-30,")), { month: "2026-12" })!;
+		expect(ridesText(dec, { month: "2026-12" })).toBe("So far in December 2026, through December 12, 2026, I rode 28.6 miles over 16 rides.");
+		expect(cap.toWidget(dec, { view: "total" }).data.caption).toBe("so far, through Dec 12");
+	});
+});
+
+describe("lifetime totals and the log's own", () => {
+	const r = rides(parseRides(GAPS), { month: "2025-06" })!;
+	test("the model reads lifetime as the whole account and gets the riding since the log apart", () => {
+		const m = cap.toModel(r);
+		expect(m.lifetime).toMatchObject({ miles: r.miles, rides: 1135 });
+		expect(m.lifetime.about).toContain("NOT the riding since logStart");
+		expect(m.logStart).toBe("2025-11-22");
+		expect(m.sinceLogStart).toMatchObject({ from: "2025-11-22", rides: 434 });
+		expect(m.sinceLogStart.miles).toBeCloseTo(1731.804 - 937.628, 2);
+		expect(m.miles).toBeUndefined();
+	});
+	test("a month before the log names the riding since it started, not the lifetime as since", () => {
+		const text = ridesText(r, { month: "2025-06" });
+		expect(text).toBe(
+			"My ride log only starts on November 22, 2025, so I can't see June 2025. Since then I've ridden 794.2 miles over 434 rides. Counting my riding from before the log, my Bay Wheels lifetime total is 1,731.8 miles over 1,135 rides.",
+		);
+		// The live mistake: lifetime miles as the riding since Nov 22, 2025.
+		expect(text).not.toContain("Since then I've ridden 1,731.8");
+		expect(text).not.toMatch(/since (Nov(ember)? 22, 2025|then)[^.]*1,731\.8/i);
+		const src = [...cap.facts(r).map(String), text];
+		expect(ungrounded("Since November 22, 2025 I've ridden 794.2 miles over 434 rides.", src)).toEqual([]);
+	});
+	test("the description says which is which", () => {
+		const d = REGISTRY.tools("2026-12-12").find((t) => t.name === "rides")!.description;
+		expect(d).toContain("whole Bay Wheels account");
+		expect(d).toContain("sinceLogStart");
 	});
 });

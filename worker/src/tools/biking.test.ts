@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { monthRides, parseRides, rides, weekSpans, weekTotals } from "./biking";
+import { monthEnd, monthRides, parseRides, rides, weekSpans, weekTotals } from "./biking";
 
 const CSV = `date,rides,distance,duration
 2025-11-22,701,937.6,396842
@@ -28,15 +28,51 @@ describe("monthRides", () => {
 		expect(m.known).toBe(true);
 		expect(m.miles).toBeCloseTo(990.0 - 949.8, 5);
 		expect(m.rides).toBe(31);
-		expect(m.from).toBeUndefined();
+		// No snapshot Nov 28–30, and the totals moved by Dec 1: those days are in.
+		expect(m.from).toBe("2025-11-28");
+		expect(m.to).toBeUndefined();
+		expect(m.exact).toBe(false);
 	});
 	test("the month the log starts in counts from its first row", () => {
 		const m = monthRides(rows, "2025-11");
 		expect(m.from).toBe("2025-11-22");
+		// Nov 28–30 went to December's figure.
+		expect(m.to).toBe("2025-11-27");
 		expect(m.miles).toBeCloseTo(12.2, 5);
 		expect(m.rides).toBe(8);
 	});
+	test("a month whose edges have snapshots is exact", () => {
+		const exact = parseRides("date,rides,distance,duration\n2026-02-28,1,10,0\n2026-03-05,3,14,0\n2026-03-31,5,20,0\n2026-04-01,6,21,0\n");
+		expect(monthRides(exact, "2026-03")).toEqual({ key: "2026-03", known: true, miles: 10, rides: 4, exact: true });
+	});
+	test("a gap the totals didn't move across keeps the edge exact", () => {
+		// No snapshot Feb 26 – Mar 1 or Mar 30 – Apr 1, but nothing moved over either gap.
+		const still = parseRides("date,rides,distance,duration\n2026-02-25,1,10,0\n2026-03-02,1,10,0\n2026-03-29,4,16,0\n2026-04-02,4,16,0\n");
+		expect(monthRides(still, "2026-03")).toEqual({ key: "2026-03", known: true, miles: 6, rides: 3, exact: true });
+	});
+	test("a month the log is still in runs to its latest day", () => {
+		const m = monthRides(rows, "2026-01");
+		expect(m).toMatchObject({ to: "2026-01-08", exact: false });
+		expect(m.from).toBeUndefined();
+	});
 	test("a month outside the log is unknown", () => expect(monthRides(rows, "2024-05").known).toBe(false));
+	test("the monthEnd of February", () => {
+		expect(monthEnd("2026-02")).toBe("2026-02-28");
+		expect(monthEnd("2028-02")).toBe("2028-02-29");
+		expect(monthEnd("2026-12")).toBe("2026-12-31");
+	});
+	// The real log: no snapshot Sep 15–30, 2026, and 22 rides happened in it.
+	test("the real log: October takes in late September, November stops on the 29th", () => {
+		const real = parseRides(readFileSync(new URL("../../../src/data/bike-stats.csv", import.meta.url), "utf8"));
+		const oct = monthRides(real, "2026-10");
+		expect(oct).toMatchObject({ from: "2026-09-15", exact: false, rides: 52 });
+		expect(oct.to).toBeUndefined();
+		expect(oct.miles).toBeCloseTo(1648.613 - 1551.353, 2);
+		const nov = monthRides(real, "2026-11");
+		expect(nov).toMatchObject({ to: "2026-11-29", exact: false, rides: 29 });
+		expect(nov.from).toBeUndefined();
+		expect(nov.miles).toBeCloseTo(1703.197 - 1648.613, 2);
+	});
 });
 
 describe("rides", () => {
@@ -48,6 +84,11 @@ describe("rides", () => {
 		expect(r.rides).toBe(748);
 		expect(r.hours).toBeCloseTo(414000 / 3600, 5);
 		expect(r.mph).toBeCloseTo(1010 / (414000 / 3600), 5);
+	});
+	test("since the log started: the latest row less the first, not the lifetime totals", () => {
+		const r = rides(rows)!;
+		expect(r.sinceLog.rides).toBe(748 - 701);
+		expect(r.sinceLog.miles).toBeCloseTo(1010 - 937.6, 5);
 	});
 	test("the last 7 days, oldest first: a day with no snapshot is unknown, and the next snapshot covers it", () => {
 		const week = rides(rows)!.week;

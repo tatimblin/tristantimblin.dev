@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { defineCapability } from "../core/capability";
 import { count, dayRange, longDate, miles, monthLabel, monthsSince, recentMonths, shortDate } from "../core/format";
-import { rideLog, rides, weekSpans, weekTotals, type RidesResult, type WeekDay } from "../tools/biking";
+import { monthEnd, rideLog, rides, weekSpans, weekTotals, type MonthRides, type RidesResult, type WeekDay } from "../tools/biking";
 import { list, stat } from "../widgets";
 
 /** "2026-12-12" → "2026-11". */
@@ -24,6 +24,36 @@ const dayLabel = (d: WeekDay) => (d.from ? dayRange(d.from, d.date) : shortDate(
 
 /** Days in a span, both ends counted. */
 const spanDays = (d: WeekDay) => (d.from ? Math.round((Date.parse(d.date) - Date.parse(d.from)) / 864e5) + 1 : 1);
+
+/** What a month's figure covers: its first and last days, and why that
+ *  isn't the month when it isn't (see `MonthRides`). */
+export function monthSpan(r: RidesResult, m: MonthRides) {
+	const start = m.from ?? `${m.key}-01`;
+	const end = m.to ?? monthEnd(m.key);
+	return {
+		start,
+		end,
+		/** The month began before the log did. */
+		logStart: m.from === r.since,
+		/** A gap across the 1st: the figure takes in days of the month before. */
+		gapBefore: m.from !== undefined && m.from < m.key,
+		/** The month isn't over: it runs to the log's latest day. */
+		ongoing: m.to !== undefined && m.to === r.asOf,
+		/** A gap across the month's end: its last days went to the next month. */
+		gapAfter: m.to !== undefined && m.to !== r.asOf,
+	};
+}
+
+/** "September 15 to October 31, 2026"; the first year too when they differ. */
+const longRange = (from: string, to: string) =>
+	from.slice(0, 4) === to.slice(0, 4) ? `${longDate(from).replace(/, \d{4}$/, "")} to ${longDate(to)}` : `${longDate(from)} to ${longDate(to)}`;
+
+/** "Sep 15 – Oct 31". */
+const shortRange = (from: string, to: string) => `${shortDate(from)} – ${shortDate(to)}`;
+
+/** Lifetime totals next to the log's own, so neither reads as the other. */
+const sinceLogText = (r: RidesResult) =>
+	`Since then I've ridden ${miles(r.sinceLog.miles)} miles over ${count(r.sinceLog.rides)} rides. Counting my riding from before the log, my Bay Wheels lifetime total is ${miles(r.miles)} miles over ${count(r.rides)} rides.`;
 
 const listOf = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
@@ -71,10 +101,35 @@ export function ridesText(r: RidesResult | null, input: { month?: string; view?:
 	const recent = week > 0 ? `In the last 7 days I rode ${miles(week)} miles.` : "I haven't ridden in the last 7 days.";
 	const m = r.month;
 	if (!m) return `${life} ${recent}`;
-	if (!m.known) return `My ride log only starts on ${longDate(r.since)}, so I can't see ${monthLabel(m.key)}. ${life}`;
-	const when = m.from ? `From ${longDate(m.from)}, when my log starts, to the end of ${monthLabel(m.key)}` : `In ${monthLabel(m.key)}`;
-	if (m.miles === 0) return `${when} I didn't ride at all.`;
-	return `${when} I rode ${miles(m.miles)} miles over ${count(m.rides)} rides.`;
+	if (!m.known)
+		return m.key < r.since
+			? `My ride log only starts on ${longDate(r.since)}, so I can't see ${monthLabel(m.key)}. ${sinceLogText(r)}`
+			: `My ride log has no record for ${monthLabel(m.key)}. ${life}`;
+	const s = monthSpan(r, m);
+	const rode = m.miles === 0 ? "I didn't ride at all." : `I rode ${miles(m.miles)} miles over ${count(m.rides)} rides.`;
+	if (m.exact) return `In ${monthLabel(m.key)} ${rode}`;
+	if (!s.gapBefore && !s.gapAfter) {
+		if (s.logStart && !s.ongoing) return `From ${longDate(m.from!)}, when my log starts, to the end of ${monthLabel(m.key)} ${rode}`;
+		if (s.ongoing && !s.logStart) return `So far in ${monthLabel(m.key)}, through ${longDate(m.to!)}, ${rode}`;
+	}
+	// Gaps in the log: say the days the figure really covers, and that it isn't the month.
+	const why = [
+		...(s.logStart ? [`my log starts on ${longDate(s.start)}`] : []),
+		...(s.gapBefore ? [`my log has a gap across its start`] : []),
+		...(s.gapAfter ? [`my log has a gap across its end`] : []),
+		...(s.ongoing ? [`my log runs only to ${longDate(s.end)}`] : []),
+	];
+	return `I can't count ${monthLabel(m.key)} exactly: ${listOf(why)}. From ${longRange(s.start, s.end)} ${rode}`;
+}
+
+/** A month card's caption when its figure isn't exactly the month. */
+function monthCaption(r: RidesResult, m: MonthRides): string {
+	const s = monthSpan(r, m);
+	if (!s.gapBefore && !s.gapAfter) {
+		if (s.logStart && !s.ongoing) return `since ${shortDate(s.start)}, when my log starts`;
+		if (s.ongoing && !s.logStart) return `so far, through ${shortDate(s.end)}`;
+	}
+	return `covers ${shortRange(s.start, s.end)}${s.gapBefore || s.gapAfter ? ": gaps in my log" : ""}`;
 }
 
 export const bikeRides = defineCapability({
@@ -82,7 +137,7 @@ export const bikeRides = defineCapability({
 	topic: "his bike rides",
 	hint: "my Bay Wheels rides, all time or a month like November",
 	description:
-		"Tristan's Bay Wheels bike riding, from his ride log. With month \"all\": lifetime miles, rides and average speed, plus the last 7 days. With a month: that month's miles and rides. The log starts in late 2025. Pick view \"by_day\" when the question is about recent days or a day-by-day breakdown, otherwise \"total\".",
+		"Tristan's Bay Wheels bike riding, from his ride log. With month \"all\": lifetime miles, rides and average speed (for his whole Bay Wheels account, including riding from before the log), plus the last 7 days. With a month: that month's miles and rides, and the days the figure really covers. The daily log starts in late 2025 (logStart); sinceLogStart is the riding since then, which is less than the lifetime total. Pick view \"by_day\" when the question is about recent days or a day-by-day breakdown, otherwise \"total\".",
 	input,
 	trust: "own",
 	sources: [rideLog],
@@ -97,8 +152,35 @@ export const bikeRides = defineCapability({
 		if (!r) return null;
 		const { miles: weekMiles, rides: weekRides, days, off, noRecord, best } = weekTotals(r.week);
 		const strip = ({ known, ...d }: WeekDay) => (known ? d : { date: d.date, noRecord: true });
+		const { since, asOf, miles: lifeMiles, rides: lifeRides, hours, mph, sinceLog, month } = r;
+		const span = month?.known ? monthSpan(r, month) : undefined;
+		const notes = [
+			...(noRecord.length
+				? [
+						"The log is one snapshot a night, and some nights are missing. The dates in last7Days.noRecord have no snapshot: they are unknown, NOT days off, so never say I didn't ride on them. A week entry with `from` covers every day from `from` through `date` together: say it as a range (\"Dec 7–8: N miles\"), never split it or credit it to one day. daysRidden counts such a range once.",
+					]
+				: []),
+			...(month && span && !month.exact
+				? [
+						`month is NOT exactly ${monthLabel(month.key)}: its miles and rides cover ${span.start} through ${span.end} (month.covers), because ${listOf([
+							...(span.logStart ? ["the log starts then"] : []),
+							...(span.gapBefore || span.gapAfter ? ["the log is missing nights at the month's edge and riding across a gap can't be split by day"] : []),
+							...(span.ongoing ? ["the month isn't over"] : []),
+						])}. Say the figure covers those dates (\"${shortRange(span.start, span.end)}: N miles\"), never call it the month's total, and never compare it with another month as if either were exact.`,
+					]
+				: []),
+		];
 		return {
-			...r,
+			lifetime: {
+				about: "Tristan's whole Bay Wheels account, including all his riding from before logStart. NOT the riding since logStart: for that, use sinceLogStart.",
+				miles: lifeMiles,
+				rides: lifeRides,
+				hours,
+				mph,
+			},
+			logStart: since,
+			asOf,
+			sinceLogStart: { from: since, to: asOf, miles: sinceLog.miles, rides: sinceLog.rides },
 			week: weekSpans(r.week).map(strip),
 			last7Days: {
 				miles: weekMiles,
@@ -108,11 +190,8 @@ export const bikeRides = defineCapability({
 				...(noRecord.length ? { noRecord } : {}),
 				...(best ? { bestDay: strip(best) } : {}),
 			},
-			...(noRecord.length
-				? {
-						note: "The log is one snapshot a night, and some nights are missing. The dates in last7Days.noRecord have no snapshot: they are unknown, NOT days off, so never say I didn't ride on them. A week entry with `from` covers every day from `from` through `date` together: say it as a range (\"Dec 7–8: N miles\"), never split it or credit it to one day. daysRidden counts such a range once.",
-					}
-				: {}),
+			...(month ? { month: { ...month, ...(span ? { covers: { from: span.start, to: span.end } } : {}) } } : {}),
+			...(notes.length ? { note: notes.join(" ") } : {}),
 		};
 	},
 	// Everything either card or template can show: lifetime totals, the
@@ -130,6 +209,8 @@ export const bikeRides = defineCapability({
 			r.rides,
 			r.hours,
 			r.mph,
+			r.sinceLog.miles,
+			r.sinceLog.rides,
 			// A day with no record gives its date only: its 0 isn't a figure.
 			...r.week.flatMap((d) => (d.known ? [d.date, d.miles, d.rides, ...(d.from ? [d.from, `${spanDays(d)} days`] : [])] : [d.date])),
 			`${r.week.length} days`,
@@ -138,7 +219,9 @@ export const bikeRides = defineCapability({
 			t.days,
 			t.off,
 			t.noRecord.length,
-			...(r.month ? [r.month.key, r.month.miles, r.month.rides, ...(r.month.from ? [r.month.from] : [])] : []),
+			...(r.month ? [r.month.key, r.month.miles, r.month.rides] : []),
+			// The days a month's figure covers, its ends named in the template.
+			...(r.month?.known ? Object.values(monthSpan(r, r.month)).filter((v) => typeof v === "string") : []),
 		];
 	},
 	toText: (r, input) => ridesText(r, input),
@@ -168,7 +251,7 @@ export const bikeRides = defineCapability({
 				value: miles(m.miles),
 				unit: "mi",
 				items: [{ label: "rides", value: count(m.rides) }],
-				...(m.from ? { caption: `since ${shortDate(m.from)}, when my log starts` } : {}),
+				...(m.exact ? {} : { caption: monthCaption(r, m) }),
 			});
 		return stat.make({
 			name: "biking",

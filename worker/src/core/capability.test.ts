@@ -101,7 +101,10 @@ describe("dispatch", () => {
 		const text = async (input: Record<string, unknown>, csv = CSV) =>
 			(await REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load: memoryLoader(() => csv), today: TODAY })).text;
 		expect(await text({})).toBe("I've ridden 552.3 miles on Bay Wheels bikes over 125 rides. In the last 7 days I rode 12.3 miles.");
-		expect(await text({ month: "2026-11" })).toBe("In November 2026 I rode 60.0 miles over 30 rides.");
+		// No snapshot Oct 2–31 and the totals moved by Nov 1: the figure starts Oct 2, and says so.
+		expect(await text({ month: "2026-11" })).toBe(
+			"I can't count November 2026 exactly: my log has a gap across its start. From October 2 to November 30, 2026 I rode 60.0 miles over 30 rides.",
+		);
 		// by_day is the last 7 days, whatever the month, as its list is. The
 		// log skips Dec 1–10, so Dec 11's row covers them, and says so.
 		const gap = "My log has no record for Dec 1–10, so Dec 1–11 is counted together.";
