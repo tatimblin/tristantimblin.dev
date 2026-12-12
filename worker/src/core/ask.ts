@@ -37,24 +37,44 @@ export const SUGGESTIONS = [
 
 export const MAX_QUESTION = 200;
 
-/** The opening line, as a heading: each capability is a phrase to click. */
+// WHEN A HEADING SHOWS. One breakout per answer: a widget when there is data
+// to show, a heading when there isn't. So a heading opens an answer that is
+// an overview, never one that already has a widget, and body text always
+// follows it with the detail. Today that is the opening, "help" or "who are
+// you", and the "I don't know that yet" answer, which turns a dead end into
+// links to what I do know. Narrow answers (a month's rides, what's playing)
+// stay body text and their widget.
+
+/** The two things I know, as links that ask about each. */
+const KNOWS: HeadingEvent["parts"] = [
+	{ text: "his bike rides", ask: "how far have you biked?" },
+	" and ",
+	{ text: "what he's listening to", ask: "what are you listening to?" },
+	".",
+];
+
+/** The opening line: each capability is a phrase to click. */
 const OPENING: HeadingEvent = {
 	type: "heading",
-	parts: [
-		"Hi, I'm an uploaded copy of Tristan. So far I know two things about him: ",
-		{ text: "his bike rides", ask: "how far have you biked?" },
-		" and ",
-		{ text: "what he's listening to", ask: "what are you listening to?" },
-		".",
-	],
+	parts: ["Hi, I'm an uploaded copy of Tristan. So far I know two things about him: ", ...KNOWS],
 };
 
 const OPENING_TEXT = "Click either, or ask me something below.";
 
-const HELP =
-	"I can tell you about my Bay Wheels rides (all time, or a month like November) and what I'm playing on Spotify. More of me is still uploading.";
+const HELP_HEADING: HeadingEvent = {
+	type: "heading",
+	parts: ["I'm an uploaded copy of Tristan, and so far I know ", ...KNOWS],
+};
 
-const SHRUG = "I don't know about that yet. So far I only know my bike rides and my music.";
+const HELP =
+	"Ask about my Bay Wheels rides, all time or a month like November, or what I'm playing on Spotify. More of me is still uploading.";
+
+const SHRUG_HEADING: HeadingEvent = {
+	type: "heading",
+	parts: ["I don't know about that yet. So far I only know ", ...KNOWS],
+};
+
+const SHRUG = "More of me is still uploading.";
 
 /** The first thing the terminal says. A model can write this nightly later. */
 export async function* opening(): AsyncGenerator<AskEvent> {
@@ -79,12 +99,14 @@ export async function* ask(question: string, src: Sources, opts: AskOptions = {}
 		route = keywordRoute(q, today);
 	}
 	if (route.kind === "help") {
+		yield HELP_HEADING;
 		yield { type: "text", text: HELP };
 		yield { type: "suggest", questions: SUGGESTIONS };
 		yield { type: "done" };
 		return;
 	}
 	if (route.kind === "none") {
+		yield SHRUG_HEADING;
 		yield { type: "text", text: SHRUG };
 		yield { type: "suggest", questions: SUGGESTIONS };
 		yield { type: "done" };

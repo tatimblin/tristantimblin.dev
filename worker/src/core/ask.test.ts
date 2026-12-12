@@ -57,10 +57,19 @@ describe("ask", () => {
 		const ev = await all(ask("how far have you biked", broken, TODAY));
 		expect((ev[1] as { text: string }).text).toStartWith("My ride log is empty");
 	});
-	test("help and unknown questions offer suggestions", async () => {
-		for (const q of ["help", "where should I eat?"]) {
+	test("help, who-are-you and unknown questions open with a heading linking what I know", async () => {
+		for (const q of ["help", "who are you?", "where should I eat?"]) {
 			const ev = await all(ask(q, src(), TODAY));
-			expect(ev.map((e) => e.type)).toEqual(["text", "suggest", "done"]);
+			expect(ev.map((e) => e.type)).toEqual(["heading", "text", "suggest", "done"]);
+			const links = (ev[0] as HeadingEvent).parts.filter((p) => typeof p !== "string");
+			expect(links.map((l) => l.ask)).toEqual(["how far have you biked?", "what are you listening to?"]);
+		}
+	});
+	test("an answer with a widget has no heading: one breakout per answer", async () => {
+		for (const q of ["how far have you biked?", "how much did you ride in november?", "what are you listening to?"]) {
+			const ev = await all(ask(q, src({ playing: true, track: "New Slang", artists: "The Shins" }), TODAY));
+			expect(ev.some((e) => e.type === "widget")).toBe(true);
+			expect(ev.some((e) => e.type === "heading")).toBe(false);
 		}
 	});
 	test("a writer's words replace the templates; null keeps them", async () => {
