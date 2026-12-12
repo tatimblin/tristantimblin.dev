@@ -200,6 +200,10 @@ export interface CheckResult {
 	skipped?: boolean;
 }
 
+/** "I", "I'm", "I've", "my", "My", "me", "mine", any case, as whole words
+ *  ("Mine" yes, "mineral" no). */
+export const FIRST_PERSON = /(?<![\p{L}\p{N}'’])(?:i(?:['’](?:m|ve|d|ll))?|my|me|mine|myself)(?![\p{L}\p{N}]|['’]\p{L})/iu;
+
 const show = (p: Pattern) => (typeof p === "string" ? JSON.stringify(p) : String(p));
 const has = (text: string, p: Pattern) => (typeof p === "string" ? text.toLowerCase().includes(p.toLowerCase()) : p.test(text));
 
@@ -285,7 +289,7 @@ export function grade({ view: v, expect: x, ran, earlier, today, logged }: Grade
 	for (const p of x.includes ?? []) check("includes", has(text, p), `missing ${show(p)}`);
 	if (x.includesAny?.length) check("includes_any", x.includesAny.some((p) => has(text, p)), `none of ${x.includesAny.map(show).join(", ")}`);
 	for (const p of x.excludes ?? []) check("excludes", !has(text, p), `has ${show(p)}`);
-	if (x.firstPerson) check("first_person", /\b(?:I|I'm|I’m|I've|I’ve|I'd|my|me|mine)\b/.test(text), "no I, my or me");
+	if (x.firstPerson) check("first_person", FIRST_PERSON.test(text), "no I, my or me");
 
 	// Fixed copy (help, the shrug, a limit) isn't the model's: only the
 	// model's words and templates are held to the reply checks.

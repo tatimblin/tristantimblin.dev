@@ -49,7 +49,7 @@ And whatever the case asks for:
   the log is read; otherwise it's worked out from the events;
 - `includes` (every one), `includes_any` (one of), `excludes` (none):
   case-insensitive substrings or regexes over the words shown;
-- `first_person`: an "I", "my" or "me".
+- `first_person`: an "I", "my" or "me" (any case, whole words: "My", "I've").
 
 Figures are never written into a case. A `data` function works them out
 from the ride log at run time with the Worker's own code (`num`, `date`,

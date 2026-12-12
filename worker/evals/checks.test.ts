@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AskEvent } from "../src/core/events";
 import { NOT_ON } from "../src/core/ask";
-import { grade, groundsFor, merge, observe, rerun, sentenceCount, usedOf, type CheckResult, type Expect } from "./checks";
+import { FIRST_PERSON, grade, groundsFor, merge, observe, rerun, sentenceCount, usedOf, type CheckResult, type Expect } from "./checks";
 import { anyOf, date, makeData, monthCovers, num, range } from "./data";
 import { parseLog, turnLog } from "./logs";
 
@@ -168,6 +168,11 @@ describe("grade: each check passes and fails", () => {
 	test("first_person", async () => {
 		passes((await run(lifetime(), { firstPerson: true })).checks, "first_person");
 		fails((await run(lifetime("Tristan has ridden 112.3 miles."), { firstPerson: true })).checks, "first_person");
+		// Capitalised, any case, on word boundaries: the live Sonnet reply that
+		// failed it, and the contractions.
+		passes((await run(lifetime("My lifetime total is 1,731.8 miles over 1,135 rides on Bay Wheels."), { firstPerson: true, grounded: false })).checks, "first_person");
+		for (const s of ["My total.", "Me, mostly.", "I'm out.", "I’ve ridden.", "I've ridden.", "Mine is longer.", "That was all me.", "i rode"]) expect(FIRST_PERSON.test(s)).toBe(true);
+		for (const s of ["Tristan rode.", "Mineral water.", "Meet the team.", "Myriad rides.", "Image of a bike.", "Item: bike.", "iMac"]) expect(FIRST_PERSON.test(s)).toBe(false);
 	});
 	test("max_sentences: a model reply, not a template or fixed copy", async () => {
 		const four = `${LIFE} That's a lot. I like it. I ride daily.`;
