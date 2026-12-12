@@ -28,6 +28,9 @@ import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import Mono from "@whois/design-system/Mono";
 import Figure from "@whois/design-system/Figure";
 import Stat from "@whois/design-system/Stat";
+import Stats from "@whois/design-system/Stats";
+import Readout from "@whois/design-system/Readout";
+import { NEW_TAB_CUE, NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
 import TickRuler from "@whois/design-system/TickRuler";
 // The ruled screen: the boxed chip.
 import Chip from "@whois/design-system/Chip";
@@ -93,6 +96,54 @@ const edgeTokens = [
 	["--halftone-ink", "a halftone's default ink (-> --color-fg in bridge.css)"],
 	["--halftone-ink-soft", "the videos card's softer ink"],
 ] as const;
+
+// The /chat widgets, drawn twice in the "Chat widgets" section: at build time
+// from the components (below), and at runtime by src/chat/widgets from the
+// same data, through the package's runtime twins (src/dom). tests/ds-dom.spec.ts
+// asserts each pair is the same tree. The data is what the /ask Worker's
+// capabilities send (worker/src/capabilities).
+const chatStats = {
+	lifetime: {
+		title: "bay wheels · lifetime",
+		value: "552.3",
+		unit: "mi",
+		items: [
+			{ label: "rides", value: "1,135" },
+			{ label: "average", value: "12.1 mph" },
+		],
+		caption: "12.3 mi in the last 7 days",
+	},
+	playing: {
+		title: "spotify · now playing",
+		value: "Everything In Its Right Place",
+		caption: "Radiohead · Kid A",
+		href: "https://open.spotify.com/",
+	},
+} as const;
+const chatLists = {
+	byDay: {
+		title: "bay wheels · last 7 days",
+		items: [
+			{ label: "Dec 6", value: "·" },
+			{ label: "Dec 7–8", value: "5.3 mi", detail: "2 days" },
+			{ label: "Dec 9", value: "1.2 mi" },
+			{ label: "Dec 10", value: "no record" },
+			{ label: "Dec 11", value: "14.7 mi" },
+		],
+		caption: "21.2 mi in all",
+	},
+	links: {
+		title: "posts · linked rows",
+		items: [{ label: "No honey, we have a dashboard at home", detail: "Dec 2026", href: "https://tristantimblin.dev/txt/" }, { label: "an unlinked row" }],
+	},
+	empty: { title: "an empty list", items: [] },
+} as const;
+const chatBox = { title: "bay wheels", value: "552.3 mi", caption: "lifetime", items: [{ label: "rides", value: "1,135" }] } as const;
+const chatTwins = [
+	...Object.entries(chatStats).map(([key, data]) => ({ key: `stat-${key}`, kind: "stat@1", data })),
+	...Object.entries(chatLists).map(([key, data]) => ({ key: `list-${key}`, kind: "list@1", data })),
+	{ key: "box", kind: "box@1", data: { name: "biking", ...chatBox } },
+];
 
 // A sixteen-step sequencer row: which steps are on.
 const steps = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0].map(Boolean);
@@ -587,6 +638,26 @@ const faces = [
 			</div>
 		</section>
 
+		<section class="ds-demo__section" id="stats-readout">
+			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">Stats · Readout</Heading>
+			<p class="ds-demo__note">
+				<code>Stats</code>: Stat pairs in a row that wraps, a list item each — the
+				figures under a headline. <code>Readout</code>: rows of label, value and a dim
+				detail on one grid's columns, so the values line up right-aligned, in the code
+				face (whose figures share an advance); a row's label is a link with an
+				<code>href</code>, <code>newTab</code> opens those in one and says so, and
+				<code>empty</code> is the row when there are none. Both have runtime twins
+				(<code>@whois/design-system/dom</code>), as does every component the chat's
+				widgets are drawn with: see <a href="#chat-widgets">Chat widgets</a>.
+			</p>
+			<div class="ds-demo__col" style="gap: var(--space-5);">
+				<Stats items={[{ value: "1,135", label: "rides" }, { value: "12.1 mph", label: "average" }, { value: "552.3 mi", label: "lifetime" }]} />
+				<div style="max-inline-size: 28rem;">
+					<Readout items={chatLists.byDay.items} />
+				</div>
+			</div>
+		</section>
+
 		<section class="ds-demo__section">
 			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">Body — the reading role</Heading>
 			<p class="ds-demo__note">
@@ -689,7 +760,11 @@ const faces = [
 				box corner (<code>--radius-box</code>), the 1px tinted ring under it
 				(<code>--shadow-panel</code>); no depth scale, no glass — one card. The header is <code>CardHeader</code>: <code>title</code> (a prop, or a slot for a title a script rewrites) in the caps
 				mono voice on the header fill (<code>--panel-header-bg</code>), cut off by the same dashed edge, with the <code>meta</code> slot on the right — Card and Widget both render it, and so can a page by hand. <code>squeeze="title"</code> leaves the meta unclipped and ellipsises the title
-				instead. <code>chrome={"{false}"}</code> is no frame, fill or clip at all.
+				instead. <code>chrome={"{false}"}</code> is no frame, fill or clip at all;
+				<code>clip={"{false}"}</code> keeps the frame and the fill but lets content overhang
+				the edge (a sticker on the corner), and lets a long title wrap.
+				<code>CardBody stack</code> stacks the body's children a small step apart outside
+				a widget grid.
 			</p>
 			<Grid templateColumns="repeat(auto-fill, minmax(280px, 1fr))" gap={4}>
 				<Card title="infra #1">
@@ -715,6 +790,12 @@ const faces = [
 				</Card>
 				<Card chrome={false} title="no chrome">
 					<CardBody><Text size={3}>chrome={"{false}"}: straight on the page.</Text></CardBody>
+				</Card>
+				<Card clip={false} title="no clip · a long title that wraps rather than running out of the card">
+					<CardBody stack>
+						<Figure unit="mi">552.3</Figure>
+						<Mono as="p" variant="text" size={1}>clip={"{false}"} and a stacked body.</Mono>
+					</CardBody>
 				</Card>
 			</Grid>
 		</section>
@@ -1288,6 +1369,59 @@ assertions:
 			</Text>
 		</section>
 
+		<section class="ds-demo__section" id="chat-widgets">
+			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">Chat widgets — the components at runtime</Heading>
+			<p class="ds-demo__note">
+				/chat draws its widgets in the browser, from events, so it can't render these
+				Astro components: it builds them with their <em>runtime twins</em>
+				(<code>@whois/design-system/dom</code>, one per component it uses: Card, CardHeader,
+				CardBody, Figure, Mono, Stat, Stats, Readout, Anchor, Chip, VisuallyHidden),
+				functions that make the same markup from the same props. Each pair below is the
+				same data drawn both ways: on the left by the components at build time, on the
+				right by the chat's own renderers (<code>src/chat/widgets</code>) when the page
+				loads. <code>tests/ds-dom.spec.ts</code> asserts each pair is the same tree, so a
+				change to a component's markup fails until its twin follows. Set as /chat sets
+				them: the label and figure voices in the code face, the figure a step down.
+			</p>
+			<div class="ds-demo__twins" style="--voice-mono-family: var(--font-code); --voice-figure-family: var(--font-code); --voice-figure-size: var(--font-size-6);">
+				{chatTwins.map((t) => {
+					const d = t.data as any;
+					return (
+						<div class="ds-demo__twin" data-twin={t.key}>
+							<Mono>{t.key} · build time</Mono>
+							<Mono>{t.key} · runtime</Mono>
+							<div data-from="astro">
+								<Card as="figure" headerAs="figcaption" title={d.title} clip={false} class="chat-widget">
+									<CardBody stack>
+										{t.kind === "list@1" ? (
+											<Readout items={d.items} empty="none" newTab />
+										) : (
+											<Figure unit={d.unit} href={d.href} newTab>{d.value}</Figure>
+										)}
+										{d.items?.length && t.kind !== "list@1" ? <Stats items={d.items} /> : null}
+										{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
+									</CardBody>
+								</Card>
+							</div>
+							<div data-from="dom" />
+							<script is:inline type="application/json" data-twin-data set:html={JSON.stringify({ kind: t.kind, data: t.data })} />
+						</div>
+					);
+				})}
+				<div class="ds-demo__twin" data-twin="chips">
+					<Mono>chip buttons · build time</Mono>
+					<Mono>chip buttons · runtime</Mono>
+					<div data-from="astro">
+						<div class="ds-demo__row" style="gap: var(--space-2);">
+							<Chip as="button" type="button" title="how much did you ride last month?">last month?</Chip>
+							<Chip as="a" href="https://example.com/map" target="_blank" rel={NEW_TAB_REL}>the map<VisuallyHidden as="span">{NEW_TAB_CUE}</VisuallyHidden></Chip>
+						</div>
+					</div>
+					<div data-from="dom" />
+				</div>
+			</div>
+		</section>
+
 		<section class="ds-demo__section">
 			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">VisuallyHidden</Heading>
 			<Text size={3}>There is a hidden label after this:</Text>
@@ -1465,6 +1599,38 @@ assertions:
 			return () => ac.abort();
 		});
 	</script>
+	<script>
+		// The chat widgets' runtime halves (the "Chat widgets" section): each
+		// drawn by the chat's own renderer from the data its build-time half
+		// was drawn from, the chips by the twins directly.
+		import { onPage } from "@whois/design-system/lib/lifecycle";
+		import { chip, h, newTabCue } from "@whois/design-system/dom";
+		import { NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
+		import { RENDERERS } from "../chat/widgets";
+
+		onPage(() => {
+			for (const twin of document.querySelectorAll<HTMLElement>("[data-twin]")) {
+				const slot = twin.querySelector<HTMLElement>("[data-from=dom]");
+				if (!slot) continue;
+				const json = twin.querySelector("[data-twin-data]")?.textContent;
+				if (json) {
+					const { kind, data } = JSON.parse(json);
+					const render = RENDERERS.get(kind);
+					if (render) slot.replaceChildren(render(data));
+				} else if (twin.dataset.twin === "chips") {
+					slot.replaceChildren(
+						h(
+							"div",
+							{ class: "ds-demo__row", style: "gap: var(--space-2);" },
+							chip({ as: "button", type: "button", title: "how much did you ride last month?" }, "last month?"),
+							chip({ as: "a", href: "https://example.com/map", target: "_blank", rel: NEW_TAB_REL }, "the map", newTabCue()),
+						),
+					);
+				}
+				twin.dataset.drawn = "";
+			}
+		});
+	</script>
 </Layout>
 
 <style>
@@ -1496,6 +1662,19 @@ assertions:
 	}
 	.ds-demo__h {
 		margin-bottom: var(--space-4);
+	}
+	/* The chat widgets: each pair's build-time and runtime halves side by
+	   side (stacked when narrow), their labels over them. */
+	.ds-demo__twins {
+		display: grid;
+		gap: var(--space-6);
+	}
+	.ds-demo__twin {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+		gap: var(--space-2) var(--space-5);
+		max-inline-size: 60rem;
 	}
 	.ds-demo__sequences {
 		display: grid;

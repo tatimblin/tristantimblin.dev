@@ -130,7 +130,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 		};
 		// Where a sticker for a widget goes: on its box, or on its hidden
 		// placeholder while it loads (carried over when it's ready).
-		const stickerHost = (n: HTMLElement | undefined) => n?.querySelector<HTMLElement>(".tw-box") ?? (n?.classList.contains("tw") ? n : null);
+		const stickerHost = (n: HTMLElement | undefined) => n?.querySelector<HTMLElement>(".chat-widget") ?? (n?.classList.contains("chat-slot") ? n : null);
 
 		async function draw(event: AskEvent) {
 			const change = view.apply(cleanEvent(event));
@@ -168,7 +168,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					const old = swap(e.id, node);
 					// Keep its stickers on the new version.
 					const host = stickerHost(node);
-					const stickers = old ? [...old.querySelectorAll(".tw-sticker")] : [];
+					const stickers = old ? [...old.querySelectorAll(".chat-sticker")] : [];
 					if (host && stickers.length) {
 						host.append(...stickers);
 						host.classList.add("has-sticker");
@@ -188,7 +188,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					const host = stickerHost(nodes.get(e.target));
 					if (again) nodes.get(e.id)?.remove();
 					if (!host || !opts.stickers.has(e.sticker)) return;
-					const img = el("img", "tw-sticker");
+					const img = el("img", "chat-sticker");
 					img.src = `/stickers/${e.sticker}.svg`;
 					img.alt = "";
 					img.setAttribute("aria-hidden", "true");

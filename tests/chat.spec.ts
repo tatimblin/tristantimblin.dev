@@ -17,6 +17,8 @@ const ASK = "https://ask.example.test";
 const log = (page: Page) => page.locator("#chat-log");
 const input = (page: Page) => page.getByRole("textbox", { name: "Ask Tristan a question" });
 const turns = (page: Page) => log(page).locator(".chat-turn");
+/** A widget's card: a figure named by its title. */
+const widget = (page: Page, title: string | RegExp = /^bay wheels/) => log(page).getByRole("figure", { name: title });
 
 /** Opens /chat and waits for the opening to finish: the log no longer busy. */
 async function open(page: Page, opts: { worker?: boolean } = {}) {
@@ -71,13 +73,13 @@ async function askTyped(page: Page, q: string) {
 	await input(page).press("Enter");
 }
 
-/** A day-by-day list, as the bike capability draws it, with one detail. */
+/** A day-by-day list, as the bike capability draws it: a range a missed night folded into, and a detail. */
 const LIST = {
 	name: "biking",
 	title: "bay wheels · last 7 days",
 	items: [
 		{ label: "Dec 6", value: "·" },
-		{ label: "Dec 8", value: "4.1 mi" },
+		{ label: "Dec 7–8", value: "5.3 mi", detail: "2 days" },
 		{ label: "Dec 10", value: "14.7 mi", detail: "the long way round" },
 		{ label: "Dec 12", value: "4.2 mi" },
 	],
@@ -110,11 +112,12 @@ test.describe("/chat", () => {
 		await open(page);
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
 		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("how far have you biked?");
-		const box = log(page).locator(".tw-box.tw-biking");
+		const box = widget(page, "bay wheels · lifetime");
 		await expect(box).toBeVisible({ timeout: 15_000 });
-		await expect(box.locator(".tw-value")).toContainText("mi");
+		await expect(box.locator(".ds-figure")).toHaveText(/^[\d,.]+ mi$/);
+		await expect(box.getByRole("listitem")).toHaveText([/ rides$/, / mph average$/]);
 		await expect(log(page).locator(".chat-tool").first()).toHaveText(/^▸ rides\(/);
-		const sticker = box.locator(".tw-sticker");
+		const sticker = box.locator(".chat-sticker");
 		await expect(sticker).toBeVisible();
 		await expect(sticker).toHaveAttribute("aria-hidden", "true");
 		// Nothing between the sticker and the scrolling column clips it, and it
@@ -154,7 +157,7 @@ test.describe("/chat", () => {
 		await open(page);
 		await log(page).locator(".th").getByRole("button", { name: "his bike rides" }).click();
 		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("how far have you biked?");
-		await expect(log(page).locator(".tw-box.tw-biking")).toBeVisible({ timeout: 15_000 });
+		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
 	});
 
 	test("the Worker's stream updates in place by id", async ({ page }) => {
@@ -190,9 +193,10 @@ test.describe("/chat", () => {
 		// (before the text, as its loading placeholder was).
 		const widget = answer.locator('[data-id="w1"]');
 		await expect(widget).toHaveCount(1);
-		await expect(widget.locator(".tw-value")).toHaveText("41.5 mi");
-		await expect(widget.locator(".tw-figures")).toHaveText("rides 12");
-		await expect(widget.locator(".tw-sticker")).toHaveCount(1);
+		await expect(widget.getByRole("figure", { name: "bay wheels · lifetime" })).toBeVisible();
+		await expect(widget.locator(".ds-figure")).toHaveText("41.5 mi");
+		await expect(widget.getByRole("listitem")).toHaveText(["12 rides"]);
+		await expect(widget.locator(".chat-sticker")).toHaveCount(1);
 		expect(await answer.locator(":scope > [data-id]").evaluateAll((ns) => ns.map((n) => (n as HTMLElement).dataset.id))).toEqual(["c1", "w1", "t1"]);
 		// Nothing for the unknown type or the bad line.
 		await expect(answer.locator('[data-id="x1"]')).toHaveCount(0);
@@ -211,7 +215,7 @@ test.describe("/chat", () => {
 		await expect(first.locator(".chat-note")).toHaveText("(I couldn't reach my server, so this page is answering on its own)");
 		await expect(first.locator(".th")).toContainText("Hi, I'm an uploaded copy of Tristan");
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
-		await expect(log(page).locator(".tw-box.tw-biking")).toBeVisible({ timeout: 15_000 });
+		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
 	});
 
 	test("reads at 390px wide with no sideways scroll", async ({ page }) => {
@@ -226,18 +230,18 @@ test.describe("/chat", () => {
 			const scroller = document.getElementById("chat-scroll")!;
 			const tick = () => {
 				w.__wide = Math.max(w.__wide!, scroller.scrollWidth - scroller.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth);
-				const s = document.querySelector(".tw-sticker");
+				const s = document.querySelector(".chat-sticker");
 				if (s?.getAnimations().some((a) => a.playState === "running")) w.__slapFrames!++;
 				requestAnimationFrame(tick);
 			};
 			requestAnimationFrame(tick);
 		});
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
-		await expect(log(page).locator(".tw-box.tw-biking .tw-sticker")).toBeVisible({ timeout: 15_000 });
+		await expect(widget(page).locator(".chat-sticker")).toBeVisible({ timeout: 15_000 });
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 		// The sticker lands inside the column, and no frame of its slap ran
 		// past it.
-		const sticker = log(page).locator(".tw-sticker");
+		const sticker = log(page).locator(".chat-sticker");
 		await expect.poll(() => sticker.evaluate((n) => n.getAnimations().every((a) => a.playState === "finished"))).toBe(true);
 		const slap = await page.evaluate(() => {
 			const w = window as { __wide?: number; __slapFrames?: number };
@@ -257,9 +261,9 @@ test.describe("/chat", () => {
 				page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
 				column: scroller.scrollWidth - scroller.clientWidth,
 				// Any text or box that runs past the viewport's right edge.
-				past: [...document.querySelectorAll<HTMLElement>(".chat-text, .chat-tool, .chat-echo, .th, .tw-box")]
+				past: [...document.querySelectorAll<HTMLElement>(".chat-text, .chat-tool, .chat-echo, .th, .chat-widget, .chat-widget *")]
 					.filter((n) => n.getBoundingClientRect().right > innerWidth)
-					.map((n) => n.className),
+					.map((n) => `${n.localName}.${n.className}`),
 			};
 		});
 		expect(overflow).toEqual({ page: 0, column: 0, past: [] });
@@ -359,7 +363,7 @@ test.describe("/chat", () => {
 	test("after a mouse click on a suggestion the prompt line takes the focus back; after Enter on one, it stays", async ({ page }) => {
 		await open(page);
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
-		await expect(log(page).locator(".tw-box.tw-biking")).toBeVisible({ timeout: 15_000 });
+		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 		await expect(input(page)).toBeFocused();
 		const help = page.locator("#chat-suggest button", { hasText: "help" });
@@ -467,7 +471,7 @@ test.describe("/chat", () => {
 		await expect(page.locator("#chat-suggest")).toBeVisible();
 		await expect(log(page)).toHaveAttribute("aria-busy", "false");
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
-		await expect(log(page).locator(".tw-box.tw-biking")).toBeVisible({ timeout: 3_000 });
+		await expect(widget(page)).toBeVisible({ timeout: 3_000 });
 		await expect(log(page)).toHaveAttribute("aria-busy", "false");
 		expect(asked).toHaveLength(1);
 		await expect(log(page).locator(".chat-note")).toHaveCount(1);
@@ -491,12 +495,18 @@ test.describe("/chat", () => {
 			await stubWorker(page, LIST_STREAM);
 			await open(page, { worker: true });
 			await askTyped(page, "how did you ride this week?");
-			const box = log(page).locator(".tw-box.tw-biking");
+			const box = widget(page, "bay wheels · last 7 days");
 			await expect(box).toBeVisible({ timeout: 15_000 });
-			const rights = await box.locator(".tw-rows .tw-item-value").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().right)));
+			const rows = box.getByRole("listitem");
+			await expect(rows).toHaveText(["Dec 6 ·", "Dec 7–8 5.3 mi 2 days", "Dec 10 14.7 mi the long way round", "Dec 12 4.2 mi"]);
+			const rights = await rows.locator(".ds-readout__value").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().right)));
 			expect(rights).toHaveLength(4);
 			expect(new Set(rights).size).toBe(1);
-			const lefts = await box.locator(".tw-rows .tw-label").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().left)));
+			// The details start in one column too, the range's "2 days" with them.
+			const details = await rows.locator(".ds-readout__detail").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().left)));
+			expect(details).toHaveLength(2);
+			expect(new Set(details).size).toBe(1);
+			const lefts = await rows.locator(".ds-readout__label").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().left)));
 			expect(new Set(lefts).size).toBe(1);
 			expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 		});
@@ -556,7 +566,7 @@ test.describe("/chat", () => {
 			// By key: the first new suggestion.
 			await bike.focus();
 			await page.keyboard.press("Enter");
-			await expect(log(page).locator(".tw-box.tw-biking")).toBeVisible({ timeout: 15_000 });
+			await expect(widget(page)).toBeVisible({ timeout: 15_000 });
 			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 			await expect(page.locator("#chat-suggest button").first()).toBeFocused();
 			// By tap: the bar itself.

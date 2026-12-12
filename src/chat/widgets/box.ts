@@ -1,13 +1,11 @@
-// box@1 as DOM: title, headline, caption, its short list on one wrapping row.
+// box@1 as DOM: the proof of concept's widget, drawn as a stat without a
+// unit (its value carries one): the headline, its short list as Stat
+// pairs, the caption.
 
+import { stats } from "@whois/design-system/dom";
 import type { BoxData } from "../../../worker/src/widgets/box";
-import { el } from "../dom";
-import { figures, frame, headline } from "./frame";
+import { caption, headline, widgetCard } from "./card";
 
 export function renderBox(d: BoxData): HTMLElement {
-	const box = frame(d.name, d.title);
-	box.append(headline(d.value, d.href));
-	if (d.caption) box.append(el("p", "tw-caption", d.caption));
-	if (d.items?.length) box.append(figures(d.items));
-	return box;
+	return widgetCard(d.title, headline(d.value, undefined, d.href), d.items?.length ? stats(d.items) : null, d.caption ? caption(d.caption) : null);
 }

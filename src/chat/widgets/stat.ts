@@ -1,14 +1,10 @@
-// stat@1 as DOM: title, the headline with its unit, caption, then the
-// secondary figures on one row that wraps.
+// stat@1 as DOM: the headline Figure with its unit, the secondary figures
+// as a row of Stat pairs, then the caption.
 
-import { statValue, type StatData } from "../../../worker/src/widgets/stat";
-import { el } from "../dom";
-import { figures, frame, headline } from "./frame";
+import { stats } from "@whois/design-system/dom";
+import type { StatData } from "../../../worker/src/widgets/stat";
+import { caption, headline, widgetCard } from "./card";
 
 export function renderStat(d: StatData): HTMLElement {
-	const box = frame(d.name ?? "stat", d.title);
-	box.append(headline(statValue(d), d.href));
-	if (d.caption) box.append(el("p", "tw-caption", d.caption));
-	if (d.items?.length) box.append(figures(d.items));
-	return box;
+	return widgetCard(d.title, headline(d.value, d.unit, d.href), d.items?.length ? stats(d.items) : null, d.caption ? caption(d.caption) : null);
 }
