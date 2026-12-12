@@ -13,8 +13,9 @@
 
 import { REGISTRY } from "../capabilities";
 import { things, type Outcome, type Registry, type ToolCall, type Widget } from "./capability";
-import { ids, type AskEvent, type HeadingRun } from "./events";
+import { headingText, ids, type AskEvent, type HeadingRun } from "./events";
 import { cleanLine } from "./sanitize";
+import { turnRecord, type Transcript, type TranscriptRound, type TranscriptTurn } from "./transcript";
 
 import type { Load } from "./source";
 
@@ -30,6 +31,12 @@ export interface Turn {
 	registry: Registry;
 	id: Ids;
 	stuck: boolean;
+	/** The conversation before this question (verified), oldest first. */
+	history: Transcript;
+	/** This turn's rounds of tools, as they ran: what the transcript keeps. */
+	rounds: TranscriptRound[];
+	/** Fires when the visitor has gone: stop the model. */
+	signal?: AbortSignal;
 }
 
 /** Answers a typed question: every event after `start`, ending with `done`
@@ -46,6 +53,18 @@ export interface AskOptions {
 	unavailable?: string;
 	/** What the core can talk about. The site's registry by default. */
 	registry?: Registry;
+	/** The conversation so far (already verified): a model reads it before
+	 *  the question. */
+	history?: Transcript;
+	/** Called once the answer is complete, just before `done`, with the turn
+	 *  as the transcript keeps it (null for one with nothing to keep, an
+	 *  empty question); the events it returns (the signed `state`) go out
+	 *  before `done`. */
+	onTurn?: (turn: TranscriptTurn | null) => Promise<AskEvent[]> | AskEvent[];
+	/** A dim note to show first ("starting a new conversation"). */
+	note?: string;
+	/** Fires when the visitor has gone. */
+	signal?: AbortSignal;
 }
 
 /** The suggested questions, as offered under an answer, help last. */
@@ -164,20 +183,59 @@ export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGe
  *  fallback when a model's words can't be shown. */
 export const templateText = (ran: Ran[]) => ran.map((r) => r.text).join(" ");
 
+/** The words an answer showed, as the transcript keeps them: its headings
+ *  and its paragraphs, in order. */
+function shown() {
+	const parts = new Map<string, string>();
+	return {
+		see(e: AskEvent) {
+			if (e.type === "text") parts.set(e.id, (parts.get(e.id) ?? "") + e.delta);
+			else if (e.type === "heading") parts.set(e.id, headingText(e));
+		},
+		text: () => [...parts.values()].map((p) => p.trim()).filter(Boolean).join(" "),
+	};
+}
+
+/** Answers a question: `start`, the answer, then (with `onTurn`) the turn's
+ *  record handed over and its events, then `done`. */
 export async function* ask(question: string, load: Load, opts: AskOptions = {}): AsyncGenerator<AskEvent> {
 	const reg = opts.registry ?? REGISTRY;
 	// One line, without escapes or invisible characters, for the model and
 	// for matching a suggestion.
 	const q = cleanLine(question.slice(0, MAX_QUESTION), { collapse: true });
 	const today = opts.today ?? new Date().toISOString().slice(0, 10);
-	const t: Turn = { load, today, registry: reg, id: ids(), stuck: false };
+	const t: Turn = { load, today, registry: reg, id: ids(), stuck: false, history: opts.history ?? [], rounds: [], signal: opts.signal };
 	yield start(t.id);
+	if (opts.note) yield { type: "note", id: t.id("n"), text: opts.note };
+	const words = shown();
+	for await (const e of answer(q, t, opts)) {
+		if (e.type === "done") {
+			if (opts.onTurn) yield* await opts.onTurn(q ? turnRecord(q, t.rounds, words.text()) : null);
+			return yield e;
+		}
+		words.see(e);
+		yield e;
+	}
+}
+
+/** Records a round of tools that ran, for the transcript. */
+export function record(t: Turn, calls: ToolCall[], results: { content: string; error?: boolean }[]) {
+	if (!calls.length) return;
+	t.rounds.push({
+		calls: calls.map((c) => ({ name: c.name, input: c.input as TranscriptRound["calls"][number]["input"] })),
+		results: results.map((r) => ({ content: r.content, ...(r.error ? { error: true } : {}) })),
+	});
+}
+
+async function* answer(q: string, t: Turn, opts: AskOptions): AsyncGenerator<AskEvent> {
+	const { today, registry: reg } = t;
 
 	const fixed = q ? reg.suggestion(q, today) : { id: "help", help: true as const };
 	if (fixed && "help" in fixed) return yield* help(t);
 	if (fixed) {
 		const ran: Ran[] = [];
 		yield* runTools(t, fixed.calls, ran);
+		record(t, ran.map((r) => r.call), ran.map((r) => ({ content: r.content, error: !r.ok })));
 		yield { type: "text", id: t.id("t"), delta: templateText(ran) };
 		return yield { type: "done" };
 	}

@@ -1,6 +1,7 @@
 // The conversation loop: one typed question, answered by Claude in as many
-// steps as it needs (single-turn for now). Each step is one streaming
-// request (ai/claude.ts):
+// steps as it needs. Each step is one streaming request (ai/claude.ts),
+// whose messages are the conversation so far (the signed transcript,
+// ai/history.ts), then the question, then this turn's rounds of tools:
 //
 //   - The model may call tools. They're checked against their capability's
 //     input and run at once through the registry (core/ask.ts runTools):
@@ -9,8 +10,14 @@
 //     results go back as one user message, and the next step starts.
 //   - Its words stream in, and are shown a sentence at a time, each only
 //     once it passes the number and date check (ai/shared.ts) against the
-//     facts of every tool called so far. The first sentence that fails
-//     stops the stream: it and everything after it are dropped.
+//     facts of every tool called so far, the earlier turns' tool results
+//     (a follow-up may restate an earlier figure) and the date. The first
+//     sentence that fails stops the stream: it and everything after it are
+//     dropped.
+//
+// Each round of tools is recorded on the turn (core/ask.ts `record`) for
+// the transcript. The visitor leaving (the turn's signal) stops the stream
+// at once, so nobody pays for words nobody reads.
 //
 // Caps: at most MAX_ROUNDS rounds of tools (the step after the last one
 // may not call any), DEADLINE_MS for the whole turn, and IDLE_MS between
@@ -27,10 +34,11 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { REGISTRY } from "../capabilities";
-import { help, NO_ANSWER, runTools, shrug, closing, suggestions, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
+import { help, NO_ANSWER, record, runTools, shrug, closing, suggestions, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
 import type { AskEvent } from "../core/events";
 import { cleanText } from "../core/sanitize";
 import { request, type Log, type MessageStream, type StreamMessage } from "./claude";
+import { historyMessages, historySources } from "./history";
 import { sentences } from "./sentences";
 import { fenced, MAX_REPLY, ungrounded } from "./shared";
 
@@ -67,12 +75,25 @@ export interface ConverseOptions {
 
 class Timeout extends Error {}
 
-/** Settles with `p`, or rejects with a Timeout once `ms` pass. */
-function within<T>(p: Promise<T>, ms: number): Promise<T> {
+class Left extends Error {}
+
+/** Settles with `p`, or rejects with a Timeout once `ms` pass, or with Left
+ *  as soon as `signal` fires. */
+function within<T>(p: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Timeout()), Math.max(0, ms))))]).finally(() =>
-		clearTimeout(timer),
-	);
+	let gone = () => {};
+	return Promise.race([
+		p,
+		new Promise<never>((_, reject) => {
+			timer = setTimeout(() => reject(new Timeout()), Math.max(0, ms));
+			gone = () => reject(new Left());
+			if (signal?.aborted) gone();
+			signal?.addEventListener("abort", gone);
+		}),
+	]).finally(() => {
+		clearTimeout(timer);
+		signal?.removeEventListener("abort", gone);
+	});
 }
 
 const num = (v: unknown) => (typeof v === "number" ? v : null);
@@ -123,12 +144,15 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 	const idleMs = opts.idleMs ?? IDLE_MS;
 	const deadline = Date.now() + (opts.deadlineMs ?? DEADLINE_MS);
 	const base = request(t.today, reg);
-	const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: `Today is ${t.today}.\n\n${fenced(q)}` }];
+	// The conversation so far (its last block marked for the cache), then
+	// the question.
+	const messages: Anthropic.Beta.BetaMessageParam[] = [...historyMessages(t.history), { role: "user", content: `Today is ${t.today}.\n\n${fenced(q)}` }];
+	const earlier = historySources(t.history);
 
 	const ran: Ran[] = [];
 	// What the reply may state: every fact of every tool so far, their
-	// template sentences, and the date.
-	const sources = () => [...ran.flatMap((r) => [...r.facts, r.text]), t.today];
+	// template sentences, the earlier turns' tool results, and the date.
+	const sources = () => [...ran.flatMap((r) => [...r.facts, r.text]), ...earlier, t.today];
 	// The reply as shown: one paragraph, one id, a sentence per delta.
 	let textId: string | undefined;
 	let shown = "";
@@ -160,8 +184,15 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 
 	let current: MessageStream | undefined;
 	let finished = false;
+	// The visitor left: stop the stream now, not at the next event.
+	const leave = () => current?.abort();
+	t.signal?.addEventListener("abort", leave);
 	try {
 		for (let step = 0; ; step++) {
+			if (t.signal?.aborted) {
+				reason = "left";
+				break;
+			}
 			if (Date.now() >= deadline) {
 				reason = "timeout";
 				break;
@@ -180,7 +211,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 				const it = s[Symbol.asyncIterator]();
 				let stopped = false;
 				for (;;) {
-					const r = await within(it.next(), Math.min(idleMs, deadline - Date.now()));
+					const r = await within(it.next(), Math.min(idleMs, deadline - Date.now()), t.signal);
 					if (r.done) break;
 					m.see(r.value);
 					const e = r.value;
@@ -202,13 +233,13 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 					current = undefined;
 					break;
 				}
-				final = await within(done, Math.min(idleMs, deadline - Date.now()));
+				final = await within(done, Math.min(idleMs, deadline - Date.now()), t.signal);
 				current = undefined;
 			} catch (e) {
 				aborted = true;
 				current?.abort();
 				current = undefined;
-				reason = e instanceof Timeout ? "timeout" : "error";
+				reason = e instanceof Timeout ? "timeout" : e instanceof Left || t.signal?.aborted ? "left" : "error";
 				break;
 			} finally {
 				const line = m.line(step, aborted);
@@ -255,11 +286,22 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 			wantsHelp = false;
 			const before = ran.length;
 			yield* runTools(t, calls, ran);
+			if (t.signal?.aborted) {
+				reason = "left";
+				break;
+			}
 			for (const r of ran.slice(before))
 				answers.set(r.call.id!, { type: "tool_result", tool_use_id: r.call.id!, content: r.content, ...(r.ok ? {} : { is_error: true }) });
 			const results = uses.map(
 				(u) =>
 					answers.get(u.id) ?? { type: "tool_result" as const, tool_use_id: u.id, is_error: true, content: "The help answer isn't shown alongside other tools." },
+			);
+			// The round as the transcript keeps it: every call the model made,
+			// as parsed when it fit, with the result it read.
+			record(
+				t,
+				uses.map((u) => calls.find((c) => c.id === u.id) ?? { name: u.name, input: {} }),
+				results.map((r) => ({ content: typeof r.content === "string" ? r.content : "", error: r.is_error === true })),
 			);
 			// The whole assistant turn goes back as it came, and every result in
 			// one user message.
@@ -269,6 +311,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 	} finally {
 		// The visitor left mid-stream: stop paying for words nobody reads.
 		current?.abort();
+		t.signal?.removeEventListener("abort", leave);
 		if (!finished) reason ??= "left";
 		log(
 			JSON.stringify({

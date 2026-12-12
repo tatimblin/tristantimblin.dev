@@ -5,6 +5,9 @@ import { checkEvent, type AskEvent } from "../core/events";
 import { memoryLoader, type Load } from "../core/source";
 import { REGISTRY } from "../capabilities";
 import { claudeModel, MAX_ROUNDS, type ConverseOptions } from "./converse";
+import { request } from "./claude";
+import { fenced } from "./shared";
+import type { Transcript, TranscriptTurn } from "../core/transcript";
 import { fakeStream, text, use, type Step } from "./fake-stream";
 
 const TODAY = "2026-12-12";
@@ -273,5 +276,134 @@ describe("converse", () => {
 		expect(reply).toEqual([
 			{ event: "claude_reply", used: "model", sentences: 1, steps: 2, rounds: 1, tools: 1, input_tokens: 80, output_tokens: 50, cache_read_input_tokens: 900, cache_creation_input_tokens: 900 },
 		]);
+	});
+});
+
+/** One turn of a conversation: the question asked with `history`, its
+ *  events, what the model was sent, and the turn as the transcript keeps it. */
+async function turnOf(q: string, history: Transcript, steps: Step[], opts: { model?: boolean } = {}) {
+	const fake = fakeStream(...steps);
+	let kept: TranscriptTurn | null = null;
+	const ev: AskEvent[] = [];
+	const model = opts.model === false ? undefined : claudeModel(fake.stream, () => {});
+	for await (const e of ask(q, src(), { today: TODAY, model, history, onTurn: (t) => ((kept = t), []) })) ev.push(checkEvent(e));
+	expect(ev.at(-1)).toEqual({ type: "done" });
+	return { ev, fake, kept: kept as TranscriptTurn | null };
+}
+type Marked = { cache_control?: unknown };
+const markedAt = (messages: Anthropic.Beta.BetaMessageParam[]) =>
+	messages.flatMap((m, i) => (Array.isArray(m.content) ? (m.content as Marked[]).flatMap((b, j) => (b.cache_control ? [[i, j]] : [])) : []));
+
+describe("a conversation", () => {
+	const BY_DAY = { month: "all", view: "by_day", weeks_ago: 0 };
+	test("follow-ups: lifetime, then this week, then the week before", async () => {
+		// Turn 1: lifetime.
+		const one = await turnOf("how far have you gone, all told?", [], [
+			{ content: [use("rides", ALL)] },
+			{ content: [text("I've ridden 552.3 miles over 125 rides.")] },
+		]);
+		// (A copy: bun's toMatchObject leaves its matchers in what it checks.)
+		expect(structuredClone(one.kept)).toMatchObject({
+			q: "how far have you gone, all told?",
+			rounds: [{ calls: [{ name: "rides", input: { month: "all", view: "total", weeks_ago: 0 } }], results: [{ content: expect.stringContaining('"summary"') }] }],
+			a: "I've ridden 552.3 miles over 125 rides.",
+		});
+		const h1 = [one.kept!];
+
+		// Turn 2: "and this week?" reads turn 1 first, and calls by_day.
+		const week = await template({ view: "by_day" });
+		const two = await turnOf("and this week?", h1, [{ content: [use("rides", BY_DAY, "w0")] }, { content: [text(week)] }]);
+		const sent2 = two.fake.sent[0]!.messages;
+		expect(sent2.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+		expect(sent2[0]!.content).toBe(fenced("how far have you gone, all told?"));
+		expect(sent2[4]!.content).toBe(`Today is ${TODAY}.\n\n${fenced("and this week?")}`);
+		expect(two.ev.find((e) => e.type === "tool")).toMatchObject({ name: "rides", args: { view: "by_day" } });
+		expect(two.kept!.rounds[0]!.calls[0]!.input).toEqual(BY_DAY);
+		expect(two.kept!.a).toBe(week);
+		const h2 = [...h1, two.kept!];
+
+		// Turn 3: "and the week before?" calls by_day with weeks_ago 1.
+		const three = await turnOf("and the week before?", h2, [
+			{ content: [use("rides", { ...BY_DAY, weeks_ago: 1 }, "w1")] },
+			{ content: [text("The week before was quieter.")] },
+		]);
+		expect(three.fake.sent[0]!.messages).toHaveLength(9);
+		expect(three.ev.find((e) => e.type === "tool")).toMatchObject({ args: { view: "by_day", weeks_ago: 1 } });
+		const card = three.ev.find((e) => e.type === "widget")!;
+		expect((card as { data: { title: string } }).data.title).toBe("bay wheels · Nov 28–Dec 4");
+		expect(three.kept!.rounds[0]!.calls[0]!.input).toEqual({ ...BY_DAY, weeks_ago: 1 });
+	});
+
+	test("a follow-up may restate an earlier turn's figure without calling a tool again", async () => {
+		const one = await turnOf("how far all told?", [], [{ content: [use("rides", ALL)] }, { content: [text("I've ridden 552.3 miles.")] }]);
+		const two = await turnOf("say that again?", [one.kept!], [{ content: [text("Like I said, 552.3 miles over 125 rides.")] }]);
+		expect(words(two.ev)).toBe("Like I said, 552.3 miles over 125 rides.");
+		// Without the history it's made up, and dropped.
+		const alone = await turnOf("say that again?", [], [{ content: [text("Like I said, 552.3 miles over 125 rides.")] }]);
+		expect(words(alone.ev)).not.toContain("552.3");
+	});
+
+	test("an earlier model reply's own numbers never ground: only tool results do", async () => {
+		const history: Transcript = [{ q: "how far?", rounds: [], a: "I've ridden 9999 miles." }];
+		const two = await turnOf("again?", history, [{ content: [text("I've ridden 9999 miles.")] }]);
+		expect(words(two.ev)).not.toContain("9999");
+	});
+
+	test("cache: tools and system as for one turn, and a breakpoint at the end of the earlier turns", async () => {
+		const one = await turnOf("how far all told?", [], [{ content: [use("rides", ALL)] }, { content: [text("I've ridden 552.3 miles.")] }]);
+		const two = await turnOf("and this week?", [one.kept!], [{ content: [use("rides", BY_DAY)] }, { content: [text("A good week.")] }]);
+		const base = request(TODAY);
+		for (const sent of [...one.fake.sent, ...two.fake.sent]) {
+			expect(JSON.stringify(sent.tools)).toBe(JSON.stringify(base.tools));
+			expect(JSON.stringify(sent.system)).toBe(JSON.stringify(base.system));
+		}
+		// One turn: no history, no breakpoint in the messages.
+		expect(markedAt(one.fake.sent[0]!.messages)).toEqual([]);
+		// The follow-up's every step: the breakpoint on the last block of the
+		// earlier turns (message 3, the answer), never on its own messages.
+		for (const sent of two.fake.sent) expect(markedAt(sent.messages)).toEqual([[3, 0]]);
+		expect(two.fake.sent[1]!.messages).toHaveLength(7);
+		// The earlier turns render the same in every step: a cache prefix.
+		expect(JSON.stringify(two.fake.sent[1]!.messages.slice(0, 4))).toBe(JSON.stringify(two.fake.sent[0]!.messages.slice(0, 4)));
+		// At most four breakpoints: the system prompt's and the history's.
+		const all = JSON.stringify(two.fake.sent[1]).match(/cache_control/g) ?? [];
+		expect(all).toHaveLength(2);
+	});
+
+	test("a clicked suggestion joins the conversation: its fixed call is a round", async () => {
+		const one = await turnOf("how far have you biked?", [], [], { model: false });
+		expect(one.fake.sent).toHaveLength(0);
+		expect(structuredClone(one.kept!.rounds)).toEqual([{ calls: [{ name: "rides", input: { month: "all", view: "total", weeks_ago: 0 } }], results: [{ content: expect.any(String) }] }]);
+		expect(one.kept!.a).toBe(await template({}));
+		const two = await turnOf("and in november?", [one.kept!], [
+			{ content: [use("rides", { month: "2026-11", view: "total", weeks_ago: 0 })] },
+			{ content: [text("Less than October.")] },
+		]);
+		expect(two.fake.sent[0]!.messages[1]).toMatchObject({ role: "assistant", content: [{ type: "tool_use", name: "rides" }] });
+	});
+
+	test("the help answer is kept as shown, with its heading", async () => {
+		const one = await turnOf("help", [], [], { model: false });
+		expect(one.kept!.rounds).toEqual([]);
+		expect(one.kept!.a).toStartWith("I'm an uploaded copy of Tristan, and so far I know");
+	});
+
+	test("the visitor leaving (the signal) stops the model's stream at once, mid-wait", async () => {
+		const fake = fakeStream({ content: [use("rides", ALL)] }, { content: [text("I've ridden")], hangAfter: 2 });
+		const lines: string[] = [];
+		const ctl = new AbortController();
+		const g = ask("how far?", src(), { today: TODAY, signal: ctl.signal, model: claudeModel(fake.stream, (l) => lines.push(l), { idleMs: 60_000 }) });
+		const seen: AskEvent[] = [];
+		const all = (async () => {
+			for await (const e of g) seen.push(e);
+		})();
+		while (fake.sent.length < 2) await new Promise((r) => setTimeout(r, 1));
+		await new Promise((r) => setTimeout(r, 5));
+		const t0 = Date.now();
+		ctl.abort();
+		await all;
+		expect(Date.now() - t0).toBeLessThan(500);
+		expect(fake.aborted[1]).toBe(true);
+		expect(lines.map((l) => JSON.parse(l)).at(-1)).toMatchObject({ event: "claude_reply", reason: "left" });
 	});
 });
