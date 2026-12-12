@@ -205,8 +205,8 @@ Each numbered item is one commit, by a subagent, reviewed before the next.
 **Phase 0: fix the POC** (done, on `feat/chat-foundation`)
 sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 
-**Phase 1: foundation** (no visible change)
-1. Protocol v2 types and zod schemas, with a v1 adapter so the page keeps working.
+**Phase 1: foundation** (no visible change; done 2026-12-12)
+1. Protocol v2 types and zod schemas; the page moved straight onto v2.
 2. Capability registry with presentation fields; port `rides` and `now_playing`; derive the lists. Tests unchanged.
 3. Widget kinds `stat` and `list` with `text` and `ansi`, snapshot-tested at 40/80/120 columns.
 4. `sanitize.ts`: control, C1 and bidi stripping; every printed string goes through it.
@@ -228,11 +228,16 @@ sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 
 **Phase 4: enrichment** (one capability per commit, each with its widget kind)
 `posts` (search over posts and demos, with citations), `sites` (what he's
-built), `github`, `volo`, `amc`, `hevy`; `compose` once three are in. Tool
+built), `github`, `volo`, `amc`, `hevy`; `cursive`, which calls Tristan's Cursive MCP server from code (the
+capability fetches, cleans and checks the results and maps them to widgets;
+the model never connects to it directly); `compose` once three are in. Tool
 search once there are 10+ tools.
 
-**Phase 5: SSH**, once Spectrum is on the zone. **Phase 6:** the registry as a
-remote MCP server (`ask_tristan`), so other agents can ask.
+**Phase 3b: MCP** (right after Phase 3). The registry served as a remote MCP
+server, so people can add Tristan to the agents they already use: each
+capability as a tool, plus `ask_tristan` over the conversation loop.
+
+**Phase 5: SSH**, once Spectrum is on the zone.
 
 ## Decisions
 
