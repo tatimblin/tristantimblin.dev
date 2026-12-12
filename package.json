@@ -26,8 +26,6 @@
     "@whois/design-system": "workspace:*",
     "@whois/stories-heading": "workspace:*",
     "@whois/wobble-text": "workspace:*",
-    "@xterm/addon-fit": "^0.10.0",
-    "@xterm/xterm": "^5.5.0",
     "astro": "^7.1.6",
     "astro-seo": "^1.1.0",
     "hast-util-from-html": "^2.0.3",

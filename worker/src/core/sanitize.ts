@@ -2,7 +2,7 @@
 //
 // Strings reach a terminal from people who aren't Tristan: Spotify's track,
 // artist and album names today, GitHub repo names, film titles and post text
-// later, and the model's own words. The website draws them in xterm.js now,
+// later, and the model's own words. The website draws them as DOM text now,
 // and an SSH server will write them to a real terminal later, where an
 // escape sequence is an instruction, not text: clear the screen (ESC[2J),
 // retitle the window, plant a link whose words lie about where it goes
