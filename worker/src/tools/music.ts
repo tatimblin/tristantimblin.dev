@@ -8,6 +8,9 @@ import { cleanLine } from "../core/sanitize";
 import { defineLive } from "../core/source";
 
 export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/";
+/** The feed answers only this site's origin, and a server-side fetch sends
+ *  none, so the Worker names it (a browser sets its own and ignores this). */
+export const FEED_ORIGIN = "https://tristantimblin.dev";
 
 export interface NowPlaying {
 	/** Whether a track is playing right now. */
@@ -70,7 +73,7 @@ export async function readNowPlaying(
 	const ctrl = new AbortController();
 	const timer = setTimeout(() => ctrl.abort(), timeoutMs);
 	try {
-		const res = await fetchImpl(url, { headers: { accept: "text/event-stream" }, signal: ctrl.signal });
+		const res = await fetchImpl(url, { headers: { accept: "text/event-stream", origin: FEED_ORIGIN }, signal: ctrl.signal });
 		if (!res.ok || !res.body) return null;
 		const reader = res.body.getReader();
 		const dec = new TextDecoder();
