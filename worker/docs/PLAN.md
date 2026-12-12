@@ -67,14 +67,17 @@ export const bikeRides = defineCapability({
   name: "bike_rides",
   topic: "my bike rides",                 // help text and heading links
   description: "…when to call it, what it returns, the data's range…",
-  input: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).or(z.literal("all")) }).strict(),
+  input: z.object({
+    month: z.string().regex(/^\d{4}-\d{2}$/).or(z.literal("all")),
+    view: z.enum(["total", "by_day", "chart"]).default("total"),  // presentation: the model picks
+  }).strict(),
   trust: "own",                            // "third-party" when results hold others' strings
   ttlSeconds: Infinity,
   run: (input, ctx) => …,                  // pure over ctx.sources
   toModel: (r) => …,                       // compact JSON the model sees, labelled by source
   facts: (r) => …,                         // what a reply may state (grounding)
   toText: (r, input) => …,                 // the template sentence
-  toWidget: (r) => ({ kind: "stat", v: 1, data: …, text: … }),
+  toWidget: (r, input) => …,               // by input.view: stat, bars by day, or sparkline
   sticker: "wheel",
   suggestions: [{ id: "bike.lifetime", label: "how far have you biked?", input: { month: "all" } }],
   next: ["bike.last_month", "music.now"],
@@ -92,6 +95,21 @@ osc8, unicode}) → string[]`. DOM renderers register on the web side so the
 Worker bundle stays DOM-free, and they're built from `@whois/design-system`
 components. **Tools build widgets from data; the model never writes widget
 specs.** It sees each widget's `text`.
+
+### How the model shapes the interface without writing it
+
+- **Presentation choices (from Phase 1).** A capability's input can include
+  presentation fields, like `view: "total" | "by_day" | "chart"`. The model
+  picks the one that fits the question; the tool still builds the widget from
+  data. The fixed suggestions set them too.
+- **`compose` (Phase 4).** Once there are three or more data sources, a
+  `compose` tool lets the model arrange widgets tools already produced (side by
+  side, a sequence, a caption tying them together) by their event ids. It
+  shapes the layout; it can't put a value on screen. One `compose` event names
+  the widget ids and an arrangement (`row`, `stack`, `compare`), and each
+  surface lays it out (DOM grid, ANSI side by side or stacked by width).
+- **Not model-written widgets.** No JSON layout trees from the model (A2UI,
+  json-render style): every value on screen comes from a tool.
 
 ### Protocol v2
 
@@ -189,36 +207,39 @@ sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 
 **Phase 1: foundation** (no visible change)
 1. Protocol v2 types and zod schemas, with a v1 adapter so the page keeps working.
-2. Capability registry; port `rides` and `now_playing`; derive the lists. Tests unchanged.
+2. Capability registry with presentation fields; port `rides` and `now_playing`; derive the lists. Tests unchanged.
 3. Widget kinds `stat` and `list` with `text` and `ansi`, snapshot-tested at 40/80/120 columns.
 4. `sanitize.ts`: control, C1 and bidi stripping; every printed string goes through it.
-5. Data freshness: the Worker reads the site's published JSON (cached), and CI deploys the Worker.
+5. Data freshness: the Worker reads the site's published data (cached), and CI can deploy the Worker (off until a repo variable turns it on).
+6. Typed questions use Claude only; the Workers AI model path is removed.
 
 **Phase 2: the web transcript**
-6. DOM transcript and input line replace xterm; reflow, a11y, mobile.
-7. DOM renderers for `stat` and `list` from DS components; stickers on widgets.
-8. `tests/chat.spec.ts` grows: resize, keyboard-only, screen-reader names.
+7. DOM transcript and input line replace xterm; reflow, a11y, mobile.
+8. DOM renderers for `stat` and `list` from DS components; stickers on widgets.
+9. `tests/chat.spec.ts` grows: resize, keyboard-only, screen-reader names.
 
 **Phase 3: conversation**
-9. `converse()` loop, streaming, sentence-level grounding (single turn).
-10. `POST /ask` with the signed transcript; multi-turn; abort cancels the model call.
-11. `profile`, `decline`, `suggest_followups`.
-12. Daily budget Durable Object, `limit` event, logging by conversation id (no IPs).
-13. Golden-set evals in CI; Sonnet 5.5 vs Haiku 5.5 at low effort.
+10. `converse()` loop, streaming, sentence-level grounding (single turn).
+11. `POST /ask` with the signed transcript; multi-turn; abort cancels the model call.
+12. `profile`, `decline`, `suggest_followups`.
+13. Daily budget Durable Object, `limit` event, logging by conversation id (no IPs).
+14. Golden-set evals in CI; Sonnet 5.5 vs Haiku 5.5 at low effort.
 
 **Phase 4: enrichment** (one capability per commit, each with its widget kind)
 `posts` (search over posts and demos, with citations), `sites` (what he's
-built), `github`, `volo`, `amc`, `hevy`. Tool search once there are
-10+ tools.
+built), `github`, `volo`, `amc`, `hevy`; `compose` once three are in. Tool
+search once there are 10+ tools.
 
 **Phase 5: SSH**, once Spectrum is on the zone. **Phase 6:** the registry as a
 remote MCP server (`ask_tristan`), so other agents can ask.
 
-## Open decisions
+## Decisions
 
-1. **DOM transcript vs keeping xterm.** Recommended: DOM. Keeping xterm means
-   drawing widgets as ANSI inside the buffer, losing rich DOM widgets.
-2. **Workers AI.** Recommended: freeze it for typed questions; two providers
-   double the eval surface. Suggestions never needed it.
-3. **SSH's cost:** `ssh tristantimblin.dev` needs Cloudflare Pro plus the
+1. **DOM transcript over xterm** (decided 2026-12-12). xterm stays only as a
+   dev preview of the ANSI renderers.
+2. **Claude only for typed questions** (decided 2026-12-12); the Workers AI path
+   goes. Suggestions never needed a model.
+3. **Presentation choices and `compose`, not model-written layouts** (decided
+   2026-12-12).
+4. **Open: SSH's cost.** `ssh tristantimblin.dev` needs Cloudflare Pro plus the
    Spectrum add-on. Not needed until Phase 5.
