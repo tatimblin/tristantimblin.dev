@@ -4,7 +4,7 @@
 
 import type { RidesResult } from "../tools/biking";
 import type { NowPlaying } from "../tools/music";
-import type { WidgetEvent } from "./events";
+import { isHttpsUrl, type BoxData } from "./events";
 import { count, longDate, miles, monthLabel, shortDate } from "./format";
 
 export type ToolResult =
@@ -35,15 +35,15 @@ export function musicText(np: NowPlaying | null): string {
 
 export const toolText = (t: ToolResult) => (t.name === "rides" ? ridesText(t.result) : musicText(t.result));
 
-/** The bare widget for a result, or null when there's nothing to show. */
-export function toolWidget(t: ToolResult): WidgetEvent | null {
+/** The data for a result's bare widget (kind "box"), or null when there's
+ *  nothing to show. */
+export function toolBox(t: ToolResult): BoxData | null {
 	if (t.name === "rides") {
 		const r = t.result;
 		if (!r) return null;
 		const m = r.month?.known ? r.month : undefined;
 		return {
-			type: "widget",
-			widget: "biking",
+			name: "biking",
 			title: m ? `bay wheels · ${monthLabel(m.key)}` : "bay wheels · lifetime",
 			value: `${miles(m ? m.miles : r.miles)} mi`,
 			caption: m
@@ -56,11 +56,10 @@ export function toolWidget(t: ToolResult): WidgetEvent | null {
 	const np = t.result;
 	if (!np) return null;
 	return {
-		type: "widget",
-		widget: "music",
+		name: "music",
 		title: np.playing ? "spotify · now playing" : "spotify · last played",
 		value: np.track,
 		caption: [np.artists, np.album].filter(Boolean).join(" · "),
-		...(np.url ? { href: np.url } : {}),
+		...(isHttpsUrl(np.url) ? { href: np.url } : {}),
 	};
 }

@@ -1,10 +1,12 @@
 # /ask Worker (skeleton)
 
 A Cloudflare Worker that answers questions about Tristan for the
-[`/chat/`](../src/pages/chat.astro) page. It streams NDJSON events
-(`tool`, `text`, `widget`, `heading`, `doodle`, `suggest`, `error`, `done`; a
-`doodle` is one of Tristan's drawings, slapped on the widget before it) from
-the shared core in `src/core/`.
+[`/chat/`](../src/pages/chat.astro) page. It streams NDJSON events,
+protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `doodle`,
+`suggest`, `limit`, `error`, `done`, plus the reserved `widget-patch` and
+`compose`; a `doodle` is one of Tristan's drawings, slapped on the widget its
+`target` names), from the shared core in `src/core/`. The zod schemas in
+`src/core/events.ts` are the protocol, rules included.
 
 Two tools so far:
 

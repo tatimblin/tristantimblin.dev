@@ -15,9 +15,8 @@
 // Neither has run against a real account yet: the shapes below follow
 // Cloudflare's docs for the two models, read on 2026-12-12.
 
-import type { Model, ModelStep } from "../core/ask";
+import type { Model, ModelStep, ToolCall } from "../core/ask";
 import { monthLabel } from "../core/format";
-import type { ToolCall } from "../core/events";
 import { fenced, MAX_REPLY, numbersCheck, recentMonths } from "./shared";
 
 /** The part of the Workers AI binding this file uses. */

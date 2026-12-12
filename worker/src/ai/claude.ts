@@ -15,8 +15,7 @@
 // Anthropic TypeScript SDK and its docs, read on 2026-12-12.
 
 import Anthropic from "@anthropic-ai/sdk";
-import type { Model, ModelStep } from "../core/ask";
-import type { ToolCall, ToolName } from "../core/events";
+import type { Model, ModelStep, ToolCall, ToolName } from "../core/ask";
 import { toolText } from "../core/write";
 import { fenced, MAX_REPLY, numbersCheck, recentMonths } from "./shared";
 

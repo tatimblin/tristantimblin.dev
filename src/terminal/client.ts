@@ -11,9 +11,10 @@ import "@xterm/xterm/css/xterm.css";
 import { Terminal, type IMarker } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { ask, MAX_QUESTION, opening } from "../../worker/src/core/ask";
-import { decodeEvents, type AskEvent, type HeadingEvent, type WidgetEvent } from "../../worker/src/core/events";
+import { blocks } from "../../worker/src/core/blocks";
+import { decodeEvents, type Action, type AskEvent, type BoxData, type HeadingEvent, type SuggestEvent } from "../../worker/src/core/events";
 import { localSources } from "./local";
-import { ACCENT, DIM, INDENT, RESET, safeHref, toolLine, widgetRows, wrapText } from "./render";
+import { ACCENT, DIM, INDENT, RESET, safeHref, toolLine, widgetRows, widgetView, wrapText } from "./render";
 
 const ASK_URL = (import.meta.env.PUBLIC_ASK_URL as string | undefined)?.replace(/\/$/, "") || "";
 /** The drawings there are stickers for, in public/stickers. */
@@ -55,14 +56,14 @@ const theme = () => {
 };
 
 /** Builds a bare widget's DOM. Text only, never HTML: titles come from data. */
-function widgetElement(w: WidgetEvent): HTMLElement {
+function widgetElement(w: BoxData): HTMLElement {
 	const el = (tag: string, cls: string, text?: string) => {
 		const n = document.createElement(tag);
 		n.className = cls;
 		if (text !== undefined) n.textContent = text;
 		return n;
 	};
-	const box = el("div", `tw-box tw-${w.widget}`);
+	const box = el("div", `tw-box tw-${w.name}`);
 	box.append(el("div", "tw-title", w.title));
 	const href = safeHref(w.href);
 	if (href) {
@@ -85,29 +86,41 @@ function widgetElement(w: WidgetEvent): HTMLElement {
 	return box;
 }
 
-/** Builds a heading's DOM: large text, each link a phrase with a dotted
- *  underline that asks its question when clicked. Text only, never HTML. A
- *  phrase is a span with the button role rather than a <button>, so a long
- *  one can wrap across lines like the words round it. */
-function headingElement(h: HeadingEvent, onAsk: (q: string) => void): HTMLElement {
+/** Builds a heading's DOM: large text, each run with an action a phrase
+ *  with a dotted underline. Text only, never HTML. An `ask` phrase is a span
+ *  with the button role rather than a <button>, so a long one can wrap
+ *  across lines like the words round it; an `open` phrase is a link. */
+function headingElement(h: HeadingEvent, act: (a: Action) => void): HTMLElement {
 	const p = document.createElement("p");
 	p.className = "th";
-	for (const part of h.parts) {
-		if (typeof part === "string") {
-			p.append(part);
+	for (const run of h.runs) {
+		const action = run.action;
+		const href = action?.type === "open" ? safeHref(action.href) : undefined;
+		if (!action || (action.type === "open" && !href)) {
+			p.append(run.text);
+			continue;
+		}
+		if (href) {
+			const a = document.createElement("a");
+			a.className = "th-link";
+			a.textContent = run.text;
+			a.href = href;
+			a.target = "_blank";
+			a.rel = "noopener noreferrer";
+			p.append(a);
 			continue;
 		}
 		const link = document.createElement("span");
 		link.className = "th-link";
-		link.textContent = part.text;
+		link.textContent = run.text;
 		link.setAttribute("role", "button");
 		link.tabIndex = 0;
-		link.title = part.ask;
-		link.addEventListener("click", () => onAsk(part.ask));
+		if (action.type === "ask") link.title = action.prompt;
+		link.addEventListener("click", () => act(action));
 		link.addEventListener("keydown", (e) => {
 			if (e.key !== "Enter" && e.key !== " ") return;
 			e.preventDefault();
-			onAsk(part.ask);
+			act(action);
 		});
 		p.append(link);
 	}
@@ -217,17 +230,23 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 			} else el.style.display = "none";
 		});
 	};
-	// The last widget drawn, for a sticker to land on.
-	let lastBox: HTMLElement | null = null;
-	const drawWidget = (w: WidgetEvent) => {
-		const box = widgetElement(w);
-		lastBox = box;
-		return pin(widgetRows(w), "tw", box);
+	// The answer's boxes by widget id, for a sticker to land on and for a
+	// repeated id to replace. Ids are per stream, so `answer` clears it.
+	const boxes = new Map<string, HTMLElement>();
+	const drawBox = (id: string, d: BoxData) => {
+		const box = widgetElement(d);
+		const old = boxes.get(id);
+		boxes.set(id, box);
+		if (!old) return pin(widgetRows(d), "tw", box);
+		// Drawn already: swap the box in its rows, keeping its sticker.
+		const sticker = old.querySelector(".tw-sticker");
+		if (sticker) box.append(sticker);
+		old.replaceWith(box);
 	};
 	// A sticker: one of Tristan's drawings slapped on the corner of the widget
-	// just drawn, a little crooked, as if stuck there by hand.
-	const drawSticker = (name: string) => {
-		const box = lastBox;
+	// it targets, a little crooked, as if stuck there by hand.
+	const drawSticker = (name: string, target: string) => {
+		const box = boxes.get(target);
 		if (!box || !STICKERS.has(name)) return;
 		const img = document.createElement("img");
 		img.className = "tw-sticker";
@@ -241,7 +260,7 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 	// A heading takes as many rows as its text needs at the terminal's width,
 	// measured off screen first, plus one of air.
 	const drawHeading = async (h: HeadingEvent) => {
-		const content = headingElement(h, (q) => void run(q));
+		const content = headingElement(h, act);
 		const probe = document.createElement("div");
 		probe.className = "th-wrap";
 		probe.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;width:${screen.clientWidth}px`;
@@ -252,38 +271,78 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 		await pin(Math.max(2, Math.ceil(height / cellHeight()) + 1), "th-wrap", content);
 	};
 
-	const setSuggestions = (questions: string[]) => {
+	// Each suggestion button's action.
+	const suggested = new WeakMap<HTMLButtonElement, Action>();
+	const setSuggestions = (s: SuggestEvent) => {
 		suggestBar.replaceChildren(
-			...questions.map((q) => {
+			...s.items.map((item) => {
 				const b = document.createElement("button");
 				b.type = "button";
-				b.textContent = q;
+				b.textContent = item.label;
+				suggested.set(b, item.action);
 				return b;
 			}),
 		);
 	};
 
+	/** Does what a heading phrase or a suggestion says: asks its question,
+	 *  or opens its link. */
+	function act(a: Action) {
+		if (a.type === "ask") return void run(a.prompt);
+		const href = safeHref(a.href);
+		if (href) window.open(href, "_blank", "noopener,noreferrer");
+	}
+
+	const typeText = (text: string, dim = false) => {
+		const clean = text.replace(CONTROL, "");
+		return typeLines(wrapText(dim ? `${DIM}${clean}${RESET}` : clean, term.cols));
+	};
+
+	// What this answer has drawn, by id (protocol v2: a repeated id updates).
+	let view = blocks();
 	// Whether the answer being drawn has put anything on screen yet.
 	let drawn = false;
-	const draw = async (e: AskEvent) => {
+	const draw = async (event: AskEvent) => {
 		if (stopped) return;
-		if (e.type !== "suggest" && e.type !== "done") drawn = true;
+		const change = view.apply(event);
+		if (change.op === "skip") return;
+		if (change.op === "append") {
+			// A paragraph's next words. xterm can't reflow what's typed, so
+			// they go on as lines of their own; the DOM transcript joins them.
+			drawn = true;
+			return typeText(change.delta);
+		}
+		const e = change.event;
+		const again = change.op === "replace";
+		if (e.type !== "start" && e.type !== "suggest" && e.type !== "done") drawn = true;
 		switch (e.type) {
 			case "tool":
+				// Its line is drawn once; running → done changes nothing here.
+				if (again) return;
 				return out(toolLine(e).replace(CONTROL, (c) => (c === "\x1b" ? c : "")) + "\r\n");
 			case "text":
-				return typeLines(wrapText(e.text.replace(CONTROL, ""), term.cols));
-			case "widget":
-				return drawWidget(e);
+				return typeText(e.delta);
+			case "widget": {
+				const v = widgetView(e);
+				if (!v) return;
+				if ("box" in v) return drawBox(e.id, v.box);
+				if (again && boxes.has(e.id)) return;
+				return typeText(v.text, v.dim);
+			}
 			case "heading":
+				// Already pinned at its size: a new version isn't drawn.
+				if (again) return;
 				return drawHeading(e);
 			case "suggest":
-				return setSuggestions(e.questions);
+				return setSuggestions(e);
+			case "limit":
+				return typeText(e.text);
 			case "error":
-				return typeLines(wrapText(`${DIM}${e.text.replace(CONTROL, "")}${RESET}`, term.cols));
+				return typeText(e.text, true);
 			case "doodle":
-				return drawSticker(e.name);
-			case "done":
+				if (again) return;
+				return drawSticker(e.sticker, e.target);
+			default:
 				return;
 		}
 	};
@@ -304,7 +363,12 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 	 *  so the visitor never sees two answers to one question. */
 	const answer = async (q: string | null) => {
 		const local = () => (q === null ? opening() : ask(q, localSources));
+		const fresh = () => {
+			view = blocks();
+			boxes.clear();
+		};
 		drawn = false;
+		fresh();
 		if (ASK_URL) {
 			try {
 				for await (const e of remote(q === null ? "/opening" : "/ask", q ?? undefined)) await draw(e);
@@ -317,6 +381,7 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 				}
 				await out(`  ${DIM}(the /ask Worker didn't answer, so this page answered on its own)${RESET}\r\n`);
 			}
+			fresh();
 		}
 		try {
 			for await (const e of local()) await draw(e);
@@ -384,7 +449,8 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 		"click",
 		(e) => {
 			const b = (e.target as HTMLElement).closest("button");
-			if (b?.textContent) void run(b.textContent);
+			const action = b && suggested.get(b);
+			if (action) act(action);
 		},
 		{ signal: abort.signal },
 	);

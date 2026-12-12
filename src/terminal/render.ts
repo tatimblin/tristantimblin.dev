@@ -1,7 +1,7 @@
 // Pure pieces of the terminal page's drawing (client.ts), kept apart so they
 // can be unit tested without a browser.
 
-import type { AskEvent, WidgetEvent } from "../../worker/src/core/events";
+import { widgetData, type BoxData, type ToolEvent, type WidgetEvent } from "../../worker/src/core/events";
 
 export const DIM = "\x1b[2m";
 export const RESET = "\x1b[0m";
@@ -36,7 +36,7 @@ export function wrapText(text: string, cols: number, indent = INDENT): string[] 
 }
 
 /** The dim line that shows a tool ran: "▸ rides(month: 2026-11)". */
-export function toolLine(e: Extract<AskEvent, { type: "tool" }>): string {
+export function toolLine(e: Pick<ToolEvent, "name" | "args">): string {
 	const args = Object.entries(e.args)
 		.map(([k, v]) => `${k}: ${v}`)
 		.join(", ");
@@ -45,7 +45,17 @@ export function toolLine(e: Extract<AskEvent, { type: "tool" }>): string {
 
 /** Terminal rows a bare widget takes: title, value, caption, then the list
  *  on one more row, plus a row of air. */
-export const widgetRows = (w: WidgetEvent) => 4 + (w.items?.length ? 1 : 0);
+export const widgetRows = (d: BoxData) => 4 + (d.items?.length ? 1 : 0);
+
+/** How the terminal shows a widget: nothing yet while it loads, the box when
+ *  it's a ready box whose data fits, and otherwise its plain `text` (an
+ *  error dimmed): an unknown kind or a bad shape still says something. */
+export function widgetView(w: WidgetEvent): { box: BoxData } | { text: string; dim: boolean } | null {
+	if (w.status === "loading") return null;
+	if (w.status === "error") return { text: w.text, dim: true };
+	const box = w.kind === "box" && w.v === 1 ? widgetData<BoxData>(w) : null;
+	return box ? { box } : { text: w.text, dim: false };
+}
 
 /** Only absolute https links are drawn. */
 export const safeHref = (href: string | undefined) => {

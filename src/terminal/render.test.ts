@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { safeHref, toolLine, visible, widgetRows, wrapText } from "./render";
+import { safeHref, toolLine, visible, widgetRows, widgetView, wrapText } from "./render";
 
 describe("wrapText", () => {
 	test("wraps on words and indents", () => {
@@ -22,13 +22,33 @@ describe("wrapText", () => {
 });
 
 test("toolLine", () => {
-	expect(visible(toolLine({ type: "tool", name: "rides", args: { month: "2026-11" } }))).toBe("  ▸ rides(month: 2026-11)");
-	expect(visible(toolLine({ type: "tool", name: "now_playing", args: {} }))).toBe("  ▸ now_playing()");
+	expect(visible(toolLine({ name: "rides", args: { month: "2026-11" } }))).toBe("  ▸ rides(month: 2026-11)");
+	expect(visible(toolLine({ name: "now_playing", args: {} }))).toBe("  ▸ now_playing()");
+	expect(visible(toolLine({ name: "x", args: { n: 3, all: true } }))).toBe("  ▸ x(n: 3, all: true)");
 });
 
 test("widgetRows", () => {
-	expect(widgetRows({ type: "widget", widget: "music", title: "t", value: "v" })).toBe(4);
-	expect(widgetRows({ type: "widget", widget: "biking", title: "t", value: "v", items: [{ label: "a", value: "b" }] })).toBe(5);
+	expect(widgetRows({ name: "music", title: "t", value: "v" })).toBe(4);
+	expect(widgetRows({ name: "biking", title: "t", value: "v", items: [{ label: "a", value: "b" }] })).toBe(5);
+});
+
+describe("widgetView", () => {
+	const box = { name: "biking", title: "t", value: "v" };
+	const w = { type: "widget", id: "w1", kind: "box", v: 1, status: "ready", data: box, text: "t: v" } as const;
+	test("a ready box draws its box", () => {
+		expect(widgetView(w)).toEqual({ box });
+	});
+	test("nothing while it loads", () => {
+		expect(widgetView({ ...w, status: "loading", data: undefined })).toBeNull();
+	});
+	test("an unknown kind, or data that doesn't fit, shows its text", () => {
+		expect(widgetView({ ...w, kind: "sparkline" })).toEqual({ text: "t: v", dim: false });
+		expect(widgetView({ ...w, v: 2 })).toEqual({ text: "t: v", dim: false });
+		expect(widgetView({ ...w, data: { title: "t" } })).toEqual({ text: "t: v", dim: false });
+	});
+	test("an error shows its text, dimmed", () => {
+		expect(widgetView({ ...w, status: "error", text: "no rides" })).toEqual({ text: "no rides", dim: true });
+	});
 });
 
 test("safeHref", () => {

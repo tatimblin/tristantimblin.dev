@@ -31,7 +31,8 @@
     "astro": "^7.1.6",
     "astro-seo": "^1.1.0",
     "hast-util-from-html": "^2.0.3",
-    "hast-util-to-html": "^9.0.5"
+    "hast-util-to-html": "^9.0.5",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.10",

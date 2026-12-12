@@ -12,8 +12,16 @@
 
 import { rides, type RideRow } from "../tools/biking";
 import type { NowPlaying } from "../tools/music";
-import type { AskEvent, HeadingEvent, ToolCall, ToolName } from "./events";
-import { toolText, toolWidget, type ToolResult } from "./write";
+import { boxText, ids, type AskEvent, type HeadingRun } from "./events";
+import { toolBox, toolText, type ToolResult } from "./write";
+
+export type ToolName = "rides" | "now_playing";
+
+/** One tool to run, as the model (or a suggestion) picked it. */
+export interface ToolCall {
+	name: ToolName;
+	args: Record<string, string>;
+}
 
 export interface Sources {
 	rides: () => RideRow[] | Promise<RideRow[]>;
@@ -42,12 +50,16 @@ export interface AskOptions {
 	unavailable?: string;
 }
 
-export const SUGGESTIONS = [
-	"how far have you biked?",
-	"what are you listening to?",
-	"how much did you ride last month?",
-	"help",
+/** The questions offered under every answer. Each id is stable, for the
+ *  capability registry to take over. */
+const SUGGESTED = [
+	{ id: "bike.lifetime", label: "how far have you biked?" },
+	{ id: "music.now", label: "what are you listening to?" },
+	{ id: "bike.last_month", label: "how much did you ride last month?" },
+	{ id: "help", label: "help" },
 ];
+
+export const SUGGESTIONS = SUGGESTED.map((s) => s.label);
 
 export const MAX_QUESTION = 200;
 
@@ -75,33 +87,25 @@ const STICKERS: Partial<Record<ToolName, string>> = { rides: "wheel" };
 // so a dead end links to what I do know.
 
 /** The two things I know, as links that ask about each. */
-const KNOWS: HeadingEvent["parts"] = [
-	{ text: "his bike rides", ask: "how far have you biked?" },
-	" and ",
-	{ text: "what he's listening to", ask: "what are you listening to?" },
-	".",
+const asks = (text: string, prompt: string): HeadingRun => ({ text, action: { type: "ask", prompt } });
+const KNOWS: HeadingRun[] = [
+	asks("his bike rides", "how far have you biked?"),
+	{ text: " and " },
+	asks("what he's listening to", "what are you listening to?"),
+	{ text: "." },
 ];
 
 /** The opening line: each capability is a phrase to click. */
-const OPENING: HeadingEvent = {
-	type: "heading",
-	parts: ["Hi, I'm an uploaded copy of Tristan. So far I know two things about him: ", ...KNOWS],
-};
+const OPENING: HeadingRun[] = [{ text: "Hi, I'm an uploaded copy of Tristan. So far I know two things about him: " }, ...KNOWS];
 
 const OPENING_TEXT = "Click either, or ask me something below.";
 
-const HELP_HEADING: HeadingEvent = {
-	type: "heading",
-	parts: ["I'm an uploaded copy of Tristan, and so far I know ", ...KNOWS],
-};
+const HELP_HEADING: HeadingRun[] = [{ text: "I'm an uploaded copy of Tristan, and so far I know " }, ...KNOWS];
 
 const HELP =
 	"Ask about my Bay Wheels rides, all time or a month like November, or what I'm playing on Spotify. More of me is still uploading.";
 
-const SHRUG_HEADING: HeadingEvent = {
-	type: "heading",
-	parts: ["I don't know about that yet. So far I only know ", ...KNOWS],
-};
+const SHRUG_HEADING: HeadingRun[] = [{ text: "I don't know about that yet. So far I only know " }, ...KNOWS];
 
 const SHRUG = "More of me is still uploading.";
 
@@ -141,11 +145,23 @@ function within<T>(p: Promise<T>, ms: number): Promise<T> {
 	]).finally(() => clearTimeout(timer));
 }
 
+type Ids = ReturnType<typeof ids>;
+
+const start = (id: Ids): AskEvent => ({ type: "start", v: 2, id: id("m") });
+
+const suggest = (id: Ids): AskEvent => ({
+	type: "suggest",
+	id: id("s"),
+	items: SUGGESTED.map((s) => ({ ...s, action: { type: "ask", prompt: s.label } })),
+});
+
 /** The first thing the terminal says. A model can write this nightly later. */
 export async function* opening(): AsyncGenerator<AskEvent> {
-	yield OPENING;
-	yield { type: "text", text: OPENING_TEXT };
-	yield { type: "suggest", questions: SUGGESTIONS };
+	const id = ids();
+	yield start(id);
+	yield { type: "heading", id: id("h"), runs: OPENING };
+	yield { type: "text", id: id("t"), delta: OPENING_TEXT };
+	yield suggest(id);
 	yield { type: "done" };
 }
 
@@ -155,59 +171,72 @@ async function run(call: ToolCall, src: Sources): Promise<ToolResult> {
 	return { name: "now_playing", result: await src.nowPlaying() };
 }
 
-async function* closing(text: string, heading?: HeadingEvent): AsyncGenerator<AskEvent> {
-	if (heading) yield heading;
-	yield { type: "text", text };
-	yield { type: "suggest", questions: SUGGESTIONS };
+async function* closing(id: Ids, text: string, heading?: HeadingRun[]): AsyncGenerator<AskEvent> {
+	if (heading) yield { type: "heading", id: id("h"), runs: heading };
+	yield { type: "text", id: id("t"), delta: text };
+	yield suggest(id);
 	yield { type: "done" };
 }
 
 export async function* ask(question: string, src: Sources, opts: AskOptions = {}): AsyncGenerator<AskEvent> {
 	const q = question.slice(0, MAX_QUESTION).trim();
 	const today = opts.today ?? new Date().toISOString().slice(0, 10);
+	const id = ids();
+	yield start(id);
 
 	let step: ModelStep;
 	const fixed = q ? suggestionStep(q, today) : "help";
 	if (fixed === "help") step = { kind: "help" };
 	else if (fixed) step = { kind: "tools", calls: fixed, write: async () => null };
-	else if (!opts.model) return yield* closing(opts.unavailable ?? NOT_ON);
+	else if (!opts.model) return yield* closing(id, opts.unavailable ?? NOT_ON);
 	else {
 		try {
 			step = await within(opts.model(q, today), PICK_MS);
 		} catch {
-			return yield* closing(NO_ANSWER);
+			return yield* closing(id, NO_ANSWER);
 		}
 	}
 
-	if (step.kind === "help") return yield* closing(HELP, HELP_HEADING);
-	if (step.kind === "none" || !step.calls.length) return yield* closing(SHRUG, SHRUG_HEADING);
+	if (step.kind === "help") return yield* closing(id, HELP, HELP_HEADING);
+	if (step.kind === "none" || !step.calls.length) return yield* closing(id, SHRUG, SHRUG_HEADING);
 
-	const results: ToolResult[] = [];
+	// Each result with the id of the tool line that ran it, for its widget.
+	const results: { call: string; r: ToolResult }[] = [];
 	for (const call of step.calls) {
-		yield { type: "tool", name: call.name, args: call.args };
+		const tool = { type: "tool", id: id("c"), name: call.name, args: call.args } as const;
+		yield { ...tool, state: "running" };
 		try {
-			results.push(await run(call, src));
+			results.push({ call: tool.id, r: await run(call, src) });
+			yield { ...tool, state: "done" };
 		} catch {
-			results.push({ name: call.name, result: null } as ToolResult);
+			results.push({ call: tool.id, r: { name: call.name, result: null } as ToolResult });
+			yield { ...tool, state: "error" };
 		}
 	}
-	const fallback = results.map(toolText).join(" ");
+	const fallback = results.map(({ r }) => toolText(r)).join(" ");
 	let text: string | null = null;
 	try {
-		text = await within(step.write(results, fallback), WRITE_MS);
+		text = await within(
+			step.write(
+				results.map(({ r }) => r),
+				fallback,
+			),
+			WRITE_MS,
+		);
 	} catch {
 		text = null;
 	}
-	yield { type: "text", text: text ?? fallback };
+	yield { type: "text", id: id("t"), delta: text ?? fallback };
 	let stuck = false;
-	for (const r of results) {
-		const w = toolWidget(r);
-		if (!w) continue;
-		yield w;
+	for (const { call, r } of results) {
+		const data = toolBox(r);
+		if (!data) continue;
+		const widget = id("w");
+		yield { type: "widget", id: widget, tool: call, kind: "box", v: 1, status: "ready", data, text: boxText(data) };
 		const sticker = STICKERS[r.name];
 		if (sticker && !stuck) {
 			stuck = true;
-			yield { type: "doodle", name: sticker };
+			yield { type: "doodle", id: id("d"), target: widget, sticker };
 		}
 	}
 	yield { type: "done" };

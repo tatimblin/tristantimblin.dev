@@ -50,19 +50,29 @@ export function allowedOrigin(origin: string | null): string | null {
 	return null;
 }
 
-function stream(events: AsyncGenerator<AskEvent>, cors: Record<string, string>): Response {
+/** Streams the events as NDJSON. Each is checked as it's encoded; one that
+ *  fails the check, or a core that throws, ends the answer with an error.
+ *  `start` still comes first if the core broke before sending it. */
+export function stream(events: AsyncGenerator<AskEvent>, cors: Record<string, string>): Response {
 	const enc = new TextEncoder();
+	let started = false;
 	const body = new ReadableStream<Uint8Array>({
 		async pull(ctrl) {
 			try {
 				const { done, value } = await events.next();
 				if (done) return ctrl.close();
 				ctrl.enqueue(enc.encode(encodeEvent(value)));
+				started = true;
 			} catch {
+				if (!started) ctrl.enqueue(enc.encode(encodeEvent({ type: "start", v: 2, id: "m1" })));
 				ctrl.enqueue(enc.encode(encodeEvent({ type: "error", text: "Something broke on my end." })));
 				ctrl.enqueue(enc.encode(encodeEvent({ type: "done" })));
 				ctrl.close();
+				void events.return(undefined);
 			}
+		},
+		cancel() {
+			void events.return(undefined);
 		},
 	});
 	return new Response(body, {
