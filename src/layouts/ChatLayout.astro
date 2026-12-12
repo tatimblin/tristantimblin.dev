@@ -1,0 +1,225 @@
+---
+// ChatLayout — the /chat page's shell: a full-height column with a small
+// header (the way home, what this is), then the page's own content (the
+// default slot: the terminal, its suggestions bar and the script that starts
+// it, src/terminal/client.ts). It owns the page's CSS, the terminal's and
+// what the client draws into it (headings .th, widgets .tw, stickers)
+// included: all of that is slotted or made at runtime, so it is reached
+// through :global under .terminal-page.
+import type { ComponentProps } from "astro/types";
+import Layout from "./Layout.astro";
+
+type Props = Pick<ComponentProps<typeof Layout>, "title" | "description" | "noindex" | "footer">;
+
+const props = Astro.props;
+---
+
+<Layout {...props}>
+	<main class="terminal-page">
+		<header class="terminal-head">
+			<a href="/">tristantimblin.dev</a>
+			<span>uploaded tristan · skeleton</span>
+		</header>
+		<slot />
+	</main>
+</Layout>
+
+<style>
+	.terminal-page {
+		/* Bespoke: a heading's largest size (past --font-size-6, short of -7),
+		   and the sticker's size, offset, paper edge and slap. */
+		--chat-heading-max: 27px;
+		--sticker-width: 88px;
+		--sticker-width-narrow: 64px;
+		--sticker-top: -0.6em;
+		--sticker-right: -1.2em;
+		--sticker-right-narrow: -0.4em;
+		--sticker-edge: 2px;
+		--sticker-shadow: 0 3px 4px rgb(0 0 0 / 0.18);
+		--sticker-slap-duration: 320ms;
+		--sticker-slap-ease: cubic-bezier(0.2, 1.4, 0.4, 1);
+
+		display: flex;
+		flex-direction: column;
+		height: 100dvh;
+		background: var(--background);
+		color: var(--text-primary);
+		font-family: var(--font-code);
+	}
+	.terminal-head {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--space-3);
+		padding: var(--space-3) var(--space-4) var(--space-2);
+		font-size: var(--font-size-0);
+		color: var(--text-secondary);
+	}
+	.terminal-head a {
+		color: var(--text-primary);
+	}
+	.terminal-page :global(.terminal-wrap) {
+		flex: 1;
+		min-height: 0;
+		padding: 0 var(--space-4);
+	}
+	.terminal-page :global(.terminal) {
+		height: 100%;
+	}
+	.terminal-page :global(.terminal-suggest) {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+		padding: var(--space-2) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+		border-top: var(--border);
+	}
+	.terminal-page :global(.terminal-suggest button) {
+		font: inherit;
+		font-size: var(--font-size-1);
+		color: var(--text-secondary);
+		background: none;
+		border: 0;
+		padding: var(--space-1) 0;
+		cursor: pointer;
+	}
+	.terminal-page :global(.terminal-suggest button:hover),
+	.terminal-page :global(.terminal-suggest button:focus-visible) {
+		color: var(--text-primary);
+	}
+	.terminal-page :global(.terminal-suggest button)::before {
+		content: "› ";
+		color: var(--link-color);
+	}
+
+	/* xterm draws its own background; let the page's show through, and clip a
+	   widget that is half scrolled away. */
+	.terminal-page :global(.terminal .xterm-viewport) {
+		background: transparent !important;
+	}
+	.terminal-page :global(.terminal .xterm .xterm-screen) {
+		overflow: hidden;
+	}
+
+	/* A heading: large text in the heading face, breaking out of the
+	   terminal full width the way a widget does. Its phrases ask questions.
+	   --term-indent (set by the client from the terminal's cell width) lines
+	   its text up with the indented body text. */
+	.terminal-page :global(.terminal .th-wrap) {
+		pointer-events: auto;
+		overflow: hidden;
+		background: var(--background);
+	}
+	.terminal-page :global(.terminal .th) {
+		box-sizing: border-box;
+		max-width: 36em;
+		margin: 0;
+		padding: 0.25em var(--term-indent, 2ch) 0;
+		font-family: var(--font-heading);
+		font-weight: var(--font-heading-weight);
+		font-size: clamp(var(--font-size-5), 3vw, var(--chat-heading-max));
+		line-height: 1.5;
+		color: var(--text-primary);
+		text-wrap: pretty;
+	}
+	.terminal-page :global(.terminal .th-link) {
+		cursor: pointer;
+		text-decoration: underline dotted 2px;
+		text-decoration-color: var(--text-secondary);
+		text-underline-offset: 0.2em;
+	}
+	.terminal-page :global(.terminal .th-link:hover),
+	.terminal-page :global(.terminal .th-link:focus-visible) {
+		color: var(--link-color);
+		text-decoration-color: currentColor;
+		outline: none;
+	}
+
+	/* Bare widgets: a box, a number, a caption, a short list. Placeholders,
+	   to be designed one at a time. */
+	.terminal-page :global(.terminal .tw) {
+		pointer-events: auto;
+		overflow: hidden;
+		background: var(--background);
+		font-family: var(--font-code);
+	}
+	.terminal-page :global(.terminal .xterm-decoration.has-sticker) {
+		overflow: visible;
+		z-index: 1;
+	}
+	.terminal-page :global(.terminal .tw-box) {
+		position: relative;
+		box-sizing: border-box;
+		height: calc(100% - 0.6em);
+		margin: 0.3em 0 0 var(--term-indent, 2ch);
+		max-width: 60ch;
+		padding: 0.3em 1ch;
+		border: var(--border);
+		border-radius: var(--radius-box);
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 0.1em;
+		line-height: 1.2;
+	}
+	.terminal-page :global(.terminal .tw-title),
+	.terminal-page :global(.terminal .tw-caption),
+	.terminal-page :global(.terminal .tw-items) {
+		color: var(--text-secondary);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.terminal-page :global(.terminal .tw-value) {
+		color: var(--text-primary);
+		font-weight: var(--font-weight-500);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.terminal-page :global(.terminal .tw-items) {
+		display: flex;
+		gap: 2ch;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.terminal-page :global(.terminal .tw-items li) {
+		display: flex;
+		gap: 1ch;
+	}
+	/* A sticker: his drawing with a paper edge, slapped on the box's corner. */
+	.terminal-page :global(.terminal .tw-sticker) {
+		position: absolute;
+		top: var(--sticker-top);
+		right: var(--sticker-right);
+		width: var(--sticker-width);
+		height: auto;
+		pointer-events: none;
+		transform: rotate(var(--tilt, -6deg));
+		filter: drop-shadow(var(--sticker-edge) 0 0 var(--background))
+			drop-shadow(calc(-1 * var(--sticker-edge)) 0 0 var(--background))
+			drop-shadow(0 var(--sticker-edge) 0 var(--background))
+			drop-shadow(0 calc(-1 * var(--sticker-edge)) 0 var(--background)) drop-shadow(var(--sticker-shadow));
+		animation: tw-slap var(--sticker-slap-duration) var(--sticker-slap-ease) both;
+	}
+	@keyframes tw-slap {
+		from {
+			opacity: 0;
+			transform: rotate(calc(var(--tilt, -6deg) - 12deg)) scale(1.6);
+		}
+		to {
+			opacity: 1;
+			transform: rotate(var(--tilt, -6deg)) scale(1);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.terminal-page :global(.terminal .tw-sticker) {
+			animation: none;
+		}
+	}
+	@media (max-width: 560px) {
+		.terminal-page :global(.terminal .tw-sticker) {
+			width: var(--sticker-width-narrow);
+			right: var(--sticker-right-narrow);
+		}
+	}
+</style>

@@ -41,7 +41,7 @@ function cssColor(name: string, fallback: string): string {
 const theme = () => {
 	const bg = cssColor("--background", "#ffffff");
 	const fg = cssColor("--text-primary", "#111111");
-	const link = cssColor("--hyperlink", "#2952cc");
+	const link = cssColor("--link-color", "#2952cc");
 	return {
 		background: bg,
 		foreground: fg,
