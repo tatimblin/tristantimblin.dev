@@ -1,0 +1,40 @@
+// Readout's runtime twin (components/Readout.astro): rows of label, value
+// and detail on one grid, a label a link when it has an href.
+import { cx } from "../lib/cx";
+import { NEW_TAB_REL } from "../lib/new-tab";
+import { anchor } from "./anchor";
+import { h, type Attrs } from "./h";
+import { newTabCue } from "./visually-hidden";
+
+export interface ReadoutItem {
+	label: string;
+	value?: string;
+	detail?: string;
+	href?: string;
+}
+
+export interface ReadoutProps extends Attrs {
+	empty?: string;
+	newTab?: boolean;
+	class?: string;
+}
+
+export function readout(items: readonly ReadoutItem[], p: ReadoutProps = {}): HTMLElement {
+	const { empty, newTab = false, class: className, ...rest } = p;
+	const tab = newTab ? { target: "_blank", rel: NEW_TAB_REL } : {};
+	const rows = items.map((it) =>
+		h(
+			"li",
+			{ class: "ds-readout__row" },
+			it.href
+				? anchor({ class: "ds-readout__label", href: it.href, ...tab }, it.label, newTab ? newTabCue() : null)
+				: h("span", { class: "ds-readout__label" }, it.label),
+			it.value ? " " : null,
+			it.value ? h("span", { class: "ds-readout__value" }, it.value) : null,
+			it.detail ? " " : null,
+			it.detail ? h("span", { class: "ds-readout__detail" }, it.detail) : null,
+		),
+	);
+	if (!items.length && empty) rows.push(h("li", { class: "ds-readout__row ds-readout__row--empty" }, empty));
+	return h("ul", { class: cx("ds-readout", "ds-list-bare", className), ...rest }, ...rows);
+}

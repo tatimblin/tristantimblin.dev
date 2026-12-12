@@ -78,14 +78,23 @@ none beyond global.css's resets.
 — including columns/gutters/breakpoints for `Grid`. Open it instead of guessing a prop; this doc
 deliberately does not duplicate per-component API tables.
 
-**Components available (45):** `Box`, `Grid`, `Text`, `EM`,
+**Components available (47):** `Box`, `Grid`, `Text`, `EM`,
 `Strong`, `Heading`, `H2`–`H4`, `Body`, `Button`, `IconButton`, `Card`,
 `CardHeader`, `CardBody`, `Pill`, `Chip`, `Anchor`, `List`, `ListItem`, `Icon`,
 `VisuallyHidden`, `Tooltip`, `WidgetGrid`, `Widget`, `WidgetEmpty`, `HitArea` — the
-instrument UI (next section): `Mono`, `Figure`, `Stat`,
+instrument UI (next section): `Mono`, `Figure`, `Stat`, `Stats`, `Readout`,
 `TickRuler`, `BarGraph`, `Faces`, `Face` — the reading UI (the section after it):
 `PostList`, `PostGroup`, `PostRow`, `Prose`, `Blockquote`, `Fig`, `Sequence` — and the
 catalogue's tooling: `Knobs`, `KnobGroup`, `Knob`, `ThemePage`.
+
+**Runtime twins** (`@whois/design-system/dom`, `src/dom/`): for UI built in
+the browser from data (the /chat widgets), a function per component that
+makes the component's exact markup from the same props (`card`, `cardHeader`,
+`cardBody`, `figure`, `mono`, `stat`, `stats`, `readout`, `anchor`, `chip`,
+`visuallyHidden`). Text goes in as text nodes. The catalogue's *Chat widgets*
+section draws each chat widget both ways and `tests/ds-dom.spec.ts` asserts
+the trees match, so change a component's markup and its twin in the same
+commit. A twin covers only the props a runtime uses (see each file).
 
 **Client helpers** (`@whois/design-system/lib/*`, plain TS, no DOM at import):
 `breakpoints` (`WIDGET_COMPACT_MQ`, `WIDGET_WIDE_MQ`), `faces` (`showFace`,
@@ -134,6 +143,7 @@ Work top-down. Stop at the first rule that matches.
 | `src/tokens/bridge.css` | Edit to add a legacy-name alias (e.g. mapping a site/Web-Component `--color-*` name onto a DS token). |
 | `src/components/*.astro`, `src/styles/*.css` | Edit freely: the package is this site's. For a component that is still a port (`Grid`, `List`, `Anchor`, `Icon`, `VisuallyHidden`) keep the prop names. New component ⇒ add its `@import` to `src/styles/index.css` (in a layer) — or, while only the catalogue renders it, import the file from the component wrapped in `@layer ds.components` — **and** a section to the catalogue page. |
 | `src/lib/*.ts` | Client helpers a widget's script imports; keep them DOM-free at import time. |
+| `src/dom/*.ts` | The runtime twins: edit with the component they copy (tests/ds-dom.spec.ts fails until they match). |
 
 ---
 
