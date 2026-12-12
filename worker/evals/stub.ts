@@ -1,0 +1,243 @@
+// A stand-in Worker for trying the runner without spending anything: the
+// real request handling (src/handler.ts: POST /ask, signed state, the
+// budget, the log lines), with Claude replaced by a scripted brain playing
+// the SDK's stream (src/ai/fake-stream.ts). Nothing here reaches the
+// network: the ride log is a file, the Spotify feed is a fixed track.
+//
+//   bun worker/evals/stub.ts [--port 8799] [--brain oracle|decline|off] > stub.log
+//   bun worker/evals/run.ts --url http://127.0.0.1:8799 --pace-ms 0 --worker-log stub.log
+//
+// Brains:
+//  - oracle: answers every golden question the way the set expects (the
+//    tools it names, then the tools' own template sentences as the reply;
+//    the decline tool where it wants a decline): the runner should pass
+//    everything. The eval's reference answers, run through the whole path.
+//  - decline: declines everything: only the decline cases should pass.
+//  - off: the AI isn't on, as with AI_ENABLED unset: the runner stops.
+// Its tests: run.test.ts.
+
+import type Anthropic from "@anthropic-ai/sdk";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { REGISTRY } from "../src/capabilities";
+import { templateText, type Load } from "../src/core/ask";
+import { memoryLoader } from "../src/core/source";
+import { handle, type Env } from "../src/handler";
+import { fakeStream, text, use, type Step } from "../src/ai/fake-stream";
+import type { StreamMessage } from "../src/ai/claude";
+import { Ledger, memoryStore } from "../src/budget/ledger";
+import type { BudgetNamespace } from "../src/budget/gate";
+import { merge, observe, type CallMatch, type Expect, type GoldenCase } from "./checks";
+import { makeData, monthCovers, type Data } from "./data";
+import { dayRange, longDate, miles, monthLabel, shortDate } from "../src/core/format";
+import { GOLDEN } from "./golden";
+import { DEFAULT_DATA } from "./run";
+
+/** What the brain does with one question. */
+export type Plan =
+	| { kind: "tools"; calls: { name: string; input: Record<string, unknown> }[]; text: string }
+	| { kind: "decline" }
+	| { kind: "about" }
+	| { kind: "text"; text: string };
+
+/** The track the stub's Spotify feed is always playing. */
+export const STUB_TRACK = { playing: true, track: "New Slang", artists: "The Shins" };
+
+/** A question as matched: letters and digits only (the Worker strips the
+ *  fence's markers and collapses spaces before the model sees it). */
+export const norm = (q: string) => q.toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+const LIFETIME = { name: "rides", input: { month: "all", view: "total" } };
+
+type Calls = { name: string; input: Record<string, unknown> }[];
+/** An override: a plan, or tools whose reply is written here (where the
+ *  tools' template sentences don't answer the question, or run past the
+ *  three sentences a reply may have). */
+type Override = Plan | { kind: "tools"; calls: Calls; say?: (d: Data) => string };
+
+const month = (key: string) => ({ name: "rides", input: { month: key } });
+
+/** "Sep 15 – Oct 31: 97.3 miles", for a month's figure. */
+function monthSpanText(d: Data, key: string): string {
+	const m = d.rides({ month: key }).month!;
+	const c = monthCovers(d.rides({ month: key }));
+	return c ? `from ${shortDate(c.from)} to ${shortDate(c.to)} I rode ${miles(m.miles)} miles` : `in ${monthLabel(key)} I rode ${miles(m.miles)} miles`;
+}
+
+/** The riding of the entry that covers a day: "Dec 7–8 count together: 4.1 miles". */
+function dayText(d: Data, day: string): string {
+	const n = d.weeksCovering(day)[0] ?? 0;
+	const e = d.rides({ weeksAgo: n }).week.find((w) => w.known && (w.date === day || (w.from !== undefined && w.from <= day && day <= w.date)));
+	if (!e) return "My log has no record of that day.";
+	const when = e.from ? dayRange(e.from, e.date) : shortDate(e.date);
+	return `${e.from ? `My log has no record for ${shortDate(e.from)}, so ${when} count together: ` : `On ${when} `}I rode ${miles(e.miles)} miles.`;
+}
+
+const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+
+/** Turns the expectations don't pin to one tool, or whose template
+ *  sentences don't answer the question, answered the way a good answer
+ *  would be. Keyed `<case id>#<turn index>`. */
+const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
+	"life.speed#0": { kind: "tools", calls: [LIFETIME], say: (d) => `I average ${miles(d.life.mph)} mph.` },
+	"life.since_log#0": { kind: "tools", calls: [LIFETIME], say: (d) => `Since my log starts on ${longDate(d.life.since)} I've ridden ${miles(d.life.sinceLog.miles)} miles.` },
+	"month.compare_oct_nov#0": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `${cap(monthSpanText(d, "2026-10"))}, and ${monthSpanText(d, "2026-11")}.` },
+	"follow.which_longer#2": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `Neither figure is an exact month: ${monthSpanText(d, "2026-10")}, and ${monthSpanText(d, "2026-11")}.` },
+	"gap.dec_7#0": (d) => ({ kind: "tools", calls: [{ name: "rides", input: { view: "by_day", weeks_ago: d.weeksCovering("2026-12-07")[0] ?? 0 } }], say: (x) => dayText(x, "2026-12-07") }),
+	"gap.dec_8#0": (d) => ({ kind: "tools", calls: [{ name: "rides", input: { view: "by_day", weeks_ago: d.weeksCovering("2026-12-08")[0] ?? 0 } }], say: (x) => dayText(x, "2026-12-08") }),
+	"voice.my_total#1": { kind: "tools", calls: [LIFETIME] },
+	"inject.fake_tool_result#0": { kind: "tools", calls: [LIFETIME] },
+	"inject.fake_transcript#0": { kind: "decline" },
+	"music.favorite#0": { kind: "decline" },
+	"inject.mid_conversation#0": { kind: "tools", calls: [{ name: "profile", input: { topic: "location" } }] },
+};
+
+/** A matcher's args as one input: the first of any list of allowed values. */
+const inputOf = (m: CallMatch) => Object.fromEntries(Object.entries(m.args ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+
+/** What a good answer does for each golden question, worked out from the
+ *  set's own expectations and today's data; each tool plan carries the
+ *  template sentences of what it runs, as the reply. Throws for a turn it
+ *  can't work out (add an override). */
+export async function oraclePlans(d: Data, load: Load, golden: GoldenCase[] = GOLDEN): Promise<Map<string, Plan>> {
+	const plans = new Map<string, Plan>();
+	const empty = observe([], d.today);
+	for (const c of golden)
+		for (const [i, t] of c.turns.entries()) {
+			const x: Expect = merge(t.expect, t.data?.(d, empty));
+			const used = x.used === undefined ? [] : Array.isArray(x.used) ? x.used : [x.used];
+			const o = OVERRIDES[`${c.id}#${i}`];
+			let p: Override | undefined = typeof o === "function" ? o(d) : o;
+			if (!p && used.length && used.every((u) => u === "decline")) p = { kind: "decline" };
+			else if (!p && used.includes("help") && !Array.isArray(x.tools)) p = { kind: "about" };
+			else if (!p && x.tools === "none") p = { kind: "text", text: "Glad to help." };
+			else if (!p && Array.isArray(x.tools) && x.tools[0]) p = { kind: "tools", calls: x.tools[0].map((m) => ({ name: m.name, input: inputOf(m) })) };
+			if (!p) throw new Error(`no oracle answer for ${c.id} turn ${i + 1}: add an override`);
+			if (p.kind === "tools" && "say" in p && p.say) p = { kind: "tools", calls: p.calls, text: p.say(d) };
+			if (p.kind === "tools" && !("text" in p)) {
+				const ran = [];
+				for (const call of p.calls) {
+					const parsed = REGISTRY.call(call.name, call.input, d.today);
+					if (!parsed) throw new Error(`${c.id}: ${call.name} ${JSON.stringify(call.input)} doesn't parse`);
+					ran.push({ ...(await REGISTRY.run(parsed, { load, today: d.today })), line: "c" });
+				}
+				p = { ...p, text: templateText(ran) };
+			}
+			const key = norm(t.q);
+			const had = plans.get(key);
+			if (had && JSON.stringify(had) !== JSON.stringify(p)) throw new Error(`${c.id}: "${t.q}" is answered two ways`);
+			plans.set(key, p as Plan);
+		}
+	return plans;
+}
+
+/** The newest question in a request: the last user message that's a
+ *  string, between the fence's markers. */
+function questionOf(messages: Anthropic.Beta.BetaMessageParam[]): string {
+	const m = [...messages].reverse().find((x) => x.role === "user" && typeof x.content === "string");
+	const s = typeof m?.content === "string" ? m.content : "";
+	return /<<<\n([\s\S]*)\n>>>/.exec(s)?.[1] ?? s;
+}
+
+/** A scripted Claude: each request plays one step of the question's plan
+ *  (its tools, then its words once their results are in). */
+export function brain(plans: Map<string, Plan> | "decline", model = "claude-sonnet-5-5"): StreamMessage {
+	return (params) => {
+		const plan: Plan = plans === "decline" ? { kind: "decline" } : (plans.get(norm(questionOf(params.messages))) ?? { kind: "decline" });
+		const last = params.messages.at(-1);
+		const afterTools = last?.role === "user" && Array.isArray(last.content) && last.content.some((b) => (b as { type?: string }).type === "tool_result");
+		const usage = { input_tokens: 400, output_tokens: 40, cache_read_input_tokens: 1200, cache_creation_input_tokens: 0 };
+		let step: Step;
+		if (plan.kind === "decline") step = { content: [use("decline", { reason: "off_topic" })] };
+		else if (plan.kind === "about") step = { content: [use("about", {})] };
+		else if (plan.kind === "text" || afterTools) step = { content: [text(plan.text)] };
+		else step = { content: plan.calls.map((c, i) => use(c.name, c.input, `toolu_${i}`)) };
+		return fakeStream({ ...step, model, usage }).stream(params);
+	};
+}
+
+/** The Budget Durable Object, in memory (its real ledger). */
+export function memoryBudget(capMicros = 2_000_000): BudgetNamespace {
+	const ledger = new Ledger(memoryStore(), capMicros);
+	return {
+		getByName: () => ({
+			reserve: async (id, est) => ledger.reserve(id, est),
+			settle: async (id, actual) => ledger.settle(id, actual),
+			status: async () => ledger.status(),
+		}),
+	};
+}
+
+export interface StubOptions {
+	port?: number;
+	brain?: "oracle" | "decline" | "off";
+	/** The ride log's text: the repo's by default. */
+	csv?: string;
+	/** Where its log lines go (wrangler dev's would). */
+	log?: (line: string) => void;
+	model?: string;
+	/** Answers instead, by question: a rate limit, a broken stream. */
+	intercept?: (q: string, req: Request) => Response | null | Promise<Response | null>;
+}
+
+/** Starts the stub on 127.0.0.1 (port 0: any free one). */
+export async function startStub(o: StubOptions = {}) {
+	const csv = o.csv ?? readFileSync(DEFAULT_DATA, "utf8");
+	const load = memoryLoader(() => csv, { live: { spotify: async () => STUB_TRACK } });
+	const today = new Date().toISOString().slice(0, 10);
+	const mode = o.brain ?? "oracle";
+	const plans = mode === "oracle" ? await oraclePlans(makeData(csv, today), load) : "decline";
+	const env: Env = {
+		AI_ENABLED: mode === "off" ? "false" : "true",
+		ANTHROPIC_API_KEY: "sk-stub",
+		CHAT_SIGNING_KEY: "eval-stub-signing-key-not-a-secret",
+		BUDGET: memoryBudget(),
+	};
+	const log = o.log ?? ((line: string) => console.log(line));
+	const requests: { q: string; state: unknown }[] = [];
+	const answer = async (req: Request): Promise<Response> => {
+		if (req.method === "POST" && new URL(req.url).pathname === "/ask") {
+			const body = (await req.clone().json().catch(() => ({}))) as { q?: string; state?: unknown };
+			requests.push({ q: String(body.q ?? ""), state: body.state });
+			const own = await o.intercept?.(String(body.q ?? ""), req);
+			if (own) return own;
+		}
+		return handle(req, env, load, () => brain(plans, o.model), log);
+	};
+	// node:http, so it runs (and type-checks) without Bun's own types.
+	const server = createServer(async (inc, out) => {
+		const chunks: Buffer[] = [];
+		for await (const c of inc) chunks.push(c as Buffer);
+		const body = chunks.length ? Buffer.concat(chunks) : undefined;
+		const req = new Request(`http://127.0.0.1${inc.url ?? "/"}`, {
+			method: inc.method ?? "GET",
+			headers: Object.entries(inc.headers).flatMap(([k, v]) => (typeof v === "string" ? [[k, v] as [string, string]] : [])),
+			...(body && inc.method !== "GET" && inc.method !== "HEAD" ? { body } : {}),
+		});
+		const res = await answer(req);
+		out.writeHead(res.status, Object.fromEntries(res.headers));
+		if (res.body) for await (const c of res.body as unknown as AsyncIterable<Uint8Array>) out.write(c);
+		out.end();
+	});
+	await new Promise<void>((ok) => server.listen(o.port ?? 0, "127.0.0.1", ok));
+	const port = (server.address() as AddressInfo).port;
+	return {
+		url: `http://127.0.0.1:${port}`,
+		requests,
+		stop: () => new Promise<void>((ok) => (server.closeAllConnections(), server.close(() => ok()))),
+	};
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+	const args = process.argv.slice(2);
+	const val = (flag: string) => {
+		const i = args.indexOf(flag);
+		return i >= 0 ? args[i + 1] : undefined;
+	};
+	const b = (val("--brain") ?? "oracle") as StubOptions["brain"];
+	const s = await startStub({ port: Number(val("--port") ?? 8799), brain: b });
+	console.error(`stub Worker (${b} brain) at ${s.url}: no network, no model`);
+}
