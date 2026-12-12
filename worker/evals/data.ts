@@ -10,6 +10,8 @@ import { monthEnd, rideLog, rides, type RideRow, type RidesResult } from "../src
 import { recentMonths } from "../src/core/format";
 import { WEEKS_AGO } from "../src/capabilities/bike-rides";
 
+type RidesArgs = NonNullable<Parameters<typeof rides>[1]>;
+
 /** Everything a case's `data` function may read. */
 export interface Data {
 	/** "YYYY-MM-DD", UTC: the Worker's today. */
@@ -19,8 +21,9 @@ export interface Data {
 	rows: RideRow[];
 	/** The rides tool's result for the lifetime (and the last 7 days). */
 	life: RidesResult;
-	/** The rides tool's result for some arguments, as the Worker runs it. */
-	rides(args?: { month?: string; weeksAgo?: number }): RidesResult;
+	/** The rides tool's result for some arguments, as the Worker runs it
+	 *  (`best`: the best days, "all" or a month, as view "best" asks). */
+	rides(args?: RidesArgs): RidesResult;
 	/** "2026-11": the month before today's. */
 	lastMonth: string;
 	/** The by_day weeks_ago values whose 7 days include a date (none when
@@ -40,7 +43,7 @@ export async function readCsv(where: string, fetcher: typeof fetch = fetch): Pro
 
 export function makeData(csv: string, today: string): Data {
 	const rows = rideLog.parse(csv);
-	const run = (args: { month?: string; weeksAgo?: number } = {}) => {
+	const run = (args: RidesArgs = {}) => {
 		const r = rides(rows, args);
 		if (!r) throw new Error("the ride log is empty");
 		return r;

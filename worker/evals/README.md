@@ -64,7 +64,7 @@ falls out of the by_day view's 13 weeks) is skipped, not failed.
 The Worker needs the model on: `worker/.dev.vars` with `AI_ENABLED=true`,
 `ANTHROPIC_API_KEY` and `CHAT_SIGNING_KEY` (worker/README.md "Try the
 model locally"). Every question is a real, billed request: about $0.01 a
-turn on Sonnet 5.5, so a full run (46 turns) is about $0.50. The runner
+turn on Sonnet 5.5, so a full run (48 turns) is about $0.50. The runner
 prints the estimate first and refuses a run over `--max-requests` (60).
 
 ```sh

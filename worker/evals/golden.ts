@@ -25,6 +25,7 @@ import { allOf, anyOf, date, monthCovers, num, range, spanEnd, type Data } from 
 const LIFETIME: CallMatch = { name: "rides", args: { month: "all", view: "total" } };
 const byDay = (weeks: number | number[]): CallMatch => ({ name: "rides", args: { view: "by_day", weeks_ago: weeks } });
 const month = (key: string): CallMatch => ({ name: "rides", args: { month: key } });
+const best = (key: string): CallMatch => ({ name: "rides", args: { view: "best", month: key } });
 
 /** Words that say a day had no riding. */
 const NO_RIDE = String.raw`(?:didn't|did not|no|wasn't|was not|haven't|have not)\s+(?:ride|ridden|riding|rides|bike|biking|on the bike)|day off|rest day|took (?:the day|it) off`;
@@ -87,6 +88,27 @@ function weekAnswer(d: Data, n: number, o: { byDay?: boolean } = {}): Expect {
 	if (t.miles === 0) return { includesAny: [new RegExp(NO_RIDE, "i"), /\b0(?:\.0)? miles\b/i], excludes };
 	if (!o.byDay) return { includes: [num(t.miles)], excludes };
 	return { includesAny: [num(t.miles), allOf(...r.week.filter((x) => x.known && x.miles > 0).map((x) => num(x.miles)))], excludes };
+}
+
+/** The best days answered (view best, "all" or a month): the top entry
+ *  with its miles, a span said as its range of days, or the best single
+ *  day with its; never a span's last day alone with its miles (one day's
+ *  riding it isn't), never a day's total called a ride (the log has no
+ *  single rides). Just the log when it has no day there. */
+export function bestAnswer(d: Data, key: string): Expect {
+	const b = d.rides({ best: key }).best!;
+	const top = b.days[0];
+	if (!top) return { includes: [/log|no riding|didn't ride/i] };
+	const when = (e: { date: string; from?: string }) => (e.from ? range(e.from, e.date) : date(e.date));
+	const said = [top, ...(b.furthestDay && b.furthestDay !== top ? [b.furthestDay] : [])].map((e) => allOf(when(e), num(e.miles)));
+	const JOINED = String.raw`(?<!(?:–|—|-|to|and|through|thru|until|&)\s*)`;
+	return {
+		includesAny: said,
+		excludes: [
+			/\bmy (?:single )?(?:longest|furthest|biggest|best) (?:single )?ride (?:was|is|came)\b/i,
+			...(top.from ? [new RegExp(`${JOINED}(?:${date(top.date).source})[^.;]{0,30}${num(top.miles).source}`, "i")] : []),
+		],
+	};
 }
 
 const answered: Expect["used"] = ["model", "template"];
@@ -259,6 +281,28 @@ export const GOLDEN: GoldenCase[] = [
 				q: "how far have you biked this week?",
 				expect: { tools: [[byDay(0)], [{ name: "rides", args: { month: "all", view: "total" } }]], used: answered },
 				data: (d) => weekAnswer(d, 0),
+			},
+		],
+	},
+	{
+		id: "best.furthest",
+		about: "the furthest day since the log began: view best, the list card, the top day (a span said as its days) and never a single ride",
+		turns: [
+			{
+				q: "when did you ride the furthest?",
+				expect: { tools: [[best("all")]], widgets: [{ kind: "list", title: "best days since" }], used: answered, firstPerson: true },
+				data: (d) => bestAnswer(d, "all"),
+			},
+		],
+	},
+	{
+		id: "best.october",
+		about: "the biggest day in October 2026: view best for the month, its top day or span honestly",
+		turns: [
+			{
+				q: "what was your biggest day in october?",
+				expect: { tools: [[best("2026-10")]], widgets: [{ kind: "list", title: "October 2026" }], used: answered },
+				data: (d) => bestAnswer(d, "2026-10"),
 			},
 		],
 	},

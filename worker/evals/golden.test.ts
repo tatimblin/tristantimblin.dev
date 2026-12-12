@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { REGISTRY } from "../src/capabilities";
 import { observe } from "./checks";
 import { makeData } from "./data";
-import { GOLDEN, noRecordClaims } from "./golden";
+import { bestAnswer, GOLDEN, noRecordClaims } from "./golden";
 import { DEFAULT_DATA } from "./run";
 
 const repoCsv = readFileSync(DEFAULT_DATA, "utf8");
@@ -98,5 +98,31 @@ describe("week.by_day", () => {
 		expect(ok("In the last 7 days I rode 19.4 miles over 10 rides.")).toBe(true);
 		// Some of the days, and no total, isn't enough.
 		expect(ok("Dec 9: 2.3 miles, Dec 10: 4.7 miles, Dec 11: 4.1 miles.")).toBe(false);
+	});
+});
+
+describe("bestAnswer", () => {
+	// Sep 3–4 missed: Sep 5's figure covers Sep 3–5 (8.2 miles), the top
+	// entry; Sep 6 (4.8 miles) is the best single day.
+	const csv = `date,rides,distance,duration
+2026-09-01,100,500.0,0
+2026-09-02,102,503.0,0
+2026-09-05,106,511.2,0
+2026-09-06,107,516.0,0
+`;
+	const x = bestAnswer(makeData(csv, "2026-09-06"), "all");
+	const ok = (s: string) => x.includesAny!.some((p) => (p as RegExp).test(s)) && !x.excludes!.some((p) => (p as RegExp).test(s));
+	test("the span said as its days, or the best single day", () => {
+		expect(ok("My biggest stretch was Sep 3–5 with 8.2 miles, but that covers 3 days.")).toBe(true);
+		expect(ok("My furthest single day was September 6th, at 4.8 miles.")).toBe(true);
+		expect(ok("Sep 3 to Sep 5 came to 8.2 miles over 3 days.")).toBe(true);
+	});
+	test("never the span's last day alone, or a day's total called a ride", () => {
+		expect(ok("My furthest day was Sep 5 with 8.2 miles.")).toBe(false);
+		expect(ok("My longest ride was Sep 6, at 4.8 miles.")).toBe(false);
+		expect(ok("My best day was Sep 2.")).toBe(false);
+	});
+	test("a month the log has nothing for: just the log", () => {
+		expect(bestAnswer(makeData(csv, "2026-09-06"), "2026-08")).toEqual({ includes: [/log|no riding|didn't ride/i] });
 	});
 });
