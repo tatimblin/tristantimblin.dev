@@ -115,74 +115,10 @@ import Layout from "../layouts/Layout.astro";
 		text-underline-offset: 0.2em;
 	}
 	.terminal :global(.th-link:hover),
-	.terminal :global(.th-link:focus-visible),
-	.terminal :global(.th-link.is-open) {
+	.terminal :global(.th-link:focus-visible) {
 		color: var(--hyperlink);
 		text-decoration-color: currentColor;
 		outline: none;
-	}
-
-	/* A heading link's answer: a panel right under the heading, over the
-	   lines below, shut by the link again, Escape, × or a click elsewhere. */
-	.terminal :global(.xterm-decoration.th-open) {
-		overflow: visible;
-		z-index: 2;
-	}
-	.terminal :global(.th-block) {
-		position: relative;
-	}
-	.terminal :global(.tp) {
-		position: absolute;
-		top: 100%;
-		left: 2ch;
-		right: 2ch;
-		max-width: 60ch;
-		box-sizing: border-box;
-		overflow: auto;
-		padding: 0.5em 1.5ch 0.6em;
-		border: var(--border);
-		border-radius: var(--radius-box);
-		background: var(--background);
-		box-shadow: 0 6px 24px rgb(0 0 0 / 0.08);
-		font-family: var(--font-code);
-		font-size: 13px;
-		line-height: 1.45;
-		color: var(--text-primary);
-	}
-	.terminal :global(.tp-close) {
-		float: right;
-		margin: -0.2em -0.6ch 0 1ch;
-		padding: 0 0.6ch;
-		font: inherit;
-		font-size: 16px;
-		line-height: 1.2;
-		color: var(--text-secondary);
-		background: none;
-		border: 0;
-		cursor: pointer;
-	}
-	.terminal :global(.tp-close:hover),
-	.terminal :global(.tp-close:focus-visible) {
-		color: var(--text-primary);
-	}
-	.terminal :global(.tp-ask) {
-		color: var(--hyperlink);
-		margin-bottom: 0.3em;
-	}
-	.terminal :global(.tp-tool),
-	.terminal :global(.tp-dim) {
-		color: var(--text-secondary);
-	}
-	.terminal :global(.tp-text) {
-		margin: 0.3em 0;
-	}
-	.terminal :global(.tp-link) {
-		display: block;
-		color: var(--hyperlink);
-	}
-	.terminal :global(.tp .tw-box) {
-		height: auto;
-		margin: 0.4em 0;
 	}
 
 	/* Bare widgets: a box, a number, a caption, a short list. Placeholders,

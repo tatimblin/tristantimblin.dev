@@ -78,13 +78,10 @@ function widgetElement(w: WidgetEvent): HTMLElement {
 }
 
 /** Builds a heading's DOM: large text, each link a phrase with a dotted
- *  underline that opens its answer right under the heading when clicked.
- *  Text only, never HTML. A phrase is a span with the button role rather
- *  than a <button>, so a long one can wrap across lines like the words round
- *  it. */
-function headingElement(h: HeadingEvent, onToggle: (link: HTMLElement, q: string) => void): HTMLElement {
-	const block = document.createElement("div");
-	block.className = "th-block";
+ *  underline that asks its question when clicked. Text only, never HTML. A
+ *  phrase is a span with the button role rather than a <button>, so a long
+ *  one can wrap across lines like the words round it. */
+function headingElement(h: HeadingEvent, onAsk: (q: string) => void): HTMLElement {
 	const p = document.createElement("p");
 	p.className = "th";
 	for (const part of h.parts) {
@@ -96,58 +93,17 @@ function headingElement(h: HeadingEvent, onToggle: (link: HTMLElement, q: string
 		link.className = "th-link";
 		link.textContent = part.text;
 		link.setAttribute("role", "button");
-		link.setAttribute("aria-expanded", "false");
 		link.tabIndex = 0;
-		link.addEventListener("click", () => onToggle(link, part.ask));
+		link.title = part.ask;
+		link.addEventListener("click", () => onAsk(part.ask));
 		link.addEventListener("keydown", (e) => {
 			if (e.key !== "Enter" && e.key !== " ") return;
 			e.preventDefault();
-			onToggle(link, part.ask);
+			onAsk(part.ask);
 		});
 		p.append(link);
 	}
-	block.append(p);
-	return block;
-}
-
-/** One answer's events as DOM for the panel under a heading: the question,
- *  tool calls, text, widgets and links, in the order they come. */
-function panelPart(e: AskEvent): HTMLElement | null {
-	const el = (tag: string, cls: string, text: string) => {
-		const n = document.createElement(tag);
-		n.className = cls;
-		n.textContent = text;
-		return n;
-	};
-	switch (e.type) {
-		case "tool":
-			return el(
-				"div",
-				"tp-tool",
-				`▸ ${e.name}(${Object.entries(e.args)
-					.map(([k, v]) => `${k}: ${v}`)
-					.join(", ")})`,
-			);
-		case "text":
-			return el("p", "tp-text", e.text);
-		case "error":
-			return el("p", "tp-text tp-dim", e.text);
-		case "heading":
-			return el("p", "tp-text", e.parts.map((p) => (typeof p === "string" ? p : p.text)).join(""));
-		case "widget":
-			return widgetElement(e);
-		case "link": {
-			const href = safeHref(e.href);
-			if (!href) return el("p", "tp-text", e.text);
-			const a = el("a", "tp-link", `→ ${e.text}`) as HTMLAnchorElement;
-			a.href = href;
-			a.target = "_blank";
-			a.rel = "noopener noreferrer";
-			return a;
-		}
-		default:
-			return null;
-	}
+	return p;
 }
 
 export async function start(root: HTMLElement, suggestBar: HTMLElement) {
@@ -234,7 +190,7 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 	// A heading takes as many rows as its text needs at the terminal's width,
 	// measured off screen first, plus one of air.
 	const drawHeading = async (h: HeadingEvent) => {
-		const content = headingElement(h, togglePanel);
+		const content = headingElement(h, (q) => void run(q));
 		const probe = document.createElement("div");
 		probe.className = "th-wrap";
 		probe.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;width:${screen.clientWidth}px`;
@@ -244,84 +200,6 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 		probe.remove();
 		await pin(Math.max(2, Math.ceil(height / cellHeight()) + 1), "th-wrap", content);
 	};
-
-	// A heading's link opens its answer in a panel right under the heading,
-	// over the lines below, instead of at the prompt. One panel at a time;
-	// the link again, Escape, the close button or a click elsewhere shuts it.
-	let panel: { link: HTMLElement; el: HTMLElement } | null = null;
-	const closePanel = (refocus = false) => {
-		if (!panel) return;
-		const { link, el } = panel;
-		panel = null;
-		el.closest(".xterm-decoration")?.classList.remove("th-open");
-		link.setAttribute("aria-expanded", "false");
-		link.classList.remove("is-open");
-		el.remove();
-		if (refocus) link.focus();
-	};
-	/** Keeps an open panel inside the terminal's screen, scrolling within. */
-	const fitPanel = () => {
-		if (!panel) return;
-		const room = screen.getBoundingClientRect().bottom - panel.el.getBoundingClientRect().top - 8;
-		panel.el.style.maxHeight = `${Math.max(96, room)}px`;
-	};
-	let panels = 0;
-	function togglePanel(link: HTMLElement, q: string) {
-		const same = panel?.link === link;
-		closePanel();
-		if (same) return;
-		const block = link.closest<HTMLElement>(".th-block");
-		if (!block) return;
-		const el = document.createElement("div");
-		el.className = "tp";
-		el.id = `tp-${++panels}`;
-		el.setAttribute("role", "region");
-		el.setAttribute("aria-label", q);
-		const close = document.createElement("button");
-		close.type = "button";
-		close.className = "tp-close";
-		close.textContent = "×";
-		close.setAttribute("aria-label", "Close");
-		close.addEventListener("click", () => closePanel(true));
-		const asked = document.createElement("div");
-		asked.className = "tp-ask";
-		asked.textContent = `$ ${q}`;
-		el.append(close, asked);
-		block.append(el);
-		block.closest(".xterm-decoration")?.classList.add("th-open");
-		link.setAttribute("aria-expanded", "true");
-		link.setAttribute("aria-controls", el.id);
-		link.classList.add("is-open");
-		panel = { link, el };
-		fitPanel();
-		void (async () => {
-			try {
-				for await (const e of events(q)) {
-					if (panel?.el !== el) return;
-					const part = panelPart(e);
-					if (part) el.append(part);
-				}
-			} catch {
-				if (panel?.el === el) el.append(Object.assign(document.createElement("p"), { className: "tp-text tp-dim", textContent: "That didn't load. Try the link again." }));
-			}
-		})();
-	}
-	// Capture: the terminal swallows Escape once it reaches its textarea.
-	document.addEventListener(
-		"keydown",
-		(e) => {
-			if (e.key === "Escape" && panel) closePanel(true);
-		},
-		true,
-	);
-	document.addEventListener("pointerdown", (e) => {
-		if (!panel) return;
-		const t = e.target as Node;
-		if (panel.el.contains(t) || panel.link.contains(t)) return;
-		closePanel();
-	});
-	term.onScroll(fitPanel);
-	term.onRender(fitPanel);
 
 	const setSuggestions = (questions: string[]) => {
 		suggestBar.replaceChildren(
@@ -358,29 +236,25 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 		}
 	};
 
-	async function* remote(path: string, q?: string): AsyncGenerator<AskEvent> {
+	const remote = async function* (path: string, q?: string): AsyncGenerator<AskEvent> {
 		const url = `${ASK_URL}${path}${q === undefined ? "" : `?q=${encodeURIComponent(q)}`}`;
 		const res = await fetch(url);
 		if (!res.ok || !res.body) throw new Error(`ask ${res.status}`);
 		yield* decodeEvents(res.body);
-	}
+	};
 
-	/** One answer's events, from the Worker if set, else from the page's own core. */
-	async function* events(q: string | null): AsyncGenerator<AskEvent> {
+	/** Draws one answer, from the Worker if set, else from the page's own core. */
+	const answer = async (q: string | null) => {
+		const local = () => (q === null ? opening() : ask(q, localSources));
 		if (ASK_URL) {
 			try {
-				yield* remote(q === null ? "/opening" : "/ask", q ?? undefined);
+				for await (const e of remote(q === null ? "/opening" : "/ask", q ?? undefined)) await draw(e);
 				return;
 			} catch {
-				yield { type: "error", text: "(the /ask Worker didn't answer, so this page answered on its own)" };
+				await out(`  ${DIM}(the /ask Worker didn't answer, so this page answered on its own)${RESET}\r\n`);
 			}
 		}
-		yield* q === null ? opening() : ask(q, localSources);
-	}
-
-	/** Draws one answer into the terminal. */
-	const answer = async (q: string | null) => {
-		for await (const e of events(q)) await draw(e);
+		for await (const e of local()) await draw(e);
 	};
 
 	let busy = true;
