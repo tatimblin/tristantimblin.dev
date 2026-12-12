@@ -47,9 +47,10 @@ export const JS_BEFORE_SCROLL = {
 };
 
 /** DOM elements once every card has mounted (light DOM; a shadow root's are
- *  the element's own): the page, and each card. Two grow with the data, not
- *  the code — Volo by a few nodes a game, the A-List by one tick a film — and
- *  carry the headroom for a year of it. */
+ *  the element's own): the page, and each card. Three grow with the data, not
+ *  the code — Volo by a few nodes a game, the A-List by one tick a film, GitHub
+ *  by six nodes for each upstream PR day the comb links — and carry the
+ *  headroom for a year of it. */
 export const DOM = {
 	// ~1,490 measured (2026-12-04), plus Volo's headroom to its own line.
 	total: 2350,
@@ -59,7 +60,9 @@ export const DOM = {
 		volo: 1450,
 		"bike-stats": 82,
 		cursive: 30,
-		github: 46,
+		// ~34 for the comb, label and fills, plus 6 a linked upstream PR day
+		// (3 on 2026-12-12); room for 20 such days.
+		github: 40 + 6 * 20,
 		hevy: 92,
 		readers: 160,
 		amc: 260,
