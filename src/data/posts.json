@@ -1,0 +1,207 @@
+[
+	{
+		"kind": "txt",
+		"slug": "subhumans",
+		"title": "Introducing sub-human: subagents, for humans",
+		"description": "Your teammates' Claudes, in the loop with yours.",
+		"date": "2026-10-13",
+		"tags": [
+			"claude-code",
+			"developer-tools",
+			"internal-tools"
+		],
+		"url": "/txt/subhumans/",
+		"number": "txt / 007",
+		"headings": [
+			"What's in the room",
+			"How it's built",
+			"Spend the time together",
+			"Try it with a friend"
+		],
+		"excerpt": "More of the workday now happens inside an agent session, and it can get lonely. Being heads-down with an agent while a coworker sits a few feet away isn't how most of us want to work. The work moves fast. An API contract can change mid-flight, making communication the bottleneck.\nsub-human puts coworkers and friends back in the loop, so pivots reach everyone as they happen, without interruption. As teammates, you keep your own workspace, login and session. sub-human connects those sessions, and the work itself is the update: nobody writes a status update or copies between chats.\nWorking together might now look like a planning session, followed by divvying up tasks, and freely pivoting.\nIn our example, when Jess changes course, Tristan doesn't get a ping. Her session's edits, and one short line from her Claude, reach his Claude beside his next prompt, because they touch the interface his plan names. It builds against the new contract. It's then up to his agent to inform him or not.\nLive updates from the work. Each session shares the files it edits, its branch, commits, test runs and whether it's working or idle, with no model call. Your Claude may add one short line when it learns or changes something a colleague would want. Only what bears on your work. Your Claude hears about a change to a file you touched, an interface your plan names, or a line naming you. Everything else waits for /room news. Group consensus. Write a plan in plan mode as usual, then share it for…"
+	},
+	{
+		"kind": "demo",
+		"slug": "sutro",
+		"title": "Sutro",
+		"description": "Sutro Tower over a grassy hill, painted live in WebGL. Drag the grass.",
+		"date": "2026-09-26",
+		"tags": [
+			"webgl",
+			"threejs",
+			"generative-art"
+		],
+		"url": "/demo/sutro/",
+		"number": "demo / 004",
+		"headings": [],
+		"excerpt": ""
+	},
+	{
+		"kind": "txt",
+		"slug": "webography",
+		"title": "Webography",
+		"description": "Every site I've shipped, from Drexel to Cohere, Yext and side projects.",
+		"date": "2026-06-01",
+		"tags": [
+			"web",
+			"portfolio"
+		],
+		"url": "/txt/webography/",
+		"number": "txt / 006",
+		"headings": [],
+		"excerpt": ""
+	},
+	{
+		"kind": "txt",
+		"slug": "asserting-on-agent-behavior",
+		"title": "Asserting on Agent Behavior",
+		"description": "I built Aptitude — a test harness that lets you run cognitive tests against agent behavior by asserting on tool calls, parameters, and ordering.",
+		"date": "2026-02-02",
+		"tags": [
+			"ai",
+			"testing",
+			"agents",
+			"developer-tools"
+		],
+		"url": "/txt/asserting-on-agent-behavior/",
+		"number": "txt / 005",
+		"headings": [
+			"Old world, new world",
+			"Where it breaks down",
+			"Let the agent decide"
+		],
+		"excerpt": "Last week I joined my friend's hackathon at AI Insurance focused on AI coding velocity. Their engineering has invested in AI but hasn't codified their tooling around it. We're in a similar place at my work — we've committed to steering docs, but what does the agent actually follow. How do you measure any of this?\nAs an industry we're still figuring things out. On Reddit you'll see people suggest adding \"make no mistakes or I'll shoot your mom\" to their system prompts. More tamely, I'll see AGENTS.md files full of CRITICAL RULE MUST FOLLOW. But agents are black boxes. You can't inspect them. You can't step through their reasoning. You write steering, ship it, and... hope it works?\nSo for the hackathon and to answer this question I built Aptitude — a test harness that lets you run cognitive tests against agent behavior. You can't peer inside the black box, but you can trace its steps.\nTest suites have always followed a simple contract: given this input, expect this output. assertEquals(add(2, 2), 4). Deterministic. Reliable. But agents don't work like that. You give Claude the same prompt twice and it might read files in a different order, run a slightly different bash command, say \"was successful\" instead of \"successfully completed.\" The path varies. The output varies.\nSo what carries over? You can still assert on behavior — which tools got called, in what order, with what parameters. Every Claude Code session leaves behind a JSONL log of every tool invocation. That's the…"
+	},
+	{
+		"kind": "txt",
+		"slug": "tahoe-mountain-hair",
+		"title": "Tahoe Mountain Hair",
+		"description": "A hair care routine to reproduce Tahoe's mineral-rich water and dry air in San Francisco's soft water and humidity.",
+		"date": "2025-06-13",
+		"tags": [
+			"personal",
+			"hair-care",
+			"routine"
+		],
+		"url": "/txt/tahoe-mountain-hair/",
+		"number": "txt / 004",
+		"headings": [
+			"Products",
+			"Routine",
+			"Preparation",
+			"Weekly wash",
+			"Daily"
+		],
+		"excerpt": "I've been battling frizz and a lack of curl definition in my hair since moving to San Francisco. A city of micro-climates, but with a commonality of humidity and soft water. Then, a trip to Tahoe gave me the best hair day in a year, all from only a light wash and hotel shampoo. The result was due to the mineral rich water there and the lower humidity in the air helping the cuticles to seal and lay flatter on my head. I now aim to reproduce this environment at home as a hair routine to achieve mountain hair.\nThe solution is a weekly routine that compensates for the naturally soft water in San Francisco with a hard water shampoo and an apple cider vinegar solution. A protein rich mask to strengthen the cuticle. Finished off with a gel to protect the cuticle from the unfavorable environment.\nClarifier: Malibu C Hard Water Wellness Shampoo Bond treatment/mask: CURLSMITH Bond Curl Rehab Salve Acidifying rinse: Bragg Organic Apple Cider Vinegar (ACV) Defining gel: Ouidad Advanced Climate Control Heat & Humidity Gel Scalp treatment: Living Proof Scalp Care Dry Scalp Treatment Refresh oil: Organic Jojoba Oil (lightweight)\nCreate an apple cider vinegar solution by mixing 1 tbsp ACV in 1 cup water.\nClarify: Malibu C Hard Water Wellness Shampoo. Work the scalp first, then lengths. Rinse thoroughly. ACV Rinse: Apply ACV to scalp and massage in for 60-90 seconds. Bond/Mask: Work CURLSMITH Bond Curl Rehab Salve into the hair by scrunching together in your fingers. Let sit for 30 minutes…"
+	},
+	{
+		"kind": "txt",
+		"slug": "mega-desk",
+		"title": "The Mega Desk",
+		"description": "Building an 8-foot hardwood standing desk for a shared home office — from sourcing burnt ash in Berkeley to finding an extension cable on Etsy.",
+		"date": "2025-04-06",
+		"tags": [
+			"diy",
+			"standing-desk",
+			"woodworking",
+			"home-office"
+		],
+		"url": "/txt/mega-desk/",
+		"number": "txt / 003",
+		"headings": [],
+		"excerpt": "My girlfriend and I share a loft as our home office. It's 8x12 feet, but due to it being exposed to the level below the 8-foot wide wall is the only sensible spot for a desk — but no standard desk spans 8 feet. And putting two desks against different walls would eat the room alive. We needed one big desk. A mega desk. The process was new to me, fun, and I wanted to share the steps on building a desk to your exact dimensions.\nIf you Google \"8 foot desk,\" you'll quickly run out of results, especially if you filter by price. The closest thing I found is popular IKEA countertop hack, where you slap a kitchen countertop on Alex bookshelves. I considered this myself. But they're not deep enough, and you commit to a (rather low) fixed height. I wanted a standing desk so I didn't have to think about proper height, and more depth for messier projects.\nThere are plenty of standing legs online, but none that supported the 8 foot width. I decided to build the tabletop first and figure out the legs later.\nWe got our hardwood from MacBeath Hardwood in Berkeley. We chose a dark burnt ash because the grain was gorgeous and we were looking for a darker wood. Next we needed a workshop. While looking for hack spaces to get access to the tools we needed we were invited to use a friends father's woodworking shop. Renting a hack space was honestly kind of confusing, and for many of the tools I needed a level of hand holding some would call \"more work than doing it themselves\", so this couldn't…"
+	},
+	{
+		"kind": "txt",
+		"slug": "why-i-joined-fisker",
+		"title": "Connected Vehicles as a Health Device",
+		"description": "We're building an ML platform on the Fisker fleet. We've had early wins on battery efficiency, and aim to build a general system capable of answering more insights.",
+		"date": "2023-11-15",
+		"tags": [
+			"career",
+			"machine-learning",
+			"automotive",
+			"health"
+		],
+		"url": "/txt/why-i-joined-fisker/",
+		"number": "txt / 002",
+		"headings": [
+			"Why Fisker",
+			"The platform",
+			"The research",
+			"How a health model could work",
+			"Look past the obvious"
+		],
+		"excerpt": "Most vehicle data gets read as a record of the car: battery, speed, location. But every trip is also a record of the person driving it: where they go, when, how fast they react. If you build a system that faithfully maps the physical world, you can test hypotheses later that nobody had when the data was collected. That's what drew me to automotive.\nWe're early. The Ocean only started shipping this summer, on Magna's brand new EV platform. Our obvious ML work is L3 driver assist, and that's where most of the attention goes. But the team is small enough that the ML direction isn't set, and the same signals that feed driver assist can feed other models too.\nEvery ML application on the car needs the same foundation: clean signals, at volume, ready to train on. So that's what we're building first.\nProcessing 2 million messages a second Storing 8TB a day Signal data prepared for training\nOnce that exists, each new application is mostly a new model. One of our first found the last 10 miles of range, taking the Ocean Extreme One to a 360-mile EPA rating, 30 more than the Tesla Model Y Long Range. Nobody would call range an ML problem, and it's already paying off.\nIf the car can learn its battery, it can learn its driver.\nThat idea isn't mine. Luke Miller, a friend and PhD candidate at LSU, studied 1,426 older adults from the Rush Memory and Aging Project, who took cognitive tests every year for an average of almost seven years. People who drove less had worse cognition at the start…"
+	},
+	{
+		"kind": "demo",
+		"slug": "trie-autocomplete",
+		"title": "Trie type-ahead",
+		"description": "Autocomplete type-ahead implemented as a trie tree over 10,000 common English words. Candidates are ranked by word frequency and how often they follow the previous word. Frequency is counted with a bigram table.",
+		"date": "2023-11-04",
+		"tags": [
+			"data-structures",
+			"svelte",
+			"typescript"
+		],
+		"url": "/demo/trie-autocomplete/",
+		"number": "demo / 003",
+		"headings": [],
+		"excerpt": ""
+	},
+	{
+		"kind": "txt",
+		"slug": "no-honey-we-have-a-dashboard-at-home",
+		"title": "No Honey, We Have a Dashboard at Home",
+		"description": "Most dashboards are worse versions of what VS Code provides out of the box.",
+		"date": "2023-05-22",
+		"tags": [
+			"vscode",
+			"developer-tools",
+			"internal-tools"
+		],
+		"url": "/txt/no-honey-we-have-a-dashboard-at-home/",
+		"number": "txt / 001",
+		"headings": [
+			"The workbench",
+			"The quick sync",
+			"A fresh codebase",
+			"Back at Yext",
+			"The pitch"
+		],
+		"excerpt": "If I tilt my chair all the way back and look over my shoulder, I am able to see the two tone matte blue 2023 Fisker Ocean at the bottom of the stairs — my favorite. Its instrument panel hangs open, wires spilling out like the exposed joists of the San Francisco office loft we both sit in. You wouldn’t know this from looking at my screen though. From the web app up on my screen the car looks like any other in the fleet, patiently awaiting its next command.\nFrom a control on the page I set the back left window to 0, send, and lean back.\nLooking down at the scrappy garage startup below, I see the lights flash and the window roll down. Nice, I give a slight nod back.\nThe dashboard is a create-react-app single-page application made from Material UI controls bolted on by more than a dozen engineers, each of whom only cared about adding their one more button… a few dozen times. You can almost feel the spaghetti code powering it. And you’d be right, inputs are deeply nested in ternaries. React gets completely abandoned as embedded engineers channel their 100-level MVC class, opt for one big HTML block directly in the main component. The rest of us are simply fine with our digital workbench: everything within reach, nothing put away.\nJust like any other workbench in the throes of a big project, our dashboard looks unusable to those on the outside. My boss Gene glances over to get my attention. He’s moved over next to my physical desk as he’s gotten more involved in our digital one…"
+	},
+	{
+		"kind": "demo",
+		"slug": "ball-sort-game",
+		"title": "Ball sort",
+		"description": "Getting used to state management in React coming from Vue. A small game about moving pieces on a board.",
+		"date": "2022-04-30",
+		"tags": [
+			"games",
+			"react",
+			"typescript"
+		],
+		"url": "/demo/ball-sort-game/",
+		"number": "demo / 002",
+		"headings": [],
+		"excerpt": ""
+	},
+	{
+		"kind": "demo",
+		"slug": "meet-lolla",
+		"title": "Lollapalooza interactive line up",
+		"description": "Reimagine the festival's lineup poster as an interactive listening experience.",
+		"date": "2017-06-14",
+		"tags": [
+			"web-audio",
+			"music",
+			"school-project"
+		],
+		"url": "/demo/meet-lolla/",
+		"number": "demo / 001",
+		"headings": [],
+		"excerpt": ""
+	}
+]
