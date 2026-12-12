@@ -25,12 +25,12 @@
 //   `ask` a prompt, or `open` an https link.
 
 import { z } from "zod";
+import { widgetKind } from "../widgets";
+import { HttpsUrl } from "./url";
+
+export { HttpsUrl, isHttpsUrl } from "./url";
 
 // ACTIONS -------------------------------------------------------------------
-
-/** An absolute https URL: the only links any event carries. */
-export const HttpsUrl = z.url({ protocol: /^https$/ });
-export const isHttpsUrl = (s: unknown): s is string => HttpsUrl.safeParse(s).success;
 
 /** Ask the core a question, as if typed: its answer prints below. */
 export const AskAction = z.object({ type: z.literal("ask"), prompt: z.string().min(1).max(200) });
@@ -71,7 +71,7 @@ export const ToolEvent = z.object({
 });
 
 /** A widget: data drawn as a kind of box. `kind` and `v` pick the renderer
- *  and the schema `data` must fit (WIDGET_DATA). `text` is REQUIRED: it's
+ *  and the schema `data` must fit (src/widgets/). `text` is REQUIRED: it's
  *  the plain-text fallback for SSH without the kind, screen readers, a kind
  *  the client doesn't know, and what a model sees. `tool` is the id of the
  *  tool event that made it. A repeated id replaces it (loading → ready). */
@@ -174,35 +174,9 @@ export type EventType = AskEvent["type"];
 export const PROTOCOL = 2;
 
 // WIDGET KINDS --------------------------------------------------------------
-
-/** One row of a box's short list. */
-export const BoxItem = z.object({ label: z.string(), value: z.string() });
-
-/** kind "box" v1: the proof of concept's bare widget, a number, a caption
- *  and a short list. `name` says which box it is (`biking`, `music`) for
- *  styling, until each gets a designed kind of its own (stat, list, …). */
-export const BoxData = z.object({
-	name: z.string().regex(/^[a-z][a-z0-9-]*$/),
-	title: z.string(),
-	value: z.string(),
-	caption: z.string().optional(),
-	items: z.array(BoxItem).optional(),
-	href: HttpsUrl.optional(),
-});
-export type BoxData = z.infer<typeof BoxData>;
-
-/** The data schema of each widget kind the core can emit, by `kind@v`. */
-export const WIDGET_DATA: Record<string, z.ZodType> = {
-	"box@1": BoxData,
-};
-
-/** A box as one plain line: "bay wheels · lifetime: 552.3 mi (125 rides). Dec 5: 1.2 mi, …". */
-export function boxText(d: BoxData): string {
-	let s = `${d.title}: ${d.value}`;
-	if (d.caption) s += ` (${d.caption})`;
-	if (d.items?.length) s += `. ${d.items.map((i) => `${i.label}: ${i.value}`).join(", ")}`;
-	return s;
-}
+// Each kind (`box@1`, `stat@1`, `list@1`) is a module in src/widgets/, with
+// its data schema, its plain text and its ANSI renderer; `widgetKind` finds
+// one by kind and v.
 
 // HELPERS -------------------------------------------------------------------
 
@@ -229,9 +203,9 @@ export function ids() {
 export function checkEvent(e: AskEvent): AskEvent {
 	const out = AskEvent.parse(e);
 	if (out.type === "widget") {
-		const schema = WIDGET_DATA[`${out.kind}@${out.v}`];
-		if (!schema) throw new Error(`unknown widget kind ${out.kind}@${out.v}`);
-		if (out.data !== undefined) out.data = schema.parse(out.data);
+		const kind = widgetKind(out.kind, out.v);
+		if (!kind) throw new Error(`unknown widget kind ${out.kind}@${out.v}`);
+		if (out.data !== undefined) out.data = kind.schema.parse(out.data);
 		else if (out.status === "ready") throw new Error(`widget ${out.id} is ready with no data`);
 	}
 	return out;
@@ -247,9 +221,9 @@ export function parseEvent(raw: unknown): AskEvent | null {
 /** A widget's data as its kind reads it, or null when the kind is unknown or
  *  the data doesn't fit (the client then shows `text`). */
 export function widgetData<T = unknown>(w: WidgetEvent): T | null {
-	const schema = WIDGET_DATA[`${w.kind}@${w.v}`];
-	if (!schema) return null;
-	const r = schema.safeParse(w.data);
+	const kind = widgetKind(w.kind, w.v);
+	if (!kind) return null;
+	const r = kind.schema.safeParse(w.data);
 	return r.success ? (r.data as T) : null;
 }
 

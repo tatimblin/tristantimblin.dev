@@ -1,9 +1,10 @@
 // What Tristan is playing on Spotify, from the live feed (src/tools/music.ts).
 
 import { z } from "zod";
-import { box, defineCapability } from "../core/capability";
+import { defineCapability } from "../core/capability";
 import { isHttpsUrl } from "../core/events";
 import type { NowPlaying } from "../tools/music";
+import { stat } from "../widgets";
 
 export function musicText(np: NowPlaying | null): string {
 	if (!np) return "I can't hear my music right now: the Spotify feed didn't answer.";
@@ -28,11 +29,11 @@ export const nowPlaying = defineCapability({
 	toText: (np) => musicText(np),
 	toWidget: (np) =>
 		np
-			? box({
+			? stat.make({
 					name: "music",
 					title: np.playing ? "spotify · now playing" : "spotify · last played",
 					value: np.track,
-					caption: [np.artists, np.album].filter(Boolean).join(" · "),
+					...(np.artists || np.album ? { caption: [np.artists, np.album].filter(Boolean).join(" · ") } : {}),
 					...(isHttpsUrl(np.url) ? { href: np.url } : {}),
 				})
 			: null,

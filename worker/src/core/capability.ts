@@ -21,7 +21,10 @@
 import { z } from "zod";
 import type { RideRow } from "../tools/biking";
 import type { NowPlaying } from "../tools/music";
-import { boxText, type BoxData, type HeadingRun, type ToolEvent } from "./events";
+import type { Widget } from "../widgets";
+import type { HeadingRun, ToolEvent } from "./events";
+
+export type { Widget } from "../widgets";
 
 /** Where capabilities read their data; each surface supplies its own. */
 export interface Sources {
@@ -46,18 +49,6 @@ export interface Suggestion<I extends Input = Input> {
 	label: string;
 	input: z.input<I> | ((today: string) => z.input<I>);
 }
-
-/** A widget as a capability builds it: the protocol's `kind@v`, its data, and
- *  the required plain-text fallback. */
-export interface Widget {
-	kind: string;
-	v: number;
-	data: unknown;
-	text: string;
-}
-
-/** Today's only kind: the proof of concept's bare box. */
-export const box = (data: BoxData): Widget => ({ kind: "box", v: 1, data, text: boxText(data) });
 
 export interface Capability<I extends Input = Input, R = unknown> {
 	/** The tool's name, as the model calls it and the tool line shows it. */
@@ -84,7 +75,8 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	facts(r: R | null): (string | number)[];
 	/** The template sentence, in Tristan's voice. */
 	toText(r: R | null, input: z.output<I>): string;
-	/** The widget, or null when there's nothing to show. */
+	/** The widget, or null when there's nothing to show: a kind's `make`
+	 *  (src/widgets/), which writes its text. */
 	toWidget(r: R | null, input: z.output<I>): Widget | null;
 	/** One of Tristan's drawings (public/stickers/<name>.svg), slapped on
 	 *  this capability's widget. Only when it plainly fits. */

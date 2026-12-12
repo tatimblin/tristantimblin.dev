@@ -17,6 +17,10 @@ the tool definitions, dispatch, suggestions and the opening's links from them:
   deploy time, so the Worker's numbers are as fresh as its last deploy.
 - **now_playing**: one read of the spotify-stream-player feed.
 
+Widgets come in kinds, each one module in `src/widgets/` (`stat`, `list`, and
+the old `box`): a zod schema for its data, a plain-text fallback, and a pure
+ANSI renderer that never exceeds the terminal's width.
+
 ## Who answers what
 
 - **Suggested questions and heading links** map to fixed tool calls and the

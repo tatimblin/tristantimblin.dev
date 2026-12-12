@@ -13,9 +13,9 @@ import { FitAddon } from "@xterm/addon-fit";
 import { REGISTRY } from "../../worker/src/capabilities";
 import { ask, MAX_QUESTION, opening } from "../../worker/src/core/ask";
 import { blocks } from "../../worker/src/core/blocks";
-import { decodeEvents, type Action, type AskEvent, type BoxData, type HeadingEvent, type SuggestEvent } from "../../worker/src/core/events";
+import { decodeEvents, type Action, type AskEvent, type HeadingEvent, type SuggestEvent } from "../../worker/src/core/events";
 import { localSources } from "./local";
-import { ACCENT, DIM, INDENT, RESET, safeHref, toolLine, widgetRows, widgetView, wrapText } from "./render";
+import { ACCENT, DIM, INDENT, RESET, safeHref, toolLine, widgetRows, widgetView, wrapText, type BoxView } from "./render";
 
 const ASK_URL = (import.meta.env.PUBLIC_ASK_URL as string | undefined)?.replace(/\/$/, "") || "";
 /** The drawings capabilities stick on widgets, in public/stickers. */
@@ -57,7 +57,7 @@ const theme = () => {
 };
 
 /** Builds a bare widget's DOM. Text only, never HTML: titles come from data. */
-function widgetElement(w: BoxData): HTMLElement {
+function widgetElement(w: BoxView): HTMLElement {
 	const el = (tag: string, cls: string, text?: string) => {
 		const n = document.createElement(tag);
 		n.className = cls;
@@ -67,13 +67,14 @@ function widgetElement(w: BoxData): HTMLElement {
 	const box = el("div", `tw-box tw-${w.name}`);
 	box.append(el("div", "tw-title", w.title));
 	const href = safeHref(w.href);
-	if (href) {
+	// A list has no headline, only its rows.
+	if (w.value !== undefined && href) {
 		const a = el("a", "tw-value", w.value) as HTMLAnchorElement;
 		a.href = href;
 		a.target = "_blank";
 		a.rel = "noopener noreferrer";
 		box.append(a);
-	} else box.append(el("div", "tw-value", w.value));
+	} else if (w.value !== undefined) box.append(el("div", "tw-value", w.value));
 	if (w.caption) box.append(el("div", "tw-caption", w.caption));
 	if (w.items?.length) {
 		const ul = el("ul", "tw-items");
@@ -234,7 +235,7 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 	// The answer's boxes by widget id, for a sticker to land on and for a
 	// repeated id to replace. Ids are per stream, so `answer` clears it.
 	const boxes = new Map<string, HTMLElement>();
-	const drawBox = (id: string, d: BoxData) => {
+	const drawBox = (id: string, d: BoxView) => {
 		const box = widgetElement(d);
 		const old = boxes.get(id);
 		boxes.set(id, box);

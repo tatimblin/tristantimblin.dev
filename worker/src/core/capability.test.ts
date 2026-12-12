@@ -3,7 +3,8 @@ import { z } from "zod";
 import { REGISTRY } from "../capabilities";
 import { parseRides } from "../tools/biking";
 import { ask, opening, type Model, type Sources } from "./ask";
-import { box, defineCapability, defineRegistry } from "./capability";
+import { stat } from "../widgets";
+import { defineCapability, defineRegistry } from "./capability";
 import { checkEvent, type AskEvent, type HeadingEvent } from "./events";
 
 const TODAY = "2026-12-12";
@@ -86,11 +87,12 @@ describe("dispatch", () => {
 		// Still one sticker per answer.
 		expect(ev.filter((e) => e.type === "doodle")).toHaveLength(1);
 	});
-	test("view by_day shows the last 7 days under a month", async () => {
+	test("view by_day shows the last 7 days as a list, whatever the month", async () => {
 		const model: Model = async () => ({ kind: "tools", calls: [{ name: "rides", input: { month: "2026-11", view: "by_day" } }], write: async () => null });
 		const ev = await all(ask("november, by day", src, { today: TODAY, model }));
 		expect(ev.find((e) => e.type === "tool")).toMatchObject({ args: { month: "2026-11", view: "by_day" } });
 		const w = ev.find((e) => e.type === "widget");
+		expect(w).toMatchObject({ kind: "list", v: 1, data: { name: "biking", title: "bay wheels · last 7 days" } });
 		expect((w as { data: { items?: unknown[] } }).data.items).toHaveLength(7);
 	});
 });
@@ -138,7 +140,7 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 		toModel: (n) => ({ n }),
 		facts: (n) => (n === null ? [] : [n]),
 		toText: (n, { size }) => `I've had ${n} ${size}s today.`,
-		toWidget: (n) => (n === null ? null : box({ name: "coffee", title: "coffee · today", value: String(n) })),
+		toWidget: (n) => (n === null ? null : stat.make({ name: "coffee", title: "coffee · today", value: String(n) })),
 		sticker: "mug",
 		suggestions: [{ id: "coffee.today", label: "how much coffee?", input: {} }],
 		next: ["coffee.today"],

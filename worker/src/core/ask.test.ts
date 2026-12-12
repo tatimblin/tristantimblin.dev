@@ -68,12 +68,14 @@ describe("ask", () => {
 			type: "widget",
 			id: "w1",
 			tool: "c1",
-			kind: "box",
+			kind: "stat",
 			v: 1,
 			status: "ready",
-			data: { name: "biking", value: "552.3 mi", title: "bay wheels · lifetime" },
+			data: { name: "biking", value: "552.3", unit: "mi", title: "bay wheels · lifetime" },
 		});
-		expect((ev[4] as { text: string }).text).toStartWith("bay wheels · lifetime: 552.3 mi (125 rides");
+		expect((ev[4] as { text: string }).text).toBe(
+			"bay wheels · lifetime: 552.3 mi (12.3 mi in the last 7 days). rides: 125, average: 9.1 mph",
+		);
 		// The sticker names the widget it lands on.
 		expect(ev[5]).toEqual({ type: "doodle", id: "d1", target: "w1", sticker: "wheel" });
 	});
@@ -88,8 +90,12 @@ describe("ask", () => {
 		expect(textOf(ev[3])).toBe(
 			"From November 1, 2026, when my log starts, to the end of November 2026 I rode 40.0 miles over 20 rides.",
 		);
-		expect(ev[4]).toMatchObject({ data: { name: "biking", title: "bay wheels · November 2026", value: "40.0 mi" } });
-		expect((ev[4] as { data: { items?: unknown } }).data.items).toBeUndefined();
+		expect(ev[4]).toMatchObject({
+			kind: "stat",
+			data: { name: "biking", title: "bay wheels · November 2026", value: "40.0", unit: "mi", items: [{ label: "rides", value: "20" }] },
+		});
+		// The month's rides only: the last 7 days belong to the lifetime view.
+		expect((ev[4] as { data: { items?: unknown[] } }).data.items).toHaveLength(1);
 	});
 	test("a month before the log", async () => {
 		const ev = await all(ask("rides in may", src(), withModel(picks({ name: "rides", input: { month: "2026-05" } }))));

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { safeHref, toolLine, visible, widgetRows, widgetView, wrapText } from "./render";
+import { parseEvent, type WidgetEvent } from "../../worker/src/core/events";
 
 describe("wrapText", () => {
 	test("wraps on words and indents", () => {
@@ -48,6 +49,28 @@ describe("widgetView", () => {
 	});
 	test("an error shows its text, dimmed", () => {
 		expect(widgetView({ ...w, status: "error", text: "no rides" })).toEqual({ text: "no rides", dim: true });
+	});
+	test("a stat draws as the box: its unit after the value, its name the class", () => {
+		const data = { name: "biking", title: "bay wheels · lifetime", value: "552.3", unit: "mi", caption: "c", items: [{ label: "rides", value: "125" }] };
+		expect(widgetView({ ...w, kind: "stat", data, text: "x" })).toEqual({
+			box: { name: "biking", title: "bay wheels · lifetime", value: "552.3 mi", caption: "c", items: [{ label: "rides", value: "125" }], href: undefined },
+		});
+		// No name: the kind is the class.
+		const song = { title: "spotify · now playing", value: "New Slang", href: "https://open.spotify.com/track/x" };
+		expect(widgetView({ ...w, kind: "stat", data: song, text: "x" })).toMatchObject({ box: { name: "stat", value: "New Slang", href: song.href } });
+	});
+	test("a list draws as the box: no headline, its rows as the short list", () => {
+		const data = { name: "biking", title: "last 7 days", items: [{ label: "Dec 9", value: "1.2 mi", detail: "2 rides" }, { label: "Dec 10" }], caption: "1.2 mi in all" };
+		expect(widgetView({ ...w, kind: "list", data, text: "x" })).toEqual({
+			box: { name: "biking", title: "last 7 days", caption: "1.2 mi in all", items: [{ label: "Dec 9", value: "1.2 mi 2 rides" }, { label: "Dec 10", value: "" }] },
+		});
+	});
+	test("a kind the page doesn't know, from a newer server, still says its text", () => {
+		const e = parseEvent({ type: "widget", id: "w9", kind: "sparkline", v: 1, status: "ready", data: { values: [1, 2, 3] }, text: "rides a day: 1, 2, 3" });
+		expect(e).not.toBeNull();
+		expect(widgetView(e as WidgetEvent)).toEqual({ text: "rides a day: 1, 2, 3", dim: false });
+		expect(widgetView({ ...w, kind: "stat", v: 2, text: "a stat v2" })).toEqual({ text: "a stat v2", dim: false });
+		expect(widgetView({ ...w, kind: "list", data: { title: "no items" }, text: "a bad list" })).toEqual({ text: "a bad list", dim: false });
 	});
 });
 

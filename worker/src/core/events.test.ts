@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { opening } from "./ask";
-import { boxText, checkEvent, decodeEvents, encodeEvent, ids, parseEvent, widgetData, type AskEvent, type BoxData } from "./events";
+import { boxText, type BoxData } from "../widgets/box";
+import { checkEvent, decodeEvents, encodeEvent, ids, parseEvent, widgetData, type AskEvent } from "./events";
 
 /** A stream that sends these chunks, as a body would arrive. */
 const body = (...chunks: string[]) =>

@@ -2,9 +2,10 @@
 // read by src/tools/biking.ts): lifetime totals, a month, the last 7 days.
 
 import { z } from "zod";
-import { box, defineCapability } from "../core/capability";
+import { defineCapability } from "../core/capability";
 import { count, longDate, miles, monthLabel, recentMonths, shortDate } from "../core/format";
 import { rides, type RidesResult } from "../tools/biking";
+import { list, stat } from "../widgets";
 
 /** "2026-12-12" → "2026-11". */
 const lastMonth = (today: string) => recentMonths(today, 2)[1]!;
@@ -61,20 +62,38 @@ export const bikeRides = defineCapability({
 				]
 			: [],
 	toText: (r) => ridesText(r),
+	// "total": the miles as a stat, rides and speed (or the month's rides)
+	// under it. "by_day": the last 7 days as a list, whatever the month.
 	toWidget: (r, { view }) => {
 		if (!r) return null;
+		const week = r.week.reduce((s, d) => s + d.miles, 0);
+		if (view === "by_day")
+			return list.make({
+				name: "biking",
+				title: "bay wheels · last 7 days",
+				items: r.week.map((d) => ({ label: shortDate(d.date), value: d.miles > 0 ? `${miles(d.miles)} mi` : "·" })),
+				caption: week > 0 ? `${miles(week)} mi in all` : "no rides this week",
+			});
 		const m = r.month?.known ? r.month : undefined;
-		const week = r.week.map((d) => ({ label: shortDate(d.date), value: d.miles > 0 ? `${miles(d.miles)} mi` : "·" }));
-		return box({
+		if (m)
+			return stat.make({
+				name: "biking",
+				title: `bay wheels · ${monthLabel(m.key)}`,
+				value: miles(m.miles),
+				unit: "mi",
+				items: [{ label: "rides", value: count(m.rides) }],
+				...(m.from ? { caption: `since ${shortDate(m.from)}, when my log starts` } : {}),
+			});
+		return stat.make({
 			name: "biking",
-			title: m ? `bay wheels · ${monthLabel(m.key)}` : "bay wheels · lifetime",
-			value: `${miles(m ? m.miles : r.miles)} mi`,
-			caption: m
-				? `${count(m.rides)} rides${m.from ? ` since ${shortDate(m.from)}` : ""}`
-				: `${count(r.rides)} rides · ${miles(r.mph)} mph average`,
-			// The last 7 days belong under the lifetime number, or wherever the
-			// days were asked for.
-			...(m && view !== "by_day" ? {} : { items: week }),
+			title: "bay wheels · lifetime",
+			value: miles(r.miles),
+			unit: "mi",
+			items: [
+				{ label: "rides", value: count(r.rides) },
+				{ label: "average", value: `${miles(r.mph)} mph` },
+			],
+			caption: week > 0 ? `${miles(week)} mi in the last 7 days` : "no rides in the last 7 days",
 		});
 	},
 	sticker: "wheel",
