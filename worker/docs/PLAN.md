@@ -1,0 +1,204 @@
+# /chat for real: the plan
+
+The `/chat` page and the `/ask` Worker work as a proof of concept: two tools,
+one bare widget shape, one question at a time. This plan rebuilds them into a
+conversational base that grows by adding **capabilities** (a data source, the
+tools over it, and the widgets that show it), on two **surfaces** (the web
+page, and SSH) that share one core.
+
+The reasoning behind each decision, with sources, is in `docs/research/`:
+`core-audit.md` (what exists, file by file), `widget-ui.md`, `surfaces.md`,
+`agent-and-tools.md`. Written 2026-12-12.
+
+## What the POC gets right, and keeps
+
+- **One core, many surfaces.** `ask()` streams surface-neutral NDJSON events;
+  the Worker, the in-page fallback and tests all run the same code with
+  injected `Sources`. This is the seam everything below builds on.
+- **Suggestions skip the model.** Clicking a suggestion or a heading phrase
+  runs a fixed tool call: free, instant, works with the AI off.
+- **Template sentences as the fallback voice**, and **the number check**:
+  a reply that states a number not in the tool results is replaced by the
+  template. Both generalize rather than go away.
+- **The Claude settings:** `claude-sonnet-5-5`, `effort: "low"`, strict tools,
+  `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`),
+  `maxRetries: 0`, today's date in the user turn.
+- **Ops:** the per-IP rate limit, the CORS allowlist, the 200-character cap,
+  the `AI_ENABLED` switch.
+
+## What has to change, and why
+
+| POC | Problem | Becomes |
+|---|---|---|
+| `ToolName` union, `if rides … else music` switches, `STICKERS`/`KNOWS`/`SUGGESTIONS` lists | One new data source is ~17 edits in 14 files | A **capability registry**: one file per data source |
+| Pick tools, then write one line | No conversation, no follow-up, no "compare October and November" (calls dedupe by name) | A **streaming tool loop** with history |
+| `GET /ask?q=` | Stateless; can't carry history; timeouts don't cancel the model call | `POST /ask` with a **signed transcript**; abort threads through to the API |
+| One `{title, value, caption, items}` widget | Can't show a calendar, posters, a chart; nothing for SSH or screen readers | **Widget kinds**, each with DOM, ANSI and required plain-text renderers |
+| DOM pinned over blank xterm rows; text pre-wrapped to `cols` | Breaks on resize, invisible to screen readers, poor on mobile | A **DOM transcript** styled as a terminal |
+| Bike CSV bundled at Worker deploy; CI never deploys the Worker | The Worker's data is older than the page's | The Worker **reads the site's published data**; CI deploys the Worker |
+| Spend capped only by the Console | One person rotating IPs can drain the month | A **daily budget** in a Durable Object, plus the Console limit |
+| Tool lines keep raw `ESC` | Safe only while args are enums | One **sanitizer** (from agent-web) for every string a surface prints |
+
+## The target
+
+```
+worker/src/
+  core/
+    events.ts       protocol v2: ids, update in place, actions (zod)
+    capability.ts   Capability, Suggestion, ToolContext, defineRegistry
+    converse.ts     the loop: async function* converse(turn, deps) → events
+    transcript.ts   compact turn records ⇄ Anthropic messages; HMAC sign/verify
+    grounding.ts    numbersCheck, generalized to names/titles/URLs, per sentence
+    prompt.ts       frozen first-person system prompt + voice examples
+    sanitize.ts     control/C1/bidi stripping (ported from agent-web)
+  capabilities/     bike-rides, now-playing, profile, posts, github, sites, …
+  widgets/          stat, list, sparkline, bars, media, card, timeline: schema + text + ansi
+  ai/claude.ts      ModelClient over @anthropic-ai/sdk beta.messages.stream
+  budget.ts         the daily-budget Durable Object (pattern from agent-web)
+  handler.ts        POST /ask, GET /opening
+src/chat/           web surface: DOM transcript, input line, DOM widget renderers (DS components)
+ssh/                SSH surface: ssh2 server, ANSI renderers, calls the Worker
+```
+
+### A capability is one module
+
+```ts
+export const bikeRides = defineCapability({
+  name: "bike_rides",
+  topic: "my bike rides",                 // help text and heading links
+  description: "…when to call it, what it returns, the data's range…",
+  input: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).or(z.literal("all")) }).strict(),
+  trust: "own",                            // "third-party" when results hold others' strings
+  ttlSeconds: Infinity,
+  run: (input, ctx) => …,                  // pure over ctx.sources
+  toModel: (r) => …,                       // compact JSON the model sees, labelled by source
+  facts: (r) => …,                         // what a reply may state (grounding)
+  toText: (r, input) => …,                 // the template sentence
+  toWidget: (r) => ({ kind: "stat", v: 1, data: …, text: … }),
+  sticker: "wheel",
+  suggestions: [{ id: "bike.lifetime", label: "how far have you biked?", input: { month: "all" } }],
+  next: ["bike.last_month", "music.now"],
+});
+```
+
+The registry derives everything that's hand-kept today: the tool list (sorted,
+so it caches), the opening and help copy, suggestions, dispatch, and validation.
+
+### A widget kind is one module
+
+Each kind (`stat`, `list`, `sparkline`, `bars`, `media`, `card`, `timeline`)
+has a zod schema, a `text(data)` fallback, and an `ansi(data, {width, color,
+osc8, unicode}) → string[]`. DOM renderers register on the web side so the
+Worker bundle stays DOM-free, and they're built from `@whois/design-system`
+components. **Tools build widgets from data; the model never writes widget
+specs.** It sees each widget's `text`.
+
+### Protocol v2
+
+Every event has an `id`; an event with a seen id updates in place (a widget
+goes `loading` → `ready`), the pattern of the Vercel AI SDK's stream parts.
+Unknown types are ignored; an unknown `kind@v` renders its `text`. Headings,
+suggestions and widget buttons share one `action` (`ask` a prompt, `open` a
+link). Additive: `widget-patch` for live widgets (now playing), `limit` for
+rate and budget refusals. Full sketch in `research/widget-ui.md` §5.
+
+### The loop
+
+A hand-written streaming loop (~150 lines) on the Anthropic SDK, not
+AIChatAgent or the Vercel AI SDK: the site needs events between tool rounds,
+checks on every sentence before it shows, and direct control of fallbacks and
+cache breakpoints. At most 3 tool rounds; tools run concurrently and are
+cached by TTL; the final text streams sentence by sentence through the
+grounding check, falling back to templates. `decline` (off-topic, with fixed
+copy) and `suggest_followups` (registry ids only, so every follow-up is free
+and answerable) are tools. History is held by the client, HMAC-signed by the
+Worker so a visitor can't forge earlier "Tristan" turns, capped at ~12 turns.
+A Durable Object per conversation is a later option for resumable streams.
+
+### Web: a DOM transcript
+
+The page becomes a list of blocks styled as a terminal (prompt, typed
+replies, tool lines, widgets, headings) with a real input line. It reflows on
+resize, reads to screen readers, selects and scrolls natively on phones. The
+look stays: monospace body, the prompt, the typing cadence, the dashed boxes.
+xterm.js stays only as a dev preview of the ANSI renderers.
+
+### SSH: self-hosted on the macbook-server
+
+A TypeScript `ssh2` server in an unprivileged container: no shell, no files,
+it calls `POST /ask` over HTTPS with a service token and the visitor's IP (so
+the per-visitor limit holds) and prints the ANSI renderers. The box's real
+sshd stays on LAN and Tailscale. Connection rate limits, session caps, idle
+and hard timeouts, and a host key on a volume.
+
+**Which name it answers on is open** (no `ssh.` subdomain). The apex
+`tristantimblin.dev` must stay proxied for Pages, and Cloudflare's edge
+carries SSH only through Spectrum, a paid plan. So either:
+- `ssh tristantimblin.dev` through Spectrum on Cloudflare Pro, which proxies
+  to the home box and hides its IP; a monthly cost; or
+- a second, DNS-only apex (`timblin.io` is unregistered as of 2026-12-12),
+  pointed at the home IP by a DDNS container, with the eero forwarding 22 to
+  the container's 2222; a yearly domain fee, nothing monthly. Needs a public
+  IP from the ISP (no CGNAT).
+
+### Cost and limits
+
+- Claude Console: separate dev and prod workspaces, each with a monthly spend
+  limit; prepaid credits with auto-reload off for a hard ceiling.
+- Worker: per-IP rate limit (exists), a daily question budget in a Durable
+  Object, a turn cap per conversation, `max_tokens` per call.
+- Estimate: ~$0.01 per typed turn on Sonnet 5.5, ~$0.0005 on Haiku 5.5.
+  Evals decide which; one model for the whole loop.
+
+### Evals
+
+60–100 golden conversations against fixture data, scored by code (tool
+choice, grounding, no forbidden claims) and an LLM judge (voice, helpful).
+Run in CI with GitHub's identity token (no stored key) and before any prompt
+or model change. ~$1–2 a run.
+
+## Build order
+
+Each numbered item is one commit, by a subagent, reviewed before the next.
+
+**Phase 0: fix the POC** (done, on `feat/chat-foundation`)
+sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
+
+**Phase 1: foundation** (no visible change)
+1. Protocol v2 types and zod schemas, with a v1 adapter so the page keeps working.
+2. Capability registry; port `rides` and `now_playing`; derive the lists. Tests unchanged.
+3. Widget kinds `stat` and `list` with `text` and `ansi`, snapshot-tested at 40/80/120 columns.
+4. `sanitize.ts` ported from agent-web; every printed string goes through it.
+5. Data freshness: the Worker reads the site's published JSON (cached), and CI deploys the Worker.
+
+**Phase 2: the web transcript**
+6. DOM transcript and input line replace xterm; reflow, a11y, mobile.
+7. DOM renderers for `stat` and `list` from DS components; stickers on widgets.
+8. `tests/chat.spec.ts` grows: resize, keyboard-only, screen-reader names.
+
+**Phase 3: conversation**
+9. `converse()` loop, streaming, sentence-level grounding (single turn).
+10. `POST /ask` with the signed transcript; multi-turn; abort cancels the model call.
+11. `profile`, `decline`, `suggest_followups`.
+12. Daily budget Durable Object, `limit` event, logging by conversation id (no IPs).
+13. Golden-set evals in CI; Sonnet 5.5 vs Haiku 5.5 at low effort.
+
+**Phase 4: enrichment** (one capability per commit, each with its widget kind)
+`posts` (search over posts and demos, with citations), `sites` (what he's
+built), `github`, `volo`, `amc`, `hevy`, `cursive` (delegate to agent-web's
+agent rather than re-implement review search). Tool search once there are
+10+ tools.
+
+**Phase 5: SSH**, once its domain is decided. **Phase 6:** the registry as a
+remote MCP server (`ask_tristan`), so other agents can ask.
+
+## Open decisions
+
+1. **DOM transcript vs keeping xterm.** Recommended: DOM. Keeping xterm means
+   drawing widgets as ANSI inside the buffer, losing rich DOM widgets.
+2. **Workers AI.** Recommended: freeze it for typed questions; two providers
+   double the eval surface. Suggestions never needed it.
+3. **agent-web.** Recommended: borrow its patterns now (budget DO, sanitizer,
+   history shape), and extract a shared package only once both are stable.
+4. **SSH's name:** Spectrum on the apex (monthly) or a second domain (yearly).
+   Not needed until Phase 5.
