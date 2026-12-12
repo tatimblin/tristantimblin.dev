@@ -183,6 +183,16 @@ AI_PROVIDER=workers-ai
    `PUBLIC_ASK_URL` set to the Worker's URL (Settings → Secrets and variables →
    Actions → Variables). The production build reads it, so the next deploy of
    the site picks it up.
+5. Let CI deploy the Worker: add a repository variable `ASK_WORKER_DEPLOY`
+   set to `true`. From then on, the deploy workflow's `deploy-worker` job
+   (`.github/workflows/deploy.yml`) runs `wrangler deploy` after the site
+   deploys, on master pushes that touch `worker/**` (and on manual runs). It
+   uses the site's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+   secrets, so give that token the **Workers Scripts: Edit** permission
+   alongside Pages. The `ANTHROPIC_API_KEY` secret stays on the Worker
+   across deploys. Until the variable is set the job is skipped, and the
+   Worker changes only when deployed by hand (step 1). Data never needs a
+   Worker deploy.
 To use Workers AI instead, set `AI_PROVIDER` to `"workers-ai"` (no key
 needed) and deploy again; optionally create an AI Gateway with a rate limit
 and spend limit in the Cloudflare dashboard and set its id as `AI_GATEWAY`.
