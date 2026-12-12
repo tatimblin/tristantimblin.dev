@@ -148,13 +148,30 @@ describe("a month the log's gaps spill over", () => {
 describe("lifetime totals and the log's own", () => {
 	const r = rides(parseRides(GAPS), { month: "2025-06" })!;
 	test("the model reads lifetime as the whole account and gets the riding since the log apart", () => {
-		const m = cap.toModel(r);
+		const m = cap.toModel(rides(parseRides(GAPS))!);
 		expect(m.lifetime).toMatchObject({ miles: r.miles, rides: 1135 });
 		expect(m.lifetime.about).toContain("NOT the riding since logStart");
 		expect(m.logStart).toBe("2025-11-22");
 		expect(m.sinceLogStart).toMatchObject({ from: "2025-11-22", rides: 434 });
 		expect(m.sinceLogStart.miles).toBeCloseTo(1731.804 - 937.628, 2);
 		expect(m.miles).toBeUndefined();
+	});
+	test("a month the log can't see: the model reads the since-log riding first, the lifetime only after it as context", () => {
+		for (const [key, why] of [["2025-06", "before the log starts"], ["2026-03", "no record in the log"]] as const) {
+			const m = cap.toModel(rides(parseRides(GAPS), { month: key })!);
+			// sinceLogStart leads (the card's figure), the lifetime comes last.
+			expect(Object.keys(m)).toEqual(["sinceLogStart", "logStart", "asOf", "month", "note", "lifetime"]);
+			expect(m.sinceLogStart).toMatchObject({ from: "2025-11-22", to: "2026-12-12", rides: 434 });
+			expect(m.sinceLogStart.miles).toBeCloseTo(794.2, 1);
+			expect(m.sinceLogStart.about).toContain("what the card shows");
+			// No figure that reads as the month's: no miles, no week.
+			expect(m.month).toEqual({ key, known: false, why });
+			expect(m.week).toBeUndefined();
+			expect(m.note).toContain("give the riding since logStart");
+			expect(m.note).toContain("never give it instead of sinceLogStart");
+			expect(m.lifetime).toMatchObject({ miles: r.miles, rides: 1135 });
+			expect(m.lifetime.about).toMatch(/^Secondary context only/);
+		}
 	});
 	test("a month before the log names the riding since it started, not the lifetime as since", () => {
 		const text = ridesText(r, { month: "2025-06" });

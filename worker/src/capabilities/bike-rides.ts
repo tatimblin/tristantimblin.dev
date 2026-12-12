@@ -206,6 +206,31 @@ export const bikeRides = defineCapability({
 		const { miles: weekMiles, rides: weekRides, days, off, noRecord, best } = weekTotals(r.week);
 		const strip = ({ known, ...d }: WeekDay) => (known ? d : { date: d.date, noRecord: true });
 		const { since, asOf, miles: lifeMiles, rides: lifeRides, hours, mph, sinceLog, month } = r;
+		// A month the log can't see (before it starts, or no record): the
+		// card and the template give the riding since the log starts, so the
+		// model reads that first, with the lifetime after it as context only.
+		// (A live Sonnet reply gave the lifetime total as the answer here.)
+		if (month && !month.known) {
+			const before = month.key < since;
+			return {
+				sinceLogStart: {
+					about: "The answer: the riding since the log started, what the card shows.",
+					from: since,
+					to: asOf,
+					miles: sinceLog.miles,
+					rides: sinceLog.rides,
+				},
+				logStart: since,
+				asOf,
+				month: { key: month.key, known: false, why: before ? "before the log starts" : "no record in the log" },
+				note: `There is no figure for ${monthLabel(month.key)}: ${before ? "it is before the log starts on logStart" : "the log has no record of it"}. Say so, then give the riding since logStart (sinceLogStart.miles over sinceLogStart.rides rides): that is the answer and what the card shows. lifetime is secondary context: never give it instead of sinceLogStart, and if you mention it at all, after sinceLogStart and as the whole account.`,
+				lifetime: {
+					about: "Secondary context only: Tristan's whole Bay Wheels account, including riding from before logStart. Not the answer to a month question.",
+					miles: lifeMiles,
+					rides: lifeRides,
+				},
+			};
+		}
 		const span = month?.known ? monthSpan(r, month) : undefined;
 		// The last 7 days, or (weeks_ago) 7 earlier ones, named for what they are.
 		const weekKey = r.weeksAgo ? "sevenDays" : "last7Days";

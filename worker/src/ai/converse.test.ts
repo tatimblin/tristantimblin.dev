@@ -108,6 +108,28 @@ describe("converse", () => {
 		expect(JSON.parse(results[1]!.content as string).summary).toBe(await template(nov));
 	});
 
+	test("a month before the log: the model reads the since-log riding first (the card's figure), the lifetime last", async () => {
+		const june = { month: "2025-06", view: "total" };
+		const { ev, fake } = await run("how many miles did you ride in june 2025?", [
+			{ content: [use("rides", june)] },
+			{ content: [text("My log only starts on October 1, 2026. Since then I've ridden 102.3 miles over 45 rides.")] },
+		]);
+		const card = ev.find((e) => e.type === "widget")!;
+		expect(card.data).toMatchObject({ title: "bay wheels · since Oct 1, 2026", value: "102.3" });
+		const results = fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
+		const { summary, data } = JSON.parse(results[0]!.content as string);
+		expect(summary).toBe(await template(june));
+		// What the model reads: the card's figure first, the lifetime after it.
+		expect(Object.keys(data)).toEqual(["sinceLogStart", "logStart", "asOf", "month", "note", "lifetime"]);
+		expect(data.sinceLogStart).toMatchObject({ from: "2026-10-01", to: "2026-12-11", rides: 45 });
+		expect(data.sinceLogStart.miles).toBeCloseTo(102.3, 1);
+		expect(data.month).toEqual({ key: "2025-06", known: false, why: "before the log starts" });
+		expect(data.note).toContain("that is the answer and what the card shows");
+		expect(data.lifetime).toMatchObject({ miles: 552.3, rides: 125 });
+		expect(data.lifetime.about).toMatch(/^Secondary context only/);
+		expect(words(ev)).toBe("My log only starts on October 1, 2026. Since then I've ridden 102.3 miles over 45 rides.");
+	});
+
 	test("a tool that fails: its line ends in error, the model is told, and its words still show", async () => {
 		const { ev, fake } = await run("how far?", [
 			{ content: [use("rides", ALL)] },
