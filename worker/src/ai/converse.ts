@@ -52,7 +52,7 @@ import { DECLINE_TOOL, DeclineInput } from "../core/capability";
 import type { AskEvent } from "../core/events";
 import { cleanText } from "../core/sanitize";
 import { costMicros } from "../budget/pricing";
-import { MODEL, request, type Log, type MessageStream, type StreamMessage } from "./claude";
+import { MODEL, request, type Log, type MessageStream, type ModelId, type StreamMessage } from "./claude";
 import { historyMessages, historySources } from "./history";
 import { sentences } from "./sentences";
 import { addressesVisitor, fenced, MAX_REPLY, ungrounded, unknownNames } from "./shared";
@@ -90,6 +90,8 @@ function echo(content: Anthropic.Beta.BetaContentBlock[]): Anthropic.Beta.BetaCo
 export interface ConverseOptions {
 	stream: StreamMessage;
 	log?: Log;
+	/** The model to ask (ai/claude.ts chooseModel); MODEL by default. */
+	model?: ModelId;
 	maxRounds?: number;
 	deadlineMs?: number;
 	idleMs?: number;
@@ -169,7 +171,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 	const maxRounds = opts.maxRounds ?? MAX_ROUNDS;
 	const idleMs = opts.idleMs ?? IDLE_MS;
 	const deadline = Date.now() + (opts.deadlineMs ?? DEADLINE_MS);
-	const base = request(t.today, reg);
+	const base = request(t.today, reg, opts.model ?? MODEL);
 	// The conversation so far (its last block marked for the cache), then
 	// the question.
 	const messages: Anthropic.Beta.BetaMessageParam[] = [...historyMessages(t.history), { role: "user", content: `Today is ${t.today}.\n\n${fenced(q)}` }];
@@ -302,7 +304,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 			} finally {
 				const line = m.line(step, aborted);
 				for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] += m.usage[k] ?? 0;
-				opts.onCost?.(costMicros(line.model ?? MODEL, m.usage));
+				opts.onCost?.(costMicros(line.model ?? base.model, m.usage));
 				log(JSON.stringify(line));
 			}
 

@@ -33,7 +33,7 @@
 import { ask, isSuggestion, MAX_QUESTION, opening, type AskOptions, type Load } from "./core/ask";
 import { encodeEvent, type AskEvent } from "./core/events";
 import { importKey, newCid, randomKey, sign, verify, type Transcript, type TranscriptTurn } from "./core/transcript";
-import { anthropicStream, type Log, type StreamMessage } from "./ai/claude";
+import { anthropicStream, chooseModel, isLocalSite, type Log, type StreamMessage } from "./ai/claude";
 import { claudeModel } from "./ai/converse";
 import { budgeted, BUDGET_INSTANCE, type BudgetNamespace } from "./budget/gate";
 
@@ -67,6 +67,13 @@ export interface Env {
 	/** Optional secret: GET /budget with `authorization: Bearer <it>` reads
 	 *  today's spend. Unset, /budget is a 404. */
 	BUDGET_READ_TOKEN?: string;
+	/** Another model for the evals' comparison: "claude-haiku-5-5" (or the
+	 *  default, "claude-sonnet-5-5"). Honoured only in local dev (a local
+	 *  SITE_URL) or with ALLOW_CLAUDE_MODEL "true" (ai/claude.ts chooseModel). */
+	CLAUDE_MODEL?: string;
+	/** "true" lets CLAUDE_MODEL apply away from local dev. Unset in
+	 *  wrangler.jsonc on purpose. */
+	ALLOW_CLAUDE_MODEL?: string;
 }
 
 /** A loader made per request, so its log lines carry the conversation
@@ -82,16 +89,6 @@ export const MAX_BODY = 64 * 1024;
 /** What the visitor sees when their conversation couldn't be continued. */
 export const FRESH_START = "(I lost track of our earlier conversation, so this starts a new one)";
 
-/** True for a SITE_URL on this machine: `wrangler dev --env local`. */
-const isLocal = (siteUrl: string | undefined) => {
-	try {
-		const host = new URL(siteUrl ?? "").hostname;
-		return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
-	} catch {
-		return false;
-	}
-};
-
 const keys = new Map<string, Promise<CryptoKey>>();
 let devKey: Promise<CryptoKey> | undefined;
 
@@ -104,7 +101,7 @@ export function signingKey(env: Env, log: (line: string) => void = console.log):
 		if (!k) keys.set(env.CHAT_SIGNING_KEY, (k = importKey(env.CHAT_SIGNING_KEY)));
 		return k;
 	}
-	if (!isLocal(env.SITE_URL)) return null;
+	if (!isLocalSite(env.SITE_URL)) return null;
 	if (!devKey) {
 		log(JSON.stringify({ event: "chat_signing", key: "random", note: "CHAT_SIGNING_KEY isn't set: conversations won't survive a restart" }));
 		devKey = randomKey();
@@ -169,7 +166,7 @@ export type Connect = (apiKey: string) => StreamMessage;
  *  and suggestions still answer. */
 export function options(env: Env, connect: Connect = anthropicStream, log: Log = console.log, onCost?: (micros: number) => void): AskOptions {
 	if (env.AI_ENABLED !== "true" || !env.ANTHROPIC_API_KEY) return {};
-	return { model: claudeModel(connect(env.ANTHROPIC_API_KEY), log, onCost ? { onCost } : {}) };
+	return { model: claudeModel(connect(env.ANTHROPIC_API_KEY), log, { model: chooseModel(env, log), ...(onCost ? { onCost } : {}) }) };
 }
 
 export const SLOW_DOWN = "You're asking faster than I can think. Give me a minute, or try one of the suggestions.";

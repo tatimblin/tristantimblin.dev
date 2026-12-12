@@ -82,9 +82,19 @@ Claude Sonnet 5.5 (`src/ai/claude.ts`), through the Anthropic SDK, picks the
 tools and writes the reply. It needs the `ANTHROPIC_API_KEY` secret and is
 billed to that Claude Console account: two requests per typed question, at $2
 per million input tokens and $10 per million output. Claude Haiku 5.5 ($0.10
-and $0.50) would be the cheaper option for this simple tool picking;
-switching is a small change in `src/ai/claude.ts` (`MODEL`, and dropping the
-refusal fallback, which Haiku doesn't offer).
+and $0.50) is the cheaper option, and the evals compare the two
+(`evals/README.md`).
+
+To run a Worker on Haiku, set the `CLAUDE_MODEL` var to `claude-haiku-5-5`
+(`claude-sonnet-5-5` is the default; nothing else is accepted):
+`bunx wrangler@4 dev --env local --ip 127.0.0.1 --var CLAUDE_MODEL:claude-haiku-5-5`.
+It's honoured only in local dev (a local `SITE_URL`) or when
+`ALLOW_CLAUDE_MODEL` is also `"true"`, so one stray var can't move a deploy
+off Sonnet; an ignored one logs
+`{"event":"claude_model","ignored":"claude-haiku-5-5","reason":"not_local",…}`.
+Haiku runs at the same low effort, without the refusal fallback (it has no
+server-side one: a refusal ends the turn as one that stands does on
+Sonnet), and the budget prices it at its own rates (`budget/pricing.ts`).
 
 Both requests send the tools and system prompt first, with one cache
 breakpoint on the system prompt's last block, so that prefix is cached for

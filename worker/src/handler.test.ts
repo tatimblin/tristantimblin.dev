@@ -138,6 +138,55 @@ test("options: AI on with a key means Claude, connected with that key", () => {
 	expect(keys).toEqual(["sk-test"]);
 });
 
+describe("the model switch (CLAUDE_MODEL)", () => {
+	// A typed question on a fake stream: the model its request named, and
+	// the log lines.
+	const modelOf = async (env: Env) => {
+		const fake = fakeStream({ content: [text("Hi.")] });
+		const lines: string[] = [];
+		await events(
+			await handle(
+				new Request("https://w/ask?q=hello"),
+				{ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", BUDGET: fakeBudget().ns, ...env },
+				src,
+				() => fake.stream,
+				(l) => lines.push(l),
+			),
+		);
+		return { sent: fake.sent[0]!, logged: lines.map((l) => JSON.parse(l)).filter((l) => l.event === "claude_model") };
+	};
+	const LOCAL = "http://127.0.0.1:4321";
+
+	test("unset: Sonnet 5.5, with the refusal fallback", async () => {
+		const { sent, logged } = await modelOf({});
+		expect(sent.model).toBe("claude-sonnet-5-5");
+		expect(sent.fallbacks).toBe("default");
+		expect(logged).toEqual([]);
+	});
+	test("local dev: Haiku 5.5, low effort, no fallback beta or param", async () => {
+		const { sent } = await modelOf({ SITE_URL: LOCAL, CLAUDE_MODEL: "claude-haiku-5-5" });
+		expect(sent.model).toBe("claude-haiku-5-5");
+		expect(sent.output_config).toEqual({ effort: "low" });
+		expect(sent.betas).toBeUndefined();
+		expect(sent.fallbacks).toBeUndefined();
+	});
+	test("production's SITE_URL: ignored and logged, unless ALLOW_CLAUDE_MODEL is \"true\"", async () => {
+		const prod = { SITE_URL: "https://tristantimblin.dev", CLAUDE_MODEL: "claude-haiku-5-5" };
+		const off = await modelOf(prod);
+		expect(off.sent.model).toBe("claude-sonnet-5-5");
+		expect(off.logged).toEqual([{ event: "claude_model", cid: expect.any(String), turn: 1, ignored: "claude-haiku-5-5", reason: "not_local", using: "claude-sonnet-5-5" }]);
+		expect((await modelOf({ ...prod, ALLOW_CLAUDE_MODEL: "yes" })).sent.model).toBe("claude-sonnet-5-5");
+		expect((await modelOf({ ...prod, ALLOW_CLAUDE_MODEL: "true" })).sent.model).toBe("claude-haiku-5-5");
+		expect((await modelOf({ CLAUDE_MODEL: "claude-haiku-5-5" })).sent.model).toBe("claude-sonnet-5-5");
+	});
+	test("a model outside the list is never sent, even locally", async () => {
+		const { sent, logged } = await modelOf({ SITE_URL: LOCAL, ALLOW_CLAUDE_MODEL: "true", CLAUDE_MODEL: "claude-opus-5-5" });
+		expect(sent.model).toBe("claude-sonnet-5-5");
+		expect(logged[0]).toMatchObject({ ignored: "unknown", using: "claude-sonnet-5-5" });
+		expect(JSON.stringify(logged)).not.toContain("opus");
+	});
+});
+
 describe("the per-visitor limit", () => {
 	// Claude's requests fail (offline), so a question that gets through ends
 	// in NO_ANSWER; one that's capped gets SLOW_DOWN.

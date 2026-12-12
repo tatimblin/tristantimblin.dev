@@ -13,7 +13,51 @@ import Anthropic from "@anthropic-ai/sdk";
 import { REGISTRY } from "../capabilities";
 import { things, type Registry } from "../core/capability";
 
+/** The model that answers, unless CLAUDE_MODEL picks another (below). */
 export const MODEL = "claude-sonnet-5-5";
+
+/** The models the loop may run on: Sonnet 5.5 (the default) and Haiku 5.5,
+ *  for the evals' comparison (worker/evals/README.md). Both priced in
+ *  budget/pricing.ts. */
+export const MODELS = ["claude-sonnet-5-5", "claude-haiku-5-5"] as const;
+export type ModelId = (typeof MODELS)[number];
+
+/** The models with a server-side refusal fallback. Haiku 5.5 has none: a
+ *  request for it carries neither the beta nor `fallbacks`. */
+const FALLS_BACK: ReadonlySet<ModelId> = new Set(["claude-sonnet-5-5"]);
+
+/** True for a SITE_URL on this machine (`wrangler dev --env local`). */
+export const isLocalSite = (siteUrl: string | undefined) => {
+	try {
+		const host = new URL(siteUrl ?? "").hostname;
+		return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+	} catch {
+		return false;
+	}
+};
+
+/** The model a Worker runs: CLAUDE_MODEL when it names one of MODELS and
+ *  the Worker is local (a local SITE_URL) or ALLOW_CLAUDE_MODEL is "true";
+ *  otherwise MODEL. So a deploy can't be moved off Sonnet by one stray var:
+ *  it takes two. A CLAUDE_MODEL that isn't honoured is logged (its value
+ *  only when it's one of MODELS), and ignored. */
+export function chooseModel(
+	env: { CLAUDE_MODEL?: string; ALLOW_CLAUDE_MODEL?: string; SITE_URL?: string },
+	log: Log = console.log,
+): ModelId {
+	const want = env.CLAUDE_MODEL?.trim();
+	if (!want || want === MODEL) return MODEL;
+	const known = (MODELS as readonly string[]).includes(want);
+	if (!known) {
+		log(JSON.stringify({ event: "claude_model", ignored: "unknown", using: MODEL }));
+		return MODEL;
+	}
+	if (!isLocalSite(env.SITE_URL) && env.ALLOW_CLAUDE_MODEL !== "true") {
+		log(JSON.stringify({ event: "claude_model", ignored: want, reason: "not_local", using: MODEL }));
+		return MODEL;
+	}
+	return want as ModelId;
+}
 
 /** One streaming request, as the SDK's `client.beta.messages.stream` gives
  *  it: its raw events as they arrive, the whole message once it's over, and
@@ -83,18 +127,21 @@ export const tools = (today: string, reg: Registry = REGISTRY): Anthropic.Beta.B
  *  read the conversation so far from cache; each turn writes only what the
  *  last one added. No automatic caching: it would mark the unique tail (the
  *  question, the tool results) and only add write cost. */
-export function request(today: string, reg: Registry = REGISTRY) {
+export function request(today: string, reg: Registry = REGISTRY, model: ModelId = MODEL) {
 	return {
-		model: MODEL,
+		model,
 		max_tokens: 2000,
 		system: [{ type: "text" as const, text: system(reg), cache_control: { type: "ephemeral" as const } }],
 		tools: tools(today, reg),
 		// Low effort suits quick chat answers: little or no thinking first.
+		// Set on both models (Haiku 5.5's default is medium). Thinking stays
+		// at each model's default, adaptive.
 		output_config: { effort: "low" as const },
 		// If Sonnet 5.5 declines for a policy reason, the API retries on its
 		// default fallback model, on the same stream; a decline that stands
-		// ends the turn (stop_reason "refusal").
-		betas: ["server-side-fallback-2026-07-01"],
-		fallbacks: "default" as const,
+		// ends the turn (stop_reason "refusal"). Haiku 5.5 has no server-side
+		// fallback, so its requests leave both out: its refusal just ends the
+		// turn the same way.
+		...(FALLS_BACK.has(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
 	};
 }
