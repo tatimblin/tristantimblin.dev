@@ -18,10 +18,9 @@
 import { REGISTRY } from "../src/capabilities";
 import { NO_ANSWER, NOT_ON, templateText, type Ran } from "../src/core/ask";
 import { headingText, type AskEvent } from "../src/core/events";
-import { memoryLoader } from "../src/core/source";
 import { addressesVisitor, ungrounded, unknownNames } from "../src/ai/shared";
 import { sentences } from "../src/ai/sentences";
-import type { Data } from "./data";
+import { dataLoader, type Data } from "./data";
 
 /** How a turn was answered:
  *  - `model`: the model's checked words;
@@ -159,8 +158,8 @@ export function observe(events: AskEvent[], today: string): TurnView {
  *  tool-line order: what the Worker's grounding read. A tool on a live
  *  source (now playing) can't be re-run, so it's left out: its widget
  *  stands in for it as a source. */
-export async function rerun(v: TurnView, d: Pick<Data, "csv" | "today">): Promise<Ran[]> {
-	const load = memoryLoader(() => d.csv, { live: {} });
+export async function rerun(v: TurnView, d: Pick<Data, "csv" | "postsText" | "today">): Promise<Ran[]> {
+	const load = dataLoader(d);
 	const out: Ran[] = [];
 	for (const t of v.tools) {
 		const cap = REGISTRY.get(t.name);

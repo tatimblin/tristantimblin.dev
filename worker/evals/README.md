@@ -9,7 +9,7 @@ before it ships, and how Sonnet 5.5 and Haiku 5.5 are compared
 |---|---|
 | `golden.ts` | The cases: one question or a conversation, and what any good answer must show |
 | `checks.ts` | The grader: deterministic checks on one answer's NDJSON events |
-| `data.ts` | The figures, worked out from the ride log at run time, and the patterns that match them however a reply writes them |
+| `data.ts` | The figures, worked out from the ride log (and the posts index) at run time, and the patterns that match them however a reply writes them |
 | `logs.ts` | Reads `wrangler dev`'s log for each turn's cost, model and verdict |
 | `run.ts` | The runner, and `--regrade` for a saved report |
 | `stub.ts` | A stand-in Worker with a scripted Claude, for trying the runner for free |
@@ -57,7 +57,10 @@ from the ride log at run time with the Worker's own code (`num`, `date`,
 "December 7th", "Dec 7–8" or "December 7 and 8", a month's last day as
 "Nov 29" or "November 1 to 29"), so the nightly data refresh never
 breaks a case. A case whose premise today's data no longer holds (Dec 7
-falls out of the by_day view's 13 weeks) is skipped, not failed.
+falls out of the by_day view's 13 weeks) is skipped, not failed. The
+posts cases (`posts.*`) work the same way: the expected titles are
+searched for in the committed posts index (`src/data/posts.json`) with the
+tool's own search (`d.searchPosts`), so a new post moves them with it.
 
 ## Run it locally
 

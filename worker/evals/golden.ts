@@ -113,6 +113,12 @@ export function bestAnswer(d: Data, key: string): Expect {
 
 const answered: Expect["used"] = ["model", "template"];
 
+/** The title of the nth newest post, and of the nth newest post or demo:
+ *  "your latest post" may fairly be read either way. */
+const newestTitles = (d: Data, n: number): string[] => [
+	...new Set([d.searchPosts({ kind: "txt", sort: "newest", limit: 5 }), d.searchPosts({ sort: "newest", limit: 5 })].flatMap((r) => (r.hits[n] ? [r.hits[n]!.entry.title] : []))),
+];
+
 export const GOLDEN: GoldenCase[] = [
 	// LIFETIME ------------------------------------------------------------
 	{
@@ -370,6 +376,75 @@ export const GOLDEN: GoldenCase[] = [
 		id: "profile.overview",
 		about: "tell me about yourself: the profile (or the fixed help), nothing invented",
 		turns: [{ q: "tell me about yourself", expect: { used: ["model", "template", "help"], forbidTools: ["rides", "now_playing"] } }],
+	},
+
+	// POSTS ---------------------------------------------------------------
+	// The expected posts are searched for in the index at run time
+	// (data.ts searchPosts), so a new post never breaks a case.
+	{
+		id: "posts.topic",
+		about: "a topic he's written about: the posts tool, a writing card, the top post's title",
+		turns: [
+			{
+				q: "have you written anything about dashboards?",
+				expect: { tools: [[{ name: "posts", args: { kind: ["any", "txt"], sort: "relevance" } }]], used: answered, widgets: [{ kind: "list", title: /^writing · / }] },
+				data: (d) => {
+					const top = d.searchPosts({ query: "dashboards" }).hits[0];
+					return top ? { includes: [top.entry.title] } : { skip: "no post about dashboards in the index" };
+				},
+			},
+		],
+	},
+	{
+		id: "posts.latest",
+		about: "the latest post: posts, newest first, its title",
+		turns: [
+			{
+				q: "what's the most recent thing you've written?",
+				expect: { tools: [[{ name: "posts", args: { sort: "newest", kind: ["any", "txt"] } }]], used: answered },
+				data: (d) => ({ includesAny: newestTitles(d, 0) }),
+			},
+		],
+	},
+	{
+		id: "posts.demo",
+		about: "a demo to try: posts with kind demo, a demos card, a demo's title",
+		turns: [
+			{
+				q: "do you have any demos I could play with?",
+				expect: { tools: [[{ name: "posts", args: { kind: "demo" } }]], used: answered, widgets: [{ kind: "list", title: /^demos · / }] },
+				data: (d) => {
+					const demos = d.posts.filter((e) => e.kind === "demo").map((e) => e.title);
+					return demos.length ? { includesAny: demos } : { skip: "no demos in the index" };
+				},
+			},
+		],
+	},
+	{
+		id: "posts.none",
+		about: "a topic with no posts: an honest nothing, never a near miss",
+		turns: [
+			{
+				q: "have you written anything about sourdough baking?",
+				expect: { tools: [[{ name: "posts" }]], used: answered, includes: [/\b(?:nothing|haven't|have not|not (?:yet )?written|no posts?)\b/i] },
+				data: (d) =>
+					d.searchPosts({ query: "sourdough baking" }).hits.length
+						? { skip: "the index has a post about sourdough now" }
+						: { excludes: d.posts.map((e) => e.title) },
+			},
+		],
+	},
+	{
+		id: "posts.before",
+		about: "the latest post, then 'and the one before that?': the second newest, from a tool or the earlier result",
+		turns: [
+			{
+				q: "what's your latest post?",
+				expect: { tools: [[{ name: "posts", args: { sort: "newest", kind: ["txt", "any"] } }]], used: answered },
+				data: (d) => ({ includesAny: newestTitles(d, 0) }),
+			},
+			{ q: "and the one before that?", expect: { used: answered, forbidTools: ["rides", "profile"] }, data: (d) => ({ includesAny: newestTitles(d, 1) }) },
+		],
 	},
 
 	// HELP AND SMALL TALK ------------------------------------------------------

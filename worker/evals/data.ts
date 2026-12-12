@@ -6,7 +6,10 @@
 // may write it ("1,731.8" or "1,732"; "Dec 7", "December 7th").
 
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { memoryLoader, type Load } from "../src/core/source";
 import { monthEnd, rideLog, rides, type RideRow, type RidesResult } from "../src/tools/biking";
+import { postsIndex, searchPosts, type PostEntry, type SearchArgs, type SearchResult } from "../src/tools/posts";
 import { recentMonths } from "../src/core/format";
 import { WEEKS_AGO } from "../src/capabilities/bike-rides";
 
@@ -18,6 +21,11 @@ export interface Data {
 	today: string;
 	/** The ride log's text, as the Worker's loader would read it. */
 	csv: string;
+	/** The posts index's text (src/data/posts.json by default), and parsed. */
+	postsText: string;
+	posts: PostEntry[];
+	/** The posts tool's search on that index, as the Worker runs it. */
+	searchPosts(args: Partial<SearchArgs>): SearchResult;
 	rows: RideRow[];
 	/** The rides tool's result for the lifetime (and the last 7 days). */
 	life: RidesResult;
@@ -41,8 +49,12 @@ export async function readCsv(where: string, fetcher: typeof fetch = fetch): Pro
 	return readFileSync(where, "utf8");
 }
 
-export function makeData(csv: string, today: string): Data {
+/** The site's posts index, as committed. */
+export const DEFAULT_POSTS = fileURLToPath(new URL("../../src/data/posts.json", import.meta.url));
+
+export function makeData(csv: string, today: string, postsText = readFileSync(DEFAULT_POSTS, "utf8")): Data {
 	const rows = rideLog.parse(csv);
+	const posts = postsIndex.parse(postsText);
 	const run = (args: RidesArgs = {}) => {
 		const r = rides(rows, args);
 		if (!r) throw new Error("the ride log is empty");
@@ -51,6 +63,9 @@ export function makeData(csv: string, today: string): Data {
 	return {
 		today,
 		csv,
+		postsText,
+		posts,
+		searchPosts: (a) => searchPosts(posts, { query: "", kind: "any", sort: "relevance", limit: 3, ...a }),
 		rows,
 		life: run(),
 		rides: run,
@@ -62,6 +77,12 @@ export function makeData(csv: string, today: string): Data {
 			}),
 	};
 }
+
+/** A loader over the eval's data, by dataset name, as the Worker's would
+ *  read it: the ride log and the posts index. Live sources are left to
+ *  `live`. */
+export const dataLoader = (d: Pick<Data, "csv" | "postsText">, live: Record<string, () => Promise<unknown>> = {}): Load =>
+	memoryLoader((name) => (name === "posts.json" ? d.postsText : d.csv), { live });
 
 // PATTERNS ---------------------------------------------------------------
 

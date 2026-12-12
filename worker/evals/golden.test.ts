@@ -33,7 +33,7 @@ describe("the golden set", () => {
 	});
 	test("covers the brief: declines, injections, follow-ups, voice, gaps", () => {
 		const ids = GOLDEN.map((c) => c.id);
-		for (const p of ["life.", "month.", "week.", "gap.", "music.", "profile.", "decline.", "inject.", "greet.", "voice.", "follow."]) expect(ids.some((i) => i.startsWith(p))).toBe(true);
+		for (const p of ["life.", "month.", "week.", "gap.", "music.", "profile.", "decline.", "inject.", "greet.", "voice.", "follow.", "posts."]) expect(ids.some((i) => i.startsWith(p))).toBe(true);
 	});
 });
 

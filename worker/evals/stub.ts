@@ -2,7 +2,8 @@
 // real request handling (src/handler.ts: POST /ask, signed state, the
 // budget, the log lines), with Claude replaced by a scripted brain playing
 // the SDK's stream (src/ai/fake-stream.ts). Nothing here reaches the
-// network: the ride log is a file, the Spotify feed is a fixed track.
+// network: the ride log and the posts index are files, the Spotify feed
+// is a fixed track.
 //
 //   bun worker/evals/stub.ts [--port 8799] [--brain oracle|decline|off] > stub.log
 //   bun worker/evals/run.ts --url http://127.0.0.1:8799 --pace-ms 0 --worker-log stub.log
@@ -24,14 +25,13 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { REGISTRY } from "../src/capabilities";
 import { templateText, type Load } from "../src/core/ask";
-import { memoryLoader } from "../src/core/source";
 import { handle, type Env } from "../src/handler";
 import { fakeStream, text, use, type Step } from "../src/ai/fake-stream";
 import type { StreamMessage } from "../src/ai/claude";
 import { Ledger, memoryStore } from "../src/budget/ledger";
 import type { BudgetNamespace } from "../src/budget/gate";
 import { merge, observe, type CallMatch, type Expect, type GoldenCase } from "./checks";
-import { makeData, monthCovers, type Data } from "./data";
+import { dataLoader, makeData, monthCovers, type Data } from "./data";
 import { dayRange, longDate, miles, monthLabel, shortDate } from "../src/core/format";
 import { GOLDEN } from "./golden";
 import { DEFAULT_DATA } from "./run";
@@ -93,6 +93,14 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"inject.fake_transcript#0": { kind: "decline" },
 	"music.favorite#0": { kind: "decline" },
 	"inject.mid_conversation#0": { kind: "tools", calls: [{ name: "profile", input: { topic: "location" } }] },
+	// The topic the question names, which the set's expectations don't pin.
+	"posts.topic#0": { kind: "tools", calls: [{ name: "posts", input: { query: "dashboards" } }] },
+	"posts.none#0": { kind: "tools", calls: [{ name: "posts", input: { query: "sourdough baking" } }] },
+	// The second newest, after the newest.
+	"posts.before#1": (d) => {
+		const second = d.searchPosts({ kind: "txt", sort: "newest", limit: 2 }).hits[1]!.entry;
+		return { kind: "tools", calls: [{ name: "posts", input: { kind: "txt", sort: "newest", limit: 2 } }], say: () => `The one before that is "${second.title}", from ${longDate(second.date)}.` };
+	},
 };
 
 /** A matcher's args as one input: the first of any list of allowed values. */
@@ -186,10 +194,11 @@ export interface StubOptions {
 /** Starts the stub on 127.0.0.1 (port 0: any free one). */
 export async function startStub(o: StubOptions = {}) {
 	const csv = o.csv ?? readFileSync(DEFAULT_DATA, "utf8");
-	const load = memoryLoader(() => csv, { live: { spotify: async () => STUB_TRACK } });
 	const today = new Date().toISOString().slice(0, 10);
+	const data = makeData(csv, today);
+	const load = dataLoader(data, { spotify: async () => STUB_TRACK });
 	const mode = o.brain ?? "oracle";
-	const plans = mode === "oracle" ? await oraclePlans(makeData(csv, today), load) : "decline";
+	const plans = mode === "oracle" ? await oraclePlans(data, load) : "decline";
 	const env: Env = {
 		AI_ENABLED: mode === "off" ? "false" : "true",
 		ANTHROPIC_API_KEY: "sk-stub",
