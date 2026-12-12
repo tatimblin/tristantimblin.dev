@@ -14,6 +14,7 @@ import { REGISTRY } from "../../worker/src/capabilities";
 import { ask, MAX_QUESTION, opening } from "../../worker/src/core/ask";
 import { blocks } from "../../worker/src/core/blocks";
 import { decodeEvents, type Action, type AskEvent, type HeadingEvent, type SuggestEvent } from "../../worker/src/core/events";
+import { cleanEvent, cleanLine } from "../../worker/src/core/sanitize";
 import { localSources } from "./local";
 import { ACCENT, DIM, INDENT, RESET, safeHref, toolLine, widgetRows, widgetView, wrapText, type BoxView } from "./render";
 
@@ -23,9 +24,6 @@ const STICKERS = REGISTRY.stickers;
 const PROMPT = `${ACCENT}you${RESET}${DIM}@tristan${RESET} ~ $ `;
 /** How long the page waits for the Worker before giving up on an answer. */
 const ASK_TIMEOUT_MS = 30_000;
-/** Control characters, escapes included, so text from the Worker can't
- *  move the cursor or restyle the terminal. */
-const CONTROL = /[\x00-\x08\x0b-\x1f\x7f\x9b]/g;
 
 /** Any CSS colour as #rrggbb (xterm wants plain hex or rgb), or the fallback. */
 function cssColor(name: string, fallback: string): string {
@@ -295,10 +293,9 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 		if (href) window.open(href, "_blank", "noopener,noreferrer");
 	}
 
-	const typeText = (text: string, dim = false) => {
-		const clean = text.replace(CONTROL, "");
-		return typeLines(wrapText(dim ? `${DIM}${clean}${RESET}` : clean, term.cols));
-	};
+	// Text here is clean already (see `draw`); the only escapes added are
+	// this page's own.
+	const typeText = (text: string, dim = false) => typeLines(wrapText(dim ? `${DIM}${text}${RESET}` : text, term.cols));
 
 	// What this answer has drawn, by id (protocol v2: a repeated id updates).
 	let view = blocks();
@@ -306,7 +303,11 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 	let drawn = false;
 	const draw = async (event: AskEvent) => {
 		if (stopped) return;
-		const change = view.apply(event);
+		// Every string cleaned (core/sanitize.ts) before anything is drawn:
+		// the Worker's events were cleaned there and again as they were
+		// parsed, and this covers the page's own core too. After this, the
+		// only escapes on screen are the ones this page adds (dim, accent).
+		const change = view.apply(cleanEvent(event));
 		if (change.op === "skip") return;
 		if (change.op === "append") {
 			// A paragraph's next words. xterm can't reflow what's typed, so
@@ -321,7 +322,7 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 			case "tool":
 				// Its line is drawn once; running → done changes nothing here.
 				if (again) return;
-				return out(toolLine(e).replace(CONTROL, (c) => (c === "\x1b" ? c : "")) + "\r\n");
+				return out(toolLine(e) + "\r\n");
 			case "text":
 				return typeText(e.delta);
 			case "widget": {
@@ -441,7 +442,9 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 				}
 				continue;
 			}
-			if (ch >= " " && input.length < MAX_QUESTION) {
+			// Printable only: no C1 or bidi controls echoed back either (a
+			// joiner alone is kept, for an emoji typed as a sequence).
+			if (ch >= " " && (cleanLine(ch) === ch || ch === "\u200d") && input.length < MAX_QUESTION) {
 				input += ch;
 				term.write(ch);
 			}

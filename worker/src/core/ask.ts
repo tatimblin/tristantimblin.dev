@@ -14,6 +14,7 @@
 import { REGISTRY } from "../capabilities";
 import { things, type Outcome, type Registry, type Sources, type ToolCall } from "./capability";
 import { ids, type AskEvent, type HeadingRun } from "./events";
+import { cleanLine, cleanText } from "./sanitize";
 
 export type { Outcome, Sources, ToolCall } from "./capability";
 
@@ -125,7 +126,9 @@ async function* closing(id: Ids, reg: Registry, text: string, heading?: HeadingR
 
 export async function* ask(question: string, src: Sources, opts: AskOptions = {}): AsyncGenerator<AskEvent> {
 	const reg = opts.registry ?? REGISTRY;
-	const q = question.slice(0, MAX_QUESTION).trim();
+	// One line, without escapes or invisible characters, for the model and
+	// for matching a suggestion.
+	const q = cleanLine(question.slice(0, MAX_QUESTION), { collapse: true });
 	const today = opts.today ?? new Date().toISOString().slice(0, 10);
 	const id = ids();
 	yield start(id);
@@ -172,7 +175,10 @@ export async function* ask(question: string, src: Sources, opts: AskOptions = {}
 	} catch {
 		text = null;
 	}
-	yield { type: "text", id: id("t"), delta: text ?? fallback };
+	// A model's words are cleaned like any other text (the adapters clean
+	// them before their number check, too): checkEvent cleans every event
+	// again on its way out.
+	yield { type: "text", id: id("t"), delta: text === null ? fallback : cleanText(text) };
 	let stuck = false;
 	for (const { tool, out } of ran) {
 		if (!out.widget) continue;

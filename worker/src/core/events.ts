@@ -26,6 +26,7 @@
 
 import { z } from "zod";
 import { widgetKind } from "../widgets";
+import { cleanEvent } from "./sanitize";
 import { HttpsUrl } from "./url";
 
 export { HttpsUrl, isHttpsUrl } from "./url";
@@ -196,12 +197,14 @@ export function ids() {
 	};
 }
 
-/** The server's check: the event as its schema reads it, or a throw. A bad
- *  event is the core's bug, never the visitor's, so tests fail loudly. A
- *  widget's `data` must fit its kind's schema, and a ready widget of a kind
- *  this core doesn't know is a bug too. */
+/** The server's check: the event cleaned (core/sanitize.ts: no escapes,
+ *  controls or bidi tricks in any string, so every surface gets clean
+ *  events) and then as its schema reads it, or a throw. A bad event is the
+ *  core's bug, never the visitor's, so tests fail loudly. A widget's `data`
+ *  must fit its kind's schema, and a ready widget of a kind this core
+ *  doesn't know is a bug too. */
 export function checkEvent(e: AskEvent): AskEvent {
-	const out = AskEvent.parse(e);
+	const out = AskEvent.parse(cleanEvent(e));
 	if (out.type === "widget") {
 		const kind = widgetKind(out.kind, out.v);
 		if (!kind) throw new Error(`unknown widget kind ${out.kind}@${out.v}`);
@@ -211,10 +214,11 @@ export function checkEvent(e: AskEvent): AskEvent {
 	return out;
 }
 
-/** A client's check: the event, or null when it isn't one this client knows
- *  (an unknown type, a bad shape). Never throws. */
+/** A client's check: the event, cleaned as the server cleans it (what came
+ *  over the network is untrusted), or null when it isn't one this client
+ *  knows (an unknown type, a bad shape). Never throws. */
 export function parseEvent(raw: unknown): AskEvent | null {
-	const r = AskEvent.safeParse(raw);
+	const r = AskEvent.safeParse(cleanEvent(raw));
 	return r.success ? r.data : null;
 }
 

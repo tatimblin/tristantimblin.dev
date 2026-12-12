@@ -11,8 +11,11 @@
 // - Colour only when `ctx.color` isn't "none": secondary text is dim, the
 //   headline bold, a link in the link colour where the palette has one.
 // - Links are OSC 8 when `ctx.osc8`, otherwise their words as plain text.
+// - Every piece of data goes through `cleanLine` (core/sanitize.ts) before
+//   it's drawn, so the only escapes in a line are the ones added here.
 
 import stringWidth from "string-width";
+import { cleanLine } from "../core/sanitize";
 import type { AnsiContext } from "./define";
 
 /** The widest a box gets, however wide the terminal: about the page's 60ch. */
@@ -26,16 +29,15 @@ export const cells = (s: string) => stringWidth(s);
 /** A string's escape codes (SGR and OSC 8) removed: what a reader sees. */
 export const plain = (s: string) => s.replace(/\x1b\]8;;[^\x07\x1b]*(?:\x07|\x1b\\)/g, "").replace(/\x1b\[[0-9;]*m/g, "");
 
-/** Data as one line of text: control characters (a newline, an escape) become
- *  spaces, so data can't break a line or restyle the terminal. */
-const oneLine = (s: string) => s.replace(/[\x00-\x1f\x7f-\x9f]+/g, " ");
-
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 /** `s` cut to `max` cells with an ellipsis ("…", or "..." without unicode).
- *  Cuts between graphemes, so a wide glyph or an emoji is never split. */
+ *  Cuts between graphemes, so a wide glyph or an emoji is never split. Data
+ *  is cleaned as one line first (core/sanitize.ts: events arrive clean, and
+ *  this is the renderer's own guard), so it can't break a line or restyle
+ *  the terminal: the only escapes in a line are the renderer's. */
 export function truncate(s: string, max: number, unicode: boolean): string {
-	s = oneLine(s);
+	s = cleanLine(s);
 	if (max <= 0) return "";
 	if (cells(s) <= max) return s;
 	const ell = unicode ? "…" : "...";
@@ -77,7 +79,7 @@ export function paint(s: string, tone: Tone, ctx: AnsiContext): string {
 
 /** `s` as an OSC 8 link to `href` when the terminal opens them, else as is. */
 export const link = (s: string, href: string | undefined, ctx: AnsiContext) =>
-	href && ctx.osc8 && s ? `\x1b]8;;${oneLine(href)}\x1b\\${s}\x1b]8;;\x1b\\` : s;
+	href && ctx.osc8 && s ? `\x1b]8;;${cleanLine(href)}\x1b\\${s}\x1b]8;;\x1b\\` : s;
 
 /** A run of one line: its text, tone and link. */
 export interface Run {
@@ -89,7 +91,7 @@ export interface Run {
 export type Row = Run[];
 
 /** A row's width before it's cut. */
-export const rowCells = (row: Row) => row.reduce((w, r) => w + cells(oneLine(r.text)), 0);
+export const rowCells = (row: Row) => row.reduce((w, r) => w + cells(cleanLine(r.text)), 0);
 
 /** A row cut to `max` cells (the run that crosses the edge gets the
  *  ellipsis, the rest are dropped), padded to `max` when `fill`, drawn. */
@@ -102,7 +104,7 @@ export function draw(row: Row, max: number, ctx: AnsiContext, fill = false): str
 		const text = truncate(r.text, room, ctx.unicode);
 		used += cells(text);
 		out += link(paint(text, r.tone ?? "plain", ctx), r.href, ctx);
-		if (text !== oneLine(r.text)) break;
+		if (text !== cleanLine(r.text)) break;
 	}
 	return fill ? out + " ".repeat(Math.max(0, max - used)) : out;
 }

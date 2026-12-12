@@ -23,6 +23,7 @@ import type { RideRow } from "../tools/biking";
 import type { NowPlaying } from "../tools/music";
 import type { Widget } from "../widgets";
 import type { HeadingRun, ToolEvent } from "./events";
+import { cleanDeep, cleanLine, cleanText } from "./sanitize";
 
 export type { Widget } from "../widgets";
 
@@ -64,7 +65,8 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	 *  recent months). Presentation fields are enums with defaults. */
 	input: I | ((today: string) => I);
 	/** "third-party" when results carry strings Tristan didn't write (song
-	 *  titles), which a later sanitizer and the prompt treat as data. */
+	 *  titles): `run`'s result is cleaned (core/sanitize.ts) before anything
+	 *  is derived from it, and the prompt treats it as data. */
 	trust: "own" | "third-party";
 	/** How long a result may be reused. Not used yet: the loop's cache. */
 	ttlSeconds: number;
@@ -220,14 +222,20 @@ export function defineRegistry(list: Capability<any, any>[]) {
 			ok = false;
 			result = null;
 		}
-		const text = cap.toText(result, parsed.input);
+		// Strings from a third party are cleaned before the model, the
+		// template, the facts or the widget see them, so all four agree: a
+		// control or bidi character can't smuggle words to the model, and a
+		// fact reads the same as the text the reply check compares it with.
+		if (cap.trust === "third-party") result = cleanDeep(result);
+		const text = cleanText(cap.toText(result, parsed.input));
+		const data = cap.toModel(result, parsed.input);
 		return {
 			call: parsed,
 			ok,
 			result,
 			text,
-			content: JSON.stringify({ summary: text, data: cap.toModel(result, parsed.input) }),
-			facts: cap.facts(result).map(String),
+			content: JSON.stringify({ summary: text, data: cap.trust === "third-party" ? cleanDeep(data) : data }),
+			facts: cap.facts(result).map((f) => cleanLine(String(f))),
 			widget: cap.toWidget(result, parsed.input),
 			...(cap.sticker ? { sticker: cap.sticker } : {}),
 		};

@@ -20,6 +20,7 @@ import { REGISTRY } from "../capabilities";
 import type { Model, ModelStep, ToolCall } from "../core/ask";
 import type { Registry } from "../core/capability";
 import { monthLabel } from "../core/format";
+import { cleanText } from "../core/sanitize";
 import { fenced, MAX_REPLY, numbersCheck, recentMonths } from "./shared";
 
 /** The part of the Workers AI binding this file uses. */
@@ -125,7 +126,8 @@ export function workersAiModel(ai: AiBinding, gateway?: string, reg: Registry = 
 				// A reply cut off at the token limit goes back to the templates.
 				if (choice?.finish_reason !== undefined && choice.finish_reason !== "stop") return null;
 				const raw = choice?.message?.content ?? res?.response;
-				const text = typeof raw === "string" ? raw.trim() : "";
+				// Cleaned before the number check, so what's checked is what's shown.
+				const text = typeof raw === "string" ? cleanText(raw).trim() : "";
 				if (!text || text.length > MAX_REPLY) return null;
 				return numbersCheck(text, [...outcomes.flatMap((o) => o.facts), fallback, today]) ? text : null;
 			},

@@ -18,6 +18,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { REGISTRY } from "../capabilities";
 import type { Model, ModelStep, ToolCall } from "../core/ask";
 import { things, type Registry } from "../core/capability";
+import { cleanText } from "../core/sanitize";
 import { fenced, MAX_REPLY, numbersCheck } from "./shared";
 
 export const MODEL = "claude-sonnet-5-5";
@@ -78,11 +79,10 @@ function logUsage(log: Log, step: "pick" | "write", m: Anthropic.Beta.BetaMessag
 export const tools = (today: string, reg: Registry = REGISTRY): Anthropic.Beta.BetaTool[] =>
 	reg.tools(today) as Anthropic.Beta.BetaTool[];
 
+/** The reply's words, cleaned (core/sanitize.ts) before the number check,
+ *  so what's checked is what's shown: "5\u200b4" can't pass as 5 and 4. */
 const textOf = (m: Anthropic.Beta.BetaMessage) =>
-	m.content
-		.map((b) => (b.type === "text" ? b.text : ""))
-		.join("")
-		.trim();
+	cleanText(m.content.map((b) => (b.type === "text" ? b.text : "")).join("")).trim();
 
 /** A reply we can show: there, finished, short, and with no made-up numbers. */
 function usable(m: Anthropic.Beta.BetaMessage, sources: string[]): string | null {
