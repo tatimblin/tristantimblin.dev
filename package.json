@@ -11,7 +11,7 @@
     "astro": "bunx --bun astro",
     "check": "astro check",
     "test": "playwright test",
-    "test:unit": "bun test ./src ./theme ./tools ./worker",
+    "test:unit": "bun test ./src ./theme ./tools ./worker ./data",
     "media:push": "bun tools/media/push.mjs"
   },
   "dependencies": {
