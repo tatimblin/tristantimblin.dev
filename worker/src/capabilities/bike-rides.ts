@@ -104,7 +104,7 @@ export function ridesText(r: RidesResult | null, input: { month?: string; view?:
 	if (!m.known)
 		return m.key < r.since
 			? `My ride log only starts on ${longDate(r.since)}, so I can't see ${monthLabel(m.key)}. ${sinceLogText(r)}`
-			: `My ride log has no record for ${monthLabel(m.key)}. ${life}`;
+			: `My ride log has no record for ${monthLabel(m.key)}. It starts on ${longDate(r.since)}. ${sinceLogText(r)}`;
 	const s = monthSpan(r, m);
 	const rode = m.miles === 0 ? "I didn't ride at all." : `I rode ${miles(m.miles)} miles over ${count(m.rides)} rides.`;
 	if (m.exact) return `In ${monthLabel(m.key)} ${rode}`;
@@ -244,6 +244,18 @@ export const bikeRides = defineCapability({
 				caption: week > 0 ? `${miles(week)} mi in all` : "no rides this week",
 			});
 		const m = r.month?.known ? r.month : undefined;
+		// A month the log can't see (before it, or with no record): the text
+		// gives the riding since the log starts, so the card does too, with
+		// the lifetime under it.
+		if (r.month && !m)
+			return stat.make({
+				name: "biking",
+				title: `bay wheels · since ${shortDate(r.since)}, ${r.since.slice(0, 4)}`,
+				value: miles(r.sinceLog.miles),
+				unit: "mi",
+				items: [{ label: "rides", value: count(r.sinceLog.rides) }],
+				caption: `lifetime ${miles(r.miles)} mi over ${count(r.rides)} rides`,
+			});
 		if (m)
 			return stat.make({
 				name: "biking",

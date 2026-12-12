@@ -167,6 +167,26 @@ describe("lifetime totals and the log's own", () => {
 		const src = [...cap.facts(r).map(String), text];
 		expect(ungrounded("Since November 22, 2025 I've ridden 794.2 miles over 434 rides.", src)).toEqual([]);
 	});
+	test("a month the log can't see gets a card of the riding since the log, as the text says", () => {
+		const w = cap.toWidget(r, { view: "total" }) as unknown as { data: Record<string, unknown> };
+		expect(w.data).toMatchObject({
+			title: "bay wheels · since Nov 22, 2025",
+			value: "794.2",
+			unit: "mi",
+			items: [{ label: "rides", value: "434" }],
+			caption: "lifetime 1,731.8 mi over 1,135 rides",
+		});
+		// A month after the log starts with no record: the same card, and the text matches it.
+		const mar = rides(parseRides(GAPS), { month: "2026-03" })!;
+		expect(mar.month!.known).toBe(false);
+		expect(cap.toWidget(mar, { view: "total" }).data).toMatchObject({ title: "bay wheels · since Nov 22, 2025", value: "794.2" });
+		expect(ridesText(mar, { month: "2026-03" })).toBe(
+			"My ride log has no record for March 2026. It starts on November 22, 2025. Since then I've ridden 794.2 miles over 434 rides. Counting my riding from before the log, my Bay Wheels lifetime total is 1,731.8 miles over 1,135 rides.",
+		);
+		// The lifetime card is unchanged for "all".
+		const all = rides(parseRides(GAPS))!;
+		expect(cap.toWidget(all, { view: "total" }).data).toMatchObject({ title: "bay wheels · lifetime" });
+	});
 	test("the description says which is which", () => {
 		const d = REGISTRY.tools("2026-12-12").find((t) => t.name === "rides")!.description;
 		expect(d).toContain("whole Bay Wheels account");

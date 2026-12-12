@@ -3,7 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { ModelStep, Outcome } from "../core/ask";
 import { REGISTRY } from "../capabilities";
 import { memoryLoader } from "../core/source";
-import { claudeModel, MODEL, tools, type CreateMessage, type Log } from "./claude";
+import { claudeModel, MODEL, SYSTEM, system, tools, type CreateMessage, type Log } from "./claude";
 
 const TODAY = "2026-12-12";
 
@@ -209,6 +209,14 @@ describe("claudeModel", () => {
 		};
 		await expect(model(broken)("hello", TODAY)).rejects.toThrow("overloaded");
 	});
+});
+
+test("the system prompt caps the reply at two sentences and keeps figures exact", () => {
+	expect(SYSTEM).toContain("in at most two short, plain sentences");
+	expect(SYSTEM).toContain('never hedge one with "about" or "around"');
+	// Stable for the cache: built afresh, the same bytes, and nothing dated.
+	expect(system()).toBe(SYSTEM);
+	expect(SYSTEM).not.toMatch(/\d{4}-\d{2}/);
 });
 
 describe("prompt caching", () => {
