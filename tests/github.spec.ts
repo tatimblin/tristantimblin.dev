@@ -55,9 +55,16 @@ const armed = async (page: Page) => {
 		await page.goto("/");
 		const el = card(page);
 		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 30_000 });
-		if (await el.evaluate((e) => e.classList.contains("is-replaying"))) return el;
+		// Wait for the reveal's coordinator to decide the card's fate, not just
+		// for the mount: on a loaded runner the card can mount (and set its
+		// entrance up) while the page is still armed, and the coordinator run
+		// only after the page's 3s fallback has disarmed it. It then shows every
+		// card at once, so the entrance ends unplayed, the card being out of
+		// sight. "pending" is the coordinator holding the card for its entrance.
+		await expect(el).toHaveAttribute("data-reveal-state", /^(pending|in)$/, { timeout: 30_000 });
+		if (await el.evaluate((e) => e.dataset.revealState === "pending" && e.classList.contains("is-replaying"))) return el;
 	}
-	throw new Error("the card's entrance was never set up: the page ran its script after the reveal's fallback, five times");
+	throw new Error("the card's entrance was never held for: the page ran its script after the reveal's fallback, five times");
 };
 
 const labelText = async (el: Locator) =>
