@@ -53,6 +53,3 @@ export const safeHref = (href: string | undefined) => {
 		return undefined;
 	}
 };
-
-/** An OSC 8 hyperlink: xterm makes the text clickable. */
-export const osc8 = (text: string, href: string) => `\x1b]8;;${href}\x07${text}\x1b]8;;\x07`;

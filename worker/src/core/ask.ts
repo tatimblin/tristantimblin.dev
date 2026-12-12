@@ -1,13 +1,18 @@
 // The core: a question in, a stream of events out. Every surface calls this
-// one function: the /ask Worker (src/index.ts), the website's terminal when
-// no Worker is set (src/pages/chat.astro), and later an SSH server.
+// one function: the /ask Worker (src/handler.ts), the website's terminal when
+// no Worker is set (src/terminal/client.ts), and later an SSH server.
 // Tools read data through `Sources`, so each surface supplies its own way to
 // reach the bike log and the Spotify feed.
+//
+// A typed question is answered by a model, and only by a model: it picks the
+// tools (or says the question is about what I can do, or about something I
+// don't know yet), then writes a line from what the tools returned. The
+// suggested questions skip the model and run fixed tools, so clicking one
+// costs nothing and works even with the model off.
 
 import { rides, type RideRow } from "../tools/biking";
 import type { NowPlaying } from "../tools/music";
-import type { AskEvent, HeadingEvent, ToolName } from "./events";
-import { keywordRoute, type Route, type ToolCall } from "./route";
+import type { AskEvent, HeadingEvent, ToolCall, ToolName } from "./events";
 import { toolText, toolWidget, type ToolResult } from "./write";
 
 export interface Sources {
@@ -15,22 +20,26 @@ export interface Sources {
 	nowPlaying: () => Promise<NowPlaying | null>;
 }
 
-/** What a model does with a question: call tools and then write about their
- *  results, or reply straight away. `write` returning null keeps the
- *  templates' words. */
+/** What a model makes of a question: tools to run and then a line to write
+ *  about their results (`write` returning null keeps the templates' words),
+ *  "help" for questions about what I can do, or "none" for anything else. */
 export type ModelStep =
 	| { kind: "tools"; calls: ToolCall[]; write: (results: ToolResult[], fallback: string) => Promise<string | null> }
-	| { kind: "reply"; text: string };
+	| { kind: "help" }
+	| { kind: "none" };
 
-/** A model that picks the tools and writes the reply: Workers AI
- *  (src/ai/workers-ai.ts, the default) or Claude (src/ai/claude.ts).
- *  Null, or a throw, sends the question to keyword routing. */
-export type Model = (question: string, today: string) => Promise<ModelStep | null>;
+/** A model that reads the question and picks the step: Workers AI
+ *  (src/ai/workers-ai.ts, the default) or Claude (src/ai/claude.ts). It
+ *  throws when it can't answer, and the visitor is told so. */
+export type Model = (question: string, today: string) => Promise<ModelStep>;
 
 export interface AskOptions {
-	/** "YYYY-MM-DD": what "last month" and a bare month name are relative to. */
+	/** "YYYY-MM-DD": what "last month" is relative to. */
 	today?: string;
+	/** Answers typed questions. Without one, they get `unavailable`. */
 	model?: Model;
+	/** What a typed question gets when there's no model to answer it. */
+	unavailable?: string;
 }
 
 export const SUGGESTIONS = [
@@ -41,6 +50,14 @@ export const SUGGESTIONS = [
 ];
 
 export const MAX_QUESTION = 200;
+
+/** How long the model gets to pick a step, and then to write. Past either,
+ *  the visitor gets the "couldn't answer" line or the template's words. */
+export const PICK_MS = 8000;
+export const WRITE_MS = 8000;
+
+export const NOT_ON = "Typed questions need the AI, and it isn't switched on yet. Try one of the suggestions.";
+export const NO_ANSWER = "I couldn't come up with an answer just now. Try again in a moment, or pick a suggestion.";
 
 // STICKERS. One of Tristan's drawings gets slapped on a widget only when it
 // is plainly about the same thing, like the bike wheel on a ride count. At
@@ -90,9 +107,39 @@ const SHRUG = "More of me is still uploading.";
 
 const normal = (q: string) => q.trim().toLowerCase().replace(/[?.!\s]+$/, "");
 
-/** True for a question the terminal suggests. These skip the model, so
- *  clicking a suggestion never costs anything. */
-export const isSuggestion = (q: string) => SUGGESTIONS.some((s) => normal(s) === normal(q));
+/** "2026-12-12" → "2026-11". */
+const lastMonth = (today: string) => {
+	const [y, m] = today.split("-").map(Number) as [number, number];
+	return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+};
+
+/** The fixed step for each suggested question, or null for anything else. */
+export function suggestionStep(q: string, today: string): ToolCall[] | "help" | null {
+	switch (normal(q)) {
+		case normal(SUGGESTIONS[0]!):
+			return [{ name: "rides", args: {} }];
+		case normal(SUGGESTIONS[1]!):
+			return [{ name: "now_playing", args: {} }];
+		case normal(SUGGESTIONS[2]!):
+			return [{ name: "rides", args: { month: lastMonth(today) } }];
+		case normal(SUGGESTIONS[3]!):
+			return "help";
+		default:
+			return null;
+	}
+}
+
+/** True for a question the terminal suggests: it never reaches the model. */
+export const isSuggestion = (q: string) => suggestionStep(q, "2000-01-01") !== null;
+
+/** Settles with `p`, or rejects once `ms` pass. */
+function within<T>(p: Promise<T>, ms: number): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return Promise.race([
+		p,
+		new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("timed out")), ms))),
+	]).finally(() => clearTimeout(timer));
+}
 
 /** The first thing the terminal says. A model can write this nightly later. */
 export async function* opening(): AsyncGenerator<AskEvent> {
@@ -102,61 +149,54 @@ export async function* opening(): AsyncGenerator<AskEvent> {
 	yield { type: "done" };
 }
 
-async function run(name: ToolName, args: Record<string, string>, src: Sources): Promise<ToolResult> {
-	if (name === "rides") return { name, result: rides(await src.rides(), args.month ? { month: args.month } : {}) };
-	return { name, result: await src.nowPlaying() };
+async function run(call: ToolCall, src: Sources): Promise<ToolResult> {
+	if (call.name === "rides")
+		return { name: "rides", result: rides(await src.rides(), call.args.month ? { month: call.args.month } : {}) };
+	return { name: "now_playing", result: await src.nowPlaying() };
+}
+
+async function* closing(text: string, heading?: HeadingEvent): AsyncGenerator<AskEvent> {
+	if (heading) yield heading;
+	yield { type: "text", text };
+	yield { type: "suggest", questions: SUGGESTIONS };
+	yield { type: "done" };
 }
 
 export async function* ask(question: string, src: Sources, opts: AskOptions = {}): AsyncGenerator<AskEvent> {
-	const q = question.slice(0, MAX_QUESTION);
+	const q = question.slice(0, MAX_QUESTION).trim();
 	const today = opts.today ?? new Date().toISOString().slice(0, 10);
-	let step: ModelStep | null = null;
-	if (opts.model && q.trim() && !isSuggestion(q)) {
+
+	let step: ModelStep;
+	const fixed = q ? suggestionStep(q, today) : "help";
+	if (fixed === "help") step = { kind: "help" };
+	else if (fixed) step = { kind: "tools", calls: fixed, write: async () => null };
+	else if (!opts.model) return yield* closing(opts.unavailable ?? NOT_ON);
+	else {
 		try {
-			step = await opts.model(q, today);
+			step = await within(opts.model(q, today), PICK_MS);
 		} catch {
-			step = null;
+			return yield* closing(NO_ANSWER);
 		}
 	}
-	if (step?.kind === "reply") {
-		yield { type: "text", text: step.text };
-		yield { type: "suggest", questions: SUGGESTIONS };
-		yield { type: "done" };
-		return;
-	}
-	const route: Route = step?.kind === "tools" && step.calls.length ? { kind: "tools", calls: step.calls } : keywordRoute(q, today);
-	const write = step?.kind === "tools" && step.calls.length ? step.write : undefined;
-	if (route.kind === "help") {
-		yield HELP_HEADING;
-		yield { type: "text", text: HELP };
-		yield { type: "suggest", questions: SUGGESTIONS };
-		yield { type: "done" };
-		return;
-	}
-	if (route.kind === "none") {
-		yield SHRUG_HEADING;
-		yield { type: "text", text: SHRUG };
-		yield { type: "suggest", questions: SUGGESTIONS };
-		yield { type: "done" };
-		return;
-	}
+
+	if (step.kind === "help") return yield* closing(HELP, HELP_HEADING);
+	if (step.kind === "none" || !step.calls.length) return yield* closing(SHRUG, SHRUG_HEADING);
+
 	const results: ToolResult[] = [];
-	for (const call of route.calls) {
+	for (const call of step.calls) {
 		yield { type: "tool", name: call.name, args: call.args };
 		try {
-			results.push(await run(call.name, call.args, src));
+			results.push(await run(call, src));
 		} catch {
 			results.push({ name: call.name, result: null } as ToolResult);
 		}
 	}
 	const fallback = results.map(toolText).join(" ");
 	let text: string | null = null;
-	if (write) {
-		try {
-			text = await write(results, fallback);
-		} catch {
-			text = null;
-		}
+	try {
+		text = await within(step.write(results, fallback), WRITE_MS);
+	} catch {
+		text = null;
 	}
 	yield { type: "text", text: text ?? fallback };
 	let stuck = false;

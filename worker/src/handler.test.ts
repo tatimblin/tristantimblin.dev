@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { Sources } from "./core/ask";
 import { decodeEvents, type AskEvent } from "./core/events";
-import { allowedOrigin, handle, options } from "./handler";
+import { NO_ANSWER, NOT_ON } from "./core/ask";
+import { allowedOrigin, handle, options, SLOW_DOWN, type Env } from "./handler";
 import { parseRides } from "./tools/biking";
 
 const src: Sources = {
@@ -21,19 +22,20 @@ describe("handle", () => {
 		const ev = await events(res);
 		expect(ev.map((e) => e.type)).toEqual(["tool", "text", "widget", "doodle", "done"]);
 	});
-	test("POST /ask", async () => {
-		const res = await handle(
-			new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q: "what are you listening to" }) }),
-			{},
-			src,
-		);
-		expect((await events(res))[1]).toEqual({ type: "text", text: "Right now I'm listening to New Slang by The Shins." });
+	test("a typed question with the AI off says so", async () => {
+		const ev = await events(await handle(new Request("https://w/ask?q=did+you+ride+today"), {}, src));
+		expect(ev[0]).toEqual({ type: "text", text: NOT_ON });
 	});
 	test("bad requests", async () => {
-		expect((await handle(new Request("https://w/ask", { method: "POST", body: "nope" }), {}, src)).status).toBe(400);
+		expect((await handle(new Request("https://w/ask", { method: "POST", body: "{}" }), {}, src)).status).toBe(405);
 		expect((await handle(new Request("https://w/ask?q=" + "x".repeat(201)), {}, src)).status).toBe(413);
 		expect((await handle(new Request("https://w/ask", { method: "DELETE" }), {}, src)).status).toBe(405);
 		expect((await handle(new Request("https://w/elsewhere"), {}, src)).status).toBe(404);
+	});
+	test("OPTIONS allows GET only", async () => {
+		const res = await handle(new Request("https://w/ask", { method: "OPTIONS", headers: { origin: "https://tristantimblin.dev" } }), {}, src);
+		expect(res.status).toBe(204);
+		expect(res.headers.get("access-control-allow-methods")).toBe("GET");
 	});
 	test("GET /opening", async () => {
 		expect((await events(await handle(new Request("https://w/opening"), {}, src)))[0]!.type).toBe("heading");
@@ -70,4 +72,42 @@ test("AI_PROVIDER claude switches to Claude, which needs the key", () => {
 	expect(options({ AI_ENABLED: "true", AI_PROVIDER: "claude", AI: ai })).toEqual({});
 	expect(options({ AI_ENABLED: "true", AI_PROVIDER: "claude", ANTHROPIC_API_KEY: "" })).toEqual({});
 	expect(Object.keys(options({ AI_ENABLED: "true", AI_PROVIDER: "Claude ", ANTHROPIC_API_KEY: "sk-test" }))).toEqual(["model"]);
+});
+
+describe("the per-visitor limit", () => {
+	// The model's binding answers nothing, so a question that gets through
+	// ends in NO_ANSWER; one that's capped gets SLOW_DOWN.
+	const ai = { run: async () => null };
+	const limiter = (allow: number) => {
+		const seen: string[] = [];
+		return {
+			seen,
+			limit: async ({ key }: { key: string }) => {
+				seen.push(key);
+				return { success: seen.filter((k) => k === key).length <= allow };
+			},
+		};
+	};
+	const askAs = async (env: Env, q: string, ip = "203.0.113.7") =>
+		(await events(await handle(new Request(`https://w/ask?q=${encodeURIComponent(q)}`, { headers: { "cf-connecting-ip": ip } }), env, src)))[0];
+
+	test("caps typed questions per IP", async () => {
+		const ASK_LIMIT = limiter(1);
+		const env: Env = { AI_ENABLED: "true", AI: ai, ASK_LIMIT };
+		expect(await askAs(env, "did you ride today")).toEqual({ type: "text", text: NO_ANSWER });
+		expect(await askAs(env, "and yesterday")).toEqual({ type: "text", text: SLOW_DOWN });
+		expect(await askAs(env, "and yesterday", "198.51.100.2")).toEqual({ type: "text", text: NO_ANSWER });
+		expect(ASK_LIMIT.seen).toEqual(["203.0.113.7", "203.0.113.7", "198.51.100.2"]);
+	});
+	test("suggestions, an empty question and the AI being off never count", async () => {
+		const ASK_LIMIT = limiter(0);
+		expect((await askAs({ AI_ENABLED: "true", AI: ai, ASK_LIMIT }, "how far have you biked?"))!.type).toBe("tool");
+		expect((await askAs({ AI_ENABLED: "true", AI: ai, ASK_LIMIT }, ""))!.type).toBe("heading");
+		expect(await askAs({ ASK_LIMIT }, "did you ride today")).toEqual({ type: "text", text: NOT_ON });
+		expect(ASK_LIMIT.seen).toEqual([]);
+	});
+	test("a limiter that breaks lets the question through", async () => {
+		const ASK_LIMIT = { limit: async () => { throw new Error("down"); } };
+		expect(await askAs({ AI_ENABLED: "true", AI: ai, ASK_LIMIT }, "did you ride today")).toEqual({ type: "text", text: NO_ANSWER });
+	});
 });

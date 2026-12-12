@@ -2,18 +2,22 @@
 // (src/index.ts) so tests can hand it any sources.
 //
 //   GET  /ask?q=how+far+have+you+biked
-//   POST /ask   {"q": "how far have you biked"}
 //   GET  /opening
 //
 // Each answer is a stream of events (NDJSON), one object per line, as
 // src/core/events.ts describes.
 
-import { ask, MAX_QUESTION, opening, type AskOptions, type Sources } from "./core/ask";
+import { ask, isSuggestion, MAX_QUESTION, opening, type AskOptions, type Sources } from "./core/ask";
 import { encodeEvent, type AskEvent } from "./core/events";
 import { anthropicCreate, claudeModel } from "./ai/claude";
 import { workersAiModel, type AiBinding } from "./ai/workers-ai";
 import { parseRides } from "./tools/biking";
 import { readNowPlaying, SPOTIFY_SSE_URL } from "./tools/music";
+
+/** The part of the Workers rate limit binding this file uses. */
+export interface RateLimit {
+	limit(o: { key: string }): Promise<{ success: boolean }>;
+}
 
 export interface Env {
 	/** "true" turns on the model path. Off by default (wrangler.jsonc). */
@@ -26,6 +30,9 @@ export interface Env {
 	AI_GATEWAY?: string;
 	/** For AI_PROVIDER "claude" only, a Worker secret: `wrangler secret put ANTHROPIC_API_KEY`. */
 	ANTHROPIC_API_KEY?: string;
+	/** Caps typed questions per visitor (wrangler.jsonc `ratelimits`). Missing
+ *  in tests and `wrangler dev --env local`, where nothing is capped. */
+	ASK_LIMIT?: RateLimit;
 	SPOTIFY_SSE_URL?: string;
 }
 
@@ -72,13 +79,28 @@ export function sources(env: Env, csv: string, fetchImpl: typeof fetch = fetch):
 }
 
 /** The model runs only when AI_ENABLED is "true". Workers AI needs its
- *  binding; Claude (AI_PROVIDER "claude") needs its key. Without them, the
- *  Worker answers by keywords, as it does with the model off. */
+ *  binding; Claude (AI_PROVIDER "claude") needs its key. Without one, typed
+ *  questions are told the AI isn't on, and suggestions still answer. */
 export function options(env: Env): AskOptions {
 	if (env.AI_ENABLED !== "true") return {};
 	if ((env.AI_PROVIDER ?? "").trim().toLowerCase() === "claude")
 		return env.ANTHROPIC_API_KEY ? { model: claudeModel(anthropicCreate(env.ANTHROPIC_API_KEY)) } : {};
 	return env.AI ? { model: workersAiModel(env.AI, env.AI_GATEWAY || undefined) } : {};
+}
+
+export const SLOW_DOWN = "You're asking faster than I can think. Give me a minute, or try one of the suggestions.";
+
+/** Typed questions (the ones that reach the model) are capped per visitor,
+ *  keyed by IP, by the ASK_LIMIT binding: 10 a minute, set in wrangler.jsonc.
+ *  Over the cap, the question gets SLOW_DOWN. Suggestions never count. */
+async function limited(env: Env, req: Request, q: string): Promise<boolean> {
+	if (!env.ASK_LIMIT || !q.trim() || isSuggestion(q)) return false;
+	const key = req.headers.get("cf-connecting-ip") ?? "unknown";
+	try {
+		return !(await env.ASK_LIMIT.limit({ key })).success;
+	} catch {
+		return false;
+	}
 }
 
 export async function handle(req: Request, env: Env, src: Sources): Promise<Response> {
@@ -87,19 +109,13 @@ export async function handle(req: Request, env: Env, src: Sources): Promise<Resp
 	const cors: Record<string, string> = origin
 		? { "access-control-allow-origin": origin, vary: "origin", "access-control-allow-headers": "content-type" }
 		: {};
-	if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET, POST" } });
-	if (url.pathname === "/opening" && req.method === "GET") return stream(opening(), cors);
-	if (url.pathname !== "/ask") return new Response("Not found", { status: 404 });
-	let q = "";
-	if (req.method === "GET") q = url.searchParams.get("q") ?? "";
-	else if (req.method === "POST") {
-		try {
-			const body = (await req.json()) as { q?: unknown };
-			q = typeof body.q === "string" ? body.q : "";
-		} catch {
-			return new Response("Send JSON like {\"q\": \"...\"}", { status: 400, headers: cors });
-		}
-	} else return new Response("Method not allowed", { status: 405, headers: cors });
+	if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET" } });
+	if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers: cors });
+	if (url.pathname === "/opening") return stream(opening(), cors);
+	if (url.pathname !== "/ask") return new Response("Not found", { status: 404, headers: cors });
+	const q = url.searchParams.get("q") ?? "";
 	if (q.length > MAX_QUESTION) return new Response(`Questions are capped at ${MAX_QUESTION} characters`, { status: 413, headers: cors });
-	return stream(ask(q, src, options(env)), cors);
+	const opts = options(env);
+	if (opts.model && (await limited(env, req, q))) return stream(ask(q, src, { unavailable: SLOW_DOWN }), cors);
+	return stream(ask(q, src, opts), cors);
 }

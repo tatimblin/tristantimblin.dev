@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseRides } from "../tools/biking";
-import { ask, isSuggestion, opening, SUGGESTIONS, type Model, type Sources } from "./ask";
+import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, SUGGESTIONS, type Model, type Sources } from "./ask";
 import { headingText, type AskEvent, type HeadingEvent } from "./events";
 
 const CSV = `date,rides,distance,duration
@@ -18,6 +18,12 @@ const all = async (g: AsyncGenerator<AskEvent>) => {
 	return out;
 };
 const TODAY = { today: "2026-12-12" };
+/** A stand-in model that always picks these tools and leaves the words to
+ *  the templates. */
+const picks =
+	(...calls: { name: "rides" | "now_playing"; args?: Record<string, string> }[]): Model =>
+	async () => ({ kind: "tools", calls: calls.map((c) => ({ name: c.name, args: c.args ?? {} })), write: async () => null });
+const withModel = (model: Model) => ({ ...TODAY, model });
 
 describe("ask", () => {
 	test("biking: tool line, text, widget, its wheel sticker, done", async () => {
@@ -31,7 +37,7 @@ describe("ask", () => {
 		expect(ev[2]).toMatchObject({ widget: "biking", value: "552.3 mi", title: "bay wheels · lifetime" });
 	});
 	test("biking in a month", async () => {
-		const ev = await all(ask("how much did you ride in november?", src(), TODAY));
+		const ev = await all(ask("how much did you ride in november?", src(), withModel(picks({ name: "rides", args: { month: "2026-11" } }))));
 		expect(ev[0]).toEqual({ type: "tool", name: "rides", args: { month: "2026-11" } });
 		expect((ev[1] as { text: string }).text).toBe(
 			"From November 1, 2026, when my log starts, to the end of November 2026 I rode 40.0 miles over 20 rides.",
@@ -40,22 +46,22 @@ describe("ask", () => {
 		expect((ev[2] as { items?: unknown }).items).toBeUndefined();
 	});
 	test("a month before the log", async () => {
-		const ev = await all(ask("rides in may 2024", src(), TODAY));
+		const ev = await all(ask("rides in may 2024", src(), withModel(picks({ name: "rides", args: { month: "2024-05" } }))));
 		expect((ev[1] as { text: string }).text).toStartWith("My ride log only starts on November 1, 2026, so I can't see May 2024.");
 	});
 	test("music, playing and not", async () => {
 		const np = { playing: true, track: "New Slang", artists: "The Shins" };
-		let ev = await all(ask("what are you listening to", src(np), TODAY));
+		let ev = await all(ask("what are you listening to?", src(np), TODAY));
 		expect((ev[1] as { text: string }).text).toBe("Right now I'm listening to New Slang by The Shins.");
 		expect(ev[2]).toMatchObject({ widget: "music", value: "New Slang", title: "spotify · now playing" });
-		ev = await all(ask("what are you listening to", src({ ...np, playing: false }), TODAY));
+		ev = await all(ask("what are you listening to?", src({ ...np, playing: false }), TODAY));
 		expect((ev[1] as { text: string }).text).toStartWith("Nothing's playing right now.");
-		ev = await all(ask("what are you listening to", src(null), TODAY));
+		ev = await all(ask("what are you listening to?", src(null), TODAY));
 		expect(ev.map((e) => e.type)).toEqual(["tool", "text", "done"]);
 	});
 	test("no sticker when no drawing fits or nothing was drawn", async () => {
 		const np = { playing: true, track: "New Slang", artists: "The Shins" };
-		const music = await all(ask("what are you listening to", src(np), TODAY));
+		const music = await all(ask("what are you listening to?", src(np), TODAY));
 		expect(music.some((e) => e.type === "doodle")).toBe(false);
 		const help = await all(ask("help", src(), TODAY));
 		expect(help.some((e) => e.type === "doodle")).toBe(false);
@@ -65,22 +71,35 @@ describe("ask", () => {
 		const ev = await all(ask("how far have you biked", broken, TODAY));
 		expect((ev[1] as { text: string }).text).toStartWith("My ride log is empty");
 	});
-	test("help, who-are-you and unknown questions open with a heading linking what I know", async () => {
-		for (const q of ["help", "who are you?", "where should I eat?"]) {
-			const ev = await all(ask(q, src(), TODAY));
+	test("help, and a model's help or shrug, open with a heading linking what I know", async () => {
+		const cases: [string, Model | undefined][] = [
+			["help", undefined],
+			["", undefined],
+			["who are you?", async () => ({ kind: "help" })],
+			["where should I eat?", async () => ({ kind: "none" })],
+			["where should I eat?", async () => ({ kind: "tools", calls: [], write: async () => null })],
+		];
+		for (const [q, model] of cases) {
+			const ev = await all(ask(q, src(), { ...TODAY, model }));
 			expect(ev.map((e) => e.type)).toEqual(["heading", "text", "suggest", "done"]);
 			const links = (ev[0] as HeadingEvent).parts.filter((p) => typeof p !== "string");
 			expect(links.map((l) => l.ask)).toEqual(["how far have you biked?", "what are you listening to?"]);
 		}
 	});
 	test("an answer with a widget has no heading: one breakout per answer", async () => {
-		for (const q of ["how far have you biked?", "how much did you ride in november?", "what are you listening to?"]) {
+		for (const q of SUGGESTIONS.slice(0, 3)) {
 			const ev = await all(ask(q, src({ playing: true, track: "New Slang", artists: "The Shins" }), TODAY));
 			expect(ev.some((e) => e.type === "widget")).toBe(true);
 			expect(ev.some((e) => e.type === "heading")).toBe(false);
 		}
 	});
-	test("a model's tools and words replace the keywords and templates", async () => {
+	test("a typed question with no model says the AI isn't on, and never guesses", async () => {
+		const ev = await all(ask("how much did you ride in november?", src(), TODAY));
+		expect(ev).toEqual([{ type: "text", text: NOT_ON }, { type: "suggest", questions: SUGGESTIONS }, { type: "done" }]);
+		const slow = await all(ask("hi", src(), { ...TODAY, unavailable: "Slow down." }));
+		expect(slow[0]).toEqual({ type: "text", text: "Slow down." });
+	});
+	test("a model's tools and words replace the templates", async () => {
 		const model: Model = async () => ({
 			kind: "tools",
 			calls: [{ name: "rides", args: { month: "2026-11" } }],
@@ -94,26 +113,22 @@ describe("ask", () => {
 	test("a write that returns null or throws keeps the templates", async () => {
 		for (const write of [async () => null, async () => { throw new Error("x"); }]) {
 			const model: Model = async () => ({ kind: "tools", calls: [{ name: "rides", args: {} }], write });
-			const ev = await all(ask("how far have you biked", src(), { ...TODAY, model }));
+			const ev = await all(ask("did you ride much?", src(), { ...TODAY, model }));
 			expect((ev[1] as { text: string }).text).toStartWith("I've ridden");
 		}
 	});
-	test("a model reply with no tools", async () => {
-		const ev = await all(ask("hi there", src(), { ...TODAY, model: async () => ({ kind: "reply", text: "Hi." }) }));
-		expect(ev).toEqual([{ type: "text", text: "Hi." }, { type: "suggest", questions: SUGGESTIONS }, { type: "done" }]);
-	});
-	test("a model that throws or gives up falls back to keywords", async () => {
-		for (const model of [async () => { throw new Error("x"); }, async () => null] as Model[]) {
-			const ev = await all(ask("how far have you biked", src(), { ...TODAY, model }));
-			expect(ev[0]).toMatchObject({ type: "tool", name: "rides" });
-			expect((ev[1] as { text: string }).text).toStartWith("I've ridden");
-		}
+	test("a model that throws says so, and never guesses from keywords", async () => {
+		const model: Model = async () => {
+			throw new Error("x");
+		};
+		const ev = await all(ask("how far have you biked lately", src(), { ...TODAY, model }));
+		expect(ev).toEqual([{ type: "text", text: NO_ANSWER }, { type: "suggest", questions: SUGGESTIONS }, { type: "done" }]);
 	});
 	test("suggested questions never reach the model", async () => {
 		let calls = 0;
 		const model: Model = async () => {
 			calls++;
-			return { kind: "reply", text: "Hi." };
+			return { kind: "none" };
 		};
 		for (const q of [...SUGGESTIONS, "How far have you biked", "  HELP  "]) await all(ask(q, src(), { ...TODAY, model }));
 		expect(calls).toBe(0);

@@ -8,8 +8,13 @@
 	"rules": [{ "type": "Text", "globs": ["**/*.csv"], "fallthrough": true }],
 	// Workers AI, billed to the Cloudflare account. Unused until AI_ENABLED is "true".
 	"ai": { "binding": "AI" },
+	// Typed questions per visitor (by IP), per Cloudflare location: 10 a
+	// minute. Suggestions don't count. namespace_id is any number unique in
+	// the account.
+	"ratelimits": [{ "name": "ASK_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
 	"vars": {
-		// "true" turns on the model path. Off, the Worker answers by keywords.
+		// "true" turns on the model. Off, suggestions still answer and typed
+		// questions say the AI isn't on yet.
 		"AI_ENABLED": "false",
 		// "workers-ai": Clef-flash picks the tools and Gemma 4 writes the line
 		// (src/ai/workers-ai.ts). No API key needed.
@@ -21,10 +26,11 @@
 		"AI_GATEWAY": ""
 	},
 	// `wrangler dev --env local`: no AI binding, so it runs with no Cloudflare
-	// login (Workers AI always runs on the account, even in dev).
+	// login (Workers AI always runs on the account, even in dev). Suggestions
+	// answer; typed questions say the AI isn't on.
 	"env": {
 		"local": {
-			"vars": { "AI_ENABLED": "false", "AI_PROVIDER": "workers-ai", "AI_GATEWAY": "" }
+			"vars": { "AI_ENABLED": "false" }
 		}
 	}
 }
