@@ -221,7 +221,7 @@ sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 
 **Phase 3: conversation**
 11. `converse()` loop, streaming, sentence-level grounding (single turn). (Done 2026-12-12, not yet run against the live API: `worker/src/ai/converse.ts`; at most 3 tool rounds, the step after the last may only write, a 20s turn deadline and an 8s quiet limit per stream; widgets land before the words; tests run on a fake of the SDK stream, `ai/fake-stream.ts`.)
-12. `POST /ask` with the signed transcript; multi-turn; abort cancels the model call.
+12. `POST /ask` with the signed transcript; multi-turn; abort cancels the model call. (Done 2026-12-12, not yet run against the live API: `core/transcript.ts` keeps each turn's question, tool rounds and the words shown, 6 turns / 24 KB, HMAC-signed with `CHAT_SIGNING_KEY`; `ai/history.ts` replays it without thinking blocks, a cache breakpoint on its last block; a `state` event before `done`, a `note` when a state is refused; the page keeps it in sessionStorage, `clear` drops it; rides gained `weeks_ago`; the request's signal and the stream's cancel abort the model stream.)
 13. `profile`, `decline`, `suggest_followups`.
 14. Daily budget Durable Object, `limit` event, logging by conversation id (no IPs).
 15. Golden-set evals in CI; Sonnet 5.5 vs Haiku 5.5 at low effort.
