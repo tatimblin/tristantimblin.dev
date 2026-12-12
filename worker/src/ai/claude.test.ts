@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ModelStep, Outcome } from "../core/ask";
+import { REGISTRY } from "../capabilities";
+import { memoryLoader } from "../core/source";
 import { claudeModel, MODEL, tools, type CreateMessage, type Log } from "./claude";
 
 const TODAY = "2026-12-12";
@@ -130,6 +132,62 @@ describe("claudeModel", () => {
 		}
 	});
 
+	test("each write logs whether the model's words were used, and why not", async () => {
+		const reply = async (answer: Partial<Anthropic.Beta.BetaMessage>) => {
+			const lines: string[] = [];
+			const { create } = fake({ stop_reason: "tool_use", content: [use("rides", { month: "all" })] }, answer);
+			const step = (await model(create, (l) => lines.push(l))("how far, really?", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
+			await step.write([RIDES], "fallback");
+			expect(lines.join("")).not.toContain("really");
+			return lines.map((l) => JSON.parse(l)).filter((l) => l.event === "claude_reply");
+		};
+		const template = { event: "claude_reply", step: "write", used: "template" };
+		expect(await reply({ content: [text("I've ridden 1,727.6 miles.")] })).toEqual([{ event: "claude_reply", step: "write", used: "model" }]);
+		expect(await reply({ stop_reason: "refusal", content: [] })).toEqual([{ ...template, reason: "refusal" }]);
+		expect(await reply({ stop_reason: "max_tokens", content: [text("I've")] })).toEqual([{ ...template, reason: "max_tokens" }]);
+		expect(await reply({ content: [] })).toEqual([{ ...template, reason: "empty" }]);
+		expect(await reply({ content: [text("a".repeat(601))] })).toEqual([{ ...template, reason: "too_long" }]);
+		expect(await reply({ content: [text("I've ridden 2,000 miles since Dec 3.")] })).toEqual([
+			{ ...template, reason: "ungrounded", ungrounded: ["Dec 3", "2,000"] },
+		]);
+	});
+
+	test("a faithful by_day reply passes the check; a made-up day or figure doesn't", async () => {
+		// The live log around 2026-12-12, a day (Dec 7) missing from it.
+		const csv = [
+			"date,rides,distance,duration",
+			"2026-12-05,1125,1712.3754445420002,617557",
+			"2026-12-06,1125,1712.3754445420002,617557",
+			"2026-12-08,1127,1716.4851923360002,618681",
+			"2026-12-09,1128,1718.7848864070002,619389",
+			"2026-12-10,1131,1723.48431528,620741",
+			"2026-12-11,1133,1727.594063074,621826",
+			"2026-12-12,1135,1731.803851599,623219",
+		].join("\n");
+		const call = REGISTRY.call("rides", { month: "all", view: "by_day" }, TODAY, "toolu_rides")!;
+		const out = await REGISTRY.run(call, { load: memoryLoader(() => csv), today: TODAY });
+		expect(out.text).toBe("In the last 7 days I rode 19.4 miles over 10 rides, the most on Dec 10 with 4.7 miles.");
+		const write = async (words: string) => {
+			const lines: string[] = [];
+			const { create } = fake({ stop_reason: "tool_use", content: [use("rides", { month: "all", view: "by_day" })] }, { content: [text(words)] });
+			const step = (await model(create, (l) => lines.push(l))("show me my rides day by day this week", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
+			const shown = await step.write([out], out.text);
+			return { shown, log: JSON.parse(lines.at(-1)!) };
+		};
+		for (const words of [
+			"This week I rode 19.4 miles, most on Dec 10 with 4.7. Dec 6 and 7 were rest days.",
+			"Over the last 7 days I rode 19.4 miles on 5 days, with Dec 6-7 off and my longest day on the 10th at 4.7 miles.",
+			"I took 10 rides in the past 7 days, 3 of them on Dec 10.",
+		]) {
+			const { shown, log } = await write(words);
+			expect({ words, log }).toEqual({ words, log: { event: "claude_reply", step: "write", used: "model" } });
+			expect(shown).toBe(words);
+		}
+		expect((await write("This week I rode 21.6 miles, most on Dec 10.")).log).toMatchObject({ reason: "ungrounded", ungrounded: ["21.6"] });
+		expect((await write("Dec 4 and 10 were my best days.")).log).toMatchObject({ reason: "ungrounded", ungrounded: ["Dec 4"] });
+		expect((await write("I rode on 6 days this week.")).log).toMatchObject({ reason: "ungrounded", ungrounded: ["6 days"] });
+	});
+
 	test("words without a tool are dropped: off-topic questions get the fixed shrug", async () => {
 		const { create } = fake({ content: [text("Sure, I love pizza and I'm a Libra.")] });
 		expect(await model(create)("favorite food?", TODAY)).toEqual({ kind: "none" });
@@ -239,6 +297,7 @@ describe("prompt caching", () => {
 				cache_read_input_tokens: 900,
 				output_tokens: 25,
 			},
+			{ event: "claude_reply", step: "write", used: "model" },
 		]);
 		expect(lines.join("")).not.toContain("really");
 	});

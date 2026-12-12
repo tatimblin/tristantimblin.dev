@@ -95,6 +95,23 @@ describe("dispatch", () => {
 		expect(w).toMatchObject({ kind: "list", v: 1, data: { name: "biking", title: "bay wheels · last 7 days" } });
 		expect((w as { data: { items?: unknown[] } }).data.items).toHaveLength(7);
 	});
+	test("the template follows the input, like the card", async () => {
+		const text = async (input: Record<string, unknown>, csv = CSV) =>
+			(await REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load: memoryLoader(() => csv), today: TODAY })).text;
+		expect(await text({})).toBe("I've ridden 552.3 miles on Bay Wheels bikes over 125 rides. In the last 7 days I rode 12.3 miles.");
+		expect(await text({ month: "2026-11" })).toBe("In November 2026 I rode 60.0 miles over 30 rides.");
+		// by_day is the last 7 days, whatever the month, as its list is.
+		expect(await text({ view: "by_day" })).toBe("In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 11.");
+		expect(await text({ month: "2026-11", view: "by_day" })).toBe("In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 11.");
+		expect(await text({ view: "by_day" }, CSV.replace("2026-12-11,125,", "2026-12-11,121,"))).toBe(
+			"In the last 7 days I rode 12.3 miles over 1 ride, all on Dec 11.",
+		);
+		const two = CSV.replace("2026-12-11,125,552.3", "2026-12-10,124,550.0,217000\n2026-12-11,125,552.3");
+		expect(await text({ view: "by_day" }, two)).toBe("In the last 7 days I rode 12.3 miles over 5 rides, the most on Dec 10 with 10.0 miles.");
+		expect(await text({ view: "by_day" }, "date,rides,distance,duration\n2026-11-01,100,500.0,200000\n2026-12-11,100,500.0,200000\n")).toBe(
+			"I haven't ridden in the last 7 days.",
+		);
+	});
 });
 
 describe("suggestions", () => {

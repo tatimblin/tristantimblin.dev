@@ -19,7 +19,7 @@ import { REGISTRY } from "../capabilities";
 import type { Model, ModelStep, ToolCall } from "../core/ask";
 import { things, type Registry } from "../core/capability";
 import { cleanText } from "../core/sanitize";
-import { fenced, MAX_REPLY, numbersCheck } from "./shared";
+import { fenced, MAX_REPLY, ungrounded } from "./shared";
 
 export const MODEL = "claude-sonnet-5-5";
 
@@ -84,12 +84,25 @@ export const tools = (today: string, reg: Registry = REGISTRY): Anthropic.Beta.B
 const textOf = (m: Anthropic.Beta.BetaMessage) =>
 	cleanText(m.content.map((b) => (b.type === "text" ? b.text : "")).join("")).trim();
 
-/** A reply we can show: there, finished, short, and with no made-up numbers. */
-function usable(m: Anthropic.Beta.BetaMessage, sources: string[]): string | null {
-	if (m.stop_reason === "refusal" || m.stop_reason === "max_tokens") return null;
+/** Why a reply went back to the template. */
+export type Rejection = "refusal" | "max_tokens" | "empty" | "too_long" | "ungrounded";
+
+/** A reply we can show (there, finished, short, and with no made-up numbers),
+ *  or why not, with the numbers and dates that weren't in the sources. */
+function verdict(m: Anthropic.Beta.BetaMessage, sources: string[]): { text: string } | { reason: Rejection; ungrounded?: string[] } {
+	if (m.stop_reason === "refusal" || m.stop_reason === "max_tokens") return { reason: m.stop_reason };
 	const text = textOf(m);
-	if (!text || text.length > MAX_REPLY) return null;
-	return numbersCheck(text, sources) ? text : null;
+	if (!text) return { reason: "empty" };
+	if (text.length > MAX_REPLY) return { reason: "too_long" };
+	const bad = ungrounded(text, sources);
+	return bad.length ? { reason: "ungrounded", ungrounded: bad } : { text };
+}
+
+/** One JSON line per write: whether the model's words were shown or the
+ *  template's, and why not. Only the reply's offending numbers and dates
+ *  (figures about Tristan), never the question or the reply itself. */
+function logReply(log: Log, v: ReturnType<typeof verdict>) {
+	log(JSON.stringify({ event: "claude_reply", step: "write", used: "text" in v ? "model" : "template", ...("text" in v ? {} : v) }));
 }
 
 export function claudeModel(create: CreateMessage, reg: Registry = REGISTRY, log: Log = console.log): Model {
@@ -147,7 +160,9 @@ export function claudeModel(create: CreateMessage, reg: Registry = REGISTRY, log
 					messages: [user, { role: "assistant", content: first.content }, { role: "user", content: toolResults }],
 				});
 				logUsage(log, "write", second);
-				return usable(second, [...outcomes.flatMap((o) => o.facts), fallback, today]);
+				const v = verdict(second, [...outcomes.flatMap((o) => o.facts), fallback, today]);
+				logReply(log, v);
+				return "text" in v ? v.text : null;
 			},
 		};
 	};

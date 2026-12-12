@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { recentMonths } from "../core/format";
-import { fenced, numbersCheck } from "./shared";
+import { fenced, numbersCheck, ungrounded } from "./shared";
 
 test("recentMonths", () => {
 	expect(recentMonths("2026-02-10", 3)).toEqual(["2026-02", "2026-01", "2025-12"]);
@@ -34,4 +34,38 @@ test("numbersCheck: dates must be dates in the data", () => {
 
 test("numbersCheck: may the verb isn't May the month", () => {
 	expect(numbersCheck("I may ride 2.1 miles today.", SRC)).toBe(true);
+});
+
+const WEEK = [JSON.stringify({ week: [{ date: "2026-12-06", miles: 0 }, { date: "2026-12-07", miles: 0 }, { date: "2026-12-10", miles: 4.699 }] }), "7 days", "19.428"];
+
+test("ungrounded: lists of days in one month are dates, each checked", () => {
+	expect(ungrounded("Dec 6 and 7 were rest days.", WEEK)).toEqual([]);
+	expect(ungrounded("Dec 6-7 and Dec 10th.", WEEK)).toEqual([]);
+	expect(ungrounded("December 6, 7 and 10, 2026.", [...WEEK, "2026-12-12"])).toEqual([]);
+	expect(ungrounded("Dec 6 and 9 were rest days.", WEEK)).toEqual(["Dec 9"]);
+	// A day followed by a unit is a count, and a comma alone doesn't continue the list.
+	expect(ungrounded("Dec 6 and 7 rides.", WEEK)).toEqual(["7"]);
+	expect(ungrounded("On Dec 10, 6 of them.", WEEK)).toEqual(["6"]);
+	expect(ungrounded("Dec 10, 2026 and Dec 10, 2025.", ["2026-12-10"])).toEqual(["Dec 10, 2025"]);
+});
+
+test("ungrounded: ordinals are days of a month the sources name", () => {
+	expect(ungrounded("Most on Dec 10th, with 4.7.", WEEK)).toEqual([]);
+	expect(ungrounded("Most on the 10th.", WEEK)).toEqual([]);
+	expect(ungrounded("Most on the 9th.", WEEK)).toEqual(["9th"]);
+	expect(ungrounded("Most on Dec 9th.", WEEK)).toEqual(["Dec 9"]);
+	// Spelled out, nothing is checked.
+	expect(ungrounded("My third ride of the seventh day.", WEEK)).toEqual([]);
+});
+
+test("ungrounded: a span of days passes only when the sources state it", () => {
+	expect(ungrounded("In the last 7 days I rode 19.4 miles.", WEEK)).toEqual([]);
+	expect(ungrounded("A 7-day total of 19.4.", WEEK)).toEqual([]);
+	expect(ungrounded("In the last 7 days I rode 19.4 miles.", WEEK.slice(0, 1))).toEqual(["7 days", "19.4"]);
+	expect(ungrounded("In the last 30 days I rode 19.4 miles.", WEEK)).toEqual(["30 days"]);
+	// The span isn't a figure: "7 rides" still needs a 7 in the data.
+	expect(ungrounded("I took 7 rides.", WEEK)).toEqual(["7"]);
+	// A made-up number still fails beside grounded ones.
+	expect(ungrounded("This week I rode 22.5 miles, most on Dec 10 with 4.7.", WEEK)).toEqual(["22.5"]);
+	expect(numbersCheck("This week I rode 22.5 miles.", WEEK)).toBe(false);
 });

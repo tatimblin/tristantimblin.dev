@@ -120,7 +120,22 @@ Each Claude request logs one JSON line (no question, no IP):
 {"event":"claude_usage","step":"pick","model":"claude-sonnet-5-5","stop_reason":"tool_use","input_tokens":40,"cache_creation_input_tokens":910,"cache_read_input_tokens":0,"output_tokens":60}
 ```
 
-`wrangler dev` prints them in its terminal (`| grep claude_usage`); deployed,
+Each write step also logs whether the model's words were shown or the
+template's (`toText`, which follows the tool's input, as the card does), and
+why not: `refusal`, `max_tokens`, `empty`, `too_long` (over 600 characters),
+or `ungrounded`, with the numbers and dates in the reply that aren't in the
+tool results (only those, never the question or the reply):
+
+```json
+{"event":"claude_reply","step":"write","used":"template","reason":"ungrounded","ungrounded":["Dec 9","21.6"]}
+```
+
+The number check (`src/ai/shared.ts`) reads "Dec 6 and 7" and "Dec 6-7" as
+two dates, "the 10th" as a day of a month in the results, and "the last 7
+days" against the spans of days the results state; every other number must
+be one of the results' numbers, rounded the way the templates round them.
+
+`wrangler dev` prints them in its terminal (`| grep claude_`); deployed,
 they're in the Worker's logs (`bunx wrangler@4 tail`, or Workers Logs).
 `input_tokens` is only the uncached part. On a question's `write` line,
 `cache_read_input_tokens` should be the size of the prefix; a

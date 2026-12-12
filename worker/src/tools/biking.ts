@@ -33,8 +33,8 @@ export interface RidesResult {
 	hours: number;
 	/** Lifetime average speed. */
 	mph: number;
-	/** Miles on each of the last 7 days, oldest first (0 on a day off). */
-	week: { date: string; miles: number }[];
+	/** Miles and rides on each of the last 7 days, oldest first (0 on a day off). */
+	week: { date: string; miles: number; rides: number }[];
 	month?: MonthRides;
 }
 
@@ -84,16 +84,30 @@ export function monthRides(rows: readonly RideRow[], key: string): MonthRides {
 	};
 }
 
+/** The last 7 days together: miles, rides, the days ridden, and the day
+ *  with the most miles (the first, on a tie; none when there were no rides). */
+export function weekTotals(week: RidesResult["week"]) {
+	const ridden = week.filter((d) => d.miles > 0);
+	return {
+		miles: week.reduce((s, d) => s + d.miles, 0),
+		rides: week.reduce((s, d) => s + d.rides, 0),
+		days: ridden.length,
+		best: ridden.reduce<RidesResult["week"][number] | undefined>((b, d) => (!b || d.miles > b.miles ? d : b), undefined),
+	};
+}
+
 /** Everything the rides tool answers with; null when the log is empty. */
 export function rides(rows: readonly RideRow[], args: { month?: string } = {}): RidesResult | null {
 	const first = rows[0];
 	const last = rows.at(-1);
 	if (!first || !last) return null;
 	const end = dayNumber(last.date);
-	const week = Array.from({ length: 7 }, (_, i) => ({ date: dateOf(end - 6 + i), miles: 0 }));
+	const week = Array.from({ length: 7 }, (_, i) => ({ date: dateOf(end - 6 + i), miles: 0, rides: 0 }));
 	for (let i = 1; i < rows.length; i++) {
 		const k = 6 - (end - dayNumber(rows[i]!.date));
-		if (k >= 0) week[k]!.miles += Math.max(0, rows[i]!.miles - rows[i - 1]!.miles);
+		if (k < 0) continue;
+		week[k]!.miles += Math.max(0, rows[i]!.miles - rows[i - 1]!.miles);
+		week[k]!.rides += Math.max(0, rows[i]!.rides - rows[i - 1]!.rides);
 	}
 	const hours = last.seconds / 3600;
 	return {

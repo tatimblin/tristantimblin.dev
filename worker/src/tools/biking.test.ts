@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { monthRides, parseRides, rides } from "./biking";
+import { monthRides, parseRides, rides, weekTotals } from "./biking";
 
 const CSV = `date,rides,distance,duration
 2025-11-22,701,937.6,396842
@@ -55,6 +55,12 @@ describe("rides", () => {
 			"2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08",
 		]);
 		expect(week.map((d) => d.miles)).toEqual([0, 0, 0, 10, 2.5, 0, 7.5]);
+		expect(week.map((d) => d.rides)).toEqual([0, 0, 0, 5, 1, 0, 2]);
+	});
+	test("the week's totals and its best day", () => {
+		const t = weekTotals(rides(rows)!.week);
+		expect(t).toEqual({ miles: 20, rides: 8, days: 3, best: { date: "2026-01-05", miles: 10, rides: 5 } });
+		expect(weekTotals([{ date: "2026-01-01", miles: 0, rides: 0 }])).toEqual({ miles: 0, rides: 0, days: 0, best: undefined });
 	});
 	test("an empty log", () => expect(rides([])).toBeNull());
 	test("the real log parses", () => {
