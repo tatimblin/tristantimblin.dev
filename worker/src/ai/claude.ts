@@ -1,5 +1,5 @@
-// The model path, off by default (AI_ENABLED in wrangler.jsonc, plus the
-// ANTHROPIC_API_KEY secret). One model, Claude Sonnet 5.5, does both jobs:
+// The Anthropic model path: AI_PROVIDER "claude" (wrangler.jsonc), plus the
+// ANTHROPIC_API_KEY secret. One model, Claude Sonnet 5.5, does both jobs:
 //
 //   1. It reads the question and calls the tools it needs (or none).
 //   2. It writes one or two lines from what the tools returned.
@@ -16,6 +16,9 @@ import type { Model, ModelStep } from "../core/ask";
 import type { ToolName } from "../core/events";
 import type { ToolCall } from "../core/route";
 import { toolText } from "../core/write";
+import { MAX_REPLY, numbersCheck, recentMonths } from "./shared";
+
+export { numbersCheck, numbersIn, recentMonths } from "./shared";
 
 export const MODEL = "claude-sonnet-5-5";
 
@@ -26,40 +29,6 @@ export type CreateMessage = (params: Anthropic.Beta.MessageCreateParamsNonStream
 export function anthropicCreate(apiKey: string): CreateMessage {
 	const client = new Anthropic({ apiKey, timeout: 20_000, maxRetries: 1 });
 	return (params) => client.beta.messages.create(params);
-}
-
-/** Longest reply we'll show; anything longer goes back to the templates. */
-const MAX_REPLY = 600;
-
-/** The months the rides tool takes: the last 18, newest first. */
-export function recentMonths(today: string, n = 18): string[] {
-	let [y, m] = today.split("-").map(Number) as [number, number];
-	const out: string[] = [];
-	for (let i = 0; i < n; i++) {
-		out.push(`${y}-${String(m).padStart(2, "0")}`);
-		if (--m === 0) [y, m] = [y - 1, 12];
-	}
-	return out;
-}
-
-/** Every number written as digits in a text, commas dropped ("1,727.6" → "1727.6"). */
-export const numbersIn = (s: string) => (s.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, ""));
-
-/** True when every number in `text` also appears in one of the sources.
- *  "1,727.6" in the text matches "1727.594063" in the data too, by rounding
- *  the data's numbers the way the templates do. */
-export function numbersCheck(text: string, sources: string[]): boolean {
-	const allowed = new Set<string>();
-	for (const s of sources)
-		for (const n of numbersIn(s)) {
-			allowed.add(n);
-			const x = Number(n);
-			if (Number.isFinite(x)) {
-				allowed.add(x.toFixed(1));
-				allowed.add(String(Math.round(x)));
-			}
-		}
-	return numbersIn(text).every((n) => allowed.has(n));
 }
 
 export const SYSTEM = [

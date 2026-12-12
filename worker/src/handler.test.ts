@@ -49,9 +49,25 @@ describe("handle", () => {
 	});
 });
 
-test("the model path is off unless AI_ENABLED is true and the key is set", () => {
-	expect(options({ ANTHROPIC_API_KEY: "sk-test" })).toEqual({});
+test("the model path is off unless AI_ENABLED is true", () => {
+	const ai = { run: async () => null };
+	expect(options({ AI: ai })).toEqual({});
+	expect(options({ AI: ai, ANTHROPIC_API_KEY: "sk-test" })).toEqual({});
+	expect(options({ AI_ENABLED: "false", AI: ai })).toEqual({});
+});
+
+test("Workers AI is the default provider and needs its binding", () => {
+	const ai = { run: async () => null };
 	expect(options({ AI_ENABLED: "true" })).toEqual({});
-	expect(options({ AI_ENABLED: "true", ANTHROPIC_API_KEY: "" })).toEqual({});
-	expect(Object.keys(options({ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test" }))).toEqual(["model"]);
+	expect(Object.keys(options({ AI_ENABLED: "true", AI: ai }))).toEqual(["model"]);
+	expect(Object.keys(options({ AI_ENABLED: "true", AI_PROVIDER: "workers-ai", AI: ai }))).toEqual(["model"]);
+	// A Claude key alone doesn't switch providers.
+	expect(options({ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test" })).toEqual({});
+});
+
+test("AI_PROVIDER claude switches to Claude, which needs the key", () => {
+	const ai = { run: async () => null };
+	expect(options({ AI_ENABLED: "true", AI_PROVIDER: "claude", AI: ai })).toEqual({});
+	expect(options({ AI_ENABLED: "true", AI_PROVIDER: "claude", ANTHROPIC_API_KEY: "" })).toEqual({});
+	expect(Object.keys(options({ AI_ENABLED: "true", AI_PROVIDER: "Claude ", ANTHROPIC_API_KEY: "sk-test" }))).toEqual(["model"]);
 });

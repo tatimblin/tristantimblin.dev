@@ -11,13 +11,20 @@
 import { ask, MAX_QUESTION, opening, type AskOptions, type Sources } from "./core/ask";
 import { encodeEvent, type AskEvent } from "./core/events";
 import { anthropicCreate, claudeModel } from "./ai/claude";
+import { workersAiModel, type AiBinding } from "./ai/workers-ai";
 import { parseRides } from "./tools/biking";
 import { readNowPlaying, SPOTIFY_SSE_URL } from "./tools/music";
 
 export interface Env {
 	/** "true" turns on the model path. Off by default (wrangler.jsonc). */
 	AI_ENABLED?: string;
-	/** A Worker secret: `wrangler secret put ANTHROPIC_API_KEY`. */
+	/** Which model answers: "workers-ai" (the default) or "claude". */
+	AI_PROVIDER?: string;
+	/** The Workers AI binding (wrangler.jsonc). */
+	AI?: AiBinding;
+	/** An AI Gateway id to send Workers AI calls through, for caching and caps. */
+	AI_GATEWAY?: string;
+	/** For AI_PROVIDER "claude" only, a Worker secret: `wrangler secret put ANTHROPIC_API_KEY`. */
 	ANTHROPIC_API_KEY?: string;
 	SPOTIFY_SSE_URL?: string;
 }
@@ -64,10 +71,14 @@ export function sources(env: Env, csv: string, fetchImpl: typeof fetch = fetch):
 	};
 }
 
-/** The model runs only when AI_ENABLED is "true" and the key is set. */
+/** The model runs only when AI_ENABLED is "true". Workers AI needs its
+ *  binding; Claude (AI_PROVIDER "claude") needs its key. Without them, the
+ *  Worker answers by keywords, as it does with the model off. */
 export function options(env: Env): AskOptions {
-	if (env.AI_ENABLED !== "true" || !env.ANTHROPIC_API_KEY) return {};
-	return { model: claudeModel(anthropicCreate(env.ANTHROPIC_API_KEY)) };
+	if (env.AI_ENABLED !== "true") return {};
+	if ((env.AI_PROVIDER ?? "").trim().toLowerCase() === "claude")
+		return env.ANTHROPIC_API_KEY ? { model: claudeModel(anthropicCreate(env.ANTHROPIC_API_KEY)) } : {};
+	return env.AI ? { model: workersAiModel(env.AI, env.AI_GATEWAY || undefined) } : {};
 }
 
 export async function handle(req: Request, env: Env, src: Sources): Promise<Response> {

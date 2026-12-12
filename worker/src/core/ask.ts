@@ -22,7 +22,8 @@ export type ModelStep =
 	| { kind: "tools"; calls: ToolCall[]; write: (results: ToolResult[], fallback: string) => Promise<string | null> }
 	| { kind: "reply"; text: string };
 
-/** One model that picks the tools and writes the reply (src/ai/claude.ts).
+/** A model that picks the tools and writes the reply: Workers AI
+ *  (src/ai/workers-ai.ts, the default) or Claude (src/ai/claude.ts).
  *  Null, or a throw, sends the question to keyword routing. */
 export type Model = (question: string, today: string) => Promise<ModelStep | null>;
 

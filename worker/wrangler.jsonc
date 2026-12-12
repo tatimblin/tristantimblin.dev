@@ -6,10 +6,25 @@
 	"compatibility_date": "2026-12-01",
 	// The bike log ships inside the Worker, read as text.
 	"rules": [{ "type": "Text", "globs": ["**/*.csv"], "fallthrough": true }],
+	// Workers AI, billed to the Cloudflare account. Unused until AI_ENABLED is "true".
+	"ai": { "binding": "AI" },
 	"vars": {
-		// "true" turns on Claude Sonnet 5.5 (src/ai/claude.ts). It also needs the
-		// ANTHROPIC_API_KEY secret: `bunx wrangler@4 secret put ANTHROPIC_API_KEY`.
+		// "true" turns on the model path. Off, the Worker answers by keywords.
+		"AI_ENABLED": "false",
+		// "workers-ai": Clef-flash picks the tools and Gemma 4 writes the line
+		// (src/ai/workers-ai.ts). No API key needed.
+		// "claude": Claude Sonnet 5.5 does both (src/ai/claude.ts). It also needs
+		// the ANTHROPIC_API_KEY secret: `bunx wrangler@4 secret put ANTHROPIC_API_KEY`.
 		// Locally, put the key in worker/.dev.vars (git-ignored) instead.
-		"AI_ENABLED": "false"
+		"AI_PROVIDER": "workers-ai",
+		// An AI Gateway id, once one exists, for caching, rate limits and spend caps.
+		"AI_GATEWAY": ""
+	},
+	// `wrangler dev --env local`: no AI binding, so it runs with no Cloudflare
+	// login (Workers AI always runs on the account, even in dev).
+	"env": {
+		"local": {
+			"vars": { "AI_ENABLED": "false", "AI_PROVIDER": "workers-ai", "AI_GATEWAY": "" }
+		}
 	}
 }
