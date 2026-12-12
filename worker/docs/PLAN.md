@@ -37,7 +37,7 @@ The reasoning behind each decision, with sources, is in `docs/research/`:
 | DOM pinned over blank xterm rows; text pre-wrapped to `cols` | Breaks on resize, invisible to screen readers, poor on mobile | A **DOM transcript** styled as a terminal |
 | Bike CSV bundled at Worker deploy; CI never deploys the Worker | The Worker's data is older than the page's | The Worker **reads the site's published data**; CI deploys the Worker |
 | Spend capped only by the Console | One person rotating IPs can drain the month | A **daily budget** in a Durable Object, plus the Console limit |
-| Tool lines keep raw `ESC` | Safe only while args are enums | One **sanitizer** (from agent-web) for every string a surface prints |
+| Tool lines keep raw `ESC` | Safe only while args are enums | One **sanitizer** for every string a surface prints |
 
 ## The target
 
@@ -50,11 +50,11 @@ worker/src/
     transcript.ts   compact turn records ⇄ Anthropic messages; HMAC sign/verify
     grounding.ts    numbersCheck, generalized to names/titles/URLs, per sentence
     prompt.ts       frozen first-person system prompt + voice examples
-    sanitize.ts     control/C1/bidi stripping (ported from agent-web)
+    sanitize.ts     control/C1/bidi stripping for every printed string
   capabilities/     bike-rides, now-playing, profile, posts, github, sites, …
   widgets/          stat, list, sparkline, bars, media, card, timeline: schema + text + ansi
   ai/claude.ts      ModelClient over @anthropic-ai/sdk beta.messages.stream
-  budget.ts         the daily-budget Durable Object (pattern from agent-web)
+  budget.ts         the daily-budget Durable Object
   handler.ts        POST /ask, GET /opening
 src/chat/           web surface: DOM transcript, input line, DOM widget renderers (DS components)
 ssh/                SSH surface: ssh2 server, ANSI renderers, calls the Worker
@@ -162,6 +162,24 @@ choice, grounding, no forbidden claims) and an LLM judge (voice, helpful).
 Run in CI with GitHub's identity token (no stored key) and before any prompt
 or model change. ~$1–2 a run.
 
+## Open source it builds on
+
+- **Dependencies:** `@anthropic-ai/sdk` (the loop), `zod` v4 (tool inputs,
+  widget data, events; `z.toJSONSchema` for tool definitions), `ssh2` (the
+  SSH server), `string-width` (ANSI layout), `minisearch` or a small BM25
+  (post search, built at build time).
+- **Patterns copied, not installed:** Vercel AI SDK's stream parts (ids,
+  update in place, typed tool states); json-render's catalog-plus-registry
+  split, one zod spec feeding a DOM and a terminal renderer; MCP Apps' rule
+  that every UI result carries text; asciichart and drawille for braille and
+  block charts; Charm's Wish for SSH session limits and timeouts.
+- **Considered and skipped:** the Vercel AI SDK and Cloudflare's
+  `AIChatAgent` as the loop (they'd sit between us and fallbacks, cache
+  breakpoints and per-sentence checks), A2UI and json-render as runtimes
+  (model-composed layouts aren't wanted), AG-UI and CopilotKit (React app
+  frameworks), MCP Apps iframes (no terminal story), Ink (a chat transcript
+  is append-only lines), Go and Bubble Tea (one TypeScript codebase).
+
 ## Build order
 
 Each numbered item is one commit, by a subagent, reviewed before the next.
@@ -173,7 +191,7 @@ sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 1. Protocol v2 types and zod schemas, with a v1 adapter so the page keeps working.
 2. Capability registry; port `rides` and `now_playing`; derive the lists. Tests unchanged.
 3. Widget kinds `stat` and `list` with `text` and `ansi`, snapshot-tested at 40/80/120 columns.
-4. `sanitize.ts` ported from agent-web; every printed string goes through it.
+4. `sanitize.ts`: control, C1 and bidi stripping; every printed string goes through it.
 5. Data freshness: the Worker reads the site's published JSON (cached), and CI deploys the Worker.
 
 **Phase 2: the web transcript**
@@ -190,8 +208,7 @@ sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 
 **Phase 4: enrichment** (one capability per commit, each with its widget kind)
 `posts` (search over posts and demos, with citations), `sites` (what he's
-built), `github`, `volo`, `amc`, `hevy`, `cursive` (delegate to agent-web's
-agent rather than re-implement review search). Tool search once there are
+built), `github`, `volo`, `amc`, `hevy`. Tool search once there are
 10+ tools.
 
 **Phase 5: SSH**, once Spectrum is on the zone. **Phase 6:** the registry as a
@@ -203,7 +220,5 @@ remote MCP server (`ask_tristan`), so other agents can ask.
    drawing widgets as ANSI inside the buffer, losing rich DOM widgets.
 2. **Workers AI.** Recommended: freeze it for typed questions; two providers
    double the eval surface. Suggestions never needed it.
-3. **agent-web.** Recommended: borrow its patterns now (budget DO, sanitizer,
-   history shape), and extract a shared package only once both are stable.
-4. **SSH's cost:** `ssh tristantimblin.dev` needs Cloudflare Pro plus the
+3. **SSH's cost:** `ssh tristantimblin.dev` needs Cloudflare Pro plus the
    Spectrum add-on. Not needed until Phase 5.
