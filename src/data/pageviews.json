@@ -1,5 +1,5 @@
 {
-	"updated": "2026-12-08",
+	"updated": "2026-12-11",
 	"source": "goatcounter",
 	"code": "tristantimblin",
 	"metric": "visitors",
@@ -531,6 +531,18 @@
 		{
 			"date": "2026-12-08",
 			"visitors": 2
+		},
+		{
+			"date": "2026-12-09",
+			"visitors": 5
+		},
+		{
+			"date": "2026-12-10",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-11",
+			"visitors": 5
 		}
 	],
 	"pathDays": [
@@ -802,11 +814,11 @@
 		},
 		"/txt/no-honey-we-have-a-dashboard-at-home/": {
 			"reads": 29,
-			"recent": 5
+			"recent": 1
 		},
 		"/txt/subhumans/": {
 			"reads": 14,
-			"recent": 6
+			"recent": 4
 		},
 		"/txt/tahoe-mountain-hair/": {
 			"reads": 1,
