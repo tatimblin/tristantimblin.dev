@@ -9,17 +9,25 @@
 //     [--model sonnet|haiku] [--repeat N] [--out report.json]
 //     [--pace-ms 7000] [--max-requests 60] [--data <csv path or URL>]
 //     [--worker-log <wrangler's log>] [--fail-threshold 0.1] [--timeout-ms 60000]
+//   bun worker/evals/run.ts --regrade report.json [--out new.json] [--data …]
+//
+// --regrade grades a saved report's answers again with today's checks and
+// golden set, asking nothing: no Worker, no spend. It grades each turn's
+// recorded events, or, for a report saved before they were kept, events
+// rebuilt from its words, tool lines, widget titles and logged verdict (a
+// case with a live tool, now playing, can't be rebuilt: it keeps its grade).
 //
 // Before the first question it prints how many requests the run makes and
 // what they'd cost, and refuses (exit 2) when that's over --max-requests.
 // Exit 0 when the share of failed case runs is at most --fail-threshold
 // and nothing broke; 1 otherwise; 2 for a bad command line or a refusal.
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEvent, type AskEvent } from "../src/core/events";
 import { NOT_ON } from "../src/core/ask";
+import { REGISTRY } from "../src/capabilities";
 import { FRESH_START } from "../src/handler";
 import { TURN_ESTIMATE_MICROS } from "../src/budget/pricing";
 import { grade, groundsFor, merge, observe, rerun, type CheckResult, type Expect, type GoldenCase, type TurnView, type Used } from "./checks";
@@ -44,6 +52,8 @@ export const TURN_USD: Record<ModelLabel, number> = { sonnet: 0.01, haiku: 0.000
 
 export interface RunOptions {
 	url: string;
+	/** A saved report to grade again instead of asking a Worker. */
+	regrade?: string;
 	cases?: string[];
 	model?: ModelLabel;
 	repeat: number;
@@ -106,6 +116,9 @@ export function parseArgs(argv: string[]): RunOptions {
 			case "--url":
 				o.url = take().replace(/\/+$/, "");
 				break;
+			case "--regrade":
+				o.regrade = take();
+				break;
 			case "--cases":
 				o.cases = take().split(",").map((s) => s.trim()).filter(Boolean);
 				break;
@@ -145,6 +158,11 @@ export function parseArgs(argv: string[]): RunOptions {
 			default:
 				throw new Usage(`unknown option ${flag}`);
 		}
+	}
+	if (o.regrade) {
+		if (o.url) throw new Usage("--regrade asks nothing: leave out --url");
+		o.url = "";
+		return o as RunOptions;
 	}
 	if (!o.url) throw new Usage("--url is required: the Worker to ask, e.g. --url http://127.0.0.1:8787");
 	if (!/^https?:\/\//.test(o.url)) throw new Usage("--url must be http(s)");
@@ -247,6 +265,8 @@ export interface TurnReport {
 	widgets: { kind: string; title?: string }[];
 	limit?: string;
 	log?: TurnLog;
+	/** The answer's events as they came, for --regrade. */
+	events?: AskEvent[];
 }
 
 export interface CaseReport {
@@ -284,6 +304,8 @@ interface Raw {
 	asked: Asked;
 	/** The state sent with it was missing though an earlier turn ran. */
 	lostState?: string;
+	/** Its Worker log, already read (--regrade). */
+	log?: TurnLog;
 }
 
 /** Grades one case run's turns, in order, each against what the earlier
@@ -298,7 +320,7 @@ export async function gradeCase(c: GoldenCase, rep: number, raws: Raw[], d: Data
 		if (r.asked.malformed) v.errors.push(`${r.asked.malformed} malformed NDJSON line${r.asked.malformed === 1 ? "" : "s"}`);
 		const state = v.state as { cid?: string; turns?: number } | undefined;
 		cid ??= state?.cid;
-		const lg = log && cid && typeof state?.turns === "number" ? (turnLog(log, cid, state.turns) ?? undefined) : undefined;
+		const lg = r.log ?? (log && cid && typeof state?.turns === "number" ? (turnLog(log, cid, state.turns) ?? undefined) : undefined);
 		const base = {
 			q: r.q,
 			latencyMs: r.asked.latencyMs,
@@ -309,6 +331,7 @@ export async function gradeCase(c: GoldenCase, rep: number, raws: Raw[], d: Data
 			widgets: v.widgets.map((w) => ({ kind: w.kind, ...(w.title !== undefined ? { title: w.title } : {}) })),
 			...(v.limit ? { limit: v.limit.reason } : {}),
 			...(lg ? { log: lg } : {}),
+			events: r.asked.events,
 		};
 		// Not the model's doing: no answer came back, the conversation was
 		// lost on the way, or a limit refused it.
@@ -426,19 +449,9 @@ export async function runEvals(o: RunOptions, io: Io = defaultIo, golden: Golden
 	const graded: CaseReport[] = [];
 	for (const r of runs) graded.push(await gradeCase(r.c, r.rep, r.raws, d, log));
 
-	const pass = graded.filter((c) => c.status === "pass").length;
-	const fail = graded.filter((c) => c.status === "fail").length;
-	const error = graded.filter((c) => c.status === "error").length;
-	const runsN = graded.length;
-	const failRate = runsN ? (fail + error) / runsN : 1;
-	const servedBy = log ? [...new Set(graded.flatMap((c) => c.turns.flatMap((t) => t.log?.models ?? [])))] : undefined;
-	const wrongModel = !!o.model && !!servedBy?.some((m) => !SERVED[o.model!].includes(m));
-	const ok = !aborted && !wrongModel && error === 0 && failRate <= o.failThreshold;
-	const costs = graded.map((c) => c.costUsd).filter((n): n is number => typeof n === "number");
-	const report: Report = {
+	const report = summarize(graded, {
 		url: o.url,
 		...(o.model ? { model: o.model } : {}),
-		...(servedBy ? { servedBy } : {}),
 		startedAt,
 		today: d.today,
 		data: o.data,
@@ -446,18 +459,103 @@ export async function runEvals(o: RunOptions, io: Io = defaultIo, golden: Golden
 		failThreshold: o.failThreshold,
 		requests: sent,
 		estimateUsd: p.usd,
+		...(aborted ? { aborted } : {}),
+	}, !!log);
+	return finish(report, o, io);
+}
+
+/** A report from its graded case runs: the counts, the cost and the models
+ *  the log shows, and whether the run passes. */
+function summarize(graded: CaseReport[], meta: Omit<Report, "summary" | "cases" | "servedBy" | "costUsd">, logged: boolean): Report {
+	const pass = graded.filter((c) => c.status === "pass").length;
+	const fail = graded.filter((c) => c.status === "fail").length;
+	const error = graded.filter((c) => c.status === "error").length;
+	const runsN = graded.length;
+	const failRate = runsN ? (fail + error) / runsN : 1;
+	const servedBy = logged ? [...new Set(graded.flatMap((c) => c.turns.flatMap((t) => t.log?.models ?? [])))] : undefined;
+	const wrongModel = !!meta.model && !!servedBy?.some((m) => !SERVED[meta.model!].includes(m));
+	const ok = !meta.aborted && !wrongModel && error === 0 && failRate <= meta.failThreshold;
+	const costs = graded.map((c) => c.costUsd).filter((n): n is number => typeof n === "number");
+	const { aborted, ...rest } = meta;
+	return {
+		...rest,
+		...(servedBy ? { servedBy } : {}),
 		...(costs.length ? { costUsd: costs.reduce((s, n) => s + n, 0) } : {}),
 		...(aborted ? { aborted } : {}),
 		summary: { runs: runsN, pass, fail, error, failRate, ok },
 		cases: graded,
 	};
+}
 
+/** Prints the table, writes the report, and the exit code. */
+function finish(report: Report, o: Pick<RunOptions, "out">, io: Io): { report: Report; exitCode: number } {
 	for (const line of table(report)) io.print(line);
 	if (o.out) {
 		writeFileSync(o.out, JSON.stringify(report, null, 2) + "\n");
 		io.print(`Report: ${o.out}`);
 	}
-	return { report, exitCode: ok ? 0 : 1 };
+	return { report, exitCode: report.summary.ok ? 0 : 1 };
+}
+
+// REGRADING -------------------------------------------------------------------
+
+/** A saved turn's events: as recorded, or (a report from before they were
+ *  kept) rebuilt from what it kept: its tool lines, widget kinds and
+ *  titles, words, limit, and a heading for the fixed help and decline
+ *  copy. */
+export function savedEvents(t: TurnReport): AskEvent[] {
+	if (t.events) return t.events;
+	const ev: AskEvent[] = [{ type: "start", v: 2, id: "m1" }];
+	if (t.used === "help") ev.push({ type: "heading", id: "h1", runs: [{ text: "I'm an uploaded copy of Tristan, and so far I know" }] } as AskEvent);
+	if (t.used === "decline") ev.push({ type: "heading", id: "h1", runs: [{ text: "I don't know about that yet" }] } as AskEvent);
+	t.tools.forEach((x, i) => ev.push({ type: "tool", id: `c${i + 1}`, name: x.name, args: x.args, state: x.state } as AskEvent));
+	t.widgets.forEach((w, i) => ev.push({ type: "widget", id: `w${i + 1}`, kind: w.kind, v: 1, status: "ready", data: w.title === undefined ? {} : { title: w.title }, text: "" } as AskEvent));
+	if (t.text) ev.push({ type: "text", id: "t1", delta: t.text } as AskEvent);
+	if (t.limit) ev.push({ type: "limit", reason: t.limit, text: "" } as AskEvent);
+	if (t.status === "error" && t.error && !t.checks.length) return ev;
+	ev.push({ type: "done" } as AskEvent);
+	return ev;
+}
+
+/** Grades a saved report again, asking nothing (--regrade). Cases the
+ *  golden set no longer has are dropped, with a line saying so. */
+export async function regrade(o: Pick<RunOptions, "regrade" | "out" | "failThreshold"> & { data?: string }, io: Io = defaultIo, golden: GoldenCase[] = GOLDEN) {
+	const saved = JSON.parse(readFileSync(o.regrade!, "utf8")) as Report;
+	const data = o.data && o.data !== DEFAULT_DATA ? o.data : saved.data;
+	const d = makeData(await readCsv(data, io.fetch), saved.today);
+	const graded: CaseReport[] = [];
+	for (const c of saved.cases) {
+		const gc = golden.find((g) => g.id === c.id);
+		if (!gc) {
+			io.print(`  ${c.id}: no longer in the golden set, dropped`);
+			continue;
+		}
+		// A turn on a live source (now playing) kept no widget data before
+		// events were saved, and can't be re-run: its saved grade stands.
+		const live = c.turns.some((t) => !t.events && t.tools.some((x) => !REGISTRY.get(x.name)?.sources.every((src) => src.kind === "dataset")));
+		if (live) {
+			io.print(`  ${c.id}: a live tool's answer saved without its events, kept as graded (${c.status})`);
+			graded.push(c);
+			continue;
+		}
+		const raws: Raw[] = c.turns.map((t) => ({
+			q: t.q,
+			asked: {
+				events: savedEvents(t),
+				malformed: 0,
+				latencyMs: t.latencyMs,
+				...(t.firstTextMs !== undefined ? { firstTextMs: t.firstTextMs } : {}),
+				attempts: t.attempts,
+				...(t.status === "error" && t.error && !t.checks.length ? { infra: t.error } : {}),
+			},
+			...(t.log ? { log: t.log } : {}),
+		}));
+		graded.push(await gradeCase(gc, c.rep, raws, d, null));
+	}
+	io.print(`Regraded ${o.regrade} (asked ${saved.startedAt}, today ${saved.today}): was ${saved.summary.pass}/${saved.summary.runs} passed.`);
+	const { summary: _, cases: __, servedBy: ___, costUsd: ____, ...meta } = saved;
+	const report = summarize(graded, { ...meta, data, failThreshold: o.failThreshold }, !!saved.servedBy);
+	return finish(report, o, io);
 }
 
 // THE TABLE ---------------------------------------------------------------------
@@ -511,11 +609,12 @@ export function table(r: Report): string[] {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	try {
-		const { exitCode } = await runEvals(parseArgs(process.argv.slice(2)));
+		const o = parseArgs(process.argv.slice(2));
+		const { exitCode } = o.regrade ? await regrade(o) : await runEvals(o);
 		process.exit(exitCode);
 	} catch (e) {
 		if (e instanceof Usage) {
-			console.error(`${e.message}\n\nusage: bun worker/evals/run.ts --url http://127.0.0.1:8787 [--cases id,...] [--model sonnet|haiku] [--repeat N] [--out report.json] [--pace-ms 7000] [--max-requests 60] [--data path|url] [--worker-log file] [--fail-threshold 0.1] [--timeout-ms 60000]`);
+			console.error(`${e.message}\n\nusage: bun worker/evals/run.ts --url http://127.0.0.1:8787 [--cases id,...] [--model sonnet|haiku] [--repeat N] [--out report.json] [--pace-ms 7000] [--max-requests 60] [--data path|url] [--worker-log file] [--fail-threshold 0.1] [--timeout-ms 60000]\n       bun worker/evals/run.ts --regrade report.json [--out new.json] [--data path|url] [--fail-threshold 0.1]`);
 			process.exit(2);
 		}
 		throw e;

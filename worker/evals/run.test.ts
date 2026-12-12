@@ -5,12 +5,14 @@
 // or an AI that's off, and refuses a run over its request cap.
 
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
-import { appendFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodeEvent } from "../src/core/events";
 import { GOLDEN } from "./golden";
-import { DEFAULT_DATA, DEFAULTS, parseArgs, plan, runEvals, Usage, type Io, type RunOptions } from "./run";
+import { miles } from "../src/core/format";
+import { makeData } from "./data";
+import { DEFAULT_DATA, DEFAULTS, parseArgs, plan, regrade, runEvals, Usage, type Io, type Report, type RunOptions } from "./run";
 import { startStub, type StubOptions } from "./stub";
 
 // The Worker's today and the runner's are the ride log's last day, so the
@@ -67,6 +69,11 @@ describe("the command line", () => {
 	test("bad values", () => {
 		for (const a of [["--model", "opus"], ["--repeat", "0"], ["--pace-ms", "-1"], ["--fail-threshold", "2"], ["--nope"], ["--out"]]) expect(() => parseArgs(["--url", "http://x", ...a])).toThrow(Usage);
 		expect(() => parseArgs(["--url", "ftp://x"])).toThrow(Usage);
+	});
+	test("--regrade takes a report instead of --url", () => {
+		expect(parseArgs(["--regrade", "r.json", "--out", "n.json"])).toMatchObject({ regrade: "r.json", out: "n.json" });
+		expect(() => parseArgs(["--regrade", "r.json", "--url", "http://x"])).toThrow(Usage);
+		expect(() => parseArgs(["--regrade"])).toThrow(Usage);
 	});
 	test("plan: a request per turn per repeat, priced by the label", () => {
 		const turns = GOLDEN.reduce((s, c) => s + c.turns.length, 0);
@@ -202,4 +209,44 @@ describe("runEvals", () => {
 			expect(x.lines.join("\n")).toContain("labelled sonnet, but the log shows claude-haiku-5-5");
 		});
 	});
+
+	test("--regrade grades a saved report again without asking anything, from its events or rebuilt from its words", async () => {
+		const out = join(dir, "to-regrade.json");
+		await withStub({}, async (s) => {
+			await runEvals(opts(s.url, { cases: ["life.miles", "voice.my_total", "music.now"], out }), io());
+		});
+		const saved = JSON.parse(readFileSync(out, "utf8")) as Report;
+		expect(saved.cases[0]!.turns[0]!.events!.length).toBeGreaterThan(2);
+		const again = async (r: Report) => {
+			const path = join(dir, `regrade-${Math.random()}.json`);
+			writeFileSync(path, JSON.stringify(r));
+			const x = io();
+			const res = await regrade({ regrade: path, failThreshold: 0.1 }, x);
+			return { ...res, x };
+		};
+		// From the saved events: the same grades, and no request.
+		const a = await again(saved);
+		expect(a.x.fetches).toEqual([]);
+		expect(a.report.summary).toMatchObject({ runs: 3, pass: 3, ok: true });
+		expect(a.x.lines.join("\n")).toContain("was 3/3 passed");
+		// A report from before events were kept, graded by an older check
+		// that missed "My" (the live Sonnet reply): rebuilt, it passes now.
+		const old = structuredClone(saved);
+		for (const c of old.cases) for (const t of c.turns) delete t.events;
+		const life = miles(makeData(readFileSync(DEFAULT_DATA, "utf8"), lastDay).life.miles);
+		const t2 = old.cases.find((c) => c.id === "voice.my_total")!.turns[1]!;
+		t2.text = `My lifetime total is ${life} miles on Bay Wheels.`;
+		t2.status = "fail";
+		t2.checks = [{ check: "first_person", ok: false, detail: "no I, my or me" }];
+		const b = await again(old);
+		expect(b.report.cases.map((c) => [c.id, c.status])).toEqual([["life.miles", "pass"], ["music.now", "pass"], ["voice.my_total", "pass"]]);
+		// A live tool's answer can't be rebuilt: it keeps its grade.
+		expect(b.x.lines.join("\n")).toContain("music.now: a live tool's answer saved without its events, kept as graded");
+		// A case the golden set no longer has is dropped.
+		const gone = structuredClone(saved);
+		gone.cases[0]!.id = "gone.case";
+		const c = await again(gone);
+		expect(c.report.summary.runs).toBe(2);
+		expect(c.x.lines.join("\n")).toContain("gone.case: no longer in the golden set");
+	}, 30_000);
 });
