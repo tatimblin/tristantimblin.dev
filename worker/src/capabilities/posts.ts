@@ -69,7 +69,7 @@ function counted(n: number, kind: "any" | PostKind): string {
  *  each once: "dashboards", "agent testing". Empty when none did. */
 function matchedWords(query: string, r: SearchResult): string {
 	if (!r.hits.length) return "";
-	const fields = r.hits.map((h) => new Set(words([h.entry.title, h.entry.description, h.entry.tags.join(" "), h.entry.headings.join(" "), h.entry.excerpt].join(" ")).map(stem)));
+	const fields = r.hits.map((h) => new Set(words([h.entry.title, h.entry.description, h.entry.tags.join(" "), h.entry.headings.join(" "), ...h.entry.passages.map((p) => p.text)].join(" ")).map(stem)));
 	const out: string[] = [];
 	for (const w of words(query)) {
 		const s = stem(w);

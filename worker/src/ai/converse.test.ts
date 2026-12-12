@@ -616,8 +616,8 @@ describe("profile, decline and follow-ups", () => {
 
 describe("posts", () => {
 	const INDEX = JSON.stringify([
-		{ kind: "txt", slug: "agents", title: "Asserting on Agent Behavior", description: "A test harness for agents.", date: "2026-02-02", tags: ["ai", "testing"], url: "/txt/agents/", number: "txt / 002", headings: [], excerpt: "" },
-		{ kind: "txt", slug: "dash", title: "No Honey, We Have a Dashboard at Home", description: "Most dashboards are worse versions of what VS Code provides.", date: "2023-05-22", tags: ["vscode"], url: "/txt/dash/", number: "txt / 001", headings: [], excerpt: "" },
+		{ kind: "txt", slug: "agents", title: "Asserting on Agent Behavior", description: "A test harness for agents.", date: "2026-02-02", tags: ["ai", "testing"], url: "/txt/agents/", number: "txt / 002", headings: [], passages: [] },
+		{ kind: "txt", slug: "dash", title: "No Honey, We Have a Dashboard at Home", description: "Most dashboards are worse versions of what VS Code provides.", date: "2023-05-22", tags: ["vscode"], url: "/txt/dash/", number: "txt / 001", headings: [], passages: [] },
 	]);
 	const load = memoryLoader((name) => (name === "posts.json" ? INDEX : CSV), { live: { spotify: async () => null } });
 	const SEARCH = { query: "dashboards", kind: "any", sort: "relevance", limit: 3 };

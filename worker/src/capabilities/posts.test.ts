@@ -22,7 +22,7 @@ const entry = (o: Partial<PostEntry> & Pick<PostEntry, "slug">): PostEntry => ({
 	url: `/${o.kind ?? "txt"}/${o.slug}/`,
 	number: `${o.kind ?? "txt"} / 001`,
 	headings: [],
-	excerpt: "",
+	passages: [],
 	...o,
 });
 const FIXTURE: PostEntry[] = [

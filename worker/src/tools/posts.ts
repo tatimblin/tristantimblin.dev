@@ -16,6 +16,21 @@ export const SITE_ORIGIN = "https://tristantimblin.dev";
 export const POST_KINDS = ["txt", "demo"] as const;
 export type PostKind = (typeof POST_KINDS)[number];
 
+/** A paragraph or so of a post's prose, as the site shows it (plain text),
+ *  with its section: the heading it sits under and that heading's id on the
+ *  page (absent before the first heading). src/lib/chat-posts.ts cuts them. */
+export const Passage = z
+	.object({
+		heading: z.string().min(1).optional(),
+		anchor: z
+			.string()
+			.regex(/^[\p{L}\p{N}_-]+$/u)
+			.optional(),
+		text: z.string().min(1),
+	})
+	.strict();
+export type Passage = z.infer<typeof Passage>;
+
 /** One entry of the index, as the site publishes it. */
 export const PostEntry = z
 	.object({
@@ -33,8 +48,8 @@ export const PostEntry = z
 		number: z.string().regex(/^(txt|demo) \/ \d{3,}$/),
 		/** The post's section headings, in order. */
 		headings: z.array(z.string()),
-		/** The opening prose as plain text, capped (src/lib/chat-posts.ts). */
-		excerpt: z.string(),
+		/** The whole prose, in order, as passages (src/lib/chat-posts.ts). */
+		passages: z.array(Passage),
 	})
 	.strict();
 export type PostEntry = z.infer<typeof PostEntry>;
@@ -106,15 +121,15 @@ export function queryTerms(query: string): string[] {
 // SEARCH ---------------------------------------------------------------------
 
 /** Where a term was found, strongest first. */
-export const FIELDS = ["title", "tags", "description", "headings", "excerpt"] as const;
+export const FIELDS = ["title", "tags", "description", "headings", "body"] as const;
 export type Field = (typeof FIELDS)[number];
 
-/** What a term found in each field is worth. The excerpt counts each
- *  mention, up to EXCERPT_CAP. */
-export const WEIGHTS: Record<Field, number> = { title: 10, tags: 8, description: 5, headings: 4, excerpt: 1 };
-export const EXCERPT_CAP = 3;
+/** What a term found in each field is worth. The body (every passage)
+ *  counts each mention, up to BODY_CAP. */
+export const WEIGHTS: Record<Field, number> = { title: 10, tags: 8, description: 5, headings: 4, body: 1 };
+export const BODY_CAP = 3;
 /** The least a post must score to be a match: one hit anywhere but the
- *  excerpt, or three mentions in it. Below it, nothing is returned. */
+ *  body, or three mentions in it. Below it, nothing is returned. */
 export const MIN_SCORE = 3;
 /** A match must also score this share of the best one. */
 export const RELATIVE_CUT = 0.25;
@@ -135,9 +150,11 @@ export interface Hit {
 	score: number;
 	/** The fields a term was found in, strongest first. */
 	matched: Field[];
-	/** The sentence of the description or excerpt the terms were found in,
-	 *  as the site wrote it, cut to SNIPPET_MAX. */
+	/** The sentence of the description or a passage the terms were found
+	 *  in, as the site wrote it, cut to SNIPPET_MAX. */
 	snippet?: string;
+	/** The passage the terms were found in most (passageScore), whole. */
+	passage?: Passage;
 }
 
 export interface SearchResult {
@@ -163,14 +180,16 @@ function fieldStems(e: PostEntry): Record<Field, string[]> {
 		tags: tags.flatMap((t) => words(t)).map(stem),
 		description: words(e.description).map(stem),
 		headings: e.headings.flatMap((h) => words(h)).map(stem),
-		excerpt: words(e.excerpt).map(stem),
+		body: e.passages.flatMap((p) => words(p.text)).map(stem),
 	};
 }
 
-/** The sentences of a text: split after . ! ? and at line breaks. */
-const sentencesOf = (text: string) =>
+/** The sentences of a text: split after . ! ? or … (and a closing quote or
+ *  bracket) before a capital, a digit or an opening quote, and at line
+ *  breaks. The same cut the index makes passages with (src/lib/chat-posts.ts). */
+export const sentencesOf = (text: string) =>
 	text
-		.split(/(?<=[.!?])\s+|\n+/)
+		.split(/(?<=[.!?…]["”’)]?)\s+(?=[A-Z0-9"“‘(\[])|\n+/)
 		.map((s) => s.trim())
 		.filter(Boolean);
 
@@ -181,10 +200,10 @@ function cut(s: string): string {
 	return `${s.slice(0, at > 40 ? at : SNIPPET_MAX - 1).replace(/[\s,;:.]+$/, "")}…`;
 }
 
-/** The description's or excerpt's sentence with the most terms in it. */
+/** The description's or a passage's sentence with the most terms in it. */
 function snippetFor(e: PostEntry, terms: string[]): string | undefined {
 	let best: { s: string; n: number } | undefined;
-	for (const s of [...sentencesOf(e.description), ...sentencesOf(e.excerpt)]) {
+	for (const s of [...sentencesOf(e.description), ...e.passages.flatMap((p) => sentencesOf(p.text))]) {
 		const stems = new Set(words(s).map(stem));
 		const n = terms.filter((t) => stems.has(t)).length;
 		if (n > 0 && (!best || n > best.n)) best = { s, n };
@@ -203,7 +222,7 @@ function score(e: PostEntry, terms: string[]): { score: number; matched: Field[]
 		for (const field of FIELDS) {
 			const n = f[field].filter((w) => w === t).length;
 			if (!n) continue;
-			worth += field === "excerpt" ? Math.min(n, EXCERPT_CAP) * WEIGHTS.excerpt : WEIGHTS[field];
+			worth += field === "body" ? Math.min(n, BODY_CAP) * WEIGHTS.body : WEIGHTS[field];
 			matched.add(field);
 		}
 		if (worth > 0) found++;
@@ -244,10 +263,201 @@ export function searchPosts(index: PostEntry[], args: SearchArgs): SearchResult 
 		total: pool.length,
 		hits: hits.slice(0, limit).map(({ entry, score, matched }) => {
 			const snippet = snippetFor(entry, terms);
-			return { entry, score, matched, ...(snippet ? { snippet } : {}) };
+			const passage = rankPassages(entry, terms)[0]?.passage;
+			return { entry, score, matched, ...(snippet ? { snippet } : {}), ...(passage ? { passage } : {}) };
 		}),
 	};
 }
 
 /** An entry's absolute link. */
 export const postUrl = (e: Pick<PostEntry, "url">) => new URL(e.url, SITE_ORIGIN).toString();
+
+// PASSAGES -------------------------------------------------------------------
+
+/** What a term is worth in a passage: in its section's heading, and per
+ *  mention in its text (up to PASSAGE_TEXT_CAP). */
+export const PASSAGE_WEIGHTS = { heading: 3, text: 1 } as const;
+export const PASSAGE_TEXT_CAP = 2;
+/** What each term past the first a passage has adds: a passage with more
+ *  of the question in it beats one that repeats one word. */
+export const PASSAGE_SPREAD = 2;
+
+export interface RankedPassage {
+	passage: Passage;
+	/** Its place in the post, from 0. */
+	index: number;
+	score: number;
+	/** How many of the terms it has. */
+	found: number;
+}
+
+/** One passage's score for the terms: each term's worth in its heading and
+ *  its text, and the spread. */
+export function passageScore(p: Passage, terms: string[]): { score: number; found: number } {
+	const heading = new Set(words(p.heading ?? "").map(stem));
+	const text = words(p.text).map(stem);
+	let score = 0;
+	let found = 0;
+	for (const t of terms) {
+		const n = text.filter((w) => w === t).length;
+		const worth = (heading.has(t) ? PASSAGE_WEIGHTS.heading : 0) + Math.min(n, PASSAGE_TEXT_CAP) * PASSAGE_WEIGHTS.text;
+		if (worth > 0) found++;
+		score += worth;
+	}
+	return { score: found ? score + (found - 1) * PASSAGE_SPREAD : 0, found };
+}
+
+/** A post's passages the terms are in, best first (in the post's order on a
+ *  tie). */
+export function rankPassages(e: Pick<PostEntry, "passages">, terms: string[]): RankedPassage[] {
+	if (!terms.length) return [];
+	return e.passages
+		.map((passage, index) => ({ passage, index, ...passageScore(passage, terms) }))
+		.filter((r) => r.score > 0)
+		.sort((a, b) => b.score - a.score || a.index - b.index);
+}
+
+// READING A POST -------------------------------------------------------------
+
+/** Words that ask about a post without naming anything in it ("what's it
+ *  about?", "quote something", "sum it up"): no term to look for. */
+const READ_STOP = new Set(
+	(
+		"whats hows thats theres heres im ive id youve youre about say says said saying mean means meant explain explains summary summarize summarise " +
+		"sum describe description gist point points main idea ideas quote quotes quoting excerpt part parts bit bits section sections sentence " +
+		"line lines favorite favourite best key takeaway takeaways tldr tl dr overview cover covers covered go goes going like"
+	).split(" "),
+);
+
+/** "how does it work?", "how is it built?", "what's under the hood?": a
+ *  question about the mechanism, which a section like "How it's built"
+ *  answers whatever its words. */
+const HOW = /\bhow\b.*\b(?:work|works|working|built|build|builds|made|make|run|runs|function|functions|operate|operates)\b|\bunder the hood\b|\bmechanism\b|\barchitecture\b|\binternals\b/i;
+/** The words such a section uses, looked for besides the question's. */
+const HOW_TERMS = ["how", "built", "build", "run", "work", "made", "architecture"].map(stem);
+
+/** The stems a question about one post looks for in it: its words less the
+ *  stop words, the words that only ask about it (READ_STOP), and the post's
+ *  own title's words (every passage is about those); plus the mechanism's
+ *  words for a "how does it work". Empty: what the post is about. */
+export function readTerms(question: string, e: Pick<PostEntry, "title">): string[] {
+	const title = new Set(words(e.title).map(stem));
+	const out: string[] = [];
+	const add = (s: string) => !title.has(s) && !out.includes(s) && out.push(s);
+	for (const w of words(question)) {
+		if (STOP.has(w) || DEMO_WORDS.has(w) || READ_STOP.has(w) || w.length < 2) continue;
+		add(stem(w));
+	}
+	if (HOW.test(question)) for (const s of HOW_TERMS) add(s);
+	return out;
+}
+
+/** The most passages a reading returns. */
+export const READ_MAX = 3;
+/** A passage must score this share of the best one to be returned. */
+export const READ_CUT = 0.5;
+/** The longest quote a card shows, in characters: a sentence or two. */
+export const QUOTE_MAX = 280;
+/** What marks a quote cut short, at either end. */
+export const ELLIPSIS = "…";
+
+export interface ReadArgs {
+	/** A slug, a few words of a title or topic, or "" for the newest post. */
+	post: string;
+	/** The visitor's question about it, in a few words; "" for what it's about. */
+	question: string;
+}
+
+export interface Quoted {
+	passage: Passage;
+	/** The passage trimmed to a sentence or two around the best match, with
+	 *  ELLIPSIS where it was cut: what a card shows. */
+	quote: string;
+	/** The one sentence with the most terms in it (the first, with none),
+	 *  ELLIPSIS where it was cut: what the template quotes. */
+	sentence: string;
+}
+
+export interface ReadResult {
+	/** The post read, or null when `post` found none. */
+	entry: PostEntry | null;
+	/** "about": no question, the opening; "question": the passages that
+	 *  answer it; "unmatched": a question the post has no passage for, so
+	 *  the opening. */
+	mode: "about" | "question" | "unmatched";
+	terms: string[];
+	passages: Quoted[];
+	/** The post's section headings, in order. */
+	outline: string[];
+}
+
+/** The post `post` names: its slug exactly (or as a slug would be written:
+ *  "sub-human" for "subhumans" won't do, "no honey we have a dashboard at
+ *  home" will), else the best match of a search, else for no topic at all
+ *  ("", "your latest") the newest written post. */
+export function findPost(index: PostEntry[], post: string): PostEntry | null {
+	const q = post.trim().toLowerCase();
+	const asSlug = q.replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+	const exact = index.find((e) => e.slug === q || e.slug === asSlug);
+	if (exact) return exact;
+	const found = searchPosts(index, { query: post, kind: "any", sort: "relevance", limit: 1 });
+	if (found.terms.length) return found.hits[0]?.entry ?? null;
+	// No topic: the newest of the kind a demo word asked for, else a post.
+	const kind = found.kind === "demo" ? "demo" : "txt";
+	return [...index].filter((e) => e.kind === kind).sort(newestFirst)[0] ?? null;
+}
+
+/** A passage cut to a sentence or two (`most`): the sentence with the most
+ *  terms in it (the first, with none), and the one after it while they fit
+ *  in QUOTE_MAX (a passage that fits is whole); a sentence longer than that
+ *  is cut at a word. ELLIPSIS marks each end that isn't the passage's. */
+export function trimQuote(text: string, terms: string[], most = 2): string {
+	if (text.length <= QUOTE_MAX && most > 1) return text.replace(/\s*\n\s*/g, " ");
+	const ss = sentencesOf(text);
+	let at = 0;
+	let best = 0;
+	ss.forEach((s, i) => {
+		const stems = new Set(words(s).map(stem));
+		const n = terms.filter((t) => stems.has(t)).length;
+		if (n > best) [at, best] = [i, n];
+	});
+	let q = ss[at]!;
+	let end = at;
+	if (most > 1 && ss[at + 1] && q.length + 1 + ss[at + 1]!.length <= QUOTE_MAX) q = `${q} ${ss[++end]!}`;
+	let cutEnd = end < ss.length - 1;
+	if (q.length > QUOTE_MAX) {
+		const sp = q.lastIndexOf(" ", QUOTE_MAX - 1);
+		q = q.slice(0, sp > 40 ? sp : QUOTE_MAX - 1).replace(/[\s,;:.]+$/, "");
+		cutEnd = true;
+	}
+	return `${at > 0 ? `${ELLIPSIS} ` : ""}${q}${cutEnd ? ` ${ELLIPSIS}` : ""}`;
+}
+
+/** Reads one post for a question: the passages that answer it (READ_MAX at
+ *  most, each READ_CUT of the best), or with no question, or none that
+ *  answers it, the opening passage; and the outline. A post with no prose
+ *  (a demo) reads as its description. */
+export function readPost(index: PostEntry[], args: ReadArgs): ReadResult {
+	const entry = findPost(index, args.post);
+	if (!entry) return { entry: null, mode: "about", terms: [], passages: [], outline: [] };
+	const passages: Passage[] = entry.passages.length ? entry.passages : entry.description ? [{ text: entry.description }] : [];
+	const terms = readTerms(args.question, entry);
+	const ranked = rankPassages({ passages }, terms);
+	const best = ranked[0]?.score ?? 0;
+	const picked = ranked.filter((r) => r.score >= best * READ_CUT).slice(0, READ_MAX);
+	const mode = !terms.length ? "about" : picked.length ? "question" : "unmatched";
+	const chosen = picked.length ? picked.map((r) => r.passage) : passages.slice(0, 1);
+	return {
+		entry,
+		mode,
+		terms,
+		passages: chosen.map((passage) => {
+			const t = mode === "question" ? terms : [];
+			return { passage, quote: trimQuote(passage.text, t), sentence: trimQuote(passage.text, t, 1) };
+		}),
+		outline: entry.headings,
+	};
+}
+
+/** A passage's absolute link: the post, at its section when it has one. */
+export const passageUrl = (e: Pick<PostEntry, "url">, p: Passage) => `${postUrl(e)}${p.anchor ? `#${p.anchor}` : ""}`;

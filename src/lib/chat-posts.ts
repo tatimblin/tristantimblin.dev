@@ -12,8 +12,10 @@
  *
  * Per entry: kind, slug, title, the one-line description, date, tags, the
  * site-relative url, the number the site prints (`txt / 007`, `demo / 001`),
- * the section headings and the opening prose as plain text (MDX imports,
- * components, code, images and markup stripped), capped at EXCERPT_MAX.
+ * the section headings, and the whole prose as plain text (MDX imports,
+ * components, code, images, tables and markup stripped) in passages of a
+ * paragraph or so, each with its section's heading and the heading's id on
+ * the page, so the chat can quote one and link to it (url#anchor).
  * Drafts never appear, and nothing else from the frontmatter does.
  *
  * Pure but for `readContent`, which reads the two folders with Astro's own
@@ -22,11 +24,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "@astrojs/markdown-remark";
-import { PostsIndex, type PostEntry, type PostKind } from "../../worker/src/tools/posts";
+import GithubSlugger from "github-slugger";
+import { PostsIndex, type Passage, type PostEntry, type PostKind } from "../../worker/src/tools/posts";
 import { demoHref, padNo, postHref } from "./blog";
-
-/** The most characters of opening prose an entry keeps. */
-export const EXCERPT_MAX = 1500;
 
 /** One content file, as read. */
 export interface RawEntry {
@@ -59,18 +59,36 @@ function inline(s: string): string {
 		.trim();
 }
 
+/** A section heading as the site renders it: its text, and the id the
+ *  site's MDX pipeline gives it (Astro's rehypeHeadingIds: github-slugger
+ *  over the heading's text, one slugger per post, so a repeated heading
+ *  gets "-1"), which a quote links to as url#anchor. */
+export interface Heading {
+	text: string;
+	anchor: string;
+}
+
+/** One block of prose, in order: a paragraph, or one item of a list, with
+ *  the heading it sits under (none before the first). */
+export interface Block {
+	heading?: Heading;
+	text: string;
+}
+
 /** A post's body as its headings and its prose, plain text, in order. MDX
  *  `import`/`export` lines, components (`<Sequence … />`, one line or many),
  *  fenced code, images, tables, HTML comments and markup are dropped; a
- *  paragraph is one line of the prose. */
-export function plainText(body: string): { headings: string[]; prose: string[] } {
-	const headings: string[] = [];
-	const prose: string[] = [];
+ *  paragraph, or a list item, is one block. Inline code keeps its words. */
+export function plainText(body: string): { headings: Heading[]; blocks: Block[] } {
+	const headings: Heading[] = [];
+	const blocks: Block[] = [];
+	const slugger = new GithubSlugger();
 	const lines = body.replace(/<!--[\s\S]*?-->/g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").split("\n");
 	let para: string[] = [];
 	const flush = () => {
 		const p = inline(para.join(" "));
-		if (p) prose.push(p);
+		const heading = headings.at(-1);
+		if (p) blocks.push({ ...(heading ? { heading } : {}), text: p });
 		para = [];
 	};
 	for (let i = 0; i < lines.length; i++) {
@@ -99,7 +117,9 @@ export function plainText(body: string): { headings: string[]; prose: string[] }
 		if (h) {
 			flush();
 			const text = inline(h[1]!);
-			if (text) headings.push(text);
+			// The slugger sees every heading, as the site's does, so a repeat
+			// numbers the same way.
+			if (text) headings.push({ text, anchor: slugger.slug(text) });
 			continue;
 		}
 		// Images on their own line, tables, rules: no prose.
@@ -107,30 +127,78 @@ export function plainText(body: string): { headings: string[]; prose: string[] }
 			flush();
 			continue;
 		}
+		// A list item starts a block of its own.
+		if (/^(?:[-*+]|\d+[.)])\s+/.test(t)) flush();
 		para.push(t.replace(/^>\s?/, "").replace(/^(?:[-*+]|\d+[.)])\s+/, ""));
 	}
 	flush();
-	return { headings, prose };
+	return { headings, blocks };
 }
 
-/** The opening prose, whole paragraphs while they fit, the last cut at a
- *  word with "…". */
-export function excerptOf(prose: string[], max = EXCERPT_MAX): string {
-	let out = "";
-	for (const p of prose) {
-		const next = out ? `${out}\n${p}` : p;
-		if (next.length <= max) {
-			out = next;
-			continue;
-		}
-		const room = max - (out ? out.length + 1 : 0);
-		if (room > 80) {
-			const at = p.lastIndexOf(" ", room - 1);
-			out = `${out ? `${out}\n` : ""}${p.slice(0, at > 0 ? at : room - 1).replace(/[\s,;:.]+$/, "")}…`;
-		}
-		break;
+/** A sentence's end: after . ! ? or …, and any closing quote or bracket,
+ *  before a space and a capital, a digit, a quote or a bracket. */
+const SENTENCE_END = /(?<=[.!?…]["”’)]?)\s+(?=[A-Z0-9"“‘(\[])/;
+
+/** A text's sentences, as written. */
+export const sentencesOf = (text: string): string[] =>
+	text
+		.split(SENTENCE_END)
+		.map((s) => s.trim())
+		.filter(Boolean);
+
+/** A passage's least and most characters: a short paragraph joins the next
+ *  until it has PASSAGE_MIN; a long one is cut between sentences to keep
+ *  under PASSAGE_MAX (a single longer sentence stays whole). */
+export const PASSAGE_MIN = 200;
+export const PASSAGE_MAX = 700;
+/** The most prose a post keeps, in characters: its passages in order until
+ *  the next would pass it. No post comes near it yet (the longest is about
+ *  7 KB); it keeps a very long one from swelling the Worker's bundle. */
+export const POST_PROSE_MAX = 12_000;
+
+/** A block too long for one passage, cut between sentences. */
+function pieces(text: string): string[] {
+	if (text.length <= PASSAGE_MAX) return [text];
+	const out: string[] = [];
+	let cur = "";
+	for (const s of sentencesOf(text)) {
+		if (cur && cur.length + 1 + s.length > PASSAGE_MAX) {
+			out.push(cur);
+			cur = s;
+		} else cur = cur ? `${cur} ${s}` : s;
 	}
+	if (cur) out.push(cur);
 	return out;
+}
+
+/** The prose as passages: paragraph-sized (PASSAGE_MIN to PASSAGE_MAX
+ *  characters where the prose allows), never cut mid-sentence, never across
+ *  a heading; the paragraphs one joins are a line apart. Each carries its
+ *  section's heading and anchor. Capped at POST_PROSE_MAX characters. */
+export function passagesOf(blocks: Block[], max = POST_PROSE_MAX): Passage[] {
+	const out: Passage[] = [];
+	let cur: { heading?: Heading; text: string } | null = null;
+	const close = () => {
+		if (!cur) return;
+		const prev = out.at(-1);
+		// A short tail joins the passage before it, in the same section, when
+		// there's room.
+		if (cur.text.length < PASSAGE_MIN && prev && prev.anchor === cur.heading?.anchor && prev.text.length + 1 + cur.text.length <= PASSAGE_MAX)
+			prev.text = `${prev.text}\n${cur.text}`;
+		else out.push({ ...(cur.heading ? { heading: cur.heading.text, anchor: cur.heading.anchor } : {}), text: cur.text });
+		cur = null;
+	};
+	for (const b of blocks) {
+		pieces(b.text).forEach((piece, i) => {
+			if (cur && cur.heading !== b.heading) close();
+			if (cur && (cur.text.length >= PASSAGE_MIN || cur.text.length + 1 + piece.length > PASSAGE_MAX)) close();
+			// Paragraphs (and list items) a passage joins keep their break.
+			cur = cur ? { ...cur, text: `${cur.text}${i ? " " : "\n"}${piece}` } : { ...(b.heading ? { heading: b.heading } : {}), text: piece };
+		});
+	}
+	close();
+	let total = 0;
+	return out.filter((p) => (total += p.text.length) <= max);
 }
 
 /** The index: published entries only, each kind numbered on its own the
@@ -145,7 +213,7 @@ export function buildPostsIndex(raw: RawEntry[]): PostEntry[] {
 			// from the oldest.
 			.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 		live.forEach(({ r, date }, i) => {
-			const { headings, prose } = plainText(r.body);
+			const { headings, blocks } = plainText(r.body);
 			const description = String(kind === "txt" ? (r.data.excerpt ?? "") : (r.data.description ?? ""));
 			out.push({
 				kind,
@@ -156,8 +224,8 @@ export function buildPostsIndex(raw: RawEntry[]): PostEntry[] {
 				tags: Array.isArray(r.data.tags) ? r.data.tags.map(String) : [],
 				url: kind === "txt" ? postHref(r.slug) : demoHref(r.slug),
 				number: `${kind} / ${padNo(live.length - i)}`,
-				headings,
-				excerpt: excerptOf(prose),
+				headings: headings.map((h) => h.text),
+				passages: passagesOf(blocks),
 			});
 		});
 	}
