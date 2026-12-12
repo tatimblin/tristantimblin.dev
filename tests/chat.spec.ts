@@ -57,11 +57,46 @@ const STREAM = [
 	{ type: "done" },
 ];
 
+/** Routes the stub Worker: the opening, and `events` (or a raw body) for /ask. */
+async function stubWorker(page: Page, ask: object[] | string) {
+	await page.route((url) => url.origin === ASK && url.pathname === "/opening", (route) => route.fulfill({ contentType: "application/x-ndjson", body: ndjson(OPENING) }));
+	await page.route((url) => url.origin === ASK && url.pathname === "/ask", (route) =>
+		route.fulfill({ contentType: "application/x-ndjson", body: typeof ask === "string" ? ask : ndjson(ask) }),
+	);
+}
+
+/** Asks `q` at the prompt line. */
+async function askTyped(page: Page, q: string) {
+	await input(page).fill(q);
+	await input(page).press("Enter");
+}
+
+/** A day-by-day list, as the bike capability draws it, with one detail. */
+const LIST = {
+	name: "biking",
+	title: "bay wheels · last 7 days",
+	items: [
+		{ label: "Dec 6", value: "·" },
+		{ label: "Dec 8", value: "4.1 mi" },
+		{ label: "Dec 10", value: "14.7 mi", detail: "the long way round" },
+		{ label: "Dec 12", value: "4.2 mi" },
+	],
+	caption: "23 mi in all",
+};
+const LIST_STREAM = [
+	{ type: "start", v: 2, id: "m1" },
+	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "running" },
+	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "done" },
+	{ type: "text", id: "t1", delta: "A week of rides." },
+	{ type: "widget", id: "w1", tool: "c1", kind: "list", v: 1, status: "ready", data: LIST, text: "bay wheels · last 7 days: 23 mi" },
+	{ type: "done" },
+];
+
 test.describe("/chat", () => {
 	test("opens with the heading, the suggestions and the prompt line", async ({ page }) => {
 		await open(page);
 		await expect(page.getByRole("log", { name: "Conversation" })).toBeVisible();
-		await expect(turns(page).first().locator(".chat-echo")).toHaveText("$ whoami");
+		await expect(turns(page).first().locator(".chat-echo")).toHaveText("You asked: $ whoami");
 		const heading = log(page).locator(".th");
 		await expect(heading).toContainText("Hi, I'm an uploaded copy of Tristan");
 		await expect(heading.getByRole("button")).toHaveText(["his bike rides", "what he's listening to"]);
@@ -185,6 +220,18 @@ test.describe("/chat", () => {
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
 		await expect(log(page).locator(".tw-box.tw-biking .tw-sticker")).toBeVisible({ timeout: 15_000 });
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		// The sticker lands inside the column. Chrome keeps the overflow of its
+		// slap (scaled up) until the next layout, so the sideways check below
+		// leaves stickers out.
+		const sticker = log(page).locator(".tw-sticker");
+		await expect.poll(() => sticker.evaluate((n) => n.getAnimations().every((a) => a.playState === "finished"))).toBe(true);
+		const inside = await sticker.evaluate((img) => {
+			const r = img.getBoundingClientRect();
+			const c = document.getElementById("chat-scroll")!.getBoundingClientRect();
+			return r.left >= c.left && r.right <= c.right;
+		});
+		expect(inside).toBe(true);
+		await sticker.evaluate((n) => (n.style.display = "none"));
 		const overflow = await page.evaluate(() => {
 			const scroller = document.getElementById("chat-scroll")!;
 			return {
@@ -201,6 +248,134 @@ test.describe("/chat", () => {
 		const text = log(page).locator(".chat-turn").nth(1).locator(".chat-text").first();
 		const lines = await text.evaluate((p) => Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight)));
 		expect(lines).toBeGreaterThan(1);
+	});
+
+	test("a running answer shows its dots and hides the next prompt; text typed meanwhile runs next", async ({ page }) => {
+		await open(page);
+		// The music answer waits on the (refused) feed for a few seconds, its
+		// tool line running.
+		await page.locator("#chat-suggest button", { hasText: "what are you listening to?" }).click();
+		const tool = turns(page).nth(1).locator('.chat-tool[data-state="running"]');
+		await expect(tool).toBeVisible({ timeout: 5_000 });
+		expect(await tool.evaluate((n) => getComputedStyle(n, "::after").content)).toMatch(/^"(\.\.\.|…)"/);
+		await expect(log(page)).toHaveAttribute("aria-busy", "true");
+		await expect(page.locator(".chat-form .chat-prompt")).toBeHidden();
+		// The prompt line still takes typing, and Enter queues the question.
+		await input(page).focus();
+		await page.keyboard.type("who are you");
+		await page.keyboard.press("Enter");
+		await expect(input(page)).toHaveValue("who are you");
+		await expect(page.locator(".chat-form")).toHaveClass(/is-queued/);
+		await expect(turns(page)).toHaveCount(2);
+		// When the answer ends, the queued question is asked.
+		await expect(turns(page).nth(2).locator(".chat-question")).toHaveText("who are you", { timeout: 15_000 });
+		await expect(turns(page).nth(2).locator(".chat-answer")).toContainText("it isn't switched on yet", { timeout: 15_000 });
+		await expect(log(page)).toHaveAttribute("aria-busy", "false");
+		await expect(page.locator(".chat-form .chat-prompt")).toBeVisible();
+		await expect(input(page)).toHaveValue("");
+		await expect(page.locator(".chat-form")).not.toHaveClass(/is-queued/);
+		// No dots once it's over.
+		expect(await turns(page).nth(1).locator(".chat-answer").evaluate((n) => getComputedStyle(n, "::after").content)).toBe("none");
+	});
+
+	test("the status region says each finished answer once, without its tool lines", async ({ page }) => {
+		await stubWorker(page, STREAM);
+		await open(page, { worker: true });
+		await expect(page.getByRole("log", { name: "Conversation" })).toHaveAttribute("aria-live", "off");
+		await page.evaluate(() => {
+			const said: string[] = [];
+			(window as { __said?: string[] }).__said = said;
+			const status = document.getElementById("chat-status")!;
+			new MutationObserver(() => status.textContent && said.push(status.textContent)).observe(status, { childList: true, characterData: true, subtree: true });
+		});
+		await askTyped(page, "how far have you biked?");
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(page.getByRole("status")).toHaveText("Tristan: bay wheels · lifetime: 41.5 mi. rides: 12 I rode 40 miles this year.");
+		await page.waitForTimeout(300);
+		expect(await page.evaluate(() => (window as { __said?: string[] }).__said)).toEqual(["Tristan: bay wheels · lifetime: 41.5 mi. rides: 12 I rode 40 miles this year."]);
+	});
+
+	test("a hanging Worker: the page answers within seconds, says so once, and leaves the Worker be", async ({ page }) => {
+		const asked: string[] = [];
+		// Never answered.
+		await page.route(`${ASK}/**`, (route) => void asked.push(route.request().url()));
+		await page.route(SSE, (route) => route.abort());
+		await page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
+		const t0 = Date.now();
+		await page.goto("/chat/");
+		// Nothing to suggest yet: no empty bar.
+		await expect(page.locator("#chat-suggest")).toBeHidden();
+		await expect(log(page).locator(".th")).toContainText("Hi, I'm an uploaded copy of Tristan", { timeout: 8_000 });
+		expect(Date.now() - t0).toBeLessThan(7_000);
+		await expect(page.locator("#chat-suggest")).toBeVisible();
+		await expect(log(page)).toHaveAttribute("aria-busy", "false");
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(log(page).locator(".tw-box.tw-biking")).toBeVisible({ timeout: 3_000 });
+		await expect(log(page)).toHaveAttribute("aria-busy", "false");
+		expect(asked).toHaveLength(1);
+		await expect(log(page).locator(".chat-note")).toHaveCount(1);
+		await expect(log(page).locator(".chat-note")).toHaveText("(the /ask Worker didn't answer, so this page answered on its own)");
+	});
+
+	test("a stream that ends without done shows as broken off", async ({ page }) => {
+		const cut = ndjson(STREAM.slice(0, 4)) + '{"type":"text","id":"t1","del';
+		await stubWorker(page, cut);
+		await open(page, { worker: true });
+		await askTyped(page, "how far have you biked?");
+		const answer = turns(page).nth(1).locator(".chat-answer");
+		await expect(answer.locator(".chat-note")).toHaveText("(the answer broke off)", { timeout: 15_000 });
+		await expect(answer.locator('[data-id="t1"]')).toHaveText("I rode ");
+		await expect(log(page)).toHaveAttribute("aria-busy", "false");
+	});
+
+	for (const width of [1280, 390]) {
+		test(`a list's values line up (${width}px)`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 844 });
+			await stubWorker(page, LIST_STREAM);
+			await open(page, { worker: true });
+			await askTyped(page, "how did you ride this week?");
+			const box = log(page).locator(".tw-box.tw-biking");
+			await expect(box).toBeVisible({ timeout: 15_000 });
+			const rights = await box.locator(".tw-rows .tw-item-value").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().right)));
+			expect(rights).toHaveLength(4);
+			expect(new Set(rights).size).toBe(1);
+			const lefts = await box.locator(".tw-rows .tw-label").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().left)));
+			expect(new Set(lefts).size).toBe(1);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+		});
+	}
+
+	test("names: suggestions, figures, speakers and new-tab links", async ({ page }) => {
+		const linked = { ...STAT, href: "https://example.com/rides" };
+		await stubWorker(page, [
+			{ type: "start", v: 2, id: "m1" },
+			{ type: "text", id: "t1", delta: "Here." },
+			{
+				type: "widget",
+				id: "w1",
+				kind: "stat",
+				v: 1,
+				status: "ready",
+				data: linked,
+				text: "bay wheels · lifetime: 40 mi",
+				actions: [{ label: "the map", action: { type: "open", href: "https://example.com/map" } }],
+			},
+			OPENING[2],
+			{ type: "done" },
+		]);
+		await open(page, { worker: true });
+		await expect(page.getByRole("navigation", { name: "Suggested questions" }).getByRole("button")).toHaveAccessibleName("how far have you biked?");
+		await askTyped(page, "how far have you biked?");
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		const turn = turns(page).nth(1);
+		await expect(turn.getByRole("figure", { name: "bay wheels · lifetime" })).toBeVisible();
+		await expect(turn.getByRole("link", { name: "40 mi (opens in a new tab)" })).toBeVisible();
+		await expect(turn.getByRole("link", { name: "the map (opens in a new tab)" })).toBeVisible();
+		const tree = await turn.ariaSnapshot();
+		expect(tree).toContain("You asked:");
+		expect(tree).toContain("how far have you biked?");
+		expect(tree).toContain("Tristan:");
+		expect(await page.getByRole("navigation", { name: "Suggested questions" }).ariaSnapshot()).not.toContain("›");
 	});
 
 	test("publishes the datasets the /ask Worker reads, as in src/data", async ({ request }) => {

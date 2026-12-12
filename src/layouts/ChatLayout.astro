@@ -31,8 +31,8 @@ const props = Astro.props;
 	.chat-page {
 		/* Bespoke: a heading's largest size (past --font-size-6, short of -7),
 		   body text's indent under the prompt (two cells, as in a shell), a
-		   widget's widest, and the sticker's size, offset, paper edge and
-		   slap. */
+		   widget's widest, the sticker's size, offset, paper edge and slap,
+		   and the beat of the dots that say an answer is still coming. */
 		--chat-heading-max: 27px;
 		--chat-indent: 2ch;
 		--chat-widget-max: 60ch;
@@ -45,6 +45,7 @@ const props = Astro.props;
 		--sticker-shadow: 0 3px 4px rgb(0 0 0 / 0.18);
 		--sticker-slap-duration: 320ms;
 		--sticker-slap-ease: cubic-bezier(0.2, 1.4, 0.4, 1);
+		--chat-dots-duration: 1.2s;
 
 		display: flex;
 		flex-direction: column;
@@ -106,6 +107,45 @@ const props = Astro.props;
 	.chat-page :global(.chat-tool[data-state="error"]) {
 		text-decoration: line-through;
 	}
+
+	/* While a turn runs: dots after a tool line that's running, or else at
+	   the foot of the answer, as a terminal shows a command at work. Hidden
+	   from screen readers (the alt text after the slash); still dots under
+	   reduced motion. */
+	.chat-page :global(.chat-turn.is-running .chat-tool[data-state="running"]::after),
+	.chat-page :global(.chat-turn.is-running > .chat-answer:not(:has(> .chat-tool[data-state="running"]))::after) {
+		content: "...";
+		content: "..." / "";
+		display: inline-block;
+		white-space: nowrap;
+		color: var(--text-secondary);
+		animation: chat-dots var(--chat-dots-duration) steps(4, jump-none) infinite;
+	}
+	.chat-page :global(.chat-turn.is-running .chat-tool[data-state="running"]::after) {
+		margin-inline-start: 1ch;
+	}
+	.chat-page :global(.chat-turn.is-running > .chat-answer:not(:has(> .chat-tool[data-state="running"]))::after) {
+		display: block;
+		width: fit-content;
+		margin-block-start: var(--space-2);
+	}
+	/* Revealed a dot at a time by a clip, so nothing re-lays out. */
+	@keyframes chat-dots {
+		from {
+			clip-path: inset(0 100% 0 0);
+		}
+		to {
+			clip-path: inset(0 0 0 0);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.chat-page :global(.chat-turn.is-running .chat-tool[data-state="running"]::after),
+		.chat-page :global(.chat-turn.is-running > .chat-answer:not(:has(> .chat-tool[data-state="running"]))::after) {
+			content: "…";
+			content: "…" / "";
+			animation: none;
+		}
+	}
 	.chat-page :global(.chat-prompt) {
 		white-space: nowrap;
 	}
@@ -114,11 +154,32 @@ const props = Astro.props;
 	}
 
 	/* The prompt line: the input sits right after the prompt, borderless,
-	   with a block caret. */
+	   with a block caret. Focused, it's the current line: a wash with the
+	   focus colour's bar at its start (padded out into the column's gutter,
+	   so its text stays in line with the log's). While an answer runs the
+	   prompt is gone, as a shell's is under a running command, but the caret
+	   stays for typing ahead; a question queued then is dim until it runs. */
 	.chat-page :global(.chat-form) {
 		display: flex;
 		align-items: baseline;
 		gap: 1ch;
+		margin-inline: calc(-1 * var(--space-2));
+		padding-inline: var(--space-2);
+		border-radius: var(--radius-box);
+		transition: background-color var(--duration-standard) var(--ease-standard);
+	}
+	.chat-page :global(.chat-form:focus-within) {
+		background: var(--wash-1);
+		box-shadow: inset var(--bar-width) 0 0 var(--focus-ring-color);
+	}
+	.chat-page :global(.chat-form.is-running) {
+		gap: 0;
+	}
+	.chat-page :global(.chat-form.is-running .chat-label .chat-prompt) {
+		display: none;
+	}
+	.chat-page :global(.chat-form.is-queued .chat-input) {
+		color: var(--text-secondary);
 	}
 	.chat-page :global(.chat-input) {
 		flex: 1;
@@ -133,9 +194,6 @@ const props = Astro.props;
 		caret-shape: block;
 		outline: none;
 	}
-	.chat-page :global(.chat-form.is-busy .chat-input) {
-		caret-color: transparent;
-	}
 	/* A phone zooms into an input under 16px when it's focused. */
 	@media (pointer: coarse) {
 		.chat-page :global(.chat-input) {
@@ -143,6 +201,9 @@ const props = Astro.props;
 		}
 	}
 
+	.chat-page :global(.chat-suggest:empty) {
+		display: none;
+	}
 	.chat-page :global(.chat-suggest) {
 		display: flex;
 		flex-wrap: wrap;
@@ -165,8 +226,11 @@ const props = Astro.props;
 	.chat-page :global(.chat-suggestion:focus-visible) {
 		color: var(--text-primary);
 	}
-	.chat-page :global(.chat-suggestion)::before {
+	/* The mark isn't part of the button's name (the alt text after the
+	   slash). */
+	.chat-page :global(.chat-suggestion::before) {
 		content: "› ";
+		content: "› " / "";
 		color: var(--link-color);
 	}
 
@@ -237,10 +301,34 @@ const props = Astro.props;
 		padding: 0;
 		list-style: none;
 	}
+	/* A list's rows share one grid's columns (label, value, detail), so the
+	   values line up, right-aligned in tabular figures; a long label or
+	   detail wraps in its own column. */
 	.chat-page :global(.tw-rows) {
+		display: grid;
+		grid-template-columns: minmax(0, max-content) max-content minmax(0, 1fr);
+		column-gap: 2ch;
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+	.chat-page :global(.tw-rows > li) {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+	}
+	.chat-page :global(.tw-rows > li > .tw-label) {
+		grid-column: 1;
+	}
+	.chat-page :global(.tw-rows > li > .tw-item-value) {
+		grid-column: 2;
+		justify-self: end;
+	}
+	.chat-page :global(.tw-rows > li > .tw-detail) {
+		grid-column: 3;
+	}
+	.chat-page :global(.tw-box) {
+		font-variant-numeric: tabular-nums;
 	}
 	.chat-page :global(.tw-actions) {
 		display: flex;
@@ -255,6 +343,14 @@ const props = Astro.props;
 		font: inherit;
 		color: var(--link-color);
 		cursor: pointer;
+	}
+
+	/* A box wearing a sticker keeps the room it covers clear, so its words
+	   wrap short of it. Padding on what's in the box, not the box's own
+	   padding or their margins: those would count the sticker's overhang as
+	   overflow, and give the column a sliver of sideways scroll. */
+	.chat-page :global(.tw-box.has-sticker > :not(.tw-sticker)) {
+		padding-inline-end: calc(var(--sticker-width) + var(--sticker-right) + var(--space-2) - var(--space-3));
 	}
 
 	/* A sticker: his drawing with a paper edge, slapped on the box's corner. */
@@ -291,6 +387,9 @@ const props = Astro.props;
 		.chat-page :global(.tw-sticker) {
 			width: var(--sticker-width-narrow);
 			right: var(--sticker-right-narrow);
+		}
+		.chat-page :global(.tw-box.has-sticker > :not(.tw-sticker)) {
+			padding-inline-end: calc(var(--sticker-width-narrow) + var(--sticker-right-narrow) + var(--space-2) - var(--space-3));
 		}
 	}
 </style>

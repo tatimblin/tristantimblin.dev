@@ -11,11 +11,16 @@
 //
 // Everything printed is text (textContent or text nodes), never HTML, and
 // cleaned again here (core/sanitize.ts) whatever its source.
+//
+// The log isn't live (streamed text would be read a word at a time, or not
+// at all): when a turn ends, end() gives what a screen reader should hear of
+// its answer, for the page's status region to say once. Each echo and answer
+// carries a visually hidden speaker ("You asked:", "Tristan:").
 
 import { blocks } from "../../worker/src/core/blocks";
 import type { AskEvent, SuggestEvent } from "../../worker/src/core/events";
 import { cleanEvent } from "../../worker/src/core/sanitize";
-import { el, type Act } from "./dom";
+import { el, hiddenText, spokenText, type Act } from "./dom";
 import { toolLine, typingChunks } from "./format";
 import { renderHeading } from "./heading";
 import { renderWidget } from "./widgets";
@@ -57,6 +62,10 @@ export interface Turn {
 	note(text: string): void;
 	/** Clears the answer and its ids, to draw a different one instead. */
 	reset(): void;
+	/** The turn is over: its activity cues go, and this returns its answer
+	 *  as a screen reader should hear it (tool lines left out, a widget as
+	 *  its text). */
+	end(): string;
 }
 
 export function transcript(log: HTMLElement, opts: TranscriptOptions) {
@@ -79,9 +88,9 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 		const section = el("section", "chat-turn");
 		const echo = el("p", "chat-echo");
 		const q = el("span", "chat-question");
-		echo.append(promptElement(prompt), " ", q);
+		echo.append(hiddenText("You asked: "), promptElement(prompt), " ", q);
 		const answer = el("div", "chat-answer");
-		section.append(echo, answer);
+		section.append(echo, hiddenText("Tristan:", "p"), answer);
 		log.append(section);
 		changed();
 		if (typeMs) {
@@ -92,11 +101,15 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 				await wait(typeMs);
 			}
 		} else q.textContent = question;
+		// Asked: until end(), the answer shows it's still coming.
+		section.classList.add("is-running");
 
 		let view = blocks();
 		// What each id drew, and each doodle's sticker.
 		let nodes = new Map<string, HTMLElement>();
 		let drawn = false;
+		// A widget's words, for the status region: its event's own text.
+		const said = new WeakMap<HTMLElement, string>();
 
 		const add = (id: string | undefined, node: HTMLElement) => {
 			if (id) {
@@ -150,11 +163,16 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 				case "widget": {
 					const node = renderWidget(e, act);
 					if (e.status !== "loading") drawn = true;
+					if (e.status === "ready") said.set(node, e.text);
 					if (!again) return add(e.id, node);
 					const old = swap(e.id, node);
 					// Keep its stickers on the new version.
 					const host = stickerHost(node);
-					if (old && host) for (const s of old.querySelectorAll(".tw-sticker")) host.append(s);
+					const stickers = old ? [...old.querySelectorAll(".tw-sticker")] : [];
+					if (host && stickers.length) {
+						host.append(...stickers);
+						host.classList.add("has-sticker");
+					}
 					return;
 				}
 				case "heading": {
@@ -178,6 +196,8 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					img.style.setProperty("--tilt", `${(Math.random() * 16 - 8).toFixed(1)}deg`);
 					nodes.set(e.id, img);
 					host.append(img);
+					// The box keeps room for it, so its words wrap short of it.
+					host.classList.add("has-sticker");
 					changed();
 					return;
 				}
@@ -210,6 +230,16 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 				nodes = new Map();
 				drawn = false;
 				answer.replaceChildren();
+			},
+			end() {
+				section.classList.remove("is-running");
+				const words: string[] = [];
+				for (const n of answer.children) {
+					if (!(n instanceof HTMLElement) || n.hidden || n.classList.contains("chat-tool")) continue;
+					const w = said.get(n) ?? spokenText(n);
+					if (w) words.push(w);
+				}
+				return words.join(" ");
 			},
 		};
 	}

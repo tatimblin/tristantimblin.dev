@@ -5,7 +5,10 @@
 //
 // Answers come from the /ask Worker when PUBLIC_ASK_URL is set. Without it,
 // or when the Worker can't be reached, the same core runs in the page, which
-// answers the suggested questions and says typed ones need the AI.
+// answers the suggested questions and says typed ones need the AI. A Worker
+// that doesn't start answering within FIRST_EVENT_MS, or stalls for
+// STALL_MS, is given up on, and left alone for DOWN_MS: the page answers
+// meanwhile, and says so once.
 
 import { REGISTRY } from "../../worker/src/capabilities";
 import { ask, opening } from "../../worker/src/core/ask";
@@ -25,8 +28,18 @@ const askUrl = () => {
 	const url = typeof test === "string" ? test : (import.meta.env.PUBLIC_ASK_URL as string | undefined);
 	return url?.replace(/\/$/, "") || "";
 };
-/** How long the page waits for the Worker before giving up on an answer. */
-const ASK_TIMEOUT_MS = 30_000;
+/** How long the page waits for the Worker's first event (it sends `start`
+ *  at once) before answering on its own. */
+const FIRST_EVENT_MS = 4_000;
+/** The longest quiet between two events: past the core's own longest wait
+ *  (the model's 8s, worker/src/core/ask.ts PICK_MS and WRITE_MS). */
+const STALL_MS = 12_000;
+/** The most a whole answer may take. */
+const ANSWER_MS = 45_000;
+/** How long a Worker that failed is left alone before it's tried again. */
+const DOWN_MS = 60_000;
+/** Until when the Worker counts as down (kept across visits to /chat). */
+let downUntil = 0;
 /** How close to the bottom (px) still counts as following the answer. */
 const FOLLOW_SLACK = 48;
 
@@ -37,11 +50,13 @@ export interface ChatElements {
 	form: HTMLFormElement;
 	input: HTMLInputElement;
 	suggestBar: HTMLElement;
+	/** A visually hidden status region: each finished answer, said once. */
+	status: HTMLElement;
 }
 
 /** Starts the chat in the page's elements. Returns a function that tears it
  *  down, for when the page is swapped away. */
-export async function start({ scroller, log, form, input, suggestBar }: ChatElements): Promise<() => void> {
+export async function start({ scroller, log, form, input, suggestBar, status }: ChatElements): Promise<() => void> {
 	let stopped = false;
 	const ASK_URL = askUrl();
 	const abort = new AbortController();
@@ -79,23 +94,53 @@ export async function start({ scroller, log, form, input, suggestBar }: ChatElem
 		stickers: REGISTRY.stickers,
 	});
 
+	/** The Worker's events for one answer. It throws when the Worker can't
+	 *  be reached, doesn't start within FIRST_EVENT_MS, goes quiet for
+	 *  STALL_MS (only time spent waiting on the network counts, not the
+	 *  drawing), takes past ANSWER_MS in all, or ends without `done`. */
 	const remote = async function* (path: string, q?: string): AsyncGenerator<AskEvent> {
 		const url = `${ASK_URL}${path}${q === undefined ? "" : `?q=${encodeURIComponent(q)}`}`;
-		const timeout = AbortSignal.timeout(ASK_TIMEOUT_MS);
-		// AbortSignal.any is newer than the rest; without it, only the timeout.
-		const both = "any" in AbortSignal ? AbortSignal.any([signal, timeout]) : timeout;
-		const res = await fetch(url, { signal: both });
-		if (!res.ok || !res.body) throw new Error(`ask ${res.status}`);
-		yield* decodeEvents(res.body);
+		const ctl = new AbortController();
+		const giveUp = () => ctl.abort();
+		signal.addEventListener("abort", giveUp, { signal: ctl.signal });
+		const total = setTimeout(giveUp, ANSWER_MS);
+		let quiet = setTimeout(giveUp, FIRST_EVENT_MS);
+		try {
+			const res = await fetch(url, { signal: ctl.signal });
+			if (!res.ok || !res.body) throw new Error(`ask ${res.status}`);
+			let done = false;
+			for await (const e of decodeEvents(res.body)) {
+				clearTimeout(quiet);
+				if (e.type === "done") done = true;
+				yield e;
+				quiet = setTimeout(giveUp, STALL_MS);
+			}
+			if (!done) throw new Error("ask: the stream ended without done");
+		} finally {
+			clearTimeout(quiet);
+			clearTimeout(total);
+			ctl.abort();
+		}
+	};
+
+	// The fallback note goes on the first answer the page gives in the
+	// Worker's place, and no other.
+	let noted = false;
+	const noteFallback = (turn: Turn) => {
+		if (noted) return;
+		noted = true;
+		turn.note("(the /ask Worker didn't answer, so this page answered on its own)");
 	};
 
 	/** Draws one answer into `turn`, from the Worker if set, else from the
 	 *  page's own core. If the Worker fails before drawing anything, the page
 	 *  answers instead; if it fails partway, the answer is left as it is with
-	 *  a note, so the visitor never sees two answers to one question. */
+	 *  a note, so the visitor never sees two answers to one question. A
+	 *  Worker that failed is skipped until DOWN_MS has passed. */
 	const answer = async (turn: Turn, q: string | null) => {
 		const local = () => (q === null ? opening() : ask(q, localLoad));
-		if (ASK_URL) {
+		if (ASK_URL && Date.now() < downUntil) noteFallback(turn);
+		else if (ASK_URL) {
 			try {
 				for await (const e of remote(q === null ? "/opening" : "/ask", q ?? undefined)) {
 					if (stopped) return;
@@ -104,9 +149,10 @@ export async function start({ scroller, log, form, input, suggestBar }: ChatElem
 				return;
 			} catch {
 				if (stopped) return;
+				downUntil = Date.now() + DOWN_MS;
 				if (turn.drawn) return turn.note("(the answer broke off)");
 				turn.reset();
-				turn.note("(the /ask Worker didn't answer, so this page answered on its own)");
+				noteFallback(turn);
 			}
 		}
 		try {
@@ -122,24 +168,50 @@ export async function start({ scroller, log, form, input, suggestBar }: ChatElem
 	const line = promptLine(form, input, (q) => void submit(q), signal);
 	let busy = false;
 
-	/** One turn: the question echoed, its answer drawn, the prompt back. */
-	const turnFor = async (q: string | null, prompt: PromptKind, typeMs = 0) => {
+	/** Says a finished answer in the status region, once: emptied first, so
+	 *  the same words twice are still heard. */
+	let saying: ReturnType<typeof setTimeout> | undefined;
+	const say = (words: string) => {
+		clearTimeout(saying);
+		status.textContent = "";
+		if (words) saying = setTimeout(() => (status.textContent = `Tristan: ${words}`), 50);
+	};
+
+	/** From a question's first moment (a suggestion's typing included) to
+	 *  its answer's end: suggestions are ignored and the log is busy. */
+	const begin = () => {
 		busy = true;
-		line.busy(true);
 		log.setAttribute("aria-busy", "true");
+	};
+
+	/** One turn: the question echoed, its answer drawn, then the question
+	 *  queued meanwhile, if any, or the prompt back. The opening isn't said
+	 *  aloud: it's the page's first content, read like the rest. */
+	const turnFor = async (q: string | null, prompt: PromptKind, typeMs = 0) => {
+		begin();
+		line.state("running");
 		follow = true;
 		try {
 			const turn = await chat.turn(q ?? "whoami", prompt, typeMs);
-			await answer(turn, q);
+			try {
+				await answer(turn, q);
+			} finally {
+				const words = turn.end();
+				if (!stopped && q !== null) say(words);
+			}
 		} finally {
 			if (!stopped) {
-				log.setAttribute("aria-busy", "false");
-				line.busy(false);
-				busy = false;
-				changed();
-				// Focus that fell to the page (a suggestion bar redrawn) goes
-				// back to the prompt line, where a keyboard did nothing to pop.
-				if (finePointer && (document.activeElement === document.body || !document.activeElement)) line.focus();
+				const next = line.takeQueued();
+				if (next !== null) void turnFor(next, "you");
+				else {
+					log.setAttribute("aria-busy", "false");
+					line.state("idle");
+					busy = false;
+					changed();
+					// Focus that fell to the page (a suggestion bar redrawn) goes
+					// back to the prompt line, where a keyboard did nothing to pop.
+					if (finePointer && (document.activeElement === document.body || !document.activeElement)) line.focus();
+				}
 			}
 		}
 	};
@@ -148,8 +220,8 @@ export async function start({ scroller, log, form, input, suggestBar }: ChatElem
 	/** Types a question into the prompt line, as if the visitor had, and asks it. */
 	const run = async (q: string) => {
 		if (busy) return;
-		busy = true;
-		line.busy(true);
+		begin();
+		line.state("typing");
 		try {
 			await line.type(q, wait, 16);
 		} finally {
@@ -172,6 +244,8 @@ export async function start({ scroller, log, form, input, suggestBar }: ChatElem
 		abort.abort();
 		suggestBar.replaceChildren();
 		delete suggestBar.dataset.key;
+		clearTimeout(saying);
+		status.textContent = "";
 		log.replaceChildren();
 	};
 
