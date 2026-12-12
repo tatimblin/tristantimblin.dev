@@ -7,7 +7,7 @@
 import { rides, type RideRow } from "../tools/biking";
 import type { NowPlaying } from "../tools/music";
 import type { AskEvent, ToolName } from "./events";
-import { keywordRoute, type Route } from "./route";
+import { keywordRoute, type Route, type ToolCall } from "./route";
 import { toolText, toolWidget, type ToolResult } from "./write";
 
 export interface Sources {
@@ -15,17 +15,21 @@ export interface Sources {
 	nowPlaying: () => Promise<NowPlaying | null>;
 }
 
-/** Picks the tools for a question. Keyword routing unless a model is set. */
-export type Router = (question: string, today: string) => Promise<Route>;
+/** What a model does with a question: call tools and then write about their
+ *  results, or reply straight away. `write` returning null keeps the
+ *  templates' words. */
+export type ModelStep =
+	| { kind: "tools"; calls: ToolCall[]; write: (results: ToolResult[], fallback: string) => Promise<string | null> }
+	| { kind: "reply"; text: string };
 
-/** Writes the paragraph for the results; null to use the templates. */
-export type Writer = (question: string, results: ToolResult[], fallback: string) => Promise<string | null>;
+/** One model that picks the tools and writes the reply (src/ai/claude.ts).
+ *  Null, or a throw, sends the question to keyword routing. */
+export type Model = (question: string, today: string) => Promise<ModelStep | null>;
 
 export interface AskOptions {
 	/** "YYYY-MM-DD": what "last month" and a bare month name are relative to. */
 	today?: string;
-	router?: Router;
-	writer?: Writer;
+	model?: Model;
 }
 
 export const SUGGESTIONS = [
@@ -45,6 +49,12 @@ const HELP =
 
 const SHRUG = "I don't know about that yet. So far I only know my bike rides and my music.";
 
+const normal = (q: string) => q.trim().toLowerCase().replace(/[?.!\s]+$/, "");
+
+/** True for a question the terminal suggests. These skip the model, so
+ *  clicking a suggestion never costs anything. */
+export const isSuggestion = (q: string) => SUGGESTIONS.some((s) => normal(s) === normal(q));
+
 /** The first thing the terminal says. A model can write this nightly later. */
 export async function* opening(): AsyncGenerator<AskEvent> {
 	yield { type: "text", text: OPENING };
@@ -60,12 +70,22 @@ async function run(name: ToolName, args: Record<string, string>, src: Sources): 
 export async function* ask(question: string, src: Sources, opts: AskOptions = {}): AsyncGenerator<AskEvent> {
 	const q = question.slice(0, MAX_QUESTION);
 	const today = opts.today ?? new Date().toISOString().slice(0, 10);
-	let route: Route;
-	try {
-		route = opts.router ? await opts.router(q, today) : keywordRoute(q, today);
-	} catch {
-		route = keywordRoute(q, today);
+	let step: ModelStep | null = null;
+	if (opts.model && q.trim() && !isSuggestion(q)) {
+		try {
+			step = await opts.model(q, today);
+		} catch {
+			step = null;
+		}
 	}
+	if (step?.kind === "reply") {
+		yield { type: "text", text: step.text };
+		yield { type: "suggest", questions: SUGGESTIONS };
+		yield { type: "done" };
+		return;
+	}
+	const route: Route = step?.kind === "tools" && step.calls.length ? { kind: "tools", calls: step.calls } : keywordRoute(q, today);
+	const write = step?.kind === "tools" && step.calls.length ? step.write : undefined;
 	if (route.kind === "help") {
 		yield { type: "text", text: HELP };
 		yield { type: "suggest", questions: SUGGESTIONS };
@@ -89,9 +109,9 @@ export async function* ask(question: string, src: Sources, opts: AskOptions = {}
 	}
 	const fallback = results.map(toolText).join(" ");
 	let text: string | null = null;
-	if (opts.writer) {
+	if (write) {
 		try {
-			text = await opts.writer(q, results, fallback);
+			text = await write(results, fallback);
 		} catch {
 			text = null;
 		}

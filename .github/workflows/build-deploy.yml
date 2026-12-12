@@ -51,6 +51,11 @@ jobs:
 
       - name: Production build
         run: bun run build
+        env:
+          # Where /chat sends questions: the /ask Worker's URL, from the
+          # repository variable of the same name. Unset, the page answers in
+          # the browser with no model (worker/README.md).
+          PUBLIC_ASK_URL: ${{ vars.PUBLIC_ASK_URL }}
 
       # Serves dist with `astro preview` and checks /, /txt/, a post and a 404.
       - name: Smoke test
