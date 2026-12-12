@@ -306,9 +306,14 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 			}
 		})();
 	}
-	document.addEventListener("keydown", (e) => {
-		if (e.key === "Escape" && panel) closePanel(true);
-	});
+	// Capture: the terminal swallows Escape once it reaches its textarea.
+	document.addEventListener(
+		"keydown",
+		(e) => {
+			if (e.key === "Escape" && panel) closePanel(true);
+		},
+		true,
+	);
 	document.addEventListener("pointerdown", (e) => {
 		if (!panel) return;
 		const t = e.target as Node;
