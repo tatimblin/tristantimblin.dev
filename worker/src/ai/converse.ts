@@ -16,7 +16,8 @@
 //     dropped. Before any tool has run, a step's words are held until it
 //     ends and checked then: words written before the first tools, or
 //     alongside `decline` or `about`, are never shown. A reply with no tool
-//     behind it, or after the profile, must also name nothing (a capitalised
+//     behind it, or after a tool whose results are names (the profile,
+//     posts: the capability's `names`), must also name nothing (a capitalised
 //     name, a link) the sources don't (unknownNames); and no sentence may
 //     speak of Tristan's data as the visitor's (addressesVisitor).
 //   - `decline` (alone in its round) ends the turn with the fixed shrug and
@@ -199,7 +200,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 	// turn. They're checked when they're released.
 	let held: string[] = [];
 	/** A sentence as it would show, or why it can't. Its numbers and dates
-	 *  must come from the sources; after the profile, or with no tool behind
+	 *  must come from the sources; after the profile or posts, or with no tool behind
 	 *  it, its names too (the profile's facts are text, and a reply with no
 	 *  tool has nothing but earlier results to stand on); and it speaks as
 	 *  Tristan, never of his data as the visitor's. */
@@ -207,7 +208,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 		const s = cleanText(raw).trim();
 		if (!s) return { sentence: "" };
 		const miss = ungrounded(s, sources());
-		if (!ran.length || ran.some((r) => r.call.name === "profile")) miss.push(...unknownNames(s, [...sources(), ...ALWAYS_NAMED]));
+		if (!ran.length || ran.some((r) => reg.checksNames(r.call.name))) miss.push(...unknownNames(s, [...sources(), ...ALWAYS_NAMED]));
 		if (miss.length) return { reason: "ungrounded", ungrounded: miss };
 		if (addressesVisitor(s)) return { reason: "voice" };
 		if ((shown ? `${shown} ${s}` : s).length > MAX_REPLY) return { reason: "too_long" };

@@ -191,8 +191,13 @@ describe("live sources", () => {
 
 describe("the bundled snapshots", () => {
 	test("every dataset a capability lists has one", () => {
-		expect(REGISTRY.datasets.map((d) => d.name)).toEqual(["bike-stats.csv"]);
+		expect(REGISTRY.datasets.map((d) => d.name)).toEqual(["bike-stats.csv", "posts.json"]);
 		for (const d of REGISTRY.datasets) expect(Object.keys(SNAPSHOTS)).toContain(d.name);
+	});
+	// Bun reads a .csv import as its path (wrangler's Text rule bundles its
+	// text), so only the JSON one can be parsed here.
+	test("the posts index parses", () => {
+		expect(REGISTRY.datasets.find((d) => d.name === "posts.json")!.parse(SNAPSHOTS["posts.json"]!).length).toBeGreaterThan(0);
 	});
 });
 
@@ -205,9 +210,11 @@ describe("capabilities answer the same on any loader", () => {
 	const np = { playing: true, track: "New Slang", artists: "The Shins" };
 	for (const q of REGISTRY.suggestions.map((s) => s.label)) {
 		test(q, async () => {
-			const memory = memoryLoader(() => FRESH, { live: { spotify: async () => np } });
+			// The ride log fresh, the other datasets as bundled.
+			const text = (name: string) => (name === "bike-stats.csv" ? FRESH : SNAPSHOTS[name]!);
+			const memory = memoryLoader(text, { live: { spotify: async () => np } });
 			const sse = `data: ${JSON.stringify(np)}\n\n`;
-			const s = setup((url) => new Response(url.startsWith(SITE) ? FRESH : sse));
+			const s = setup((url) => new Response(url.startsWith(SITE) ? text(decodeURIComponent(url.slice(url.lastIndexOf("/") + 1))) : sse));
 			expect(await all(ask(q, s.load, { today: "2026-12-12" }))).toEqual(await all(ask(q, memory, { today: "2026-12-12" })));
 		});
 	}

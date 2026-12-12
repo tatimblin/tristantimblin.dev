@@ -153,6 +153,8 @@ export const profile = defineCapability({
 		.strict(),
 	trust: "own",
 	sources: [],
+	// A reply after it may name only what the profile publishes.
+	names: true,
 	ttlSeconds: Infinity,
 	run: ({ topic }) => ({ topic, text: profileText(topic), rows: rows(topic) }),
 	toModel: (r) => (r ? { topic: r.topic, facts: r.rows.map((x) => ({ [x.label]: x.value, ...(x.href ? { href: x.href } : {}) })) } : null),

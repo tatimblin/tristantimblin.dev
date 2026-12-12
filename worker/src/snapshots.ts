@@ -5,7 +5,9 @@
 // a .json import arrives parsed, so stringify it back.
 
 import bikeStats from "../../src/data/bike-stats.csv";
+import posts from "../../src/data/posts.json";
 
 export const SNAPSHOTS: Record<string, string> = {
 	"bike-stats.csv": bikeStats,
+	"posts.json": JSON.stringify(posts),
 };

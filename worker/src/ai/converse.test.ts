@@ -507,7 +507,7 @@ describe("profile, decline and follow-ups", () => {
 		expect(JSON.stringify(ev)).not.toContain("Drexel");
 		// The shrug's heading links every topic, the profile's too.
 		const heading = ev.find((e) => e.type === "heading") as Extract<AskEvent, { type: "heading" }>;
-		expect(heading.runs.filter((r) => r.action).map((r) => r.text)).toEqual(["his bike rides", "what he's listening to", "who he is"]);
+		expect(heading.runs.filter((r) => r.action).map((r) => r.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "what he's written"]);
 		expect(suggested(ev)).toEqual(STATIC);
 		expect(fake.sent).toHaveLength(1);
 		expect(reply[0]).toMatchObject({ used: "decline", declined: "not_uploaded", sentences: 0 });
@@ -588,7 +588,7 @@ describe("profile, decline and follow-ups", () => {
 		const base = request(TODAY);
 		const names = base.tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
-		expect(names).toEqual(["about", "decline", "now_playing", "profile", "rides"]);
+		expect(names).toEqual(["about", "decline", "now_playing", "posts", "profile", "rides"]);
 		for (const { fake } of turns)
 			for (const sent of fake.sent) {
 				expect(JSON.stringify(sent.tools)).toBe(JSON.stringify(base.tools));
@@ -611,5 +611,44 @@ describe("profile, decline and follow-ups", () => {
 		expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
 		expect(sent[1]).toMatchObject({ content: [{ type: "tool_use", name: "decline", input: { reason: "not_uploaded" } }] });
 		expect(two.kept!.rounds[0]!.calls[0]).toEqual({ name: "profile", input: { topic: "work" } });
+	});
+});
+
+describe("posts", () => {
+	const INDEX = JSON.stringify([
+		{ kind: "txt", slug: "agents", title: "Asserting on Agent Behavior", description: "A test harness for agents.", date: "2026-02-02", tags: ["ai", "testing"], url: "/txt/agents/", number: "txt / 002", headings: [], excerpt: "" },
+		{ kind: "txt", slug: "dash", title: "No Honey, We Have a Dashboard at Home", description: "Most dashboards are worse versions of what VS Code provides.", date: "2023-05-22", tags: ["vscode"], url: "/txt/dash/", number: "txt / 001", headings: [], excerpt: "" },
+	]);
+	const load = memoryLoader((name) => (name === "posts.json" ? INDEX : CSV), { live: { spotify: async () => null } });
+	const SEARCH = { query: "dashboards", kind: "any", sort: "relevance", limit: 3 };
+
+	test("a topic: the search, its card linking the post, a reply citing it, then follow-ups", async () => {
+		const reply = 'I wrote "No Honey, We Have a Dashboard at Home" on May 22, 2023: most dashboards are worse versions of what VS Code provides.';
+		const { ev, fake } = await run("have you written anything about dashboards?", [{ content: [use("posts", SEARCH)] }, { content: [text(reply)] }], { load });
+		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "suggest", "done"]);
+		expect(ev.find((e) => e.type === "tool")).toMatchObject({ name: "posts", args: { query: "dashboards" } });
+		expect(ev.find((e) => e.type === "widget")).toMatchObject({
+			kind: "list",
+			data: { title: "writing · dashboards", items: [{ label: "No Honey, We Have a Dashboard at Home", href: "https://tristantimblin.dev/txt/dash/" }] },
+		});
+		expect(words(ev)).toBe(reply);
+		// The model read the note not to say more than the result.
+		const result = JSON.stringify(fake.sent[1]!.messages.at(-1));
+		expect(result).toContain("Say nothing about a post beyond its title");
+		expect(suggested(ev)).toEqual(["what have you written about vscode?", "what have you written lately?", "show me a demo"]);
+	});
+
+	test("a post, a date or a link the search didn't return: the template instead", async () => {
+		for (const bad of ['I also wrote "Halftone Heroes" last spring.', "I wrote it on May 3, 2023.", "Read it at tristantimblin.dev/txt/halftone/."]) {
+			const { ev, reply } = await run("posts on dashboards?", [{ content: [use("posts", SEARCH)] }, { content: [text(bad)] }], { load });
+			expect(words(ev)).toBe('I\'ve written one thing about dashboards: "No Honey, We Have a Dashboard at Home" (May 22, 2023).');
+			expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
+		}
+	});
+
+	test("nothing matches: the honest template stands, and a reply naming a near miss doesn't show", async () => {
+		const { ev, reply } = await run("anything on sourdough?", [{ content: [use("posts", { ...SEARCH, query: "sourdough" })] }, { content: [text('Not sourdough, but try "Asserting on Agent Behavior".')] }], { load });
+		expect(words(ev)).toBe("Nothing I've written is about that yet. Everything I have is at tristantimblin.dev/txt.");
+		expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
 	});
 });

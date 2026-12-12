@@ -61,6 +61,11 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	/** A strict zod object, or one built from today's date (a closed list of
 	 *  recent months). Presentation fields are enums with defaults. */
 	input: I | ((today: string) => I);
+	/** True when a reply after this tool may name only what the sources
+	 *  name: every capitalised name, link and handle in it must be in the
+	 *  facts (ai/shared.ts unknownNames), as well as its numbers and dates.
+	 *  For tools whose results are names and text (the profile, posts). */
+	names?: boolean;
 	/** "third-party" when results carry strings Tristan didn't write (song
 	 *  titles): `run`'s result is cleaned (core/sanitize.ts) before anything
 	 *  is derived from it, and the prompt treats it as data. */
@@ -248,7 +253,9 @@ export function defineRegistry(list: Capability<any, any>[]) {
 			const field = shape[k] as z.ZodType | undefined;
 			const d = field?.safeParse(undefined);
 			if (d?.success && d.data === v) continue;
-			if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = v;
+			// A free-text field (a search's query) is printed on one clean line.
+			if (typeof v === "string") out[k] = cleanLine(v, { collapse: true }).slice(0, 80);
+			else if (typeof v === "number" || typeof v === "boolean") out[k] = v;
 		}
 		return out;
 	}
@@ -411,6 +418,9 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		knows,
 		/** "Ask about a, or b." */
 		help: () => `Ask about ${joinOr(capabilities.map((c) => c.hint))}.`,
+		/** True when a reply after the named tool must name only what the
+		 *  sources do (`names`). */
+		checksNames: (name: string) => caps.get(name)?.names === true,
 		/** The capability topics, for a system prompt. */
 		topics: () => capabilities.map((c) => c.topic),
 		/** The drawings capabilities stick on their widgets. */

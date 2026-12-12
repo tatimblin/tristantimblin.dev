@@ -309,8 +309,8 @@ export function grade({ view: v, expect: x, ran, earlier, today, logged }: Grade
 	if (x.grounded !== false) {
 		const sources = [...ran.flatMap((r) => [...r.facts, r.text]), ...v.widgets.map((w) => w.text), ...earlier, today];
 		const miss = ungrounded(text, sources);
-		const profile = v.tools.some((t) => t.name === "profile");
-		if (!v.tools.length || profile) miss.push(...unknownNames(text, [...sources, "Tristan Timblin"]));
+		const named = v.tools.some((t) => REGISTRY.checksNames(t.name));
+		if (!v.tools.length || named) miss.push(...unknownNames(text, [...sources, "Tristan Timblin"]));
 		check("grounded", miss.length === 0, `not in the tool results: ${miss.join(", ")}`);
 	}
 	return { used, checks: out };

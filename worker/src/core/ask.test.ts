@@ -3,13 +3,14 @@ import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, S
 import { memoryLoader, type Load } from "./source";
 import type { NowPlaying } from "../tools/music";
 import { checkEvent, headingText, type AskEvent, type HeadingEvent } from "./events";
+import { SNAPSHOTS } from "../snapshots";
 
 const CSV = `date,rides,distance,duration
 2026-11-01,100,500.0,200000
 2026-11-30,120,540.0,214400
 2026-12-11,125,552.3,218000
 `;
-const src = (np: NowPlaying | null = null): Load => memoryLoader(() => CSV, { live: { spotify: async () => np } });
+const src = (np: NowPlaying | null = null): Load => memoryLoader((name) => (name === "posts.json" ? SNAPSHOTS["posts.json"]! : CSV), { live: { spotify: async () => np } });
 /** Every event the core emits, each checked against the protocol (a bad
  *  one throws), with ids unique per stream except where the rules allow. */
 const all = async (g: AsyncGenerator<AskEvent>) => {
@@ -57,6 +58,7 @@ const SUGGEST = {
 		{ id: "bike.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } },
 		{ id: "music.now", label: "what are you listening to?", action: { type: "ask", prompt: "what are you listening to?" } },
 		{ id: "profile.work", label: "what do you do?", action: { type: "ask", prompt: "what do you do?" } },
+		{ id: "posts.latest", label: "what have you written lately?", action: { type: "ask", prompt: "what have you written lately?" } },
 		{ id: "bike.last_month", label: "how much did you ride last month?", action: { type: "ask", prompt: "how much did you ride last month?" } },
 		{ id: "help", label: "help", action: { type: "ask", prompt: "help" } },
 	],
@@ -156,6 +158,7 @@ describe("ask", () => {
 				{ type: "ask", prompt: "how far have you biked?" },
 				{ type: "ask", prompt: "what are you listening to?" },
 				{ type: "ask", prompt: "what do you do?" },
+				{ type: "ask", prompt: "what have you written lately?" },
 			]);
 			expect(ev[3]).toEqual(SUGGEST);
 		}
@@ -227,7 +230,7 @@ test("opening", async () => {
 	expect(ev[3]).toEqual(SUGGEST);
 	// Each clickable phrase asks a question the core answers with its widget.
 	const links = linksOf(ev[1] as HeadingEvent);
-	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is"]);
+	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "what he's written"]);
 	for (const l of links) {
 		const prompt = l.action?.type === "ask" ? l.action.prompt : "";
 		const answer = await all(ask(prompt, src({ playing: true, track: "New Slang", artists: "The Shins" }), TODAY));

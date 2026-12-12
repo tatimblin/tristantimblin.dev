@@ -126,7 +126,7 @@ describe("dispatch", () => {
 
 describe("suggestions", () => {
 	test("offered interleaved, help last, with stable ids", () => {
-		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["bike.lifetime", "music.now", "profile.work", "bike.last_month", "help"]);
+		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["bike.lifetime", "music.now", "profile.work", "posts.latest", "bike.last_month", "help"]);
 	});
 	test("every suggestion id resolves to a fixed step, and every next id is a suggestion", () => {
 		for (const s of REGISTRY.suggestions) {
@@ -193,10 +193,10 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 test("the site's opening and help copy, derived, read as before", async () => {
 	const open = await all(opening());
 	expect((open[1] as HeadingEvent).runs.map((r) => r.text).join("")).toBe(
-		"Hi, I'm an uploaded copy of Tristan. So far I know three things about him: his bike rides, what he's listening to and who he is.",
+		"Hi, I'm an uploaded copy of Tristan. So far I know four things about him: his bike rides, what he's listening to, who he is and what he's written.",
 	);
 	const help = await all(ask("help", src, { today: TODAY }));
 	expect(help[2]).toMatchObject({
-		delta: "Ask about my Bay Wheels rides, all time or a month like November, what I'm playing on Spotify, or who I am, what I do and where to find me. More of me is still uploading.",
+		delta: "Ask about my Bay Wheels rides, all time or a month like November, what I'm playing on Spotify, who I am, what I do and where to find me, or what I've written and the demos I've made. More of me is still uploading.",
 	});
 });

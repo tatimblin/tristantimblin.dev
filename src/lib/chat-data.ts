@@ -9,7 +9,7 @@
 // data the site never shows raw (pageviews.json has counts under 10). A new
 // dataset is added here too; chat-data.test.ts fails until it is.
 
-const DATA = import.meta.glob<string>(["../data/bike-stats.csv"], { query: "?raw", import: "default" });
+const DATA = import.meta.glob<string>(["../data/bike-stats.csv", "../data/posts.json"], { query: "?raw", import: "default" });
 
 /** A dataset's text, by name (its file in src/data). */
 export function bundled(name: string): Promise<string> {
