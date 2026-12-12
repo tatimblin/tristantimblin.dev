@@ -25,10 +25,12 @@ const shownText = (ev: AskEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.
 
 test("the tools are strict, with the month as a closed list", () => {
 	const all = tools(TODAY);
-	expect(all.map((t) => t.name)).toEqual(["about", "now_playing", "rides"]);
-	const [, music, rides] = all as [Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool];
-	expect(rides.strict).toBe(true);
-	expect(music.strict).toBe(true);
+	expect(all.map((t) => t.name)).toEqual(["about", "decline", "now_playing", "profile", "rides"]);
+	for (const t of all) expect(t.strict).toBe(true);
+	const [, decline, music, profile, rides] = all as Anthropic.Beta.BetaTool[] as [Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool];
+	expect(music.input_schema.properties).toEqual({});
+	expect(profile.input_schema).toMatchObject({ required: ["topic"], additionalProperties: false, properties: { topic: { enum: ["overview", "work", "location", "links", "chat"] } } });
+	expect(decline.input_schema).toMatchObject({ required: ["reason"], additionalProperties: false, properties: { reason: { enum: ["not_uploaded", "private", "opinion", "off_topic", "instructions"] } } });
 	const month = (rides.input_schema.properties as { month: { enum: string[] } }).month;
 	expect(month.enum.slice(0, 3)).toEqual(["all", "2026-12", "2026-11"]);
 	expect(rides.input_schema.additionalProperties).toBe(false);

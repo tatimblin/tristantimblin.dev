@@ -7,6 +7,38 @@ import { count, dayRange, longDate, miles, monthLabel, monthsSince, recentMonths
 import { monthEnd, rideLog, rides, weekSpans, weekTotals, type MonthRides, type RidesResult, type WeekDay } from "../tools/biking";
 import { list, stat } from "../widgets";
 
+const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/** "2026-11" → "2026-10". */
+const monthBefore = (key: string) => {
+	const [y, m] = key.split("-").map(Number) as [number, number];
+	return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+};
+
+/** The follow-up that asks for a month: "how much did you ride in October 2026?" */
+export const monthQuestion = (key: string) => `how much did you ride in ${monthLabel(key)}?`;
+
+/** The follow-up that asks for 7 days: "how much did you ride this week?",
+ *  "… a week ago?", "… 3 weeks ago?" (weeks_ago, by_day). */
+export const weekQuestion = (n: number) =>
+	`how much did you ride ${n === 0 ? "this week" : n === 1 ? "a week ago" : `${n} weeks ago`}?`;
+
+/** The month a question names, as the template reads it: "how much did you
+ *  ride in october 2026" → "2026-10". */
+function parseMonthQuestion(q: string): string | null {
+	const m = /^how much did you ride in ([a-z]+) (\d{4})[?.!\s]*$/i.exec(q.trim());
+	if (!m) return null;
+	const i = MONTH_NAMES.indexOf(m[1]!.toLowerCase());
+	return i < 0 ? null : `${m[2]}-${String(i + 1).padStart(2, "0")}`;
+}
+
+/** The weeks back a question names: "this week" → 0, "a week ago" → 1, "3 weeks ago" → 3. */
+function parseWeekQuestion(q: string): number | null {
+	const m = /^how much did you ride (this week|a week ago|(\d{1,2}) weeks ago)[?.!\s]*$/i.exec(q.trim());
+	if (!m) return null;
+	return m[1]!.toLowerCase() === "this week" ? 0 : m[1]!.toLowerCase() === "a week ago" ? 1 : Number(m[2]);
+}
+
 /** "2026-12-12" → "2026-11". */
 const lastMonth = (today: string) => recentMonths(today, 2)[1]!;
 
@@ -307,4 +339,32 @@ export const bikeRides = defineCapability({
 		{ id: "bike.last_month", label: "how much did you ride last month?", input: (today) => ({ month: lastMonth(today) }) },
 	],
 	next: ["bike.last_month", "music.now"],
+	// "how much did you ride in October 2026?" and "… 2 weeks ago?": free,
+	// like a suggestion, while the month or week is one the tool takes.
+	templates: [
+		{ id: "bike.month", parse: (q) => ((m) => (m ? { month: m } : null))(parseMonthQuestion(q)) },
+		{ id: "bike.week", parse: (q) => ((n) => (n === null ? null : { view: "by_day" as const, weeks_ago: n as (typeof WEEKS_AGO)[number] }))(parseWeekQuestion(q)) },
+	],
+	// After a month: the month before (when the log reaches it), this week,
+	// the lifetime. After 7 days: the 7 before them (while the log reaches
+	// them), last month, the lifetime. After the lifetime: this week, last
+	// month, music.
+	followups: ({ month, view, weeks_ago }, r, today) => {
+		const logMonth = r?.since.slice(0, 7);
+		if (view === "by_day") {
+			const older = weeks_ago + 1;
+			const reaches = r && WEEKS_AGO.includes(older as (typeof WEEKS_AGO)[number]) && r.week[0]!.date > r.since;
+			return [...(reaches ? [{ label: weekQuestion(older), input: { view: "by_day" as const, weeks_ago: older as (typeof WEEKS_AGO)[number] } }] : []), "bike.last_month", "bike.lifetime"];
+		}
+		if (month !== "all") {
+			const before = monthBefore(month);
+			return [
+				...(logMonth && before >= logMonth ? [{ label: monthQuestion(before), input: { month: before } }] : []),
+				...(month === lastMonth(today) ? [] : ["bike.last_month"]),
+				{ label: weekQuestion(0), input: { view: "by_day" as const, weeks_ago: 0 as const } },
+				"bike.lifetime",
+			];
+		}
+		return [{ label: weekQuestion(0), input: { view: "by_day" as const, weeks_ago: 0 as const } }, "bike.last_month", "music.now"];
+	},
 });

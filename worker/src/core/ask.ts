@@ -106,7 +106,7 @@ const OPENING_TEXT = "Click either, or ask me something below.";
 const SHRUG = "More of me is still uploading.";
 
 /** True for a question the terminal suggests: it never reaches the model. */
-export const isSuggestion = (q: string, reg: Registry = REGISTRY) => reg.isSuggestion(q);
+export const isSuggestion = (q: string, reg: Registry = REGISTRY, today?: string) => reg.isSuggestion(q, today);
 
 export type Ids = ReturnType<typeof ids>;
 
@@ -148,6 +148,20 @@ export const shrug = (t: Turn) => closing(t, SHRUG, copy(t.registry).shrug);
 
 /** The suggestions on their own, after words that already closed the answer. */
 export const suggestions = (t: Turn): AskEvent => suggest(t.id, t.registry);
+
+/** What to ask next, after an answer that ran tools: follow-ups derived
+ *  from the calls that worked (the registry's `followups`: each one free to
+ *  click, at most three), or the static suggestions when none pass. Never
+ *  model-written, so it costs no tokens and no round, and can't be steered
+ *  by the question. */
+export function followups(t: Turn, ran: Ran[]): AskEvent {
+	const items = t.registry.followups(
+		ran.filter((r) => r.ok),
+		t.today,
+	);
+	if (!items.length) return suggest(t.id, t.registry);
+	return { type: "suggest", id: t.id("s"), items: items.map((s) => ({ ...s, action: { type: "ask", prompt: s.label } })) };
+}
 
 /** A tool call after it ran: its outcome, what it draws, and the id of its
  *  tool line. */

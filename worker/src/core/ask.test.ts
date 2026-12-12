@@ -56,6 +56,7 @@ const SUGGEST = {
 	items: [
 		{ id: "bike.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } },
 		{ id: "music.now", label: "what are you listening to?", action: { type: "ask", prompt: "what are you listening to?" } },
+		{ id: "profile.work", label: "what do you do?", action: { type: "ask", prompt: "what do you do?" } },
 		{ id: "bike.last_month", label: "how much did you ride last month?", action: { type: "ask", prompt: "how much did you ride last month?" } },
 		{ id: "help", label: "help", action: { type: "ask", prompt: "help" } },
 	],
@@ -154,6 +155,7 @@ describe("ask", () => {
 			expect(linksOf(ev[1] as HeadingEvent).map((l) => l.action)).toEqual([
 				{ type: "ask", prompt: "how far have you biked?" },
 				{ type: "ask", prompt: "what are you listening to?" },
+				{ type: "ask", prompt: "what do you do?" },
 			]);
 			expect(ev[3]).toEqual(SUGGEST);
 		}
@@ -225,7 +227,7 @@ test("opening", async () => {
 	expect(ev[3]).toEqual(SUGGEST);
 	// Each clickable phrase asks a question the core answers with its widget.
 	const links = linksOf(ev[1] as HeadingEvent);
-	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to"]);
+	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is"]);
 	for (const l of links) {
 		const prompt = l.action?.type === "ask" ? l.action.prompt : "";
 		const answer = await all(ask(prompt, src({ playing: true, track: "New Slang", artists: "The Shins" }), TODAY));

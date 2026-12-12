@@ -4,5 +4,6 @@
 import { defineRegistry } from "../core/capability";
 import { bikeRides } from "./bike-rides";
 import { nowPlaying } from "./now-playing";
+import { profile } from "./profile";
 
-export const REGISTRY = defineRegistry([bikeRides, nowPlaying]);
+export const REGISTRY = defineRegistry([bikeRides, nowPlaying, profile]);

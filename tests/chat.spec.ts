@@ -101,11 +101,42 @@ test.describe("/chat", () => {
 		await expect(turns(page).first().locator(".chat-echo")).toHaveText("You asked: $ whoami");
 		const heading = log(page).locator(".th");
 		await expect(heading).toContainText("Hi, I'm an uploaded copy of Tristan");
-		await expect(heading.getByRole("button")).toHaveText(["his bike rides", "what he's listening to"]);
+		await expect(heading.getByRole("button")).toHaveText(["his bike rides", "what he's listening to", "who he is"]);
 		const suggestions = page.getByRole("navigation", { name: "Suggested questions" }).getByRole("button");
-		await expect(suggestions).toHaveText(["how far have you biked?", "what are you listening to?", "how much did you ride last month?", "help"]);
+		await expect(suggestions).toHaveText(["how far have you biked?", "what are you listening to?", "what do you do?", "how much did you ride last month?", "help"]);
 		await expect(input(page)).toBeVisible();
 		await expect(page.locator(".chat-form .chat-prompt")).toHaveText("you@tristan ~ $");
+	});
+
+	test("the profile suggestion draws a list of facts with its links", async ({ page }) => {
+		await open(page);
+		await page.locator("#chat-suggest button", { hasText: "what do you do?" }).click();
+		const card = widget(page, "tristan · work");
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		await expect(card.getByRole("link", { name: /posts/ })).toHaveAttribute("href", "https://tristantimblin.dev/txt/");
+		await expect(turns(page).nth(1).locator(".chat-text").last()).toContainText("I'm a software engineer");
+		// A clicked suggestion keeps the bar as it was.
+		await expect(page.locator("#chat-suggest button").first()).toHaveText("how far have you biked?");
+	});
+
+	test("a typed answer's follow-ups replace the suggestions", async ({ page }) => {
+		const FOLLOWUPS = [
+			{ type: "start", v: 2, id: "m1" },
+			{ type: "text", id: "t1", delta: "I rode 40 miles." },
+			{
+				type: "suggest",
+				id: "s1",
+				items: [
+					{ id: "bike.month:1", label: "how much did you ride in October 2026?", action: { type: "ask", prompt: "how much did you ride in October 2026?" } },
+					{ id: "bike.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } },
+				],
+			},
+			{ type: "done" },
+		];
+		await stubWorker(page, FOLLOWUPS);
+		await open(page, { worker: true });
+		await askTyped(page, "how much in november?");
+		await expect(page.locator("#chat-suggest button")).toHaveText(["how much did you ride in October 2026?", "how far have you biked?"]);
 	});
 
 	test("a suggestion draws the rides widget with an unclipped sticker", async ({ page }) => {
