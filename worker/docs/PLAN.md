@@ -215,7 +215,7 @@ sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 7. Prompt caching: an explicit 5-minute breakpoint at the end of the system prompt (covering tools and system, so a question's second request reads what its first wrote), and each request's cache read and write tokens logged. Automatic caching of the conversation tail comes with multi-turn (12).
 
 **Phase 2: the web transcript**
-8. DOM transcript and input line replace xterm; reflow, a11y, mobile.
+8. DOM transcript and input line replace xterm; reflow, a11y, mobile. (Done 2026-12-12: `src/chat/`, one renderer per widget kind in `src/chat/widgets/`; `widget-patch` applies in `blocks()`; xterm is out of the site's dependencies until the ANSI preview page needs it.)
 9. DOM renderers for `stat` and `list` from DS components; stickers on widgets.
 10. `tests/chat.spec.ts` grows: resize, keyboard-only, screen-reader names.
 
