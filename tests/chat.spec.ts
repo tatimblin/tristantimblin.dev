@@ -139,6 +139,21 @@ test.describe("/chat", () => {
 		await expect(page.locator("#chat-suggest button")).toHaveText(["how much did you ride in October 2026?", "how far have you biked?"]);
 	});
 
+	test("a limit (today's budget spent) shows plainly, with the suggestions still there to click", async ({ page }) => {
+		const SPENT = "I've used up today's thinking budget. Try a suggestion, or come back tomorrow.";
+		await stubWorker(page, [
+			{ type: "start", v: 2, id: "m1" },
+			{ type: "limit", reason: "budget", text: SPENT },
+			{ type: "suggest", id: "s1", items: [{ id: "bike.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } }] },
+			{ type: "done" },
+		]);
+		await open(page, { worker: true });
+		await askTyped(page, "what's your favourite film?");
+		await expect(turns(page).nth(1).locator(".chat-text")).toHaveText(SPENT);
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(page.locator("#chat-suggest button")).toHaveText(["how far have you biked?"]);
+	});
+
 	test("a suggestion draws the rides widget with an unclipped sticker", async ({ page }) => {
 		await open(page);
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
