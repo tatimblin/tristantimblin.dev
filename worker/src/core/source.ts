@@ -6,7 +6,7 @@
 // Two kinds:
 // - A DATASET is a file in the site's src/data, named by its file name
 //   (`bike-stats.csv`). The site publishes it at /chat-data/<name>
-//   (src/pages/chat-data/[name].ts) on every build, the nightly's included.
+//   (src/pages/chat-data/[name].csv.ts) on every build, the nightly's included.
 //   The Worker reads it from there (src/load.ts), cached for `ttlSeconds`,
 //   and falls back to the copy bundled into it (src/snapshots.ts) when the
 //   site doesn't answer or the file doesn't parse. The page's in-browser

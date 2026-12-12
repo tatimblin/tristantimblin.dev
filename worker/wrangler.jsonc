@@ -1,6 +1,6 @@
 {
 	// The /ask Worker for the /chat page (src/pages/chat.astro).
-	// Run locally:  cd worker && bunx wrangler@4 dev
+	// Run locally:  cd worker && bunx wrangler@4 dev --env local --ip 127.0.0.1
 	"name": "tristantimblin-ask",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-12-01",
@@ -25,15 +25,17 @@
 		// Plain `wrangler dev` reads production's. Empty: the bundled copies.
 		"SITE_URL": "https://tristantimblin.dev"
 	},
-	// `wrangler dev --env local`: datasets come from the local site (`bun run
-	// dev`, port 4321), or, when it isn't running, from the bundled copies.
+	// `wrangler dev --env local --ip 127.0.0.1`: datasets come from the local
+	// site (`bun run dev -- --host 127.0.0.1`, port 4321), or, when it isn't
+	// running, from the bundled copies. 127.0.0.1, not localhost: Astro's dev
+	// server and Wrangler resolve localhost differently (::1 and 127.0.0.1).
 	// The AI stays off unless worker/.dev.vars turns it on, and there's no
 	// rate limit (bindings don't inherit into an env). Neither this nor plain
 	// `wrangler dev` needs a Cloudflare login. (Vars don't inherit into an env
 	// either: list them all.)
 	"env": {
 		"local": {
-			"vars": { "AI_ENABLED": "false", "SITE_URL": "http://localhost:4321" }
+			"vars": { "AI_ENABLED": "false", "SITE_URL": "http://127.0.0.1:4321" }
 		}
 	}
 }

@@ -26,7 +26,7 @@ Two kinds:
 - **Datasets**, files in the site's `src/data`, named by file name
   (`bike-stats.csv`, the `rideLog` dataset in `src/tools/biking.ts`). Every
   site build publishes each dataset a capability lists at
-  `/chat-data/<name>` (`src/pages/chat-data/[name].ts`, parsed first, so a
+  `/chat-data/<name>` (`src/pages/chat-data/[name].csv.ts`, parsed first, so a
   malformed file fails the build), and the nightly data refresh rebuilds
   the site. The Worker (`src/load.ts`) reads `SITE_URL/chat-data/<name>`
   and keeps it for the dataset's TTL (an hour for the ride log) in the
@@ -43,8 +43,8 @@ Two kinds:
 
 `SITE_URL` is set in `wrangler.jsonc`: production
 (`https://tristantimblin.dev`) for a deploy and plain `wrangler dev`;
-`http://localhost:4321` (the site's `bun run dev`) for `wrangler dev --env
-local`, falling back to the bundled copies when that isn't running. Empty
+`http://127.0.0.1:4321` (the site's `bun run dev -- --host 127.0.0.1`) for
+`wrangler dev --env local`, falling back to the bundled copies when that isn't running. Empty
 means bundled copies only.
 
 The `/chat` page's in-browser fallback (`src/terminal/local.ts` at the
@@ -145,17 +145,29 @@ is under 512 tokens.
 
 ## Run it locally
 
+Use `127.0.0.1` everywhere, never `localhost`: the tools disagree about what
+`localhost` means (Astro's dev server listens on `::1`, Wrangler on
+`127.0.0.1`), so a page at one can fail to reach a Worker at the other.
+
 ```sh
+# the site, from the repo root (the local env's SITE_URL)
+bun run dev -- --host 127.0.0.1                 # http://127.0.0.1:4321
+
+# the Worker, in another terminal
 cd worker
-bunx wrangler@4 dev --env local    # the local site's data, no model
-curl 'http://localhost:8787/ask?q=how+far+have+you+biked%3F'
+bunx wrangler@4 dev --env local --ip 127.0.0.1  # the local site's data, no model
+curl 'http://127.0.0.1:8787/ask?q=how+far+have+you+biked%3F'
+curl -I http://127.0.0.1:4321/chat-data/bike-stats.csv   # what it reads: 200
 ```
 
-Neither this nor plain `bunx wrangler@4 dev` (production's data) needs a
-Cloudflare login. Then, from the repo root, point the page at it:
+Its log says where each dataset came from: `"from":"site"` when it reached
+the local site, `"from":"snapshot"` (with a `reason`) when it fell back to
+its bundled copy. Neither `--env local` nor plain `bunx wrangler@4 dev`
+(production's data) needs a Cloudflare login. Then point the page at it,
+restarting the site with:
 
 ```sh
-PUBLIC_ASK_URL=http://localhost:8787 bun run dev    # open /chat/
+PUBLIC_ASK_URL=http://127.0.0.1:8787 bun run dev -- --host 127.0.0.1   # open http://127.0.0.1:4321/chat/
 ```
 
 Without `PUBLIC_ASK_URL` (or if the Worker can't be reached) the page runs the
@@ -165,7 +177,7 @@ on.
 ## Try the model locally
 
 Put this in `worker/.dev.vars` (git-ignored), which `wrangler dev` reads
-(with or without `--env local`), then run `bunx wrangler@4 dev`:
+(with or without `--env local`), then run `bunx wrangler@4 dev --ip 127.0.0.1`:
 
 ```sh
 AI_ENABLED=true
