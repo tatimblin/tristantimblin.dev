@@ -137,6 +137,36 @@ test.describe("/chat", () => {
 		await expect(turns(page).nth(1).locator(".chat-text").last()).toContainText("My latest posts and demos are");
 	});
 
+	test("the latest post, read: a quote card of its opening, linking the post", async ({ page }) => {
+		await open(page);
+		// A template question (offered as a follow-up to the latest post):
+		// answered for free, no Worker.
+		await askTyped(page, "what's your latest post about?");
+		const index = JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { kind: string; title: string; date: string; url: string; passages: { text: string }[] }[];
+		const latest = index.filter((e) => e.kind === "txt").sort((a, b) => (a.date < b.date ? 1 : -1))[0]!;
+		const card = widget(page, latest.title);
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		await expect(card.locator("blockquote")).toHaveCount(1);
+		await expect(card.locator("blockquote footer a")).toHaveAttribute("href", `https://tristantimblin.dev${latest.url}`);
+		await expect(card.locator("blockquote footer a")).toHaveAttribute("target", "_blank");
+		await expect(turns(page).nth(1).locator(".chat-text").last()).toContainText(`In "${latest.title}" I wrote: "`);
+	});
+
+	test("every passage the chat can quote links to a section the built post has", async ({ request }) => {
+		const index = JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { url: string; passages: { anchor?: string }[] }[];
+		let checked = 0;
+		for (const e of index) {
+			const anchors = [...new Set(e.passages.flatMap((p) => (p.anchor ? [p.anchor] : [])))];
+			if (!anchors.length) continue;
+			const html = await (await request.get(e.url)).text();
+			for (const a of anchors) {
+				expect([e.url, a, html.includes(` id="${a}"`)]).toEqual([e.url, a, true]);
+				checked++;
+			}
+		}
+		expect(checked).toBeGreaterThan(10);
+	});
+
 	test("a typed answer's follow-ups replace the suggestions", async ({ page }) => {
 		const FOLLOWUPS = [
 			{ type: "start", v: 2, id: "m1" },
