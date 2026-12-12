@@ -77,3 +77,26 @@ describe("noRecordClaims", () => {
 			expect([s, claim!.test(s)]).toEqual([s, false]);
 	});
 });
+
+describe("week.by_day", () => {
+	// The real log around Dec 7, 2026 (no snapshot that night).
+	const csv = `date,rides,distance,duration
+2025-11-22,701,937.6,396842
+2026-12-05,1125,1712.4,617557
+2026-12-06,1125,1712.4,617557
+2026-12-08,1127,1716.5,618681
+2026-12-09,1128,1718.8,619389
+2026-12-10,1131,1723.5,620741
+2026-12-11,1133,1727.6,621826
+2026-12-12,1135,1731.8,623219
+`;
+	const x = GOLDEN.find((c) => c.id === "week.by_day")!.turns[0]!.data!(makeData(csv, "2026-12-12"), observe([], "2026-12-12"));
+	const ok = (s: string) => x.includesAny!.some((p) => (p as RegExp).test(s));
+	test("every day's miles answer it as well as the week's total", () => {
+		// The live Haiku reply: each day, no total.
+		expect(ok("Here are my rides for the last seven days: Dec 6: 0.0 miles, Dec 7–8: 4.1 miles (no log entry for Dec 7), Dec 9: 2.3 miles, Dec 10: 4.7 miles, Dec 11: 4.1 miles, Dec 12: 4.2 miles.")).toBe(true);
+		expect(ok("In the last 7 days I rode 19.4 miles over 10 rides.")).toBe(true);
+		// Some of the days, and no total, isn't enough.
+		expect(ok("Dec 9: 2.3 miles, Dec 10: 4.7 miles, Dec 11: 4.1 miles.")).toBe(false);
+	});
+});

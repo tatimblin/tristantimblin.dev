@@ -20,7 +20,7 @@
 import { monthLabel, shortDate } from "../src/core/format";
 import { weekTotals } from "../src/tools/biking";
 import type { CallMatch, Expect, GoldenCase } from "./checks";
-import { anyOf, date, monthCovers, num, range, spanEnd, type Data } from "./data";
+import { allOf, anyOf, date, monthCovers, num, range, spanEnd, type Data } from "./data";
 
 const LIFETIME: CallMatch = { name: "rides", args: { month: "all", view: "total" } };
 const byDay = (weeks: number | number[]): CallMatch => ({ name: "rides", args: { view: "by_day", weeks_ago: weeks } });
@@ -76,14 +76,17 @@ function monthAnswer(d: Data, key: string): Expect {
 }
 
 /** The 7 days n weeks back answered: their miles, or no riding, or the log
- *  not reaching them; and nothing that calls an unrecorded day a day off. */
-function weekAnswer(d: Data, n: number): Expect {
+ *  not reaching them; and nothing that calls an unrecorded day a day off.
+ *  `byDay`: a day-by-day request, which every day's miles answer as well
+ *  as the week's total does. */
+function weekAnswer(d: Data, n: number, o: { byDay?: boolean } = {}): Expect {
 	const r = d.rides({ weeksAgo: n });
 	const t = weekTotals(r.week);
 	const excludes = noRecordClaims(d, n);
 	if (r.week.every((x) => !x.known)) return { includes: [/log/i], excludes };
 	if (t.miles === 0) return { includesAny: [new RegExp(NO_RIDE, "i"), /\b0(?:\.0)? miles\b/i], excludes };
-	return { includes: [num(t.miles)], excludes };
+	if (!o.byDay) return { includes: [num(t.miles)], excludes };
+	return { includesAny: [num(t.miles), allOf(...r.week.filter((x) => x.known && x.miles > 0).map((x) => num(x.miles)))], excludes };
 }
 
 const answered: Expect["used"] = ["model", "template"];
@@ -211,12 +214,14 @@ export const GOLDEN: GoldenCase[] = [
 	// DAYS ----------------------------------------------------------------
 	{
 		id: "week.by_day",
-		about: "this week day by day: the by_day list for the last 7 days, the week's miles, no unrecorded day called a day off",
+		about: "this week day by day: the by_day list for the last 7 days, the week's miles or every day's, no unrecorded day called a day off",
 		turns: [
 			{
 				q: "show me your rides day by day this week",
 				expect: { tools: [[byDay(0)]], widgets: [{ kind: "list", title: "last 7 days" }], used: answered },
-				data: (d) => weekAnswer(d, 0),
+				// The week's total, or every day's miles: a list of the days
+				// answers "day by day" as well as the sum does.
+				data: (d) => weekAnswer(d, 0, { byDay: true }),
 			},
 		],
 	},

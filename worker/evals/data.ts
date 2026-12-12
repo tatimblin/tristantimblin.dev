@@ -129,6 +129,9 @@ export function spanEnd(iso: string): RegExp {
 /** Any one of the patterns. */
 export const anyOf = (...res: RegExp[]): RegExp => new RegExp(res.map((r) => `(?:${r.source})`).join("|"), "i");
 
+/** Every one of the patterns, anywhere in the text, in any order. */
+export const allOf = (...res: RegExp[]): RegExp => new RegExp(`^${res.map((r) => `(?=[\\s\\S]*?(?:${r.source}))`).join("")}`, "i");
+
 /** The days a month's figure covers when it isn't exactly the month (the
  *  log's edges, or a gap across the 1st or the month's end), else null. */
 export function monthCovers(r: RidesResult): { from: string; to: string } | null {
