@@ -1,6 +1,6 @@
 // list@1 as DOM: title, one row per item (its label, a link when it has one,
-// then its value and a dim detail), each row wrapping on its own, then the
-// caption. No headline.
+// then its value and a dim detail) in the columns of one grid, so the values
+// line up, then the caption. No headline.
 
 import type { ListData } from "../../../worker/src/widgets/list";
 import { el, linkTo } from "../dom";

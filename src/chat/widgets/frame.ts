@@ -4,11 +4,16 @@
 
 import { el, linkTo } from "../dom";
 
-/** A widget's box: a <figure> with the title as its <figcaption>. `name` is
- *  its styling hook (`tw-biking`). */
+let captions = 0;
+
+/** A widget's box: a <figure> named by its title, its <figcaption>. `name`
+ *  is its styling hook (`tw-biking`). */
 export function frame(name: string, title: string): HTMLElement {
 	const box = el("figure", `tw-box tw-${name}`);
-	box.append(el("figcaption", "tw-title", title));
+	const caption = el("figcaption", "tw-title", title);
+	caption.id = `tw-title-${++captions}`;
+	box.setAttribute("aria-labelledby", caption.id);
+	box.append(caption);
 	return box;
 }
 
