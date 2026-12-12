@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { bound, canonical, importKey, MAX_AGE_MS, MAX_BYTES, MAX_TURNS, sign, turnRecord, verify, type Transcript, type TranscriptTurn } from "./transcript";
+import { bound, canonical, importKey, MAX_AGE_MS, MAX_BYTES, MAX_TURNS, newCid, sign, turnRecord, verify, type Transcript, type TranscriptTurn } from "./transcript";
 import { checkEvent } from "./events";
 
 const NOW = Date.UTC(2026, 11, 12, 18);
@@ -20,13 +20,27 @@ describe("canonical", () => {
 describe("signing", () => {
 	test("a round trip verifies, through JSON and the event check", async () => {
 		const k = await key();
-		const state = await sign(k, T, NOW);
-		expect(state).toMatchObject({ v: 1, issuedAt: NOW, transcript: T });
+		const state = await sign(k, T, NOW, { cid: "abcdefghijklmnop", turns: 7 });
+		expect(state).toMatchObject({ v: 2, issuedAt: NOW, cid: "abcdefghijklmnop", turns: 7, transcript: T });
 		expect(state.sig).toMatch(/^[A-Za-z0-9_-]{43}$/);
 		// As the page gets it: through the server's event check and JSON.
 		const sent = checkEvent({ type: "state", id: "x1", state });
 		const back = JSON.parse(JSON.stringify(sent)).state;
-		expect(await verify(k, back, NOW + 1000)).toEqual({ ok: true, transcript: T });
+		expect(await verify(k, back, NOW + 1000)).toEqual({ ok: true, transcript: T, cid: "abcdefghijklmnop", turns: 7 });
+	});
+	test("a new conversation: a random 16-character id, its turns counted from the transcript", async () => {
+		const a = await sign(await key(), T, NOW);
+		const b = await sign(await key(), T, NOW);
+		expect(a.cid).toMatch(/^[A-Za-z0-9_-]{16}$/);
+		expect(a.cid).not.toBe(b.cid);
+		expect(a.turns).toBe(1);
+		expect(newCid()).toMatch(/^[A-Za-z0-9_-]{16}$/);
+	});
+	test("a changed conversation id or turn count is refused", async () => {
+		const k = await key();
+		const state = await sign(k, T, NOW, { cid: "abcdefghijklmnop", turns: 29 });
+		expect(await verify(k, { ...state, turns: 0 }, NOW)).toEqual({ ok: false, reason: "signature" });
+		expect(await verify(k, { ...state, cid: "bbcdefghijklmnop" }, NOW)).toEqual({ ok: false, reason: "signature" });
 	});
 	test("a changed transcript is refused", async () => {
 		const k = await key();
@@ -61,15 +75,16 @@ describe("signing", () => {
 	test("another version is refused", async () => {
 		const k = await key();
 		const state = await sign(k, T, NOW);
-		expect(await verify(k, { ...state, v: 2 }, NOW)).toEqual({ ok: false, reason: "version" });
+		expect(await verify(k, { ...state, v: 1 }, NOW)).toEqual({ ok: false, reason: "version" });
 	});
 	test("anything else is refused as a bad shape, never thrown", async () => {
 		const k = await key();
-		for (const raw of [null, "x", 1, [], {}, { v: 1 }, { v: 1, issuedAt: NOW, transcript: [{ q: "", rounds: [], a: "" }], sig: "A".repeat(43) }])
+		const c = { cid: "abcdefghijklmnop", turns: 1 };
+		for (const raw of [null, "x", 1, [], {}, { v: 2 }, { v: 2, issuedAt: NOW, ...c, transcript: [{ q: "", rounds: [], a: "" }], sig: "A".repeat(43) }, { v: 2, issuedAt: NOW, cid: "short", turns: 1, transcript: [], sig: "A".repeat(43) }])
 			expect(await verify(k, raw, NOW)).toEqual({ ok: false, reason: "shape" });
 		// A round whose calls and results don't pair up.
 		const unpaired = [{ q: "q", rounds: [{ calls: [{ name: "rides", input: {} }], results: [] }], a: "a" }];
-		expect(await verify(k, { v: 1, issuedAt: NOW, transcript: unpaired, sig: "A".repeat(43) }, NOW)).toEqual({ ok: false, reason: "shape" });
+		expect(await verify(k, { v: 2, issuedAt: NOW, ...c, transcript: unpaired, sig: "A".repeat(43) }, NOW)).toEqual({ ok: false, reason: "shape" });
 	});
 });
 

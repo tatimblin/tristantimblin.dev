@@ -18,8 +18,13 @@
 // BOUNDS: the last MAX_TURNS turns, and at most MAX_BYTES serialized; the
 // oldest whole turns go first.
 //
+// THE CONVERSATION: `cid`, a random id made on its first turn and kept for
+// every turn after (the logs carry it, never an IP), and `turns`, how many
+// turns it has had in all (the transcript keeps only the newest), so a
+// conversation's turn cap (handler.ts) can't be dodged by its bounds.
+//
 // SIGNING: HMAC-SHA256 (WebCrypto) over the canonical JSON (keys sorted) of
-// `{ v, issuedAt, transcript }`, keyed by CHAT_SIGNING_KEY. A state that
+// `{ v, issuedAt, cid, turns, transcript }`, keyed by CHAT_SIGNING_KEY. A state that
 // doesn't parse, has another version, is older than MAX_AGE_MS (or from the
 // future), or whose signature doesn't match, is refused: the conversation
 // starts over. Every string is cleaned as an event's are (cleanLine) before
@@ -32,7 +37,7 @@
 import { z } from "zod";
 import { cleanDeep, cleanLine } from "./sanitize";
 
-export const TRANSCRIPT_VERSION = 1;
+export const TRANSCRIPT_VERSION = 2;
 /** Turns kept: the newest, whole. */
 export const MAX_TURNS = 6;
 /** The transcript's most, serialized as JSON, in bytes. */
@@ -63,6 +68,8 @@ export const SignedState = z
 	.object({
 		v: z.literal(TRANSCRIPT_VERSION),
 		issuedAt: z.int().nonnegative(),
+		cid: z.string().regex(/^[A-Za-z0-9_-]{16}$/),
+		turns: z.int().nonnegative().max(1_000_000),
 		transcript: Transcript,
 		sig: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 	})
@@ -119,7 +126,17 @@ function unb64url(s: string): Uint8Array<ArrayBuffer> | null {
 	}
 }
 
-const signed = (v: number, issuedAt: number, transcript: Transcript) => new TextEncoder().encode(canonical({ v, issuedAt, transcript }));
+const signed = (v: number, issuedAt: number, c: Conversation, transcript: Transcript) =>
+	new TextEncoder().encode(canonical({ v, issuedAt, cid: c.cid, turns: c.turns, transcript }));
+
+/** Which conversation a state belongs to, and how many turns it has had. */
+export interface Conversation {
+	cid: string;
+	turns: number;
+}
+
+/** A new conversation id: 12 random bytes, base64url (16 characters). */
+export const newCid = () => b64url(crypto.getRandomValues(new Uint8Array(12)).buffer as ArrayBuffer);
 
 /** An HMAC-SHA256 key from a secret string. */
 export const importKey = (secret: string) =>
@@ -129,12 +146,13 @@ export const importKey = (secret: string) =>
  *  die with the isolate. */
 export const randomKey = () => crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]) as Promise<CryptoKey>;
 
-/** Signs a transcript (bounded first) as of `now`. */
-export async function sign(key: CryptoKey, transcript: Transcript, now = Date.now()): Promise<SignedState> {
+/** Signs a transcript (bounded first) as of `now`, for a conversation (a
+ *  new one, counting the transcript's turns, by default). */
+export async function sign(key: CryptoKey, transcript: Transcript, now = Date.now(), c: Conversation = { cid: newCid(), turns: transcript.length }): Promise<SignedState> {
 	const t = bound(transcript);
 	const issuedAt = Math.floor(now);
-	const mac = await crypto.subtle.sign("HMAC", key, signed(TRANSCRIPT_VERSION, issuedAt, t));
-	return { v: TRANSCRIPT_VERSION, issuedAt, transcript: t, sig: b64url(mac) };
+	const mac = await crypto.subtle.sign("HMAC", key, signed(TRANSCRIPT_VERSION, issuedAt, c, t));
+	return { v: TRANSCRIPT_VERSION, issuedAt, cid: c.cid, turns: c.turns, transcript: t, sig: b64url(mac) };
 }
 
 /** Why a state was refused. */
@@ -142,17 +160,21 @@ export type Refusal = "shape" | "version" | "expired" | "signature";
 
 /** The transcript a state carries, if the Worker signed it, recently, in
  *  this version; else why not. Never throws. */
-export async function verify(key: CryptoKey, raw: unknown, now = Date.now()): Promise<{ ok: true; transcript: Transcript } | { ok: false; reason: Refusal }> {
+export async function verify(
+	key: CryptoKey,
+	raw: unknown,
+	now = Date.now(),
+): Promise<({ ok: true; transcript: Transcript } & Conversation) | { ok: false; reason: Refusal }> {
 	if (raw && typeof raw === "object" && "v" in raw && (raw as { v: unknown }).v !== TRANSCRIPT_VERSION) return { ok: false, reason: "version" };
 	const p = SignedState.safeParse(raw);
 	if (!p.success) return { ok: false, reason: "shape" };
-	const { v, issuedAt, transcript, sig } = p.data;
+	const { v, issuedAt, cid, turns, transcript, sig } = p.data;
 	if (issuedAt > now + SKEW_MS || now - issuedAt > MAX_AGE_MS) return { ok: false, reason: "expired" };
 	const mac = unb64url(sig);
 	if (!mac) return { ok: false, reason: "signature" };
 	try {
-		const good = await crypto.subtle.verify("HMAC", key, mac, signed(v, issuedAt, transcript));
-		return good ? { ok: true, transcript } : { ok: false, reason: "signature" };
+		const good = await crypto.subtle.verify("HMAC", key, mac, signed(v, issuedAt, { cid, turns }, transcript));
+		return good ? { ok: true, transcript, cid, turns } : { ok: false, reason: "signature" };
 	} catch {
 		return { ok: false, reason: "signature" };
 	}

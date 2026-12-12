@@ -21,7 +21,7 @@
 
 import { ask, isSuggestion, MAX_QUESTION, opening, type AskOptions, type Load } from "./core/ask";
 import { encodeEvent, type AskEvent } from "./core/events";
-import { importKey, randomKey, sign, verify, type Transcript, type TranscriptTurn } from "./core/transcript";
+import { importKey, newCid, randomKey, sign, verify, type Transcript, type TranscriptTurn } from "./core/transcript";
 import { anthropicStream, type StreamMessage } from "./ai/claude";
 import { claudeModel } from "./ai/converse";
 
@@ -234,11 +234,15 @@ export async function handle(req: Request, env: Env, load: Load, connect: Connec
 	const opts: AskOptions = { ...options(env, connect), signal: leave.signal };
 	// A conversation: only by POST, and only with a key to sign it.
 	const key = post ? signingKey(env, log) : null;
+	// The conversation: its id and the turns before this one (a new one
+	// unless a state verifies).
+	let cid = newCid();
+	let turns = 0;
 	if (key) {
 		let history: Transcript = [];
 		if (state !== undefined) {
 			const v = await verify(await key, state);
-			if (v.ok) history = v.transcript;
+			if (v.ok) ({ transcript: history, cid, turns } = v);
 			else {
 				log(JSON.stringify({ event: "chat_state", refused: v.reason }));
 				opts.note = FRESH_START;
@@ -247,7 +251,7 @@ export async function handle(req: Request, env: Env, load: Load, connect: Connec
 		opts.history = history;
 		opts.onTurn = async (turn: TranscriptTurn | null) => {
 			const next = turn ? [...history, turn] : history;
-			return [{ type: "state", id: "x1", state: await sign(await key, next) }];
+			return [{ type: "state", id: "x1", state: await sign(await key, next, Date.now(), { cid, turns: turns + (turn ? 1 : 0) }) }];
 		};
 	}
 	// Over the rate: no model for this one (a suggestion still answers).

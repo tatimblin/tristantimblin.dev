@@ -614,8 +614,10 @@ test.describe("/chat", () => {
 		/** A signed state as the Worker sends it (the page never checks the
 		 *  signature, only the shape). */
 		const state = (n: number) => ({
-			v: 1,
+			v: 2,
 			issuedAt: 1_765_000_000_000 + n,
+			cid: "abcdefghijklmnop",
+			turns: n,
 			transcript: [{ q: `question ${n}`, rounds: [], a: `answer ${n}` }],
 			sig: String(n).padEnd(43, "A"),
 		});
