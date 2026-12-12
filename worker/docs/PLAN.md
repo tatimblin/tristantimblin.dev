@@ -128,8 +128,8 @@ checks on every sentence before it shows, and direct control of fallbacks and
 cache breakpoints. At most 3 tool rounds; tools run concurrently and are
 cached by TTL; the final text streams sentence by sentence through the
 grounding check, falling back to templates. `decline` (off-topic, with fixed
-copy) and `suggest_followups` (registry ids only, so every follow-up is free
-and answerable) are tools. History is held by the client, HMAC-signed by the
+copy) is a tool; follow-ups are derived from the tools that ran (Decision 5),
+each one free and answerable. History is held by the client, HMAC-signed by the
 Worker so a visitor can't forge earlier "Tristan" turns, capped at ~12 turns.
 A Durable Object per conversation is a later option for resumable streams.
 
@@ -222,7 +222,7 @@ sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 **Phase 3: conversation**
 11. `converse()` loop, streaming, sentence-level grounding (single turn). (Done 2026-12-12, not yet run against the live API: `worker/src/ai/converse.ts`; at most 3 tool rounds, the step after the last may only write, a 20s turn deadline and an 8s quiet limit per stream; widgets land before the words; tests run on a fake of the SDK stream, `ai/fake-stream.ts`.)
 12. `POST /ask` with the signed transcript; multi-turn; abort cancels the model call. (Done 2026-12-12, not yet run against the live API: `core/transcript.ts` keeps each turn's question, tool rounds and the words shown, 6 turns / 24 KB, HMAC-signed with `CHAT_SIGNING_KEY`; `ai/history.ts` replays it without thinking blocks, a cache breakpoint on its last block; a `state` event before `done`, a `note` when a state is refused; the page keeps it in sessionStorage, `clear` drops it; rides gained `weeks_ago`; the request's signal and the stream's cancel abort the model stream.)
-13. `profile`, `decline`, `suggest_followups`.
+13. `profile`, `decline`, `suggest_followups`. (Done 2026-12-12, not yet run against the live API: `capabilities/profile.ts` holds the public facts the site publishes (name, role, statement, San Francisco, links), a closed `topic`, a `list` card, TODOs for what isn't published; a reply after it, or with no tool, must name nothing the sources don't (`ai/shared.ts` unknownNames: capitalised names, links, handles; lowercase claims aren't caught). `decline` is a strict tool with a reason; alone in its round it ends the turn with the shrug, and a step's words before any tool are held to its end, so a decline never shows model text. Follow-ups are derived, not model-written (Decision 5). Voice: a sentence giving Tristan's data as the visitor's ("Your lifetime total…") falls back to the template.)
 14. Daily budget Durable Object, `limit` event, logging by conversation id (no IPs).
 15. Golden-set evals in CI; Sonnet 5.5 vs Haiku 5.5 at low effort.
 
@@ -249,3 +249,13 @@ capability as a tool, plus `ask_tristan` over the conversation loop.
    2026-12-12).
 4. **Open: SSH's cost.** `ssh tristantimblin.dev` needs Cloudflare Pro plus the
    Spectrum add-on. Not needed until Phase 5.
+5. **Follow-ups are derived, not a `suggest_followups` tool** (decided
+   2026-12-12). Each capability's `followups(input, result)` offers
+   suggestion ids or template questions with a slot ("how much did you ride
+   in October 2026?", "… a week ago?"); the registry keeps only those that
+   parse back, through the fast path, to exactly the call they offer, aren't
+   what just ran, fit 60 characters, at most three, else the static
+   suggestions. A model tool would cost output tokens on every turn, needs
+   the model to remember it, and a tool call after the words turns the last
+   step into a tool round to special-case; derived ones cost nothing, can't
+   be steered by the question, and every one is free to click.
