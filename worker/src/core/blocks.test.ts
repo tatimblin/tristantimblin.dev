@@ -50,7 +50,30 @@ describe("protocol v2's repeated ids", () => {
 			),
 		).toEqual(["add", "add", "add", "add", "add"]);
 	});
-	test("start and widget-patch draw nothing (patches are reserved)", () => {
+	test("start draws nothing, nor does a patch for no widget", () => {
 		expect(ops({ type: "start", v: 2, id: "m1" }, { type: "widget-patch", id: "w1", patch: [] })).toEqual(["skip", "skip"]);
+	});
+	test("widget-patch replaces its widget: data patched, text rewritten", () => {
+		const b = blocks();
+		const data = { name: "music", title: "spotify · now playing", value: "New Slang" };
+		const w = { type: "widget", id: "w1", kind: "stat", v: 1, status: "ready", data, text: "old" } as const;
+		b.apply(w);
+		const c = b.apply({ type: "widget-patch", id: "w1", patch: [{ op: "replace", path: "/value", value: "Caring Is Creepy" }] });
+		expect(c).toMatchObject({ op: "replace", prev: { data: { value: "New Slang" } }, event: { type: "widget", id: "w1", data: { value: "Caring Is Creepy" } } });
+		expect(c.op === "replace" && c.event.type === "widget" && c.event.text).toBe("spotify · now playing: Caring Is Creepy");
+		expect(data.value).toBe("New Slang");
+		// Patches stack on the patched data.
+		b.apply({ type: "widget-patch", id: "w1", patch: [{ op: "add", path: "/unit", value: "♪" }] });
+		expect(b.get("w1")).toMatchObject({ data: { value: "Caring Is Creepy", unit: "♪" } });
+	});
+	test("a patch that doesn't apply, or breaks the kind's shape, is skipped", () => {
+		const b = blocks();
+		b.apply({ type: "widget", id: "w1", kind: "stat", v: 1, status: "ready", data: { title: "t", value: "v" }, text: "t: v" });
+		expect(b.apply({ type: "widget-patch", id: "w1", patch: [{ op: "replace", path: "/nope", value: 1 }] }).op).toBe("skip");
+		expect(b.apply({ type: "widget-patch", id: "w1", patch: [{ op: "remove", path: "/value" }] }).op).toBe("skip");
+		expect(b.apply({ type: "widget-patch", id: "w1", patch: [{ op: "test", path: "/value", value: "x" }] }).op).toBe("skip");
+		expect(b.get("w1")).toMatchObject({ data: { value: "v" } });
+		b.apply({ type: "text", id: "t1", delta: "a" });
+		expect(b.apply({ type: "widget-patch", id: "t1", patch: [] }).op).toBe("skip");
 	});
 });

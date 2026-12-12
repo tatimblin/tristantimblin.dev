@@ -1,7 +1,7 @@
 // The one shape every answer takes, whoever draws it: protocol v2.
 //
 // The /ask Worker turns a question into a stream of these events, one JSON
-// object per line (NDJSON). The website's terminal (src/terminal/client.ts)
+// object per line (NDJSON). The website's transcript (src/chat/client.ts)
 // draws them; a later SSH server draws the same stream as ANSI, and an MCP
 // server can expose the same tools. So nothing here knows about pixels, rows
 // or colours. The schemas below are the protocol: every type is inferred from
@@ -15,7 +15,8 @@
 //   always has the same ids. They mean nothing across streams.
 // - A repeated id updates what that id drew, never draws it twice: `text`
 //   appends its delta, `tool` updates the tool line (running → done), and
-//   `widget`, `heading`, `suggest`, `doodle` and `compose` replace it. An id
+//   `widget`, `heading`, `suggest`, `doodle` and `compose` replace it; a
+//   `widget-patch` patches the widget with its id. An id
 //   belongs to the type that used it first. (`core/blocks.ts` is these rules
 //   as code, for any surface.)
 // - Forward compatible: a client skips a line that isn't JSON, has a `type`
@@ -99,7 +100,9 @@ export const PatchOp = z.discriminatedUnion("op", [
 ]);
 
 /** A live change to a widget already drawn (now playing's progress), by its
- *  id. Reserved: nothing emits it yet, and clients skip it. */
+ *  id: its data patched (core/patch.ts), checked against its kind, its text
+ *  rewritten (core/blocks.ts). Nothing emits it yet; a patch for no widget,
+ *  or one that doesn't apply, is skipped. */
 export const WidgetPatchEvent = z.object({ type: z.literal("widget-patch"), id: Id, patch: z.array(PatchOp) });
 
 /** One run of a heading: plain words, or a phrase that does something. */
