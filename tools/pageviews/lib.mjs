@@ -35,6 +35,28 @@ const RECENT_DAYS = 30;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * Waits before each retry of a request GoatCounter answered with a transient
+ * failure. Hosted GoatCounter intermittently answers a valid, authorised API
+ * request with its HTML "Not found" page (most nightly runs from 2026-10-28 to
+ * 2026-12-11 died on their first /stats/total that way, with the same query
+ * shape that passed on other nights), so a 404 is retried like a 5xx or a
+ * dropped connection. 401/403 and other 4xx are real and fail at once.
+ */
+const RETRY_DELAYS_MS = [2_000, 5_000, 15_000];
+
+/**
+ * How long to wait before retrying a failed request, or null to give up.
+ * `status` is the HTTP status, or 0 for a network error; `attempt` counts the
+ * retries already made. A 429 waits out `resetSeconds` (X-Rate-Limit-Reset).
+ */
+export function retryDelay(status, attempt, resetSeconds = 0) {
+	if (attempt >= RETRY_DELAYS_MS.length) return null;
+	if (status === 429) return (Number(resetSeconds) || 1) * 1000 + 100;
+	if (status === 0 || status === 404 || status >= 500) return RETRY_DELAYS_MS[attempt];
+	return null;
+}
+
 /** Whether a ledger has anything in it yet. */
 const isEmptyLedger = (ledger) => !ledger?.days?.length && !ledger?.pathDays?.length;
 

@@ -12,6 +12,7 @@ import {
 	looksStale,
 	planWindow,
 	requestChunks,
+	retryDelay,
 	summarise,
 	totalQuery,
 	totalStats,
@@ -259,5 +260,27 @@ describe("stale-auth guard", () => {
 		expect(
 			looksStale([{ date: "2026-10-01", visitors: 4 }], [{ date: "2026-10-20", visitors: 1 }], "2026-10-20"),
 		).toBe(false);
+	});
+});
+
+describe("retryDelay", () => {
+	test("retries GoatCounter's spurious 404s, 5xx and network errors with backoff", () => {
+		expect([0, 1, 2].map((attempt) => retryDelay(404, attempt))).toEqual([2_000, 5_000, 15_000]);
+		expect(retryDelay(502, 0)).toBe(2_000);
+		expect(retryDelay(0, 1)).toBe(5_000);
+	});
+
+	test("gives up after three retries", () => {
+		expect(retryDelay(404, 3)).toBeNull();
+		expect(retryDelay(429, 3, "2")).toBeNull();
+	});
+
+	test("waits out a 429's reset", () => {
+		expect(retryDelay(429, 0, "2")).toBe(2_100);
+		expect(retryDelay(429, 0, null)).toBe(1_100);
+	});
+
+	test("fails at once on a bad key, a missing permission or a bad request", () => {
+		for (const status of [400, 401, 403]) expect(retryDelay(status, 0)).toBeNull();
 	});
 });

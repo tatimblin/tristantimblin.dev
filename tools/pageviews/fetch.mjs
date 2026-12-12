@@ -44,6 +44,7 @@ import {
 	looksStale,
 	planWindow,
 	requestChunks,
+	retryDelay,
 	summarise,
 	totalQuery,
 	totalStats,
@@ -78,24 +79,39 @@ function client(code, token) {
 			const wait = last + SPACING_MS - Date.now();
 			if (wait > 0) await sleep(wait);
 			last = Date.now();
-			const response = await fetch(`${base}${path}?${query}`, {
-				headers: { authorization: `Bearer ${token}`, accept: "application/json" },
-			});
-			if (response.status === 429 && attempt < 3) {
-				const reset = Number(response.headers.get("x-rate-limit-reset")) || 1;
-				await sleep(reset * 1000 + 100);
+			const where = `GoatCounter ${path}?${query}`;
+			let response;
+			try {
+				response = await fetch(`${base}${path}?${query}`, {
+					headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+				});
+			} catch (err) {
+				const delay = retryDelay(0, attempt);
+				if (delay === null) throw new Error(`${where}: ${err?.message ?? err}`);
+				console.warn(`::warning::${where}: ${err?.message ?? err}; retrying in ${delay}ms.`);
+				await sleep(delay);
 				continue;
 			}
-			if (!response.ok) {
-				const hint =
-					response.status === 401
-						? " (bad API key)"
-						: response.status === 403
-							? " (the key lacks a permission: it needs read-stats)"
-							: "";
-				throw new Error(`GoatCounter ${path} ${response.status}${hint}: ${await response.text()}`);
+			if (response.ok) return response.json();
+
+			const body = await response.text();
+			const delay = retryDelay(response.status, attempt, response.headers.get("x-rate-limit-reset"));
+			if (delay !== null) {
+				console.warn(`::warning::${where} ${response.status}; retry ${attempt + 1} in ${delay}ms.`);
+				await sleep(delay);
+				continue;
 			}
-			return response.json();
+			const hint =
+				response.status === 401
+					? " (bad API key)"
+					: response.status === 403
+						? " (the key lacks a permission: it needs read-stats)"
+						: "";
+			// GoatCounter's error pages are whole HTML documents: keep the log readable.
+			const detail = body.match(/<h1>([^<]*)<\/h1>\s*<p>([^<]*)<\/p>/);
+			throw new Error(
+				`${where} ${response.status}${hint}: ${detail ? `${detail[1]}: ${detail[2]}` : body.slice(0, 500)}`,
+			);
 		}
 	};
 }
