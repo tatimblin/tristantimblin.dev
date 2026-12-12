@@ -212,3 +212,59 @@ const YOU_DID = /\byou(?:'ve|’ve| have| had|'re|’re| are| were)?\s+(?:rode|r
  *  first person, whoever "my" meant in the question. Independent of the
  *  facts: a correct figure said to the wrong person still fails. */
 export const addressesVisitor = (sentence: string): boolean => YOUR.test(sentence) || YOU_DID.test(sentence);
+
+// QUOTES ---------------------------------------------------------------------
+
+/** Text as quotes are compared: curly quotes and apostrophes straight,
+ *  dashes plain, spaces collapsed, lowercase. */
+const forQuote = (s: string) =>
+	s
+		.replace(/[“”„‟″]/g, '"')
+		.replace(/[‘’‚‛′]/g, "'")
+		.replace(/[–—]/g, "-")
+		.replace(/\s+/g, " ")
+		.toLowerCase();
+
+/** An ellipsis, where a quote skips words. */
+const ELLIPSIS = /…|\.{3}/;
+/** What may wrap a quote's words without being them: space, the ellipsis
+ *  and the punctuation a sentence puts around a quote. */
+const QUOTE_EDGES = /^[\s.…,;:!?'-]+|[\s.…,;:!?'-]+$/g;
+
+/** The runs of words a sentence puts in double quotation marks, straight
+ *  or curly. A sentence is a piece of the reply (ai/sentences.ts), so a
+ *  quote may run past it: an opening mark left without its close quotes to
+ *  the sentence's end, and a closing mark without its opening, from the
+ *  sentence's start. */
+export function quotesIn(sentence: string): string[] {
+	const out: string[] = [];
+	const rest = sentence.replace(/[“"]([^“”"]*)[”"]/g, (_, q: string) => (out.push(q), " "));
+	// One mark left: a curly close, or a straight one with nothing but
+	// punctuation after it, closes a quote that began before this sentence;
+	// any other opens one that runs past it.
+	const at = rest.search(/[“”"]/);
+	if (at >= 0) {
+		const closes = rest[at] === "”" || (rest[at] === '"' && /^[\s.,;:!?)\]]*$/.test(rest.slice(at + 1)));
+		out.push(closes ? rest.slice(0, at) : rest.slice(at + 1));
+	}
+	return out.map((q) => q.trim()).filter(Boolean);
+}
+
+/** The quotes in `text` that aren't in the sources word for word: each
+ *  quoted run (its pieces between ellipses, each) must be a substring of
+ *  one source, comparing as forQuote does, its edges' punctuation aside.
+ *  Empty when every quote is the sources' own words. Pass the tools' facts
+ *  (a post's passages, its title) and template sentences, never the
+ *  visitor's question: a reply may not put words in Tristan's mouth. */
+export function misquoted(text: string, sources: string[]): string[] {
+	const known = sources.map(forQuote);
+	const bad: string[] = [];
+	for (const q of quotesIn(text)) {
+		const pieces = forQuote(q)
+			.split(ELLIPSIS)
+			.map((p) => p.replace(QUOTE_EDGES, ""))
+			.filter(Boolean);
+		if (pieces.some((p) => !known.some((k) => k.includes(p)))) bad.push(q);
+	}
+	return bad;
+}

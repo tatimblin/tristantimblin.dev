@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { recentMonths } from "../core/format";
-import { addressesVisitor, fenced, numbersCheck, ungrounded, unknownNames } from "./shared";
+import { addressesVisitor, fenced, misquoted, numbersCheck, quotesIn, ungrounded, unknownNames } from "./shared";
 import { profileFacts, profileText } from "../capabilities/profile";
 
 test("recentMonths", () => {
@@ -117,5 +117,33 @@ describe("addressesVisitor", () => {
 		expect(addressesVisitor("My lifetime total is 552.3 miles.")).toBe(false);
 		expect(addressesVisitor("I've ridden 552.3 miles over 125 rides.")).toBe(false);
 		expect(addressesVisitor("You can ask me about my rides.")).toBe(false);
+	});
+});
+
+describe("misquoted", () => {
+	const PASSAGE = "sub-human doesn't add a workflow of its own. It runs as a Claude Code hooks module and adds a networking layer between sessions.";
+	const sources = [PASSAGE, "Introducing sub-human: subagents, for humans"];
+	test("the quoted runs of a sentence: straight or curly, and one that runs past it", () => {
+		expect(quotesIn('In "A" I wrote “b c”.')).toEqual(["A", "b c"]);
+		expect(quotesIn('I wrote: "It runs as a hook.')).toEqual(["It runs as a hook."]);
+		expect(quotesIn('Native to Claude Code."')).toEqual(["Native to Claude Code."]);
+		expect(quotesIn("Native to Claude Code.” Then more.")).toEqual(["Native to Claude Code."]);
+		expect(quotesIn("No quotes, it's fine.")).toEqual([]);
+	});
+	test("an exact quote passes: any case, curly or straight, its edges' punctuation and ellipses aside", () => {
+		expect(misquoted('I wrote that it "runs as a Claude Code hooks module."', sources)).toEqual([]);
+		expect(misquoted("In “Introducing sub-human: subagents, for humans” I wrote: “sub-human doesn’t add a workflow of its own.”", sources)).toEqual([]);
+		expect(misquoted('"It runs as a Claude Code hooks module … between sessions."', sources)).toEqual([]);
+		expect(misquoted('"…adds a networking layer"', sources)).toEqual([]);
+	});
+	test("a misquote fails: words changed, added, or not in any source", () => {
+		expect(misquoted('I wrote that it "runs as a Claude Code plugin."', sources)).toEqual(["runs as a Claude Code plugin."]);
+		expect(misquoted('"It runs as a hooks module"', sources)).toEqual(["It runs as a hooks module"]);
+		expect(misquoted('"It runs as a Claude Code hooks module … and it is free."', sources)).toEqual(["It runs as a Claude Code hooks module … and it is free."]);
+		expect(misquoted("I call it “the room”.", sources)).toEqual(["the room"]);
+	});
+	test("pieces of one quote must each be in a source, not split across two", () => {
+		expect(misquoted('"subagents, for humans … a networking layer"', sources)).toEqual([]);
+		expect(misquoted('"for humans adds a networking layer"', sources)).toHaveLength(1);
 	});
 });
