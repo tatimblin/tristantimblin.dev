@@ -15,9 +15,12 @@
 			"migrations_dir": "migrations"
 		}
 	],
-	// Hourly, at :07 (off the top of the hour). A run with nothing new is two
-	// small requests; a rebuild takes up to 60 pages a run.
-	"triggers": { "crons": ["7 * * * *"] },
+	// Each source names its cron (src/sources.ts).
+	// - "7 * * * *": music, hourly. A run with nothing new is two small
+	//   requests; a rebuild takes up to 60 pages a run.
+	// - "47 13 * * *": the daily sources (hevy, github, pageviews), before
+	//   the 14:00 UTC nightly build.
+	"triggers": { "crons": ["7 * * * *", "47 13 * * *"] },
 	"vars": {
 		// listenbrainz.org/user/tristimb. The optional LISTENBRAINZ_TOKEN
 		// secret raises the rate limit: `bunx wrangler@4 secret put

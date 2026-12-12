@@ -2,9 +2,10 @@
 // the MCP server. Inputs are checked here, since a model writes them.
 
 import type { DB } from "../db";
+import { BadInput } from "../source";
 import { local, norm, SEP, type Kind } from "./aggregate";
 
-export class BadInput extends Error {}
+export { BadInput };
 
 const clamp = (n: unknown, max: number, dflt: number) => {
 	const v = n === undefined ? dflt : Number(n);
