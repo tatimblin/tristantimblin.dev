@@ -43,6 +43,15 @@ the tool definitions, dispatch, suggestions and the opening's links from them:
   Anthropic option for this simple tool picking; switching is a small change
   in `src/ai/claude.ts` (`MODEL`, and dropping the refusal fallback, which
   Haiku doesn't offer).
+  Both requests send the tools and system prompt first, with one cache
+  breakpoint on the system prompt's last block, so that prefix is cached for
+  5 minutes (each read refreshes it): the write step reads what the pick step
+  wrote, and so does every question after it inside the window. Reads cost
+  0.05x input, writes 1.25x. The prefix must reach 512 tokens on Sonnet 5.5
+  or nothing caches, with no error (it's roughly 600 tokens of tools and
+  prompt, plus the API's own tool-use preamble). It carries nothing per
+  request (the date is in the user turn); the rides tool's month list changes
+  it once a month, on the 1st (UTC).
 - **`workers-ai`** (`src/ai/workers-ai.ts`): Cloudflare Workers AI.
   Clef-flash picks the tools and the month, and Gemma 4 26B writes the line. It
   runs on the Worker's `AI` binding, so there is no API key: it's billed to the
@@ -64,6 +73,22 @@ words in Tristan's mouth, but they are guards, not guarantees.
 - **Whole site:** with Claude, a monthly spend limit on the key's workspace in
   the Claude Console. With Workers AI, an AI Gateway (see below) can add a
   gateway-wide rate limit and spend cap.
+
+## Token usage
+
+Each Claude request logs one JSON line (no question, no IP):
+
+```json
+{"event":"claude_usage","step":"pick","model":"claude-sonnet-5-5","stop_reason":"tool_use","input_tokens":40,"cache_creation_input_tokens":910,"cache_read_input_tokens":0,"output_tokens":60}
+```
+
+`wrangler dev` prints them in its terminal (`| grep claude_usage`); deployed,
+they're in the Worker's logs (`bunx wrangler@4 tail`, or Workers Logs).
+`input_tokens` is only the uncached part. On a question's `write` line,
+`cache_read_input_tokens` should be the size of the prefix; a
+`cache_creation_input_tokens` on every line means something in the tools or
+system prompt is changing between requests, and 0 in both means the prefix
+is under 512 tokens.
 
 ## Run it locally
 

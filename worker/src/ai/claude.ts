@@ -50,6 +50,30 @@ export function system(reg: Registry = REGISTRY): string {
 
 export const SYSTEM = system();
 
+/** Where the usage lines go: console.log in the Worker (wrangler dev prints
+ *  it; Workers Logs keeps it), something else in tests. */
+export type Log = (line: string) => void;
+
+/** One JSON line per request: the model that answered and its token counts,
+ *  cache reads and writes included. Nothing about the visitor or the
+ *  question. A field the response lacks is null. */
+function logUsage(log: Log, step: "pick" | "write", m: Anthropic.Beta.BetaMessage) {
+	const u: Partial<Anthropic.Beta.BetaUsage> = m?.usage ?? {};
+	const n = (v: unknown) => (typeof v === "number" ? v : null);
+	log(
+		JSON.stringify({
+			event: "claude_usage",
+			step,
+			model: typeof m?.model === "string" ? m.model : null,
+			stop_reason: m?.stop_reason ?? null,
+			input_tokens: n(u.input_tokens),
+			cache_creation_input_tokens: n(u.cache_creation_input_tokens),
+			cache_read_input_tokens: n(u.cache_read_input_tokens),
+			output_tokens: n(u.output_tokens),
+		}),
+	);
+}
+
 /** The tool definitions: the registry's, sorted by name, strict. */
 export const tools = (today: string, reg: Registry = REGISTRY): Anthropic.Beta.BetaTool[] =>
 	reg.tools(today) as Anthropic.Beta.BetaTool[];
@@ -68,12 +92,25 @@ function usable(m: Anthropic.Beta.BetaMessage, sources: string[]): string | null
 	return numbersCheck(text, sources) ? text : null;
 }
 
-export function claudeModel(create: CreateMessage, reg: Registry = REGISTRY): Model {
+export function claudeModel(create: CreateMessage, reg: Registry = REGISTRY, log: Log = console.log): Model {
 	return async (question, today): Promise<ModelStep> => {
+		// PROMPT CACHING. The cache is a prefix match over tools, then system,
+		// then messages. One breakpoint, on the system prompt's last block,
+		// caches the tools and the system prompt together (5 minutes, refreshed
+		// by each read), so a question's write request reads what its pick
+		// request wrote, and so does every question after it within the TTL.
+		// Below 512 tokens nothing caches, silently. Any byte change in tools or
+		// system misses the cache, so neither may carry the date, the question
+		// or anything else per request: the date goes in the user turn. The
+		// one change that is meant to happen: the rides tool's month enum is
+		// built from today (recentMonths), so the prefix changes on the 1st of
+		// each month (UTC). A request answered by the fallback model has its
+		// own cache. No automatic caching: it would mark the unique tail (the
+		// question, the tool results) and only add write cost.
 		const base = {
 			model: MODEL,
 			max_tokens: 2000,
-			system: system(reg),
+			system: [{ type: "text" as const, text: system(reg), cache_control: { type: "ephemeral" as const } }],
 			tools: tools(today, reg),
 			// Low effort suits quick chat answers: little or no thinking first.
 			output_config: { effort: "low" as const },
@@ -84,6 +121,7 @@ export function claudeModel(create: CreateMessage, reg: Registry = REGISTRY): Mo
 		};
 		const user: Anthropic.Beta.BetaMessageParam = { role: "user", content: `Today is ${today}.\n\n${fenced(question)}` };
 		const first = await create({ ...base, messages: [user] });
+		logUsage(log, "pick", first);
 		if (first.stop_reason === "refusal" || first.stop_reason === "max_tokens") throw new Error(`no answer: ${first.stop_reason}`);
 
 		// Any words it wrote without a tool are dropped: the site's own fixed
@@ -108,6 +146,7 @@ export function claudeModel(create: CreateMessage, reg: Registry = REGISTRY): Mo
 					...base,
 					messages: [user, { role: "assistant", content: first.content }, { role: "user", content: toolResults }],
 				});
+				logUsage(log, "write", second);
 				return usable(second, [...outcomes.flatMap((o) => o.facts), fallback, today]);
 			},
 		};

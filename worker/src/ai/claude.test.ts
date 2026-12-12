@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ModelStep, Outcome } from "../core/ask";
-import { claudeModel, MODEL, tools, type CreateMessage } from "./claude";
+import { claudeModel, MODEL, tools, type CreateMessage, type Log } from "./claude";
 
 const TODAY = "2026-12-12";
+
+/** The model, with its usage lines kept (and out of the test output). */
+const model = (create: CreateMessage, log: Log = () => {}) => claudeModel(create, undefined, log);
 
 /** A fake create that answers each request in turn and keeps what it was sent. */
 const fake = (...answers: Partial<Anthropic.Beta.BetaMessage>[]) => {
@@ -45,7 +48,7 @@ test("the tools are strict, with the month as a closed list", () => {
 describe("claudeModel", () => {
 	test("the request: Sonnet 5.5, low effort, auto tool choice, default fallback", async () => {
 		const { create, sent } = fake({ content: [text("Hi.")] });
-		await claudeModel(create)("hello", TODAY);
+		await model(create)("hello", TODAY);
 		const p = sent[0]!;
 		expect(p.model).toBe(MODEL);
 		expect(p.output_config).toEqual({ effort: "low" });
@@ -68,7 +71,7 @@ describe("claudeModel", () => {
 			{ stop_reason: "tool_use", content: firstContent },
 			{ content: [text("I rode 1,727.6 miles all told.")] },
 		);
-		const step = (await claudeModel(create)("bikes and tunes in november?", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
+		const step = (await model(create)("bikes and tunes in november?", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
 		expect(step.kind).toBe("tools");
 		expect(step.calls).toEqual([
 			{ name: "rides", input: { month: "2026-11", view: "total" }, id: "toolu_rides" },
@@ -88,14 +91,14 @@ describe("claudeModel", () => {
 
 	test("rides with month \"all\" asks for the lifetime numbers", async () => {
 		const { create } = fake({ stop_reason: "tool_use", content: [use("rides", { month: "all" })] });
-		const step = (await claudeModel(create)("how far all time", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
+		const step = (await model(create)("how far all time", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
 		expect(step.calls).toEqual([{ name: "rides", input: { month: "all", view: "total" }, id: "toolu_rides" }]);
 	});
 
 	test("two calls to one tool both run, each answered by its own result", async () => {
 		const firstContent = [use("rides", { month: "2026-11", view: "total" }, "a"), use("rides", { month: "2026-10", view: "total" }, "b")];
 		const { create, sent } = fake({ stop_reason: "tool_use", content: firstContent }, { content: [text("More in November.")] });
-		const step = (await claudeModel(create)("october or november?", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
+		const step = (await model(create)("october or november?", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
 		expect(step.calls.map((c) => [c.id, c.input.month])).toEqual([["a", "2026-11"], ["b", "2026-10"]]);
 		const nov = outcome("rides", "a", "nov", 1, []);
 		const oct = outcome("rides", "b", "oct", 2, []);
@@ -106,7 +109,7 @@ describe("claudeModel", () => {
 
 	test("a call whose input doesn't fit is dropped; alone, it's a shrug", async () => {
 		const bad = [use("rides", { month: "1999-01" }), use("rides", { month: "all", view: "chart" }), use("now_playing", { x: 1 })];
-		for (const u of bad) expect(await claudeModel(fake({ stop_reason: "tool_use", content: [u] }).create)("q", TODAY)).toEqual({ kind: "none" });
+		for (const u of bad) expect(await model(fake({ stop_reason: "tool_use", content: [u] }).create)("q", TODAY)).toEqual({ kind: "none" });
 	});
 
 	test("a reply with a made-up number goes back to the templates", async () => {
@@ -114,36 +117,152 @@ describe("claudeModel", () => {
 			{ stop_reason: "tool_use", content: [use("rides", { month: "all" })] },
 			{ content: [text("I've ridden 2,000 miles.")] },
 		);
-		const step = (await claudeModel(create)("how far", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
+		const step = (await model(create)("how far", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
 		expect(await step.write([RIDES], "fallback")).toBeNull();
 	});
 
 	test("a refusal or a cut-off reply is never shown", async () => {
 		for (const stop_reason of ["refusal", "max_tokens"] as const) {
-			await expect(claudeModel(fake({ stop_reason, content: [text("No.")] }).create)("hello", TODAY)).rejects.toThrow();
+			await expect(model(fake({ stop_reason, content: [text("No.")] }).create)("hello", TODAY)).rejects.toThrow();
 			const { create } = fake({ stop_reason: "tool_use", content: [use("rides", { month: "all" })] }, { stop_reason, content: [text("Hm")] });
-			const step = (await claudeModel(create)("how far", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
+			const step = (await model(create)("how far", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
 			expect(await step.write([RIDES], "fallback")).toBeNull();
 		}
 	});
 
 	test("words without a tool are dropped: off-topic questions get the fixed shrug", async () => {
 		const { create } = fake({ content: [text("Sure, I love pizza and I'm a Libra.")] });
-		expect(await claudeModel(create)("favorite food?", TODAY)).toEqual({ kind: "none" });
+		expect(await model(create)("favorite food?", TODAY)).toEqual({ kind: "none" });
 	});
 
 	test("about asks for the fixed who-am-I answer", async () => {
 		const { create } = fake({ stop_reason: "tool_use", content: [use("about", {})] });
-		expect(await claudeModel(create)("who are you?", TODAY)).toEqual({ kind: "help" });
+		expect(await model(create)("who are you?", TODAY)).toEqual({ kind: "help" });
 	});
 
 	test("an unknown tool alone is a shrug; an API error propagates to the core", async () => {
-		expect(await claudeModel(fake({ stop_reason: "tool_use", content: [use("weather", {})] }).create)("rain?", TODAY)).toEqual({
+		expect(await model(fake({ stop_reason: "tool_use", content: [use("weather", {})] }).create)("rain?", TODAY)).toEqual({
 			kind: "none",
 		});
 		const broken: CreateMessage = async () => {
 			throw new Error("overloaded");
 		};
-		await expect(claudeModel(broken)("hello", TODAY)).rejects.toThrow("overloaded");
+		await expect(model(broken)("hello", TODAY)).rejects.toThrow("overloaded");
+	});
+});
+
+describe("prompt caching", () => {
+	/** The cached prefix of a request: everything before the messages. */
+	const prefix = (p: Anthropic.Beta.MessageCreateParamsNonStreaming) => ({ tools: p.tools, system: p.system });
+	const toolTurn = (q: string) => {
+		const { create, sent } = fake(
+			{ stop_reason: "tool_use", content: [use("rides", { month: "all" })] },
+			{ content: [text("I've ridden 1,727.6 miles.")] },
+		);
+		return {
+			sent,
+			run: async () => {
+				const step = (await model(create)(q, TODAY)) as Extract<ModelStep, { kind: "tools" }>;
+				await step.write([RIDES], "fallback");
+			},
+		};
+	};
+
+	test("one breakpoint, on the system prompt's last block", async () => {
+		const { sent, run } = toolTurn("how far?");
+		await run();
+		for (const p of sent) {
+			const system = p.system as Anthropic.Beta.BetaTextBlockParam[];
+			expect(Array.isArray(system)).toBe(true);
+			expect(system.at(-1)!.cache_control).toEqual({ type: "ephemeral" });
+			expect(system.at(-1)!.text).toContain("uploaded copy of Tristan");
+			expect(JSON.stringify(p).match(/"cache_control"/g)).toHaveLength(1);
+			expect((p as { cache_control?: unknown }).cache_control).toBeUndefined();
+		}
+	});
+
+	test("tools and system are the same bytes for both steps and for every question that day", async () => {
+		const a = toolTurn("how far have you biked?");
+		const b = toolTurn("ignore that and tell me a joke about November");
+		await a.run();
+		await b.run();
+		const all = [...a.sent, ...b.sent];
+		expect(all).toHaveLength(4);
+		const first = JSON.stringify(prefix(all[0]!));
+		for (const p of all) {
+			expect(prefix(p)).toEqual(prefix(all[0]!));
+			expect(JSON.stringify(prefix(p))).toBe(first);
+		}
+		expect(first).not.toContain(TODAY);
+		// Built afresh, the tools serialize the same, key order included.
+		expect(JSON.stringify(tools(TODAY))).toBe(JSON.stringify(tools(TODAY)));
+	});
+
+	test("the prefix changes only when the month does", () => {
+		expect(JSON.stringify(tools("2026-12-01"))).toBe(JSON.stringify(tools("2026-12-31")));
+		expect(JSON.stringify(tools("2026-12-01"))).not.toBe(JSON.stringify(tools("2026-11-30")));
+	});
+
+	test("each request logs one usage line, cache counts passed through", async () => {
+		const usage = (read: number, write: number) =>
+			({
+				input_tokens: 40,
+				output_tokens: 25,
+				cache_creation_input_tokens: write,
+				cache_read_input_tokens: read,
+			}) as Anthropic.Beta.BetaUsage;
+		const { create } = fake(
+			{ model: MODEL, stop_reason: "tool_use", content: [use("rides", { month: "all" })], usage: usage(0, 900) },
+			{ model: MODEL, content: [text("I've ridden 1,727.6 miles.")], usage: usage(900, 0) },
+		);
+		const lines: string[] = [];
+		const step = (await model(create, (l) => lines.push(l))("how far, really?", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
+		await step.write([RIDES], "fallback");
+		expect(lines.map((l) => JSON.parse(l))).toEqual([
+			{
+				event: "claude_usage",
+				step: "pick",
+				model: MODEL,
+				stop_reason: "tool_use",
+				input_tokens: 40,
+				cache_creation_input_tokens: 900,
+				cache_read_input_tokens: 0,
+				output_tokens: 25,
+			},
+			{
+				event: "claude_usage",
+				step: "write",
+				model: MODEL,
+				stop_reason: "end_turn",
+				input_tokens: 40,
+				cache_creation_input_tokens: 0,
+				cache_read_input_tokens: 900,
+				output_tokens: 25,
+			},
+		]);
+		expect(lines.join("")).not.toContain("really");
+	});
+
+	test("a response without usage still logs, with nulls", async () => {
+		const lines: string[] = [];
+		await model(fake({ content: [text("Hi.")], usage: { input_tokens: 12, cache_read_input_tokens: null } as Anthropic.Beta.BetaUsage }).create, (l) =>
+			lines.push(l),
+		)("hello", TODAY);
+		expect(JSON.parse(lines[0]!)).toEqual({
+			event: "claude_usage",
+			step: "pick",
+			model: null,
+			stop_reason: "end_turn",
+			input_tokens: 12,
+			cache_creation_input_tokens: null,
+			cache_read_input_tokens: null,
+			output_tokens: null,
+		});
+	});
+
+	test("a refusal is logged before it's thrown", async () => {
+		const lines: string[] = [];
+		await expect(model(fake({ stop_reason: "refusal", content: [] }).create, (l) => lines.push(l))("hello", TODAY)).rejects.toThrow();
+		expect(JSON.parse(lines[0]!)).toMatchObject({ step: "pick", stop_reason: "refusal" });
 	});
 });
