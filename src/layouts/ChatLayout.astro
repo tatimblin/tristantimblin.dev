@@ -31,11 +31,13 @@ const props = Astro.props;
 	.chat-page {
 		/* Bespoke: a heading's largest size (past --font-size-6, short of -7),
 		   body text's indent under the prompt (two cells, as in a shell), a
-		   widget's widest, the sticker's size, offset, paper edge and slap,
+		   widget's widest, the focused prompt line's bar (two of the DS bar,
+		   so it reads as the current line, not a hairline), the sticker's size, offset, paper edge and slap,
 		   and the beat of the dots that say an answer is still coming. */
 		--chat-heading-max: 27px;
 		--chat-indent: 2ch;
 		--chat-widget-max: 60ch;
+		--chat-focus-bar: calc(2 * var(--bar-width));
 		--sticker-width: 88px;
 		--sticker-width-narrow: 64px;
 		--sticker-top: -0.6em;
@@ -97,8 +99,16 @@ const props = Astro.props;
 	.chat-page :global(.chat-answer > .chat-tool) {
 		margin-block-start: var(--space-1);
 	}
+	/* Prose (an answer's words, its notes) stops at a reading measure; tool
+	   lines and echoes may run the column's width. */
 	.chat-page :global(.chat-text) {
+		max-width: var(--measure-note);
 		white-space: pre-line;
+	}
+	/* A tool line that wraps continues after its "▸ ", not under it. */
+	.chat-page :global(.chat-tool) {
+		padding-inline-start: 2ch;
+		text-indent: -2ch;
 	}
 	.chat-page :global(.chat-tool),
 	.chat-page :global(.chat-dim) {
@@ -123,6 +133,7 @@ const props = Astro.props;
 	}
 	.chat-page :global(.chat-turn.is-running .chat-tool[data-state="running"]::after) {
 		margin-inline-start: 1ch;
+		text-indent: 0;
 	}
 	.chat-page :global(.chat-turn.is-running > .chat-answer:not(:has(> .chat-tool[data-state="running"]))::after) {
 		display: block;
@@ -156,7 +167,8 @@ const props = Astro.props;
 	/* The prompt line: the input sits right after the prompt, borderless,
 	   with a block caret. Focused, it's the current line: a wash with the
 	   focus colour's bar at its start (padded out into the column's gutter,
-	   so its text stays in line with the log's). While an answer runs the
+	   so its text stays in line with the log's): the stronger wash and a
+	   double bar, so it's plain which line has the caret. While an answer runs the
 	   prompt is gone, as a shell's is under a running command, but the caret
 	   stays for typing ahead; a question queued then waits, dim, on a "next"
 	   line over it until it runs. */
@@ -170,8 +182,8 @@ const props = Astro.props;
 		transition: background-color var(--duration-standard) var(--ease-standard);
 	}
 	.chat-page :global(.chat-form:focus-within) {
-		background: var(--wash-1);
-		box-shadow: inset var(--bar-width) 0 0 var(--focus-ring-color);
+		background: var(--wash-2);
+		box-shadow: inset var(--chat-focus-bar) 0 0 var(--focus-ring-color);
 	}
 	.chat-page :global(.chat-form.is-running) {
 		gap: 0;
@@ -194,6 +206,15 @@ const props = Astro.props;
 		text-decoration: underline dotted;
 		text-underline-offset: 0.2em;
 		cursor: pointer;
+	}
+	/* Said once a question reaches the prompt line's limit. */
+	.chat-page :global(.chat-limit) {
+		margin: var(--space-1) 0 0;
+		font-size: var(--font-size-0);
+		color: var(--text-secondary);
+	}
+	.chat-page :global(.chat-limit:empty) {
+		display: none;
 	}
 	.chat-page :global(.chat-input) {
 		flex: 1;
@@ -219,6 +240,16 @@ const props = Astro.props;
 		}
 	}
 
+	/* The page's own controls take the DS focus ring (control.css's). */
+	.chat-page :global(:is(.th-link, .chat-suggestion, .tw-action, .chat-queued-cancel):focus-visible) {
+		outline: var(--focus-ring);
+		outline-offset: var(--control-ring-offset, var(--focus-ring-offset));
+	}
+	/* The bar takes the focus only when a touch's suggestion was redrawn
+	   under it (client.ts): a landing spot, not a control, so no ring. */
+	.chat-page :global(.chat-suggest:focus) {
+		outline: none;
+	}
 	.chat-page :global(.chat-suggest:empty) {
 		display: none;
 	}

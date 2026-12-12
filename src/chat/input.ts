@@ -55,6 +55,21 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 	form.before(nextLine);
 	signal.addEventListener("abort", () => nextLine.remove());
 
+	// The limit note: a question pasted or typed past MAX_QUESTION is cut
+	// there by the input, so say so, dim, under the line. Polite, and there
+	// from the start (empty), so the words are heard when they appear.
+	const limit = el("p", "chat-limit");
+	limit.setAttribute("aria-live", "polite");
+	form.after(limit);
+	signal.addEventListener("abort", () => limit.remove());
+	const LIMIT_TEXT = `questions stop at ${MAX_QUESTION} characters`;
+	const checkLimit = () => {
+		const at = input.value.length >= MAX_QUESTION;
+		if (at === Boolean(limit.textContent)) return;
+		limit.textContent = at ? LIMIT_TEXT : "";
+	};
+	input.addEventListener("input", checkLimit, { signal });
+
 	const setQueued = (q: string | null) => {
 		queued = q;
 		form.classList.toggle("is-queued", q !== null);
@@ -81,6 +96,7 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 			// for an emoji typed as a sequence: cleanLine leaves it).
 			const q = cleanLine(input.value).trim();
 			input.value = "";
+			checkLimit();
 			if (!q) return;
 			if (state === "running") return setQueued(q);
 			past.push(q);
@@ -102,6 +118,7 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 			e.preventDefault();
 			input.value = next;
 			input.setSelectionRange(next.length, next.length);
+			checkLimit();
 		},
 		{ signal },
 	);

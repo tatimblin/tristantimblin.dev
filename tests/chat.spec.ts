@@ -208,7 +208,7 @@ test.describe("/chat", () => {
 		await page.route(`${ASK}/**`, (route) => route.abort());
 		await open(page, { worker: true });
 		const first = turns(page).first().locator(".chat-answer");
-		await expect(first.locator(".chat-note")).toHaveText("(the /ask Worker didn't answer, so this page answered on its own)");
+		await expect(first.locator(".chat-note")).toHaveText("(I couldn't reach my server, so this page is answering on its own)");
 		await expect(first.locator(".th")).toContainText("Hi, I'm an uploaded copy of Tristan");
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
 		await expect(log(page).locator(".tw-box.tw-biking")).toBeVisible({ timeout: 15_000 });
@@ -370,6 +370,36 @@ test.describe("/chat", () => {
 		await expect(page.locator("#chat-suggest button", { hasText: "help" })).toBeFocused();
 	});
 
+	test("the page's controls wear the DS focus ring; prose keeps a reading measure", async ({ page }) => {
+		await open(page);
+		const help = page.locator("#chat-suggest button", { hasText: "help" });
+		await page.keyboard.press("Tab");
+		await help.focus();
+		const ring = await help.evaluate((b) => ({ style: getComputedStyle(b).outlineStyle, width: getComputedStyle(b).outlineWidth }));
+		expect(ring).toEqual({ style: "solid", width: "2px" });
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		const text = log(page).locator(".chat-text").first();
+		expect(await text.evaluate((p) => getComputedStyle(p).maxWidth)).not.toBe("none");
+	});
+
+	test("a question cut at the limit says so under the prompt line, until it's shorter or asked", async ({ page }) => {
+		await open(page);
+		const note = page.locator(".chat-limit");
+		await expect(note).toHaveAttribute("aria-live", "polite");
+		await input(page).focus();
+		await page.keyboard.insertText("x".repeat(250));
+		await expect(input(page)).toHaveValue("x".repeat(200));
+		await expect(note).toHaveText("questions stop at 200 characters");
+		await page.keyboard.press("Backspace");
+		await expect(note).toBeEmpty();
+		await page.keyboard.insertText("yy");
+		await expect(note).toHaveText("questions stop at 200 characters");
+		await page.keyboard.press("Enter");
+		await expect(note).toBeEmpty();
+		await expect(note).toBeHidden();
+	});
+
 	/** Asks two suggestions, then shrinks the window to `height`: the column
 	 *  stays at its bottom, the prompt line in view. */
 	async function shrinks(page: Page, width: number, height: number) {
@@ -417,9 +447,9 @@ test.describe("/chat", () => {
 		});
 		await askTyped(page, "how far have you biked?");
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
-		await expect(page.getByRole("status")).toHaveText("Tristan: bay wheels · lifetime: 41.5 mi. rides: 12 I rode 40 miles this year.");
+		await expect(page.getByRole("status")).toHaveText("Tristan: bay wheels · lifetime: 41.5 mi. rides: 12. I rode 40 miles this year.");
 		await page.waitForTimeout(300);
-		expect(await page.evaluate(() => (window as { __said?: string[] }).__said)).toEqual(["Tristan: bay wheels · lifetime: 41.5 mi. rides: 12 I rode 40 miles this year."]);
+		expect(await page.evaluate(() => (window as { __said?: string[] }).__said)).toEqual(["Tristan: bay wheels · lifetime: 41.5 mi. rides: 12. I rode 40 miles this year."]);
 	});
 
 	test("a hanging Worker: the page answers within seconds, says so once, and leaves the Worker be", async ({ page }) => {
@@ -441,7 +471,7 @@ test.describe("/chat", () => {
 		await expect(log(page)).toHaveAttribute("aria-busy", "false");
 		expect(asked).toHaveLength(1);
 		await expect(log(page).locator(".chat-note")).toHaveCount(1);
-		await expect(log(page).locator(".chat-note")).toHaveText("(the /ask Worker didn't answer, so this page answered on its own)");
+		await expect(log(page).locator(".chat-note")).toHaveText("(I couldn't reach my server, so this page is answering on its own)");
 	});
 
 	test("a stream that ends without done shows as broken off", async ({ page }) => {
@@ -518,6 +548,24 @@ test.describe("/chat", () => {
 
 		test("a visitor at the bottom stays there when the window shrinks", async ({ page }) => {
 			await shrinks(page, 390, 460);
+		});
+
+		test("a suggestion's bar redrawn: focus lands on the new bar, never the page, and the prompt line stays unfocused", async ({ page }) => {
+			await open(page);
+			const bike = page.locator("#chat-suggest button", { hasText: "how far have you biked?" });
+			// By key: the first new suggestion.
+			await bike.focus();
+			await page.keyboard.press("Enter");
+			await expect(log(page).locator(".tw-box.tw-biking")).toBeVisible({ timeout: 15_000 });
+			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+			await expect(page.locator("#chat-suggest button").first()).toBeFocused();
+			// By tap: the bar itself.
+			await page.locator("#chat-suggest button", { hasText: "how much did you ride last month?" }).tap();
+			await expect(turns(page)).toHaveCount(3);
+			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+			const focused = await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
+			expect(["chat-suggest", "BUTTON"]).toContain(focused);
+			await expect(input(page)).not.toBeFocused();
 		});
 	});
 

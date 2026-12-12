@@ -1,10 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { history, safeHref, toolLine, typingChunks } from "./format";
+import { history, safeHref, sentences, toolLine, typingChunks } from "./format";
 
 test("toolLine", () => {
 	expect(toolLine({ name: "rides", args: { view: "by_day" } })).toBe("▸ rides(view: by_day)");
 	expect(toolLine({ name: "now_playing", args: {} })).toBe("▸ now_playing()");
 	expect(toolLine({ name: "x", args: { n: 3, all: true } })).toBe("▸ x(n: 3, all: true)");
+});
+
+test("sentences: each part ends as one, so a widget's words don't run into the prose", () => {
+	expect(sentences(["bay wheels · lifetime: 41.5 mi. rides: 12", "I rode 40 miles this year."])).toBe(
+		"bay wheels · lifetime: 41.5 mi. rides: 12. I rode 40 miles this year.",
+	);
+	expect(sentences(["Really?", "Yes!", "Well…", '"Quoted."', "(the answer broke off)"])).toBe('Really? Yes! Well… "Quoted." (the answer broke off).');
+	expect(sentences([])).toBe("");
 });
 
 test("safeHref", () => {

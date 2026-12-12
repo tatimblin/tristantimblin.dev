@@ -11,6 +11,11 @@ export function toolLine(e: Pick<ToolEvent, "name" | "args">): string {
 	return `▸ ${e.name}(${args})`;
 }
 
+/** Parts said one after another, as sentences: each ends with a period
+ *  unless it already ends a sentence, so a widget's "rides: 12" doesn't run
+ *  into the words after it. */
+export const sentences = (parts: string[]) => parts.map((w) => (/[.!?…]["'”’)\]]*$/.test(w) ? w : `${w}.`)).join(" ");
+
 /** Only absolute https links are drawn. */
 export const safeHref = (href: string | undefined) => {
 	if (!href) return undefined;

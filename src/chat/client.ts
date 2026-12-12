@@ -44,6 +44,8 @@ let downUntil = 0;
 /** What a typed question gets from the page's own core when the Worker is
  *  set but couldn't be reached. */
 export const UNREACHABLE = "I couldn't reach the AI just now, so I can only answer the suggestions. Try one of them, or ask again in a minute.";
+/** The note on the first answer the page gives in the Worker's place. */
+export const FALLBACK_NOTE = "(I couldn't reach my server, so this page is answering on its own)";
 /** How close to the bottom (px) still counts as following the answer. */
 const FOLLOW_SLACK = 48;
 
@@ -150,7 +152,7 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 	const noteFallback = (turn: Turn) => {
 		if (noted) return;
 		noted = true;
-		turn.note("(the /ask Worker didn't answer, so this page answered on its own)");
+		turn.note(FALLBACK_NOTE);
 	};
 
 	/** Draws one answer into `turn`, from the Worker if set, else from the
@@ -234,9 +236,21 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 					changed();
 					// Focus that fell to the page (a suggestion bar redrawn), or that
 					// a mouse click left on a button, goes back to the prompt line,
-					// where a keyboard did nothing to pop.
+					// where a keyboard did nothing to pop. On a touch screen that
+					// would pop the keyboard: focus that fell goes to the first new
+					// suggestion after a key pressed one, else to the bar itself.
 					const at = document.activeElement;
-					if (finePointer && (at === document.body || !at || (clicked && (at === clicked || !clicked.isConnected)))) line.focus();
+					const fell = !at || at === document.body;
+					if (finePointer) {
+						if (fell || (clicked && (at === clicked || !clicked.isConnected))) line.focus();
+					} else if (fell) {
+						const first = clicked ? null : suggestBar.querySelector<HTMLElement>("button, a");
+						if (first) first.focus({ preventScroll: true });
+						else {
+							suggestBar.tabIndex = -1;
+							suggestBar.focus({ preventScroll: true });
+						}
+					}
 				}
 			}
 		}

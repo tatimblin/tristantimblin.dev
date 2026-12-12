@@ -21,7 +21,7 @@ import { blocks } from "../../worker/src/core/blocks";
 import type { AskEvent, SuggestEvent } from "../../worker/src/core/events";
 import { cleanEvent } from "../../worker/src/core/sanitize";
 import { el, hiddenText, spokenText, type Act } from "./dom";
-import { toolLine, typingChunks } from "./format";
+import { sentences, toolLine, typingChunks } from "./format";
 import { renderHeading } from "./heading";
 import { renderWidget } from "./widgets";
 
@@ -239,7 +239,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					const w = said.get(n) ?? spokenText(n);
 					if (w) words.push(w);
 				}
-				return words.join(" ");
+				return sentences(words);
 			},
 		};
 	}
