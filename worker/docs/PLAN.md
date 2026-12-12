@@ -131,15 +131,20 @@ the per-visitor limit holds) and prints the ANSI renderers. The box's real
 sshd stays on LAN and Tailscale. Connection rate limits, session caps, idle
 and hard timeouts, and a host key on a volume.
 
-**Which name it answers on is open** (no `ssh.` subdomain). The apex
-`tristantimblin.dev` must stay proxied for Pages, and Cloudflare's edge
-carries SSH only through Spectrum, a paid plan. So either:
-- `ssh tristantimblin.dev` through Spectrum on Cloudflare Pro, which proxies
-  to the home box and hides its IP; a monthly cost; or
-- a second, DNS-only apex (`timblin.io` is unregistered as of 2026-12-12),
-  pointed at the home IP by a DDNS container, with the eero forwarding 22 to
-  the container's 2222; a yearly domain fee, nothing monthly. Needs a public
-  IP from the ISP (no CGNAT).
+**It answers on `ssh tristantimblin.dev`.** The apex must stay proxied for
+Pages, so SSH has to come through Cloudflare's edge, which carries it only
+with **Spectrum**: a paid add-on on the zone's Pro or Business plan (one SSH
+app), not part of Workers Paid, and not on Free
+(developers.cloudflare.com/spectrum/protocols-per-plan, checked 2026-12-12).
+On Pro the origin must be an IP: the home box's public IP, kept current in
+the Spectrum app by a small script calling the Cloudflare API when it
+changes. The eero forwards the port to the container; the ISP must give a
+public IP (no CGNAT). Spectrum hides the home IP from visitors. (Spectrum in
+front of a Tunnel, "private origins", is in beta and would avoid the port
+forward and CGNAT; check whether Pro gets it before setting this up.)
+Workers can't take public inbound TCP yet (their `connect()` handler only
+accepts connections forwarded from another Worker), so a Worker can't be
+the SSH server.
 
 ### Cost and limits
 
@@ -189,7 +194,7 @@ built), `github`, `volo`, `amc`, `hevy`, `cursive` (delegate to agent-web's
 agent rather than re-implement review search). Tool search once there are
 10+ tools.
 
-**Phase 5: SSH**, once its domain is decided. **Phase 6:** the registry as a
+**Phase 5: SSH**, once Spectrum is on the zone. **Phase 6:** the registry as a
 remote MCP server (`ask_tristan`), so other agents can ask.
 
 ## Open decisions
@@ -200,5 +205,5 @@ remote MCP server (`ask_tristan`), so other agents can ask.
    double the eval surface. Suggestions never needed it.
 3. **agent-web.** Recommended: borrow its patterns now (budget DO, sanitizer,
    history shape), and extract a shared package only once both are stable.
-4. **SSH's name:** Spectrum on the apex (monthly) or a second domain (yearly).
-   Not needed until Phase 5.
+4. **SSH's cost:** `ssh tristantimblin.dev` needs Cloudflare Pro plus the
+   Spectrum add-on. Not needed until Phase 5.
