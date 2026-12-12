@@ -56,20 +56,23 @@ describe("posts", () => {
 		const o = await run({ query: "developer tools", limit: 2 });
 		const { summary, data } = JSON.parse(o.content);
 		expect(summary).toBe(o.text);
-		expect(data.note).toMatch(/Say nothing about a post beyond its title, number, date, description and snippet/);
+		expect(data.note).toMatch(/Say nothing about a post beyond its title, number, date, description and passage/);
+		expect(data.note).toMatch(/Don't write a post's url/);
 		expect(data).toMatchObject({ kind: "any", sort: "relevance", searched_for: ["developer", "tool"], published: 4 });
 		expect(data.posts).toHaveLength(2);
 		expect(data.posts[0]).toEqual({
+			slug: "agents",
 			title: "Asserting on Agent Behavior",
 			kind: "txt",
 			number: "txt / 002",
 			date: "2026-02-02",
-			url: "https://tristantimblin.dev/txt/agents/",
 			description: "A test harness for agents.",
 			tags: ["ai", "testing", "developer-tools"],
 		});
-		// The index's prose never goes to the model beyond its snippet.
-		expect(Object.keys(data.posts[0])).not.toContain("excerpt");
+		// No url to paste (the card links it), and no prose beyond the one
+		// passage the search matched.
+		expect(Object.keys(data.posts[0])).not.toContain("url");
+		expect(Object.keys(data.posts[0])).not.toContain("passages");
 	});
 
 	test("the template names, numbers and dates nothing the facts don't", async () => {

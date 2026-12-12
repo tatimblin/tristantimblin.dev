@@ -1,0 +1,39 @@
+// Bun Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`on the repo's index the card in a terminal, at 40 and 80 columns: every line within its width 1`] = `
+"╭┄ Introducing sub-human: subagents,… ┄╮
+┆ txt / 007 · Oct 2026                 ┆
+┆                                      ┆
+┆ │ sub-human doesn't add a workflow   ┆
+┆ │ of its own. It runs as a Claude    ┆
+┆ │ Code hooks module and adds a       ┆
+┆ │ networking layer between sessions. ┆
+┆ │ Native to Claude Code. Plans come  ┆
+┆ │ from plan mode, tasks sit beside   ┆
+┆ │ the native task list, and Claudes  ┆
+┆ │ reach each other the way they      ┆
+┆ │ message subagents.                 ┆
+┆   — How it's built                   ┆
+┆                                      ┆
+┆ │ Not a shared session. Nobody types ┆
+┆ │ into someone else's Claude. …      ┆
+┆   — How it's built                   ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯"
+`;
+
+exports[`on the repo's index the card in a terminal, at 40 and 80 columns: every line within its width 2`] = `
+"╭┄ Introducing sub-human: subagents, for humans ┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ txt / 007 · Oct 2026                                        ┆
+┆                                                             ┆
+┆ │ sub-human doesn't add a workflow of its own. It runs as a ┆
+┆ │ Claude Code hooks module and adds a networking layer      ┆
+┆ │ between sessions. Native to Claude Code. Plans come from  ┆
+┆ │ plan mode, tasks sit beside the native task list, and     ┆
+┆ │ Claudes reach each other the way they message subagents.  ┆
+┆   — How it's built                                          ┆
+┆                                                             ┆
+┆ │ Not a shared session. Nobody types into someone else's    ┆
+┆ │ Claude. …                                                 ┆
+┆   — How it's built                                          ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯"
+`;

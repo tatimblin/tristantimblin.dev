@@ -25,9 +25,15 @@ const shownText = (ev: AskEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.
 
 test("the tools are strict, with the month as a closed list", () => {
 	const all = tools(TODAY);
-	expect(all.map((t) => t.name)).toEqual(["about", "decline", "now_playing", "posts", "profile", "rides"]);
+	expect(all.map((t) => t.name)).toEqual(["about", "decline", "now_playing", "posts", "profile", "read_post", "rides"]);
 	for (const t of all) expect(t.strict).toBe(true);
-	const [, decline, music, posts, profile, rides] = all as Anthropic.Beta.BetaTool[] as Anthropic.Beta.BetaTool[] & { length: 6 } as [Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool];
+	const [, decline, music, posts, profile, readPost, rides] = all as Anthropic.Beta.BetaTool[] as [Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool];
+	expect(readPost.input_schema).toEqual({
+		type: "object",
+		required: ["post", "question"],
+		additionalProperties: false,
+		properties: { post: { type: "string", description: expect.any(String) }, question: { type: "string", description: expect.any(String) } },
+	});
 	expect(posts.input_schema).toEqual({
 		type: "object",
 		required: ["query", "kind", "sort", "limit"],

@@ -341,12 +341,12 @@ describe("converse", () => {
 
 /** One turn of a conversation: the question asked with `history`, its
  *  events, what the model was sent, and the turn as the transcript keeps it. */
-async function turnOf(q: string, history: Transcript, steps: Step[], opts: { model?: boolean } = {}) {
+async function turnOf(q: string, history: Transcript, steps: Step[], opts: { model?: boolean; load?: Load; log?: (line: string) => void } = {}) {
 	const fake = fakeStream(...steps);
 	let kept: TranscriptTurn | null = null;
 	const ev: AskEvent[] = [];
-	const model = opts.model === false ? undefined : claudeModel(fake.stream, () => {});
-	for await (const e of ask(q, src(), { today: TODAY, model, history, onTurn: (t) => ((kept = t), []) })) ev.push(checkEvent(e));
+	const model = opts.model === false ? undefined : claudeModel(fake.stream, opts.log ?? (() => {}));
+	for await (const e of ask(q, opts.load ?? src(), { today: TODAY, model, history, onTurn: (t) => ((kept = t), []) })) ev.push(checkEvent(e));
 	expect(ev.at(-1)).toEqual({ type: "done" });
 	return { ev, fake, kept: kept as TranscriptTurn | null };
 }
@@ -588,7 +588,7 @@ describe("profile, decline and follow-ups", () => {
 		const base = request(TODAY);
 		const names = base.tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
-		expect(names).toEqual(["about", "decline", "now_playing", "posts", "profile", "rides"]);
+		expect(names).toEqual(["about", "decline", "now_playing", "posts", "profile", "read_post", "rides"]);
 		for (const { fake } of turns)
 			for (const sent of fake.sent) {
 				expect(JSON.stringify(sent.tools)).toBe(JSON.stringify(base.tools));
@@ -650,5 +650,74 @@ describe("posts", () => {
 		const { ev, reply } = await run("anything on sourdough?", [{ content: [use("posts", { ...SEARCH, query: "sourdough" })] }, { content: [text('Not sourdough, but try "Asserting on Agent Behavior".')] }], { load });
 		expect(words(ev)).toBe("Nothing I've written is about that yet. Everything I have is at tristantimblin.dev/txt.");
 		expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
+	});
+});
+
+describe("reading a post", () => {
+	const ROOM = {
+		kind: "txt",
+		slug: "room",
+		title: "Introducing the Room",
+		description: "Teammates' agents, in the loop.",
+		date: "2026-10-13",
+		tags: ["developer-tools"],
+		url: "/txt/room/",
+		number: "txt / 002",
+		headings: ["How it's built", "Try it"],
+		passages: [
+			{ text: "Working beside an agent can get lonely. The work moves fast, and a room keeps everyone in it." },
+			{ heading: "How it's built", anchor: "how-its-built", text: "It runs as a hooks module and adds a networking layer between sessions. No server: a room lives on the machine that opened it." },
+			{ heading: "Try it", anchor: "try-it", text: "Install the plugin from any session.\nYou need Node 22 or later." },
+		],
+	};
+	const OLD = { ...ROOM, slug: "desk", title: "The Mega Desk", description: "An 8-foot desk.", date: "2025-04-06", number: "txt / 001", headings: [], passages: [{ text: "Burnt ash, three times over." }] };
+	const load = memoryLoader((name) => (name === "posts.json" ? JSON.stringify([ROOM, OLD]) : CSV), { live: { spotify: async () => null } });
+	const LATEST = { query: "", kind: "txt", sort: "newest", limit: 1 };
+
+	test("\"what's it about?\" after the latest post: the model passes the slug it was shown, and quotes the post", async () => {
+		const one = await turnOf("what's your latest post?", [], [{ content: [use("posts", LATEST)] }, { content: [text('My latest post is "Introducing the Room".')] }], { load });
+		// The result the model read, and the transcript keeps, carries the slug.
+		expect(JSON.parse(one.kept!.rounds[0]!.results[0]!.content).data.posts[0].slug).toBe("room");
+		const reply = 'It\'s about working beside an agent: "the work moves fast, and a room keeps everyone in it."';
+		const two = await turnOf("what's it about?", [one.kept!], [{ content: [use("read_post", { post: "room", question: "" })] }, { content: [text(reply)] }], { load });
+		// The follow-up's first request carries the earlier result, slug and all.
+		const sent = JSON.stringify(two.fake.sent[0]!.messages);
+		expect(sent).toContain('\\"slug\\":\\"room\\"');
+		expect(two.ev.find((e) => e.type === "tool")).toMatchObject({ name: "read_post", args: { post: "room" } });
+		expect(two.ev.find((e) => e.type === "widget")).toMatchObject({
+			kind: "quote",
+			data: { title: "Introducing the Room", meta: "txt / 002 · Oct 2026", items: [{ cite: "Intro", href: "https://tristantimblin.dev/txt/room/" }] },
+		});
+		expect(words(two.ev)).toBe(reply);
+	});
+
+	test("how does it work: the mechanism's passage, linked to its section", async () => {
+		const reply = 'It "runs as a hooks module and adds a networking layer between sessions."';
+		const { ev } = await run("how does the room work?", [{ content: [use("read_post", { post: "room", question: "how does it work" })] }, { content: [text(reply)] }], { load });
+		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "quote", data: { items: [{ cite: "How it's built", href: "https://tristantimblin.dev/txt/room/#how-its-built" }] } });
+		expect(words(ev)).toBe(reply);
+	});
+
+	test("a misquote falls back to the template, which quotes the post itself", async () => {
+		for (const bad of ['I wrote that it "runs as a Claude Code plugin."', "In “Introducing the Room” I said “the room is free forever.”"]) {
+			const { ev, reply } = await run("is the room a plugin?", [{ content: [use("read_post", { post: "room", question: "is it a plugin" })] }, { content: [text(bad)] }], { load });
+			expect(words(ev)).toBe('In "Introducing the Room" I wrote: "Install the plugin from any session. …"');
+			expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
+		}
+	});
+
+	test("an exact quote passes, curly quotes and a cut and all; a reply with the post's names too", async () => {
+		const reply = "Yes: in “Introducing the Room” I wrote “Install the plugin from any session…” and it needs Node 22.";
+		const { ev, reply: log } = await run("is the room a plugin?", [{ content: [use("read_post", { post: "room", question: "is it a plugin" })] }, { content: [text(reply)] }], { load });
+		expect(words(ev)).toBe(reply);
+		expect(log[0]).toMatchObject({ used: "model" });
+	});
+
+	test("after posts, a quote from the passage the search matched passes; one it didn't return doesn't", async () => {
+		const search = { query: "room networking", kind: "any", sort: "relevance", limit: 3 };
+		const good = await run("anything on networking rooms?", [{ content: [use("posts", search)] }, { content: [text('Yes: it "adds a networking layer between sessions."')] }], { load });
+		expect(good.reply[0]).toMatchObject({ used: "model" });
+		const bad = await run("anything on networking rooms?", [{ content: [use("posts", search)] }, { content: [text('Yes: "Install the plugin from any session."')] }], { load });
+		expect(bad.reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
 	});
 });

@@ -66,6 +66,16 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	 *  facts (ai/shared.ts unknownNames), as well as its numbers and dates.
 	 *  For tools whose results are names and text (the profile, posts). */
 	names?: boolean;
+	/** True when a reply after this tool may quote only what the sources
+	 *  say: every run of words it puts in quotation marks must be in them
+	 *  word for word (ai/shared.ts misquoted). For tools that return a
+	 *  writer's own words (posts, read_post). */
+	quotes?: boolean;
+	/** The name of the capability whose topic this one shares, when it is
+	 *  a second tool for it (read_post, for posts): it isn't named in the
+	 *  opening, help or the prompt's topics on its own, and needs no
+	 *  suggestion. */
+	partOf?: string;
 	/** "third-party" when results carry strings Tristan didn't write (song
 	 *  titles): `run`'s result is cleaned (core/sanitize.ts) before anything
 	 *  is derived from it, and the prompt treats it as data. */
@@ -112,8 +122,10 @@ export interface Template<I extends Input = Input> {
 	parse(q: string): z.input<I> | null;
 }
 
-/** A follow-up: a suggestion's id, or a template's label with its input. */
-export type Next<I extends Input = Input> = string | { label: string; input: z.input<I> };
+/** A follow-up: a suggestion's id, or a template's label with its input;
+ *  or a label for another capability's template (`tool`, its name) with
+ *  that capability's input. */
+export type Next<I extends Input = Input> = string | { label: string; input: z.input<I> } | { label: string; tool: string; input: Record<string, unknown> };
 
 /** The most follow-ups offered after an answer. */
 export const MAX_FOLLOWUPS = 3;
@@ -201,10 +213,15 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	const caps = new Map<string, Capability>();
 	for (const c of list) {
 		if (caps.has(c.name) || c.name === ABOUT_TOOL.name || c.name === DECLINE_TOOL.name) throw new Error(`duplicate tool ${c.name}`);
-		if (!c.suggestions.length) throw new Error(`${c.name} has no suggestions`);
+		if (!c.suggestions.length && !c.partOf) throw new Error(`${c.name} has no suggestions`);
 		caps.set(c.name, c);
 	}
 	const capabilities = [...caps.values()];
+	for (const c of capabilities)
+		if (c.partOf && (!caps.has(c.partOf) || caps.get(c.partOf)!.partOf)) throw new Error(`${c.name}: partOf ${c.partOf} isn't a topic`);
+	/** The capabilities that are topics of their own: what the opening,
+	 *  help and the prompt name. */
+	const topical = capabilities.filter((c) => !c.partOf);
 
 	// Sources by name: one definition per name, shared by whoever reads it.
 	const sources = new Map<string, Source<unknown>>();
@@ -357,7 +374,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 				const [c] = fixed.calls as [ToolCall];
 				if (typeof n !== "string") {
 					// The label must ask exactly what it offers.
-					const want = call(cap.name, n.input, today);
+					const want = call("tool" in n ? n.tool : cap.name, n.input, today);
 					if (!want || key(want) !== key(c)) continue;
 				}
 				if (asked.has(key(c))) continue;
@@ -381,8 +398,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	/** Each topic as a link that asks its first suggestion: "a and b." */
 	function knows(): HeadingRun[] {
 		const runs: HeadingRun[] = [];
-		capabilities.forEach((c, i) => {
-			if (i > 0) runs.push({ text: i === capabilities.length - 1 ? " and " : ", " });
+		topical.forEach((c, i) => {
+			if (i > 0) runs.push({ text: i === topical.length - 1 ? " and " : ", " });
 			runs.push({ text: c.topic, action: { type: "ask", prompt: c.suggestions[0]!.label } });
 		});
 		runs.push({ text: "." });
@@ -391,6 +408,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 
 	return {
 		capabilities,
+		/** The capabilities that are topics of their own (not `partOf`). */
+		topical,
 		/** Every source a capability reads, by name. */
 		sources,
 		/** The datasets among them: what the site publishes at /chat-data/. */
@@ -417,12 +436,15 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		tools,
 		knows,
 		/** "Ask about a, or b." */
-		help: () => `Ask about ${joinOr(capabilities.map((c) => c.hint))}.`,
+		help: () => `Ask about ${joinOr(topical.map((c) => c.hint))}.`,
 		/** True when a reply after the named tool must name only what the
 		 *  sources do (`names`). */
 		checksNames: (name: string) => caps.get(name)?.names === true,
+		/** True when a reply after the named tool may quote only its sources
+		 *  word for word (`quotes`). */
+		checksQuotes: (name: string) => caps.get(name)?.quotes === true,
 		/** The capability topics, for a system prompt. */
-		topics: () => capabilities.map((c) => c.topic),
+		topics: () => topical.map((c) => c.topic),
 		/** The drawings capabilities stick on their widgets. */
 		stickers: new Set(capabilities.flatMap((c) => (c.sticker ? [c.sticker] : []))),
 	};

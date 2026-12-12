@@ -4,11 +4,13 @@
 // are about it, best first; no topic finds the newest. A topic nothing
 // matches finds nothing, and the answer says so: never a near miss.
 //
-// What a post says is only what the index carries: its title, number, date,
-// one-line description and the sentence the search matched. The model is
-// told to say no more than those (toModel's `note`), and a reply after this
-// tool is held to its names (`names`: titles, links) as well as its numbers
-// and dates, like the profile's.
+// What a post says here is what the index carries for a search: its title,
+// number, date, one-line description, and the passage the search matched
+// best, word for word. The model is told to say no more than those
+// (toModel's `note`), and to read a post with read_post (read-post.ts) for
+// more. A reply after this tool is held to its names (`names`: titles,
+// links) as well as its numbers and dates, like the profile's, and to its
+// words in quotation marks (`quotes`).
 
 import { z } from "zod";
 import { defineCapability, things } from "../core/capability";
@@ -24,7 +26,12 @@ export const POST_LIMITS = [1, 2, 3, 4, 5] as const;
 
 /** "show me a demo": the newest one. */
 export const DEMO_QUESTION = "show me a demo";
-const DEMO_INPUT = { kind: "demo" as const, sort: "newest" as const, limit: 1 as const };
+export const DEMO_INPUT = { kind: "demo" as const, sort: "newest" as const, limit: 1 as const };
+
+/** "what's your latest post about?": read_post on the newest post, for
+ *  free (read-post.ts's template), offered after the latest. */
+export const LATEST_ABOUT = "what's your latest post about?";
+export const LATEST_ABOUT_INPUT = { post: "", question: "" };
 
 /** The whole list of posts, on the site. */
 export const POSTS_HOME = { href: `${SITE_ORIGIN}/txt/`, text: "tristantimblin.dev/txt" };
@@ -35,20 +42,22 @@ export interface PostsResult extends SearchResult {
 	about: string;
 }
 
-/** A hit as the model reads it. */
+/** A hit as the model reads it: no url (the card links each post), its
+ *  slug (for read_post), and the passage the search matched best, whole,
+ *  with its section, or else the sentence. */
 const forModel = (h: Hit) => ({
+	slug: h.entry.slug,
 	title: h.entry.title,
 	kind: h.entry.kind,
 	number: h.entry.number,
 	date: h.entry.date,
-	url: postUrl(h.entry),
 	description: h.entry.description,
 	tags: h.entry.tags,
-	...(h.snippet ? { snippet: h.snippet } : {}),
+	...(h.passage ? { passage: { section: h.passage.heading ?? "Intro", text: h.passage.text } } : h.snippet ? { snippet: h.snippet } : {}),
 });
 
 /** "2026-09-26" → "Sep 2026": the card's date, short enough for 40 columns. */
-const monthYear = (date: string) => `${shortDate(date).split(" ")[0]} ${date.slice(0, 4)}`;
+export const monthYear = (date: string) => `${shortDate(date).split(" ")[0]} ${date.slice(0, 4)}`;
 
 /** What a post is called in a sentence: "Title" (February 2, 2026). */
 const said = (h: Hit) => `"${h.entry.title}" (${longDate(h.entry.date)})`;
@@ -132,13 +141,15 @@ export const posts = defineCapability({
 	topic: "what he's written",
 	hint: "what I've written and the demos I've made",
 	description:
-		"Searches Tristan's own posts (written pieces at /txt) and demos (interactive experiments at /demo) on his site. Call it for \"what have you written about…\", \"do you have a post on…\", \"any demos?\", \"show me a demo\", \"your latest post\" or \"what did you write recently?\". Returns each match's title, kind, number (\"txt / 005\"), date, link, one-line description and the sentence that matched: that is all you know of a post, so say nothing about it beyond them. No matches means nothing he's written is about that: say so, and don't offer unrelated posts.",
+		"Searches Tristan's own posts (written pieces at /txt) and demos (interactive experiments at /demo) on his site. Call it for \"what have you written about…\", \"do you have a post on…\", \"any demos?\", \"show me a demo\", \"your latest post\" or \"what did you write recently?\". Returns each match's slug, title, kind, number (\"txt / 005\"), date, one-line description and the passage of it that matched best, word for word: say nothing about a post beyond them, and for more of what one says (\"what's it about?\", \"how does it work?\") call read_post with its slug. No matches means nothing he's written is about that: say so, and don't offer unrelated posts.",
 	input,
 	trust: "own",
 	sources: [postsIndex],
 	ttlSeconds: 3600,
-	// A reply after it may name only the posts it returned.
+	// A reply after it may name only the posts it returned, and quote only
+	// their words.
 	names: true,
+	quotes: true,
 	run: async ({ query, kind, sort, limit }, ctx) => {
 		const q = cleanLine(query, { collapse: true }).slice(0, MAX_QUERY);
 		const r = searchPosts(await ctx.load(postsIndex), { query: q, kind, sort, limit });
@@ -147,7 +158,7 @@ export const posts = defineCapability({
 	toModel: (r) =>
 		r
 			? {
-					note: "Say nothing about a post beyond its title, number, date, description and snippet below, and link it only by its url. An empty posts list means nothing Tristan has written matches: say that, without suggesting other posts.",
+					note: "Say nothing about a post beyond its title, number, date, description and passage below; quote a short phrase of a passage exactly, in quotation marks, or put it in your own words. Don't write a post's url: the card under your reply links each one. For more of what a post says, call read_post with its slug. An empty posts list means nothing Tristan has written matches: say that, without suggesting other posts.",
 					kind: r.kind,
 					sort: r.sort,
 					searched_for: r.terms,
@@ -162,7 +173,17 @@ export const posts = defineCapability({
 			? [
 					...r.hits.flatMap((h) => {
 						const url = postUrl(h.entry);
-						return [h.entry.title, h.entry.number, h.entry.date, url, url.replace(/^https:\/\//, ""), h.entry.description, ...(h.snippet ? [h.snippet] : []), ...h.entry.tags.map((t) => t.replace(/-/g, " "))];
+						return [
+							h.entry.title,
+							h.entry.number,
+							h.entry.date,
+							url,
+							url.replace(/^https:\/\//, ""),
+							h.entry.description,
+							...(h.snippet ? [h.snippet] : []),
+							...(h.passage ? [h.passage.text, ...(h.passage.heading ? [h.passage.heading] : [])] : []),
+							...h.entry.tags.map((t) => t.replace(/-/g, " ")),
+						];
 					}),
 					r.hits.length,
 					r.total,
@@ -198,6 +219,8 @@ export const posts = defineCapability({
 		const tag = r?.hits[0]?.entry.tags.find((t) => !queryTerms(t.replace(/-/g, " ")).every((s) => asked.has(s)) && parseTagQuestion(tagQuestion(t)));
 		const byTag = tag ? [{ label: tagQuestion(tag), input: { query: parseTagQuestion(tagQuestion(tag))! } }] : [];
 		if (kind === "demo" || r?.kind === "demo") return ["posts.latest", ...byTag, "bike.lifetime"];
-		return [...byTag, "posts.latest", { label: DEMO_QUESTION, input: DEMO_INPUT }];
+		// The newest post shown: what it's about, read for free.
+		const latest = r && !r.terms.length && r.hits[0]?.entry.kind === "txt" ? [{ label: LATEST_ABOUT, tool: "read_post", input: LATEST_ABOUT_INPUT }] : [];
+		return [...latest, ...byTag, "posts.latest", { label: DEMO_QUESTION, input: DEMO_INPUT }];
 	},
 });

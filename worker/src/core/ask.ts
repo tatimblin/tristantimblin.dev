@@ -104,7 +104,7 @@ export const NO_ANSWER = "I couldn't come up with an answer just now. Try again 
 function copy(reg: Registry) {
 	const knows = reg.knows();
 	return {
-		opening: [{ text: `Hi, I'm an uploaded copy of Tristan. So far I know ${things(reg.capabilities.length)} about him: ` }, ...knows],
+		opening: [{ text: `Hi, I'm an uploaded copy of Tristan. So far I know ${things(reg.topical.length)} about him: ` }, ...knows],
 		help: [{ text: "I'm an uploaded copy of Tristan, and so far I know " }, ...knows],
 		shrug: [{ text: "I don't know about that yet. So far I only know " }, ...knows],
 		helpText: `${reg.help()} More of me is still uploading.`,

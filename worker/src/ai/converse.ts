@@ -18,8 +18,11 @@
 //     alongside `decline` or `about`, are never shown. A reply with no tool
 //     behind it, or after a tool whose results are names (the profile,
 //     posts: the capability's `names`), must also name nothing (a capitalised
-//     name, a link) the sources don't (unknownNames); and no sentence may
-//     speak of Tristan's data as the visitor's (addressesVisitor).
+//     name, a link) the sources don't (unknownNames); after a tool that
+//     returns his own words (posts, read_post: `quotes`), or with no tool
+//     behind it, whatever it puts in quotation marks must be in the sources
+//     word for word (misquoted); and no sentence may speak of Tristan's
+//     data as the visitor's (addressesVisitor).
 //   - `decline` (alone in its round) ends the turn with the fixed shrug and
 //     no more requests: the model chooses why, Tristan's copy says what. It
 //     is recorded as a round, so a follow-up knows it declined.
@@ -56,7 +59,7 @@ import { costMicros } from "../budget/pricing";
 import { MODEL, request, type Log, type MessageStream, type ModelId, type StreamMessage } from "./claude";
 import { historyMessages, historySources } from "./history";
 import { sentences } from "./sentences";
-import { addressesVisitor, fenced, MAX_REPLY, ungrounded, unknownNames } from "./shared";
+import { addressesVisitor, fenced, MAX_REPLY, misquoted, ungrounded, unknownNames } from "./shared";
 
 /** What the model reads back for a decline, in the transcript. */
 const DECLINED = "Declined: the visitor was shown the fixed answer listing what I know.";
@@ -209,6 +212,9 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 		if (!s) return { sentence: "" };
 		const miss = ungrounded(s, sources());
 		if (!ran.length || ran.some((r) => reg.checksNames(r.call.name))) miss.push(...unknownNames(s, [...sources(), ...ALWAYS_NAMED]));
+		// After a post's words, or with no tool behind it, a quote must be
+		// the sources' own words.
+		if (!ran.length || ran.some((r) => reg.checksQuotes(r.call.name))) miss.push(...misquoted(s, sources()).map((q) => `"${q}"`));
 		if (miss.length) return { reason: "ungrounded", ungrounded: miss };
 		if (addressesVisitor(s)) return { reason: "voice" };
 		if ((shown ? `${shown} ${s}` : s).length > MAX_REPLY) return { reason: "too_long" };

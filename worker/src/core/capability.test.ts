@@ -149,6 +149,33 @@ describe("suggestions", () => {
 			]),
 		).toThrow();
 	});
+	test("a second tool for a topic (partOf): no suggestion needed, not a topic of its own, a follow-up target", () => {
+		const base = { topic: "t", hint: "h", description: "d", trust: "own" as const, sources: [], ttlSeconds: 0, run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const read = defineCapability({
+			...base,
+			name: "read",
+			partOf: "a",
+			input: z.object({ which: z.string() }).strict(),
+			suggestions: [],
+			templates: [{ id: "read.one", parse: (q) => (q === "read one" ? { which: "one" } : null) }],
+		});
+		const a = defineCapability({
+			...base,
+			name: "a",
+			input: z.object({}).strict(),
+			suggestions: [{ id: "a.x", label: "a?", input: {} }],
+			followups: () => [{ label: "read one", tool: "read", input: { which: "one" } }, { label: "read two", tool: "read", input: { which: "two" } }],
+		});
+		const reg = defineRegistry([a, read]);
+		expect(reg.topical.map((c) => c.name)).toEqual(["a"]);
+		expect(reg.help()).toBe("Ask about h.");
+		expect(reg.tools(TODAY).map((t) => t.name)).toContain("read");
+		// A label for another tool's template: offered only when it parses to that call.
+		expect(reg.followups([{ call: { name: "a", input: {} } }], TODAY).map((f) => f.label)).toEqual(["read one"]);
+		// partOf must name a topic, and without it a capability needs a suggestion.
+		expect(() => defineRegistry([a, defineCapability({ ...read, partOf: "nope" })])).toThrow();
+		expect(() => defineRegistry([a, defineCapability({ ...read, partOf: undefined })])).toThrow();
+	});
 	test("stickers come from the capabilities", () => {
 		expect([...REGISTRY.stickers]).toEqual(["wheel"]);
 	});
