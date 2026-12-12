@@ -1,7 +1,7 @@
 // The one shape every answer takes, whoever draws it.
 //
 // The /ask Worker turns a question into a stream of these events, one JSON
-// object per line (NDJSON). The website's terminal (src/pages/terminal.astro)
+// object per line (NDJSON). The website's terminal (src/pages/chat.astro)
 // draws them into xterm.js, with widgets pinned into blank rows; a later SSH
 // server can draw the same stream with ratatui, and an MCP server can expose
 // the same tools. So nothing here knows about pixels, rows or colours.

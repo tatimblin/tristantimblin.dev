@@ -1,4 +1,4 @@
-// The terminal page (src/pages/terminal.astro): one xterm.js terminal that
+// The terminal page (src/pages/chat.astro): one xterm.js terminal that
 // draws the core's events. Text is typed into the terminal; a widget gets
 // blank rows, and a decoration pins real DOM over exactly those rows, so the
 // terminal seems to stop, show the widget, and carry on.

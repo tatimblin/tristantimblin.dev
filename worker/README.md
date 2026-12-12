@@ -1,7 +1,7 @@
 # /ask Worker (skeleton)
 
 A Cloudflare Worker that answers questions about Tristan for the
-[`/terminal/`](../src/pages/terminal.astro) page. It streams NDJSON events
+[`/chat/`](../src/pages/chat.astro) page. It streams NDJSON events
 (`tool`, `text`, `widget`, `link`, `suggest`, `error`, `done`; `doodle` is
 reserved) from the shared core in `src/core/`.
 
@@ -27,7 +27,7 @@ curl 'http://localhost:8787/ask?q=how+far+have+you+biked'
 Then, from the repo root, point the page at it:
 
 ```sh
-PUBLIC_ASK_URL=http://localhost:8787 bun run dev    # open /terminal/
+PUBLIC_ASK_URL=http://localhost:8787 bun run dev    # open /chat/
 ```
 
 Without `PUBLIC_ASK_URL` (or if the Worker doesn't answer) the page runs the

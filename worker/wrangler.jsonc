@@ -1,5 +1,5 @@
 {
-	// The /ask Worker for the terminal page (src/pages/terminal.astro).
+	// The /ask Worker for the /chat page (src/pages/chat.astro).
 	// Run locally:  cd worker && bunx wrangler dev
 	"name": "tristantimblin-ask",
 	"main": "src/index.ts",

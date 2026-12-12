@@ -1,6 +1,6 @@
 // The core: a question in, a stream of events out. Every surface calls this
 // one function: the /ask Worker (src/index.ts), the website's terminal when
-// no Worker is set (src/pages/terminal.astro), and later an SSH server.
+// no Worker is set (src/pages/chat.astro), and later an SSH server.
 // Tools read data through `Sources`, so each surface supplies its own way to
 // reach the bike log and the Spotify feed.
 
