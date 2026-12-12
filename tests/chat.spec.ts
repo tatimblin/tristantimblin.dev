@@ -101,9 +101,9 @@ test.describe("/chat", () => {
 		await expect(turns(page).first().locator(".chat-echo")).toHaveText("You asked: $ whoami");
 		const heading = log(page).locator(".th");
 		await expect(heading).toContainText("Hi, I'm an uploaded copy of Tristan");
-		await expect(heading.getByRole("button")).toHaveText(["his bike rides", "what he's listening to", "who he is"]);
+		await expect(heading.getByRole("button")).toHaveText(["his bike rides", "what he's listening to", "who he is", "what he's written"]);
 		const suggestions = page.getByRole("navigation", { name: "Suggested questions" }).getByRole("button");
-		await expect(suggestions).toHaveText(["how far have you biked?", "what are you listening to?", "what do you do?", "how much did you ride last month?", "help"]);
+		await expect(suggestions).toHaveText(["how far have you biked?", "what are you listening to?", "what do you do?", "what have you written lately?", "how much did you ride last month?", "help"]);
 		await expect(input(page)).toBeVisible();
 		await expect(page.locator(".chat-form .chat-prompt")).toHaveText("you@tristan ~ $");
 	});
@@ -117,6 +117,24 @@ test.describe("/chat", () => {
 		await expect(turns(page).nth(1).locator(".chat-text").last()).toContainText("I'm a software engineer");
 		// A clicked suggestion keeps the bar as it was.
 		await expect(page.locator("#chat-suggest button").first()).toHaveText("how far have you biked?");
+	});
+
+	test("the posts suggestion lists the latest posts, each linking a page the site builds", async ({ page, request }) => {
+		await open(page);
+		await page.locator("#chat-suggest button", { hasText: "what have you written lately?" }).click();
+		const card = widget(page, "writing · latest");
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		const links = card.getByRole("link");
+		await expect(links).toHaveCount(3);
+		const index = JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { title: string; url: string }[];
+		for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute("href")!))) {
+			const url = new URL(href);
+			expect(url.origin).toBe("https://tristantimblin.dev");
+			expect(index.some((e) => e.url === url.pathname)).toBe(true);
+			// The same path on this build is a real page.
+			expect((await request.get(url.pathname)).status()).toBe(200);
+		}
+		await expect(turns(page).nth(1).locator(".chat-text").last()).toContainText("My latest posts and demos are");
 	});
 
 	test("a typed answer's follow-ups replace the suggestions", async ({ page }) => {
@@ -185,7 +203,7 @@ test.describe("/chat", () => {
 		await open(page);
 		// From the top of the page, as a keyboard user arrives.
 		await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-		for (let i = 0; i < 12 && !(await input(page).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+		for (let i = 0; i < 16 && !(await input(page).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
 		await expect(input(page)).toBeFocused();
 		await page.keyboard.type("who are you");
 		await page.keyboard.press("Enter");
@@ -717,5 +735,9 @@ test.describe("/chat", () => {
 		expect(res.status()).toBe(200);
 		expect(res.headers()["content-type"]).toContain("text/csv");
 		expect(await res.text()).toBe(readFileSync("src/data/bike-stats.csv", "utf8"));
+		const posts = await request.get("/chat-data/posts.json");
+		expect(posts.status()).toBe(200);
+		expect(posts.headers()["content-type"]).toContain("application/json");
+		expect(await posts.text()).toBe(readFileSync("src/data/posts.json", "utf8"));
 	});
 });
