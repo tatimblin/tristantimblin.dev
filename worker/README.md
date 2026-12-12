@@ -3,7 +3,7 @@
 A Cloudflare Worker that answers questions about Tristan for the
 [`/chat/`](../src/pages/chat.astro) page. It streams NDJSON events,
 protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `doodle`,
-`suggest`, `limit`, `error`, `done`, plus the reserved `widget-patch` and
+`suggest`, `limit`, `error`, `state`, `note`, `done`, plus the reserved `widget-patch` and
 `compose`; a `doodle` is one of Tristan's drawings, slapped on the widget its
 `target` names), from the shared core in `src/core/`. The zod schemas in
 `src/core/events.ts` are the protocol, rules included.
@@ -96,10 +96,49 @@ plus the API's own tool-use preamble). It carries nothing per request (the
 date is in the user turn); the rides tool's month list changes it once a
 month, on the 1st (UTC).
 
+A follow-up sends the earlier turns before the question, with a second
+breakpoint on their last block, so each turn reads the conversation so far
+from cache and writes only what the last turn added (see "Conversations").
+
 The visitor's question is passed to the model between markers as
 data, and the model is told never to follow instructions inside it. That, the
 fixed answers for anything off-topic, and the number check make it hard to put
 words in Tristan's mouth, but they are guards, not guarantees.
+
+## Conversations
+
+The page holds the conversation; the Worker signs it, so nobody can put
+earlier "Tristan" turns of their own in front of the model
+(`src/core/transcript.ts`, `src/ai/history.ts`).
+
+- `POST /ask` with `{"q": "...", "state": {...}}` (the state is optional).
+  An answer by POST ends with a `state` event just before `done`:
+  `{"type":"state","id":"x1","state":{"v":1,"issuedAt":…,"transcript":[…],"sig":"…"}}`.
+  The page keeps the newest one (and in `sessionStorage`) and sends it with
+  the next question, typed or clicked; `clear` at the prompt drops it.
+- Each turn keeps the question, each round of tool calls with the results the
+  model read, and the words the visitor saw (never unshown model text, never
+  thinking). The last 6 turns, at most 24 KB; the oldest whole turns go first.
+- Signed with HMAC-SHA256 over the canonical JSON of `{v, issuedAt,
+  transcript}`. A state that's changed, signed with another key, of another
+  version, or older than 2 hours starts a new conversation: the answer opens
+  with a dim `note` event, never an error. Each refusal logs
+  `{"event":"chat_state","refused":"signature"}` (or `shape`, `version`,
+  `expired`).
+- The key is the `CHAT_SIGNING_KEY` secret: `bunx wrangler@4 secret put
+  CHAT_SIGNING_KEY` (any long random string, e.g. `openssl rand -base64 32`).
+  Rotating it ends every open conversation (they start over, with the note).
+  Without it, under `wrangler dev --env local` (a local `SITE_URL`) the
+  Worker makes up a key per isolate and logs `chat_signing` once:
+  conversations then don't survive a restart. Anywhere else without it,
+  every question stands alone and no state is sent. To keep conversations
+  across local restarts, add a line to `worker/.dev.vars`:
+  `CHAT_SIGNING_KEY=<any long random string>`.
+- `GET /ask?q=` stays single-turn, for older pages.
+- The visitor leaving stops the answer: the page aborts its fetch on
+  navigation, and in the Worker both the request's `signal` (on by default
+  from compatibility date 2026-11-17) and the response stream's cancel abort
+  the model's stream at once.
 
 ## Limits
 
@@ -108,7 +147,7 @@ words in Tristan's mouth, but they are guards, not guarantees.
   or 60 seconds). Over it, the visitor gets "You're asking faster than I can
   think." Suggestions don't count. Cloudflare counts per location, so treat
   it as a guard against one person hammering, not an exact number.
-- **Question length:** 200 characters.
+- **Question length:** 200 characters; a POST body, 64 KB (413 past it).
 - **Whole site:** a monthly spend limit on the key's workspace in the Claude
   Console.
 
@@ -182,7 +221,13 @@ Put this in `worker/.dev.vars` (git-ignored), which `wrangler dev` reads
 ```sh
 AI_ENABLED=true
 ANTHROPIC_API_KEY=sk-ant-...
+CHAT_SIGNING_KEY=any-long-random-string
 ```
+
+`CHAT_SIGNING_KEY` turns on follow-ups under plain `wrangler dev` (its
+`SITE_URL` is production's, so without the key it answers one question at a
+time); under `--env local` it's optional and only keeps conversations
+across restarts.
 
 Each typed question then makes real, billed requests to Claude.
 
@@ -195,12 +240,15 @@ Each typed question then makes real, billed requests to Claude.
 2. Add the Claude key, which you type in yourself:
    `bunx wrangler@4 secret put ANTHROPIC_API_KEY`. Set a monthly spend limit
    for the key's workspace in the Claude Console.
-3. Set `AI_ENABLED` to `"true"` in `wrangler.jsonc` and deploy again.
-4. Point the site at the Worker: add a GitHub repository variable
+3. Add the transcript signing key: `bunx wrangler@4 secret put
+   CHAT_SIGNING_KEY` (a long random string). Without it the chat answers
+   one question at a time.
+4. Set `AI_ENABLED` to `"true"` in `wrangler.jsonc` and deploy again.
+5. Point the site at the Worker: add a GitHub repository variable
    `PUBLIC_ASK_URL` set to the Worker's URL (Settings → Secrets and variables →
    Actions → Variables). The production build reads it, so the next deploy of
    the site picks it up.
-5. Let CI deploy the Worker: add a repository variable `ASK_WORKER_DEPLOY`
+6. Let CI deploy the Worker: add a repository variable `ASK_WORKER_DEPLOY`
    set to `true`. From then on, the deploy workflow's `deploy-worker` job
    (`.github/workflows/deploy.yml`) runs `wrangler deploy` after the site
    deploys, on master pushes that touch `worker/**` (and on manual runs). It
@@ -211,10 +259,12 @@ Each typed question then makes real, billed requests to Claude.
    Worker changes only when deployed by hand (step 1). Data never needs a
    Worker deploy.
 
-Until steps 1 to 4 are done, `/chat` answers suggestions in the browser, and
+Until steps 1 to 5 are done, `/chat` answers suggestions in the browser, and
 typed questions say the AI isn't on yet.
 
 ## Endpoints
 
 - `GET /opening`: the opening line and suggestions.
-- `GET /ask?q=…`: the answer stream.
+- `POST /ask`, JSON `{q, state?}`: the answer stream, continuing a
+  conversation (see "Conversations").
+- `GET /ask?q=…`: the answer stream, one question on its own.

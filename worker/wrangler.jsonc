@@ -19,6 +19,10 @@
 		// ANTHROPIC_API_KEY`. Locally, put both in worker/.dev.vars
 		// (git-ignored) instead. Off, or without the key, suggestions still
 		// answer and typed questions say the AI isn't on yet.
+		// Conversations are signed with the CHAT_SIGNING_KEY secret
+		// (`bunx wrangler@4 secret put CHAT_SIGNING_KEY`); without it a
+		// deploy answers one question at a time, and the local env makes up
+		// a key per isolate (README "Conversations").
 		"AI_ENABLED": "false",
 		// Where the site publishes the chat's datasets: SITE_URL/chat-data/<name>,
 		// rebuilt with every site deploy (the nightly's too), cached an hour.

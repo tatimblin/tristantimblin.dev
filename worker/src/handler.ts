@@ -1,14 +1,27 @@
 // The /ask Worker's request handling, apart from its loader (src/index.ts,
 // src/load.ts) so tests can hand it any data.
 //
-//   GET  /ask?q=how+far+have+you+biked
+//   POST /ask  {"q": "and the week before?", "state": {…}}   a conversation
+//   GET  /ask?q=how+far+have+you+biked                       one question
 //   GET  /opening
 //
 // Each answer is a stream of events (NDJSON), one object per line, as
 // src/core/events.ts describes.
+//
+// A conversation is held by the page, signed here (core/transcript.ts):
+// POST sends the `state` the last answer ended with, and an answer that
+// continues it ends with a new `state` before `done`. A state that doesn't
+// verify (forged, changed, expired, another version) starts the
+// conversation over, with a note saying so; with no signing key (a deploy
+// without CHAT_SIGNING_KEY) every question stands alone and no state goes
+// out. GET stays single-turn, for older pages.
+//
+// The visitor leaving (the request's signal, or the response stream
+// cancelled) stops the answer, and with it the model's stream.
 
 import { ask, isSuggestion, MAX_QUESTION, opening, type AskOptions, type Load } from "./core/ask";
 import { encodeEvent, type AskEvent } from "./core/events";
+import { importKey, randomKey, sign, verify, type Transcript, type TranscriptTurn } from "./core/transcript";
 import { anthropicStream, type StreamMessage } from "./ai/claude";
 import { claudeModel } from "./ai/converse";
 
@@ -27,8 +40,50 @@ export interface Env {
 	ASK_LIMIT?: RateLimit;
 	SPOTIFY_SSE_URL?: string;
 	/** Where the site publishes the chat's datasets (/chat-data/<name>).
-	 *  Empty: the Worker answers from its bundled copies. */
+	 *  Empty: the Worker answers from its bundled copies. A local SITE_URL
+	 *  (localhost, 127.0.0.1) also marks local dev, for the signing key. */
 	SITE_URL?: string;
+	/** Signs conversation transcripts, a Worker secret: `wrangler secret
+	 *  put CHAT_SIGNING_KEY`. Unset in local dev: a random key per isolate.
+	 *  Unset anywhere else: every question stands alone. */
+	CHAT_SIGNING_KEY?: string;
+}
+
+/** The longest POST body taken: a question and a transcript (24 KB at
+ *  most, core/transcript.ts MAX_BYTES) with room for escaping. */
+export const MAX_BODY = 64 * 1024;
+
+/** What the visitor sees when their conversation couldn't be continued. */
+export const FRESH_START = "(I lost track of our earlier conversation, so this starts a new one)";
+
+/** True for a SITE_URL on this machine: `wrangler dev --env local`. */
+const isLocal = (siteUrl: string | undefined) => {
+	try {
+		const host = new URL(siteUrl ?? "").hostname;
+		return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+	} catch {
+		return false;
+	}
+};
+
+const keys = new Map<string, Promise<CryptoKey>>();
+let devKey: Promise<CryptoKey> | undefined;
+
+/** The key that signs transcripts: CHAT_SIGNING_KEY's; in local dev without
+ *  it, one made up for this isolate (logged once: conversations then don't
+ *  survive a restart); otherwise none, and the chat is single-turn. */
+export function signingKey(env: Env, log: (line: string) => void = console.log): Promise<CryptoKey> | null {
+	if (env.CHAT_SIGNING_KEY) {
+		let k = keys.get(env.CHAT_SIGNING_KEY);
+		if (!k) keys.set(env.CHAT_SIGNING_KEY, (k = importKey(env.CHAT_SIGNING_KEY)));
+		return k;
+	}
+	if (!isLocal(env.SITE_URL)) return null;
+	if (!devKey) {
+		log(JSON.stringify({ event: "chat_signing", key: "random", note: "CHAT_SIGNING_KEY isn't set: conversations won't survive a restart" }));
+		devKey = randomKey();
+	}
+	return devKey;
 }
 
 /** Origins the terminal page runs on: the site, its Pages previews, local dev. */
@@ -48,7 +103,7 @@ export function allowedOrigin(origin: string | null): string | null {
 /** Streams the events as NDJSON. Each is checked as it's encoded; one that
  *  fails the check, or a core that throws, ends the answer with an error.
  *  `start` still comes first if the core broke before sending it. */
-export function stream(events: AsyncGenerator<AskEvent>, cors: Record<string, string>): Response {
+export function stream(events: AsyncGenerator<AskEvent>, cors: Record<string, string>, onCancel?: () => void): Response {
 	const enc = new TextEncoder();
 	let started = false;
 	const body = new ReadableStream<Uint8Array>({
@@ -67,6 +122,10 @@ export function stream(events: AsyncGenerator<AskEvent>, cors: Record<string, st
 			}
 		},
 		cancel() {
+			// The visitor went away: stop now (onCancel aborts the model's
+			// stream, which a pending next() is waiting on), then let the
+			// generator finish.
+			onCancel?.();
 			void events.return(undefined);
 		},
 	});
@@ -102,19 +161,99 @@ async function limited(env: Env, req: Request, q: string): Promise<boolean> {
 	}
 }
 
-export async function handle(req: Request, env: Env, load: Load, connect: Connect = anthropicStream): Promise<Response> {
+/** A POST body, read up to MAX_BODY bytes: its text, or "too big". */
+async function readBody(req: Request): Promise<string | "too big"> {
+	const declared = Number(req.headers.get("content-length"));
+	if (Number.isFinite(declared) && declared > MAX_BODY) return "too big";
+	if (!req.body) return "";
+	const reader = req.body.getReader();
+	const parts: Uint8Array[] = [];
+	let size = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		size += value.byteLength;
+		if (size > MAX_BODY) {
+			void reader.cancel();
+			return "too big";
+		}
+		parts.push(value);
+	}
+	const all = new Uint8Array(size);
+	let at = 0;
+	for (const p of parts) {
+		all.set(p, at);
+		at += p.byteLength;
+	}
+	return new TextDecoder().decode(all);
+}
+
+/** A POST /ask body: the question, and the state the last answer ended with. */
+function parseBody(text: string): { q: string; state?: unknown } | null {
+	try {
+		const b = JSON.parse(text) as unknown;
+		if (!b || typeof b !== "object" || Array.isArray(b)) return null;
+		const { q, state } = b as { q?: unknown; state?: unknown };
+		if (typeof q !== "string") return null;
+		return { q, ...(state != null ? { state } : {}) };
+	} catch {
+		return null;
+	}
+}
+
+export async function handle(req: Request, env: Env, load: Load, connect: Connect = anthropicStream, log: (line: string) => void = console.log): Promise<Response> {
 	const url = new URL(req.url);
 	const origin = allowedOrigin(req.headers.get("origin"));
 	const cors: Record<string, string> = origin
 		? { "access-control-allow-origin": origin, vary: "origin", "access-control-allow-headers": "content-type" }
 		: {};
-	if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET" } });
-	if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers: cors });
+	if (req.method === "OPTIONS")
+		return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET, POST", "access-control-max-age": "86400" } });
+	const post = req.method === "POST" && url.pathname === "/ask";
+	if (req.method !== "GET" && !post) return new Response("Method not allowed", { status: 405, headers: cors });
 	if (url.pathname === "/opening") return stream(opening(), cors);
 	if (url.pathname !== "/ask") return new Response("Not found", { status: 404, headers: cors });
-	const q = url.searchParams.get("q") ?? "";
+
+	let q = url.searchParams.get("q") ?? "";
+	let state: unknown;
+	if (post) {
+		const text = await readBody(req);
+		if (text === "too big") return new Response(`Requests are capped at ${MAX_BODY} bytes`, { status: 413, headers: cors });
+		const body = parseBody(text);
+		if (!body) return new Response('Expected JSON: {"q": "...", "state"?: {...}}', { status: 400, headers: cors });
+		({ q, state } = body);
+	}
 	if (q.length > MAX_QUESTION) return new Response(`Questions are capped at ${MAX_QUESTION} characters`, { status: 413, headers: cors });
-	const opts = options(env, connect);
-	if (opts.model && (await limited(env, req, q))) return stream(ask(q, load, { unavailable: SLOW_DOWN }), cors);
-	return stream(ask(q, load, opts), cors);
+
+	// The visitor leaving, by either road, stops the answer.
+	const leave = new AbortController();
+	const gone = () => leave.abort();
+	if (req.signal?.aborted) gone();
+	else req.signal?.addEventListener("abort", gone, { once: true });
+
+	const opts: AskOptions = { ...options(env, connect), signal: leave.signal };
+	// A conversation: only by POST, and only with a key to sign it.
+	const key = post ? signingKey(env, log) : null;
+	if (key) {
+		let history: Transcript = [];
+		if (state !== undefined) {
+			const v = await verify(await key, state);
+			if (v.ok) history = v.transcript;
+			else {
+				log(JSON.stringify({ event: "chat_state", refused: v.reason }));
+				opts.note = FRESH_START;
+			}
+		}
+		opts.history = history;
+		opts.onTurn = async (turn: TranscriptTurn | null) => {
+			const next = turn ? [...history, turn] : history;
+			return [{ type: "state", id: "x1", state: await sign(await key, next) }];
+		};
+	}
+	// Over the rate: no model for this one (a suggestion still answers).
+	if (opts.model && (await limited(env, req, q))) {
+		delete opts.model;
+		opts.unavailable = SLOW_DOWN;
+	}
+	return stream(ask(q, load, opts), cors, gone);
 }
