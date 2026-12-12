@@ -25,7 +25,10 @@
 		// listenbrainz.org/user/tristimb. The optional LISTENBRAINZ_TOKEN
 		// secret raises the rate limit: `bunx wrangler@4 secret put
 		// LISTENBRAINZ_TOKEN`; locally, data/.dev.vars (git-ignored).
-		"LISTENBRAINZ_USER": "tristimb"
+		"LISTENBRAINZ_USER": "tristimb",
+		// tristantimblin.goatcounter.com. Its read-stats key is the
+		// GOATCOUNTER_TOKEN secret.
+		"GOATCOUNTER_CODE": "tristantimblin"
 	},
 	"observability": { "enabled": true }
 }
