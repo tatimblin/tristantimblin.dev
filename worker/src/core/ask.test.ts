@@ -20,9 +20,10 @@ const all = async (g: AsyncGenerator<AskEvent>) => {
 const TODAY = { today: "2026-12-12" };
 
 describe("ask", () => {
-	test("biking: tool line, text, widget, done", async () => {
+	test("biking: tool line, text, widget, its wheel sticker, done", async () => {
 		const ev = await all(ask("how far have you biked?", src(), TODAY));
-		expect(ev.map((e) => e.type)).toEqual(["tool", "text", "widget", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["tool", "text", "widget", "doodle", "done"]);
+		expect(ev[3]).toEqual({ type: "doodle", name: "wheel" });
 		expect(ev[1]).toEqual({
 			type: "text",
 			text: "I've ridden 552.3 miles on Bay Wheels bikes over 125 rides. In the last week I rode 12.3 miles.",
@@ -51,6 +52,13 @@ describe("ask", () => {
 		expect((ev[1] as { text: string }).text).toStartWith("Nothing's playing right now.");
 		ev = await all(ask("what are you listening to", src(null), TODAY));
 		expect(ev.map((e) => e.type)).toEqual(["tool", "text", "done"]);
+	});
+	test("no sticker when no drawing fits or nothing was drawn", async () => {
+		const np = { playing: true, track: "New Slang", artists: "The Shins" };
+		const music = await all(ask("what are you listening to", src(np), TODAY));
+		expect(music.some((e) => e.type === "doodle")).toBe(false);
+		const help = await all(ask("help", src(), TODAY));
+		expect(help.some((e) => e.type === "doodle")).toBe(false);
 	});
 	test("a tool that throws still answers", async () => {
 		const broken: Sources = { rides: () => { throw new Error("x"); }, nowPlaying: async () => null };

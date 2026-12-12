@@ -37,6 +37,11 @@ export const SUGGESTIONS = [
 
 export const MAX_QUESTION = 200;
 
+// STICKERS. One of Tristan's drawings gets slapped on a widget only when it
+// is plainly about the same thing, like the bike wheel on a ride count. At
+// most one per answer, and none when no drawing fits: music has none yet.
+const STICKERS: Partial<Record<ToolName, string>> = { rides: "wheel" };
+
 // WHEN A HEADING SHOWS. By how much the thing matters to Tristan, not by
 // how much there is to say. A heading is for who he is: the opening, "who
 // are you", and later where he's worked, what he's building, what he's
@@ -133,9 +138,16 @@ export async function* ask(question: string, src: Sources, opts: AskOptions = {}
 		}
 	}
 	yield { type: "text", text: text ?? fallback };
+	let stuck = false;
 	for (const r of results) {
 		const w = toolWidget(r);
-		if (w) yield w;
+		if (!w) continue;
+		yield w;
+		const sticker = STICKERS[r.name];
+		if (sticker && !stuck) {
+			stuck = true;
+			yield { type: "doodle", name: sticker };
+		}
 	}
 	yield { type: "done" };
 }

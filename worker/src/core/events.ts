@@ -49,7 +49,8 @@ export type AskEvent =
 	| { type: "text"; text: string }
 	| WidgetEvent
 	| HeadingEvent
-	/** One of Tristan's drawings, by name. Not drawn yet: room for later. */
+	/** One of Tristan's drawings, by name, slapped on the widget just before
+	 *  it like a sticker. Only when the drawing fits what the answer is about. */
 	| { type: "doodle"; name: string }
 	/** A link to open, such as a story. */
 	| { type: "link"; text: string; href: string }

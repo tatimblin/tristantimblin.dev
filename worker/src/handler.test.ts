@@ -19,7 +19,7 @@ describe("handle", () => {
 		const res = await handle(new Request("https://w/ask?q=how+far+have+you+biked"), {}, src);
 		expect(res.headers.get("content-type")).toStartWith("application/x-ndjson");
 		const ev = await events(res);
-		expect(ev.map((e) => e.type)).toEqual(["tool", "text", "widget", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["tool", "text", "widget", "doodle", "done"]);
 	});
 	test("POST /ask", async () => {
 		const res = await handle(

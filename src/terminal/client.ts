@@ -15,6 +15,8 @@ import { localSources } from "./local";
 import { ACCENT, DIM, osc8, RESET, safeHref, toolLine, widgetRows, wrapText } from "./render";
 
 const ASK_URL = (import.meta.env.PUBLIC_ASK_URL as string | undefined)?.replace(/\/$/, "") || "";
+/** The drawings there are stickers for, in public/stickers. */
+const STICKERS = new Set(["wheel"]);
 const PROMPT = `${ACCENT}you${RESET}${DIM}@tristan${RESET} ~ $ `;
 
 /** Any CSS colour as #rrggbb (xterm wants plain hex or rgb), or the fallback. */
@@ -186,7 +188,26 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 		});
 		decorations.push(deco);
 	};
-	const drawWidget = (w: WidgetEvent) => pin(widgetRows(w), "tw", widgetElement(w));
+	// The last widget drawn, for a sticker to land on.
+	let lastBox: HTMLElement | null = null;
+	const drawWidget = (w: WidgetEvent) => {
+		const box = widgetElement(w);
+		lastBox = box;
+		return pin(widgetRows(w), "tw", box);
+	};
+	// A sticker: one of Tristan's drawings slapped on the corner of the widget
+	// just drawn, a little crooked, as if stuck there by hand.
+	const drawSticker = (name: string) => {
+		const box = lastBox;
+		if (!box || !STICKERS.has(name)) return;
+		const img = document.createElement("img");
+		img.className = "tw-sticker";
+		img.src = `/stickers/${name}.svg`;
+		img.alt = "";
+		img.style.setProperty("--tilt", `${(Math.random() * 16 - 8).toFixed(1)}deg`);
+		box.append(img);
+		box.closest(".xterm-decoration")?.classList.add("has-sticker");
+	};
 	// A heading takes as many rows as its text needs at the terminal's width,
 	// measured off screen first, plus one of air.
 	const drawHeading = async (h: HeadingEvent) => {
@@ -231,6 +252,7 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 			case "error":
 				return typeLines(wrapText(`${DIM}${e.text}${RESET}`, term.cols));
 			case "doodle":
+				return drawSticker(e.name);
 			case "done":
 				return;
 		}
