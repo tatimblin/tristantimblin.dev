@@ -91,7 +91,7 @@ catalogue's tooling: `Knobs`, `KnobGroup`, `Knob`, `ThemePage`.
 the browser from data (the /chat widgets), a function per component that
 makes the component's exact markup from the same props (`card`, `cardHeader`,
 `cardBody`, `figure`, `mono`, `stat`, `stats`, `readout`, `anchor`, `chip`,
-`visuallyHidden`). Text goes in as text nodes. The catalogue's *Chat widgets*
+`blockquote`, `body`, `visuallyHidden`). Text goes in as text nodes. The catalogue's *Chat widgets*
 section draws each chat widget both ways and `tests/ds-dom.spec.ts` asserts
 the trees match, so change a component's markup and its twin in the same
 commit. A twin covers only the props a runtime uses (see each file).

@@ -12,6 +12,8 @@
 // Text goes in as text nodes (./h.ts), never as HTML.
 export { h, type Attrs, type Child } from "./h";
 export { anchor } from "./anchor";
+export { blockquote } from "./blockquote";
+export { body } from "./body";
 export { card, cardBody, cardHeader } from "./card";
 export { chip } from "./chip";
 export { figure } from "./figure";
