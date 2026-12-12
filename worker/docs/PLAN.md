@@ -212,18 +212,19 @@ sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 4. `sanitize.ts`: control, C1 and bidi stripping; every printed string goes through it.
 5. Data freshness: the Worker reads the site's published data (cached), and CI can deploy the Worker (off until a repo variable turns it on).
 6. Typed questions use Claude only; the Workers AI model path is removed.
+7. Prompt caching: an explicit 5-minute breakpoint at the end of the system prompt (covering tools and system, so a question's second request reads what its first wrote), and each request's cache read and write tokens logged. Automatic caching of the conversation tail comes with multi-turn (12).
 
 **Phase 2: the web transcript**
-7. DOM transcript and input line replace xterm; reflow, a11y, mobile.
-8. DOM renderers for `stat` and `list` from DS components; stickers on widgets.
-9. `tests/chat.spec.ts` grows: resize, keyboard-only, screen-reader names.
+8. DOM transcript and input line replace xterm; reflow, a11y, mobile.
+9. DOM renderers for `stat` and `list` from DS components; stickers on widgets.
+10. `tests/chat.spec.ts` grows: resize, keyboard-only, screen-reader names.
 
 **Phase 3: conversation**
-10. `converse()` loop, streaming, sentence-level grounding (single turn).
-11. `POST /ask` with the signed transcript; multi-turn; abort cancels the model call.
-12. `profile`, `decline`, `suggest_followups`.
-13. Daily budget Durable Object, `limit` event, logging by conversation id (no IPs).
-14. Golden-set evals in CI; Sonnet 5.5 vs Haiku 5.5 at low effort.
+11. `converse()` loop, streaming, sentence-level grounding (single turn).
+12. `POST /ask` with the signed transcript; multi-turn; abort cancels the model call.
+13. `profile`, `decline`, `suggest_followups`.
+14. Daily budget Durable Object, `limit` event, logging by conversation id (no IPs).
+15. Golden-set evals in CI; Sonnet 5.5 vs Haiku 5.5 at low effort.
 
 **Phase 4: enrichment** (one capability per commit, each with its widget kind)
 `posts` (search over posts and demos, with citations), `sites` (what he's
