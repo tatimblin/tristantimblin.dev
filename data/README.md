@@ -39,6 +39,28 @@ Tools (`src/music/tools.ts`), over RPC and as `GET /v1/music/<name>`:
 | `listeningHabits()` | `habits` | busiest hour and day, share by time of day |
 | `musicStatus()` | `status` | listens counted, newest listen, last run |
 
+## Daily sources (13:47 UTC)
+
+Each has a `snapshot` at `GET /v1/snapshot/<name>` in the shape of today's
+`src/data` file, rebuilt after every run. Snapshots and tools are public, so
+they publish only what the site already does.
+
+- **hevy** (`src/hevy/`, secret `HEVY_API_KEY`, GET only: the key can
+  write). Private tables keep every workout and every set
+  (`hevy_workouts`, `hevy_sets`, `hevy_templates`), for future cards; the
+  snapshot runs `tools/hevy/lib.mjs` `summarise()` on them, aggregates
+  only. Tools: `weeks`, `muscles`, `status`.
+- **github** (`src/github/`, secret `GITHUB_TOKEN`). Contribution days,
+  repos, commits and upstream PRs; private repos are stored by hashed id,
+  never by name. Snapshot: `tools/github-stats/lib.mjs` `summarise()`.
+  Tools: `contributions`, `streaks`, `stars`, `upstream`.
+- **pageviews** (`src/pageviews/`, secret `GOATCOUNTER_TOKEN`, var
+  `GOATCOUNTER_CODE`). Daily visitors for every path. The snapshot is
+  unfiltered; the site build keeps only real posts and demos with
+  `forSite(snapshot, { posts, demos })` (`src/pageviews/site.ts`). The
+  committed history imports once with `importSQL` (`src/pageviews/import.ts`).
+  Tools: `top`, `trend`, `page`.
+
 ## Run and deploy
 
 ```sh

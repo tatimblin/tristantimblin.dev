@@ -10,8 +10,6 @@
  *     asked about them;
  *   - an unreadable file is refused, never treated as empty.
  */
-import { readFile } from "node:fs/promises";
-
 const isoDay = (date) => date.toISOString().slice(0, 10);
 
 /** The UTC date `n` days before `from` (default now), as YYYY-MM-DD. */
@@ -58,6 +56,9 @@ export function mergeWindow(existing, fresh, since, key = (row) => row.date) {
  * write a window-long file over the history this pipeline exists to keep.
  */
 export async function readLedger(path) {
+	// Imported here, not at the top, so the pure helpers above bundle into
+	// the data Worker (data/src/hevy), which has no filesystem.
+	const { readFile } = await import("node:fs/promises");
 	let text;
 	try {
 		text = await readFile(path, "utf8");
