@@ -43,3 +43,6 @@ media-src/
 
 # Claude Code's agent worktrees.
 .claude/worktrees/
+
+# wrangler dev state
+.wrangler/

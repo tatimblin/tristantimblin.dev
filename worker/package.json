@@ -1,0 +1,9 @@
+{
+	"name": "tristantimblin-ask",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "bunx wrangler@4 dev",
+		"deploy": "bunx wrangler@4 deploy"
+	}
+}

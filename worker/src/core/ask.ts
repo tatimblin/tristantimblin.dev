@@ -1,0 +1,105 @@
+// The core: a question in, a stream of events out. Every surface calls this
+// one function: the /ask Worker (src/index.ts), the website's terminal when
+// no Worker is set (src/pages/terminal.astro), and later an SSH server.
+// Tools read data through `Sources`, so each surface supplies its own way to
+// reach the bike log and the Spotify feed.
+
+import { rides, type RideRow } from "../tools/biking";
+import type { NowPlaying } from "../tools/music";
+import type { AskEvent, ToolName } from "./events";
+import { keywordRoute, type Route } from "./route";
+import { toolText, toolWidget, type ToolResult } from "./write";
+
+export interface Sources {
+	rides: () => RideRow[] | Promise<RideRow[]>;
+	nowPlaying: () => Promise<NowPlaying | null>;
+}
+
+/** Picks the tools for a question. Keyword routing unless a model is set. */
+export type Router = (question: string, today: string) => Promise<Route>;
+
+/** Writes the paragraph for the results; null to use the templates. */
+export type Writer = (question: string, results: ToolResult[], fallback: string) => Promise<string | null>;
+
+export interface AskOptions {
+	/** "YYYY-MM-DD": what "last month" and a bare month name are relative to. */
+	today?: string;
+	router?: Router;
+	writer?: Writer;
+}
+
+export const SUGGESTIONS = [
+	"how far have you biked?",
+	"what are you listening to?",
+	"how much did you ride last month?",
+	"help",
+];
+
+export const MAX_QUESTION = 200;
+
+const OPENING =
+	"Hi, I'm an uploaded copy of Tristan. So far I know two things about him: his bike rides and what he's listening to. Ask me about either.";
+
+const HELP =
+	"I can tell you about my Bay Wheels rides (all time, or a month like November) and what I'm playing on Spotify. More of me is still uploading.";
+
+const SHRUG = "I don't know about that yet. So far I only know my bike rides and my music.";
+
+/** The first thing the terminal says. A model can write this nightly later. */
+export async function* opening(): AsyncGenerator<AskEvent> {
+	yield { type: "text", text: OPENING };
+	yield { type: "suggest", questions: SUGGESTIONS };
+	yield { type: "done" };
+}
+
+async function run(name: ToolName, args: Record<string, string>, src: Sources): Promise<ToolResult> {
+	if (name === "rides") return { name, result: rides(await src.rides(), args.month ? { month: args.month } : {}) };
+	return { name, result: await src.nowPlaying() };
+}
+
+export async function* ask(question: string, src: Sources, opts: AskOptions = {}): AsyncGenerator<AskEvent> {
+	const q = question.slice(0, MAX_QUESTION);
+	const today = opts.today ?? new Date().toISOString().slice(0, 10);
+	let route: Route;
+	try {
+		route = opts.router ? await opts.router(q, today) : keywordRoute(q, today);
+	} catch {
+		route = keywordRoute(q, today);
+	}
+	if (route.kind === "help") {
+		yield { type: "text", text: HELP };
+		yield { type: "suggest", questions: SUGGESTIONS };
+		yield { type: "done" };
+		return;
+	}
+	if (route.kind === "none") {
+		yield { type: "text", text: SHRUG };
+		yield { type: "suggest", questions: SUGGESTIONS };
+		yield { type: "done" };
+		return;
+	}
+	const results: ToolResult[] = [];
+	for (const call of route.calls) {
+		yield { type: "tool", name: call.name, args: call.args };
+		try {
+			results.push(await run(call.name, call.args, src));
+		} catch {
+			results.push({ name: call.name, result: null } as ToolResult);
+		}
+	}
+	const fallback = results.map(toolText).join(" ");
+	let text: string | null = null;
+	if (opts.writer) {
+		try {
+			text = await opts.writer(q, results, fallback);
+		} catch {
+			text = null;
+		}
+	}
+	yield { type: "text", text: text ?? fallback };
+	for (const r of results) {
+		const w = toolWidget(r);
+		if (w) yield w;
+	}
+	yield { type: "done" };
+}
