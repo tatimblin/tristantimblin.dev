@@ -365,6 +365,16 @@ bunx wrangler@4 dev --env local --ip 127.0.0.1 \
 Until steps 1 to 5 are done, `/chat` answers suggestions in the browser, and
 typed questions say the AI isn't on yet.
 
+## Evals
+
+A golden set of typed questions, graded by code against the ride log
+(tools and arguments, widgets, the words, grounding, voice), runs against a
+local Worker with the model on: `bun worker/evals/run.ts --url
+http://127.0.0.1:8788`. How to run it, compare Sonnet and Haiku, try it
+for free on a stub, and add a case: [`evals/README.md`](evals/README.md).
+CI runs it (`.github/workflows/chat-evals.yml`) once the repository
+variable `CHAT_EVALS` is `true`.
+
 ## Endpoints
 
 - `GET /opening`: the opening line and suggestions.
