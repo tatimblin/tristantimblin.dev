@@ -242,6 +242,21 @@ that source's branch is merged. Music first (live; PR #133), then github,
 hevy, pageviews, volo and Bay Wheels as they land (rides then moves off the
 published CSV). `posts` (search over posts and demos, with citations) and
 `sites` are site content, not data jobs, and can be built here at any time.
+(`posts` done 2026-12-12, not yet run against the live API:
+`capabilities/posts.ts` over `src/data/posts.json`, an index written from
+`src/content` at build (`bun run chat:posts`; drafts out, MDX stripped,
+1.5 KB of opening prose a post), published at `/chat-data/posts.json` and
+checked there against the site's collections, bundled in the Worker. A
+deterministic search (stemmed terms, title > tags > description >
+headings > excerpt, a floor and a share of the best, newest on a tie; no
+minisearch or BM25: eleven entries), an honest nothing below it. `list@1`
+already carried a link per row, so no new kind. A capability's `names`
+flag holds a reply after it to its names, as the profile's was. "what
+have you written lately?" joined the suggestions; "show me a demo" and
+"what have you written about <tag>?" answer free and come back as
+follow-ups. Five golden cases, `posts.*`. The system prompt's hand-written
+lines are unchanged; its topic list (derived) gained "what he's written",
+so the cache misses once.)
 `cursive` calls Tristan's Cursive MCP server from code (the capability
 fetches, cleans and checks the results; the model never connects to it).
 `compose` once three are in; tool search once there are 10+ tools.

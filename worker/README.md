@@ -8,7 +8,7 @@ protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `doodle`,
 `target` names), from the shared core in `src/core/`. The zod schemas in
 `src/core/events.ts` are the protocol, rules included.
 
-Two capabilities so far, each one file in `src/capabilities/` (its tool,
+Four capabilities so far, each one file in `src/capabilities/` (its tool,
 template sentence, widget, suggestions and sticker), listed in
 `src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
 the tool definitions, dispatch, suggestions and the opening's links from them:
@@ -16,6 +16,16 @@ the tool definitions, dispatch, suggestions and the opening's links from them:
 - **rides**: Bay Wheels totals from the site's `src/data/bike-stats.csv`,
   which the Worker reads from the site (see "How data reaches the Worker").
 - **now_playing**: one read of the spotify-stream-player feed.
+- **profile**: the public facts the site publishes about Tristan.
+- **posts**: a search over his posts and demos, from the index the site
+  publishes (`src/data/posts.json`, written from `src/content` by `bun run
+  chat:posts`, which `build` runs first; `src/lib/chat-posts.ts`). A topic
+  finds the posts about it (stemmed words over title, tags, description,
+  headings and the opening prose, weighted in that order); none finds the
+  newest; a topic nothing matches finds nothing, and says so. A list card,
+  each row linking its post. The model reads each post's title, number,
+  date, link, description and matched sentence only, and a reply after it
+  may name nothing else (the capability's `names`, as the profile's).
 
 ## How data reaches the Worker
 
@@ -26,8 +36,9 @@ Two kinds:
 - **Datasets**, files in the site's `src/data`, named by file name
   (`bike-stats.csv`, the `rideLog` dataset in `src/tools/biking.ts`). Every
   site build publishes each dataset a capability lists at
-  `/chat-data/<name>` (`src/pages/chat-data/[name].csv.ts`, parsed first, so a
-  malformed file fails the build), and the nightly data refresh rebuilds
+  `/chat-data/<name>` (`src/pages/chat-data/[name].csv.ts` and
+  `[name].json.ts`, parsed first, so a malformed file fails the build; the
+  posts index is also checked against the site's own collections), and the nightly data refresh rebuilds
   the site. The Worker (`src/load.ts`) reads `SITE_URL/chat-data/<name>`
   and keeps it for the dataset's TTL (an hour for the ride log) in the
   isolate's memory and the Cache API (which does nothing on `*.workers.dev`,
