@@ -168,8 +168,9 @@ the SSH server.
 
 - Claude Console: separate dev and prod workspaces, each with a monthly spend
   limit; prepaid credits with auto-reload off for a hard ceiling.
-- Worker: per-IP rate limit (exists), a daily question budget in a Durable
-  Object, a turn cap per conversation, `max_tokens` per call.
+- Worker: per-IP rate limit, a daily spend budget in a Durable Object
+  (reserve a turn's ceiling, settle its real cost), a turn cap per
+  conversation, `max_tokens` per call (all in; README "Limits").
 - Estimate: ~$0.01 per typed turn on Sonnet 5.5, ~$0.0005 on Haiku 5.5.
   Evals decide which; one model for the whole loop.
 
@@ -223,7 +224,7 @@ sticker clipping, left edges, `ChatLayout`, `tests/chat.spec.ts`.
 11. `converse()` loop, streaming, sentence-level grounding (single turn). (Done 2026-12-12, not yet run against the live API: `worker/src/ai/converse.ts`; at most 3 tool rounds, the step after the last may only write, a 20s turn deadline and an 8s quiet limit per stream; widgets land before the words; tests run on a fake of the SDK stream, `ai/fake-stream.ts`.)
 12. `POST /ask` with the signed transcript; multi-turn; abort cancels the model call. (Done 2026-12-12, not yet run against the live API: `core/transcript.ts` keeps each turn's question, tool rounds and the words shown, 6 turns / 24 KB, HMAC-signed with `CHAT_SIGNING_KEY`; `ai/history.ts` replays it without thinking blocks, a cache breakpoint on its last block; a `state` event before `done`, a `note` when a state is refused; the page keeps it in sessionStorage, `clear` drops it; rides gained `weeks_ago`; the request's signal and the stream's cancel abort the model stream.)
 13. `profile`, `decline`, `suggest_followups`. (Done 2026-12-12, not yet run against the live API: `capabilities/profile.ts` holds the public facts the site publishes (name, role, statement, San Francisco, links), a closed `topic`, a `list` card, TODOs for what isn't published; a reply after it, or with no tool, must name nothing the sources don't (`ai/shared.ts` unknownNames: capitalised names, links, handles; lowercase claims aren't caught). `decline` is a strict tool with a reason; alone in its round it ends the turn with the shrug, and a step's words before any tool are held to its end, so a decline never shows model text. Follow-ups are derived, not model-written (Decision 5). Voice: a sentence giving Tristan's data as the visitor's ("Your lifetime total…") falls back to the template.)
-14. Daily budget Durable Object, `limit` event, logging by conversation id (no IPs).
+14. Daily budget Durable Object, `limit` event, logging by conversation id (no IPs). (Done 2026-12-12, not yet run against the live API: `src/budget/`, a SQLite-backed `Budget` Durable Object, one global instance, keeps each UTC day's spend in micro-dollars against `DAILY_BUDGET_USD` ($2 by default); a typed turn reserves a $0.20 ceiling before the model and settles its real cost (a typed price table, `budget/pricing.ts`) after, unsettled reservations expire charged in full; the ledger is pure logic tested with bun (its SQL on bun:sqlite), not vitest-pool-workers, which the repo doesn't use. Refused, or with the object unreachable (fail closed), the turn gets a `limit` line and no model call; the rate limit and a 30-turn conversation cap (`reason: "turns"`, added to the protocol) answer the same way, and suggestions always answer. The signed state (v2) carries a random `cid` and the turn count; every turn's log line carries `cid` and `turn`, never IPs or questions; a `budget` line per turn. Optional `GET /budget` with `BUDGET_READ_TOKEN`. The Console spend limit stays the backstop.)
 15. Golden-set evals in CI; Sonnet 5.5 vs Haiku 5.5 at low effort.
 
 **Phase 4: enrichment** (one capability per commit, each with its widget kind)

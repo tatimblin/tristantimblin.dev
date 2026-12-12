@@ -113,14 +113,18 @@ earlier "Tristan" turns of their own in front of the model
 
 - `POST /ask` with `{"q": "...", "state": {...}}` (the state is optional).
   An answer by POST ends with a `state` event just before `done`:
-  `{"type":"state","id":"x1","state":{"v":1,"issuedAt":…,"transcript":[…],"sig":"…"}}`.
+  `{"type":"state","id":"x1","state":{"v":2,"issuedAt":…,"cid":"…","turns":3,"transcript":[…],"sig":"…"}}`.
   The page keeps the newest one (and in `sessionStorage`) and sends it with
   the next question, typed or clicked; `clear` at the prompt drops it.
 - Each turn keeps the question, each round of tool calls with the results the
   model read, and the words the visitor saw (never unshown model text, never
   thinking). The last 6 turns, at most 24 KB; the oldest whole turns go first.
-- Signed with HMAC-SHA256 over the canonical JSON of `{v, issuedAt,
-  transcript}`. A state that's changed, signed with another key, of another
+- `cid` is the conversation's id: 16 random characters made on its first
+  turn and kept for every turn after. The logs key on it (and the turn
+  number), never on an IP. `turns` counts every turn the conversation has
+  had (the transcript keeps only the newest 6), for the turn cap.
+- Signed with HMAC-SHA256 over the canonical JSON of `{v, issuedAt, cid,
+  turns, transcript}`. A state that's changed, signed with another key, of another
   version, or older than 2 hours starts a new conversation: the answer opens
   with a dim `note` event, never an error. Each refusal logs
   `{"event":"chat_state","refused":"signature"}` (or `shape`, `version`,
@@ -142,18 +146,95 @@ earlier "Tristan" turns of their own in front of the model
 
 ## Limits
 
+Every limit on the model is answered the same way: a `limit` event, which
+the page shows as a plain line (`{"type":"limit","reason":"rate"|"budget"|"turns","text":"…"}`),
+then the suggestions. No model call is made, and suggestions (and the
+template questions they lead to) still answer: they never need the model.
+
 - **Per visitor:** 10 typed questions a minute per IP, from the `ASK_LIMIT`
   rate limit binding in `wrangler.jsonc` (`simple.limit`; `period` can be 10
   or 60 seconds). Over it, the visitor gets "You're asking faster than I can
-  think." Suggestions don't count. Cloudflare counts per location, so treat
-  it as a guard against one person hammering, not an exact number.
+  think." (`reason: "rate"`). Suggestions don't count. Cloudflare counts per
+  location, so treat it as a guard against one person hammering, not an
+  exact number. The IP is the limiter's key only: it's never logged.
+- **Per conversation:** 30 turns (`MAX_CONVERSATION_TURNS`,
+  `src/handler.ts`), counted in the signed state. Past it, typed questions
+  get "that's as long as one conversation goes. Type clear to start a new
+  one" (`reason: "turns"`).
+- **Per day:** the daily budget, below (`reason: "budget"`).
 - **Question length:** 200 characters; a POST body, 64 KB (413 past it).
-- **Whole site:** a monthly spend limit on the key's workspace in the Claude
-  Console.
+- **Whole site, per month:** the spend limit on the key's workspace in the
+  Claude Console. It stays the backstop: the daily budget counts what this
+  Worker spends by its own arithmetic, so a price change it doesn't know
+  about, or a bug, is caught there.
+
+## The daily budget
+
+`src/budget/`: one Durable Object for the whole site (`Budget`, SQLite-backed,
+reached as `BUDGET.getByName("global")`) keeps each UTC day's spend on the
+model in micro-dollars, against `DAILY_BUDGET_USD` (a var in
+`wrangler.jsonc`, `"2"` by default).
+
+- **Before** the model runs, a typed question reserves its ceiling, $0.20
+  (`TURN_ESTIMATE_MICROS` in `src/budget/pricing.ts`: four requests of a
+  12K-token prompt written to the cache plus the full 2,000 output tokens,
+  where a typical turn costs about $0.01). If today's spend plus every open
+  reservation plus this one would pass the cap, it's refused: no model call,
+  and the visitor reads "I've used up today's thinking budget. Try a
+  suggestion, or come back tomorrow."
+- **After** the turn (however it ends, the visitor leaving included), it
+  settles with what its requests really cost, priced from the usage the API
+  reported (`PRICES` in `src/budget/pricing.ts`: Sonnet 5.5 at $2 in, $10
+  out, $2.50 cache write, $0.10 cache read per million; check them against
+  Anthropic's pricing page when they change). The settle runs in the
+  background (`waitUntil`): one call before the model, one after.
+- Because every turn reserves its ceiling first, turns running at once can't
+  pass the cap; only a turn that costs more than its $0.20 could, by the
+  difference. A reservation that never settles (the isolate died) expires
+  after 2 minutes and is charged in full. The day rolls over at midnight
+  UTC; a turn reserved before it is charged to its own day.
+- **Fails closed:** if the Durable Object can't be reached (or isn't
+  bound), typed questions get "I can't think right now" and no model call;
+  the `budget` log line says `"error":"unreachable"`.
+
+**Change the cap:** edit `DAILY_BUDGET_USD` in `wrangler.jsonc` and deploy
+(`"0"` keeps the model off). It's read on every call, so it applies from the
+deploy on, to the day already under way.
+
+**Read today's spend:** every typed turn that reaches the budget logs one
+line:
+
+```json
+{"event":"budget","cid":"Ki_pjOsOn3ctNS2a","turn":2,"reservedMicros":200000,"actualMicros":1712,"remainingMicros":1798288}
+{"event":"budget","cid":"…","turn":1,"refused":true,"reservedMicros":0,"actualMicros":0,"remainingMicros":150000}
+```
+
+so `bunx wrangler@4 tail --format json | grep '"event":"budget"'` shows
+the remaining budget as turns happen. For a number on demand, set the
+optional `BUDGET_READ_TOKEN` secret (`bunx wrangler@4 secret put
+BUDGET_READ_TOKEN`, a long random string) and ask:
+
+```sh
+curl -H "authorization: Bearer $BUDGET_READ_TOKEN" https://tristantimblin-ask.<subdomain>.workers.dev/budget
+# {"spentUsd":0.42,"capUsd":2}
+```
+
+Without the secret, or with the wrong token, `/budget` is a 404 like any
+unknown path. It never returns more than those two numbers.
+
+## Logs
+
+Every line a turn logs carries the conversation's `cid` and the `turn`
+number (1 for its first), right after `event`: `chat_data`, `chat_state`,
+`claude_usage`, `claude_reply` and `budget`. So `grep <cid>` gives one
+conversation, start to end. No line ever holds an IP, a user agent, the
+question or the reply. (A GET, or a deploy without `CHAT_SIGNING_KEY`, has
+no conversation: each question gets a fresh `cid` and `turn` 1.)
 
 ## Token usage
 
-Each Claude request logs one JSON line (no question, no IP):
+Each Claude request logs one JSON line (no question, no IP; the `cid` and
+`turn` of "Logs" are left out of these examples):
 
 ```json
 {"event":"claude_usage","step":"pick","model":"claude-sonnet-5-5","stop_reason":"tool_use","input_tokens":40,"cache_creation_input_tokens":910,"cache_read_input_tokens":0,"output_tokens":60}
@@ -229,7 +310,16 @@ CHAT_SIGNING_KEY=any-long-random-string
 time); under `--env local` it's optional and only keeps conversations
 across restarts.
 
-Each typed question then makes real, billed requests to Claude.
+Each typed question then makes real, billed requests to Claude, counted
+against `DAILY_BUDGET_USD` by a local copy of the budget's Durable Object
+(kept by `wrangler dev` under `worker/.wrangler/state`). To see the budget's
+limit line without calling the model, start it with the cap at 0 and a
+dummy key:
+
+```sh
+bunx wrangler@4 dev --env local --ip 127.0.0.1 \
+  --var AI_ENABLED:true --var ANTHROPIC_API_KEY:sk-dummy --var DAILY_BUDGET_USD:0
+```
 
 ## Turn it on for the site
 
@@ -239,7 +329,10 @@ Each typed question then makes real, billed requests to Claude.
    `https://tristantimblin-ask.<your-subdomain>.workers.dev`.
 2. Add the Claude key, which you type in yourself:
    `bunx wrangler@4 secret put ANTHROPIC_API_KEY`. Set a monthly spend limit
-   for the key's workspace in the Claude Console.
+   for the key's workspace in the Claude Console: the backstop behind the
+   daily budget (`DAILY_BUDGET_USD`, see "The daily budget"; the first
+   deploy creates its Durable Object, migration `v1`). Optionally, set
+   `BUDGET_READ_TOKEN` to read today's spend at `/budget`.
 3. Add the transcript signing key: `bunx wrangler@4 secret put
    CHAT_SIGNING_KEY` (a long random string). Without it the chat answers
    one question at a time.
@@ -268,3 +361,5 @@ typed questions say the AI isn't on yet.
 - `POST /ask`, JSON `{q, state?}`: the answer stream, continuing a
   conversation (see "Conversations").
 - `GET /ask?q=…`: the answer stream, one question on its own.
+- `GET /budget` with `authorization: Bearer <BUDGET_READ_TOKEN>`: today's
+  `{spentUsd, capUsd}`; a 404 otherwise.
