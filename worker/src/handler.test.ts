@@ -36,7 +36,7 @@ describe("handle", () => {
 		expect((await handle(new Request("https://w/elsewhere"), {}, src)).status).toBe(404);
 	});
 	test("GET /opening", async () => {
-		expect((await events(await handle(new Request("https://w/opening"), {}, src)))[0]!.type).toBe("text");
+		expect((await events(await handle(new Request("https://w/opening"), {}, src)))[0]!.type).toBe("heading");
 	});
 	test("CORS for the site, its previews and localhost only", async () => {
 		const res = await handle(new Request("https://w/ask?q=help", { headers: { origin: "https://tristantimblin.dev" } }), {}, src);

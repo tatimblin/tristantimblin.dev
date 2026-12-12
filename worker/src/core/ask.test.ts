@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { parseRides } from "../tools/biking";
 import { ask, opening, type Sources } from "./ask";
-import type { AskEvent } from "./events";
+import { headingText, type AskEvent, type HeadingEvent } from "./events";
 
 const CSV = `date,rides,distance,duration
 2026-11-01,100,500.0,200000
@@ -77,5 +77,16 @@ describe("ask", () => {
 
 test("opening", async () => {
 	const ev = await all(opening());
-	expect(ev.map((e) => e.type)).toEqual(["text", "suggest", "done"]);
+	expect(ev.map((e) => e.type)).toEqual(["heading", "text", "suggest", "done"]);
+	// Each clickable phrase asks a question the core answers with its widget.
+	const links = (ev[0] as HeadingEvent).parts.filter((p) => typeof p !== "string");
+	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to"]);
+	for (const l of links) {
+		const answer = await all(ask(l.ask, src({ playing: true, track: "New Slang", artists: "The Shins" }), TODAY));
+		expect(answer.some((e) => e.type === "widget")).toBe(true);
+	}
+});
+
+test("a heading's text reads as one line without its links' markup", () => {
+	expect(headingText({ type: "heading", parts: ["a ", { text: "b", ask: "c" }, "."] })).toBe("a b.");
 });

@@ -10,7 +10,7 @@ import "@xterm/xterm/css/xterm.css";
 import { Terminal, type IDecoration, type IMarker } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { ask, MAX_QUESTION, opening } from "../../worker/src/core/ask";
-import { decodeEvents, type AskEvent, type WidgetEvent } from "../../worker/src/core/events";
+import { decodeEvents, type AskEvent, type HeadingEvent, type WidgetEvent } from "../../worker/src/core/events";
 import { localSources } from "./local";
 import { ACCENT, DIM, osc8, RESET, safeHref, toolLine, widgetRows, wrapText } from "./render";
 
@@ -77,6 +77,35 @@ function widgetElement(w: WidgetEvent): HTMLElement {
 	return box;
 }
 
+/** Builds a heading's DOM: large text, each link a phrase with a dotted
+ *  underline that asks its question when clicked. Text only, never HTML. A
+ *  phrase is a span with the button role rather than a <button>, so a long
+ *  one can wrap across lines like the words round it. */
+function headingElement(h: HeadingEvent, onAsk: (q: string) => void): HTMLElement {
+	const p = document.createElement("p");
+	p.className = "th";
+	for (const part of h.parts) {
+		if (typeof part === "string") {
+			p.append(part);
+			continue;
+		}
+		const link = document.createElement("span");
+		link.className = "th-link";
+		link.textContent = part.text;
+		link.setAttribute("role", "button");
+		link.tabIndex = 0;
+		link.title = part.ask;
+		link.addEventListener("click", () => onAsk(part.ask));
+		link.addEventListener("keydown", (e) => {
+			if (e.key !== "Enter" && e.key !== " ") return;
+			e.preventDefault();
+			onAsk(part.ask);
+		});
+		p.append(link);
+	}
+	return p;
+}
+
 export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 	const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 	const wait = (ms: number) => new Promise((r) => setTimeout(r, reduceMotion ? 0 : ms));
@@ -128,10 +157,12 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 		}
 	};
 
-	// A widget: blank rows, then a decoration over them holding the DOM.
+	// A block (a widget or a heading): blank rows, then a decoration over
+	// them holding the DOM, so the terminal seems to stop, show it, and
+	// carry on.
 	const decorations: IDecoration[] = [];
-	const drawWidget = async (w: WidgetEvent) => {
-		const rows = widgetRows(w);
+	const cellHeight = () => screen.clientHeight / term.rows;
+	const pin = async (rows: number, cls: string, content: HTMLElement) => {
 		const marker: IMarker = term.registerMarker(0);
 		await out("\r\n".repeat(rows));
 		const deco = term.registerDecoration({ marker, x: 0, width: term.cols, height: rows, layer: "top" });
@@ -139,12 +170,12 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 		deco.onRender((el) => {
 			if (!el.dataset.ready) {
 				el.dataset.ready = "1";
-				el.classList.add("tw");
-				el.append(widgetElement(w));
+				el.classList.add(cls);
+				el.append(content);
 			}
 			// xterm hides a decoration once its first row scrolls off; keep it
 			// drawn, and sized, while any of its rows can be seen.
-			const cell = screen.clientHeight / term.rows;
+			const cell = cellHeight();
 			const top = marker.line - term.buffer.active.viewportY;
 			el.style.width = `${screen.clientWidth}px`;
 			el.style.height = `${rows * cell}px`;
@@ -154,6 +185,20 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 			} else el.style.display = "none";
 		});
 		decorations.push(deco);
+	};
+	const drawWidget = (w: WidgetEvent) => pin(widgetRows(w), "tw", widgetElement(w));
+	// A heading takes as many rows as its text needs at the terminal's width,
+	// measured off screen first, plus one of air.
+	const drawHeading = async (h: HeadingEvent) => {
+		const content = headingElement(h, (q) => void run(q));
+		const probe = document.createElement("div");
+		probe.className = "th-wrap";
+		probe.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;width:${screen.clientWidth}px`;
+		probe.append(content);
+		root.append(probe);
+		const height = probe.getBoundingClientRect().height;
+		probe.remove();
+		await pin(Math.max(2, Math.ceil(height / cellHeight()) + 1), "th-wrap", content);
 	};
 
 	const setSuggestions = (questions: string[]) => {
@@ -175,6 +220,8 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 				return typeLines(wrapText(e.text, term.cols));
 			case "widget":
 				return drawWidget(e);
+			case "heading":
+				return drawHeading(e);
 			case "link": {
 				const href = safeHref(e.href);
 				return out(href ? `  → ${osc8(e.text, href)}\r\n` : `  ${e.text}\r\n`);

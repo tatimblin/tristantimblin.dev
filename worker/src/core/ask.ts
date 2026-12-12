@@ -6,7 +6,7 @@
 
 import { rides, type RideRow } from "../tools/biking";
 import type { NowPlaying } from "../tools/music";
-import type { AskEvent, ToolName } from "./events";
+import type { AskEvent, HeadingEvent, ToolName } from "./events";
 import { keywordRoute, type Route } from "./route";
 import { toolText, toolWidget, type ToolResult } from "./write";
 
@@ -37,8 +37,19 @@ export const SUGGESTIONS = [
 
 export const MAX_QUESTION = 200;
 
-const OPENING =
-	"Hi, I'm an uploaded copy of Tristan. So far I know two things about him: his bike rides and what he's listening to. Ask me about either.";
+/** The opening line, as a heading: each capability is a phrase to click. */
+const OPENING: HeadingEvent = {
+	type: "heading",
+	parts: [
+		"Hi, I'm an uploaded copy of Tristan. So far I know two things about him: ",
+		{ text: "his bike rides", ask: "how far have you biked?" },
+		" and ",
+		{ text: "what he's listening to", ask: "what are you listening to?" },
+		".",
+	],
+};
+
+const OPENING_TEXT = "Click either, or ask me something below.";
 
 const HELP =
 	"I can tell you about my Bay Wheels rides (all time, or a month like November) and what I'm playing on Spotify. More of me is still uploading.";
@@ -47,7 +58,8 @@ const SHRUG = "I don't know about that yet. So far I only know my bike rides and
 
 /** The first thing the terminal says. A model can write this nightly later. */
 export async function* opening(): AsyncGenerator<AskEvent> {
-	yield { type: "text", text: OPENING };
+	yield OPENING;
+	yield { type: "text", text: OPENING_TEXT };
 	yield { type: "suggest", questions: SUGGESTIONS };
 	yield { type: "done" };
 }

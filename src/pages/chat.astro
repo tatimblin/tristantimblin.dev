@@ -89,6 +89,38 @@ import Layout from "../layouts/Layout.astro";
 		overflow: hidden;
 	}
 
+	/* A heading: large text in the heading face, breaking out of the
+	   terminal full width the way a widget does. Its phrases ask questions. */
+	.terminal :global(.th-wrap) {
+		pointer-events: auto;
+		overflow: hidden;
+		background: var(--background);
+	}
+	.terminal :global(.th) {
+		box-sizing: border-box;
+		max-width: 36em;
+		margin: 0;
+		padding: 0.25em 2ch 0;
+		font-family: var(--font-heading);
+		font-weight: var(--font-heading-weight);
+		font-size: clamp(20px, 3vw, 27px);
+		line-height: 1.5;
+		color: var(--text-primary);
+		text-wrap: pretty;
+	}
+	.terminal :global(.th-link) {
+		cursor: pointer;
+		text-decoration: underline dotted 2px;
+		text-decoration-color: var(--text-secondary);
+		text-underline-offset: 0.2em;
+	}
+	.terminal :global(.th-link:hover),
+	.terminal :global(.th-link:focus-visible) {
+		color: var(--hyperlink);
+		text-decoration-color: currentColor;
+		outline: none;
+	}
+
 	/* Bare widgets: a box, a number, a caption, a short list. Placeholders,
 	   to be designed one at a time. */
 	.terminal :global(.tw) {
