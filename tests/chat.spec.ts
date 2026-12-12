@@ -217,21 +217,40 @@ test.describe("/chat", () => {
 	test("reads at 390px wide with no sideways scroll", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await open(page);
+		// Every frame, how far anything pokes past the column sideways, and
+		// how many frames the sticker's slap was sampled in.
+		await page.evaluate(() => {
+			const w = window as { __wide?: number; __slapFrames?: number };
+			w.__wide = 0;
+			w.__slapFrames = 0;
+			const scroller = document.getElementById("chat-scroll")!;
+			const tick = () => {
+				w.__wide = Math.max(w.__wide!, scroller.scrollWidth - scroller.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth);
+				const s = document.querySelector(".tw-sticker");
+				if (s?.getAnimations().some((a) => a.playState === "running")) w.__slapFrames!++;
+				requestAnimationFrame(tick);
+			};
+			requestAnimationFrame(tick);
+		});
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
 		await expect(log(page).locator(".tw-box.tw-biking .tw-sticker")).toBeVisible({ timeout: 15_000 });
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
-		// The sticker lands inside the column. Chrome keeps the overflow of its
-		// slap (scaled up) until the next layout, so the sideways check below
-		// leaves stickers out.
+		// The sticker lands inside the column, and no frame of its slap ran
+		// past it.
 		const sticker = log(page).locator(".tw-sticker");
 		await expect.poll(() => sticker.evaluate((n) => n.getAnimations().every((a) => a.playState === "finished"))).toBe(true);
+		const slap = await page.evaluate(() => {
+			const w = window as { __wide?: number; __slapFrames?: number };
+			return { frames: w.__slapFrames!, wide: w.__wide! };
+		});
+		expect(slap.frames).toBeGreaterThan(3);
+		expect(slap.wide).toBe(0);
 		const inside = await sticker.evaluate((img) => {
 			const r = img.getBoundingClientRect();
 			const c = document.getElementById("chat-scroll")!.getBoundingClientRect();
 			return r.left >= c.left && r.right <= c.right;
 		});
 		expect(inside).toBe(true);
-		await sticker.evaluate((n) => (n.style.display = "none"));
 		const overflow = await page.evaluate(() => {
 			const scroller = document.getElementById("chat-scroll")!;
 			return {
@@ -260,12 +279,16 @@ test.describe("/chat", () => {
 		expect(await tool.evaluate((n) => getComputedStyle(n, "::after").content)).toMatch(/^"(\.\.\.|…)"/);
 		await expect(log(page)).toHaveAttribute("aria-busy", "true");
 		await expect(page.locator(".chat-form .chat-prompt")).toBeHidden();
-		// The prompt line still takes typing, and Enter queues the question.
+		// The prompt line still takes typing, and Enter queues the question:
+		// off the line, onto the "next" line over it.
 		await input(page).focus();
 		await page.keyboard.type("who are you");
 		await page.keyboard.press("Enter");
-		await expect(input(page)).toHaveValue("who are you");
+		await expect(input(page)).toHaveValue("");
 		await expect(page.locator(".chat-form")).toHaveClass(/is-queued/);
+		await expect(page.locator(".chat-queued")).toBeVisible();
+		await expect(page.locator(".chat-queued-q")).toHaveText("who are you");
+		await expect(input(page)).toHaveAccessibleDescription("Asked next: who are you");
 		await expect(turns(page)).toHaveCount(2);
 		// When the answer ends, the queued question is asked.
 		await expect(turns(page).nth(2).locator(".chat-question")).toHaveText("who are you", { timeout: 15_000 });
@@ -274,8 +297,112 @@ test.describe("/chat", () => {
 		await expect(page.locator(".chat-form .chat-prompt")).toBeVisible();
 		await expect(input(page)).toHaveValue("");
 		await expect(page.locator(".chat-form")).not.toHaveClass(/is-queued/);
+		await expect(page.locator(".chat-queued")).toBeHidden();
 		// No dots once it's over.
 		expect(await turns(page).nth(1).locator(".chat-answer").evaluate((n) => getComputedStyle(n, "::after").content)).toBe("none");
+	});
+
+	test("type-ahead: five quick questions, only the last queued runs, nothing joined, history clean", async ({ page }) => {
+		await open(page);
+		await page.locator("#chat-suggest button", { hasText: "what are you listening to?" }).click();
+		await expect(turns(page).nth(1).locator('.chat-tool[data-state="running"]')).toBeVisible({ timeout: 5_000 });
+		await input(page).focus();
+		for (const n of [1, 2, 3, 4, 5]) {
+			await page.keyboard.type(`question ${n}`);
+			await page.keyboard.press("Enter");
+			await expect(input(page)).toHaveValue("");
+			await expect(page.locator(".chat-queued-q")).toHaveText(`question ${n}`);
+		}
+		// Typed after the last Enter: a draft, left on the line.
+		await page.keyboard.type("draft");
+		await expect(turns(page).nth(2).locator(".chat-question")).toHaveText("question 5", { timeout: 15_000 });
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(turns(page)).toHaveCount(3);
+		await expect(input(page)).toHaveValue("draft");
+		// The history: each question once, as it was asked.
+		await input(page).fill("");
+		const walked: string[] = [];
+		for (let i = 0; i < 4; i++) {
+			await page.keyboard.press("ArrowUp");
+			walked.push(await input(page).inputValue());
+		}
+		expect(walked).toEqual(["question 5", "what are you listening to?", "what are you listening to?", "what are you listening to?"]);
+	});
+
+	test("type-ahead: Escape, Backspace on an empty line and the cancel button drop the queued question", async ({ page }) => {
+		await open(page);
+		await page.locator("#chat-suggest button", { hasText: "what are you listening to?" }).click();
+		await expect(turns(page).nth(1).locator('.chat-tool[data-state="running"]')).toBeVisible({ timeout: 5_000 });
+		await input(page).focus();
+		const queued = page.locator(".chat-queued");
+		await page.keyboard.type("one");
+		await page.keyboard.press("Enter");
+		await expect(queued).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(queued).toBeHidden();
+		await page.keyboard.type("two");
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("x");
+		await page.keyboard.press("Backspace");
+		await expect(queued).toBeVisible();
+		await page.keyboard.press("Backspace");
+		await expect(queued).toBeHidden();
+		await page.keyboard.type("three");
+		await page.keyboard.press("Enter");
+		await page.getByRole("button", { name: "Cancel the queued question" }).click();
+		await expect(queued).toBeHidden();
+		await expect(input(page)).toBeFocused();
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(turns(page)).toHaveCount(2);
+	});
+
+	test("after a mouse click on a suggestion the prompt line takes the focus back; after Enter on one, it stays", async ({ page }) => {
+		await open(page);
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(log(page).locator(".tw-box.tw-biking")).toBeVisible({ timeout: 15_000 });
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(input(page)).toBeFocused();
+		const help = page.locator("#chat-suggest button", { hasText: "help" });
+		await help.focus();
+		await page.keyboard.press("Enter");
+		await expect(turns(page)).toHaveCount(3);
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(page.locator("#chat-suggest button", { hasText: "help" })).toBeFocused();
+	});
+
+	/** Asks two suggestions, then shrinks the window to `height`: the column
+	 *  stays at its bottom, the prompt line in view. */
+	async function shrinks(page: Page, width: number, height: number) {
+		await open(page);
+		for (const q of ["how far have you biked?", "how much did you ride last month?"]) {
+			await page.locator("#chat-suggest button", { hasText: q }).click();
+			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		}
+		await page.setViewportSize({ width, height });
+		await expect
+			.poll(() =>
+				page.evaluate(() => {
+					const s = document.getElementById("chat-scroll")!;
+					return s.scrollHeight - s.scrollTop - s.clientHeight;
+				}),
+			)
+			.toBeLessThan(2);
+		await expect(input(page)).toBeInViewport();
+	}
+
+	test("a visitor at the bottom stays there when the window shrinks", async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await shrinks(page, 1280, 420);
+	});
+
+	test("with the Worker down, a typed question is told the AI couldn't be reached", async ({ page }) => {
+		await page.route(`${ASK}/**`, (route) => route.abort());
+		await open(page, { worker: true });
+		await askTyped(page, "who are you");
+		const answer = turns(page).nth(1).locator(".chat-answer");
+		await expect(answer).toContainText("I couldn't reach the AI just now", { timeout: 15_000 });
+		await expect(answer).toContainText("suggestions");
+		await expect(answer).not.toContainText("isn't switched on");
 	});
 
 	test("the status region says each finished answer once, without its tool lines", async ({ page }) => {
@@ -376,6 +503,22 @@ test.describe("/chat", () => {
 		expect(tree).toContain("how far have you biked?");
 		expect(tree).toContain("Tristan:");
 		expect(await page.getByRole("navigation", { name: "Suggested questions" }).ariaSnapshot()).not.toContain("›");
+	});
+
+	test.describe("on a touch screen", () => {
+		test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+		test("the prompt, the echoed questions and the input are all 16px", async ({ page }) => {
+			await open(page);
+			const sizes = await page.evaluate(() =>
+				[".chat-echo", ".chat-echo .chat-prompt", ".chat-form .chat-prompt", ".chat-input"].map((sel) => getComputedStyle(document.querySelector(sel)!).fontSize),
+			);
+			expect(sizes).toEqual(["16px", "16px", "16px", "16px"]);
+		});
+
+		test("a visitor at the bottom stays there when the window shrinks", async ({ page }) => {
+			await shrinks(page, 390, 460);
+		});
 	});
 
 	test("publishes the datasets the /ask Worker reads, as in src/data", async ({ request }) => {

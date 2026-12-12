@@ -4,8 +4,14 @@
 import type { Action } from "../../worker/src/core/events";
 import { safeHref } from "./format";
 
-/** What an action does when clicked: asks its question, or opens its link. */
-export type Act = (a: Action) => void;
+/** What an action does when clicked: asks its question, or opens its link.
+ *  `clicked` is the control, when a pointer (mouse, pen, a tap) pressed it,
+ *  and absent when a keyboard did. */
+export type Act = (a: Action, clicked?: HTMLElement) => void;
+
+/** Whether a click came from a pointer rather than a key (Enter or Space on
+ *  a button fires a click with detail 0 and no pointerType). */
+export const byPointer = (e: MouseEvent) => e.detail > 0 || Boolean((e as Partial<PointerEvent>).pointerType);
 
 /** An element with a class and, optionally, text. */
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -52,6 +58,6 @@ export function actionControl(label: string, action: Action, act: Act, cls: stri
 	const b = el("button", cls, label);
 	b.type = "button";
 	if (action.prompt !== label) b.title = action.prompt;
-	b.addEventListener("click", () => act(action));
+	b.addEventListener("click", (e) => act(action, byPointer(e) ? b : undefined));
 	return b;
 }

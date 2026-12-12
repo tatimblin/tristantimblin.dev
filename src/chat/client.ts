@@ -5,7 +5,8 @@
 //
 // Answers come from the /ask Worker when PUBLIC_ASK_URL is set. Without it,
 // or when the Worker can't be reached, the same core runs in the page, which
-// answers the suggested questions and says typed ones need the AI. A Worker
+// answers the suggested questions and says typed ones need the AI (that it
+// isn't on, or, with a Worker set, that it couldn't be reached). A Worker
 // that doesn't start answering within FIRST_EVENT_MS, or stalls for
 // STALL_MS, is given up on, and left alone for DOWN_MS: the page answers
 // meanwhile, and says so once.
@@ -40,6 +41,9 @@ const ANSWER_MS = 45_000;
 const DOWN_MS = 60_000;
 /** Until when the Worker counts as down (kept across visits to /chat). */
 let downUntil = 0;
+/** What a typed question gets from the page's own core when the Worker is
+ *  set but couldn't be reached. */
+export const UNREACHABLE = "I couldn't reach the AI just now, so I can only answer the suggestions. Try one of them, or ask again in a minute.";
 /** How close to the bottom (px) still counts as following the answer. */
 const FOLLOW_SLACK = 48;
 
@@ -69,14 +73,31 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 	// Follow the answer down while the visitor is at the bottom; leave them be
 	// once they scroll up to read.
 	let follow = true;
+	// The column's size when last seen: a scroll the browser makes as the
+	// column resizes (scroll anchoring, a clamp) isn't the visitor scrolling
+	// away, so it leaves `follow` as it was.
+	const size = () => `${scroller.clientWidth}x${scroller.clientHeight}`;
+	let seen = size();
 	scroller.addEventListener(
 		"scroll",
-		() => (follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < FOLLOW_SLACK),
+		() => {
+			if (size() !== seen) return;
+			follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < FOLLOW_SLACK;
+		},
 		{ passive: true, signal },
 	);
 	const changed = () => {
 		if (follow) scroller.scrollTop = scroller.scrollHeight;
 	};
+	// The window resized (or the keyboard opened, or an image loaded): a
+	// visitor at the bottom stays there, with the prompt line in view.
+	const resized = new ResizeObserver(() => {
+		seen = size();
+		changed();
+	});
+	resized.observe(scroller);
+	resized.observe(log);
+	signal.addEventListener("abort", () => resized.disconnect());
 
 	const setSuggestions = (s: SuggestEvent) => {
 		// The same set again: keep the buttons, and the focus on one.
@@ -87,7 +108,7 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 	};
 
 	const chat = transcript(log, {
-		act: (a) => act(a),
+		act: (a, clicked) => act(a, clicked),
 		wait,
 		suggest: setSuggestions,
 		changed,
@@ -138,7 +159,7 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 	 *  a note, so the visitor never sees two answers to one question. A
 	 *  Worker that failed is skipped until DOWN_MS has passed. */
 	const answer = async (turn: Turn, q: string | null) => {
-		const local = () => (q === null ? opening() : ask(q, localLoad));
+		const local = () => (q === null ? opening() : ask(q, localLoad, ASK_URL ? { unavailable: UNREACHABLE } : {}));
 		if (ASK_URL && Date.now() < downUntil) noteFallback(turn);
 		else if (ASK_URL) {
 			try {
@@ -186,8 +207,11 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 
 	/** One turn: the question echoed, its answer drawn, then the question
 	 *  queued meanwhile, if any, or the prompt back. The opening isn't said
-	 *  aloud: it's the page's first content, read like the rest. */
-	const turnFor = async (q: string | null, prompt: PromptKind, typeMs = 0) => {
+	 *  aloud: it's the page's first content, read like the rest. `clicked` is
+	 *  the control a pointer pressed to ask it: on a mouse, the prompt line
+	 *  takes the focus back from it at the end, so the next question can be
+	 *  typed (a keyboard's activation keeps its focus where it was). */
+	const turnFor = async (q: string | null, prompt: PromptKind, typeMs = 0, clicked?: HTMLElement) => {
 		begin();
 		line.state("running");
 		follow = true;
@@ -208,9 +232,11 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 					line.state("idle");
 					busy = false;
 					changed();
-					// Focus that fell to the page (a suggestion bar redrawn) goes
-					// back to the prompt line, where a keyboard did nothing to pop.
-					if (finePointer && (document.activeElement === document.body || !document.activeElement)) line.focus();
+					// Focus that fell to the page (a suggestion bar redrawn), or that
+					// a mouse click left on a button, goes back to the prompt line,
+					// where a keyboard did nothing to pop.
+					const at = document.activeElement;
+					if (finePointer && (at === document.body || !at || (clicked && (at === clicked || !clicked.isConnected)))) line.focus();
 				}
 			}
 		}
@@ -218,7 +244,7 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 	const submit = (q: string) => (busy ? undefined : turnFor(q, "you"));
 
 	/** Types a question into the prompt line, as if the visitor had, and asks it. */
-	const run = async (q: string) => {
+	const run = async (q: string, clicked?: HTMLElement) => {
 		if (busy) return;
 		begin();
 		line.state("typing");
@@ -227,13 +253,13 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 		} finally {
 			input.value = "";
 		}
-		if (!stopped) await turnFor(q, "you");
+		if (!stopped) await turnFor(q, "you", 0, clicked);
 	};
 
 	/** Does what a heading phrase, a suggestion or a widget button says: asks
 	 *  its question, or opens its link. */
-	function act(a: Action) {
-		if (a.type === "ask") return void run(a.prompt);
+	function act(a: Action, clicked?: HTMLElement) {
+		if (a.type === "ask") return void run(a.prompt, clicked);
 		const href = safeHref(a.href);
 		if (href) window.open(href, "_blank", "noopener,noreferrer");
 	}

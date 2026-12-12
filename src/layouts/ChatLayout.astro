@@ -158,7 +158,8 @@ const props = Astro.props;
 	   focus colour's bar at its start (padded out into the column's gutter,
 	   so its text stays in line with the log's). While an answer runs the
 	   prompt is gone, as a shell's is under a running command, but the caret
-	   stays for typing ahead; a question queued then is dim until it runs. */
+	   stays for typing ahead; a question queued then waits, dim, on a "next"
+	   line over it until it runs. */
 	.chat-page :global(.chat-form) {
 		display: flex;
 		align-items: baseline;
@@ -178,8 +179,21 @@ const props = Astro.props;
 	.chat-page :global(.chat-form.is-running .chat-label .chat-prompt) {
 		display: none;
 	}
-	.chat-page :global(.chat-form.is-queued .chat-input) {
+	.chat-page :global(.chat-queued) {
+		margin: 0 0 var(--space-1);
 		color: var(--text-secondary);
+		overflow-wrap: anywhere;
+	}
+	.chat-page :global(.chat-queued-cancel) {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		color: var(--link-color);
+		text-decoration: underline dotted;
+		text-underline-offset: 0.2em;
+		cursor: pointer;
 	}
 	.chat-page :global(.chat-input) {
 		flex: 1;
@@ -194,9 +208,13 @@ const props = Astro.props;
 		caret-shape: block;
 		outline: none;
 	}
-	/* A phone zooms into an input under 16px when it's focused. */
+	/* A phone zooms into an input under 16px when it's focused, so on a
+	   touch screen the prompt line is 16px, and the questions echoed above
+	   it (and the one queued) match it. */
 	@media (pointer: coarse) {
-		.chat-page :global(.chat-input) {
+		.chat-page :global(.chat-form),
+		.chat-page :global(.chat-echo),
+		.chat-page :global(.chat-queued) {
 			font-size: var(--font-size-3);
 		}
 	}
@@ -362,6 +380,9 @@ const props = Astro.props;
 		height: auto;
 		pointer-events: none;
 		transform: rotate(var(--tilt, -6deg));
+		/* Where the slap starts: bigger and more crooked. Declared here, not
+		   on .chat-page, so it reads this sticker's own --tilt. */
+		--sticker-slap-from: rotate(calc(var(--tilt, -6deg) - 12deg)) scale(1.6);
 		filter: drop-shadow(var(--sticker-edge) 0 0 var(--background))
 			drop-shadow(calc(-1 * var(--sticker-edge)) 0 0 var(--background))
 			drop-shadow(0 var(--sticker-edge) 0 var(--background))
@@ -371,7 +392,7 @@ const props = Astro.props;
 	@keyframes tw-slap {
 		from {
 			opacity: 0;
-			transform: rotate(calc(var(--tilt, -6deg) - 12deg)) scale(1.6);
+			transform: var(--sticker-slap-from);
 		}
 		to {
 			opacity: 1;
@@ -387,6 +408,9 @@ const props = Astro.props;
 		.chat-page :global(.tw-sticker) {
 			width: var(--sticker-width-narrow);
 			right: var(--sticker-right-narrow);
+			/* The sticker's edge is near the column's: the slap starts smaller
+			   and nudged inward, so no frame of it pokes past the column. */
+			--sticker-slap-from: translate(-30%, 10%) rotate(calc(var(--tilt, -6deg) - 12deg)) scale(1.25);
 		}
 		.chat-page :global(.tw-box.has-sticker > :not(.tw-sticker)) {
 			padding-inline-end: calc(var(--sticker-width-narrow) + var(--sticker-right-narrow) + var(--space-2) - var(--space-3));

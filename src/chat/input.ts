@@ -4,12 +4,16 @@
 //
 // While an answer is drawn the prompt is hidden, as a shell's is while a
 // command runs, but the input stays editable and focused: the visitor can
-// type ahead, and Enter queues that question (dimmed until it runs; a later
-// Enter replaces it, and editing it takes it back). Only while a suggestion
-// is typed into the line is it read-only.
+// type ahead, and Enter queues that question: it moves off the line into a
+// dim "next" line above it, and the input clears for more typing. A later
+// Enter replaces the queued question; Escape, Backspace on an empty line or
+// the line's cancel button drops it. A question goes into the history once,
+// when it's asked. Only while a suggestion is typed into the line is it
+// read-only.
 
 import { MAX_QUESTION } from "../../worker/src/core/ask";
 import { cleanLine } from "../../worker/src/core/sanitize";
+import { el, hiddenText } from "./dom";
 import { history } from "./format";
 
 /** idle: the prompt waits. typing: a question is being typed into the line
@@ -20,7 +24,8 @@ export interface PromptLine {
 	state(s: LineState): void;
 	/** Types `q` into the line, `ms` a character, as if the visitor had. */
 	type(q: string, wait: (ms: number) => Promise<void>, ms: number): Promise<void>;
-	/** The question queued while an answer ran, if any, taken off the line. */
+	/** The question queued while an answer ran, if any, taken off its
+	 *  "next" line (and put in the history: it's being asked). */
 	takeQueued(): string | null;
 	/** Focuses the line without scrolling to it. */
 	focus(): void;
@@ -33,10 +38,39 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 	let queued: string | null = null;
 	input.maxLength = MAX_QUESTION;
 
-	const unqueue = () => {
-		queued = null;
-		form.classList.remove("is-queued");
+	// The "next" line: the queued question, dim, over the prompt line.
+	const nextLine = el("p", "chat-queued");
+	nextLine.hidden = true;
+	const mark = el("span", "chat-dim", "next ›");
+	mark.setAttribute("aria-hidden", "true");
+	const text = el("span", "chat-queued-q");
+	const cancel = el("button", "chat-queued-cancel", "cancel");
+	cancel.type = "button";
+	cancel.setAttribute("aria-label", "Cancel the queued question");
+	// The input is described by the question, not the button.
+	const said = el("span");
+	said.id = `${input.id || "chat-q"}-queued`;
+	said.append(hiddenText("Asked next: "), mark, " ", text);
+	nextLine.append(said, " ", cancel);
+	form.before(nextLine);
+	signal.addEventListener("abort", () => nextLine.remove());
+
+	const setQueued = (q: string | null) => {
+		queued = q;
+		form.classList.toggle("is-queued", q !== null);
+		nextLine.hidden = q === null;
+		text.textContent = q ?? "";
+		if (q === null) input.removeAttribute("aria-describedby");
+		else input.setAttribute("aria-describedby", said.id);
 	};
+	cancel.addEventListener(
+		"click",
+		() => {
+			setQueued(null);
+			input.focus({ preventScroll: true });
+		},
+		{ signal },
+	);
 
 	form.addEventListener(
 		"submit",
@@ -46,32 +80,26 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 			// No control, C1 or bidi characters in a question (a joiner is kept,
 			// for an emoji typed as a sequence: cleanLine leaves it).
 			const q = cleanLine(input.value).trim();
-			if (!q) {
-				input.value = "";
-				return unqueue();
-			}
-			past.push(q);
-			if (state === "running") {
-				queued = q;
-				input.value = q;
-				form.classList.add("is-queued");
-				return;
-			}
 			input.value = "";
+			if (!q) return;
+			if (state === "running") return setQueued(q);
+			past.push(q);
 			submit(q);
 		},
 		{ signal },
 	);
-	input.addEventListener("input", () => queued !== null && unqueue(), { signal });
 	input.addEventListener(
 		"keydown",
 		(e) => {
+			if (queued !== null && !e.isComposing && (e.key === "Escape" || (e.key === "Backspace" && input.value === ""))) {
+				e.preventDefault();
+				return setQueued(null);
+			}
 			if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
 			if (state === "typing" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
 			const next = e.key === "ArrowUp" ? past.up(input.value) : past.down();
 			if (next === null) return;
 			e.preventDefault();
-			unqueue();
 			input.value = next;
 			input.setSelectionRange(next.length, next.length);
 		},
@@ -97,8 +125,8 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 		takeQueued() {
 			const q = queued;
 			if (q === null) return null;
-			unqueue();
-			input.value = "";
+			setQueued(null);
+			past.push(q);
 			return q;
 		},
 		focus() {
