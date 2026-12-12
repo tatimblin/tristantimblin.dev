@@ -13,7 +13,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { ask, MAX_QUESTION, opening } from "../../worker/src/core/ask";
 import { decodeEvents, type AskEvent, type HeadingEvent, type WidgetEvent } from "../../worker/src/core/events";
 import { localSources } from "./local";
-import { ACCENT, DIM, RESET, safeHref, toolLine, widgetRows, wrapText } from "./render";
+import { ACCENT, DIM, INDENT, RESET, safeHref, toolLine, widgetRows, wrapText } from "./render";
 
 const ASK_URL = (import.meta.env.PUBLIC_ASK_URL as string | undefined)?.replace(/\/$/, "") || "";
 /** The drawings there are stickers for, in public/stickers. */
@@ -141,10 +141,18 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 	const fit = new FitAddon();
 	term.loadAddon(fit);
 	term.open(root);
-	fit.fit();
+	const screen = term.element!.querySelector<HTMLElement>(".xterm-screen")!;
+	// Body text is indented by INDENT cells (wrapText, toolLine); headings and
+	// widgets read --term-indent so their left edges line up with it.
+	const fitAndIndent = () => {
+		fit.fit();
+		const cell = screen.clientWidth / term.cols;
+		if (cell > 0) root.style.setProperty("--term-indent", `${cell * INDENT}px`);
+	};
+	fitAndIndent();
 	const resize = new ResizeObserver(() => {
 		try {
-			fit.fit();
+			fitAndIndent();
 		} catch {
 			// mid-teardown
 		}
@@ -156,7 +164,6 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise
 		attributes: true,
 		attributeFilter: ["data-theme"],
 	});
-	const screen = term.element!.querySelector<HTMLElement>(".xterm-screen")!;
 	const out = (s: string) => new Promise<void>((r) => (stopped ? r() : term.write(s, r)));
 	const abort = new AbortController();
 	const stop = () => {

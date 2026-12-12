@@ -8,12 +8,15 @@ export const RESET = "\x1b[0m";
 /** The prompt's accent: ANSI blue, which the page maps to the link colour. */
 export const ACCENT = "\x1b[34m";
 
+/** Cells body text is indented by; headings and widgets line up with it. */
+export const INDENT = 2;
+
 /** Text without its escape codes, for measuring. */
 export const visible = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
 /** Word-wraps `text` to `cols`, each line indented by `indent` spaces. A
  *  word longer than a line is split. Escape codes don't count toward width. */
-export function wrapText(text: string, cols: number, indent = 2): string[] {
+export function wrapText(text: string, cols: number, indent = INDENT): string[] {
 	const max = Math.max(10, cols - indent - 1);
 	const lines: string[] = [];
 	for (const para of text.split("\n")) {
@@ -37,7 +40,7 @@ export function toolLine(e: Extract<AskEvent, { type: "tool" }>): string {
 	const args = Object.entries(e.args)
 		.map(([k, v]) => `${k}: ${v}`)
 		.join(", ");
-	return `  ${DIM}▸ ${e.name}(${args})${RESET}`;
+	return `${" ".repeat(INDENT)}${DIM}▸ ${e.name}(${args})${RESET}`;
 }
 
 /** Terminal rows a bare widget takes: title, value, caption, then the list
