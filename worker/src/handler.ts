@@ -9,7 +9,8 @@
 
 import { ask, isSuggestion, MAX_QUESTION, opening, type AskOptions, type Load } from "./core/ask";
 import { encodeEvent, type AskEvent } from "./core/events";
-import { anthropicCreate, claudeModel, type CreateMessage } from "./ai/claude";
+import { anthropicStream, type StreamMessage } from "./ai/claude";
+import { claudeModel } from "./ai/converse";
 
 /** The part of the Workers rate limit binding this file uses. */
 export interface RateLimit {
@@ -74,14 +75,14 @@ export function stream(events: AsyncGenerator<AskEvent>, cors: Record<string, st
 	});
 }
 
-/** Makes Claude's request sender from the key: the SDK's in the Worker, a
- *  fake in tests. */
-export type Connect = (apiKey: string) => CreateMessage;
+/** Makes Claude's streaming request from the key: the SDK's in the Worker,
+ *  a fake in tests. */
+export type Connect = (apiKey: string) => StreamMessage;
 
 /** Claude answers typed questions when AI_ENABLED is "true" and its key is
  *  set. Otherwise there's no model: typed questions are told the AI isn't on,
  *  and suggestions still answer. */
-export function options(env: Env, connect: Connect = anthropicCreate): AskOptions {
+export function options(env: Env, connect: Connect = anthropicStream): AskOptions {
 	if (env.AI_ENABLED !== "true" || !env.ANTHROPIC_API_KEY) return {};
 	return { model: claudeModel(connect(env.ANTHROPIC_API_KEY)) };
 }
@@ -101,7 +102,7 @@ async function limited(env: Env, req: Request, q: string): Promise<boolean> {
 	}
 }
 
-export async function handle(req: Request, env: Env, load: Load, connect: Connect = anthropicCreate): Promise<Response> {
+export async function handle(req: Request, env: Env, load: Load, connect: Connect = anthropicStream): Promise<Response> {
 	const url = new URL(req.url);
 	const origin = allowedOrigin(req.headers.get("origin"));
 	const cors: Record<string, string> = origin

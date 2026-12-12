@@ -5,34 +5,37 @@
 // supplies its own way to reach the datasets and live feeds. What the core can talk
 // about is the capability registry (src/capabilities/index.ts).
 //
-// A typed question is answered by a model, and only by a model: it picks the
-// tools (or says the question is about what I can do, or about something I
-// don't know yet), then writes a line from what the tools returned. The
+// A typed question is answered by a model, and only by a model: the
+// conversation loop (src/ai/converse.ts) streams its events after `start`,
+// using the helpers below for the tools, widgets and fixed answers. The
 // suggested questions skip the model and run fixed tools, so clicking one
 // costs nothing and works even with the model off.
 
 import { REGISTRY } from "../capabilities";
-import { things, type Outcome, type Registry, type ToolCall } from "./capability";
+import { things, type Outcome, type Registry, type ToolCall, type Widget } from "./capability";
 import { ids, type AskEvent, type HeadingRun } from "./events";
-import { cleanLine, cleanText } from "./sanitize";
+import { cleanLine } from "./sanitize";
 
 import type { Load } from "./source";
 
 export type { Outcome, ToolCall } from "./capability";
 export type { Load } from "./source";
 
-/** What a model makes of a question: tools to run and then a line to write
- *  about their results (`write` returning null keeps the templates' words),
- *  "help" for questions about what I can do, or "none" for anything else. */
-export type ModelStep =
-	| { kind: "tools"; calls: ToolCall[]; write: (outcomes: Outcome[], fallback: string) => Promise<string | null> }
-	| { kind: "help" }
-	| { kind: "none" };
+/** One answer being built: where data comes from, the date, the registry,
+ *  the stream's ids, and whether a sticker has been slapped on yet. */
+export interface Turn {
+	load: Load;
+	/** "YYYY-MM-DD": what "last month" is relative to. */
+	today: string;
+	registry: Registry;
+	id: Ids;
+	stuck: boolean;
+}
 
-/** A model that reads the question and picks the step: Claude
- *  (src/ai/claude.ts). It throws when it can't answer, and the visitor is
- *  told so. */
-export type Model = (question: string, today: string) => Promise<ModelStep>;
+/** Answers a typed question: every event after `start`, ending with `done`
+ *  (src/ai/converse.ts). It shouldn't throw; if it throws before saying
+ *  anything, the visitor is told it couldn't answer. */
+export type Model = (question: string, turn: Turn) => AsyncGenerator<AskEvent>;
 
 export interface AskOptions {
 	/** "YYYY-MM-DD": what "last month" is relative to. */
@@ -49,11 +52,6 @@ export interface AskOptions {
 export const SUGGESTIONS = REGISTRY.suggestions.map((s) => s.label);
 
 export const MAX_QUESTION = 200;
-
-/** How long the model gets to pick a step, and then to write. Past either,
- *  the visitor gets the "couldn't answer" line or the template's words. */
-export const PICK_MS = 8000;
-export const WRITE_MS = 8000;
 
 export const NOT_ON = "Typed questions need the AI, and it isn't switched on yet. Try one of the suggestions.";
 export const NO_ANSWER = "I couldn't come up with an answer just now. Try again in a moment, or pick a suggestion.";
@@ -91,16 +89,7 @@ const SHRUG = "More of me is still uploading.";
 /** True for a question the terminal suggests: it never reaches the model. */
 export const isSuggestion = (q: string, reg: Registry = REGISTRY) => reg.isSuggestion(q);
 
-/** Settles with `p`, or rejects once `ms` pass. */
-function within<T>(p: Promise<T>, ms: number): Promise<T> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	return Promise.race([
-		p,
-		new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("timed out")), ms))),
-	]).finally(() => clearTimeout(timer));
-}
-
-type Ids = ReturnType<typeof ids>;
+export type Ids = ReturnType<typeof ids>;
 
 const start = (id: Ids): AskEvent => ({ type: "start", v: 2, id: id("m") });
 
@@ -120,12 +109,60 @@ export async function* opening(reg: Registry = REGISTRY): AsyncGenerator<AskEven
 	yield { type: "done" };
 }
 
-async function* closing(id: Ids, reg: Registry, text: string, heading?: HeadingRun[]): AsyncGenerator<AskEvent> {
-	if (heading) yield { type: "heading", id: id("h"), runs: heading };
-	yield { type: "text", id: id("t"), delta: text };
-	yield suggest(id, reg);
+/** Ends an answer with words of its own (and a heading over them), then
+ *  the suggestions. */
+export async function* closing(t: Turn, text: string, heading?: HeadingRun[]): AsyncGenerator<AskEvent> {
+	if (heading) yield { type: "heading", id: t.id("h"), runs: heading };
+	yield { type: "text", id: t.id("t"), delta: text };
+	yield suggest(t.id, t.registry);
 	yield { type: "done" };
 }
+
+/** The fixed answer to "who are you" and "help". */
+export const help = (t: Turn) => {
+	const words = copy(t.registry);
+	return closing(t, words.helpText, words.help);
+};
+
+/** The fixed answer to anything the tools don't cover. */
+export const shrug = (t: Turn) => closing(t, SHRUG, copy(t.registry).shrug);
+
+/** The suggestions on their own, after words that already closed the answer. */
+export const suggestions = (t: Turn): AskEvent => suggest(t.id, t.registry);
+
+/** A tool call after it ran: its outcome, what it draws, and the id of its
+ *  tool line. */
+export type Ran = Outcome & { widget: Widget | null; sticker?: string; line: string };
+
+/** Runs calls (already parsed by the registry) at once, and tells the
+ *  visitor as it goes: every tool line `running`, then, in call order as
+ *  each result is in, its line `done` or `error` and its widget (with the
+ *  answer's one sticker, if its capability has one). Results are pushed onto
+ *  `ran`. In call order, so the same answer always has the same ids. */
+export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGenerator<AskEvent> {
+	const lines = calls.map((call) => ({ type: "tool", id: t.id("c"), name: call.name, args: t.registry.args(call, t.today) }) as const);
+	const pending = calls.map((call) => t.registry.run(call, { load: t.load, today: t.today }));
+	// Nothing may reject unawaited if the visitor leaves early.
+	for (const p of pending) p.catch(() => {});
+	for (const line of lines) yield { ...line, state: "running" };
+	for (const [i, line] of lines.entries()) {
+		const out = await pending[i]!;
+		ran.push({ ...out, line: line.id });
+		yield { ...line, state: out.ok ? "done" : "error" };
+		if (!out.widget) continue;
+		const widget = t.id("w");
+		const { kind, v, data, text } = out.widget;
+		yield { type: "widget", id: widget, tool: line.id, kind, v, status: "ready", data, text };
+		if (out.sticker && !t.stuck) {
+			t.stuck = true;
+			yield { type: "doodle", id: t.id("d"), target: widget, sticker: out.sticker };
+		}
+	}
+}
+
+/** The template sentences for what ran: the no-model voice, and the
+ *  fallback when a model's words can't be shown. */
+export const templateText = (ran: Ran[]) => ran.map((r) => r.text).join(" ");
 
 export async function* ask(question: string, load: Load, opts: AskOptions = {}): AsyncGenerator<AskEvent> {
 	const reg = opts.registry ?? REGISTRY;
@@ -133,65 +170,26 @@ export async function* ask(question: string, load: Load, opts: AskOptions = {}):
 	// for matching a suggestion.
 	const q = cleanLine(question.slice(0, MAX_QUESTION), { collapse: true });
 	const today = opts.today ?? new Date().toISOString().slice(0, 10);
-	const id = ids();
-	yield start(id);
+	const t: Turn = { load, today, registry: reg, id: ids(), stuck: false };
+	yield start(t.id);
 
-	let step: ModelStep;
 	const fixed = q ? reg.suggestion(q, today) : { id: "help", help: true as const };
-	if (fixed && "help" in fixed) step = { kind: "help" };
-	else if (fixed) step = { kind: "tools", calls: fixed.calls, write: async () => null };
-	else if (!opts.model) return yield* closing(id, reg, opts.unavailable ?? NOT_ON);
-	else {
-		try {
-			step = await within(opts.model(q, today), PICK_MS);
-		} catch {
-			return yield* closing(id, reg, NO_ANSWER);
-		}
+	if (fixed && "help" in fixed) return yield* help(t);
+	if (fixed) {
+		const ran: Ran[] = [];
+		yield* runTools(t, fixed.calls, ran);
+		yield { type: "text", id: t.id("t"), delta: templateText(ran) };
+		return yield { type: "done" };
 	}
-
-	const words = copy(reg);
-	if (step.kind === "help") return yield* closing(id, reg, words.helpText, words.help);
-	// Every call is checked against its capability's input before it runs;
-	// one that doesn't fit (an unknown tool, a bad month) is dropped.
-	const calls = step.kind === "tools" ? step.calls.flatMap((c) => reg.call(c.name, c.input, today, c.id) ?? []) : [];
-	if (step.kind === "none" || !calls.length) return yield* closing(id, reg, SHRUG, words.shrug);
-
-	// Each outcome with the id of the tool line that ran it, for its widget.
-	const ran: { tool: string; out: Awaited<ReturnType<Registry["run"]>> }[] = [];
-	for (const call of calls) {
-		const tool = { type: "tool", id: id("c"), name: call.name, args: reg.args(call, today) } as const;
-		yield { ...tool, state: "running" };
-		const out = await reg.run(call, { load, today });
-		ran.push({ tool: tool.id, out });
-		yield { ...tool, state: out.ok ? "done" : "error" };
-	}
-	const fallback = ran.map(({ out }) => out.text).join(" ");
-	let text: string | null = null;
+	if (!opts.model) return yield* closing(t, opts.unavailable ?? NOT_ON);
+	let said = false;
 	try {
-		text = await within(
-			step.write(
-				ran.map(({ out }) => out),
-				fallback,
-			),
-			WRITE_MS,
-		);
-	} catch {
-		text = null;
-	}
-	// A model's words are cleaned like any other text (the adapters clean
-	// them before their number check, too): checkEvent cleans every event
-	// again on its way out.
-	yield { type: "text", id: id("t"), delta: text === null ? fallback : cleanText(text) };
-	let stuck = false;
-	for (const { tool, out } of ran) {
-		if (!out.widget) continue;
-		const widget = id("w");
-		const { kind, v, data, text } = out.widget;
-		yield { type: "widget", id: widget, tool, kind, v, status: "ready", data, text };
-		if (out.sticker && !stuck) {
-			stuck = true;
-			yield { type: "doodle", id: id("d"), target: widget, sticker: out.sticker };
+		for await (const e of opts.model(q, t)) {
+			said = true;
+			yield e;
 		}
+	} catch {
+		if (said) return yield { type: "done" };
+		return yield* closing(t, NO_ANSWER);
 	}
-	yield { type: "done" };
 }

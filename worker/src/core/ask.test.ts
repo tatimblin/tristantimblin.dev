@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, SUGGESTIONS, type Model } from "./ask";
+import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, SUGGESTIONS, templateText, type Model, type Ran } from "./ask";
 import { memoryLoader, type Load } from "./source";
 import type { NowPlaying } from "../tools/music";
 import { checkEvent, headingText, type AskEvent, type HeadingEvent } from "./events";
@@ -21,22 +21,33 @@ const all = async (g: AsyncGenerator<AskEvent>) => {
 	for (const e of out) {
 		if (!("id" in e) || !e.id || e.type === "error") continue;
 		const seen = firstOfId.get(e.id);
-		// Only a tool line comes twice: running, then done or error.
-		if (seen) expect([seen, e.type]).toEqual(["tool", "tool"]);
+		// Only a tool line (running, then done or error) and a paragraph (a
+		// sentence at a time) come more than once, as the same type.
+		if (seen) {
+			expect(seen).toBe(e.type);
+			expect(["tool", "text"]).toContain(e.type);
+		}
 		firstOfId.set(e.id, e.type);
 	}
 	return out;
 };
 /** The events a surface draws: without start and a tool's second state. */
 const drawn = (ev: AskEvent[]) => ev.filter((e) => e.type !== "start" && !(e.type === "tool" && e.state !== "running"));
-const textOf = (e: AskEvent | undefined) => (e?.type === "text" ? e.delta : undefined);
+/** The answer's words, all its text deltas joined. */
+const wordsOf = (ev: AskEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
+const widgetOf = (ev: AskEvent[], n = 0) => ev.filter((e) => e.type === "widget")[n];
 const linksOf = (h: HeadingEvent) => h.runs.filter((r) => r.action);
 const TODAY = { today: "2026-12-12" };
-/** A stand-in model that always picks these tools and leaves the words to
- *  the templates. */
+/** A stand-in model that always runs these tools and leaves the words to
+ *  the templates (or says `words`). */
 const picks =
 	(...calls: { name: string; input?: Record<string, unknown> }[]): Model =>
-	async () => ({ kind: "tools", calls: calls.map((c) => ({ name: c.name, input: c.input ?? {} })), write: async () => null });
+	async function* (_q, t) {
+		const ran: Ran[] = [];
+		yield* runTools(t, calls.map((c) => t.registry.call(c.name, c.input ?? {}, t.today)!), ran);
+		yield { type: "text", id: t.id("t"), delta: templateText(ran) };
+		yield { type: "done" };
+	};
 const withModel = (model: Model) => ({ ...TODAY, model });
 
 const SUGGEST = {
@@ -51,18 +62,18 @@ const SUGGEST = {
 };
 
 describe("ask", () => {
-	test("biking: start, tool running and done, text, widget, its wheel sticker, done", async () => {
+	test("biking: start, tool running and done, widget, its wheel sticker, text, done", async () => {
 		const ev = await all(ask("how far have you biked?", src(), TODAY));
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "text", "widget", "doodle", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "done"]);
 		expect(ev[0]).toEqual({ type: "start", v: 2, id: "m1" });
 		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: {}, state: "running" });
 		expect(ev[2]).toEqual({ type: "tool", id: "c1", name: "rides", args: {}, state: "done" });
-		expect(ev[3]).toEqual({
+		expect(ev[5]).toEqual({
 			type: "text",
 			id: "t1",
 			delta: "I've ridden 552.3 miles on Bay Wheels bikes over 125 rides. In the last 7 days I rode 12.3 miles.",
 		});
-		expect(ev[4]).toMatchObject({
+		expect(ev[3]).toMatchObject({
 			type: "widget",
 			id: "w1",
 			tool: "c1",
@@ -71,11 +82,11 @@ describe("ask", () => {
 			status: "ready",
 			data: { name: "biking", value: "552.3", unit: "mi", title: "bay wheels · lifetime" },
 		});
-		expect((ev[4] as { text: string }).text).toBe(
+		expect((ev[3] as { text: string }).text).toBe(
 			"bay wheels · lifetime: 552.3 mi (12.3 mi in the last 7 days). rides: 125, average: 9.1 mph",
 		);
 		// The sticker names the widget it lands on.
-		expect(ev[5]).toEqual({ type: "doodle", id: "d1", target: "w1", sticker: "wheel" });
+		expect(ev[4]).toEqual({ type: "doodle", id: "d1", target: "w1", sticker: "wheel" });
 	});
 	test("the same question gets the same ids", async () => {
 		const a = await all(ask("how far have you biked?", src(), TODAY));
@@ -85,36 +96,36 @@ describe("ask", () => {
 	test("biking in a month", async () => {
 		const ev = await all(ask("how much did you ride in november?", src(), withModel(picks({ name: "rides", input: { month: "2026-11" } }))));
 		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { month: "2026-11" }, state: "running" });
-		expect(textOf(ev[3])).toBe(
+		expect(wordsOf(ev)).toBe(
 			"From November 1, 2026, when my log starts, to the end of November 2026 I rode 40.0 miles over 20 rides.",
 		);
-		expect(ev[4]).toMatchObject({
+		expect(widgetOf(ev)).toMatchObject({
 			kind: "stat",
 			data: { name: "biking", title: "bay wheels · November 2026", value: "40.0", unit: "mi", items: [{ label: "rides", value: "20" }] },
 		});
 		// The month's rides only: the last 7 days belong to the lifetime view.
-		expect((ev[4] as { data: { items?: unknown[] } }).data.items).toHaveLength(1);
+		expect((widgetOf(ev) as { data: { items?: unknown[] } }).data.items).toHaveLength(1);
 	});
 	test("a month before the log", async () => {
 		const ev = await all(ask("rides in may", src(), withModel(picks({ name: "rides", input: { month: "2026-05" } }))));
-		expect(textOf(ev[3])).toStartWith("My ride log only starts on November 1, 2026, so I can't see May 2026.");
+		expect(wordsOf(ev)).toStartWith("My ride log only starts on November 1, 2026, so I can't see May 2026.");
 	});
 	test("music, playing and not", async () => {
 		const np = { playing: true, track: "New Slang", artists: "The Shins", url: "https://open.spotify.com/track/x" };
 		let ev = await all(ask("what are you listening to?", src(np), TODAY));
-		expect(textOf(ev[3])).toBe("Right now I'm listening to New Slang by The Shins.");
-		expect(ev[4]).toMatchObject({
+		expect(wordsOf(ev)).toBe("Right now I'm listening to New Slang by The Shins.");
+		expect(widgetOf(ev)).toMatchObject({
 			data: { name: "music", value: "New Slang", title: "spotify · now playing", href: "https://open.spotify.com/track/x" },
 			text: "spotify · now playing: New Slang (The Shins)",
 		});
 		ev = await all(ask("what are you listening to?", src({ ...np, playing: false }), TODAY));
-		expect(textOf(ev[3])).toStartWith("Nothing's playing right now.");
+		expect(wordsOf(ev)).toStartWith("Nothing's playing right now.");
 		ev = await all(ask("what are you listening to?", src(null), TODAY));
 		expect(drawn(ev).map((e) => e.type)).toEqual(["tool", "text", "done"]);
 	});
 	test("a link that isn't https never reaches a widget", async () => {
 		const ev = await all(ask("what are you listening to?", src({ playing: true, track: "x", artists: "", url: "https://" }), TODAY));
-		expect((ev[4] as { data: { href?: string } }).data.href).toBeUndefined();
+		expect((widgetOf(ev) as { data: { href?: string } }).data.href).toBeUndefined();
 	});
 	test("no sticker when no drawing fits or nothing was drawn", async () => {
 		const np = { playing: true, track: "New Slang", artists: "The Shins" };
@@ -127,15 +138,14 @@ describe("ask", () => {
 		const broken = memoryLoader(() => { throw new Error("x"); }, { live: { spotify: async () => null } });
 		const ev = await all(ask("how far have you biked", broken, TODAY));
 		expect(ev[2]).toMatchObject({ type: "tool", id: "c1", state: "error" });
-		expect(textOf(ev[3])).toStartWith("My ride log is empty");
+		expect(wordsOf(ev)).toStartWith("My ride log is empty");
 	});
 	test("help, and a model's help or shrug, open with a heading linking what I know", async () => {
 		const cases: [string, Model | undefined][] = [
 			["help", undefined],
 			["", undefined],
-			["who are you?", async () => ({ kind: "help" })],
-			["where should I eat?", async () => ({ kind: "none" })],
-			["where should I eat?", async () => ({ kind: "tools", calls: [], write: async () => null })],
+			["who are you?", (_q, t) => help(t)],
+			["where should I eat?", (_q, t) => shrug(t)],
 		];
 		for (const [q, model] of cases) {
 			const ev = await all(ask(q, src(), { ...TODAY, model }));
@@ -161,16 +171,19 @@ describe("ask", () => {
 		const slow = await all(ask("hi", src(), { ...TODAY, unavailable: "Slow down." }));
 		expect(slow[1]).toEqual({ type: "text", id: "t1", delta: "Slow down." });
 	});
-	test("a model's tools and words replace the templates", async () => {
-		const model: Model = async () => ({
-			kind: "tools",
-			calls: [{ name: "rides", input: { month: "2026-11" } }],
-			write: async () => "Plenty.",
-		});
+	test("a model's events follow start as it sends them", async () => {
+		const model: Model = async function* (_q, t) {
+			yield { type: "text", id: t.id("t"), delta: "Plenty." };
+			yield { type: "text", id: "t1", delta: " Really." };
+			yield { type: "done" };
+		};
 		const ev = await all(ask("did you get out much?", src(), { ...TODAY, model }));
-		expect(ev[1]).toMatchObject({ type: "tool", name: "rides", args: { month: "2026-11" } });
-		expect(ev[3]).toEqual({ type: "text", id: "t1", delta: "Plenty." });
-		expect(ev[4]).toMatchObject({ data: { name: "biking", title: "bay wheels · November 2026" } });
+		expect(ev).toEqual([
+			{ type: "start", v: 2, id: "m1" },
+			{ type: "text", id: "t1", delta: "Plenty." },
+			{ type: "text", id: "t1", delta: " Really." },
+			{ type: "done" },
+		]);
 	});
 	test("two tools: each widget names its tool line, and the sticker its widget", async () => {
 		const np = { playing: true, track: "New Slang", artists: "The Shins" };
@@ -179,15 +192,16 @@ describe("ask", () => {
 		expect(widgets.map((w) => [w.id, w.tool])).toEqual([["w1", "c1"], ["w2", "c2"]]);
 		expect(ev.find((e) => e.type === "doodle")).toEqual({ type: "doodle", id: "d1", target: "w2", sticker: "wheel" });
 	});
-	test("a write that returns null or throws keeps the templates", async () => {
-		for (const write of [async () => null, async () => { throw new Error("x"); }]) {
-			const model: Model = async () => ({ kind: "tools", calls: [{ name: "rides", input: {} }], write });
-			const ev = await all(ask("did you ride much?", src(), { ...TODAY, model }));
-			expect(textOf(ev[3])).toStartWith("I've ridden");
-		}
+	test("a model that throws partway ends the answer where it was", async () => {
+		const model: Model = async function* (_q, t) {
+			yield { type: "text", id: t.id("t"), delta: "Plenty." };
+			throw new Error("x");
+		};
+		const ev = await all(ask("did you ride much?", src(), { ...TODAY, model }));
+		expect(ev.map((e) => e.type)).toEqual(["start", "text", "done"]);
 	});
 	test("a model that throws says so, and never guesses from keywords", async () => {
-		const model: Model = async () => {
+		const model: Model = async function* () {
 			throw new Error("x");
 		};
 		const ev = await all(ask("how far have you biked lately", src(), { ...TODAY, model }));
@@ -195,9 +209,9 @@ describe("ask", () => {
 	});
 	test("suggested questions never reach the model", async () => {
 		let calls = 0;
-		const model: Model = async () => {
+		const model: Model = (_q, t) => {
 			calls++;
-			return { kind: "none" };
+			return shrug(t);
 		};
 		for (const q of [...SUGGESTIONS, "How far have you biked", "  HELP  "]) await all(ask(q, src(), { ...TODAY, model }));
 		expect(calls).toBe(0);

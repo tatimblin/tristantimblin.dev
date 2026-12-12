@@ -33,7 +33,7 @@ const askUrl = () => {
  *  at once) before answering on its own. */
 const FIRST_EVENT_MS = 4_000;
 /** The longest quiet between two events: past the core's own longest wait
- *  (the model's 8s, worker/src/core/ask.ts PICK_MS and WRITE_MS). */
+ *  (a model stream's 8s, worker/src/ai/converse.ts IDLE_MS). */
 const STALL_MS = 12_000;
 /** The most a whole answer may take. */
 const ANSWER_MS = 45_000;

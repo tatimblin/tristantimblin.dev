@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { REGISTRY } from "../capabilities";
 import { ask, opening, type Model } from "./ask";
+import { claudeModel } from "../ai/converse";
+import { fakeStream, use } from "../ai/fake-stream";
 import { memoryLoader } from "./source";
 import { stat } from "../widgets";
 import { defineCapability, defineRegistry } from "./capability";
@@ -10,6 +12,10 @@ import { checkEvent, type AskEvent, type HeadingEvent } from "./events";
 const TODAY = "2026-12-12";
 const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";
 const src = memoryLoader(() => CSV, { live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }) } });
+/** Claude on a fake stream, calling these tools and then saying nothing,
+ *  so the templates speak. */
+const calling = (...calls: { name: string; input: Record<string, unknown> }[]): Model =>
+	claudeModel(fakeStream({ content: calls.map((c, i) => use(c.name, c.input, `toolu_${i}`)) }, { content: [] }).stream, () => {});
 const all = async (g: AsyncGenerator<AskEvent>) => {
 	const out: AskEvent[] = [];
 	for await (const e of g) out.push(checkEvent(e));
@@ -62,20 +68,13 @@ describe("dispatch", () => {
 		expect(args({ view: "by_day" })).toEqual({ view: "by_day" });
 	});
 	test("an invalid call from a model is dropped before anything runs", async () => {
-		const model: Model = async () => ({ kind: "tools", calls: [{ name: "rides", input: { month: "1999-01" } }], write: async () => null });
+		const model = calling({ name: "rides", input: { month: "1999-01", view: "total" } });
 		const ev = await all(ask("rides in 1999?", src, { today: TODAY, model }));
 		expect(ev.some((e) => e.type === "tool")).toBe(false);
 		expect((ev.find((e) => e.type === "heading") as HeadingEvent).runs[0]!.text).toStartWith("I don't know about that yet");
 	});
 	test("two calls to one tool with different args both run and both render", async () => {
-		const model: Model = async () => ({
-			kind: "tools",
-			calls: [
-				{ name: "rides", input: { month: "2026-11" } },
-				{ name: "rides", input: { month: "2026-10" } },
-			],
-			write: async () => null,
-		});
+		const model = calling({ name: "rides", input: { month: "2026-11", view: "total" } }, { name: "rides", input: { month: "2026-10", view: "total" } });
 		const ev = await all(ask("october or november?", src, { today: TODAY, model }));
 		const tools = ev.filter((e) => e.type === "tool" && e.state === "done");
 		expect(tools.map((t) => t.type === "tool" && t.args)).toEqual([{ month: "2026-11" }, { month: "2026-10" }]);
@@ -88,7 +87,7 @@ describe("dispatch", () => {
 		expect(ev.filter((e) => e.type === "doodle")).toHaveLength(1);
 	});
 	test("view by_day shows the last 7 days as a list, whatever the month", async () => {
-		const model: Model = async () => ({ kind: "tools", calls: [{ name: "rides", input: { month: "2026-11", view: "by_day" } }], write: async () => null });
+		const model = calling({ name: "rides", input: { month: "2026-11", view: "by_day" } });
 		const ev = await all(ask("november, by day", src, { today: TODAY, model }));
 		expect(ev.find((e) => e.type === "tool")).toMatchObject({ args: { month: "2026-11", view: "by_day" } });
 		const w = ev.find((e) => e.type === "widget");
@@ -181,12 +180,12 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 	const heading = open.find((e) => e.type === "heading") as HeadingEvent;
 	expect(heading.runs.map((r) => r.text).join("")).toBe("Hi, I'm an uploaded copy of Tristan. So far I know one thing about him: his coffee.");
 	const ev = await all(ask("How much coffee", src, { today: TODAY, registry: reg }));
-	expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "text", "widget", "doodle", "done"]);
-	expect(ev[3]).toMatchObject({ delta: "I've had 3 cups today." });
-	expect(ev[5]).toMatchObject({ sticker: "mug" });
+	expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "done"]);
+	expect(ev[5]).toMatchObject({ delta: "I've had 3 cups today." });
+	expect(ev[4]).toMatchObject({ sticker: "mug" });
 	const help = await all(ask("help", src, { today: TODAY, registry: reg }));
 	expect(help.find((e) => e.type === "text")).toMatchObject({ delta: "Ask about how many coffees I've had. More of me is still uploading." });
-	const model: Model = async () => ({ kind: "tools", calls: [{ name: "coffee", input: { size: "pot" } }], write: async () => null });
+	const model = calling({ name: "coffee", input: { size: "pot" } });
 	const typed = await all(ask("a pot?", src, { today: TODAY, registry: reg, model }));
 	expect(typed.find((e) => e.type === "tool")).toMatchObject({ name: "coffee", args: { size: "pot" } });
 });

@@ -3,7 +3,10 @@ import type { NowPlaying } from "../tools/music";
 import { parseNowPlaying } from "../tools/music";
 import { stat } from "../widgets";
 import type { AnsiContext } from "../widgets";
-import { ask, type Model, type Outcome } from "./ask";
+import { ask, type Model } from "./ask";
+import { claudeModel } from "../ai/converse";
+import { fakeStream, text, use } from "../ai/fake-stream";
+import type Anthropic from "@anthropic-ai/sdk";
 import { encodeEvent, parseEvent, type AskEvent } from "./events";
 import { cleanDeep, cleanEvent, cleanLine, cleanText } from "./sanitize";
 import { memoryLoader } from "./source";
@@ -178,19 +181,14 @@ describe("end to end: a hostile track name", () => {
 	});
 
 	test("the model reads clean data, and the reply check sees the same numbers", async () => {
-		let seen: Outcome[] = [];
-		const model: Model = async () => ({
-			kind: "tools",
-			calls: [{ name: "now_playing", input: {} }],
-			write: async (outcomes) => {
-				seen = outcomes;
-				return "I'm on evil 5​4 ‮Track.";
-			},
-		});
-		const ev = await events(model, "what song is on?");
-		expect(seen[0]!.content).not.toMatch(UNSAFE);
-		expect(JSON.parse(seen[0]!.content).data.track).toBe("evil 54 Track");
-		expect(seen[0]!.facts).toContain("evil 54 Track");
+		const fake = fakeStream({ content: [use("now_playing", {})] }, { content: [text("I'm on evil 5​4 ‮Track.")] });
+		const lines: string[] = [];
+		const ev = await events(claudeModel(fake.stream, (l) => lines.push(l)), "what song is on?");
+		const result = (fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[])[0]!.content as string;
+		expect(result).not.toMatch(UNSAFE);
+		expect(JSON.parse(result).data.track).toBe("evil 54 Track");
+		// The check passed on the cleaned words: "54" is in the facts.
+		expect(lines.map((l) => JSON.parse(l)).find((l) => l.event === "claude_reply")).toMatchObject({ used: "model", sentences: 1 });
 		for (const s of strings(ev.map((e) => JSON.parse(encodeEvent(e))))) expect(s).not.toMatch(UNSAFE);
 		expect(ev.find((e) => e.type === "text")).toMatchObject({ delta: "I'm on evil 54 Track." });
 	});

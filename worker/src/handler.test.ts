@@ -18,13 +18,13 @@ describe("handle", () => {
 		const res = await handle(new Request("https://w/ask?q=how+far+have+you+biked"), {}, src);
 		expect(res.headers.get("content-type")).toStartWith("application/x-ndjson");
 		const ev = await events(res);
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "text", "widget", "doodle", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "done"]);
 	});
 	test("a bad event never goes out: the answer ends with an error instead", async () => {
 		// A track that isn't a string makes a widget that fails its schema.
 		const bad = memoryLoader(() => "", { live: { spotify: async () => ({ playing: true, track: 5 }) } });
 		const ev = await events(await handle(new Request("https://w/ask?q=what+are+you+listening+to"), {}, bad));
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "text", "error", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "error", "done"]);
 	});
 	test("a core that throws before start still sends start, then the error", async () => {
 		const ev = await events(
@@ -73,7 +73,7 @@ describe("handle", () => {
 });
 
 // Never the real SDK: a key that reaches it would make a live request.
-const offline: Connect = () => async () => {
+const offline: Connect = () => () => {
 	throw new Error("no network in tests");
 };
 

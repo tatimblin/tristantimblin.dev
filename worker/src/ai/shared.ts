@@ -1,4 +1,4 @@
-// The guards around the model's words (claude.ts): the question's fence, the
+// The guards around the model's words (converse.ts): the question's fence, the
 // reply's length cap and the number check.
 
 /** Longest reply we'll show; anything longer goes back to the templates. */
