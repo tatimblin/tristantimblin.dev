@@ -50,7 +50,7 @@ describe("the registry's tool definitions", () => {
 
 describe("dispatch", () => {
 	test("a model's input is parsed before it runs: defaults filled, bad input rejected", () => {
-		expect(REGISTRY.call("rides", { month: "2026-11" }, TODAY)).toEqual({ name: "rides", input: { month: "2026-11", view: "total" } });
+		expect(REGISTRY.call("rides", { month: "2026-11" }, TODAY)).toEqual({ name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 } });
 		expect(REGISTRY.call("rides", { month: "2026-13" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("rides", { month: "all", view: "chart" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("rides", { month: "all", extra: 1 }, TODAY)).toBeNull();
@@ -74,7 +74,7 @@ describe("dispatch", () => {
 		expect((ev.find((e) => e.type === "heading") as HeadingEvent).runs[0]!.text).toStartWith("I don't know about that yet");
 	});
 	test("two calls to one tool with different args both run and both render", async () => {
-		const model = calling({ name: "rides", input: { month: "2026-11", view: "total" } }, { name: "rides", input: { month: "2026-10", view: "total" } });
+		const model = calling({ name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 } }, { name: "rides", input: { month: "2026-10", view: "total" } });
 		const ev = await all(ask("october or november?", src, { today: TODAY, model }));
 		const tools = ev.filter((e) => e.type === "tool" && e.state === "done");
 		expect(tools.map((t) => t.type === "tool" && t.args)).toEqual([{ month: "2026-11" }, { month: "2026-10" }]);
@@ -135,7 +135,7 @@ describe("suggestions", () => {
 		}
 		expect(REGISTRY.suggestion("how much did you ride last month?", TODAY)).toEqual({
 			id: "bike.last_month",
-			calls: [{ name: "rides", input: { month: "2026-11", view: "total" } }],
+			calls: [{ name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 } }],
 		});
 		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.label(id)).toBeString();
 	});

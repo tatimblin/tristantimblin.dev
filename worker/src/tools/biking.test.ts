@@ -141,6 +141,34 @@ describe("rides", () => {
 		});
 		expect(weekTotals([{ date: "2026-01-01", miles: 0, rides: 0, known: true }])).toEqual({ miles: 0, rides: 0, days: 0, off: 1, noRecord: [], best: undefined });
 	});
+	test("weeksAgo: the 7 days before the last 7, a gap the next week's row covers left unknown", () => {
+		const r = rides(rows, { weeksAgo: 1 })!;
+		expect(r.weeksAgo).toBe(1);
+		expect(r.week.map((d) => d.date)).toEqual([
+			"2025-12-26", "2025-12-27", "2025-12-28", "2025-12-29", "2025-12-30", "2025-12-31", "2026-01-01",
+		]);
+		// Dec 31's row covers Dec 2–31: within these days only Dec 31 is known,
+		// and Jan 1 rode into Jan 5's row (the next week), so it stays unknown.
+		expect(r.week.map((d) => d.known)).toEqual([false, false, false, false, false, true, false]);
+		expect(r.week.at(-2)).toEqual({ date: "2025-12-31", miles: 39, rides: 30, known: true, from: "2025-12-02" });
+		expect(rides(rows)!.weeksAgo).toBe(0);
+	});
+	test("weeksAgo: a later row whose gap the totals didn't move across makes days off", () => {
+		const r = rides(parseRides("date,rides,distance,duration\n2026-01-01,1,10,0\n2026-01-03,2,12,0\n2026-01-20,2,12,0\n"), { weeksAgo: 2 })!;
+		expect(r.week.map((d) => [d.date, d.known, d.miles])).toEqual([
+			["2025-12-31", false, 0],
+			["2026-01-01", true, 0],
+			["2026-01-02", false, 0],
+			["2026-01-03", true, 2],
+			["2026-01-04", true, 0],
+			["2026-01-05", true, 0],
+			["2026-01-06", true, 0],
+		]);
+		expect(r.week[3]!.from).toBe("2026-01-02");
+	});
+	test("weeksAgo before the log: every day unknown", () => {
+		expect(rides(rows, { weeksAgo: 12 })!.week.every((d) => !d.known)).toBe(true);
+	});
 	test("an empty log", () => expect(rides([])).toBeNull());
 	test("the real log parses", () => {
 		const real = parseRides(readFileSync(new URL("../../../src/data/bike-stats.csv", import.meta.url), "utf8"));

@@ -90,7 +90,7 @@ describe("the month a question can name", () => {
 		expect(enumOf("2026-12-01")).toEqual(enumOf("2026-12-31"));
 	});
 	test("a month before the log reaches the tool and gets an honest answer", () => {
-		expect(REGISTRY.call("rides", { month: "2025-06" }, TODAY)).toEqual({ name: "rides", input: { month: "2025-06", view: "total" } });
+		expect(REGISTRY.call("rides", { month: "2025-06" }, TODAY)).toEqual({ name: "rides", input: { month: "2025-06", view: "total", weeks_ago: 0 } });
 		expect(REGISTRY.call("rides", { month: "2024-10" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("rides", { month: "2027-01" }, TODAY)).toBeNull();
 		const june = rides(parseRides(CSV), { month: "2025-06" });
@@ -191,5 +191,43 @@ describe("lifetime totals and the log's own", () => {
 		const d = REGISTRY.tools("2026-12-12").find((t) => t.name === "rides")!.description;
 		expect(d).toContain("whole Bay Wheels account");
 		expect(d).toContain("sinceLogStart");
+	});
+});
+
+describe("weeks_ago: an earlier week, day by day", () => {
+	const TODAY = "2026-12-12";
+	const run = async (input: Record<string, unknown>) => {
+		const { memoryLoader } = await import("../core/source");
+		const call = REGISTRY.call("rides", input, TODAY)!;
+		return REGISTRY.run(call, { load: memoryLoader(() => GAPS), today: TODAY });
+	};
+	test("a closed list in the tool's schema, 0 by default and hidden from the tool line", () => {
+		const def = REGISTRY.tools(TODAY).find((t) => t.name === "rides")!;
+		const p = (def.input_schema as { properties: Record<string, { enum?: unknown[] }> }).properties;
+		expect(p.weeks_ago!.enum).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+		expect((def.input_schema as { required: string[] }).required).toContain("weeks_ago");
+		expect(REGISTRY.call("rides", { weeks_ago: 13 }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { weeks_ago: "1" }, TODAY)).toBeNull();
+		expect(REGISTRY.args(REGISTRY.call("rides", { view: "by_day" }, TODAY)!, TODAY)).toEqual({ view: "by_day" });
+		expect(REGISTRY.args(REGISTRY.call("rides", { view: "by_day", weeks_ago: 1 }, TODAY)!, TODAY)).toEqual({ view: "by_day", weeks_ago: 1 });
+	});
+	test("weeks_ago 1 is the 7 days before the last 7: card, sentence, model data and facts agree", async () => {
+		const out = await run({ view: "by_day", weeks_ago: 1 });
+		const r = out.result as ReturnType<typeof rides> & {};
+		expect(r.week.map((d) => d.date)).toEqual(["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]);
+		expect((out.widget!.data as { title: string }).title).toBe("bay wheels · Nov 29–Dec 5");
+		expect(out.text).toStartWith("In the 7 days from Nov 29 to Dec 5 I rode ");
+		const data = JSON.parse(out.content).data;
+		expect(data.last7Days).toBeUndefined();
+		expect(data.sevenDays).toMatchObject({ from: "2026-11-29", to: "2026-12-05", weeksAgo: 1 });
+		expect(ungrounded(out.text, out.facts)).toEqual([]);
+	});
+	test("weeks_ago only moves the by_day view: the totals stay on the last 7 days", async () => {
+		const out = await run({ view: "total", weeks_ago: 2 });
+		expect((out.result as { weeksAgo: number }).weeksAgo).toBe(0);
+	});
+	test("a week before the log says so", async () => {
+		const r = rides(parseRides(CSV), { weeksAgo: 12 })!;
+		expect(weekText(r)).toBe("My ride log only starts on November 22, 2025, so I can't see the 7 days from Sep 13 to Sep 19.");
 	});
 });

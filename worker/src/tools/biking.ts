@@ -64,8 +64,11 @@ export interface RidesResult {
 	/** Riding since the log's first day: the latest row less the first.
 	 *  The lifetime totals above include the account's riding before it. */
 	sinceLog: { miles: number; rides: number };
-	/** Each of the last 7 days, oldest first. See `WeekDay`. */
+	/** Seven days, oldest first: the last 7 of the log, or, with
+	 *  `weeksAgo`, the 7 before those, and so on. See `WeekDay`. */
 	week: WeekDay[];
+	/** Which 7 days `week` is: 0 for the log's last 7, 1 for the 7 before. */
+	weeksAgo: number;
 	month?: MonthRides;
 }
 
@@ -167,32 +170,39 @@ export function weekTotals(week: readonly WeekDay[]) {
 }
 
 /** Everything the rides tool answers with; null when the log is empty. */
-export function rides(rows: readonly RideRow[], args: { month?: string } = {}): RidesResult | null {
+export function rides(rows: readonly RideRow[], args: { month?: string; weeksAgo?: number } = {}): RidesResult | null {
 	const first = rows[0];
 	const last = rows.at(-1);
 	if (!first || !last) return null;
-	const end = dayNumber(last.date);
+	const weeksAgo = Math.max(0, Math.floor(args.weeksAgo ?? 0));
+	const end = dayNumber(last.date) - 7 * weeksAgo;
 	const start = end - 6;
 	const week: WeekDay[] = Array.from({ length: 7 }, (_, i) => ({ date: dateOf(start + i), miles: 0, rides: 0, known: false }));
 	const at = (n: number) => (n >= start && n <= end ? week[n - start] : undefined);
 	if (at(dayNumber(first.date))) at(dayNumber(first.date))!.known = true;
 	// Each row's riding is the change since the row before it, credited to
-	// its own day; the days between the two have no snapshot.
+	// its own day; the days between the two have no snapshot. A row after
+	// the 7 days (an earlier week) only tells which of its gap's days in
+	// them were days off.
 	for (let i = 1; i < rows.length; i++) {
 		const n = dayNumber(rows[i]!.date);
 		const prev = dayNumber(rows[i - 1]!.date);
-		if (n < start) continue;
+		if (n < start || prev > end) continue;
 		const miles = Math.max(0, rows[i]!.miles - rows[i - 1]!.miles);
 		const rideCount = Math.max(0, rows[i]!.rides - rows[i - 1]!.rides);
-		const day = at(n)!;
-		day.known = true;
-		day.miles += miles;
-		day.rides += rideCount;
+		const day = at(n);
+		if (day) {
+			day.known = true;
+			day.miles += miles;
+			day.rides += rideCount;
+		}
 		if (n - prev <= 1) continue;
 		// A gap. If the totals didn't move, its days were days off; if they
-		// did, the riding can't be placed, so this day covers the gap.
-		if (miles > 0 || rideCount > 0) day.from = dateOf(prev + 1);
-		else for (let g = prev + 1; g < n; g++) if (at(g)) at(g)!.known = true;
+		// did, the riding can't be placed, so this day covers the gap (and
+		// past the 7 days, the gap's days in them stay unknown).
+		if (miles > 0 || rideCount > 0) {
+			if (day) day.from = dateOf(prev + 1);
+		} else for (let g = prev + 1; g < n; g++) if (at(g)) at(g)!.known = true;
 	}
 	const hours = last.seconds / 3600;
 	return {
@@ -204,6 +214,7 @@ export function rides(rows: readonly RideRow[], args: { month?: string } = {}): 
 		mph: hours > 0 ? last.miles / hours : 0,
 		sinceLog: { miles: Math.max(0, last.miles - first.miles), rides: Math.max(0, last.rides - first.rides) },
 		week,
+		weeksAgo,
 		...(args.month ? { month: monthRides(rows, args.month) } : {}),
 	};
 }

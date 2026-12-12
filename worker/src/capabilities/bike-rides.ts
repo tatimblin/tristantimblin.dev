@@ -22,6 +22,9 @@ export const rideMonths = (today: string) => monthsSince(today, EARLIEST_MONTH);
 /** A week entry's day, or the days it covers: "Dec 8", "Dec 7–8". */
 const dayLabel = (d: WeekDay) => (d.from ? dayRange(d.from, d.date) : shortDate(d.date));
 
+/** "2026-12-08" → "2026-12-07": the last day a span's missing nights cover. */
+const dayBefore = (date: string) => new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10);
+
 /** Days in a span, both ends counted. */
 const spanDays = (d: WeekDay) => (d.from ? Math.round((Date.parse(d.date) - Date.parse(d.from)) / 864e5) + 1 : 1);
 
@@ -57,6 +60,15 @@ const sinceLogText = (r: RidesResult) =>
 
 const listOf = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
+/** How far back the by_day view goes, in weeks: a closed list, so the
+ *  tool's schema never changes with it. */
+export const WEEKS_AGO = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+
+/** The 7 days a result's week covers, as said: "the last 7 days", or "the 7
+ *  days from Nov 29 to Dec 5". */
+export const weekName = (r: RidesResult) =>
+	r.weeksAgo ? `the 7 days from ${shortDate(r.week[0]!.date)} to ${shortDate(r.week.at(-1)!.date)}` : "the last 7 days";
+
 const input = (today: string) =>
 	z
 		.object({
@@ -67,7 +79,11 @@ const input = (today: string) =>
 			view: z
 				.enum(["total", "by_day"])
 				.default("total")
-				.describe("How the card shows it: \"total\" for the number, \"by_day\" for miles on each of the last 7 days."),
+				.describe("How the card shows it: \"total\" for the number, \"by_day\" for miles on each of 7 days."),
+			weeks_ago: z
+				.literal(WEEKS_AGO)
+				.default(0)
+				.describe("For view \"by_day\": which 7 days. 0 is the log's last 7 days, 1 the 7 days before those, and so on. Use 0 with view \"total\"."),
 		})
 		.strict();
 
@@ -75,19 +91,21 @@ const input = (today: string) =>
  *  rides, and the day with the most miles. */
 export function weekText(r: RidesResult): string {
 	const t = weekTotals(r.week);
-	if (!t.best) return "I haven't ridden in the last 7 days.";
+	const name = weekName(r);
+	if (r.week.every((d) => !d.known)) return `My ride log only starts on ${longDate(r.since)}, so I can't see ${name}.`;
+	if (!t.best) return r.weeksAgo ? `I didn't ride in ${name}.` : "I haven't ridden in the last 7 days.";
 	const rideCount = `${count(t.rides)} ride${t.rides === 1 ? "" : "s"}`;
 	const best = t.days > 1 ? `, the most on ${dayLabel(t.best)} with ${miles(t.best.miles)} miles` : `, all on ${dayLabel(t.best)}`;
 	// A night the log missed isn't a day off: say which, and which figure covers it.
 	const spans = weekSpans(r.week).filter((d) => d.from);
 	const missing = spans.map((d) => {
-		const before = new Date(Date.parse(d.date) - 864e5).toISOString().slice(0, 10);
+		const before = dayBefore(d.date);
 		return d.from === before ? shortDate(before) : dayRange(d.from!, before);
 	});
 	const gap = spans.length
 		? ` My log has no record for ${listOf(missing)}, so ${listOf(spans.map(dayLabel))} ${spans.length === 1 ? "is" : "are"} counted together.`
 		: "";
-	return `In the last 7 days I rode ${miles(t.miles)} miles over ${rideCount}${best}.${gap}`;
+	return `In ${name} I rode ${miles(t.miles)} miles over ${rideCount}${best}.${gap}`;
 }
 
 /** The template sentence, following the input like the card does: by_day
@@ -137,12 +155,15 @@ export const bikeRides = defineCapability({
 	topic: "his bike rides",
 	hint: "my Bay Wheels rides, all time or a month like November",
 	description:
-		"Tristan's Bay Wheels bike riding, from his ride log. With month \"all\": lifetime miles, rides and average speed (for his whole Bay Wheels account, including riding from before the log), plus the last 7 days. With a month: that month's miles and rides, and the days the figure really covers. The daily log starts in late 2025 (logStart); sinceLogStart is the riding since then, which is less than the lifetime total. Pick view \"by_day\" when the question is about recent days or a day-by-day breakdown, otherwise \"total\".",
+		"Tristan's Bay Wheels bike riding, from his ride log. With month \"all\": lifetime miles, rides and average speed (for his whole Bay Wheels account, including riding from before the log), plus the last 7 days. With a month: that month's miles and rides, and the days the figure really covers. The daily log starts in late 2025 (logStart); sinceLogStart is the riding since then, which is less than the lifetime total. Pick view \"by_day\" when the question is about recent days, a week or a day-by-day breakdown, otherwise \"total\"; with by_day, weeks_ago picks the 7 days (\"the week before\" is one more than the week already shown). The days are the log's, which ends on asOf, usually yesterday.",
 	input,
 	trust: "own",
 	sources: [rideLog],
 	ttlSeconds: Infinity,
-	run: async ({ month }, ctx) => rides(await ctx.load(rideLog), month === "all" ? {} : { month }),
+	// weeks_ago moves the 7 days only for the by_day view: the totals always
+	// give the last 7.
+	run: async ({ month, view, weeks_ago }, ctx) =>
+		rides(await ctx.load(rideLog), { ...(month === "all" ? {} : { month }), ...(view === "by_day" && weeks_ago ? { weeksAgo: weeks_ago } : {}) }),
 	// The week's totals are worked out here, so the model reads the same
 	// numbers the card and the template show instead of adding them up. The
 	// week is as the card shows it: a night the log missed folds into the
@@ -154,10 +175,12 @@ export const bikeRides = defineCapability({
 		const strip = ({ known, ...d }: WeekDay) => (known ? d : { date: d.date, noRecord: true });
 		const { since, asOf, miles: lifeMiles, rides: lifeRides, hours, mph, sinceLog, month } = r;
 		const span = month?.known ? monthSpan(r, month) : undefined;
+		// The last 7 days, or (weeks_ago) 7 earlier ones, named for what they are.
+		const weekKey = r.weeksAgo ? "sevenDays" : "last7Days";
 		const notes = [
 			...(noRecord.length
 				? [
-						"The log is one snapshot a night, and some nights are missing. The dates in last7Days.noRecord have no snapshot: they are unknown, NOT days off, so never say I didn't ride on them. A week entry with `from` covers every day from `from` through `date` together: say it as a range (\"Dec 7–8: N miles\"), never split it or credit it to one day. daysRidden counts such a range once.",
+						`The log is one snapshot a night, and some nights are missing. The dates in ${weekKey}.noRecord have no snapshot: they are unknown, NOT days off, so never say I didn't ride on them. A week entry with \`from\` covers every day from \`from\` through \`date\` together: say it as a range ("Dec 7–8: N miles"), never split it or credit it to one day. daysRidden counts such a range once.`,
 					]
 				: []),
 			...(month && span && !month.exact
@@ -182,7 +205,8 @@ export const bikeRides = defineCapability({
 			asOf,
 			sinceLogStart: { from: since, to: asOf, miles: sinceLog.miles, rides: sinceLog.rides },
 			week: weekSpans(r.week).map(strip),
-			last7Days: {
+			[weekKey]: {
+				...(r.weeksAgo ? { from: r.week[0]!.date, to: r.week.at(-1)!.date, weeksAgo: r.weeksAgo } : {}),
 				miles: weekMiles,
 				rides: weekRides,
 				daysRidden: days,
@@ -212,7 +236,7 @@ export const bikeRides = defineCapability({
 			r.sinceLog.miles,
 			r.sinceLog.rides,
 			// A day with no record gives its date only: its 0 isn't a figure.
-			...r.week.flatMap((d) => (d.known ? [d.date, d.miles, d.rides, ...(d.from ? [d.from, `${spanDays(d)} days`] : [])] : [d.date])),
+			...r.week.flatMap((d) => (d.known ? [d.date, d.miles, d.rides, ...(d.from ? [d.from, dayBefore(d.date), `${spanDays(d)} days`] : [])] : [d.date])),
 			`${r.week.length} days`,
 			t.miles,
 			t.rides,
@@ -233,7 +257,7 @@ export const bikeRides = defineCapability({
 		if (view === "by_day")
 			return list.make({
 				name: "biking",
-				title: "bay wheels · last 7 days",
+				title: r.weeksAgo ? `bay wheels · ${dayRange(r.week[0]!.date, r.week.at(-1)!.date)}` : "bay wheels · last 7 days",
 				// A night the log missed folds into the next entry ("Dec 7–8"),
 				// never a "·": that's a day off.
 				items: weekSpans(r.week).map((d) => ({
