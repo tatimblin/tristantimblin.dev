@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { fenced, numbersCheck, recentMonths } from "./shared";
+import { recentMonths } from "../core/format";
+import { fenced, numbersCheck } from "./shared";
 
 test("recentMonths", () => {
 	expect(recentMonths("2026-02-10", 3)).toEqual(["2026-02", "2026-01", "2025-12"]);

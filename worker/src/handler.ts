@@ -9,8 +9,7 @@
 
 import { ask, isSuggestion, MAX_QUESTION, opening, type AskOptions, type Load } from "./core/ask";
 import { encodeEvent, type AskEvent } from "./core/events";
-import { anthropicCreate, claudeModel } from "./ai/claude";
-import { workersAiModel, type AiBinding } from "./ai/workers-ai";
+import { anthropicCreate, claudeModel, type CreateMessage } from "./ai/claude";
 
 /** The part of the Workers rate limit binding this file uses. */
 export interface RateLimit {
@@ -18,15 +17,9 @@ export interface RateLimit {
 }
 
 export interface Env {
-	/** "true" turns on the model path. Off by default (wrangler.jsonc). */
+	/** "true" turns on the model (Claude). Off by default (wrangler.jsonc). */
 	AI_ENABLED?: string;
-	/** Which model answers: "claude" (the default) or "workers-ai". */
-	AI_PROVIDER?: string;
-	/** The Workers AI binding (wrangler.jsonc). */
-	AI?: AiBinding;
-	/** An AI Gateway id to send Workers AI calls through, for caching and caps. */
-	AI_GATEWAY?: string;
-	/** For Claude (the default provider), a Worker secret: `wrangler secret put ANTHROPIC_API_KEY`. */
+	/** Claude's key, a Worker secret: `wrangler secret put ANTHROPIC_API_KEY`. */
 	ANTHROPIC_API_KEY?: string;
 	/** Caps typed questions per visitor (wrangler.jsonc `ratelimits`). Missing
  *  in tests and `wrangler dev --env local`, where nothing is capped. */
@@ -81,15 +74,16 @@ export function stream(events: AsyncGenerator<AskEvent>, cors: Record<string, st
 	});
 }
 
-/** The model runs only when AI_ENABLED is "true". Claude, the default,
- *  needs its key; Workers AI (AI_PROVIDER "workers-ai") needs its binding.
- *  Without one, typed questions are told the AI isn't on, and suggestions
- *  still answer. */
-export function options(env: Env): AskOptions {
-	if (env.AI_ENABLED !== "true") return {};
-	if ((env.AI_PROVIDER ?? "").trim().toLowerCase() === "workers-ai")
-		return env.AI ? { model: workersAiModel(env.AI, env.AI_GATEWAY || undefined) } : {};
-	return env.ANTHROPIC_API_KEY ? { model: claudeModel(anthropicCreate(env.ANTHROPIC_API_KEY)) } : {};
+/** Makes Claude's request sender from the key: the SDK's in the Worker, a
+ *  fake in tests. */
+export type Connect = (apiKey: string) => CreateMessage;
+
+/** Claude answers typed questions when AI_ENABLED is "true" and its key is
+ *  set. Otherwise there's no model: typed questions are told the AI isn't on,
+ *  and suggestions still answer. */
+export function options(env: Env, connect: Connect = anthropicCreate): AskOptions {
+	if (env.AI_ENABLED !== "true" || !env.ANTHROPIC_API_KEY) return {};
+	return { model: claudeModel(connect(env.ANTHROPIC_API_KEY)) };
 }
 
 export const SLOW_DOWN = "You're asking faster than I can think. Give me a minute, or try one of the suggestions.";
@@ -107,7 +101,7 @@ async function limited(env: Env, req: Request, q: string): Promise<boolean> {
 	}
 }
 
-export async function handle(req: Request, env: Env, load: Load): Promise<Response> {
+export async function handle(req: Request, env: Env, load: Load, connect: Connect = anthropicCreate): Promise<Response> {
 	const url = new URL(req.url);
 	const origin = allowedOrigin(req.headers.get("origin"));
 	const cors: Record<string, string> = origin
@@ -119,7 +113,7 @@ export async function handle(req: Request, env: Env, load: Load): Promise<Respon
 	if (url.pathname !== "/ask") return new Response("Not found", { status: 404, headers: cors });
 	const q = url.searchParams.get("q") ?? "";
 	if (q.length > MAX_QUESTION) return new Response(`Questions are capped at ${MAX_QUESTION} characters`, { status: 413, headers: cors });
-	const opts = options(env);
+	const opts = options(env, connect);
 	if (opts.model && (await limited(env, req, q))) return stream(ask(q, load, { unavailable: SLOW_DOWN }), cors);
 	return stream(ask(q, load, opts), cors);
 }

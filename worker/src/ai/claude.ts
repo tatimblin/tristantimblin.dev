@@ -1,5 +1,5 @@
-// The Anthropic model path: AI_PROVIDER "claude" (wrangler.jsonc), plus the
-// ANTHROPIC_API_KEY secret. One model, Claude Sonnet 5.5, does both jobs:
+// The model that answers typed questions: on when AI_ENABLED is "true"
+// (wrangler.jsonc) and the ANTHROPIC_API_KEY secret is set. One model, Claude Sonnet 5.5, does both jobs:
 //
 //   1. It reads the question and calls the tools it needs (or none).
 //   2. It writes one or two lines from what the tools returned.

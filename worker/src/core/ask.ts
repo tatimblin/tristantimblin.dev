@@ -30,8 +30,8 @@ export type ModelStep =
 	| { kind: "none" };
 
 /** A model that reads the question and picks the step: Claude
- *  (src/ai/claude.ts, the default) or Workers AI (src/ai/workers-ai.ts). It
- *  throws when it can't answer, and the visitor is told so. */
+ *  (src/ai/claude.ts). It throws when it can't answer, and the visitor is
+ *  told so. */
 export type Model = (question: string, today: string) => Promise<ModelStep>;
 
 export interface AskOptions {

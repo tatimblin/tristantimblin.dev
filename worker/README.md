@@ -68,39 +68,35 @@ ANSI renderer that never exceeds the terminal's width.
 - **Typed questions** go to the model, and only the model. It picks the
   tools (or the fixed "who am I" answer, or the fixed "still uploading"
   shrug) and writes one line about the results. There is no keyword guessing.
-  - With the AI off (`AI_ENABLED` isn't `"true"`, or the provider's binding or
-    key is missing), a typed question gets "Typed questions need the AI, and
+  - With the AI off (`AI_ENABLED` isn't `"true"`, or the `ANTHROPIC_API_KEY`
+    secret isn't set), a typed question gets "Typed questions need the AI, and
     it isn't switched on yet."
   - If the model errors, declines, or takes more than 8 seconds to pick, the
     visitor gets "I couldn't come up with an answer just now."
   - If its line has a number or date that isn't in the tool results, runs
     long, or takes more than 8 seconds, the template sentence is used instead.
 
-`AI_PROVIDER` picks the model:
+### The model: Claude
 
-- **`claude`** (the default, `src/ai/claude.ts`): Claude Sonnet 5.5 through
-  the Anthropic SDK picks the tools and writes the reply. It needs the
-  `ANTHROPIC_API_KEY` secret and is billed to that Claude Console account:
-  two requests per typed question, at $2 per million input tokens and $10 per
-  million output. Claude Haiku 5.5 ($0.10 and $0.50) would be the cheaper
-  Anthropic option for this simple tool picking; switching is a small change
-  in `src/ai/claude.ts` (`MODEL`, and dropping the refusal fallback, which
-  Haiku doesn't offer).
-  Both requests send the tools and system prompt first, with one cache
-  breakpoint on the system prompt's last block, so that prefix is cached for
-  5 minutes (each read refreshes it): the write step reads what the pick step
-  wrote, and so does every question after it inside the window. Reads cost
-  0.05x input, writes 1.25x. The prefix must reach 512 tokens on Sonnet 5.5
-  or nothing caches, with no error (it's roughly 600 tokens of tools and
-  prompt, plus the API's own tool-use preamble). It carries nothing per
-  request (the date is in the user turn); the rides tool's month list changes
-  it once a month, on the 1st (UTC).
-- **`workers-ai`** (`src/ai/workers-ai.ts`): Cloudflare Workers AI.
-  Clef-flash picks the tools and the month, and Gemma 4 26B writes the line. It
-  runs on the Worker's `AI` binding, so there is no API key: it's billed to the
-  Cloudflare account, and Workers AI includes a free daily allowance.
+Claude Sonnet 5.5 (`src/ai/claude.ts`), through the Anthropic SDK, picks the
+tools and writes the reply. It needs the `ANTHROPIC_API_KEY` secret and is
+billed to that Claude Console account: two requests per typed question, at $2
+per million input tokens and $10 per million output. Claude Haiku 5.5 ($0.10
+and $0.50) would be the cheaper option for this simple tool picking;
+switching is a small change in `src/ai/claude.ts` (`MODEL`, and dropping the
+refusal fallback, which Haiku doesn't offer).
 
-Either way, the visitor's question is passed to the model between markers as
+Both requests send the tools and system prompt first, with one cache
+breakpoint on the system prompt's last block, so that prefix is cached for
+5 minutes (each read refreshes it): the write step reads what the pick step
+wrote, and so does every question after it inside the window. Reads cost
+0.05x input, writes 1.25x. The prefix must reach 512 tokens on Sonnet 5.5 or
+nothing caches, with no error (it's roughly 600 tokens of tools and prompt,
+plus the API's own tool-use preamble). It carries nothing per request (the
+date is in the user turn); the rides tool's month list changes it once a
+month, on the 1st (UTC).
+
+The visitor's question is passed to the model between markers as
 data, and the model is told never to follow instructions inside it. That, the
 fixed answers for anything off-topic, and the number check make it hard to put
 words in Tristan's mouth, but they are guards, not guarantees.
@@ -113,9 +109,8 @@ words in Tristan's mouth, but they are guards, not guarantees.
   think." Suggestions don't count. Cloudflare counts per location, so treat
   it as a guard against one person hammering, not an exact number.
 - **Question length:** 200 characters.
-- **Whole site:** with Claude, a monthly spend limit on the key's workspace in
-  the Claude Console. With Workers AI, an AI Gateway (see below) can add a
-  gateway-wide rate limit and spend cap.
+- **Whole site:** a monthly spend limit on the key's workspace in the Claude
+  Console.
 
 ## Token usage
 
@@ -137,11 +132,12 @@ is under 512 tokens.
 
 ```sh
 cd worker
-bunx wrangler@4 dev --env local    # no Cloudflare login needed, no model
+bunx wrangler@4 dev --env local    # the local site's data, no model
 curl 'http://localhost:8787/ask?q=how+far+have+you+biked%3F'
 ```
 
-Then, from the repo root, point the page at it:
+Neither this nor plain `bunx wrangler@4 dev` (production's data) needs a
+Cloudflare login. Then, from the repo root, point the page at it:
 
 ```sh
 PUBLIC_ASK_URL=http://localhost:8787 bun run dev    # open /chat/
@@ -153,21 +149,15 @@ on.
 
 ## Try the model locally
 
-Put this in `worker/.dev.vars` (git-ignored), which `wrangler dev` reads, then
-run `bunx wrangler@4 dev` (no `--env local`):
+Put this in `worker/.dev.vars` (git-ignored), which `wrangler dev` reads
+(with or without `--env local`), then run `bunx wrangler@4 dev`:
 
 ```sh
 AI_ENABLED=true
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-To try Workers AI instead, log in (`bunx wrangler@4 login`; Workers AI always
-runs on the Cloudflare account, even in dev) and use:
-
-```sh
-AI_ENABLED=true
-AI_PROVIDER=workers-ai
-```
+Each typed question then makes real, billed requests to Claude.
 
 ## Turn it on for the site
 
@@ -193,9 +183,6 @@ AI_PROVIDER=workers-ai
    across deploys. Until the variable is set the job is skipped, and the
    Worker changes only when deployed by hand (step 1). Data never needs a
    Worker deploy.
-To use Workers AI instead, set `AI_PROVIDER` to `"workers-ai"` (no key
-needed) and deploy again; optionally create an AI Gateway with a rate limit
-and spend limit in the Cloudflare dashboard and set its id as `AI_GATEWAY`.
 
 Until steps 1 to 4 are done, `/chat` answers suggestions in the browser, and
 typed questions say the AI isn't on yet.

@@ -1,6 +1,5 @@
-// Helpers both model adapters use (claude.ts and workers-ai.ts).
-
-export { recentMonths } from "../core/format";
+// The guards around the model's words (claude.ts): the question's fence, the
+// reply's length cap and the number check.
 
 /** Longest reply we'll show; anything longer goes back to the templates. */
 export const MAX_REPLY = 600;
