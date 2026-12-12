@@ -13,9 +13,6 @@ export interface NowPlaying {
 	artists: string;
 	album?: string;
 	url?: string;
-	/** Milliseconds into the track, and its length. */
-	progress?: number;
-	duration?: number;
 }
 
 /** One feed message into NowPlaying; null when it carries no track.
@@ -35,15 +32,12 @@ export function parseNowPlaying(data: string): NowPlaying | null {
 		: typeof a === "string"
 			? a
 			: "";
-	const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 	return {
 		playing: m.playing === true && m.destroy !== true,
 		track,
 		artists,
 		...(typeof m.album === "string" && m.album ? { album: m.album } : {}),
 		...(typeof m.url === "string" && /^https:\/\//.test(m.url) ? { url: m.url } : {}),
-		...(num(m.progress) !== undefined ? { progress: num(m.progress) } : {}),
-		...(num(m.duration) !== undefined ? { duration: num(m.duration) } : {}),
 	};
 }
 

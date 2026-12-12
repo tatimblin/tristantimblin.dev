@@ -6,10 +6,32 @@
 	"compatibility_date": "2026-12-01",
 	// The bike log ships inside the Worker, read as text.
 	"rules": [{ "type": "Text", "globs": ["**/*.csv"], "fallthrough": true }],
+	// Workers AI, billed to the Cloudflare account. Unused until AI_ENABLED is "true".
+	"ai": { "binding": "AI" },
+	// Typed questions per visitor (by IP), per Cloudflare location: 10 a
+	// minute. Suggestions don't count. namespace_id is any number unique in
+	// the account.
+	"ratelimits": [{ "name": "ASK_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
 	"vars": {
-		// "true" turns on Claude Sonnet 5.5 (src/ai/claude.ts). It also needs the
-		// ANTHROPIC_API_KEY secret: `bunx wrangler@4 secret put ANTHROPIC_API_KEY`.
-		// Locally, put the key in worker/.dev.vars (git-ignored) instead.
-		"AI_ENABLED": "false"
+		// "true" turns on the model. Off, suggestions still answer and typed
+		// questions say the AI isn't on yet.
+		"AI_ENABLED": "false",
+		// "claude" (the default): Claude Sonnet 5.5 picks the tools and writes
+		// the line (src/ai/claude.ts). It needs the ANTHROPIC_API_KEY secret:
+		// `bunx wrangler@4 secret put ANTHROPIC_API_KEY`. Locally, put the key
+		// in worker/.dev.vars (git-ignored) instead.
+		// "workers-ai": Clef-flash picks the tools and Gemma 4 writes the line
+		// (src/ai/workers-ai.ts), on the AI binding. No API key needed.
+		"AI_PROVIDER": "claude",
+		// Workers AI only: an AI Gateway id, for caching, rate limits and spend caps.
+		"AI_GATEWAY": ""
+	},
+	// `wrangler dev --env local`: no AI binding, so it runs with no Cloudflare
+	// login (Workers AI always runs on the account, even in dev). Suggestions
+	// answer; typed questions say the AI isn't on.
+	"env": {
+		"local": {
+			"vars": { "AI_ENABLED": "false" }
+		}
 	}
 }

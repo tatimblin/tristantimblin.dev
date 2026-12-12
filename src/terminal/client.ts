@@ -3,21 +3,27 @@
 // blank rows, and a decoration pins real DOM over exactly those rows, so the
 // terminal seems to stop, show the widget, and carry on.
 //
-// Answers come from the /ask Worker when PUBLIC_ASK_URL is set, and from the
-// same core running in the page otherwise.
+// Answers come from the /ask Worker when PUBLIC_ASK_URL is set. Without it,
+// or when the Worker can't be reached, the same core runs in the page, which
+// answers the suggested questions and says typed ones need the AI.
 
 import "@xterm/xterm/css/xterm.css";
-import { Terminal, type IDecoration, type IMarker } from "@xterm/xterm";
+import { Terminal, type IMarker } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { ask, MAX_QUESTION, opening } from "../../worker/src/core/ask";
 import { decodeEvents, type AskEvent, type HeadingEvent, type WidgetEvent } from "../../worker/src/core/events";
 import { localSources } from "./local";
-import { ACCENT, DIM, osc8, RESET, safeHref, toolLine, widgetRows, wrapText } from "./render";
+import { ACCENT, DIM, RESET, safeHref, toolLine, widgetRows, wrapText } from "./render";
 
 const ASK_URL = (import.meta.env.PUBLIC_ASK_URL as string | undefined)?.replace(/\/$/, "") || "";
 /** The drawings there are stickers for, in public/stickers. */
 const STICKERS = new Set(["wheel"]);
 const PROMPT = `${ACCENT}you${RESET}${DIM}@tristan${RESET} ~ $ `;
+/** How long the page waits for the Worker before giving up on an answer. */
+const ASK_TIMEOUT_MS = 30_000;
+/** Control characters, escapes included, so text from the Worker can't
+ *  move the cursor or restyle the terminal. */
+const CONTROL = /[\x00-\x08\x0b-\x1f\x7f\x9b]/g;
 
 /** Any CSS colour as #rrggbb (xterm wants plain hex or rgb), or the fallback. */
 function cssColor(name: string, fallback: string): string {
@@ -108,7 +114,10 @@ function headingElement(h: HeadingEvent, onAsk: (q: string) => void): HTMLElemen
 	return p;
 }
 
-export async function start(root: HTMLElement, suggestBar: HTMLElement) {
+/** Draws the terminal into root, with its suggestions in suggestBar. Returns
+ *  a function that tears it all down, for when the page is swapped away. */
+export async function start(root: HTMLElement, suggestBar: HTMLElement): Promise<() => void> {
+	let stopped = false;
 	const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 	const wait = (ms: number) => new Promise((r) => setTimeout(r, reduceMotion ? 0 : ms));
 	const fontSize = innerWidth < 560 ? 12.5 : 14;
@@ -128,26 +137,37 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 		allowProposedApi: true,
 		screenReaderMode: true,
 		theme: theme(),
-		linkHandler: { activate: (_e, uri) => window.open(uri, "_blank", "noopener") },
 	});
 	const fit = new FitAddon();
 	term.loadAddon(fit);
 	term.open(root);
 	fit.fit();
-	new ResizeObserver(() => {
+	const resize = new ResizeObserver(() => {
 		try {
 			fit.fit();
 		} catch {
 			// mid-teardown
 		}
-	}).observe(root);
+	});
+	resize.observe(root);
 	// Follow the site's light/dark toggle.
-	new MutationObserver(() => (term.options.theme = theme())).observe(document.documentElement, {
+	const themeWatch = new MutationObserver(() => (term.options.theme = theme()));
+	themeWatch.observe(document.documentElement, {
 		attributes: true,
 		attributeFilter: ["data-theme"],
 	});
 	const screen = term.element!.querySelector<HTMLElement>(".xterm-screen")!;
-	const out = (s: string) => new Promise<void>((r) => term.write(s, r));
+	const out = (s: string) => new Promise<void>((r) => (stopped ? r() : term.write(s, r)));
+	const abort = new AbortController();
+	const stop = () => {
+		if (stopped) return;
+		stopped = true;
+		abort.abort();
+		resize.disconnect();
+		themeWatch.disconnect();
+		term.dispose();
+		suggestBar.replaceChildren();
+	};
 
 	const typeLines = async (lines: string[]) => {
 		for (const line of lines) {
@@ -162,13 +182,13 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 	// A block (a widget or a heading): blank rows, then a decoration over
 	// them holding the DOM, so the terminal seems to stop, show it, and
 	// carry on.
-	const decorations: IDecoration[] = [];
 	const cellHeight = () => screen.clientHeight / term.rows;
 	const pin = async (rows: number, cls: string, content: HTMLElement) => {
 		const marker: IMarker = term.registerMarker(0);
 		await out("\r\n".repeat(rows));
 		const deco = term.registerDecoration({ marker, x: 0, width: term.cols, height: rows, layer: "top" });
 		if (!deco) return;
+		drawn = true;
 		deco.onRender((el) => {
 			if (!el.dataset.ready) {
 				el.dataset.ready = "1";
@@ -186,7 +206,6 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 				el.style.top = `${top * cell}px`;
 			} else el.style.display = "none";
 		});
-		decorations.push(deco);
 	};
 	// The last widget drawn, for a sticker to land on.
 	let lastBox: HTMLElement | null = null;
@@ -233,24 +252,24 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 		);
 	};
 
+	// Whether the answer being drawn has put anything on screen yet.
+	let drawn = false;
 	const draw = async (e: AskEvent) => {
+		if (stopped) return;
+		if (e.type !== "suggest" && e.type !== "done") drawn = true;
 		switch (e.type) {
 			case "tool":
-				return out(toolLine(e) + "\r\n");
+				return out(toolLine(e).replace(CONTROL, (c) => (c === "\x1b" ? c : "")) + "\r\n");
 			case "text":
-				return typeLines(wrapText(e.text, term.cols));
+				return typeLines(wrapText(e.text.replace(CONTROL, ""), term.cols));
 			case "widget":
 				return drawWidget(e);
 			case "heading":
 				return drawHeading(e);
-			case "link": {
-				const href = safeHref(e.href);
-				return out(href ? `  → ${osc8(e.text, href)}\r\n` : `  ${e.text}\r\n`);
-			}
 			case "suggest":
 				return setSuggestions(e.questions);
 			case "error":
-				return typeLines(wrapText(`${DIM}${e.text}${RESET}`, term.cols));
+				return typeLines(wrapText(`${DIM}${e.text.replace(CONTROL, "")}${RESET}`, term.cols));
 			case "doodle":
 				return drawSticker(e.name);
 			case "done":
@@ -260,23 +279,39 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 
 	const remote = async function* (path: string, q?: string): AsyncGenerator<AskEvent> {
 		const url = `${ASK_URL}${path}${q === undefined ? "" : `?q=${encodeURIComponent(q)}`}`;
-		const res = await fetch(url);
+		const timeout = AbortSignal.timeout(ASK_TIMEOUT_MS);
+		// AbortSignal.any is newer than the rest; without it, only the timeout.
+		const signal = "any" in AbortSignal ? AbortSignal.any([abort.signal, timeout]) : timeout;
+		const res = await fetch(url, { signal });
 		if (!res.ok || !res.body) throw new Error(`ask ${res.status}`);
 		yield* decodeEvents(res.body);
 	};
 
-	/** Draws one answer, from the Worker if set, else from the page's own core. */
+	/** Draws one answer, from the Worker if set, else from the page's own
+	 *  core. If the Worker fails before drawing anything, the page answers
+	 *  instead; if it fails partway, the answer is left as it is with a note,
+	 *  so the visitor never sees two answers to one question. */
 	const answer = async (q: string | null) => {
 		const local = () => (q === null ? opening() : ask(q, localSources));
+		drawn = false;
 		if (ASK_URL) {
 			try {
 				for await (const e of remote(q === null ? "/opening" : "/ask", q ?? undefined)) await draw(e);
 				return;
 			} catch {
+				if (stopped) return;
+				if (drawn) {
+					await out(`\r\n  ${DIM}(the answer broke off)${RESET}\r\n`);
+					return;
+				}
 				await out(`  ${DIM}(the /ask Worker didn't answer, so this page answered on its own)${RESET}\r\n`);
 			}
 		}
-		for await (const e of local()) await draw(e);
+		try {
+			for await (const e of local()) await draw(e);
+		} catch {
+			await out(`  ${DIM}(something went wrong drawing that answer)${RESET}\r\n`);
+		}
 	};
 
 	let busy = true;
@@ -285,24 +320,31 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 		await out("\r\n" + PROMPT);
 		busy = false;
 	};
+	// The prompt always comes back, whatever happened to the answer.
 	const submit = async (q: string) => {
 		busy = true;
-		await out("\r\n");
-		q = q.trim();
-		if (q) await answer(q);
-		await prompt();
+		try {
+			await out("\r\n");
+			q = q.trim();
+			if (q) await answer(q);
+		} finally {
+			if (!stopped) await prompt();
+		}
 	};
 	/** Types a question into the prompt, as if the visitor had, and asks it. */
 	const run = async (q: string) => {
 		if (busy) return;
 		busy = true;
-		await out("\x1b[2K\r" + PROMPT);
-		for (const ch of q) {
-			await out(ch);
-			await wait(16);
+		try {
+			await out("\x1b[2K\r" + PROMPT);
+			for (const ch of q) {
+				await out(ch);
+				await wait(16);
+			}
+		} finally {
+			input = "";
+			await submit(q);
 		}
-		input = "";
-		await submit(q);
 	};
 
 	term.onData((data) => {
@@ -327,10 +369,14 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 			}
 		}
 	});
-	suggestBar.addEventListener("click", (e) => {
-		const b = (e.target as HTMLElement).closest("button");
-		if (b?.textContent) void run(b.textContent);
-	});
+	suggestBar.addEventListener(
+		"click",
+		(e) => {
+			const b = (e.target as HTMLElement).closest("button");
+			if (b?.textContent) void run(b.textContent);
+		},
+		{ signal: abort.signal },
+	);
 
 	// The opening: a typed command, then what the core says first.
 	await out(`${DIM}$${RESET} `);
@@ -339,9 +385,11 @@ export async function start(root: HTMLElement, suggestBar: HTMLElement) {
 		await wait(40);
 	}
 	await out("\r\n\r\n");
-	await answer(null);
-	await prompt();
-	if (innerWidth >= 560) term.focus();
-	// For tests and poking at it in the console.
-	Object.assign(window, { __terminal: { term, run, decorations, busy: () => busy } });
+	try {
+		await answer(null);
+	} finally {
+		if (!stopped) await prompt();
+	}
+	if (!stopped && innerWidth >= 560) term.focus();
+	return stop;
 }

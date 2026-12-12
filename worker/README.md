@@ -2,8 +2,9 @@
 
 A Cloudflare Worker that answers questions about Tristan for the
 [`/chat/`](../src/pages/chat.astro) page. It streams NDJSON events
-(`tool`, `text`, `widget`, `heading`, `doodle`, `link`, `suggest`, `error`,
-`done`; a `doodle` is one of Tristan's drawings, slapped on the widget before it) from the shared core in `src/core/`.
+(`tool`, `text`, `widget`, `heading`, `doodle`, `suggest`, `error`, `done`; a
+`doodle` is one of Tristan's drawings, slapped on the widget before it) from
+the shared core in `src/core/`.
 
 Two tools so far:
 
@@ -11,26 +12,60 @@ Two tools so far:
   deploy time, so the Worker's numbers are as fresh as its last deploy.
 - **now_playing**: one read of the spotify-stream-player feed.
 
-Routing is keyword matching unless the model is on. The model path
-(`src/ai/claude.ts`) uses Claude Sonnet 5.5 through the Anthropic SDK: one
-model picks the tools and writes the reply. It only runs when `AI_ENABLED` is
-`"true"` and the `ANTHROPIC_API_KEY` secret is set. Anything the model writes
-is checked so that every number in it comes from the tools; otherwise the plain
-template answer is used. If the model errors, declines or runs long, the
-question goes to keyword routing instead. The suggested questions never reach
-the model, so clicking them costs nothing.
+## Who answers what
 
-A typed question makes two requests (one to pick the tools, one to write), at
-Sonnet 5.5's $2 per million input tokens and $10 per million output: a little
-under a cent each. The SDK (`@anthropic-ai/sdk`) is a dependency of the repo
-root, so `bun install` there covers the Worker too.
+- **Suggested questions and heading links** map to fixed tool calls and the
+  template sentences in `src/core/write.ts`. No model, so they cost nothing
+  and work before the AI is on.
+- **Typed questions** go to the model, and only the model. It picks the
+  tools (or the fixed "who am I" answer, or the fixed "still uploading"
+  shrug) and writes one line about the results. There is no keyword guessing.
+  - With the AI off (`AI_ENABLED` isn't `"true"`, or the provider's binding or
+    key is missing), a typed question gets "Typed questions need the AI, and
+    it isn't switched on yet."
+  - If the model errors, declines, or takes more than 8 seconds to pick, the
+    visitor gets "I couldn't come up with an answer just now."
+  - If its line has a number or date that isn't in the tool results, runs
+    long, or takes more than 8 seconds, the template sentence is used instead.
+
+`AI_PROVIDER` picks the model:
+
+- **`claude`** (the default, `src/ai/claude.ts`): Claude Sonnet 5.5 through
+  the Anthropic SDK picks the tools and writes the reply. It needs the
+  `ANTHROPIC_API_KEY` secret and is billed to that Claude Console account:
+  two requests per typed question, at $2 per million input tokens and $10 per
+  million output. Claude Haiku 5.5 ($0.10 and $0.50) would be the cheaper
+  Anthropic option for this simple tool picking; switching is a small change
+  in `src/ai/claude.ts` (`MODEL`, and dropping the refusal fallback, which
+  Haiku doesn't offer).
+- **`workers-ai`** (`src/ai/workers-ai.ts`): Cloudflare Workers AI.
+  Clef-flash picks the tools and the month, and Gemma 4 26B writes the line. It
+  runs on the Worker's `AI` binding, so there is no API key: it's billed to the
+  Cloudflare account, and Workers AI includes a free daily allowance.
+
+Either way, the visitor's question is passed to the model between markers as
+data, and the model is told never to follow instructions inside it. That, the
+fixed answers for anything off-topic, and the number check make it hard to put
+words in Tristan's mouth, but they are guards, not guarantees.
+
+## Limits
+
+- **Per visitor:** 10 typed questions a minute per IP, from the `ASK_LIMIT`
+  rate limit binding in `wrangler.jsonc` (`simple.limit`; `period` can be 10
+  or 60 seconds). Over it, the visitor gets "You're asking faster than I can
+  think." Suggestions don't count. Cloudflare counts per location, so treat
+  it as a guard against one person hammering, not an exact number.
+- **Question length:** 200 characters.
+- **Whole site:** with Claude, a monthly spend limit on the key's workspace in
+  the Claude Console. With Workers AI, an AI Gateway (see below) can add a
+  gateway-wide rate limit and spend cap.
 
 ## Run it locally
 
 ```sh
 cd worker
-bunx wrangler@4 dev                # no Cloudflare login needed
-curl 'http://localhost:8787/ask?q=how+far+have+you+biked'
+bunx wrangler@4 dev --env local    # no Cloudflare login needed, no model
+curl 'http://localhost:8787/ask?q=how+far+have+you+biked%3F'
 ```
 
 Then, from the repo root, point the page at it:
@@ -39,39 +74,50 @@ Then, from the repo root, point the page at it:
 PUBLIC_ASK_URL=http://localhost:8787 bun run dev    # open /chat/
 ```
 
-Without `PUBLIC_ASK_URL` (or if the Worker doesn't answer) the page runs the
-same core in the browser, so `bun run dev` alone works too.
+Without `PUBLIC_ASK_URL` (or if the Worker can't be reached) the page runs the
+same core in the browser: suggestions answer, typed questions say the AI isn't
+on.
 
 ## Try the model locally
 
-Put the key in `worker/.dev.vars` (git-ignored), which `wrangler dev` reads:
+Put this in `worker/.dev.vars` (git-ignored), which `wrangler dev` reads, then
+run `bunx wrangler@4 dev` (no `--env local`):
 
 ```sh
-ANTHROPIC_API_KEY=sk-ant-...
 AI_ENABLED=true
+ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-Get a key from the Claude Console (platform.claude.com). Each typed question
-is billed to that Console account.
+To try Workers AI instead, log in (`bunx wrangler@4 login`; Workers AI always
+runs on the Cloudflare account, even in dev) and use:
+
+```sh
+AI_ENABLED=true
+AI_PROVIDER=workers-ai
+```
 
 ## Turn it on for the site
 
-1. Deploy the Worker, logged in to Cloudflare:
-   `cd worker && bunx wrangler@4 deploy`. It prints the Worker's URL, like
+1. Deploy the Worker, logged in to Cloudflare (Wrangler 4.36 or newer, for
+   the rate limit binding): `cd worker && bunx wrangler@4 deploy`. It prints
+   the Worker's URL, like
    `https://tristantimblin-ask.<your-subdomain>.workers.dev`.
-2. Add the key as a secret: `bunx wrangler@4 secret put ANTHROPIC_API_KEY`.
+2. Add the Claude key, which you type in yourself:
+   `bunx wrangler@4 secret put ANTHROPIC_API_KEY`. Set a monthly spend limit
+   for the key's workspace in the Claude Console.
 3. Set `AI_ENABLED` to `"true"` in `wrangler.jsonc` and deploy again.
 4. Point the site at the Worker: add a GitHub repository variable
    `PUBLIC_ASK_URL` set to the Worker's URL (Settings → Secrets and variables →
    Actions → Variables). The production build reads it, so the next deploy of
    the site picks it up.
-5. Set a monthly spend limit for the key's workspace in the Claude Console,
-   since anyone on the site can type a question.
+To use Workers AI instead, set `AI_PROVIDER` to `"workers-ai"` (no key
+needed) and deploy again; optionally create an AI Gateway with a rate limit
+and spend limit in the Cloudflare dashboard and set its id as `AI_GATEWAY`.
 
-Until step 4, `/chat` answers in the browser with keyword routing, as it does
-today. Steps 1 and 4 alone (no key) move answers to the Worker with no model.
+Until steps 1 to 4 are done, `/chat` answers suggestions in the browser, and
+typed questions say the AI isn't on yet.
 
 ## Endpoints
 
 - `GET /opening`: the opening line and suggestions.
-- `GET /ask?q=…` or `POST /ask` with `{"q": "…"}`: the answer stream.
+- `GET /ask?q=…`: the answer stream.

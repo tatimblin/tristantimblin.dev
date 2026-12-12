@@ -1,12 +1,18 @@
 // The one shape every answer takes, whoever draws it.
 //
 // The /ask Worker turns a question into a stream of these events, one JSON
-// object per line (NDJSON). The website's terminal (src/pages/chat.astro)
+// object per line (NDJSON). The website's terminal (src/terminal/client.ts)
 // draws them into xterm.js, with widgets pinned into blank rows; a later SSH
 // server can draw the same stream with ratatui, and an MCP server can expose
 // the same tools. So nothing here knows about pixels, rows or colours.
 
 export type ToolName = "rides" | "now_playing";
+
+/** One tool to run, as the model (or a suggestion) picked it. */
+export interface ToolCall {
+	name: ToolName;
+	args: Record<string, string>;
+}
 
 /** One row of a bare widget's short list. */
 export interface WidgetItem {
@@ -52,8 +58,6 @@ export type AskEvent =
 	/** One of Tristan's drawings, by name, slapped on the widget just before
 	 *  it like a sticker. Only when the drawing fits what the answer is about. */
 	| { type: "doodle"; name: string }
-	/** A link to open, such as a story. */
-	| { type: "link"; text: string; href: string }
 	/** Questions to offer next. */
 	| { type: "suggest"; questions: string[] }
 	/** Something went wrong; the text is safe to show. */

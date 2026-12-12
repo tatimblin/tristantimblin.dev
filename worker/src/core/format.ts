@@ -1,5 +1,4 @@
-// Number and date formatting shared by the writer, the widgets and the check
-// that keeps a model's numbers honest (src/ai/workers-ai.ts).
+// Number and date formatting shared by the writer and the widgets.
 
 const MONTHS = [
 	"January", "February", "March", "April", "May", "June",
@@ -31,4 +30,3 @@ export const shortDate = (date: string) => {
 	return `${MONTHS[(m ?? 1) - 1]!.slice(0, 3)} ${d}`;
 };
 
-export { MONTHS };

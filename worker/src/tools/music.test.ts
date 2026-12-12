@@ -19,8 +19,6 @@ describe("parseNowPlaying", () => {
 			artists: "The Shins",
 			album: "Oh, Inverted World",
 			url: "https://open.spotify.com/track/x",
-			progress: 1000,
-			duration: 231000,
 		}));
 	test("artists as a list", () =>
 		expect(parseNowPlaying(JSON.stringify({ ...MSG, artists: ["A", { name: "B" }] }))!.artists).toBe("A, B"));
