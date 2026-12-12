@@ -37,8 +37,8 @@ const TODAY = { today: "2026-12-12" };
 /** A stand-in model that always picks these tools and leaves the words to
  *  the templates. */
 const picks =
-	(...calls: { name: "rides" | "now_playing"; args?: Record<string, string> }[]): Model =>
-	async () => ({ kind: "tools", calls: calls.map((c) => ({ name: c.name, args: c.args ?? {} })), write: async () => null });
+	(...calls: { name: string; input?: Record<string, unknown> }[]): Model =>
+	async () => ({ kind: "tools", calls: calls.map((c) => ({ name: c.name, input: c.input ?? {} })), write: async () => null });
 const withModel = (model: Model) => ({ ...TODAY, model });
 
 const SUGGEST = {
@@ -83,7 +83,7 @@ describe("ask", () => {
 		expect(b).toEqual(a);
 	});
 	test("biking in a month", async () => {
-		const ev = await all(ask("how much did you ride in november?", src(), withModel(picks({ name: "rides", args: { month: "2026-11" } }))));
+		const ev = await all(ask("how much did you ride in november?", src(), withModel(picks({ name: "rides", input: { month: "2026-11" } }))));
 		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { month: "2026-11" }, state: "running" });
 		expect(textOf(ev[3])).toBe(
 			"From November 1, 2026, when my log starts, to the end of November 2026 I rode 40.0 miles over 20 rides.",
@@ -92,8 +92,8 @@ describe("ask", () => {
 		expect((ev[4] as { data: { items?: unknown } }).data.items).toBeUndefined();
 	});
 	test("a month before the log", async () => {
-		const ev = await all(ask("rides in may 2024", src(), withModel(picks({ name: "rides", args: { month: "2024-05" } }))));
-		expect(textOf(ev[3])).toStartWith("My ride log only starts on November 1, 2026, so I can't see May 2024.");
+		const ev = await all(ask("rides in may", src(), withModel(picks({ name: "rides", input: { month: "2026-05" } }))));
+		expect(textOf(ev[3])).toStartWith("My ride log only starts on November 1, 2026, so I can't see May 2026.");
 	});
 	test("music, playing and not", async () => {
 		const np = { playing: true, track: "New Slang", artists: "The Shins", url: "https://open.spotify.com/track/x" };
@@ -160,7 +160,7 @@ describe("ask", () => {
 	test("a model's tools and words replace the templates", async () => {
 		const model: Model = async () => ({
 			kind: "tools",
-			calls: [{ name: "rides", args: { month: "2026-11" } }],
+			calls: [{ name: "rides", input: { month: "2026-11" } }],
 			write: async () => "Plenty.",
 		});
 		const ev = await all(ask("did you get out much?", src(), { ...TODAY, model }));
@@ -177,7 +177,7 @@ describe("ask", () => {
 	});
 	test("a write that returns null or throws keeps the templates", async () => {
 		for (const write of [async () => null, async () => { throw new Error("x"); }]) {
-			const model: Model = async () => ({ kind: "tools", calls: [{ name: "rides", args: {} }], write });
+			const model: Model = async () => ({ kind: "tools", calls: [{ name: "rides", input: {} }], write });
 			const ev = await all(ask("did you ride much?", src(), { ...TODAY, model }));
 			expect(textOf(ev[3])).toStartWith("I've ridden");
 		}

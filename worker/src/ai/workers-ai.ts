@@ -1,5 +1,6 @@
-// The Cloudflare Workers AI model path, the default (AI_PROVIDER "workers-ai"
-// in wrangler.jsonc). It needs no API key: the Worker's AI binding is billed
+// The Cloudflare Workers AI model path (AI_PROVIDER "workers-ai" in
+// wrangler.jsonc). Claude is the default; this path goes in a later unit, and
+// its router still names the two capabilities it was written for. It needs no API key: the Worker's AI binding is billed
 // to the Cloudflare account. It follows the build plan's "AI on Cloudflare"
 // section:
 //
@@ -10,12 +11,14 @@
 // A question the router isn't sure of gets the "I don't know about that yet"
 // answer. Any number in Gemma's words that isn't in the results, or a reply
 // that's cut off or too long, sends the answer back to the templates
-// (src/core/write.ts).
+// (each capability's `toText`).
 //
 // Neither has run against a real account yet: the shapes below follow
 // Cloudflare's docs for the two models, read on 2026-12-12.
 
+import { REGISTRY } from "../capabilities";
 import type { Model, ModelStep, ToolCall } from "../core/ask";
+import type { Registry } from "../core/capability";
 import { monthLabel } from "../core/format";
 import { fenced, MAX_REPLY, numbersCheck, recentMonths } from "./shared";
 
@@ -46,7 +49,7 @@ type Routed = ToolCall[] | "help" | "none";
 /** The router: which tools (and month) answer the question, "help" for a
  *  question about what this can do, or "none". Throws when Clef-flash gives
  *  no answer at all. */
-async function route(ai: AiBinding, question: string, today: string, options: unknown): Promise<Routed> {
+async function route(ai: AiBinding, reg: Registry, question: string, today: string, options: unknown): Promise<Routed> {
 	const months = recentMonths(today);
 	const monthCriteria: Record<string, string> = { none: "The question names no month" };
 	for (const k of months) monthCriteria[k] = monthLabel(k);
@@ -84,21 +87,25 @@ async function route(ai: AiBinding, question: string, today: string, options: un
 	const month = res?.answers?.month;
 	const monthKey = month && month.choice !== "none" && months.includes(month.choice) ? month.choice : undefined;
 	const calls: ToolCall[] = [];
-	if (tool.choice === "rides" || tool.choice === "both") calls.push({ name: "rides", args: monthKey ? { month: monthKey } : {} });
-	if (tool.choice === "now_playing" || tool.choice === "both") calls.push({ name: "now_playing", args: {} });
+	const add = (name: string, input: Record<string, unknown>) => {
+		const c = reg.call(name, input, today);
+		if (c) calls.push(c);
+	};
+	if (tool.choice === "rides" || tool.choice === "both") add("rides", monthKey ? { month: monthKey } : {});
+	if (tool.choice === "now_playing" || tool.choice === "both") add("now_playing", {});
 	return calls.length ? calls : "none";
 }
 
-export function workersAiModel(ai: AiBinding, gateway?: string): Model {
+export function workersAiModel(ai: AiBinding, gateway?: string, reg: Registry = REGISTRY): Model {
 	const options = gateway ? { gateway: { id: gateway } } : undefined;
 	return async (question, today): Promise<ModelStep> => {
-		const calls = await route(ai, question, today, options);
+		const calls = await route(ai, reg, question, today, options);
 		if (calls === "help" || calls === "none") return { kind: calls };
 		return {
 			kind: "tools",
 			calls,
-			write: async (results, fallback) => {
-				const data = JSON.stringify(results);
+			write: async (outcomes, fallback) => {
+				const data = JSON.stringify(outcomes.map((o) => ({ name: o.call.name, input: o.call.input, result: o.result })));
 				const res = (await ai.run(
 					WRITER_MODEL,
 					{
@@ -120,7 +127,7 @@ export function workersAiModel(ai: AiBinding, gateway?: string): Model {
 				const raw = choice?.message?.content ?? res?.response;
 				const text = typeof raw === "string" ? raw.trim() : "";
 				if (!text || text.length > MAX_REPLY) return null;
-				return numbersCheck(text, [data, fallback, today]) ? text : null;
+				return numbersCheck(text, [...outcomes.flatMap((o) => o.facts), fallback, today]) ? text : null;
 			},
 		};
 	};

@@ -10,6 +10,7 @@
 import "@xterm/xterm/css/xterm.css";
 import { Terminal, type IMarker } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { REGISTRY } from "../../worker/src/capabilities";
 import { ask, MAX_QUESTION, opening } from "../../worker/src/core/ask";
 import { blocks } from "../../worker/src/core/blocks";
 import { decodeEvents, type Action, type AskEvent, type BoxData, type HeadingEvent, type SuggestEvent } from "../../worker/src/core/events";
@@ -17,8 +18,8 @@ import { localSources } from "./local";
 import { ACCENT, DIM, INDENT, RESET, safeHref, toolLine, widgetRows, widgetView, wrapText } from "./render";
 
 const ASK_URL = (import.meta.env.PUBLIC_ASK_URL as string | undefined)?.replace(/\/$/, "") || "";
-/** The drawings there are stickers for, in public/stickers. */
-const STICKERS = new Set(["wheel"]);
+/** The drawings capabilities stick on widgets, in public/stickers. */
+const STICKERS = REGISTRY.stickers;
 const PROMPT = `${ACCENT}you${RESET}${DIM}@tristan${RESET} ~ $ `;
 /** How long the page waits for the Worker before giving up on an answer. */
 const ASK_TIMEOUT_MS = 30_000;

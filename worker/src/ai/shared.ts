@@ -1,15 +1,6 @@
 // Helpers both model adapters use (claude.ts and workers-ai.ts).
 
-/** The months the rides tool takes: the last 18, newest first. */
-export function recentMonths(today: string, n = 18): string[] {
-	let [y, m] = today.split("-").map(Number) as [number, number];
-	const out: string[] = [];
-	for (let i = 0; i < n; i++) {
-		out.push(`${y}-${String(m).padStart(2, "0")}`);
-		if (--m === 0) [y, m] = [y - 1, 12];
-	}
-	return out;
-}
+export { recentMonths } from "../core/format";
 
 /** Longest reply we'll show; anything longer goes back to the templates. */
 export const MAX_REPLY = 600;

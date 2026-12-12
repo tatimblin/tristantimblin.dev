@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type Anthropic from "@anthropic-ai/sdk";
-import type { ModelStep } from "../core/ask";
+import type { ModelStep, Outcome } from "../core/ask";
 import { claudeModel, MODEL, tools, type CreateMessage } from "./claude";
 
 const TODAY = "2026-12-12";
@@ -20,13 +20,21 @@ const text = (t: string) => ({ type: "text", text: t, citations: null }) as Anth
 const use = (name: string, input: unknown, id = `toolu_${name}`) =>
 	({ type: "tool_use", id, name, input }) as Anthropic.Beta.BetaToolUseBlock;
 
-const RIDES = {
-	name: "rides" as const,
-	result: { miles: 1727.594063, rides: 1133, mph: 7.9, since: "2025-11-22", week: [{ date: "2026-12-11", miles: 15.2 }] },
-} as never;
+/** An outcome as the core hands it to write. */
+const outcome = (name: string, id: string, text: string, data: unknown, facts: (string | number)[]): Outcome => ({
+	call: { name, input: {}, id },
+	ok: true,
+	result: data,
+	text,
+	content: JSON.stringify({ summary: text, data }),
+	facts: facts.map(String),
+});
+const RIDES = outcome("rides", "toolu_rides", "I've ridden 1,727.6 miles.", { miles: 1727.594063 }, [1727.594063, 1133, 7.9, "2025-11-22", "2026-12-11", 15.2]);
 
 test("the tools are strict, with the month as a closed list", () => {
-	const [rides, music] = tools(TODAY) as [Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool];
+	const all = tools(TODAY);
+	expect(all.map((t) => t.name)).toEqual(["about", "now_playing", "rides"]);
+	const [, music, rides] = all as [Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool];
 	expect(rides.strict).toBe(true);
 	expect(music.strict).toBe(true);
 	const month = (rides.input_schema.properties as { month: { enum: string[] } }).month;
@@ -63,10 +71,10 @@ describe("claudeModel", () => {
 		const step = (await claudeModel(create)("bikes and tunes in november?", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
 		expect(step.kind).toBe("tools");
 		expect(step.calls).toEqual([
-			{ name: "rides", args: { month: "2026-11" } },
-			{ name: "now_playing", args: {} },
+			{ name: "rides", input: { month: "2026-11", view: "total" }, id: "toolu_rides" },
+			{ name: "now_playing", input: {}, id: "toolu_now_playing" },
 		]);
-		const music = { name: "now_playing" as const, result: null };
+		const music = outcome("now_playing", "toolu_now_playing", "I can't hear my music right now: the Spotify feed didn't answer.", null, []);
 		expect(await step.write([RIDES, music], "fallback")).toBe("I rode 1,727.6 miles all told.");
 		const second = sent[1]!.messages;
 		expect(second[1]).toEqual({ role: "assistant", content: firstContent });
@@ -81,7 +89,24 @@ describe("claudeModel", () => {
 	test("rides with month \"all\" asks for the lifetime numbers", async () => {
 		const { create } = fake({ stop_reason: "tool_use", content: [use("rides", { month: "all" })] });
 		const step = (await claudeModel(create)("how far all time", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
-		expect(step.calls).toEqual([{ name: "rides", args: {} }]);
+		expect(step.calls).toEqual([{ name: "rides", input: { month: "all", view: "total" }, id: "toolu_rides" }]);
+	});
+
+	test("two calls to one tool both run, each answered by its own result", async () => {
+		const firstContent = [use("rides", { month: "2026-11", view: "total" }, "a"), use("rides", { month: "2026-10", view: "total" }, "b")];
+		const { create, sent } = fake({ stop_reason: "tool_use", content: firstContent }, { content: [text("More in November.")] });
+		const step = (await claudeModel(create)("october or november?", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
+		expect(step.calls.map((c) => [c.id, c.input.month])).toEqual([["a", "2026-11"], ["b", "2026-10"]]);
+		const nov = outcome("rides", "a", "nov", 1, []);
+		const oct = outcome("rides", "b", "oct", 2, []);
+		await step.write([nov, oct], "fallback");
+		const results = sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
+		expect(results.map((r) => [r.tool_use_id, r.content])).toEqual([["a", nov.content], ["b", oct.content]]);
+	});
+
+	test("a call whose input doesn't fit is dropped; alone, it's a shrug", async () => {
+		const bad = [use("rides", { month: "1999-01" }), use("rides", { month: "all", view: "chart" }), use("now_playing", { x: 1 })];
+		for (const u of bad) expect(await claudeModel(fake({ stop_reason: "tool_use", content: [u] }).create)("q", TODAY)).toEqual({ kind: "none" });
 	});
 
 	test("a reply with a made-up number goes back to the templates", async () => {

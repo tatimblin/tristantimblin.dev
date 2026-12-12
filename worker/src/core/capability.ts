@@ -1,0 +1,302 @@
+// A capability is one data source the uploaded Tristan can talk about: the
+// tool a model calls, the template sentence that answers without a model,
+// the widget that shows it, and the suggested questions that run it for
+// free. Each lives in one file under src/capabilities/, and a registry built
+// from the list derives everything that used to be kept by hand: the model's
+// tool definitions, dispatch and validation, the fixed suggestion steps, the
+// opening's and help's links, and the stickers.
+//
+// THE RULES
+// - `input` is a strict zod object, and every value a call carries has been
+//   parsed by it: the model's input, a suggestion's input, a test's. Fields
+//   with a default are presentation choices the model may make (`view`); a
+//   tool line shows only what differs from the defaults.
+// - `run` reads data only through `ctx.sources`, so every surface (the
+//   Worker, the page, tests) runs the same code on its own sources.
+// - Everything after `run` is pure over the result: `toText` is the
+//   template sentence (the no-model voice and the fallback), `toModel` what
+//   the model reads, `facts` what a reply may state (the number check),
+//   `toWidget` what's drawn. A null result means the source didn't answer.
+
+import { z } from "zod";
+import type { RideRow } from "../tools/biking";
+import type { NowPlaying } from "../tools/music";
+import { boxText, type BoxData, type HeadingRun, type ToolEvent } from "./events";
+
+/** Where capabilities read their data; each surface supplies its own. */
+export interface Sources {
+	rides: () => RideRow[] | Promise<RideRow[]>;
+	nowPlaying: () => Promise<NowPlaying | null>;
+}
+
+export interface ToolContext {
+	sources: Sources;
+	/** "YYYY-MM-DD": what "last month" is relative to. */
+	today: string;
+}
+
+/** A strict zod object: a capability's input. */
+export type Input = z.ZodObject<z.ZodRawShape>;
+
+/** A question offered as a button. Clicking it runs `input` on its
+ *  capability with no model. `id` is stable (`bike.lifetime`): labels may
+ *  change, ids don't. */
+export interface Suggestion<I extends Input = Input> {
+	id: string;
+	label: string;
+	input: z.input<I> | ((today: string) => z.input<I>);
+}
+
+/** A widget as a capability builds it: the protocol's `kind@v`, its data, and
+ *  the required plain-text fallback. */
+export interface Widget {
+	kind: string;
+	v: number;
+	data: unknown;
+	text: string;
+}
+
+/** Today's only kind: the proof of concept's bare box. */
+export const box = (data: BoxData): Widget => ({ kind: "box", v: 1, data, text: boxText(data) });
+
+export interface Capability<I extends Input = Input, R = unknown> {
+	/** The tool's name, as the model calls it and the tool line shows it. */
+	name: string;
+	/** A phrase about Tristan, in the third person, linked in the opening and
+	 *  help headings: "his bike rides". */
+	topic: string;
+	/** For help's copy, in the first person: "what I'm playing on Spotify". */
+	hint: string;
+	/** For the model: when to call it, what it returns, the data's range. */
+	description: string;
+	/** A strict zod object, or one built from today's date (a closed list of
+	 *  recent months). Presentation fields are enums with defaults. */
+	input: I | ((today: string) => I);
+	/** "third-party" when results carry strings Tristan didn't write (song
+	 *  titles), which a later sanitizer and the prompt treat as data. */
+	trust: "own" | "third-party";
+	/** How long a result may be reused. Not used yet: the loop's cache. */
+	ttlSeconds: number;
+	run(input: z.output<I>, ctx: ToolContext): R | null | Promise<R | null>;
+	/** Compact JSON-able data the model reads beside the template sentence. */
+	toModel(r: R | null, input: z.output<I>): unknown;
+	/** Numbers, dates and names a reply may state. */
+	facts(r: R | null): (string | number)[];
+	/** The template sentence, in Tristan's voice. */
+	toText(r: R | null, input: z.output<I>): string;
+	/** The widget, or null when there's nothing to show. */
+	toWidget(r: R | null, input: z.output<I>): Widget | null;
+	/** One of Tristan's drawings (public/stickers/<name>.svg), slapped on
+	 *  this capability's widget. Only when it plainly fits. */
+	sticker?: string;
+	/** The first one is what the opening's link for `topic` asks. */
+	suggestions: Suggestion<I>[];
+	/** Suggestion ids worth offering after this answered (any capability's). */
+	next?: string[];
+}
+
+/** Types a capability from its input schema and its `run`. */
+export const defineCapability = <I extends Input, R>(c: Capability<I, R>): Capability<I, R> => c;
+
+/** One tool to run, parsed by its capability's input. `id` is the model's
+ *  tool_use id, when a model asked for it. */
+export interface ToolCall {
+	name: string;
+	input: Record<string, unknown>;
+	id?: string;
+}
+
+/** A call after it ran: what the model adapters need to write a reply. */
+export interface Outcome {
+	call: ToolCall;
+	/** False when the tool threw. */
+	ok: boolean;
+	result: unknown;
+	/** The template sentence. */
+	text: string;
+	/** What the model reads as the tool's result. */
+	content: string;
+	/** What a reply may state, as strings for the number check. */
+	facts: string[];
+}
+
+/** A step a suggestion runs: tool calls, or the fixed help answer. */
+export type Fixed = { id: string; calls: ToolCall[] } | { id: "help"; help: true };
+
+/** The built-in suggestion and tool that answer "what can you do". */
+export const HELP = { id: "help", label: "help" } as const;
+export const ABOUT_TOOL = {
+	name: "about",
+	description: "Who this uploaded copy of Tristan is and what it can answer. Shows a fixed answer.",
+} as const;
+
+/** A JSON schema for a strict tool: every property required, no defaults,
+ *  no extra properties. (The model always states presentation fields; the
+ *  default is for suggestions and tests.) */
+function toolSchema(schema: Input): Record<string, unknown> {
+	const json = z.toJSONSchema(schema, { io: "output" }) as Record<string, unknown>;
+	delete json.$schema;
+	const props = (json.properties ?? {}) as Record<string, Record<string, unknown>>;
+	for (const p of Object.values(props)) delete p.default;
+	return { type: "object", properties: props, required: Object.keys(props), additionalProperties: false };
+}
+
+/** A question as typed or clicked, for matching a suggestion's label. */
+const normal = (q: string) => q.trim().toLowerCase().replace(/[?.!\s]+$/, "");
+
+/** "a, b, or c". */
+function joinOr(items: string[]): string {
+	if (items.length < 2) return items.join("");
+	return `${items.slice(0, -1).join(", ")}, or ${items.at(-1)}`;
+}
+
+const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+/** 2 → "two things". */
+export const things = (n: number) => `${NUMBERS[n] ?? String(n)} thing${n === 1 ? "" : "s"}`;
+
+export type Registry = ReturnType<typeof defineRegistry>;
+
+/** The registry: capabilities by name, and everything derived from them. It
+ *  throws on a duplicate name or suggestion id, or a `next` id that doesn't
+ *  resolve, so a bad capability fails at load (and in tests). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function defineRegistry(list: Capability<any, any>[]) {
+	const caps = new Map<string, Capability>();
+	for (const c of list) {
+		if (caps.has(c.name) || c.name === ABOUT_TOOL.name) throw new Error(`duplicate tool ${c.name}`);
+		if (!c.suggestions.length) throw new Error(`${c.name} has no suggestions`);
+		caps.set(c.name, c);
+	}
+	const capabilities = [...caps.values()];
+
+	// Suggestions, interleaved: each capability's first, then each one's
+	// second, and so on, with help last.
+	const owner = new Map<string, { cap: Capability; s: Suggestion<Input> }>();
+	const suggestions: { id: string; label: string }[] = [];
+	const most = Math.max(0, ...capabilities.map((c) => c.suggestions.length));
+	for (let i = 0; i < most; i++)
+		for (const cap of capabilities) {
+			const s = cap.suggestions[i];
+			if (!s) continue;
+			if (owner.has(s.id) || s.id === HELP.id) throw new Error(`duplicate suggestion ${s.id}`);
+			owner.set(s.id, { cap, s });
+			suggestions.push({ id: s.id, label: s.label });
+		}
+	suggestions.push({ ...HELP });
+	for (const c of capabilities)
+		for (const id of c.next ?? []) if (id !== HELP.id && !owner.has(id)) throw new Error(`${c.name}: unknown next ${id}`);
+
+	const inputOf = (cap: Capability, today: string): Input => (typeof cap.input === "function" ? cap.input(today) : cap.input);
+
+	/** A call parsed by its capability's input, or null for an unknown tool or
+	 *  an input that doesn't fit. Never throws. */
+	function call(name: string, raw: unknown, today: string, id?: string): ToolCall | null {
+		const cap = caps.get(name);
+		if (!cap) return null;
+		const r = inputOf(cap, today).safeParse(raw ?? {});
+		if (!r.success) return null;
+		return { name, input: r.data as Record<string, unknown>, ...(id ? { id } : {}) };
+	}
+
+	/** What a tool line shows: the input without the fields at their default. */
+	function args(c: ToolCall, today: string): ToolEvent["args"] {
+		const cap = caps.get(c.name);
+		const shape = cap ? inputOf(cap, today).shape : {};
+		const out: ToolEvent["args"] = {};
+		for (const [k, v] of Object.entries(c.input)) {
+			const field = shape[k] as z.ZodType | undefined;
+			const d = field?.safeParse(undefined);
+			if (d?.success && d.data === v) continue;
+			if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = v;
+		}
+		return out;
+	}
+
+	/** Runs a call: validated again (a call from anywhere is checked), then
+	 *  the capability's `run`, then everything derived from the result. The
+	 *  call it returns is the parsed one. Throws for an unknown tool or a bad
+	 *  input; a tool that throws comes back with `ok: false`. */
+	async function run(c: ToolCall, ctx: ToolContext): Promise<Outcome & { widget: Widget | null; sticker?: string }> {
+		const cap = caps.get(c.name);
+		const parsed = call(c.name, c.input, ctx.today, c.id);
+		if (!cap || !parsed) throw new Error(`bad tool call ${c.name}`);
+		let result: unknown = null;
+		let ok = true;
+		try {
+			result = await cap.run(parsed.input, ctx);
+		} catch {
+			ok = false;
+			result = null;
+		}
+		const text = cap.toText(result, parsed.input);
+		return {
+			call: parsed,
+			ok,
+			result,
+			text,
+			content: JSON.stringify({ summary: text, data: cap.toModel(result, parsed.input) }),
+			facts: cap.facts(result).map(String),
+			widget: cap.toWidget(result, parsed.input),
+			...(cap.sticker ? { sticker: cap.sticker } : {}),
+		};
+	}
+
+	/** The fixed step for a suggested question (by label, any case, without
+	 *  its trailing "?"), or null for anything else. */
+	function suggestion(q: string, today: string): Fixed | null {
+		const n = normal(q);
+		if (n === normal(HELP.label)) return { id: HELP.id, help: true };
+		for (const { id, label } of suggestions) {
+			if (normal(label) !== n) continue;
+			const { cap, s } = owner.get(id)!;
+			const input = typeof s.input === "function" ? s.input(today) : s.input;
+			const c = call(cap.name, input, today);
+			if (!c) throw new Error(`suggestion ${id} doesn't fit ${cap.name}`);
+			return { id, calls: [c] };
+		}
+		return null;
+	}
+
+	/** The Anthropic tool definitions, sorted by name so the bytes are stable. */
+	function tools(today: string) {
+		const defs = [
+			...capabilities.map((c) => ({ name: c.name, description: c.description, strict: true as const, input_schema: toolSchema(inputOf(c, today)) })),
+			{ ...ABOUT_TOOL, strict: true as const, input_schema: toolSchema(z.object({}).strict()) },
+		];
+		return defs.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+	}
+
+	/** Each topic as a link that asks its first suggestion: "a and b." */
+	function knows(): HeadingRun[] {
+		const runs: HeadingRun[] = [];
+		capabilities.forEach((c, i) => {
+			if (i > 0) runs.push({ text: i === capabilities.length - 1 ? " and " : ", " });
+			runs.push({ text: c.topic, action: { type: "ask", prompt: c.suggestions[0]!.label } });
+		});
+		runs.push({ text: "." });
+		return runs;
+	}
+
+	return {
+		capabilities,
+		get: (name: string) => caps.get(name),
+		call,
+		args,
+		run,
+		suggestion,
+		/** True for a question the terminal suggests: it never reaches a model. */
+		isSuggestion: (q: string) => suggestion(q, "2000-01-01") !== null,
+		/** Every suggestion, in the order offered, help last. */
+		suggestions,
+		/** A suggestion's id → its label, for any id the registry knows. */
+		label: (id: string) => suggestions.find((s) => s.id === id)?.label,
+		tools,
+		knows,
+		/** "Ask about a, or b." */
+		help: () => `Ask about ${joinOr(capabilities.map((c) => c.hint))}.`,
+		/** The capability topics, for a system prompt. */
+		topics: () => capabilities.map((c) => c.topic),
+		/** The drawings capabilities stick on their widgets. */
+		stickers: new Set(capabilities.flatMap((c) => (c.sticker ? [c.sticker] : []))),
+	};
+}

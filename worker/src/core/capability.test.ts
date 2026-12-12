@@ -1,0 +1,172 @@
+import { describe, expect, test } from "bun:test";
+import { z } from "zod";
+import { REGISTRY } from "../capabilities";
+import { parseRides } from "../tools/biking";
+import { ask, opening, type Model, type Sources } from "./ask";
+import { box, defineCapability, defineRegistry } from "./capability";
+import { checkEvent, type AskEvent, type HeadingEvent } from "./events";
+
+const TODAY = "2026-12-12";
+const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";
+const src: Sources = { rides: () => parseRides(CSV), nowPlaying: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }) };
+const all = async (g: AsyncGenerator<AskEvent>) => {
+	const out: AskEvent[] = [];
+	for await (const e of g) out.push(checkEvent(e));
+	return out;
+};
+
+describe("the registry's tool definitions", () => {
+	const tools = REGISTRY.tools(TODAY);
+	test("sorted by name, every one strict with no extra properties", () => {
+		const names = tools.map((t) => t.name);
+		expect(names).toEqual([...names].sort());
+		expect(names).toContain("about");
+		for (const t of tools) {
+			expect(t.strict).toBe(true);
+			expect(t.input_schema.additionalProperties).toBe(false);
+			expect(t.input_schema.$schema).toBeUndefined();
+			// Strict: every property is required, and none carries a default.
+			const props = t.input_schema.properties as Record<string, Record<string, unknown>>;
+			expect(t.input_schema.required).toEqual(Object.keys(props));
+			for (const p of Object.values(props)) expect(p.default).toBeUndefined();
+		}
+	});
+	test("the rides tool offers the view to the model", () => {
+		const rides = tools.find((t) => t.name === "rides")!;
+		const props = rides.input_schema.properties as Record<string, { enum: string[] }>;
+		expect(props.view!.enum).toEqual(["total", "by_day"]);
+	});
+	test("the same day gives the same bytes", () => {
+		expect(JSON.stringify(REGISTRY.tools(TODAY))).toBe(JSON.stringify(tools));
+	});
+});
+
+describe("dispatch", () => {
+	test("a model's input is parsed before it runs: defaults filled, bad input rejected", () => {
+		expect(REGISTRY.call("rides", { month: "2026-11" }, TODAY)).toEqual({ name: "rides", input: { month: "2026-11", view: "total" } });
+		expect(REGISTRY.call("rides", { month: "2026-13" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { month: "all", view: "chart" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { month: "all", extra: 1 }, TODAY)).toBeNull();
+		expect(REGISTRY.call("now_playing", { x: 1 }, TODAY)).toBeNull();
+		expect(REGISTRY.call("weather", {}, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", "nope", TODAY)).toBeNull();
+	});
+	test("run refuses a call that doesn't fit", async () => {
+		await expect(REGISTRY.run({ name: "rides", input: { view: "chart" } }, { sources: src, today: TODAY })).rejects.toThrow();
+	});
+	test("a tool line shows only what differs from the defaults", () => {
+		const args = (input: Record<string, unknown>) => REGISTRY.args(REGISTRY.call("rides", input, TODAY)!, TODAY);
+		expect(args({})).toEqual({});
+		expect(args({ month: "2026-11" })).toEqual({ month: "2026-11" });
+		expect(args({ view: "by_day" })).toEqual({ view: "by_day" });
+	});
+	test("an invalid call from a model is dropped before anything runs", async () => {
+		const model: Model = async () => ({ kind: "tools", calls: [{ name: "rides", input: { month: "1999-01" } }], write: async () => null });
+		const ev = await all(ask("rides in 1999?", src, { today: TODAY, model }));
+		expect(ev.some((e) => e.type === "tool")).toBe(false);
+		expect((ev.find((e) => e.type === "heading") as HeadingEvent).runs[0]!.text).toStartWith("I don't know about that yet");
+	});
+	test("two calls to one tool with different args both run and both render", async () => {
+		const model: Model = async () => ({
+			kind: "tools",
+			calls: [
+				{ name: "rides", input: { month: "2026-11" } },
+				{ name: "rides", input: { month: "2026-10" } },
+			],
+			write: async () => null,
+		});
+		const ev = await all(ask("october or november?", src, { today: TODAY, model }));
+		const tools = ev.filter((e) => e.type === "tool" && e.state === "done");
+		expect(tools.map((t) => t.type === "tool" && t.args)).toEqual([{ month: "2026-11" }, { month: "2026-10" }]);
+		const widgets = ev.filter((e) => e.type === "widget");
+		expect(widgets.map((w) => w.type === "widget" && (w.data as { title: string }).title)).toEqual([
+			"bay wheels · November 2026",
+			"bay wheels · October 2026",
+		]);
+		// Still one sticker per answer.
+		expect(ev.filter((e) => e.type === "doodle")).toHaveLength(1);
+	});
+	test("view by_day shows the last 7 days under a month", async () => {
+		const model: Model = async () => ({ kind: "tools", calls: [{ name: "rides", input: { month: "2026-11", view: "by_day" } }], write: async () => null });
+		const ev = await all(ask("november, by day", src, { today: TODAY, model }));
+		expect(ev.find((e) => e.type === "tool")).toMatchObject({ args: { month: "2026-11", view: "by_day" } });
+		const w = ev.find((e) => e.type === "widget");
+		expect((w as { data: { items?: unknown[] } }).data.items).toHaveLength(7);
+	});
+});
+
+describe("suggestions", () => {
+	test("offered interleaved, help last, with stable ids", () => {
+		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["bike.lifetime", "music.now", "bike.last_month", "help"]);
+	});
+	test("every suggestion id resolves to a fixed step, and every next id is a suggestion", () => {
+		for (const s of REGISTRY.suggestions) {
+			const step = REGISTRY.suggestion(s.label, TODAY);
+			expect(step?.id).toBe(s.id);
+		}
+		expect(REGISTRY.suggestion("how much did you ride last month?", TODAY)).toEqual({
+			id: "bike.last_month",
+			calls: [{ name: "rides", input: { month: "2026-11", view: "total" } }],
+		});
+		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.label(id)).toBeString();
+	});
+	test("a registry with a next id that doesn't resolve, or a duplicate id, won't load", () => {
+		const base = { topic: "t", hint: "h", description: "d", input: z.object({}).strict(), trust: "own" as const, ttlSeconds: 0, run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: [{ id: "a.x", label: "a?", input: {} }], next: ["nope"] })])).toThrow();
+		expect(() =>
+			defineRegistry([
+				defineCapability({ ...base, name: "a", suggestions: [{ id: "x", label: "a?", input: {} }] }),
+				defineCapability({ ...base, name: "b", suggestions: [{ id: "x", label: "b?", input: {} }] }),
+			]),
+		).toThrow();
+	});
+	test("stickers come from the capabilities", () => {
+		expect([...REGISTRY.stickers]).toEqual(["wheel"]);
+	});
+});
+
+test("a new capability is one module: registered, it's a tool, a suggestion, a link and an answer", async () => {
+	const coffee = defineCapability({
+		name: "coffee",
+		topic: "his coffee",
+		hint: "how many coffees I've had",
+		description: "How many coffees Tristan has had today.",
+		input: z.object({ size: z.enum(["cup", "pot"]).default("cup") }).strict(),
+		trust: "own",
+		ttlSeconds: 60,
+		run: ({ size }) => (size === "pot" ? 0.5 : 3),
+		toModel: (n) => ({ n }),
+		facts: (n) => (n === null ? [] : [n]),
+		toText: (n, { size }) => `I've had ${n} ${size}s today.`,
+		toWidget: (n) => (n === null ? null : box({ name: "coffee", title: "coffee · today", value: String(n) })),
+		sticker: "mug",
+		suggestions: [{ id: "coffee.today", label: "how much coffee?", input: {} }],
+		next: ["coffee.today"],
+	});
+	const reg = defineRegistry([coffee]);
+	expect(reg.tools(TODAY).map((t) => t.name)).toEqual(["about", "coffee"]);
+	expect(reg.suggestions.map((s) => s.id)).toEqual(["coffee.today", "help"]);
+	const open = await all(opening(reg));
+	const heading = open.find((e) => e.type === "heading") as HeadingEvent;
+	expect(heading.runs.map((r) => r.text).join("")).toBe("Hi, I'm an uploaded copy of Tristan. So far I know one thing about him: his coffee.");
+	const ev = await all(ask("How much coffee", src, { today: TODAY, registry: reg }));
+	expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "text", "widget", "doodle", "done"]);
+	expect(ev[3]).toMatchObject({ delta: "I've had 3 cups today." });
+	expect(ev[5]).toMatchObject({ sticker: "mug" });
+	const help = await all(ask("help", src, { today: TODAY, registry: reg }));
+	expect(help.find((e) => e.type === "text")).toMatchObject({ delta: "Ask about how many coffees I've had. More of me is still uploading." });
+	const model: Model = async () => ({ kind: "tools", calls: [{ name: "coffee", input: { size: "pot" } }], write: async () => null });
+	const typed = await all(ask("a pot?", src, { today: TODAY, registry: reg, model }));
+	expect(typed.find((e) => e.type === "tool")).toMatchObject({ name: "coffee", args: { size: "pot" } });
+});
+
+test("the site's opening and help copy, derived, read as before", async () => {
+	const open = await all(opening());
+	expect((open[1] as HeadingEvent).runs.map((r) => r.text).join("")).toBe(
+		"Hi, I'm an uploaded copy of Tristan. So far I know two things about him: his bike rides and what he's listening to.",
+	);
+	const help = await all(ask("help", src, { today: TODAY }));
+	expect(help[2]).toMatchObject({
+		delta: "Ask about my Bay Wheels rides, all time or a month like November, or what I'm playing on Spotify. More of me is still uploading.",
+	});
+});

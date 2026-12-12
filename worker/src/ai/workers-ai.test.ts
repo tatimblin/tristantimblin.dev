@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ToolResult } from "../core/write";
+import type { Outcome } from "../core/ask";
 import { ROUTER_MODEL, WRITER_MODEL, workersAiModel, type AiBinding } from "./workers-ai";
 
 const TODAY = "2026-12-12";
@@ -20,7 +20,7 @@ describe("workersAiModel: the router", () => {
 	test("asks Clef-flash two choice questions and maps its answers", async () => {
 		const { ai, calls } = fakeAi(() => routed("rides", "2026-11"));
 		const step = await workersAiModel(ai, "gw")("how much did you ride last month", TODAY);
-		expect(step?.kind === "tools" && step.calls).toEqual([{ name: "rides", args: { month: "2026-11" } }]);
+		expect(step?.kind === "tools" && step.calls).toEqual([{ name: "rides", input: { month: "2026-11", view: "total" } }]);
 		expect(calls[0]!.model).toBe(ROUTER_MODEL);
 		expect(calls[0]!.input.model).toBe("clef-flash");
 		expect(Object.keys(calls[0]!.input.questions)).toEqual(["tool", "month"]);
@@ -36,8 +36,8 @@ describe("workersAiModel: the router", () => {
 		const { ai } = fakeAi(() => routed("both"));
 		const step = await workersAiModel(ai)("q", TODAY);
 		expect(step?.kind === "tools" && step.calls).toEqual([
-			{ name: "rides", args: {} },
-			{ name: "now_playing", args: {} },
+			{ name: "rides", input: { month: "all", view: "total" } },
+			{ name: "now_playing", input: {} },
 		]);
 	});
 	test("help asks for the fixed who-am-I answer", async () => {
@@ -65,12 +65,14 @@ describe("workersAiModel: the router", () => {
 	test("a month it wasn't offered is dropped", async () => {
 		const { ai } = fakeAi(() => routed("rides", "1999-01"));
 		const step = await workersAiModel(ai)("q", TODAY);
-		expect(step?.kind === "tools" && step.calls).toEqual([{ name: "rides", args: {} }]);
+		expect(step?.kind === "tools" && step.calls).toEqual([{ name: "rides", input: { month: "all", view: "total" } }]);
 	});
 });
 
 describe("workersAiModel: the writer", () => {
-	const results: ToolResult[] = [{ name: "rides", result: null }];
+	const results: Outcome[] = [
+		{ call: { name: "rides", input: { month: "all", view: "total" } }, ok: true, result: null, text: "empty", content: "{}", facts: [] },
+	];
 	const writeWith = async (reply: unknown) => {
 		const { ai, calls } = fakeAi((model) => (model === ROUTER_MODEL ? routed("rides") : reply));
 		const step = await workersAiModel(ai)("did you ride", TODAY);

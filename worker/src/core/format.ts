@@ -30,3 +30,14 @@ export const shortDate = (date: string) => {
 	return `${MONTHS[(m ?? 1) - 1]!.slice(0, 3)} ${d}`;
 };
 
+
+/** The months a month question can name: the last `n`, newest first. */
+export function recentMonths(today: string, n = 18): string[] {
+	let [y, m] = today.split("-").map(Number) as [number, number];
+	const out: string[] = [];
+	for (let i = 0; i < n; i++) {
+		out.push(`${y}-${String(m).padStart(2, "0")}`);
+		if (--m === 0) [y, m] = [y - 1, 12];
+	}
+	return out;
+}

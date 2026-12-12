@@ -8,7 +8,10 @@ protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `doodle`,
 `target` names), from the shared core in `src/core/`. The zod schemas in
 `src/core/events.ts` are the protocol, rules included.
 
-Two tools so far:
+Two capabilities so far, each one file in `src/capabilities/` (its tool,
+template sentence, widget, suggestions and sticker), listed in
+`src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
+the tool definitions, dispatch, suggestions and the opening's links from them:
 
 - **rides**: Bay Wheels totals from `src/data/bike-stats.csv`, bundled at
   deploy time, so the Worker's numbers are as fresh as its last deploy.
@@ -17,7 +20,7 @@ Two tools so far:
 ## Who answers what
 
 - **Suggested questions and heading links** map to fixed tool calls and the
-  template sentences in `src/core/write.ts`. No model, so they cost nothing
+  template sentences of their capabilities (`toText`). No model, so they cost nothing
   and work before the AI is on.
 - **Typed questions** go to the model, and only the model. It picks the
   tools (or the fixed "who am I" answer, or the fixed "still uploading"
