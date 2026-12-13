@@ -1,0 +1,37 @@
+{
+	// The data Worker (README.md): scheduled jobs write the D1 database; the
+	// /ask Worker and the MCP server read it through this Worker's tools.
+	// Run locally:  cd data && bun run dev, then
+	//   curl "http://localhost:8787/__scheduled?cron=7+*+*+*+*"   (a run)
+	//   curl http://localhost:8787/v1/music/top                  (a tool)
+	"name": "tristantimblin-data",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "tristantimblin-data",
+			"database_id": "28ad41f0-93b4-4e36-824e-e1b37491acae",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Each source names its cron (src/sources.ts).
+	// - "7 * * * *": music, hourly. A run with nothing new is two small
+	//   requests; a rebuild takes up to 60 pages a run.
+	// - "47 13 * * *": the daily sources (hevy, github, pageviews), before
+	//   the 14:00 UTC nightly build.
+	"triggers": { "crons": ["7 * * * *", "47 13 * * *"] },
+	"vars": {
+		// listenbrainz.org/user/tristimb. The optional LISTENBRAINZ_TOKEN
+		// secret raises the rate limit: `bunx wrangler@4 secret put
+		// LISTENBRAINZ_TOKEN`; locally, data/.dev.vars (git-ignored).
+		"LISTENBRAINZ_USER": "tristimb",
+		// tristantimblin.goatcounter.com. Its read-stats key is the
+		// GOATCOUNTER_TOKEN secret.
+		"GOATCOUNTER_CODE": "tristantimblin"
+	},
+	// The Spotify scrobbler's plays, over RPC (src/music/scrobbler.ts). Without
+	// this binding, music reads ListenBrainz instead.
+	"services": [{ "binding": "SCROBBLER", "service": "spotify-scrobbler", "entrypoint": "Scrobbler" }],
+	"observability": { "enabled": true }
+}

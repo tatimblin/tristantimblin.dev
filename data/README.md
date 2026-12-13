@@ -1,0 +1,77 @@
+# Data Worker
+
+Scheduled jobs that write one D1 database (`tristantimblin-data`), and the
+narrow tools that read it. It's the only Worker bound to D1: the /ask Worker
+and the MCP server call its tools over a service binding (RPC) and never see
+SQL. Music is the first source; the GitHub Actions data jobs move here one
+at a time.
+
+## Music
+
+Spotify plays reach ListenBrainz (listenbrainz.org/user/tristimb) through
+its Spotify connection. Every hour at :07 the Worker counts the new ones
+(`src/music/collect.ts`).
+
+ListenBrainz keeps every play, so D1 keeps only what the chat answers from
+(`migrations/0001_music.sql`):
+
+- `music_recent`: the last 30 days of plays.
+- `music_counts`: plays per artist, track and album, all time, by year and
+  by month (Pacific time). Closed months keep their top 25, closed years
+  their top 50; all time keeps every artist and the top 500 tracks and
+  albums.
+- `music_months`: plays and distinct artists per month.
+- `music_hours`: plays by weekday and hour.
+
+When ListenBrainz holds more listens than were counted (history imported
+later), the next run clears the tables and counts everything again, up to
+60,000 listens a run. A new stat means a new table and a rebuild:
+`DELETE FROM music_state` and the next run starts over.
+
+Tools (`src/music/tools.ts`), over RPC and as `GET /v1/music/<name>`:
+
+| RPC | GET | Answers |
+|---|---|---|
+| `recentListening({ window: "7d" \| "30d" })` | `recent?window=` | plays, top artists and tracks lately |
+| `topMusic({ kind, period, limit })` | `top?kind=&period=&limit=` | top artists, tracks or albums: `all`, `2024` or `2024-03` |
+| `artistStory({ name })` | `artist?name=` | plays, rank, first and last heard, peak month, by year |
+| `listeningTrends({ months })` | `trends?months=` | plays, artists and new artists per month |
+| `listeningHabits()` | `habits` | busiest hour and day, share by time of day |
+| `musicStatus()` | `status` | listens counted, newest listen, last run |
+
+## Daily sources (13:47 UTC)
+
+Each has a `snapshot` at `GET /v1/snapshot/<name>` in the shape of today's
+`src/data` file, rebuilt after every run. Snapshots and tools are public, so
+they publish only what the site already does.
+
+- **hevy** (`src/hevy/`, secret `HEVY_API_KEY`, GET only: the key can
+  write). Private tables keep every workout and every set
+  (`hevy_workouts`, `hevy_sets`, `hevy_templates`), for future cards; the
+  snapshot runs `tools/hevy/lib.mjs` `summarise()` on them, aggregates
+  only. Tools: `weeks`, `muscles`, `status`.
+- **github** (`src/github/`, secret `GITHUB_TOKEN`). Contribution days,
+  repos, commits and upstream PRs; private repos are stored by hashed id,
+  never by name. Snapshot: `tools/github-stats/lib.mjs` `summarise()`.
+  Tools: `contributions`, `streaks`, `stars`, `upstream`.
+- **pageviews** (`src/pageviews/`, secret `GOATCOUNTER_TOKEN`, var
+  `GOATCOUNTER_CODE`). Daily visitors for every path. The snapshot is
+  unfiltered; the site build keeps only real posts and demos with
+  `forSite(snapshot, { posts, demos })` (`src/pageviews/site.ts`). The
+  committed history imports once with `importSQL` (`src/pageviews/import.ts`).
+  Tools: `top`, `trend`, `page`.
+
+## Run and deploy
+
+```sh
+cd data
+bunx wrangler@4 d1 migrations apply tristantimblin-data --local
+bun run dev                                   # wrangler dev --test-scheduled
+curl "http://localhost:8787/__scheduled?cron=7+*+*+*+*"
+curl http://localhost:8787/v1/music/top
+bun run deploy                                # remote migrations, then deploy
+```
+
+`LISTENBRAINZ_TOKEN` (optional, raises the rate limit) is a Worker secret,
+and in `data/.dev.vars` locally (git-ignored). Unit tests run the SQL on
+bun:sqlite: `bun test ./data`.
