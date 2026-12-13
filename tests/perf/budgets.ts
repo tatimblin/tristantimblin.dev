@@ -99,7 +99,10 @@ export const ENGINE = {
 	// projects as its replay plays in this pass. Text-only writes, quick
 	// beats merged: 24 / 37 most seen (20 / 32 without the steps), inside
 	// the budgets as they were.
-	scroll: { desktop: { layouts: 42, styles: 438 }, mobile: { layouts: 47, styles: 443 } },
+	// 2026-12-13: a real AMC booking (the nightly's first since the card
+	// learned them) gives the AMC card's fan its booked disc and NOW mark as
+	// it scrolls in: phone layouts 58-60 (47 with no booking, same build).
+	scroll: { desktop: { layouts: 42, styles: 438 }, mobile: { layouts: 70, styles: 443 } },
 };
 
 /** Longest script time inside one animation frame during the wheel pass (ms). */
