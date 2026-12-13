@@ -1,6 +1,6 @@
 ---
-// /chat/<slug> — a post read from the chat, as a sheet over it: the same
-// post as /txt/<slug>/, the same body; ChatArticleLayout draws the sheet.
+// /chat/<slug> — a post read in the writing tray over the chat: the same
+// post as /txt/<slug>/, the same body; ChatArticleLayout draws the tray.
 import type { GetStaticPaths, InferGetStaticPropsType } from "astro";
 import { render } from "astro:content";
 import ChatArticleLayout from "../../layouts/ChatArticleLayout.astro";
@@ -10,6 +10,8 @@ import { getPosts } from "../../lib/posts";
 
 export const getStaticPaths = (async () => {
 	const posts = await getPosts();
+	// /chat/writing/ is the tray's index (writing.astro).
+	if (posts.some((p) => p.id === "writing")) throw new Error('/chat/[slug]: a post\'s slug can\'t be "writing", the tray\'s index.');
 	const places = postPlaces(posts);
 	return posts.map((post) => ({
 		params: { slug: post.id },

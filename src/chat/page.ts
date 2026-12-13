@@ -1,14 +1,15 @@
 // The /chat page's life across the site's ClientRouter: the chat starts on
 // every arrival at /chat (Back and Forward too) and is torn down before the
-// page is swapped away, EXCEPT when it's left for a post read from a quote
-// card: the post's sheet, /chat/<slug>/ (sheet.ts, article.ts). Then the
-// chat is kept as it is: its whole <main>, live (the transcript as drawn,
+// page is swapped away, EXCEPT when it's left for the writing tray opened
+// over it: the index, /chat/writing/, from the tray's peek, or a post,
+// /chat/<slug>/, from a quote card (sheet.ts, tray.ts). Then the chat is
+// kept as it is: its whole <main>, live (the transcript as drawn,
 // the follow-up chips, the prompt line and what's typed in it, the client
 // running behind them, the signed state), with where it was scrolled to and
-// what had focus. While the sheet is up that <main> is carried into the
-// sheet's page, behind it (`[data-sheet-backdrop]`, inert, dimmed), so the
-// chat stays in sight over the sheet's top. On the next arrival at /chat
-// (Back, the sheet's ×) the same <main> is put in place of the fresh one
+// what had focus. While the tray is open that <main> is carried into each
+// of its pages, behind it (`[data-sheet-backdrop]`, inert, dimmed), so the
+// chat stays in sight over the tray's top. On the next arrival at /chat
+// (Back, the tray's ×) the same <main> is put in place of the fresh one
 // before the swap, so the chat comes back exactly as it was left; the
 // client never restarts.
 //
@@ -19,7 +20,8 @@
 // seconds; aborting would lose the answer.
 
 import { start, type ChatElements } from "./client";
-import { articleSlug, isChat, sheetMove, watchSheetMoves, type SwapEvent } from "./sheet";
+import { onPage } from "@whois/design-system/lib/lifecycle";
+import { WRITING, followLink, isChat, isTray, sheetMove, watchSheetMoves, type SwapEvent } from "./sheet";
 
 interface Kept {
 	main: HTMLElement;
@@ -50,6 +52,7 @@ export function boot() {
 	if (w.__chatPage) return;
 	w.__chatPage = true;
 	watchSheetMoves();
+	onPage(dragPeek);
 
 	document.addEventListener("astro:page-load", () => {
 		if (!isChat(location.pathname)) return;
@@ -69,8 +72,8 @@ export function boot() {
 		const ev = e as SwapEvent;
 		const here = document.querySelector<HTMLElement>(".chat-page");
 		if (here && running && isChat(ev.from.pathname)) {
-			// Off to a post's sheet (a card's link, or Forward to one): keep the
-			// chat as it is. Anywhere else: the chat ends.
+			// Off to the tray (its peek, a card's link, or Forward to one): keep
+			// the chat as it is. Anywhere else: the chat ends.
 			if (sheetMove(ev.from, ev.to) === "up") {
 				kept = { main: here, scrollTop: byId("chat-scroll")?.scrollTop ?? 0, focus: document.activeElement as HTMLElement | null };
 			} else {
@@ -82,11 +85,11 @@ export function boot() {
 			}
 		}
 		if (!kept) return;
-		// Where the kept chat was last seen scrolled (behind a sheet, a reply
+		// Where the kept chat was last seen scrolled (behind the tray, a reply
 		// may have moved it).
 		if (kept.main.isConnected) kept.scrollTop = byId("chat-scroll")?.scrollTop ?? kept.scrollTop;
-		if (articleSlug(ev.to.pathname)) {
-			// Up comes a sheet: the chat behind it.
+		if (isTray(ev.to.pathname)) {
+			// The tray's open: the chat behind it.
 			ev.newDocument.querySelector("[data-sheet-backdrop]")?.append(kept.main);
 			restoring = kept;
 		} else if (isChat(ev.to.pathname)) {
@@ -106,4 +109,62 @@ export function boot() {
 		if (scroller && restoring) scroller.scrollTop = restoring.scrollTop;
 		if (!isChat(location.pathname)) restoring = null;
 	});
+}
+
+/** How far up the peek is dragged before it opens the tray, and how far
+ *  a press moves before it's a drag, not a tap. */
+const DRAG_OPEN = 24;
+const DRAG_SLOP = 6;
+
+/** The peek follows a drag up (touch-action: none, so it isn't a scroll)
+ *  and, let go past DRAG_OPEN, opens the tray; the click a release may
+ *  still fire after a drag is dropped, so it never opens twice. A tap (or
+ *  Enter) is the link's own click. Under reduced motion it doesn't follow,
+ *  but still opens. */
+function dragPeek() {
+	const peek = document.querySelector<HTMLAnchorElement>("[data-tray-peek]");
+	if (!peek) return;
+	const ctl = new AbortController();
+	const { signal } = ctl;
+	const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+	let from: number | null = null;
+	let dragged = false;
+	peek.addEventListener(
+		"pointerdown",
+		(e) => {
+			if (e.button !== 0) return;
+			from = e.clientY;
+			dragged = false;
+			peek.setPointerCapture(e.pointerId);
+		},
+		{ signal },
+	);
+	peek.addEventListener(
+		"pointermove",
+		(e) => {
+			if (from === null) return;
+			const dy = e.clientY - from;
+			if (Math.abs(dy) > DRAG_SLOP) dragged = true;
+			if (!still) peek.style.translate = `0 ${Math.min(0, dy)}px`;
+		},
+		{ signal },
+	);
+	const release = (e: PointerEvent) => {
+		if (from === null) return;
+		const dy = e.clientY - from;
+		from = null;
+		if (e.type === "pointerup" && dy < -DRAG_OPEN) return followLink(WRITING);
+		peek.style.translate = "";
+	};
+	peek.addEventListener("pointerup", release, { signal });
+	peek.addEventListener("pointercancel", release, { signal });
+	peek.addEventListener(
+		"click",
+		(e) => {
+			if (dragged) e.preventDefault();
+			dragged = false;
+		},
+		{ signal },
+	);
+	return () => ctl.abort();
 }
