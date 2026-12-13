@@ -30,7 +30,7 @@
 		// (`bunx wrangler@4 secret put CHAT_SIGNING_KEY`); without it a
 		// deploy answers one question at a time, and the local env makes up
 		// a key per isolate (README "Conversations").
-		"AI_ENABLED": "false",
+		"AI_ENABLED": "true",
 		// The most the model may spend in a UTC day, in USD ("0" turns it
 		// off). The Claude Console's spend limit stays the backstop.
 		"DAILY_BUDGET_USD": "2",
