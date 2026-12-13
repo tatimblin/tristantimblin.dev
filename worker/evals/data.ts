@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { memoryLoader, type Load } from "../src/core/source";
+import { memoryLoader, type DataService, type Load } from "../src/core/source";
 import { monthEnd, rideLog, rides, type RideRow, type RidesResult } from "../src/tools/biking";
 import { postsIndex, readWriting, searchPosts, type PostEntry, type SearchArgs, type SearchResult, type WritingResult } from "../src/tools/posts";
 import { recentMonths } from "../src/core/format";
@@ -84,9 +84,10 @@ export function makeData(csv: string, today: string, postsText = readFileSync(DE
 
 /** A loader over the eval's data, by dataset name, as the Worker's would
  *  read it: the ride log and the posts index. Live sources are left to
- *  `live`. */
-export const dataLoader = (d: Pick<Data, "csv" | "postsText">, live: Record<string, () => Promise<unknown>> = {}): Load =>
-	memoryLoader((name) => (name === "posts.json" ? d.postsText : d.csv), { live });
+ *  `live`, the Data Worker's tools to `rpc` (the stub's stand-in; without
+ *  one they throw, as on the page). */
+export const dataLoader = (d: Pick<Data, "csv" | "postsText">, live: Record<string, () => Promise<unknown>> = {}, rpc?: DataService): Load =>
+	memoryLoader((name) => (name === "posts.json" ? d.postsText : d.csv), { live, ...(rpc ? { rpc } : {}) });
 
 // PATTERNS ---------------------------------------------------------------
 

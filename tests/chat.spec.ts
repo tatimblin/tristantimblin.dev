@@ -101,6 +101,29 @@ const LIST_STREAM = [
 	{ type: "done" },
 ];
 
+/** Kinds drawn as skeleton cards (src/chat/widgets/skeleton.ts): each as
+ *  one widget event, its title, and a field of its data the dump shows. */
+const SKELETONS: { kind: string; v: number; data: Record<string, unknown>; text: string; field: string; value: string }[] = [
+	{
+		kind: "tally",
+		v: 1,
+		data: {
+			name: "hevy",
+			title: "gym · this week",
+			metric: "days trained",
+			value: 3,
+			display: "3",
+			unit: { one: "day trained", other: "days trained" },
+			window: { label: "this week", from: "2026-12-07", to: "2026-12-13", through: "2026-12-11", rolling: false, partial: true },
+			exact: true,
+			target: { label: "planned so far", value: 4 },
+		},
+		text: "gym · this week: 3 days trained (Dec 7 – Dec 13, through Dec 11). planned so far: 4",
+		field: "display",
+		value: "3",
+	},
+];
+
 test.describe("/chat", () => {
 	test("opens with the heading, the suggestions and the prompt line", async ({ page }) => {
 		await open(page);
@@ -593,6 +616,29 @@ test.describe("/chat", () => {
 		await expect(answer.locator('[data-id="t1"]')).toHaveText("I rode ");
 		await expect(log(page)).toHaveAttribute("aria-busy", "false");
 	});
+
+	for (const sk of SKELETONS)
+		test(`a ${sk.kind}@${sk.v} widget draws as a skeleton card: its kind, its data, its text`, async ({ page }) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await stubWorker(page, [
+				{ type: "start", v: 2, id: "m1" },
+				{ type: "tool", id: "c1", name: "activity", args: {}, state: "done" },
+				{ type: "widget", id: "w1", tool: "c1", kind: sk.kind, v: sk.v, status: "ready", data: sk.data, text: sk.text },
+				{ type: "done" },
+			]);
+			await open(page, { worker: true });
+			await askTyped(page, "a question for the skeleton");
+			const card = widget(page, String(sk.data.title));
+			await expect(card).toBeVisible({ timeout: 15_000 });
+			await expect(card).toHaveAttribute("data-kind", `${sk.kind}@${sk.v}`);
+			await expect(card.getByText(`${sk.kind}@${sk.v}`, { exact: true })).toBeVisible();
+			const term = card.locator(".chat-skeleton-data > dt", { hasText: new RegExp(`^${sk.field}$`) }).first();
+			await expect(term).toBeVisible();
+			await expect(term.locator("xpath=following-sibling::dd[1]")).toHaveText(sk.value);
+			await expect(card).toHaveAccessibleDescription(sk.text);
+			// Inside the column: no sideways scroll at a phone's width.
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+		});
 
 	for (const width of [1280, 390]) {
 		test(`a list's values line up (${width}px)`, async ({ page }) => {

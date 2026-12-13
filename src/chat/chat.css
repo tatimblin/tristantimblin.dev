@@ -320,6 +320,33 @@
 	margin: 0;
 	overflow-wrap: anywhere;
 }
+/* A skeleton card (widgets/skeleton.ts): a kind not designed yet, its
+   data dumped as nested term/value lists. Plain on purpose. */
+.chat-page .chat-skeleton-data {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: var(--space-1) var(--space-3);
+	margin: 0;
+	font-family: var(--font-code);
+	font-size: var(--font-size-0);
+}
+.chat-page .chat-skeleton-data dt {
+	color: var(--text-tertiary);
+}
+.chat-page .chat-skeleton-data dd {
+	margin: 0;
+	min-width: 0;
+}
+.chat-page .chat-skeleton-data .chat-skeleton-data,
+.chat-page .chat-skeleton-list {
+	padding-inline-start: var(--space-2);
+	border-inline-start: var(--border);
+}
+.chat-page .chat-skeleton-list {
+	margin: 0;
+	list-style: decimal inside;
+}
+
 /* A widget's buttons: chips in a row that wraps, at the foot of its body. */
 .chat-page .chat-actions {
 	display: flex;

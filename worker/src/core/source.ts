@@ -13,6 +13,13 @@
 //   fallback reads its own bundled copy (src/chat/local.ts).
 // - A LIVE source is read on demand (the Spotify feed); a surface may read
 //   it its own way (the page uses EventSource).
+// - An RPC source is one tool of the Data Worker (data/, `tristantimblin-data`),
+//   called over the /ask Worker's DATA service binding as
+//   `call(source, tool, input)`. Its input varies by call, so `load` takes
+//   it as a second argument; its output is checked by `parse` (the Data
+//   Worker is another deploy: a changed shape fails here, not in a card).
+//   Only the Worker has the binding: the page's fallback and a loader
+//   without `rpc` throw, so the capability answers "I can't reach that".
 
 interface SourceBase {
 	/** Unique across the registry. A dataset's is its file in src/data. */
@@ -39,13 +46,43 @@ export interface Live<T> extends SourceBase {
 	read(io: LiveIO): Promise<T>;
 }
 
-export type Source<T> = Dataset<T> | Live<T>;
+/** The Data Worker's RPC surface (data/src/index.ts `Data.call`). */
+export interface DataService {
+	call(source: string, tool: string, input?: Record<string, unknown>): Promise<unknown>;
+}
 
-/** Loads a source's current value, or throws when it can't. */
-export type Load = <T>(source: Source<T>) => Promise<T>;
+/** An input to an RPC tool: JSON, as the Data Worker reads it. */
+export type RpcInput = Record<string, string | number | boolean>;
+
+export interface Rpc<T> extends SourceBase {
+	kind: "rpc";
+	/** The Data Worker's source and tool: "hevy", "weeks". */
+	source: string;
+	tool: string;
+	/** The tool's answer into data; throws when it doesn't fit. */
+	parse(raw: unknown): T;
+}
+
+export type Source<T> = Dataset<T> | Live<T> | Rpc<T>;
+
+/** Loads a source's current value, or throws when it can't. `input` is for
+ *  an RPC source (the tool's input); the other kinds ignore it. */
+export type Load = <T>(source: Source<T>, input?: RpcInput) => Promise<T>;
 
 export const defineDataset = <T>(d: Omit<Dataset<T>, "kind">): Dataset<T> => ({ kind: "dataset", ...d });
 export const defineLive = <T>(l: Omit<Live<T>, "kind">): Live<T> => ({ kind: "live", ...l });
+/** A Data Worker tool as a source, named "data:<source>.<tool>". */
+export const defineRpc = <T>(r: Omit<Rpc<T>, "kind" | "name">): Rpc<T> => ({ kind: "rpc", name: `data:${r.source}.${r.tool}`, ...r });
+
+/** The key a loaded value is kept under: the source's name, and an RPC
+ *  call's input in a stable order. */
+export const loadKey = (s: { name: string; kind: string }, input?: RpcInput) =>
+	s.kind === "rpc" && input && Object.keys(input).length
+		? `${s.name}?${Object.keys(input)
+				.sort()
+				.map((k) => `${k}=${String(input[k])}`)
+				.join("&")}`
+		: s.name;
 
 /** The content type a dataset is published with, from its extension. */
 export function contentType(name: string): string {
@@ -56,13 +93,18 @@ export function contentType(name: string): string {
 
 /** A loader over datasets' text in hand (bundled copies, test fixtures).
  *  Live sources go to `live` (by name) when it has one, else their own
- *  `read` with `io`. */
+ *  `read` with `io`. RPC sources go to `rpc` (a stand-in Data Worker), and
+ *  throw without one, as the page's fallback does. */
 export function memoryLoader(
 	text: (name: string) => string | Promise<string>,
-	opts: { live?: Record<string, () => Promise<unknown>>; io?: LiveIO } = {},
+	opts: { live?: Record<string, () => Promise<unknown>>; io?: LiveIO; rpc?: DataService } = {},
 ): Load {
-	return (async <T>(s: Source<T>): Promise<T> => {
+	return (async <T>(s: Source<T>, input?: RpcInput): Promise<T> => {
 		if (s.kind === "dataset") return s.parse(await text(s.name));
+		if (s.kind === "rpc") {
+			if (!opts.rpc) throw new Error(`no Data Worker for ${s.name}`);
+			return s.parse(await opts.rpc.call(s.source, s.tool, input ?? {}));
+		}
 		const own = opts.live?.[s.name];
 		if (own) return (await own()) as T;
 		return s.read(opts.io ?? { fetch: globalThis.fetch, env: {} });

@@ -86,7 +86,7 @@ test("the feed is JSON Feed 1.1 with every published post, in full", async ({ re
 	const fisker = items.find((i) => i.url.endsWith("/txt/why-i-joined-fisker/"))!;
 	expect(fisker.date_modified).toBe("2026-10-25T00:00:00.000Z");
 	// The section numbers and the intro's label are the ruled page's, not the post's.
-	expect(fisker.content_html).toContain('<h2 id="why-fisker">Why Fisker</h2>');
+	expect(fisker.content_html).toContain('<h2 id="the-research">The research</h2>');
 	expect(fisker.content_html).not.toMatch(/>(00|01|Intro)</);
 
 	// `syndicate: true` in the frontmatter is the only way a post is marked;

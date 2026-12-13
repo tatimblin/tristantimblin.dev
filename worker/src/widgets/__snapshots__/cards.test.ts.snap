@@ -1,0 +1,35 @@
+// Bun Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`tally@1 ansi snapshot at 40 and 80 columns 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mgym · this week\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[1m3\\e[0m days trained                 \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mDec 7 – Dec 13, through Dec 11\\e[0m \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mplanned so far\\e[0m 4               \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mworkouts        \\e[0m  3            \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mwork sets       \\e[0m  52           \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mplanned days hit\\e[0m  3            \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mbay wheels · November 2026, a tit…\\e[0m \\e[2m┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[1m1\\e[0m ride                               \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mNov 1 – Nov 30, not exact\\e[0m            \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mOctober 2026\\e[0m 4\\e[2m (3 fewer)\\e[0m             \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mcovers Nov 1 – Nov 29: gaps in my l…\\e[0m \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mgym · this week\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[1m3\\e[0m days trained                                 \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mDec 7 – Dec 13, through Dec 11\\e[0m                 \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mplanned so far\\e[0m 4                               \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mworkouts\\e[0m 3\\e[2m · \\e[0m\\e[2mwork sets\\e[0m 52\\e[2m · \\e[0m\\e[2mplanned days hit\\e[0m 3 \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mbay wheels · November 2026, a title long enough to be cut…\\e[0m \\e[2m┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[1m1\\e[0m ride                                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mNov 1 – Nov 30, not exact\\e[0m                                    \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mOctober 2026\\e[0m 4\\e[2m (3 fewer)\\e[0m                                     \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mcovers Nov 1 – Nov 29: gaps in my log\\e[0m                        \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;

@@ -265,7 +265,7 @@
 		"kind": "txt",
 		"slug": "why-i-joined-fisker",
 		"title": "Connected Vehicles as a Health Device",
-		"description": "We're building an ML platform on the Fisker fleet. We've had early wins on battery efficiency, and aim to build a general system capable of answering more insights.",
+		"description": "A modern car measures how you drive on every trip. Research suggests that could be enough to spot early cognitive decline, and I came to Fisker to build it.",
 		"date": "2023-11-15",
 		"tags": [
 			"career",
@@ -276,45 +276,38 @@
 		"url": "/txt/why-i-joined-fisker/",
 		"number": "txt / 002",
 		"headings": [
-			"Why Fisker",
-			"The platform",
 			"The research",
+			"Starting with the platform",
 			"How a health model could work",
-			"Look past the obvious"
+			"The hard part is the labels",
+			"Look past driver assist"
 		],
 		"passages": [
 			{
-				"text": "Most vehicle data gets read as a record of the car: battery, speed, location. But every trip is also a record of the person driving it: where they go, when, how fast they react. If you build a system that faithfully maps the physical world, you can test hypotheses later that nobody had when the data was collected. That's what drew me to automotive."
+				"text": "A team at Washington University put GPS loggers in the cars of 139 older adults and left them there for a year. All of them were cognitively normal. From the driving data alone, a model picked out the ones with preclinical Alzheimer's disease (confirmed by spinal fluid biomarkers) with an F1 score of 0.82. Those are people with no symptoms yet."
 			},
 			{
-				"heading": "Why Fisker",
-				"anchor": "why-fisker",
-				"text": "We're early. The Ocean only started shipping this summer, on Magna's brand new EV platform. Our obvious ML work is L3 driver assist, and that's where most of the attention goes. But the team is small enough that the ML direction isn't set, and the same signals that feed driver assist can feed other models too."
-			},
-			{
-				"heading": "The platform",
-				"anchor": "the-platform",
-				"text": "Every ML application on the car needs the same foundation: clean signals, at volume, ready to train on. So that's what we're building first.\nProcessing 2 million messages a second\nStoring 8TB a day\nSignal data prepared for training"
-			},
-			{
-				"heading": "The platform",
-				"anchor": "the-platform",
-				"text": "Once that exists, each new application is mostly a new model. One of our first found the last 10 miles of range, taking the Ocean Extreme One to a 360-mile EPA rating, 30 more than the Tesla Model Y Long Range. Nobody would call range an ML problem, and it's already paying off.\nIf the car can learn its battery, it can learn its driver."
+				"text": "That logger saw speed, distance and hard braking. The car I work on sees far more, on every trip, and nobody has to install anything.\nWe read smartwatch data (location, speed, heart rate) as being about the person wearing it. We read car data (battery, speed, location) as being about the car. But every trip is also a record of the person driving: where they go, when, and how they steer and brake along the way. I think that makes the car a health device, and building that model is why I came to Fisker."
 			},
 			{
 				"heading": "The research",
 				"anchor": "the-research",
-				"text": "That idea isn't mine. Luke Miller, a friend and PhD candidate at LSU, studied 1,426 older adults from the Rush Memory and Aging Project, who took cognitive tests every year for an average of almost seven years. People who drove less had worse cognition at the start, and they declined faster from there. That held after accounting for depression, general mobility and demographics."
+				"text": "I was introduced to this idea by Luke Miller, a friend and PhD candidate at LSU, who studied 1,426 older adults from the Rush Memory and Aging Project, who took cognitive tests every year for an average of almost seven years. People who drove less had worse cognition at the start, and they declined faster from there. That held after accounting for depression, general mobility and demographics."
 			},
 			{
 				"heading": "The research",
 				"anchor": "the-research",
-				"text": "Driving frequency in that study came from a questionnaire. Luke's suggested next step was to look at how driving habits change over time, which is hard to do with a survey and trivial for a car.\nOther researchers have started on the sensor side. A team at Washington University put GPS loggers in the cars of 139 cognitively normal older adults for a year. From driving data alone, a model picked out the ones with preclinical Alzheimer's disease (confirmed by spinal fluid biomarkers) with an F1 score of 0.82. Those are people with no symptoms yet."
+				"text": "Driving frequency in that study came from a questionnaire. Luke's suggested next step was to look at how driving habits change over time, which is hard to do with a survey and trivial for a car. The WashU study shows the sensor version works, even with a plug-in logger. I read Luke's work and wanted to build the real-time version on a modern car."
 			},
 			{
-				"heading": "The research",
-				"anchor": "the-research",
-				"text": "A plug-in logger sees speed, distance and hard braking. A modern car sees far more, on every trip, without anyone installing anything: reaction times, like how long it takes to brake when traffic stops ahead, and steering stability, like how steadily you hold your lane. I read Luke's work and wanted to build the real-time version. That's the model I came to Fisker for."
+				"heading": "Starting with the platform",
+				"anchor": "starting-with-the-platform",
+				"text": "The Ocean, built on Magna's new EV platform, only started shipping this summer, so nothing about how we use its data is settled yet. Driver assist gets most of the ML attention, as it should. But every ML application on the car needs the same foundation: clean signals, at volume, ready to train on. So that's what we're building first:"
+			},
+			{
+				"heading": "Starting with the platform",
+				"anchor": "starting-with-the-platform",
+				"text": "Processing 2 million messages a second\nStoring 8TB a day\nSignal data prepared for training\nOnce that exists, each new application is mostly a new model. One of our first found the last 10 miles of range, taking the Ocean Extreme One to a 360-mile EPA rating, 30 more than the Tesla Model Y Long Range. Nobody would call range an ML problem, and it's already paying off.\nIf the car can learn its battery, it can learn its driver."
 			},
 			{
 				"heading": "How a health model could work",
@@ -339,17 +332,17 @@
 			{
 				"heading": "How a health model could work",
 				"anchor": "how-a-health-model-could-work",
-				"text": "Watch for drift. One bad trip means nothing. What matters is a slow, sustained shift across several features over weeks or months, which is a change-detection problem more than a classification one.\nA gentle output. Drivers opt in, and they own what the car concludes about them. A flag should suggest a conversation with a doctor, never stand in for one."
+				"text": "Watching for drift. One bad trip means nothing. What matters is a slow, sustained shift across several features over weeks or months, which is a change-detection problem more than a classification one.\nA gentle output. Drivers opt in, and they own what the car concludes about them. A flag should suggest a conversation with a doctor, never stand in for one."
 			},
 			{
-				"heading": "How a health model could work",
-				"anchor": "how-a-health-model-could-work",
-				"text": "The hard part isn't the model, it's the labels. To know a drift means decline, you need drivers whose cognition is measured over time, like the people in Luke's study. Validating this means partnering with researchers who already follow them, and so far the evidence is a few promising studies with hundreds of people, not thousands."
+				"heading": "The hard part is the labels",
+				"anchor": "the-hard-part-is-the-labels",
+				"text": "Even after all that, the model is the easy part. To know a drift means decline, you need drivers whose cognition is measured over time, like the people in Luke's study. Validating this means partnering with researchers like him to evaluate participants and label the data."
 			},
 			{
-				"heading": "Look past the obvious",
-				"anchor": "look-past-the-obvious",
-				"text": "Self-driving rightly dominates the conversation about ML and vehicles, but it isn't the only thing the data is good for. If you work on vehicle data, it's worth asking what else it can tell you, especially about the person driving. A car will know you better than almost any other device you own.\nEdited October 25, 2026: Fisker imploded in 2024, and the health model went with it. I didn't get to finish what I started, but I still think it's worth building."
+				"heading": "Look past driver assist",
+				"anchor": "look-past-driver-assist",
+				"text": "Self-driving rightly dominates the conversation about ML in automotive, but it isn't the only thing the data is good for. If you work on vehicle data, or anything that maps the world, it's worth asking what else it can tell you.\nEdited October 25, 2026: Fisker imploded in 2024, and the health model went with it. I didn't get to finish what I started, but I still think it's worth building."
 			}
 		]
 	},

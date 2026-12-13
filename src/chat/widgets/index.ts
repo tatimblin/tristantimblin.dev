@@ -16,12 +16,13 @@ import { safeHref } from "../format";
 import { renderBox } from "./box";
 import { renderList } from "./list";
 import { renderQuote, renderQuoteLine } from "./quote";
+import { renderSkeleton, SKELETON_KINDS } from "./skeleton";
 import { renderStat } from "./stat";
 
-/** A kind's renderer: its data, and what a button in it does (absent in
- *  the catalogue, where its buttons do nothing). */
+/** A kind's renderer: its data, what a button in it does (absent in the
+ *  catalogue, where its buttons do nothing), and the widget's text. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Render = (data: any, act?: Act) => HTMLElement;
+type Render = (data: any, act?: Act, text?: string) => HTMLElement;
 
 export const RENDERERS: ReadonlyMap<string, Render> = new Map<string, Render>([
 	["box@1", (d: BoxData) => renderBox(d)],
@@ -29,6 +30,8 @@ export const RENDERERS: ReadonlyMap<string, Render> = new Map<string, Render>([
 	["list@1", (d: ListData) => renderList(d)],
 	["quote@1", (d: QuoteData) => renderQuote(d)],
 	["quote@2", (d: QuoteLineData) => renderQuoteLine(d)],
+	// Kinds whose cards aren't designed yet: their data, dumped (./skeleton.ts).
+	...SKELETON_KINDS.map((key): [string, Render] => [key, (d, _act, text) => renderSkeleton(key, d, text)]),
 ]);
 
 /** A widget's button as a DS Chip: a chip button that asks, or a chip link
@@ -59,7 +62,7 @@ export function renderWidget(w: WidgetEvent, act: Act): HTMLElement {
 	const data = render ? widgetData(w) : null;
 	if (!render || data === null) return el("p", w.status === "error" ? "chat-text chat-dim" : "chat-text", w.text);
 	const out = el("div", "chat-slot");
-	const widget = render(data, act);
+	const widget = render(data, act, w.text);
 	if (w.actions?.length) {
 		const row = el("div", "chat-actions");
 		for (const b of w.actions) row.append(actionChip(b.label, b.action, act));

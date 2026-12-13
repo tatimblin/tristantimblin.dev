@@ -32,6 +32,7 @@
 
 import { ask, isSuggestion, MAX_QUESTION, opening, type AskOptions, type Load } from "./core/ask";
 import { encodeEvent, type AskEvent } from "./core/events";
+import type { DataService } from "./core/source";
 import { importKey, newCid, randomKey, sign, verify, type Transcript, type TranscriptTurn } from "./core/transcript";
 import { anthropicStream, chooseModel, isLocalSite, type Log, type StreamMessage } from "./ai/claude";
 import { claudeModel } from "./ai/converse";
@@ -51,6 +52,10 @@ export interface Env {
  *  in tests and `wrangler dev --env local`, where nothing is capped. */
 	ASK_LIMIT?: RateLimit;
 	SPOTIFY_SSE_URL?: string;
+	/** The Data Worker (`tristantimblin-data`), a service binding
+	 *  (wrangler.jsonc): its tools over RPC, for the RPC sources. Unbound,
+	 *  those capabilities say they can't reach it. */
+	DATA?: DataService;
 	/** Where the site publishes the chat's datasets (/chat-data/<name>).
 	 *  Empty: the Worker answers from its bundled copies. A local SITE_URL
 	 *  (localhost, 127.0.0.1) also marks local dev, for the signing key. */

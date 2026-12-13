@@ -18,6 +18,12 @@
 	// and settles what it cost after; past the cap, the model stays off
 	// until midnight UTC (README "The daily budget").
 	"durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "Budget" }] },
+	// The Data Worker (data/, `tristantimblin-data`): its tools over RPC,
+	// `env.DATA.call(source, tool, input)` (src/core/source.ts RPC sources).
+	// Under `wrangler dev --env local` the binding is remote: it calls the
+	// deployed Data Worker, so local chat answers from real data (needs
+	// `wrangler login`). Its tools are read-only.
+	"services": [{ "binding": "DATA", "service": "tristantimblin-data" }],
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Budget"] }],
 	"vars": {
 		// "true" turns on the model: Claude Sonnet 5.5 picks the tools and
@@ -50,12 +56,13 @@
 	// The AI stays off unless worker/.dev.vars turns it on, and there's no
 	// rate limit (bindings don't inherit into an env; the budget's Durable
 	// Object is repeated below, kept by wrangler dev on disk). Neither this nor plain
-	// `wrangler dev` needs a Cloudflare login. (Vars don't inherit into an env
+	// `wrangler dev` needs a Cloudflare login, except the remote DATA binding. (Vars don't inherit into an env
 	// either: list them all.)
 	"env": {
 		"local": {
 			"vars": { "AI_ENABLED": "false", "DAILY_BUDGET_USD": "2", "SITE_URL": "http://127.0.0.1:4321" },
-			"durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "Budget" }] }
+			"durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "Budget" }] },
+			"services": [{ "binding": "DATA", "service": "tristantimblin-data", "remote": true }]
 		}
 	}
 }

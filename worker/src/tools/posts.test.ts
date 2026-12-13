@@ -293,7 +293,7 @@ describe("on the repo's index", () => {
 		expect(top("webgl", "demo")).toBe("sutro");
 	});
 	test("a topic with no posts finds nothing", () => {
-		for (const q of ["sourdough bread", "kubernetes", "marathon training", "halftone"]) expect([q, searchPosts(index, args({ query: q })).hits]).toEqual([q, []]);
+		for (const q of ["sourdough bread", "kubernetes", "knitting patterns", "halftone"]) expect([q, searchPosts(index, args({ query: q })).hits]).toEqual([q, []]);
 	});
 	test("a claude code plugin: sub-human, with the passage that says plugin", () => {
 		const hit = searchPosts(index, args({ query: "claude code plugin" })).hits[0]!;
