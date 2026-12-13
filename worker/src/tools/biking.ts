@@ -126,11 +126,14 @@ export function parseRides(text: string): RideRow[] {
 		.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** The ride log as a source: published by the site, refreshed nightly, so
- *  an hour's reuse is plenty. Malformed (another header, or no rows that
- *  read) throws, and the loader falls back to its bundled copy. */
+/** The ride log as a source: the Data Worker's "bike" snapshot (bike_daily,
+ *  the rows the activity card's bike.months reads), the site's nightly copy
+ *  when it can't be reached. It changes daily, so an hour's reuse is plenty.
+ *  Malformed (another header, or no rows that read) throws, and the loader
+ *  falls back to the next copy. */
 export const rideLog = defineDataset<RideRow[]>({
 	name: "bike-stats.csv",
+	data: "bike",
 	ttlSeconds: 3600,
 	parse(text) {
 		if (!/^date,rides,distance,duration\s*$/.test(text.split(/\r?\n/, 1)[0] ?? "")) throw new Error("bike-stats.csv: unexpected header");

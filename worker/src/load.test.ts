@@ -69,7 +69,7 @@ describe("datasets", () => {
 		const rows = await s.load(rideLog);
 		expect(rows.at(-1)).toEqual({ date: "2026-12-11", rides: 11, miles: 22.5, seconds: 8000 });
 		expect(s.calls).toEqual([`${SITE}/chat-data/bike-stats.csv`]);
-		expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "site" }]);
+		expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "site", reason: "no DATA binding" }]);
 	});
 
 	test("cached: within the TTL from memory, then from the Cache API, then the site again", async () => {
@@ -156,7 +156,7 @@ describe("datasets", () => {
 		const s = setup(() => new Response(FRESH), { siteUrl: "" });
 		expect((await s.load(rideLog))[0]!.date).toBe("2026-11-01");
 		expect(s.calls).toEqual([]);
-		expect(JSON.parse(s.lines[0]!).reason).toBe("no SITE_URL");
+		expect(JSON.parse(s.lines[0]!).reason).toBe("no DATA binding; no SITE_URL");
 	});
 
 	test("no snapshot and no site: the load throws, so the tool says its log is empty", async () => {
@@ -268,6 +268,34 @@ describe("the registry hands run only its own sources", () => {
 			});
 		expect(() => defineRegistry([cap("a", spotify), cap("b", { ...spotify })])).toThrow();
 		expect(() => defineRegistry([cap("a", spotify), cap("b", spotify)])).not.toThrow();
+	});
+});
+
+describe("the ride log from the Data Worker's snapshot", () => {
+	/** A DATA binding whose fetch answers with `answer`, recording the URLs. */
+	const binding = (answer: () => Response | Promise<Response>) => {
+		const urls: string[] = [];
+		return { urls, data: { call: async () => null, fetch: async (url: string) => (urls.push(url), answer()) } };
+	};
+	test("read from the Data Worker first: no site fetch, logged as data, kept for the TTL", async () => {
+		const b = binding(() => new Response(FRESH, { headers: { "content-type": "text/csv" } }));
+		const s = setup(() => new Response(SNAPSHOT), { data: b.data });
+		expect((await s.load(rideLog)).at(-1)!.date).toBe("2026-12-11");
+		await s.load(rideLog);
+		expect(b.urls).toEqual(["https://data/v1/snapshot/bike"]);
+		expect(s.calls).toEqual([]);
+		expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "data" }]);
+	});
+	test("an error status, a thrown fetch or a malformed answer falls back to the site, with the reason", async () => {
+		for (const [answer, reason] of [
+			[() => new Response("no", { status: 404 }), "data HTTP 404"],
+			[() => Promise.reject(new Error("down")), "down"],
+			[() => new Response("<html>"), "bike-stats.csv: unexpected header"],
+		] as const) {
+			const s = setup(() => new Response(FRESH), { data: binding(answer).data });
+			expect((await s.load(rideLog)).at(-1)!.date).toBe("2026-12-11");
+			expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "site", reason }]);
+		}
 	});
 });
 

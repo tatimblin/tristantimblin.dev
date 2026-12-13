@@ -1,5 +1,6 @@
 // How many times Tristan did something over a period: days at the gym this
-// week, and (as the sources join) rides, commits and plays. One tool for
+// week, GitHub contributions, Bay Wheels rides this month, and (as the
+// sources join) plays. One tool for
 // every count, `activity({ source, measure, period })`, drawn as one generic
 // card, tally@1 (widgets/tally.ts). The model picks only closed enums; the
 // server works out the period and says what the source really covered.
@@ -17,37 +18,44 @@
 
 import { z } from "zod";
 import { defineCapability, ToolRefusal, type ToolContext } from "../core/capability";
-import { count, shortDate } from "../core/format";
-import { githubContributions, hevyWeeks, type HevyWeek } from "../tools/data";
+import { count, miles, monthLabel, prevMonth, shortDate } from "../core/format";
+import { monthEnd } from "../tools/biking";
+import { bikeMonths, githubContributions, hevyWeeks, type HevyWeek } from "../tools/data";
 import { tally } from "../widgets";
 import { deltaWords, type TallyData } from "../widgets/tally";
 
-export const SOURCES = ["gym", "code"] as const;
+export const SOURCES = ["gym", "code", "bike"] as const;
 export type ActivitySource = (typeof SOURCES)[number];
 
-export const MEASURES = ["days", "workouts", "contributions"] as const;
+export const MEASURES = ["days", "workouts", "contributions", "rides"] as const;
 export type Measure = (typeof MEASURES)[number];
 
-export const PERIODS = ["this_week", "last_week", "last_7_days", "last_30_days"] as const;
+export const PERIODS = ["this_week", "last_week", "last_7_days", "last_30_days", "this_month", "last_month"] as const;
 export type Period = (typeof PERIODS)[number];
 
 /** The measures each source counts, its default first. */
 export const MEASURES_OF: Record<ActivitySource, readonly Measure[]> = {
 	gym: ["days", "workouts"],
 	code: ["contributions", "days"],
+	bike: ["rides"],
 };
 
 /** The periods each source can answer today. */
 export const PERIODS_OF: Record<ActivitySource, readonly Period[]> = {
 	gym: ["this_week", "last_week"],
 	code: ["this_week", "last_week", "last_7_days", "last_30_days"],
+	// The Data Worker counts rides by calendar month; a week of riding is the rides tool's.
+	bike: ["this_month", "last_month"],
 };
 
+/** Where a refused period goes instead, said with the refusal. */
+const ELSEWHERE: Partial<Record<ActivitySource, string>> = { bike: "For rides in a week, call rides instead." };
+
 /** How a source is named on its card. */
-const SOURCE_TITLE: Record<ActivitySource, string> = { gym: "gym", code: "GitHub" };
+const SOURCE_TITLE: Record<ActivitySource, string> = { gym: "gym", code: "GitHub", bike: "bike" };
 
 /** The card's name (its client renderer), by source. */
-const SOURCE_NAME: Record<ActivitySource, string> = { gym: "hevy", code: "github" };
+const SOURCE_NAME: Record<ActivitySource, string> = { gym: "hevy", code: "github", bike: "biking" };
 
 type Say = { past: string; perfect: string; one: string; other: string };
 
@@ -60,6 +68,9 @@ const SAY: Record<ActivitySource, Partial<Record<Measure, Say>>> = {
 	code: {
 		contributions: { past: "made", perfect: "made", one: "contribution", other: "contributions" },
 		days: { past: "was active on", perfect: "been active on", one: "day", other: "days" },
+	},
+	bike: {
+		rides: { past: "took", perfect: "taken", one: "Bay Wheels ride", other: "Bay Wheels rides" },
 	},
 };
 
@@ -233,9 +244,61 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 	};
 }
 
+// BIKE -------------------------------------------------------------------------
+
+async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Counted> {
+	const key = period === "last_month" ? prevMonth(ctx.today.slice(0, 7)) : ctx.today.slice(0, 7);
+	const b = await ctx.load(bikeMonths, { months: 3 });
+	const i = b.series.findIndex((x) => x.month === key);
+	const mo = b.series[i];
+	if (!b.through || !mo || !mo.known)
+		return {
+			none:
+				period === "this_month" && b.through
+					? `My ride log runs through ${shortDate(b.through)} and has nothing for ${monthLabel(key)} yet.`
+					: `My ride log has nothing for ${monthLabel(key)}.`,
+			facts: [...(b.through ? [b.through] : []), monthLabel(key)],
+			note: "No card: the ride log has no rows for that month. Say so; never give a count for it.",
+		};
+	const to = monthEnd(key);
+	const through = mo.to ?? to;
+	// Only the current month can be "so far".
+	const partial = period === "this_month" && through < to;
+	const label = period === "this_month" ? "this month" : "last month";
+	const lead = partial ? `This month, through ${shortDate(through)},` : `In ${monthLabel(key)},`;
+	// Like for like: a whole month against the whole month before, never a month so far.
+	const prev = b.series[i - 1];
+	const compare =
+		!partial && prev?.known
+			? { label: monthLabel(prev.month), value: prev.rides, display: count(prev.rides), delta: mo.rides - prev.rides }
+			: undefined;
+	return {
+		card: {
+			metric: "rides",
+			value: mo.rides,
+			display: count(mo.rides),
+			unit: { one: "ride", other: "rides" },
+			window: { label, from: `${key}-01`, to, through, rolling: false, partial },
+			exact: true,
+			...(compare ? { compare } : {}),
+			items: [
+				{ label: "miles", value: miles(mo.miles) },
+				{ label: "hours", value: miles(mo.hours) },
+			],
+		},
+		lead,
+		...(compare ? { more: compare.delta ? `That's ${deltaWords(compare.delta, count)} than ${compare.label}.` : `That's the same as ${compare.label}.` } : {}),
+		facts: [key, monthLabel(key), to, through, b.through, mo.rides, miles(mo.miles), miles(mo.hours), mo.miles, mo.hours],
+		note: [
+			`Bay Wheels rides in a calendar month, from his ride log of daily lifetime totals; it runs through ${b.through}.`,
+			...(partial ? ["The month isn't over: say \"so far\"."] : []),
+		].join(" "),
+	};
+}
+
 // THE CAPABILITY ---------------------------------------------------------------
 
-const ADAPTERS: Record<ActivitySource, (m: Measure, p: Period, ctx: ToolContext) => Promise<Counted>> = { gym, code };
+const ADAPTERS: Record<ActivitySource, (m: Measure, p: Period, ctx: ToolContext) => Promise<Counted>> = { gym, code, bike };
 
 /** The template sentence: the lead, the count, then the rest. */
 export function activityText(r: ActivityResult | null): string {
@@ -254,24 +317,24 @@ export const activity = defineCapability({
 	topic: "how often he does things",
 	hint: "how many days I trained at the gym this week",
 	description:
-		"How many times Tristan did something over a period, as a count card. source \"gym\" (his Hevy workout log, Monday-to-Sunday weeks through yesterday; his plan is Tuesday to Saturday): measure \"days\" (days trained) or \"workouts\"; period \"this_week\" or \"last_week\". source \"code\" (his GitHub contribution calendar: commits, pull requests, issues, reviews): measure \"contributions\" or \"days\" (days with any); any period, \"last_7_days\" and \"last_30_days\" being rolling. A pair the source can't answer is refused with the reason.",
+		"How many times Tristan did something over a period, as a count card. source \"gym\" (his Hevy workout log, Monday-to-Sunday weeks through yesterday; his plan is Tuesday to Saturday): measure \"days\" (days trained) or \"workouts\"; period \"this_week\" or \"last_week\". source \"code\" (his GitHub contribution calendar: commits, pull requests, issues, reviews): measure \"contributions\" or \"days\" (days with any); any week period, \"last_7_days\" and \"last_30_days\" being rolling. source \"bike\" (his Bay Wheels ride log): measure \"rides\", period \"this_month\" or \"last_month\" (calendar months). A pair the source can't answer is refused with the reason.",
 	input: z
 		.object({
-			source: z.enum(SOURCES).describe("Where the count comes from: \"gym\" (Hevy workouts) or \"code\" (GitHub contributions: commits, PRs and the like)."),
+			source: z.enum(SOURCES).describe("Where the count comes from: \"gym\" (Hevy workouts), \"code\" (GitHub contributions: commits, PRs and the like) or \"bike\" (Bay Wheels rides)."),
 			measure: z
 				.enum(MEASURES)
-				.describe("What's counted: gym takes \"days\" (days trained) or \"workouts\"; code takes \"contributions\" or \"days\" (days with a contribution)."),
+				.describe("What's counted: gym takes \"days\" (days trained) or \"workouts\"; code takes \"contributions\" or \"days\" (days with a contribution); bike takes \"rides\"."),
 			period: z
 				.enum(PERIODS)
-				.describe("The period, from today's date: \"this_week\" (Monday on), \"last_week\", or (code only) the rolling \"last_7_days\" or \"last_30_days\"."),
+				.describe("The period, from today's date: \"this_week\" (Monday on), \"last_week\", or (code only) the rolling \"last_7_days\" or \"last_30_days\", or (bike only) \"this_month\" or \"last_month\"."),
 		})
 		.strict(),
 	trust: "own",
-	sources: [hevyWeeks, githubContributions],
+	sources: [hevyWeeks, githubContributions, bikeMonths],
 	ttlSeconds: 300,
 	run: async ({ source, measure, period }, ctx) => {
 		if (!MEASURES_OF[source].includes(measure)) throw new ToolRefusal(`${source} counts ${MEASURES_OF[source].join(" or ")}, not ${measure}.`);
-		if (!PERIODS_OF[source].includes(period)) throw new ToolRefusal(`${source} answers ${PERIODS_OF[source].join(", ")} for now, not ${period}.`);
+		if (!PERIODS_OF[source].includes(period)) throw new ToolRefusal([`${source} answers ${PERIODS_OF[source].join(", ")} for now, not ${period}.`, ...(ELSEWHERE[source] ? [ELSEWHERE[source]] : [])].join(" "));
 		return { source, measure, period, ...(await ADAPTERS[source](measure, period, ctx)) } as ActivityResult;
 	},
 	toModel: (r) => (r ? ("none" in r ? { card: null, note: r.note } : { card: r.card, ...(r.note ? { note: r.note } : {}) }) : null),

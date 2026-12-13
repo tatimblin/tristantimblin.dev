@@ -4,8 +4,11 @@
 // the real tools return (tools/data.ts checks them). Never the network.
 //
 // The made-up life: gym on Tuesday, Wednesday, Thursday and Saturday; code
-// on weekdays, more on Monday, and nothing on weekends.
+// on weekdays, more on Monday, and nothing on weekends; a 2.5-mile, 15-minute
+// Bay Wheels ride every Monday, Wednesday and Friday since the ride log began
+// on Sep 1, 2026.
 
+import { recentMonths } from "../core/format";
 import type { DataService } from "../core/source";
 
 const DAY_MS = 864e5;
@@ -62,11 +65,39 @@ function githubContributions(today: string, n: number) {
 	};
 }
 
+/** Days he rides in the stand-in: Mon, Wed, Fri. The log's first day. */
+const RIDES = new Set([1, 3, 5]);
+const LOG_SINCE = "2026-09-01";
+
+/** bike.months (data/src/bike/tools.ts): the log's rows run through today
+ *  (the job writes the day's row in the morning, UTC), with 40 rides from
+ *  before it in the first row. */
+function bikeMonths(today: string, n: number) {
+	const series = recentMonths(today, Math.min(n, 36)).reverse().map((month) => {
+		if (`${month}-31` < LOG_SINCE) return { month, known: false as const };
+		const from = month === LOG_SINCE.slice(0, 7) ? addDays(LOG_SINCE, 1) : `${month}-01`;
+		const days: string[] = [];
+		for (let d = from; d.startsWith(month) && d <= today; d = addDays(d, 1)) days.push(d);
+		const rides = days.filter((d) => RIDES.has(weekday(d))).length;
+		return {
+			month,
+			known: true as const,
+			rides,
+			miles: rides * 2.5,
+			hours: Math.round(rides * 2.5) / 10,
+			...(month === LOG_SINCE.slice(0, 7) ? { from: LOG_SINCE } : {}),
+			...(month === today.slice(0, 7) ? { to: today } : {}),
+		};
+	});
+	return { months: Math.min(n, 36), through: today, series };
+}
+
 /** Tools by "source.tool". */
 type Tool = (input: Record<string, unknown>, today: string) => unknown;
 const TOOLS: Record<string, Tool> = {
 	"hevy.weeks": (i, today) => hevyWeeks(today, Number(i.weeks ?? 8)),
 	"github.contributions": (i, today) => githubContributions(today, Number(i.days ?? 30)),
+	"bike.months": (i, today) => bikeMonths(today, Number(i.months ?? 12)),
 };
 
 /** The stand-in, for a today ("YYYY-MM-DD"). A tool it doesn't have

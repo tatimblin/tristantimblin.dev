@@ -35,7 +35,7 @@ export const dayRange = (from: string, to: string) =>
 	from.slice(0, 7) === to.slice(0, 7) ? `${shortDate(from)}–${Number(to.slice(8))}` : `${shortDate(from)}–${shortDate(to)}`;
 
 /** "2026-12" → "2026-11". */
-const prevMonth = (key: string) => {
+export const prevMonth = (key: string) => {
 	const [y, m] = key.split("-").map(Number) as [number, number];
 	return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 };

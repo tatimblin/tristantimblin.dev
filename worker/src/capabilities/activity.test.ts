@@ -122,3 +122,59 @@ test("today is San Francisco's date, not UTC's", () => {
 	expect(pacificToday(new Date("2026-12-14T01:00:00Z"))).toBe("2026-12-13");
 	expect(pacificToday(new Date("2026-12-14T09:00:00Z"))).toBe("2026-12-14");
 });
+
+describe("activity: bike", () => {
+	test("this month, partial: rides so far, miles and hours, a tally card", async () => {
+		// Saturday Dec 12, 2026: Mon/Wed/Fri rides Dec 2, 4, 7, 9, 11.
+		const o = await run({ source: "bike", measure: "rides", period: "this_month" });
+		expect(o.ok).toBe(true);
+		expect(o.text).toBe("This month, through Dec 12, I've taken 5 Bay Wheels rides.");
+		expect(o.widgets).toHaveLength(1);
+		const w = o.widgets[0]!;
+		expect(w.kind).toBe("tally");
+		expect(w.data).toMatchObject({
+			name: "biking",
+			title: "bike · this month",
+			metric: "rides",
+			value: 5,
+			window: { from: "2026-12-01", to: "2026-12-31", through: "2026-12-12", partial: true, rolling: false },
+			items: [
+				{ label: "miles", value: "12.5" },
+				{ label: "hours", value: "1.3" },
+			],
+		});
+		expect(w.data).not.toHaveProperty("compare");
+		expect(grounded(o)).toEqual([]);
+	});
+	test("last month, whole: compared with the whole month before", async () => {
+		const o = await run({ source: "bike", measure: "rides", period: "last_month" });
+		// November 2026: 13 Mon/Wed/Fri; October: 13.
+		expect(o.text).toBe("In November 2026, I took 13 Bay Wheels rides. That's the same as October 2026.");
+		expect(o.widgets[0]!.data).toMatchObject({
+			title: "bike · last month",
+			value: 13,
+			window: { from: "2026-11-01", to: "2026-11-30", through: "2026-11-30", partial: false },
+			compare: { label: "October 2026", value: 13, delta: 0 },
+		});
+		expect(grounded(o)).toEqual([]);
+	});
+	test("last month read short of its end (a late log) is still last month, not so far", async () => {
+		// Wednesday Dec 2, 2026, with the log's last row on Nov 28.
+		const call = REGISTRY.call("activity", { source: "bike", measure: "rides", period: "last_month" }, "2026-12-02")!;
+		const o = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: dataStub("2026-11-28") }), today: "2026-12-02" });
+		expect(o.text).toStartWith("In November 2026, I took ");
+		expect(o.text).not.toContain("so far");
+		expect(o.widgets[0]!.data).toMatchObject({ window: { partial: false, through: "2026-11-28" } });
+	});
+	test("a week of riding is refused, pointing at rides", async () => {
+		const call = REGISTRY.call("activity", { source: "bike", measure: "rides", period: "this_week" }, "2026-12-12")!;
+		const o = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: dataStub("2026-12-12") }), today: "2026-12-12" });
+		expect(o.ok).toBe(false);
+		expect(o.refused).toBe("bike answers this_month, last_month for now, not this_week. For rides in a week, call rides instead.");
+	});
+	test("gym days aren't a bike measure", async () => {
+		const call = REGISTRY.call("activity", { source: "bike", measure: "days", period: "this_month" }, "2026-12-12")!;
+		const o = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: dataStub("2026-12-12") }), today: "2026-12-12" });
+		expect(o.ok).toBe(false);
+	});
+});
