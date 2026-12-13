@@ -11,7 +11,8 @@ Guidance for AI agents working in this repo.
   system's widget runtime mounts — how to add one:
   `theme/design-system/src/lib/WIDGETS.md`), posts as `src/content/txt/<slug>.mdx` with their images
   (`images/`) beside them. Data lives in `src/data/`: the widgets' JSON/CSV
-  (written by the nightly fetchers in `tools/`, see `.github/workflows/nightly.yml`)
+  (collected by the Data Worker, `data/`, into D1 and pulled into `src/data` by the
+  nightly's `tools/data/pull.mjs`; see `.github/workflows/nightly.yml` and `data/README.md`)
   and the media manifests. A change to only content, data or docs skips the
   full Playwright suite in CI (build, smoke, deploy only). CI's Bun version
   is pinned in `.bun-version`.
@@ -42,8 +43,8 @@ Pages are counted by hosted GoatCounter (`tristantimblin.goatcounter.com`):
 host only (never on localhost, a preview, or under `navigator.webdriver`) and
 counts each `astro:page-load` under the page's build-time
 `<meta name="hit-path">` (Layout's `hitPath` prop, normalised by
-`src/lib/analytics/path.ts`). The nightly `tools/pageviews/fetch.mjs` reads the
-API into `src/data/pageviews.json`, which the readers widget, the post strip
+`src/lib/analytics/path.ts`). The Data Worker (`data/src/pageviews/`) reads the
+API into D1 and the nightly pulls it into `src/data/pageviews.json`, which the readers widget, the post strip
 and `/txt` read at build time; counts under 10 are not shown.
 `tests/hit.spec.ts` covers it.
 - Run the dev server with **`bun run dev`** (copies the fleet demo, then
