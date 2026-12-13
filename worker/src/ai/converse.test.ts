@@ -705,13 +705,25 @@ describe("reading his writing", () => {
 		expect(fake.sent).toHaveLength(4);
 	});
 
-	test("words with no quote: the best line's card is drawn late, so the answer links what it read", async () => {
+	test("words with no quote: they stand alone, with no card drawn late (the model chose not to quote)", async () => {
 		const reply = "I wrote about why Fisker's data matters for the people driving.";
 		const { ev } = await run("what do you think about machine learning?", [{ content: [use("writing", { question: "machine learning", posts: [] })] }, { content: [text(reply)] }], { load });
 		expect(words(ev)).toBe(reply);
-		const cards = widgetsOf(ev);
-		expect(cards).toHaveLength(1);
-		expect(cards[0]!.data).toMatchObject({ slug: "why-i-joined-fisker" });
+		expect(widgetsOf(ev)).toEqual([]);
+	});
+
+	test("someone else's words asked for as his: the model says whose, and no card shows them as his", async () => {
+		const reply = 'That line is someone else\'s words, so I can\'t quote it as mine. In "Asserting on Agent Behavior" I quote Brace Sproul.';
+		const asked = "quote where you said you make everything in Open SWE agentic";
+		const { ev } = await run(asked, [{ content: [use("writing", { question: "Open SWE agentic", posts: [] })] }, { content: [text(reply)] }], { load });
+		expect(words(ev)).toBe(reply);
+		expect(widgetsOf(ev)).toEqual([]);
+		// The model's words failing, the template says whose they are, and
+		// still no card of them.
+		const failed = await run(asked, [{ content: [use("writing", { question: "Open SWE agentic", posts: [] })] }, { content: [text('I wrote "everything should be agentic".')] }], { load });
+		expect(failed.reply[0]).toMatchObject({ used: "template" });
+		expect(words(failed.ev)).toContain("Brace Sproul / LangChain's words");
+		expect(JSON.stringify(widgetsOf(failed.ev))).not.toContain("Open SWE");
 	});
 
 	test("a misquote in the words falls back to the template, which quotes the post itself, and the late card", async () => {

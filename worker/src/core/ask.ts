@@ -218,9 +218,10 @@ export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGe
 	}
 }
 
-/** The late widget, for a turn that ran tools and drew nothing: the first
- *  call's capability's `lateWidget` (writing's best line, when nothing was
- *  quoted). Nothing when a widget was drawn, or none has one. */
+/** The late widget, for a turn that ran tools, drew nothing and speaks in
+ *  the template's words (the free path, or a model's failed): the first
+ *  call's capability's `lateWidget` (writing's best line, which its
+ *  template quotes). Nothing when a widget was drawn, or none has one. */
 export function* lateWidget(t: Turn, ran: Ran[]): Generator<AskEvent> {
 	if (t.drew) return;
 	const w = t.registry.late(ran);

@@ -22,9 +22,12 @@
 // Its facts are the whole text of every post it read (and each line's
 // passage), so a reply after it may name what those posts name ("Fisker")
 // and quote what they say: only those posts, not the whole corpus. Its
-// card comes late: when the turn quoted nothing (the model's words failed,
-// or it answered without quoting), the top article's best line is drawn
-// as a quote card, so the answer always links what it read.
+// card comes late, and only with the template: when the model's words
+// failed (or it wrote none) and the turn quoted nothing, the template
+// quotes the top article's best line and the card shows it. Never when
+// the model's own words stand: if it quoted nothing it chose not to (the
+// words asked about are someone else's, say). The line is only ever one
+// the quote tool would take (bestLine).
 
 import { z } from "zod";
 import bundled from "../../../src/data/posts.json";
@@ -34,6 +37,7 @@ import { cleanLine } from "../core/sanitize";
 import {
 	articleText,
 	bestSentence,
+	matchQuote,
 	passageUrl,
 	PostsIndex,
 	postsIndex,
@@ -83,19 +87,53 @@ export const quoteCard = (e: PostEntry, p: Passage, text: string) =>
 		href: passageUrl(e, p),
 	});
 
+/** Opens on a quotation mark: words quoted inline, maybe someone else's
+ *  (an older index carried a block quote inline, its attribution and all). */
+const OPENS_QUOTED = /^["“‘«]/;
+
+/** Whether a sentence of a passage may be shown as Tristan's words: the
+ *  quote tool's own test (matchQuote: his words, not a block quote of
+ *  someone else's, at least five of them), and no sentence of its passage
+ *  opening on a quotation mark (whose words those are, the passage can't
+ *  say: none of it is drawn). Returns the words as a card shows them, or
+ *  null. */
+export function quotable(e: PostEntry, p: Passage, sentence: string): { passage: Passage; text: string } | null {
+	if (p.quoted || sentencesOf(p.text).some((x) => OPENS_QUOTED.test(x))) return null;
+	const m = matchQuote(e, sentence);
+	return m.ok ? { passage: m.passage, text: m.text } : null;
+}
+
+/** A passage's quotable sentence: its best for the terms first, then the
+ *  rest in order. */
+function sentenceIn(e: PostEntry, p: Passage, terms: string[]): { passage: Passage; text: string } | null {
+	const best = terms.length ? bestSentence(p.text, terms) : undefined;
+	for (const s of [...(best ? [best] : []), ...sentencesOf(p.text).filter((x) => x !== best)]) {
+		const q = quotable(e, p, s);
+		if (q) return q;
+	}
+	return null;
+}
+
 /** The line the template quotes, and the late card shows: the first
- *  article's best line's best sentence (its opening, with no question), or
- *  else the first line's. */
+ *  article's best quotable line (its opening, with no question), or else
+ *  the first quotable line's. Never someone else's words (a block quote, a
+ *  `said_by` line) and never under five words: what the quote tool would
+ *  refuse is never drawn as his. */
 export function bestLine(r: WritingResult): { entry: PostEntry; passage: Passage; sentence: string; passing: boolean } | null {
 	const a = r.articles[0];
 	if (a) {
-		const passage = a.best.length ? a.entry.passages[a.best[0]!]! : a.entry.passages.find((p) => !p.quoted);
-		if (!passage) return null;
-		const sentence = (r.terms.length && bestSentence(passage.text, r.terms)) || sentencesOf(passage.text)[0]!;
-		return { entry: a.entry, passage, sentence, passing: a.passing };
+		const order = a.best.length ? a.best : a.entry.passages.map((_, i) => i);
+		for (const i of order) {
+			const q = sentenceIn(a.entry, a.entry.passages[i]!, r.terms);
+			if (q) return { entry: a.entry, passage: q.passage, sentence: q.text, passing: a.passing };
+		}
 	}
-	const l = r.lines.find((x) => !x.by);
-	return l ? { entry: l.entry, passage: l.passage, sentence: l.sentence, passing: !l.about } : null;
+	for (const l of r.lines) {
+		if (l.by) continue;
+		const q = quotable(l.entry, l.passage, l.sentence) ?? sentenceIn(l.entry, l.passage, r.terms);
+		if (q) return { entry: l.entry, passage: q.passage, sentence: q.text, passing: !l.about };
+	}
+	return null;
 }
 
 /** The template sentence. */
@@ -103,7 +141,10 @@ export function writingText(r: WritingResult | null): string {
 	if (!r) return "I can't reach my posts right now.";
 	const best = bestLine(r);
 	if (!best) {
+		// The words that match are someone else's, quoted in a post: whose.
 		const a = r.articles[0];
+		const theirs = a?.best.map((i) => ({ entry: a.entry, by: a.entry.passages[i]!.by, quoted: a.entry.passages[i]!.quoted })).find((p) => p.quoted) ?? r.lines.find((l) => l.by);
+		if (theirs) return `Those are ${theirs.by ?? "someone else"}'s words, quoted in "${theirs.entry.title}", not mine: it's at ${POSTS_HOME.text}.`;
 		if (a) return `"${a.entry.title}" has no words to quote: it's at ${POSTS_HOME.text}.`;
 		return `Nothing I've written is about that yet. Everything I have is at ${POSTS_HOME.text}.`;
 	}

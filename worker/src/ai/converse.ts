@@ -429,15 +429,17 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 	}
 
 	// After words: the follow-ups to what ran (or, with no tools behind the
-	// words, the static suggestions, which link to what I know).
+	// words, the static suggestions, which link to what I know). No late
+	// card: the model's own words stand, and when it showed no quote it
+	// chose not to (a line that isn't his, say), so none is drawn for it.
 	if (released) {
-		yield* lateWidget(t, ran);
 		yield followups(t, ran);
 		return yield { type: "done" };
 	}
 	if (wantsHelp) return yield* help(t);
 	if (declined && !ran.length) return yield* shrug(t);
 	if (ran.some((r) => !r.refused)) {
+		// The template speaks: what it quotes, the late card shows.
 		yield* lateWidget(t, ran);
 		// The fallback: the template sentences of what ran (a refused quote has
 		// none). A paragraph of its own if the model's had begun.

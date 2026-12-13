@@ -7,6 +7,8 @@ import { memoryLoader } from "../core/source";
 import type { PostEntry } from "../tools/posts";
 import { unknownNames } from "../ai/shared";
 import { readPosts } from "./quote";
+import { bestLine, writingText } from "./writing";
+import { readWriting, type WritingResult } from "../tools/posts";
 
 const TODAY = "2026-12-12";
 const INDEX = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");
@@ -28,6 +30,36 @@ describe("writing", () => {
 		// No card until the turn ends without one: the best line, late.
 		expect(o.widgets).toEqual([]);
 		expect(REGISTRY.late([{ call: o.call, ok: o.ok, result: o.result }])).toMatchObject({ kind: "quote", v: 2, data: { slug: "why-i-joined-fisker" } });
+	});
+	test("the template's line and the late card are never someone else's words, nor under five words", async () => {
+		const agents = POSTS.find((e) => e.slug === "asserting-on-agent-behavior")!;
+		const theirs = agents.passages.findIndex((p) => p.quoted);
+		expect(agents.passages[theirs]!.by).toBe("Brace Sproul / LangChain");
+		// A best line that's a block quote (Brace Sproul's) is passed over for
+		// the next that's his.
+		const r = readWriting(POSTS, { question: "open swe agentic", posts: ["asserting-on-agent-behavior"] });
+		const forced: WritingResult = { ...r, articles: [{ ...r.articles[0]!, best: [theirs, ...r.articles[0]!.best] }] };
+		expect(bestLine(forced)!.passage.quoted).toBeUndefined();
+		expect(bestLine(forced)!.sentence).not.toContain("Open SWE");
+		expect(writingText(forced)).not.toContain("Open SWE");
+		// The index as the live site served it before block quotes were
+		// marked: the quote inline, after his line introducing it. Nothing of
+		// that passage is drawn.
+		const old = { ...agents, passages: [{ ...agents.passages[theirs - 1]!, text: `${agents.passages[theirs - 1]!.text}\n${agents.passages[theirs]!.text} — Brace Sproul` }] };
+		const legacy = readWriting([old], { question: "open swe agentic", posts: [old.slug] });
+		expect(legacy.articles[0]!.best).toEqual([0]);
+		expect(bestLine(legacy)).toBeNull();
+		const late = REGISTRY.get("writing")!.lateWidget!(legacy, { question: "open swe agentic", posts: [old.slug] });
+		expect(late).toBeNull();
+		// Only a said_by line matched: no line, and the template says whose.
+		const only = readWriting(POSTS, { question: "Open SWE agentic", posts: [] });
+		expect(only.articles).toEqual([]);
+		expect(only.lines.map((l) => l.by)).toEqual(["Brace Sproul / LangChain"]);
+		expect(bestLine(only)).toBeNull();
+		expect(writingText(only)).toBe('Those are Brace Sproul / LangChain\'s words, quoted in "Asserting on Agent Behavior", not mine: it\'s at tristantimblin.dev/txt.');
+		// Under five words: the next sentence of the passage instead.
+		const short = { ...agents, passages: [{ text: "Agents scale. Agents scale better than scripts written by hand." }] };
+		expect(bestLine(readWriting([short], { question: "agents scale", posts: [short.slug] }))!.sentence).toBe("Agents scale better than scripts written by hand.");
 	});
 	test("its facts are the posts it read, whole: names in them ground a reply, other posts' don't", async () => {
 		const o = await run("writing", { question: "", posts: ["why-i-joined-fisker"] });

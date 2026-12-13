@@ -46,8 +46,11 @@ the tool definitions, dispatch, suggestions and the opening's links from them:
   posts it read, whole, so a reply may name what they name. The transcript
   keeps only which posts were read and their best lines (`toHistory`).
   "what's your latest post about?" answers free and is offered after the
-  latest post. When a turn ends with no card, the top article's best line
-  is drawn late as a quote card.
+  latest post. When the model's words fail (or it wrote none) and nothing
+  was quoted, the template quotes the top article's best line and draws it
+  late as a quote card: only a line the quote tool would take (his words,
+  five at least, never a block quote). Never when the model's own words
+  stand: a turn that quoted nothing chose not to.
 - **quote**: the third. Up to three `{ post, text }`: each must be one
   unbroken run of that post's own words (no ellipsis inside, five words at
   least, never a block quote of someone else's), snapped to whole
