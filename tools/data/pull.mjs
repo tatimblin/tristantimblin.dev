@@ -11,12 +11,28 @@
  * check or is stale leaves the committed file alone and exits 1, so the
  * nightly goes red without committing it.
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { PULLS, staleness } from "./lib.mjs";
+import { hevyText, pretty, PULLS, staleness } from "./lib.mjs";
 
 const BASE = process.env.DATA_URL || "https://tristantimblin-data.tatimblin.workers.dev";
 const root = (p) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
+
+/** A post or demo slug for every .md/.mdx file in src/content/<dir>. */
+async function slugs(dir) {
+	const files = await readdir(root(`src/content/${dir}`), { withFileTypes: true });
+	return files.filter((f) => f.isFile() && /\.(md|mdx)$/.test(f.name)).map((f) => f.name.replace(/\.(md|mdx)$/, ""));
+}
+
+/** Snapshot text → the file's text, formatted as its old fetcher wrote it. */
+const TRANSFORMS = {
+	pretty: async (text) => pretty(JSON.parse(text)),
+	hevy: async (text) => hevyText(JSON.parse(text)),
+	async pageviews(text) {
+		const { forSite } = await import("../../data/src/pageviews/site.ts");
+		return pretty(forSite(JSON.parse(text), { posts: await slugs("txt"), demos: await slugs("demos") }));
+	},
+};
 
 const names = process.argv.slice(2);
 if (!names.length || names.some((n) => !PULLS[n])) {
@@ -26,13 +42,14 @@ if (!names.length || names.some((n) => !PULLS[n])) {
 
 let failed = false;
 for (const name of names) {
-	const { file, check } = PULLS[name];
+	const { file, check, transform } = PULLS[name];
 	try {
 		const res = await fetch(`${BASE}/v1/snapshot/${name}`);
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
 		const stale = staleness(res.headers.get("x-built-at"));
 		if (stale) throw new Error(stale);
-		const next = await res.text();
+		const text = await res.text();
+		const next = transform ? await TRANSFORMS[transform](text) : text;
 		const prev = await readFile(root(file), "utf8").catch(() => null);
 		const refused = check(next, prev);
 		if (refused) throw new Error(`refused: ${refused}`);

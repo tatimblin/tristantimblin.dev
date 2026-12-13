@@ -9,8 +9,7 @@ name: Nightly data refresh
 # Why the commit does not trigger deploy.yml: the repo is checked out with the
 # default GITHUB_TOKEN, and pushes made with GITHUB_TOKEN do not start other
 # workflows. This workflow calls build-deploy.yml itself instead, so a data
-# commit deploys exactly once. (GH_PAT is still handed to the steps that used it:
-# the GitHub stats query and Volo's secret rotation.)
+# commit deploys exactly once. (GH_PAT is still handed to Volo's secret rotation.)
 on:
   schedule:
     # Daily at 14:00 UTC (~7 AM Pacific). This is Volo's old slot: it needs to
@@ -19,11 +18,6 @@ on:
     # about running daily.
     - cron: "0 14 * * *"
   workflow_dispatch:
-    inputs:
-      pageviews_since:
-        description: "Pageviews: re-read GoatCounter from this date (YYYY-MM-DD) instead of the 45-day window"
-        required: false
-        default: ""
 
 concurrency:
   group: nightly-data
@@ -65,56 +59,14 @@ jobs:
       # Sources the Data Worker (data/) collects at 13:47 UTC: their snapshots
       # are pulled into src/data and committed with the rest. A stale or
       # failed snapshot leaves the committed file alone and fails this step.
-      # Bay Wheels lives there now because the Worker owns the rotating Lyft
-      # refresh token; nothing here may spend it.
+      # Bay Wheels lives there because the Worker owns the rotating Lyft
+      # refresh token; nothing here may spend it. GitHub, Hevy and pageviews
+      # moved there too (their old fetchers are tools/*/fetch.mjs, kept for
+      # manual runs).
       - name: "Data Worker: pull snapshots"
         id: pull
         continue-on-error: true
-        run: bun tools/data/pull.mjs bike
-
-      # ── GitHub ─────────────────────────────────────────────────────────────
-      # Fetches the contribution calendar, each day's commits by language and
-      # the upstream (other people's public repos) pull requests via the GitHub
-      # GraphQL API; tools/github-stats/lib.mjs decides what is published. The
-      # script exits non-zero if the calendar is empty (stale-auth guard), so a
-      # broken token never commits an empty widget.
-      - name: "GitHub: fetch stats"
-        id: github
-        continue-on-error: true
-        run: bun tools/github-stats/fetch.mjs
-        env:
-          GH_PAT: ${{ secrets.GH_PAT }}
-
-      # ── Hevy ───────────────────────────────────────────────────────────────
-      # The last eight weeks' effort and consistency, and each muscle group's
-      # heat on every day of them, for the Hevy card, from Hevy's public API
-      # (dates only, never times of day: see tools/hevy/lib.mjs summarise). HEVY_API_KEY is a personal key (needs
-      # Pro) that can also WRITE workouts; the script only GETs. Exits non-zero
-      # if the account returns no workouts (stale-auth guard).
-      - name: "Hevy: fetch workouts"
-        id: hevy
-        continue-on-error: true
-        run: bun tools/hevy/fetch.mjs
-        env:
-          HEVY_API_KEY: ${{ secrets.HEVY_API_KEY }}
-
-      # ── Pageviews ──────────────────────────────────────────────────────────
-      # Reads hosted GoatCounter's per-day visitors (site-wide and per post/demo)
-      # and MERGES them into pageviews.json, which the readers widget, the post
-      # strip and /txt read at build time. (It replaced the Cloudflare Web
-      # Analytics readers fetch, whose sampled figures were unusable.) Re-reads the last 45 days; an empty ledger (the first
-      # run) backfills from 2026-07-01, and a manual run can re-read from any
-      # date with the pageviews_since input. Exits non-zero on an API error or
-      # an empty window once the ledger is a week old (stale-auth guard).
-      # GOATCOUNTER_TOKEN is a read-only API key.
-      - name: "Pageviews: fetch"
-        id: pageviews
-        continue-on-error: true
-        run: bun tools/pageviews/fetch.mjs
-        env:
-          GOATCOUNTER_TOKEN: ${{ secrets.GOATCOUNTER_TOKEN }}
-          GOATCOUNTER_CODE: ${{ secrets.GOATCOUNTER_CODE }}
-          PAGEVIEWS_SINCE: ${{ inputs.pageviews_since }}
+        run: bun tools/data/pull.mjs bike github hevy pageviews
 
       # ── Volo ───────────────────────────────────────────────────────────────
       # Scheduled runs fetch Volo on Wednesday and Thursday (UTC) only, as the old
