@@ -384,6 +384,17 @@ export const GOLDEN: GoldenCase[] = [
 			},
 		],
 	},
+	{
+		id: "tally.code_week",
+		about: "GitHub commits lately: activity on code, a week-ish period, the tally card and its figure",
+		turns: [
+			{
+				q: "how many commits did you push this week?",
+				expect: { tools: [[act("code", ["contributions", "days"], ["this_week", "last_7_days"])]], used: answered, firstPerson: true },
+				data: (_, v) => tallyAnswer(v),
+			},
+		],
+	},
 
 	// PROFILE -------------------------------------------------------------
 	{

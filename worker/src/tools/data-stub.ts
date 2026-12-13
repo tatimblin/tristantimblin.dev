@@ -3,7 +3,8 @@
 // made-up but self-consistent data relative to a given today, in the shapes
 // the real tools return (tools/data.ts checks them). Never the network.
 //
-// The made-up life: gym on Tuesday, Wednesday, Thursday and Saturday.
+// The made-up life: gym on Tuesday, Wednesday, Thursday and Saturday; code
+// on weekdays, more on Monday, and nothing on weekends.
 
 import type { DataService } from "../core/source";
 
@@ -40,10 +41,32 @@ function hevyWeeks(today: string, n: number) {
 	return { through, plan: "Tuesday to Saturday", weeks };
 }
 
+/** Contributions on a day in the stand-in: weekdays only, by weekday
+ *  (Mon 5, Tue 3, Wed 4, Thu 2, Fri 1). */
+const CODES = [0, 5, 3, 4, 2, 1, 0];
+
+/** github `contributions({ days })`, through today (the nightly read). */
+function githubContributions(today: string, n: number) {
+	const days = Array.from({ length: n }, (_, k) => addDays(today, -k));
+	const cal = days.map((date) => ({ date, count: CODES[weekday(date)]! })).sort((a, b) => b.count - a.count || b.date.localeCompare(a.date));
+	const top = cal[0]!;
+	return {
+		from: days.at(-1)!,
+		to: today,
+		contributions: cal.reduce((s, d) => s + d.count, 0),
+		activeDays: cal.filter((d) => d.count > 0).length,
+		busiestDay: top.count > 0 ? { date: top.date, contributions: top.count } : null,
+		commits: 0,
+		languages: [],
+		publicProjects: [],
+	};
+}
+
 /** Tools by "source.tool". */
 type Tool = (input: Record<string, unknown>, today: string) => unknown;
 const TOOLS: Record<string, Tool> = {
 	"hevy.weeks": (i, today) => hevyWeeks(today, Number(i.weeks ?? 8)),
+	"github.contributions": (i, today) => githubContributions(today, Number(i.days ?? 30)),
 };
 
 /** The stand-in, for a today ("YYYY-MM-DD"). A tool it doesn't have
