@@ -1,5 +1,5 @@
 {
-	"updated": "2026-12-11",
+	"updated": "2026-12-12",
 	"source": "goatcounter",
 	"code": "tristantimblin",
 	"metric": "visitors",
@@ -543,6 +543,10 @@
 		{
 			"date": "2026-12-11",
 			"visitors": 5
+		},
+		{
+			"date": "2026-12-12",
+			"visitors": 9
 		}
 	],
 	"pathDays": [
@@ -785,6 +789,21 @@
 			"date": "2026-12-05",
 			"path": "/txt/subhumans/",
 			"visitors": 2
+		},
+		{
+			"date": "2026-12-12",
+			"path": "/txt/no-honey-we-have-a-dashboard-at-home/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-12",
+			"path": "/txt/subhumans/",
+			"visitors": 2
+		},
+		{
+			"date": "2026-12-12",
+			"path": "/txt/webography/",
+			"visitors": 1
 		}
 	],
 	"paths": {
@@ -813,20 +832,20 @@
 			"recent": 1
 		},
 		"/txt/no-honey-we-have-a-dashboard-at-home/": {
-			"reads": 29,
-			"recent": 1
+			"reads": 30,
+			"recent": 2
 		},
 		"/txt/subhumans/": {
-			"reads": 14,
-			"recent": 4
+			"reads": 16,
+			"recent": 6
 		},
 		"/txt/tahoe-mountain-hair/": {
 			"reads": 1,
 			"recent": 1
 		},
 		"/txt/webography/": {
-			"reads": 6,
-			"recent": 6
+			"reads": 7,
+			"recent": 7
 		},
 		"/txt/why-i-joined-fisker/": {
 			"reads": 22,
