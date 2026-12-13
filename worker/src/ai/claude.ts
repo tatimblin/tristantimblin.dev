@@ -145,8 +145,11 @@ export const tools = (today: string, reg: Registry = REGISTRY): Anthropic.Beta.B
  *  answered by the fallback model has its own cache. A second breakpoint,
  *  on the last block of the earlier turns (ai/history.ts), lets a follow-up
  *  read the conversation so far from cache; each turn writes only what the
- *  last one added. No automatic caching: it would mark the unique tail (the
- *  question, the tool results) and only add write cost. */
+ *  last one added. A third, on a round's tool results when they're big and
+ *  more steps follow (writing's posts, before quote and the words:
+ *  ai/converse.ts CACHE_RESULTS_MIN), lets those steps read the posts from
+ *  cache. No automatic caching: it would mark every unique tail (the
+ *  question, every tool result) and mostly add write cost. */
 export function request(today: string, reg: Registry = REGISTRY, model: ModelId = MODEL) {
 	return {
 		model,

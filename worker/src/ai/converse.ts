@@ -68,6 +68,11 @@ const DECLINED = "Declined: the visitor was shown the fixed answer listing what 
  *  that asks for it (`extraRound`: writing, quote), so a quote refused can
  *  be fixed and called again. The deadline still holds. */
 export const MAX_ROUNDS = 3;
+/** The fewest characters (about 500 tokens) of a round's results worth a
+ *  cache breakpoint: writing's posts are thousands. Writing them to the
+ *  cache costs a quarter more than reading them once uncached; each step
+ *  after reads them at a twentieth. */
+export const CACHE_RESULTS_MIN = 2000;
 /** The whole turn's budget for the model, tool time included. */
 export const DEADLINE_MS = 20_000;
 /** The longest a stream may go quiet, its first token included. Under the
@@ -197,6 +202,8 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 	let declined: string | undefined;
 	let rounds = 0;
 	let steps = 0;
+	// This turn's tool results that carry a cache breakpoint (at most one).
+	let marked: Anthropic.Beta.BetaToolResultBlockParam[] = [];
 	const totals = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
 
 	// Sentences held back: before any tool has run this turn, a step's words
@@ -405,6 +412,17 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 			// The whole assistant turn goes back as it came, and every result in
 			// one user message.
 			messages.push({ role: "assistant", content: content as Anthropic.Beta.BetaContentBlockParam[] }, { role: "user", content: results });
+			// A big result before more steps (writing's posts, then quote, then
+			// words): a cache breakpoint on it, so the steps after read it from
+			// cache instead of paying for it again in full. One at a time: an
+			// earlier round's moves here (the lookback still reads its prefix),
+			// so system, history and this make three of the four allowed.
+			if (ran.slice(before).some((r) => reg.extraRound(r.call.name)) && results.reduce((n, r) => n + (typeof r.content === "string" ? r.content.length : 0), 0) >= CACHE_RESULTS_MIN) {
+				for (const b of marked) delete b.cache_control;
+				const b = results.at(-1) as Anthropic.Beta.BetaToolResultBlockParam;
+				b.cache_control = { type: "ephemeral" };
+				marked = [b];
+			}
 		}
 		finished = true;
 	} finally {

@@ -755,6 +755,58 @@ describe("reading his writing", () => {
 		expect(words(two.ev)).toBe(reply);
 	});
 
+	test("cache: writing's posts get a breakpoint, so quote's step and the words' read them from cache", async () => {
+		const steps = (): Step[] => [
+			{ content: [use("writing", { question: "how it works", posts: ["subhumans"] })] },
+			{ content: [use("quote", { quotes: [{ post: "subhumans", text: HOOKS }] }, "toolu_q")] },
+			{ content: [text("That's how the room is built.")] },
+		];
+		const { fake } = await run("how does sub-human work?", steps(), { load });
+		// Step 0 has no results; steps 1 and 2 mark writing's (message 2), not quote's.
+		expect(fake.sent.map((s) => markedAt(s.messages))).toEqual([[], [[2, 0]], [[2, 0]]]);
+		expect(JSON.stringify(fake.sent[2]).match(/cache_control/g)).toHaveLength(2);
+		// A small result (rides), or one with no more steps likely: no mark.
+		const rides = await run("how far?", [{ content: [use("rides", ALL)] }, { content: [text("I've ridden 552.3 miles over 125 rides.")] }]);
+		expect(rides.fake.sent.map((s) => markedAt(s.messages))).toEqual([[], []]);
+		// Writing twice: the mark moves to the newest, never more than one.
+		const twice = await run("how does sub-human work?", [
+			{ content: [use("writing", { question: "how it works", posts: ["subhumans"] })] },
+			{ content: [use("writing", { question: "", posts: ["why-i-joined-fisker"] }, "toolu_w2")] },
+			{ content: [text("That's how the room is built.")] },
+		], { load });
+		expect(twice.fake.sent.map((s) => markedAt(s.messages))).toEqual([[], [[2, 0]], [[4, 0]]]);
+
+		// What it saves, estimated (tokens as chars / 4, Sonnet 5.5's prices):
+		// each request's prefix up to its last breakpoint is read from cache
+		// when an earlier request wrote it (20 blocks of lookback), else
+		// written; the rest is uncached input.
+		const estimate = (sent: typeof fake.sent) => {
+			const cache = new Set<string>();
+			const t = { input: 0, write: 0, read: 0 };
+			for (const req of sent) {
+				const blocks = [JSON.stringify([req.tools, req.system]), ...req.messages.flatMap((m) => (Array.isArray(m.content) ? m.content.map((b) => JSON.stringify(b)) : [JSON.stringify(m.content)]))];
+				const marks = [0, ...req.messages.flatMap((m, i) => (Array.isArray(m.content) ? (m.content as Marked[]).flatMap((b, j) => (b.cache_control ? [1 + req.messages.slice(0, i).reduce((n, x) => n + (Array.isArray(x.content) ? x.content.length : 1), 0) + j] : [])) : []))];
+				const plain = (k: number) => blocks.slice(0, k + 1).join("").replace(/,?"cache_control":\{"type":"ephemeral"\}/g, "");
+				const size = (k: number) => Math.ceil(plain(k).length / 4);
+				const last = marks.at(-1)!;
+				let hit = -1;
+				for (let k = last; k >= Math.max(0, last - 20) && hit < 0; k--) if (cache.has(plain(k))) hit = k;
+				for (const k of marks) cache.add(plain(k));
+				const all = Math.ceil(blocks.join("").length / 4);
+				t.read += hit < 0 ? 0 : size(hit);
+				t.write += size(last) - (hit < 0 ? 0 : size(hit));
+				t.input += all - size(last);
+			}
+			return { ...t, micros: Math.round(t.input * 2 + t.write * 2.5 + t.read * 0.1) };
+		};
+		const after = estimate(fake.sent);
+		// Before: the same requests with no breakpoint on the results (the
+		// system prompt's still cached, as every earlier request wrote it).
+		const before = estimate(fake.sent.map((r) => ({ ...r, messages: JSON.parse(JSON.stringify(r.messages).replace(/,?"cache_control":\{"type":"ephemeral"\}/g, "")) })));
+		expect(after.micros).toBeLessThan(before.micros);
+		expect(after.input).toBeLessThan(before.input / 2);
+	});
+
 	test("words with no quote: they stand alone, with no card drawn late (the model chose not to quote)", async () => {
 		const reply = "I wrote about why Fisker's data matters for the people driving.";
 		const { ev } = await run("what do you think about machine learning?", [{ content: [use("writing", { question: "machine learning", posts: [] })] }, { content: [text(reply)] }], { load });
