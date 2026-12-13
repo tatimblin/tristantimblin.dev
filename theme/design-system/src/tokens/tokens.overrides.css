@@ -241,6 +241,9 @@
 	/* A sheet's top corners: the one thing that slides over a page (a post
 	   read from /chat), rounded so it reads as lifted, not boxed. */
 	--radius-sheet: 12px;
+	/* How far down the sheet stops: the chat stays in sight above it, a
+	   good gap on a desktop, less on a phone. */
+	--sheet-inset: clamp(var(--space-6), 8vh, var(--space-12));
 
 	/* The generated radius scale collapses onto the one corner: the design
 	   has a single radius, and a component that asks for a step still gets it.
@@ -264,6 +267,11 @@
 	);
 	--link-color: var(--hyperlink);
 	--link-hover-color: var(--link-color);
+	/* The sheet's shadow, cast UP over the chat it slides over (the theme's
+	   --sheet-shadow-ink): a close edge and a long soft fall. */
+	--shadow-sheet:
+		0 calc(-1 * var(--space-1)) var(--space-4) var(--sheet-shadow-ink),
+		0 calc(-1 * var(--space-5)) var(--space-11) var(--sheet-shadow-ink);
 }
 
 /* INSTRUMENT UI ------------------------------------------------------------

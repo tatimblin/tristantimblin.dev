@@ -28,7 +28,7 @@ export const RENDERERS: ReadonlyMap<string, Render> = new Map<string, Render>([
 	["stat@1", (d: StatData) => renderStat(d)],
 	["list@1", (d: ListData) => renderList(d)],
 	["quote@1", (d: QuoteData) => renderQuote(d)],
-	["quote@2", (d: QuoteLineData, act?: Act) => renderQuoteLine(d, act)],
+	["quote@2", (d: QuoteLineData) => renderQuoteLine(d)],
 ]);
 
 /** A widget's button as a DS Chip: a chip button that asks, or a chip link

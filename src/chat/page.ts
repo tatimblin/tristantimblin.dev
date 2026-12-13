@@ -1,11 +1,14 @@
 // The /chat page's life across the site's ClientRouter: the chat starts on
 // every arrival at /chat (Back and Forward too) and is torn down before the
 // page is swapped away, EXCEPT when it's left for a post read from a quote
-// card (sheet.ts). Then the chat is kept as it is: its whole <main>, live
-// (the transcript as drawn, the follow-up chips, the prompt line and what's
-// typed in it, the client running behind them, the signed state), with
-// where it was scrolled to and what had focus. On the next arrival at /chat
-// (Back, the sheet's ×) that same <main> is put in place of the fresh one
+// card: the post's sheet, /chat/<slug>/ (sheet.ts, article.ts). Then the
+// chat is kept as it is: its whole <main>, live (the transcript as drawn,
+// the follow-up chips, the prompt line and what's typed in it, the client
+// running behind them, the signed state), with where it was scrolled to and
+// what had focus. While the sheet is up that <main> is carried into the
+// sheet's page, behind it (`[data-sheet-backdrop]`, inert, dimmed), so the
+// chat stays in sight over the sheet's top. On the next arrival at /chat
+// (Back, the sheet's ×) the same <main> is put in place of the fresh one
 // before the swap, so the chat comes back exactly as it was left; the
 // client never restarts.
 //
@@ -16,7 +19,7 @@
 // seconds; aborting would lose the answer.
 
 import { start, type ChatElements } from "./client";
-import { arrivesAsSheet, isChat, watchSheetMoves, type SwapEvent } from "./sheet";
+import { articleSlug, isChat, sheetMove, watchSheetMoves, type SwapEvent } from "./sheet";
 
 interface Kept {
 	main: HTMLElement;
@@ -65,32 +68,42 @@ export function boot() {
 	document.addEventListener("astro:before-swap", (e) => {
 		const ev = e as SwapEvent;
 		const here = document.querySelector<HTMLElement>(".chat-page");
-		if (here && running) {
-			// Off to a post as a sheet (a card's move, or Forward to one): keep
-			// the chat as it is.
-			if (arrivesAsSheet(ev)) {
+		if (here && running && isChat(ev.from.pathname)) {
+			// Off to a post's sheet (a card's link, or Forward to one): keep the
+			// chat as it is. Anywhere else: the chat ends.
+			if (sheetMove(ev.from, ev.to) === "up") {
 				kept = { main: here, scrollTop: byId("chat-scroll")?.scrollTop ?? 0, focus: document.activeElement as HTMLElement | null };
+			} else {
+				const stop = running;
+				running = undefined;
+				kept = null;
+				void stop.then((s) => s());
 				return;
 			}
-			const stop = running;
-			running = undefined;
-			kept = null;
-			void stop.then((s) => s());
-			return;
 		}
-		// Back to the chat that was kept: it replaces the fresh one.
-		const fresh = ev.newDocument.querySelector<HTMLElement>(".chat-page");
-		if (kept && fresh && isChat(ev.to.pathname)) {
+		if (!kept) return;
+		// Where the kept chat was last seen scrolled (behind a sheet, a reply
+		// may have moved it).
+		if (kept.main.isConnected) kept.scrollTop = byId("chat-scroll")?.scrollTop ?? kept.scrollTop;
+		if (articleSlug(ev.to.pathname)) {
+			// Up comes a sheet: the chat behind it.
+			ev.newDocument.querySelector("[data-sheet-backdrop]")?.append(kept.main);
+			restoring = kept;
+		} else if (isChat(ev.to.pathname)) {
+			// Back to the chat that was kept: it replaces the fresh one.
+			const fresh = ev.newDocument.querySelector<HTMLElement>(".chat-page");
+			if (!fresh) return;
 			fresh.replaceWith(kept.main);
 			restoring = kept;
 			kept = null;
 		}
 	});
 
-	// The scroll goes back as soon as the kept chat is in, before the view
-	// transition's snapshot of it.
+	// The scroll goes back as soon as the kept chat is in (a moved node
+	// forgets it), before the view transition's snapshot of it.
 	document.addEventListener("astro:after-swap", () => {
 		const scroller = restoring && byId("chat-scroll");
 		if (scroller && restoring) scroller.scrollTop = restoring.scrollTop;
+		if (!isChat(location.pathname)) restoring = null;
 	});
 }

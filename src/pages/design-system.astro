@@ -60,6 +60,7 @@ import Knobs from "@whois/design-system/Knobs";
 import KnobGroup from "@whois/design-system/KnobGroup";
 import Knob from "@whois/design-system/Knob";
 import ThemePage from "@whois/design-system/ThemePage";
+import { articlePath } from "../chat/sheet";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -154,7 +155,7 @@ const chatQuote = {
 	],
 } as const;
 // quote@2: one line of a post, the card a quote; its footer the real link
-// that, in /chat, reads the post as a sheet over the chat at the line.
+// to the post's sheet over the chat, at the line (/chat/<slug>/?q=…#section).
 const chatQuoteLine = {
 	name: "posts",
 	title: "txt / 011 · How it's built",
@@ -1426,7 +1427,7 @@ assertions:
 											<Blockquote>
 												<Body>{d.text}</Body>
 												<Mono as="footer">
-													<Anchor href={d.href}>{`${d.post} · ${d.date}`}</Anchor>
+													<Anchor href={articlePath(d) ?? d.href}>{`${d.post} · ${d.date}`}</Anchor>
 												</Mono>
 											</Blockquote>
 										) : t.kind === "quote@1" ? (
