@@ -9,7 +9,7 @@ import type { Source } from "../source";
 import { tokensOf } from "./cinemoo";
 import { collect } from "./collect";
 import { snapshot } from "./read";
-import { filmCounts, filmShowings, recentFilms } from "./tools";
+import { filmCounts, filmShowings, upcomingFilms, recentFilms } from "./tools";
 
 export const amc: Source = {
 	name: "amc",
@@ -30,5 +30,6 @@ export const amc: Source = {
 		recent: (db, i) => recentFilms(db, i),
 		counts: (db, i) => filmCounts(db, i),
 		film: (db, i) => filmShowings(db, i),
+		upcoming: (db) => upcomingFilms(db),
 	},
 };

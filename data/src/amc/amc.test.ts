@@ -11,7 +11,8 @@ import { CLIENT_ID, MCP_URL, REFRESH_KEY, rpcBody, TOKEN_URL, type Tokens, type 
 import { collect } from "./collect";
 import { fileRows, importSQL } from "./import";
 import { snapshot } from "./read";
-import { filmCounts, filmShowings, recentFilms } from "./tools";
+import { filmCounts, filmShowings, recentFilms, upcomingFilms } from "./tools";
+import { buildFilms } from "../../../src/widgets/amc/amc";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
@@ -63,17 +64,19 @@ describe("import and snapshot", () => {
 });
 
 /** A small history: two films in three showings, and one booked ahead. */
-function small() {
+function small(extra: object[] = []) {
 	const db = testDB();
 	const movies = [
-		{ id: "AMCID-77", name: "Ferrari", poster: null, theatre: "AMC Kabuki 8", date: "January 10, 2024", time: "7:45pm", day: "Wednesday", iso: "2024-01-10", start: "2024-01-10T19:45" },
+		{ id: "AMCID-77", name: "Ferrari", poster: "https://amc-theatres-res.cloudinary.com/v1/amc-cdn/ferrari.jpg", theatre: "AMC Kabuki 8", date: "January 10, 2024", time: "7:45pm", day: "Wednesday", iso: "2024-01-10", start: "2024-01-10T19:45" },
 		{ id: null, name: "Dune: Part Two", poster: null, theatre: "AMC Metreon 16", date: "March 1, 2024", time: "7:00pm", day: "Friday", iso: "2024-03-01", start: "2024-03-01T19:00" },
 		{ id: null, name: "Dune: Part Two", poster: null, theatre: "AMC Kabuki 8", date: "March 9, 2024", time: "7:00pm", day: "Saturday", iso: "2024-03-09", start: "2024-03-09T19:00" },
 		{ id: null, name: "Booked Ahead", poster: null, theatre: "AMC Kabuki 8", date: "January 1, 2027", time: "7:00pm", day: "Friday", iso: "2027-01-01", start: "2027-01-01T19:00", upcoming: true },
+		...extra,
 	];
 	const films = {
 		"ferrari-renamed": { title: "Ferrari", imdb_id: "tt3758542", primary_genre: "Biopic", amc_id: "AMCID-77" },
-		"dune-part-two": { title: "Dune: Part Two", imdb_id: "tt15239678", primary_genre: "Sci-Fi" },
+		"dune-part-two": { title: "Dune: Part Two", imdb_id: "tt15239678", primary_genre: "Sci-Fi", tmdb_poster: "/dune2.jpg" },
+		"booked-ahead": { title: "Booked Ahead", imdb_id: "tt0000001", primary_genre: "Drama", poster: "https://example.com/hand.jpg", tmdb_poster: "/ignored.jpg" },
 	};
 	db.sqlite.exec(importSQL({ updated: "2026-12-12T13:00:00Z", movies }, films));
 	db.sqlite.exec(`UPDATE amc_orders SET raw = '{"seats":"SEAT-ZZ9","valueCents":"987654","orderNumber":"ORD-XYZ-555"}'`);
@@ -82,14 +85,52 @@ function small() {
 
 describe("tools", () => {
 	test("recent: newest seen first, joined by AMC id or name; nothing booked ahead", async () => {
-		const r = await recentFilms(small(), { limit: "2" }, NOW);
+		const r = await recentFilms(small(), { limit: "2" }, Date.parse("2026-12-01T14:00:00Z") / 1000);
 		expect(r.total).toBe(3);
 		expect(r.films.map((f) => [f.name, f.date, f.genre])).toEqual([
 			["Dune: Part Two", "2024-03-09", "Sci-Fi"],
 			["Dune: Part Two", "2024-03-01", "Sci-Fi"],
 		]);
-		const all = await recentFilms(small(), {}, NOW);
-		expect(all.films.at(-1)).toEqual({ name: "Ferrari", date: "2024-01-10", day: "Wednesday", theatre: "AMC Kabuki 8", genre: "Biopic", imdb: "tt3758542" });
+		const all = await recentFilms(small(), {}, Date.parse("2026-12-01T14:00:00Z") / 1000);
+		expect(all.films.at(-1)).toEqual({
+			name: "Ferrari",
+			date: "2024-01-10",
+			day: "Wednesday",
+			theatre: "AMC Kabuki 8",
+			genre: "Biopic",
+			imdb: "tt3758542",
+			poster: "https://amc-theatres-res.cloudinary.com/image/upload/c_fill,ar_2:3,w_240/v1/amc-cdn/ferrari.jpg",
+		});
+	});
+
+	test("posters are the homepage card's: hand, then TMDB, then AMC", async () => {
+		const db = small();
+		const tools = Object.fromEntries(
+			[...(await recentFilms(db, { limit: 25 }, NOW)).films, ...(await upcomingFilms(db, NOW)).films].map((f) => [f.name, f.poster]),
+		);
+		const rows = db.sqlite.query("SELECT name, iso, poster FROM amc_orders").all() as { name: string; iso: string; poster: string | null }[];
+		const films = Object.fromEntries(
+			(db.sqlite.query("SELECT key, poster, tmdb_poster, amc_id FROM amc_films").all() as { key: string; poster: string | null; tmdb_poster: string | null; amc_id: string | null }[]).map((f) => [f.key, f]),
+		);
+		const card = Object.fromEntries(buildFilms(rows.map((r) => ({ id: null, ...r })) as never, films as never).map((f) => [f.n, f.p]));
+		for (const name of ["Ferrari", "Dune: Part Two", "Booked Ahead"]) expect(tools[name]).toBe(card[name]);
+		expect(tools["Dune: Part Two"]).toBe("https://image.tmdb.org/t/p/w185/dune2.jpg");
+		expect(tools["Booked Ahead"]).toBe("https://example.com/hand.jpg");
+	});
+
+	test("upcoming: today or later, soonest first, no theatre, time or ids", async () => {
+		const db = small([{ id: null, name: "Tonight", poster: null, theatre: "AMC Metreon 16", date: "December 12, 2026", time: "9:00pm", day: "Saturday", iso: "2026-12-12", start: "2026-12-12T21:00" }]);
+		// 2026-12-12 at 10pm Pacific is already the 13th in UTC: tonight's showing still counts as today.
+		const tonight = Date.parse("2026-12-13T06:00:00Z") / 1000;
+		expect(await upcomingFilms(db, tonight)).toEqual({
+			films: [
+				{ name: "Tonight", date: "2026-12-12", day: "Saturday", genre: "Other", imdb: null, poster: null },
+				{ name: "Booked Ahead", date: "2027-01-01", day: "Friday", genre: "Drama", imdb: "tt0000001", poster: "https://example.com/hand.jpg" },
+			],
+		});
+		const json = JSON.stringify(await upcomingFilms(db, tonight));
+		for (const secret of ["AMC Kabuki", "AMC Metreon", "7:00pm", "9:00pm", "SEAT-ZZ9", "987654", "AMCID-77"]) expect(json).not.toContain(secret);
+		expect((await upcomingFilms(db, Date.parse("2027-01-02T20:00:00Z") / 1000)).films).toEqual([]);
 	});
 
 	test("counts by genre, theatre, month and year", async () => {

@@ -95,8 +95,7 @@ they publish only what the site already does.
   snapshot is `{ amc, films }`: today's `amc.json` and `amc-films.json`,
   which the nightly pulls into both files (`tools/data/pull.mjs`). The
   committed files import once with `importSQL` (`src/amc/import.ts`).
-  Tools: `recent`, `counts`, `film` (seen films only: no prices, seats, ids
-  or bookings).
+  Tools: `recent` (with each film's poster, picked as the homepage card picks it: `src/widgets/amc/poster.ts`), `counts`, `film`, and `upcoming` (films booked for today or later by date, with genre, IMDb id and poster; no theatre, time, seats or ids).
 
   Seeding the token (once, or after the chain breaks: the run's error says
   so). Sign in to Cinemoo's MCP with any OAuth client (client
