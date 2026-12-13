@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import type Anthropic from "@anthropic-ai/sdk";
 import { ask, NO_ANSWER } from "../core/ask";
@@ -66,7 +67,7 @@ describe("converse", () => {
 		const g = ask("q", src(), { today: TODAY, model: claudeModel(fake.stream, () => {}) });
 		let e = await g.next();
 		while (!e.done && e.value.type !== "text") e = await g.next();
-		expect(e.value).toEqual({ type: "text", id: "t1", delta: "First one here." });
+		expect(e.value).toEqual({ type: "text", id: "t1", delta: "First one here.", by: "model" });
 		expect(fake.served[1]).toBeLessThan(fake.total[1]!);
 		await g.return(undefined);
 	});
@@ -195,7 +196,7 @@ describe("converse", () => {
 			{ content: [use("rides", ALL)] },
 			{ content: [text("I've ridden 2,000 miles since Dec 3. Wow.")] },
 		]);
-		expect(texts(ev)).toEqual([{ type: "text", id: "t1", delta: await template(ALL) }]);
+		expect(texts(ev)).toEqual([{ type: "text", id: "t1", delta: await template(ALL), by: "template" }]);
 		expect(fake.aborted[1]).toBe(true);
 		expect(reply).toEqual([expect.objectContaining({ used: "template", reason: "ungrounded", ungrounded: ["Dec 3", "2,000"], sentences: 0 })]);
 	});
@@ -269,7 +270,7 @@ describe("converse", () => {
 		// One sticker an answer, however many widgets.
 		expect(ev.filter((e) => e.type === "doodle")).toHaveLength(1);
 		const t = await template(ALL);
-		expect(texts(ev)).toEqual([{ type: "text", id: "t1", delta: [t, t, t].join(" ") }]);
+		expect(texts(ev)).toEqual([{ type: "text", id: "t1", delta: [t, t, t].join(" "), by: "template" }]);
 		expect(reply).toEqual([expect.objectContaining({ used: "template", reason: "tool_cap", rounds: 3, steps: 4, tools: 3 })]);
 		expect(usage.map((u) => u.step)).toEqual([0, 1, 2, 3]);
 	});
@@ -588,7 +589,7 @@ describe("profile, decline and follow-ups", () => {
 		const base = request(TODAY);
 		const names = base.tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
-		expect(names).toEqual(["about", "decline", "now_playing", "posts", "profile", "read_post", "rides"]);
+		expect(names).toEqual(["about", "decline", "now_playing", "posts", "profile", "quote", "rides", "writing"]);
 		for (const { fake } of turns)
 			for (const sent of fake.sent) {
 				expect(JSON.stringify(sent.tools)).toBe(JSON.stringify(base.tools));
@@ -653,71 +654,76 @@ describe("posts", () => {
 	});
 });
 
-describe("reading a post", () => {
-	const ROOM = {
-		kind: "txt",
-		slug: "room",
-		title: "Introducing the Room",
-		description: "Teammates' agents, in the loop.",
-		date: "2026-10-13",
-		tags: ["developer-tools"],
-		url: "/txt/room/",
-		number: "txt / 002",
-		headings: ["How it's built", "Try it"],
-		passages: [
-			{ text: "Working beside an agent can get lonely. The work moves fast, and a room keeps everyone in it." },
-			{ heading: "How it's built", anchor: "how-its-built", text: "It runs as a hooks module and adds a networking layer between sessions. No server: a room lives on the machine that opened it." },
-			{ heading: "Try it", anchor: "try-it", text: "Install the plugin from any session.\nYou need Node 22 or later." },
-		],
-	};
-	const OLD = { ...ROOM, slug: "desk", title: "The Mega Desk", description: "An 8-foot desk.", date: "2025-04-06", number: "txt / 001", headings: [], passages: [{ text: "Burnt ash, three times over." }] };
-	const load = memoryLoader((name) => (name === "posts.json" ? JSON.stringify([ROOM, OLD]) : CSV), { live: { spotify: async () => null } });
+describe("reading his writing", () => {
+	// The repo's own index: writing and quote name posts by the bundled slugs.
+	const INDEX = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");
+	const load = memoryLoader((name) => (name === "posts.json" ? INDEX : CSV), { live: { spotify: async () => null } });
 	const LATEST = { query: "", kind: "txt", sort: "newest", limit: 1 };
+	const HOOKS = "It runs as a Claude Code hooks module";
+	const widgetsOf = (ev: AskEvent[]) => ev.filter((e): e is Extract<AskEvent, { type: "widget" }> => e.type === "widget");
 
-	test("\"what's it about?\" after the latest post: the model passes the slug it was shown, and quotes the post", async () => {
-		const one = await turnOf("what's your latest post?", [], [{ content: [use("posts", LATEST)] }, { content: [text('My latest post is "Introducing the Room".')] }], { load });
-		// The result the model read, and the transcript keeps, carries the slug.
-		expect(JSON.parse(one.kept!.rounds[0]!.results[0]!.content).data.posts[0].slug).toBe("room");
-		const reply = 'It\'s about working beside an agent: "the work moves fast, and a room keeps everyone in it."';
-		const two = await turnOf("what's it about?", [one.kept!], [{ content: [use("read_post", { post: "room", question: "" })] }, { content: [text(reply)] }], { load });
-		// The follow-up's first request carries the earlier result, slug and all.
-		const sent = JSON.stringify(two.fake.sent[0]!.messages);
-		expect(sent).toContain('\\"slug\\":\\"room\\"');
-		expect(two.ev.find((e) => e.type === "tool")).toMatchObject({ name: "read_post", args: { post: "room" } });
-		expect(two.ev.find((e) => e.type === "widget")).toMatchObject({
-			kind: "quote",
-			data: { title: "Introducing the Room", meta: "txt / 002 · Oct 2026", items: [{ cite: "Intro", href: "https://tristantimblin.dev/txt/room/" }] },
-		});
+	test("\"what's it about?\" after the latest post: writing on the slug it was shown, quote, a line of its own; the card is the quote", async () => {
+		const one = await turnOf("what's your latest post?", [], [{ content: [use("posts", LATEST)] }, { content: [text('My latest post is "Introducing sub-human: subagents, for humans".')] }], { load });
+		const reply = "It's about putting coworkers back in the loop while each works with an agent.";
+		const two = await turnOf(
+			"what's it about?",
+			[one.kept!],
+			[
+				{ content: [use("writing", { question: "", posts: ["subhumans"] })] },
+				{ content: [use("quote", { quotes: [{ post: "subhumans", text: "sub-human puts coworkers and friends back in the loop" }] }, "toolu_q")] },
+				{ content: [text(reply)] },
+			],
+			{ load },
+		);
+		expect(two.ev.filter((e) => e.type === "tool" && e.state === "done").map((e) => (e as { name: string }).name)).toEqual(["writing", "quote"]);
+		const cards = widgetsOf(two.ev);
+		expect(cards).toHaveLength(1);
+		expect(cards[0]).toMatchObject({ kind: "quote", v: 2, data: { slug: "subhumans", post: "Introducing sub-human: subagents, for humans", href: "https://tristantimblin.dev/txt/subhumans/" } });
+		expect((cards[0]!.data as { text: string }).text).toStartWith("sub-human puts coworkers and friends back in the loop");
 		expect(words(two.ev)).toBe(reply);
+		expect(texts(two.ev).every((t) => t.by === "model")).toBe(true);
+		// The transcript keeps which posts were read, not their text.
+		const kept = JSON.parse(two.kept!.rounds[0]!.results[0]!.content);
+		expect(kept.data.articles[0]).toMatchObject({ slug: "subhumans" });
+		expect(two.kept!.rounds[0]!.results[0]!.content.length).toBeLessThan(2000);
 	});
 
-	test("how does it work: the mechanism's passage, linked to its section", async () => {
-		const reply = 'It "runs as a hooks module and adds a networking layer between sessions."';
-		const { ev } = await run("how does the room work?", [{ content: [use("read_post", { post: "room", question: "how does it work" })] }, { content: [text(reply)] }], { load });
-		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "quote", data: { items: [{ cite: "How it's built", href: "https://tristantimblin.dev/txt/room/#how-its-built" }] } });
+	test("a quote of someone else's words is refused with the reason; the model fixes it in the extra round", async () => {
+		const { ev, fake } = await run("what did you say about Open SWE?", [
+			{ content: [use("writing", { question: "open swe", posts: ["asserting-on-agent-behavior", "subhumans"] })] },
+			{ content: [use("quote", { quotes: [{ post: "asserting-on-agent-behavior", text: "I typically make everything in Open SWE agentic" }] }, "toolu_bad")] },
+			{ content: [use("quote", { quotes: [{ post: "subhumans", text: HOOKS }] }, "toolu_good")] },
+			{ content: [text("That's how the room is built.")] },
+		], { load });
+		// The refusal went back to the model as an error, with whose words they are.
+		const results = JSON.stringify(fake.sent[2]!.messages.at(-1));
+		expect(results).toContain('"is_error":true');
+		expect(results).toContain("Brace Sproul");
+		expect(widgetsOf(ev)).toHaveLength(1);
+		expect(widgetsOf(ev)[0]!.data).toMatchObject({ slug: "subhumans", anchor: "how-its-built" });
+		// Four requests: three rounds of tools (one past MAX_ROUNDS), then words.
+		expect(fake.sent).toHaveLength(4);
+	});
+
+	test("words with no quote: the best line's card is drawn late, so the answer links what it read", async () => {
+		const reply = "I wrote about why Fisker's data matters for the people driving.";
+		const { ev } = await run("what do you think about machine learning?", [{ content: [use("writing", { question: "machine learning", posts: [] })] }, { content: [text(reply)] }], { load });
 		expect(words(ev)).toBe(reply);
+		const cards = widgetsOf(ev);
+		expect(cards).toHaveLength(1);
+		expect(cards[0]!.data).toMatchObject({ slug: "why-i-joined-fisker" });
 	});
 
-	test("a misquote falls back to the template, which quotes the post itself", async () => {
-		for (const bad of ['I wrote that it "runs as a Claude Code plugin."', "In “Introducing the Room” I said “the room is free forever.”"]) {
-			const { ev, reply } = await run("is the room a plugin?", [{ content: [use("read_post", { post: "room", question: "is it a plugin" })] }, { content: [text(bad)] }], { load });
-			expect(words(ev)).toBe('In "Introducing the Room" I wrote: "Install the plugin from any session. …"');
-			expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
-		}
+	test("a misquote in the words falls back to the template, which quotes the post itself, and the late card", async () => {
+		const { ev, reply } = await run("how does sub-human work?", [{ content: [use("writing", { question: "how does it work", posts: ["subhumans"] })] }, { content: [text('I wrote that it "runs as a VS Code extension."')] }], { load });
+		expect(reply[0]).toMatchObject({ used: "template" });
+		expect(words(ev)).toStartWith('In "Introducing sub-human: subagents, for humans" I wrote: "');
+		expect(texts(ev).at(-1)!.by).toBe("template");
+		expect(widgetsOf(ev)[0]!.data).toMatchObject({ slug: "subhumans", anchor: "how-its-built" });
 	});
 
-	test("an exact quote passes, curly quotes and a cut and all; a reply with the post's names too", async () => {
-		const reply = "Yes: in “Introducing the Room” I wrote “Install the plugin from any session…” and it needs Node 22.";
-		const { ev, reply: log } = await run("is the room a plugin?", [{ content: [use("read_post", { post: "room", question: "is it a plugin" })] }, { content: [text(reply)] }], { load });
-		expect(words(ev)).toBe(reply);
-		expect(log[0]).toMatchObject({ used: "model" });
-	});
-
-	test("after posts, a quote from the passage the search matched passes; one it didn't return doesn't", async () => {
-		const search = { query: "room networking", kind: "any", sort: "relevance", limit: 3 };
-		const good = await run("anything on networking rooms?", [{ content: [use("posts", search)] }, { content: [text('Yes: it "adds a networking layer between sessions."')] }], { load });
-		expect(good.reply[0]).toMatchObject({ used: "model" });
-		const bad = await run("anything on networking rooms?", [{ content: [use("posts", search)] }, { content: [text('Yes: "Install the plugin from any session."')] }], { load });
-		expect(bad.reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
+	test("quote with nothing read this turn or before: refused, so the model reads first", async () => {
+		const { fake } = await run("quote something", [{ content: [use("quote", { quotes: [{ post: "subhumans", text: HOOKS }] })] }, { content: [text("Let me read first.")] }], { load });
+		expect(JSON.stringify(fake.sent[1]!.messages.at(-1))).toContain("call writing first");
 	});
 });

@@ -6,6 +6,7 @@ import { bikeRides } from "./bike-rides";
 import { nowPlaying } from "./now-playing";
 import { posts } from "./posts";
 import { profile } from "./profile";
-import { readPostCapability } from "./read-post";
+import { quote } from "./quote";
+import { writing } from "./writing";
 
-export const REGISTRY = defineRegistry([bikeRides, nowPlaying, profile, posts, readPostCapability]);
+export const REGISTRY = defineRegistry([bikeRides, nowPlaying, profile, posts, writing, quote]);

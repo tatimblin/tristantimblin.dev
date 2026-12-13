@@ -7,7 +7,7 @@
 // What a post says here is what the index carries for a search: its title,
 // number, date, one-line description, and the passage the search matched
 // best, word for word. The model is told to say no more than those
-// (toModel's `note`), and to read a post with read_post (read-post.ts) for
+// (toModel's `note`), and to read posts with writing (writing.ts) for
 // more. A reply after this tool is held to its names (`names`: titles,
 // links) as well as its numbers and dates, like the profile's, and to its
 // words in quotation marks (`quotes`).
@@ -28,10 +28,11 @@ export const POST_LIMITS = [1, 2, 3, 4, 5] as const;
 export const DEMO_QUESTION = "show me a demo";
 export const DEMO_INPUT = { kind: "demo" as const, sort: "newest" as const, limit: 1 as const };
 
-/** "what's your latest post about?": read_post on the newest post, for
- *  free (read-post.ts's template), offered after the latest. */
+/** "what's your latest post about?": writing on the newest post (no
+ *  question, no posts), for free (writing.ts's template), offered after
+ *  the latest. */
 export const LATEST_ABOUT = "what's your latest post about?";
-export const LATEST_ABOUT_INPUT = { post: "", question: "" };
+export const LATEST_ABOUT_INPUT = { question: "", posts: [] as string[] };
 
 /** The whole list of posts, on the site. */
 export const POSTS_HOME = { href: `${SITE_ORIGIN}/txt/`, text: "tristantimblin.dev/txt" };
@@ -43,7 +44,7 @@ export interface PostsResult extends SearchResult {
 }
 
 /** A hit as the model reads it: no url (the card links each post), its
- *  slug (for read_post), and the passage the search matched best, whole,
+ *  slug (for writing), and the passage the search matched best, whole,
  *  with its section, or else the sentence. */
 const forModel = (h: Hit) => ({
 	slug: h.entry.slug,
@@ -141,7 +142,7 @@ export const posts = defineCapability({
 	topic: "what he's written",
 	hint: "what I've written and the demos I've made",
 	description:
-		"Searches Tristan's own posts (written pieces at /txt) and demos (interactive experiments at /demo) on his site. Call it for \"what have you written about…\", \"do you have a post on…\", \"any demos?\", \"show me a demo\", \"your latest post\" or \"what did you write recently?\". Returns each match's slug, title, kind, number (\"txt / 005\"), date, one-line description and the passage of it that matched best, word for word: say nothing about a post beyond them, and for more of what one says (\"what's it about?\", \"how does it work?\") call read_post with its slug. No matches means nothing he's written is about that: say so, and don't offer unrelated posts.",
+		"Searches Tristan's own posts (written pieces at /txt) and demos (interactive experiments at /demo) on his site. Call it for \"what have you written about…\", \"do you have a post on…\", \"any demos?\", \"show me a demo\", \"your latest post\" or \"what did you write recently?\". Returns each match's slug, title, kind, number (\"txt / 005\"), date, one-line description and the passage of it that matched best, word for word: say nothing about a post beyond them, and for more of what one says (\"what's it about?\", \"how does it work?\") call writing with its slug in posts. No matches means nothing he's written is about that: say so, and don't offer unrelated posts.",
 	input,
 	trust: "own",
 	sources: [postsIndex],
@@ -158,7 +159,7 @@ export const posts = defineCapability({
 	toModel: (r) =>
 		r
 			? {
-					note: "Say nothing about a post beyond its title, number, date, description and passage below; quote a short phrase of a passage exactly, in quotation marks, or put it in your own words. Don't write a post's url: the card under your reply links each one. For more of what a post says, call read_post with its slug. An empty posts list means nothing Tristan has written matches: say that, without suggesting other posts.",
+					note: "Say nothing about a post beyond its title, number, date, description and passage below; quote a short phrase of a passage exactly, in quotation marks, or put it in your own words. Don't write a post's url: the card under your reply links each one. For more of what a post says, call writing with its slug in posts. An empty posts list means nothing Tristan has written matches: say that, without suggesting other posts.",
 					kind: r.kind,
 					sort: r.sort,
 					searched_for: r.terms,
@@ -220,7 +221,7 @@ export const posts = defineCapability({
 		const byTag = tag ? [{ label: tagQuestion(tag), input: { query: parseTagQuestion(tagQuestion(tag))! } }] : [];
 		if (kind === "demo" || r?.kind === "demo") return ["posts.latest", ...byTag, "bike.lifetime"];
 		// The newest post shown: what it's about, read for free.
-		const latest = r && !r.terms.length && r.hits[0]?.entry.kind === "txt" ? [{ label: LATEST_ABOUT, tool: "read_post", input: LATEST_ABOUT_INPUT }] : [];
+		const latest = r && !r.terms.length && r.hits[0]?.entry.kind === "txt" ? [{ label: LATEST_ABOUT, tool: "writing", input: LATEST_ABOUT_INPUT }] : [];
 		return [...latest, ...byTag, "posts.latest", { label: DEMO_QUESTION, input: DEMO_INPUT }];
 	},
 });

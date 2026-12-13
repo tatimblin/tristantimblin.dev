@@ -25,15 +25,45 @@ const shownText = (ev: AskEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.
 
 test("the tools are strict, with the month as a closed list", () => {
 	const all = tools(TODAY);
-	expect(all.map((t) => t.name)).toEqual(["about", "decline", "now_playing", "posts", "profile", "read_post", "rides"]);
+	expect(all.map((t) => t.name)).toEqual(["about", "decline", "now_playing", "posts", "profile", "quote", "rides", "writing"]);
 	for (const t of all) expect(t.strict).toBe(true);
-	const [, decline, music, posts, profile, readPost, rides] = all as Anthropic.Beta.BetaTool[] as [Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool];
-	expect(readPost.input_schema).toEqual({
+	const tool = (name: string) => all.find((t) => t.name === name) as Anthropic.Beta.BetaTool;
+	const [decline, music, posts, profile, quote, rides, writing] = ["decline", "now_playing", "posts", "profile", "quote", "rides", "writing"].map(tool) as [
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+	];
+	// Lists and nested objects, strict: no size bounds (strict tool use
+	// takes none: zod checks them when a call is parsed); slugs a closed list.
+	const SLUG = { type: "string", enum: expect.arrayContaining(["subhumans", "no-honey-we-have-a-dashboard-at-home"]) };
+	expect(writing.input_schema).toEqual({
 		type: "object",
-		required: ["post", "question"],
+		required: ["question", "posts"],
 		additionalProperties: false,
-		properties: { post: { type: "string", description: expect.any(String) }, question: { type: "string", description: expect.any(String) } },
+		properties: { question: { type: "string", description: expect.any(String) }, posts: { type: "array", items: SLUG, description: expect.any(String) } },
 	});
+	expect(quote.input_schema).toEqual({
+		type: "object",
+		required: ["quotes"],
+		additionalProperties: false,
+		properties: {
+			quotes: {
+				type: "array",
+				description: expect.any(String),
+				items: {
+					type: "object",
+					required: ["post", "text"],
+					additionalProperties: false,
+					properties: { post: { ...SLUG, description: expect.any(String) }, text: { type: "string", description: expect.any(String) } },
+				},
+			},
+		},
+	});
+	expect(JSON.stringify(all)).not.toMatch(/"(?:minItems|maxItems|minLength|maxLength|minimum|maximum)"/);
 	expect(posts.input_schema).toEqual({
 		type: "object",
 		required: ["query", "kind", "sort", "limit"],
