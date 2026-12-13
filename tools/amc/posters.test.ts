@@ -1,6 +1,6 @@
 // The TMDB poster step on a mocked fetch. Nothing here talks to TMDB.
 import { describe, expect, test } from "bun:test";
-import { pickMovie, posters, RECHECK_DAYS, resolvePoster, tmdbClient, tokenAuth } from "./posters.mjs";
+import { cinemooPosters, pickMovie, posters, RECHECK_DAYS, resolvePoster, tmdbClient, tokenAuth } from "./posters.mjs";
 
 const V3 = "0123456789abcdef0123456789abcdef";
 const V4 = "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJ4In0.c2lnbmF0dXJl";
@@ -169,3 +169,33 @@ describe("posters (the cache)", () => {
 		expect(r.cache.fixed).toEqual({ title: "Fixed", imdb_id: null, primary_genre: "Other", tmdb_id: 42, tmdb_poster: "/42.jpg" });
 	});
 });
+
+describe("cinemooPosters", () => {
+	const visits = [
+		{ title: "Dune: Part Two", posterPath: "/dune.jpg" },
+		{ title: "Dune: Part Two", posterPath: "/dune-later.jpg" },
+		{ title: "Wicked", posterPath: "https://example/wicked.jpg" },
+		{ title: "Air", posterPath: "/air.jpg" },
+		{ title: "Ferrari", posterPath: null },
+	];
+
+	test("fills a film TMDB gave no poster, first visit's path, and drops tmdb_checked", () => {
+		const cache = {
+			"dune-part-two": { title: "Dune: Part Two", imdb_id: "tt15239678", tmdb_id: 693134, tmdb_checked: "2026-12-01" },
+			wicked: { title: "Wicked", imdb_id: null },
+			ferrari: { title: "Ferrari", imdb_id: null },
+		};
+		const r = cinemooPosters(cache, visits);
+		expect(r.cache["dune-part-two"]).toEqual({ title: "Dune: Part Two", imdb_id: "tt15239678", tmdb_id: 693134, tmdb_poster: "/dune.jpg" });
+		// Not a TMDB path, and no path at all: left for TMDB's weekly re-check.
+		expect(r.cache.wicked).toBe(cache.wicked);
+		expect(r.cache.ferrari).toBe(cache.ferrari);
+		expect(r.found).toHaveLength(1);
+	});
+
+	test("never replaces a poster, nor one opted out by hand", () => {
+		const cache = { air: { title: "Air", tmdb_poster: "/tmdb-air.jpg" }, "dune-part-two": { title: "Dune: Part Two", tmdb_poster: null } };
+		expect(cinemooPosters(cache, visits)).toEqual({ cache, changed: false, found: [] });
+	});
+});
+

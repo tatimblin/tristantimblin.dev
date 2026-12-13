@@ -6,7 +6,7 @@
  * from TMDB's image CDN (src/widgets/amc/amc.ts, tmdbPosterUrl); no image is
  * downloaded or committed. AMC's own poster stays the fallback.
  *
- * Runs in the nightly Action right after enrich.mjs. For every cached film:
+ * Runs in the data Worker right after enrich (or by hand). For every cached film:
  *   - with an IMDb id: GET /3/find/{imdb_id}?external_source=imdb_id, the
  *     first movie result;
  *   - with a hand-set tmdb_id and no poster: GET /3/movie/{tmdb_id};
@@ -32,11 +32,14 @@
  *
  * Reads and writes D1, or the files with --json, or both with --json --d1
  * (store.mjs), as enrich.mjs does: only changed films are written to D1.
+ *
+ * The data Worker runs posters() after each collect (data/src/amc/collect.ts),
+ * with TMDB_TOKEN as its secret; store.mjs (node:fs) loads in main() only, so
+ * the Worker can bundle this file.
  */
 import { filmKey } from "../../src/widgets/amc/genres.ts";
 import { screeningYear, searchTitle } from "./enrich.mjs";
 import { changedFilms } from "./rows.mjs";
-import { openStores } from "./store.mjs";
 
 export const API = "https://api.themoviedb.org/3";
 /** A film TMDB had nothing for is asked again after this many days. */
@@ -174,6 +177,39 @@ export async function posters(movies, cache, get, today) {
 	return { cache: out, changed, found, missed, failed };
 }
 
+/** A TMDB poster path as TMDB and Cinemoo write it ("/abc.jpg"): what the
+ *  widget's tmdbPosterUrl accepts. */
+const TMDB_PATH = /^\/[\w.-]+\.(?:jpe?g|png|webp)$/;
+
+/**
+ * Cinemoo's poster for each film TMDB gave none: a visit's `posterPath` is a
+ * TMDB poster path too (the same path TMDB's own lookup chose for 93 of 97
+ * films, 2026-12), so it fills `tmdb_poster` when TMDB missed, failed, or
+ * wasn't asked (no token). TMDB stays first: its match goes by IMDb id, and
+ * a poster already chosen never changes. Films with a poster, or opted out
+ * by hand ("tmdb_poster": null), are left alone. `visits` are Cinemoo's,
+ * matched to a film by filmKey(title). Exported for the tests.
+ */
+export function cinemooPosters(cache, visits) {
+	const paths = new Map();
+	for (const v of visits ?? []) {
+		if (typeof v?.title !== "string" || typeof v?.posterPath !== "string" || !TMDB_PATH.test(v.posterPath)) continue;
+		const key = filmKey(v.title);
+		if (!paths.has(key)) paths.set(key, v.posterPath);
+	}
+	const out = { ...cache };
+	const found = [];
+	for (const [key, entry] of Object.entries(out)) {
+		if (!entry || "tmdb_poster" in entry) continue;
+		const path = paths.get(key) ?? (entry.title ? paths.get(filmKey(entry.title)) : undefined);
+		if (!path) continue;
+		const { tmdb_checked: _, ...rest } = entry;
+		out[key] = { ...rest, tmdb_poster: path };
+		found.push(`${entry.title ?? key} → ${path} (Cinemoo)`);
+	}
+	return { cache: out, changed: found.length > 0, found };
+}
+
 async function main() {
 	const token = process.env.TMDB_TOKEN;
 	if (!token?.trim()) {
@@ -187,6 +223,7 @@ async function main() {
 		return client(path, params);
 	};
 	const today = new Date().toISOString().slice(0, 10);
+	const { openStores } = await import("./store.mjs");
 	const result = await postersStores(openStores(), get, today);
 
 	for (const f of result.found) console.log(`Poster: ${f}`);

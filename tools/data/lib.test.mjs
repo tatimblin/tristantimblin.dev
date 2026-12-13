@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { checkBike, checkJson, checkVolo, hevyText, lastVoloRun, MAX_AGE_MS, pretty, PULLS, staleness } from "./lib.mjs";
+import { amcFiles, checkAmc, checkAmcFilms, checkBike, checkJson, checkVolo, hevyText, lastVoloRun, MAX_AGE_MS, pretty, PULLS, staleness } from "./lib.mjs";
 
 const committed = readFileSync(new URL("../../src/data/bike-stats.csv", import.meta.url), "utf8");
 const voloText = readFileSync(new URL("../../src/data/volo.json", import.meta.url), "utf8");
@@ -57,14 +57,19 @@ describe("checkVolo", () => {
 	test("the committed file passes against itself, and a new result or a cancelled fixture passes", () => {
 		expect(checkVolo(voloText, voloText)).toBeNull();
 		expect(checkVolo(voloText, null)).toBeNull();
-		const scored = volo();
-		const last = scored.seasons.at(-1);
-		const open = last.games.find((g) => !g.result);
+		// A committed file with a fixture still to play (the real one may have
+		// none left once a season ends).
+		const pending = volo();
+		const games = pending.seasons.at(-1).games;
+		games.push({ ...games.at(-1), result: null, for: null, against: null, forfeit: false });
+		const pendingText = text(pending);
+		const scored = JSON.parse(pendingText);
+		const open = scored.seasons.at(-1).games.find((g) => !g.result);
 		Object.assign(open, { result: "W", for: 10, against: 2 });
-		expect(checkVolo(text(scored), voloText)).toBeNull();
-		const cancelled = volo();
+		expect(checkVolo(text(scored), pendingText)).toBeNull();
+		const cancelled = JSON.parse(pendingText);
 		cancelled.seasons.at(-1).games = cancelled.seasons.at(-1).games.filter((g) => g.result);
-		expect(checkVolo(text(cancelled), voloText)).toBeNull();
+		expect(checkVolo(text(cancelled), pendingText)).toBeNull();
 	});
 
 	test("refuses junk, another shape, a lost season and lost results", () => {
@@ -108,3 +113,51 @@ describe("volo staleness", () => {
 		expect(staleness(thursday, at("2026-12-18T16:00:00Z"))).toMatch(/built 26h ago/);
 	});
 });
+
+describe("amc", () => {
+	const amcText = readFileSync(new URL("../../src/data/amc.json", import.meta.url), "utf8");
+	const filmsText = readFileSync(new URL("../../src/data/amc-films.json", import.meta.url), "utf8");
+	const amc = () => JSON.parse(amcText);
+	const films = () => JSON.parse(filmsText);
+
+	test("one snapshot, two files, as cinemoo.mjs and enrich.mjs wrote them", () => {
+		expect(amcFiles({ amc: amc(), films: films() })).toEqual([amcText, filmsText]);
+		expect(PULLS.amc.files.map((f) => f.file)).toEqual(["src/data/amc.json", "src/data/amc-films.json"]);
+		expect(PULLS.amc.maxAgeMs).toBeUndefined();
+	});
+
+	test("checkAmc: the committed file, a new showing, a new stamp or a cancelled booking pass", () => {
+		expect(checkAmc(amcText, amcText)).toBeNull();
+		expect(checkAmc(amcText, null)).toBeNull();
+		const booked = amc();
+		booked.updated = "2026-12-13T13:47:00.000Z";
+		booked.movies.push({ ...booked.movies.at(-1), name: "Booked", iso: "2027-01-01", upcoming: true });
+		expect(checkAmc(pretty(booked), amcText)).toBeNull();
+		expect(checkAmc(amcText, pretty(booked))).toBeNull();
+	});
+
+	test("checkAmc refuses junk, another shape, a malformed movie and a lost showing", () => {
+		expect(checkAmc("<html>", amcText)).toBe("not JSON");
+		expect(checkAmc(JSON.stringify({ movies: [] }), amcText)).toMatch(/shape/);
+		expect(checkAmc(JSON.stringify({ updated: null, movies: [] }), amcText)).toBe("no movies");
+		const bad = amc();
+		bad.movies[0].iso = "Dec 25";
+		expect(checkAmc(pretty(bad), amcText)).toBe("a malformed movie");
+		const lost = amc();
+		lost.movies.pop();
+		expect(checkAmc(pretty(lost), amcText)).toMatch(/fewer seen movies than committed \(122 < 123\)/);
+	});
+
+	test("checkAmcFilms: films are only ever added to", () => {
+		expect(checkAmcFilms(filmsText, filmsText)).toBeNull();
+		const added = films();
+		added["brand-new"] = { title: "Brand New", imdb_id: null, primary_genre: "Other" };
+		expect(checkAmcFilms(pretty(added), filmsText)).toBeNull();
+		const lost = films();
+		delete lost.air;
+		expect(checkAmcFilms(pretty(lost), filmsText)).toBe("1 committed film(s) missing (air)");
+		expect(checkAmcFilms("[]", filmsText)).toBe("not an object");
+		expect(checkAmcFilms(JSON.stringify({ "Bad Key": {} }), filmsText)).toBe("a malformed film");
+	});
+});
+

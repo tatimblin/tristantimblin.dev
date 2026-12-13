@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cookieHeader, mapColumns, parseCsv, parseShowtime, rotatedCookie, toMovies } from "./cinemoo.mjs";
+import { cookieHeader, mapColumns, parseCsv, parseShowtime, rotatedCookie, toMovies, toOrders, visitOrders } from "./cinemoo.mjs";
 
 describe("parseCsv", () => {
 	test("quotes, escaped quotes, commas and CRLF", () => {
@@ -75,6 +75,44 @@ describe("toMovies", () => {
 	});
 	test("names the header when it cannot map it", () => {
 		expect(() => toMovies([["a", "b"]])).toThrow("[a | b]");
+	});
+});
+
+describe("visitOrders", () => {
+	const v = (title, date, time, extra = {}) => ({ id: `id-${title}`, title, date, time, theatre: "AMC Kabuki 8", status: "active", excluded: false, needsReview: false, seats: ["F12"], ...extra });
+	const now = new Date(2026, 9, 31);
+
+	test("the same movies as the CSV's rows for the same showings, each with its visit", () => {
+		const visits = [v("Mean Girls", "2024-01-12", "19:00:00"), v("Ferrari", "2024-01-10", "19:45:00"), v("Future Film", "2030-01-01", "19:00:00")];
+		const rows = [
+			["showLocalDate", "showLocalTime", "movieTitle", "theatreName", "excluded", "status"],
+			...visits.map((x) => [x.date, x.time.slice(0, 5), x.title, x.theatre, "false", "ok"]),
+		];
+		const known = new Map([["ferrari", { id: 74138, poster: "https://example/ferrari.jpg" }]]);
+		const orders = visitOrders(visits, known, now);
+		expect(orders.map((o) => o.movie)).toEqual(toOrders(rows, known, now).map((o) => o.movie));
+		expect(orders[0].movie).toMatchObject({ id: 74138, name: "Ferrari", time: "7:45pm", start: "2024-01-10T19:45" });
+		expect(orders[0].raw).toBe(visits[1]);
+		expect(orders[2].movie.upcoming).toBe(true);
+	});
+
+	test("drops excluded, cancelled, refunded, unconfirmed, order-number and undated visits", () => {
+		const out = visitOrders(
+			[
+				v("Kept", "2024-01-10", null, { theatre: null }),
+				v("Excluded", "2024-01-10", "19:00:00", { excluded: true }),
+				v("Cancelled", "2024-01-10", "19:00:00", { status: "cancelled" }),
+				v("Refunded", "2024-01-10", "19:00:00", { status: "refunded" }),
+				v("Review", "2024-01-10", "19:00:00", { needsReview: true }),
+				v("Your AMC Order Number 1 from 1/1/2024", "2024-01-01", null),
+				v("Undated", null, null),
+				v("", "2024-01-10", null),
+				null,
+			],
+			new Map(),
+			now,
+		);
+		expect(out.map((o) => o.movie)).toEqual([{ id: null, name: "Kept", poster: null, theatre: null, date: "January 10, 2024", time: null, day: "Wednesday", iso: "2024-01-10", start: null }]);
 	});
 });
 

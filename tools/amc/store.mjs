@@ -4,19 +4,19 @@
  * before. `--json --d1` writes both, reading D1, for the side-by-side period
  * before the site builds from the data Worker's snapshot.
  */
-import { readFile, writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { D1Error, d1FromEnv } from "../data/d1.mjs";
 import { amcFromRows, filmsFromRows, replaceOrders, SELECT_FILMS, SELECT_ORDERS, SELECT_UPDATED, upsertFilms } from "./rows.mjs";
 
-export const AMC_PATH = fileURLToPath(new URL("../../src/data/amc.json", import.meta.url));
-export const FILMS_PATH = fileURLToPath(new URL("../../src/data/amc-films.json", import.meta.url));
+// node:fs loads on first use, not at the top: the data Worker's bundle
+// reaches this file (through the scripts' main()) and has no node:fs.
+const fs = () => import("node:fs/promises");
+const writeFile = async (path, text) => (await fs()).writeFile(path, text, "utf8");
 
 const json = (v) => `${JSON.stringify(v, null, "\t")}\n`;
 
 async function readJson(path, missing) {
 	try {
-		return JSON.parse(await readFile(path, "utf8"));
+		return JSON.parse(await (await fs()).readFile(path, "utf8"));
 	} catch (err) {
 		if (err?.code === "ENOENT" && missing !== undefined) return missing;
 		throw err;
@@ -24,16 +24,16 @@ async function readJson(path, missing) {
 }
 
 /** The committed files. */
-export function jsonStore({ amcPath = AMC_PATH, filmsPath = FILMS_PATH } = {}) {
+export function jsonStore({ amcPath = new URL("../../src/data/amc.json", import.meta.url), filmsPath = new URL("../../src/data/amc-films.json", import.meta.url) } = {}) {
 	return {
 		name: "json",
 		async readAmc() {
 			const prev = await readJson(amcPath, { movies: [] });
 			return Array.isArray(prev) ? { updated: null, movies: prev } : { updated: prev.updated ?? null, movies: prev.movies ?? [] };
 		},
-		writeAmc: ({ updated, movies }) => writeFile(amcPath, json({ updated, movies }), "utf8"),
+		writeAmc: ({ updated, movies }) => writeFile(amcPath, json({ updated, movies })),
 		readFilms: () => readJson(filmsPath, {}),
-		writeFilms: (cache) => writeFile(filmsPath, json(cache), "utf8"),
+		writeFilms: (cache) => writeFile(filmsPath, json(cache)),
 	};
 }
 

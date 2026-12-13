@@ -1,11 +1,29 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, mock, test } from "bun:test";
 import committedAmc from "../../../src/data/amc.json";
 import committedFilms from "../../../src/data/amc-films.json";
+import { toMovies } from "../../../tools/amc/cinemoo.mjs";
+import { amcFiles, checkAmc, checkAmcFilms } from "../../../tools/data/lib.mjs";
+import type { DB, Statement } from "../db";
 import { testDB } from "../db.test-helper";
-import { BadInput } from "../source";
+import { BadInput, type Env } from "../source";
+import { CLIENT_ID, MCP_URL, REFRESH_KEY, rpcBody, TOKEN_URL, type Tokens, type Visit } from "./cinemoo";
+import { collect } from "./collect";
 import { fileRows, importSQL } from "./import";
 import { snapshot } from "./read";
 import { filmCounts, filmShowings, recentFilms } from "./tools";
+
+// The Worker entry imports cloudflare:workers, which bun doesn't have.
+mock.module("cloudflare:workers", () => ({
+	WorkerEntrypoint: class {
+		env: unknown;
+		constructor(_ctx: unknown, env: unknown) {
+			this.env = env;
+		}
+	},
+}));
+const { run, default: Data } = await import("../index");
+const { amc } = await import("./index");
 
 // 2026-12-12: the committed history is all seen.
 const NOW = Date.parse("2026-12-12T14:00:00Z") / 1000;
@@ -112,21 +130,358 @@ describe("tools", () => {
 	});
 });
 
-describe("GET /v1/snapshot/amc", () => {
-	test("a source with no collect is built on request", async () => {
-		mock.module("cloudflare:workers", () => ({
-			WorkerEntrypoint: class {
-				env: unknown;
-				constructor(_ctx: unknown, env: unknown) {
-					this.env = env;
-				}
-			},
-		}));
-		const { default: Data } = await import("../index");
-		const worker = new Data({} as never, { DB: imported() } as never);
+// ── A fake Cinemoo, Wikidata and TMDB ─────────────────────────────────────
+
+// Saturday 2026-12-12 13:47 UTC: the committed history is all seen.
+const RUN = Date.parse("2026-12-12T13:47:00Z") / 1000;
+
+/** A visit as list_visits answers it, with the private fields filled. */
+function visit(title: string, date: string, time: string | null, theatre: string | null, extra: Partial<Visit> = {}): Visit {
+	return {
+		id: `visit-${date}-${title}`.replace(/\W+/g, "-"),
+		date,
+		time,
+		title,
+		titleAsEmailed: title.toUpperCase(),
+		year: Number(date.slice(0, 4)),
+		runtimeMinutes: 120,
+		chain: "amc",
+		theatre,
+		format: "IMAX",
+		auditorium: "AUD-77",
+		seats: ["SEAT-ZZ9"],
+		rating: null,
+		onPass: true,
+		isEntourage: false,
+		excluded: false,
+		excludedReason: null,
+		status: "active",
+		needsReview: false,
+		source: "email",
+		ticketValueCents: 987654,
+		ticketValueSource: "price",
+		outOfPocketCents: 0,
+		surchargeNote: null,
+		posterPath: null,
+		...extra,
+	};
+}
+
+/** The committed history as Cinemoo's visits: the same showings, as visits. */
+const committedVisits = () => committedAmc.movies.map((m) => visit(m.name, m.iso, m.start ? `${m.start.slice(11)}:00` : null, m.theatre));
+
+interface Fake {
+	fetch: (url: string, init: RequestInit) => Promise<Response>;
+	tokens: Tokens & { value: string | null };
+	log: string[];
+	offsets: number[];
+	sessions: (string | null)[];
+}
+
+function fake(visits: Visit[], opts: { sse?: boolean; session?: string; pageSize?: number; refuse?: number; failPut?: boolean; noRotate?: boolean; wikidata?: Record<string, unknown[]>; tmdb?: Record<string, unknown> } = {}): Fake {
+	const log: string[] = [];
+	const offsets: number[] = [];
+	const sessions: (string | null)[] = [];
+	const tokens = {
+		value: "RT-1" as string | null,
+		async get(k: string) {
+			return k === REFRESH_KEY ? this.value : null;
+		},
+		async put(k: string, v: string) {
+			if (opts.failPut) throw new Error("KV is down");
+			log.push(`kv.put ${k}`);
+			if (k === REFRESH_KEY) this.value = v;
+		},
+	};
+	const answer = (id: unknown, result: unknown, headers: Record<string, string> = {}) => {
+		const msg = JSON.stringify({ jsonrpc: "2.0", id, result });
+		return opts.sse
+			? new Response(`event: message\ndata: ${msg}\n\n`, { headers: { "content-type": "text/event-stream", ...headers } })
+			: new Response(msg, { headers: { "content-type": "application/json", ...headers } });
+	};
+	async function f(url: string, init: RequestInit): Promise<Response> {
+		const h = new Headers(init.headers);
+		if (url === TOKEN_URL) {
+			log.push("token");
+			const form = new URLSearchParams(String(init.body));
+			expect(Object.fromEntries(form)).toEqual({ grant_type: "refresh_token", refresh_token: tokens.value!, client_id: CLIENT_ID, resource: MCP_URL });
+			if (opts.refuse) return Response.json({ error: "invalid_grant", error_description: `bad ${tokens.value}` }, { status: opts.refuse });
+			return Response.json({ access_token: "AT-1", token_type: "Bearer", expires_in: 3600, refresh_token: opts.noRotate ? tokens.value : "RT-2", scope: "cinemoo:read" });
+		}
+		if (url === MCP_URL) {
+			expect(h.get("authorization")).toBe("Bearer AT-1");
+			expect(h.get("accept")).toContain("text/event-stream");
+			sessions.push(h.get("mcp-session-id"));
+			const body = JSON.parse(String(init.body));
+			log.push(`mcp ${body.method}`);
+			if (body.method === "initialize") return answer(body.id, { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "cinemoo" } }, opts.session ? { "mcp-session-id": opts.session } : {});
+			if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
+			expect(body.method).toBe("tools/call");
+			expect(body.params.name).toBe("list_visits");
+			const { offset, limit, includeExcluded } = body.params.arguments;
+			expect(includeExcluded).toBe(true);
+			offsets.push(offset);
+			const n = Math.min(limit, opts.pageSize ?? limit);
+			const page = visits.slice(offset, offset + n);
+			const content = { visits: page, total: visits.length, offset, limit: n, hasMore: offset + page.length < visits.length };
+			return answer(body.id, { content: [{ type: "text", text: JSON.stringify(content) }], structuredContent: content });
+		}
+		if (url.startsWith("https://query.wikidata.org/")) {
+			log.push("wikidata");
+			const q = new URL(url).searchParams.get("query")!;
+			const title = Object.keys(opts.wikidata ?? {}).find((t) => q.includes(JSON.stringify(t)));
+			return Response.json({ results: { bindings: title ? opts.wikidata![title] : [] } });
+		}
+		if (url.startsWith("https://api.themoviedb.org/3/")) {
+			log.push("tmdb");
+			const path = new URL(url).pathname.slice(2);
+			const body = opts.tmdb?.[path];
+			return body ? Response.json(body) : Response.json({ results: [], movie_results: [] });
+		}
+		throw new Error(`unexpected fetch ${url}`);
+	}
+	return { fetch: f, tokens, log, offsets, sessions };
+}
+
+/** The imported committed files, with every D1 batch logged in `log`, and
+ *  run() answered with D1's `meta.last_row_id` (index.ts's runs table reads it). */
+function loggedDB(log: string[] = []): DB & { sqlite: ReturnType<typeof testDB>["sqlite"] } {
+	const db = imported();
+	const d1 = (st: Statement): Statement => ({
+		...st,
+		bind: (...v: unknown[]) => d1(st.bind(...v)),
+		run: async () => ({ meta: { last_row_id: Number(((await st.run()) as { lastInsertRowid: number }).lastInsertRowid) } }),
+	});
+	return { ...db, prepare: (sql) => d1(db.prepare(sql)), batch: async (s) => (log.push("d1.batch"), db.batch(s)) };
+}
+
+const count = (db: ReturnType<typeof testDB>, t: string) => (db.sqlite.query(`SELECT count(*) AS n FROM ${t}`).get() as { n: number }).n;
+
+describe("collect: the token", () => {
+	test("the rotated refresh token is in KV before anything is written to D1", async () => {
+		const f = fake(committedVisits(), { sse: true });
+		const db = loggedDB(f.log);
+		const r = await collect(db, { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, RUN);
+		expect(f.tokens.value).toBe("RT-2");
+		expect(r.rotated).toBe(true);
+		expect(f.log.indexOf("kv.put cinemoo_refresh_token")).toBe(f.log.indexOf("token") + 1);
+		expect(f.log.indexOf("kv.put cinemoo_refresh_token")).toBeLessThan(f.log.indexOf("mcp initialize"));
+		expect(f.log.filter((l) => l === "d1.batch")).toHaveLength(1);
+		expect(f.log.indexOf("d1.batch")).toBeGreaterThan(f.log.indexOf("kv.put cinemoo_refresh_token"));
+	});
+
+	test("a failed KV write fails the run: nothing written, Cinemoo not asked for data", async () => {
+		const f = fake([visit("New Film", "2026-12-01", "19:00:00", "AMC Metreon 16")], { failPut: true });
+		const db = loggedDB(f.log);
+		await expect(collect(db, { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, RUN)).rejects.toThrow(/could NOT store the rotated refresh token/);
+		expect(f.log).toEqual(["token"]);
+		expect(f.tokens.value).toBe("RT-1");
+		expect(count(db, "amc_orders")).toBe(committedAmc.movies.length);
+	});
+
+	test("a refused token says to re-seed, never quotes the answer, and writes nothing", async () => {
+		const f = fake(committedVisits(), { refuse: 400 });
+		const db = loggedDB(f.log);
+		const err = await collect(db, { fetch: f.fetch, tokens: f.tokens }, RUN).catch((e: Error) => e);
+		expect(String(err)).toContain("re-seed cinemoo_refresh_token");
+		expect(String(err)).toContain("invalid_grant");
+		expect(String(err)).not.toContain("RT-1");
+		expect(f.log).toEqual(["token"]);
+	});
+
+	test("no token in KV, or amc_films never imported: fails before anything is spent", async () => {
+		const f = fake(committedVisits());
+		f.tokens.value = null;
+		await expect(collect(imported(), { fetch: f.fetch, tokens: f.tokens }, RUN)).rejects.toThrow("No cinemoo_refresh_token in TOKENS");
+		const g = fake(committedVisits());
+		await expect(collect(testDB(), { fetch: g.fetch, tokens: g.tokens }, RUN)).rejects.toThrow("amc_films is empty");
+		expect(g.log).toEqual([]);
+	});
+
+	test("an answer with the same refresh token stores nothing and still runs", async () => {
+		const f = fake(committedVisits(), { noRotate: true });
+		const r = await collect(loggedDB(f.log), { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, RUN);
+		expect(r.rotated).toBe(false);
+		expect(f.log).not.toContain("kv.put cinemoo_refresh_token");
+	});
+});
+
+describe("collect: the visits", () => {
+	test("pages by offset until hasMore is false, keeping the session id if given", async () => {
+		const many = Array.from({ length: 450 }, (_, i) => visit(`Film ${i}`, "2025-01-01", "19:00:00", "AMC Kabuki 8"));
+		const f = fake(many, { session: "sess-9", wikidata: {} });
+		const r = await collect(imported(), { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, RUN);
+		expect(f.offsets).toEqual([0, 200, 400]);
+		expect(r.visits).toBe(450);
+		expect(f.sessions[0]).toBeNull();
+		expect(f.sessions.slice(1).every((s) => s === "sess-9")).toBe(true);
+	});
+
+	test("JSON and SSE answers read the same", () => {
+		const msg = { jsonrpc: "2.0", id: 3, result: { ok: 1 } };
+		expect(rpcBody(JSON.stringify(msg), "application/json", 3)).toEqual(msg);
+		const sse = `event: message\r\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\r\n\r\nevent: message\r\ndata: ${JSON.stringify(msg)}\r\n\r\n`;
+		expect(rpcBody(sse, "text/event-stream", 3)).toEqual(msg);
+		expect(rpcBody("", "application/json", 3)).toBeNull();
+	});
+
+	test("the committed history, as visits, is the committed amc.json: same movies, AMC posters kept", async () => {
+		for (const sse of [false, true]) {
+			const f = fake(committedVisits(), { sse });
+			const db = imported();
+			const r = await collect(db, { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, RUN);
+			const snap = await snapshot(db);
+			expect(snap.amc.movies).toEqual(committedAmc.movies);
+			expect(snap.amc.updated).toBe("2026-12-12T13:47:00.000Z");
+			// Every film is cached and no token for TMDB: nothing asked, nothing written.
+			expect(snap.films).toEqual(committedFilms);
+			expect(r.films).toBe(0);
+			expect(f.log).not.toContain("wikidata");
+		}
+	});
+
+	test("the skip rules are the CSV's: excluded, cancelled, refunded, unconfirmed and undated visits dropped", async () => {
+		const visits = [
+			visit("Ferrari", "2024-01-10", "19:45:00", "AMC Kabuki 8"),
+			visit("Ferrari", "2024-01-10", "19:45:00", "AMC Kabuki 8", { excluded: true, excludedReason: "another ticket for this showing" }),
+			visit("Cancelled Film", "2024-02-01", "19:00:00", "AMC Kabuki 8", { status: "cancelled" }),
+			visit("Refunded Film", "2024-02-02", "19:00:00", "AMC Kabuki 8", { status: "refunded" }),
+			visit("Unsure Film", "2024-02-03", "19:00:00", "AMC Kabuki 8", { needsReview: true }),
+			visit("Your AMC Order Number 781465127 from 12/25/2023", "2023-12-25", null, null),
+			visit("No Date", "", null, "AMC Kabuki 8"),
+			visit("Matinee", "2024-03-01", null, null),
+			visit("Booked Ahead", "2026-12-23", "19:00:00", "AMC Metreon 16"),
+		];
+		const f = fake(visits);
+		const db = imported();
+		const r = await collect(db, { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, RUN);
+		const movies = (await snapshot(db)).amc.movies;
+		expect(movies.map((m) => [m.name, m.iso, m.time, m.theatre, m.upcoming ?? false])).toEqual([
+			["Ferrari", "2024-01-10", "7:45pm", "AMC Kabuki 8", false],
+			["Matinee", "2024-03-01", null, null, false],
+			["Booked Ahead", "2026-12-23", "7:00pm", "AMC Metreon 16", true],
+		]);
+		expect(r).toMatchObject({ visits: 9, movies: 3, upcoming: 1 });
+	});
+
+	test("visits map exactly as the CSV export's rows did", () => {
+		const header = ["showLocalDate", "showLocalTime", "movieTitle", "titleRaw", "format", "theatreName", "auditorium", "seats", "rating", "valueCents", "valueSource", "excluded", "status", "source", "notes"];
+		const csv = [header, ...committedAmc.movies.map((m) => [m.iso, m.start!.slice(11), m.name, m.name.toUpperCase(), "IMAX", m.theatre, "7", "F12", "", "1999", "price", "false", "ok", "email", ""])];
+		csv.push(["2023-12-25", "", "Your AMC Order Number 781465127 from 12/25/2023", "", "", "", "", "", "", "", "", "false", "needs_review", "email", ""]);
+		csv.push(["2025-03-05", "12:00", "Some Film", "", "", "AMC Metreon 16", "", "", "", "", "", "true", "ok", "email", ""]);
+		const known = new Map(committedAmc.movies.map((m) => [m.name.toLowerCase(), m]));
+		const fromCsv = toMovies(csv, known, new Date(RUN * 1000));
+		expect(fromCsv).toEqual(committedAmc.movies);
+	});
+});
+
+describe("collect: the films", () => {
+	const wikidata = {
+		"Brand New": [
+			{ item: { value: "http://www.wikidata.org/entity/Q1" }, ordinal: { value: "0" }, imdb: { value: "tt0000001" }, date: { value: "2026-11-20T00:00:00Z" }, genre: { value: "science fiction film" } },
+		],
+	};
+	const tmdb = { "/find/tt0000001": { movie_results: [{ id: 42, title: "Brand New", poster_path: "/brandnew.jpg" }] } };
+
+	function withNew(extra: Visit[] = []) {
+		return [...committedVisits(), visit("Brand New", "2026-12-05", "19:00:00", "AMC Metreon 16", { posterPath: "/cinemoo-brandnew.jpg" }), ...extra];
+	}
+
+	test("a new film gains Wikidata's IMDb id and genre and TMDB's poster; only it is written", async () => {
+		const f = fake(withNew(), { wikidata, tmdb });
+		const db = imported();
+		const r = await collect(db, { fetch: f.fetch, tokens: f.tokens, tmdbToken: "v4-token", sleep: async () => {} }, RUN);
+		const films = (await snapshot(db)).films;
+		expect(films["brand-new"]).toEqual({ title: "Brand New", imdb_id: "tt0000001", primary_genre: "Sci-Fi", tmdb_id: 42, tmdb_poster: "/brandnew.jpg" });
+		expect(r.changed).toContain("brand-new");
+		// The committed films that TMDB was asked about again (checked over a week ago) are stamped; none else changed.
+		const { "brand-new": _, ...rest } = films;
+		for (const [k, e] of Object.entries(rest)) {
+			if (!r.changed.includes(k)) expect(e).toEqual((committedFilms as Record<string, unknown>)[k]);
+		}
+	});
+
+	test("TMDB with no poster, or no TMDB token: Cinemoo's posterPath; a hand opt-out stays out", async () => {
+		const f = fake(withNew([visit("Air", "2023-04-05", "19:00:00", "AMC Kabuki 8", { posterPath: "/cinemoo-air.jpg" })]), { wikidata });
+		const db = imported();
+		db.sqlite.exec("UPDATE amc_films SET tmdb_poster = NULL, tmdb_opt_out = 1 WHERE key = 'air'");
+		await collect(db, { fetch: f.fetch, tokens: f.tokens, tmdbToken: null, sleep: async () => {} }, RUN);
+		const films = (await snapshot(db)).films;
+		expect(films["brand-new"]!.tmdb_poster).toBe("/cinemoo-brandnew.jpg");
+		expect(films.air!.tmdb_poster).toBeNull();
+		expect(f.log).not.toContain("tmdb");
+	});
+
+	test("a hand edit in D1 survives a run; Wikidata down is retried, not a failure", async () => {
+		const f = fake(withNew(), { tmdb });
+		const db = imported();
+		db.sqlite.exec("UPDATE amc_films SET primary_genre = 'Drama' WHERE key = 'air'");
+		const failing = { ...f, fetch: async (url: string, init: RequestInit) => (url.startsWith("https://query.wikidata.org/") ? new Response("busy", { status: 503 }) : f.fetch(url, init)) };
+		const r = await collect(db, { fetch: failing.fetch, tokens: f.tokens, sleep: async () => {} }, RUN);
+		const films = (await snapshot(db)).films;
+		expect(films.air!.primary_genre).toBe("Drama");
+		// Not cached: tomorrow's run asks again.
+		expect(films["brand-new"]).toBeUndefined();
+		expect(r.failed).toBe(1);
+		expect((await snapshot(db)).amc.movies.at(-1)!.name).toBe("Brand New");
+	});
+});
+
+describe("privacy", () => {
+	test("the snapshot and the tools never carry a visit's seats, prices, ids or auditorium", async () => {
+		const f = fake([...committedVisits(), visit("Booked Ahead", "2026-12-23", "19:00:00", "AMC Kabuki 8")]);
+		const db = imported();
+		await collect(db, { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, RUN);
+		// D1 keeps them, privately.
+		expect((db.sqlite.query("SELECT raw FROM amc_orders LIMIT 1").get() as { raw: string }).raw).toContain("SEAT-ZZ9");
+		const now = RUN;
+		const outputs = [
+			await snapshot(db),
+			await recentFilms(db, { limit: 25 }, now),
+			...(await Promise.all(["genre", "theatre", "month", "year"].map((by) => filmCounts(db, { by }, now)))),
+			await filmShowings(db, { name: "Dune" }, now),
+		];
+		const json = JSON.stringify(outputs);
+		for (const secret of ["SEAT-ZZ9", "987654", "AUD-77", "visit-", "ticketValue", "email"]) expect(json).not.toContain(secret);
+		expect(JSON.stringify(outputs.slice(1))).not.toContain("Booked Ahead");
+	});
+});
+
+describe("the Worker", () => {
+	test("a run stores the snapshot, and GET /v1/snapshot/amc serves it", async () => {
+		const f = fake(committedVisits());
+		const db = loggedDB();
+		const env = { DB: db, TOKENS: f.tokens } as unknown as Env;
+		const worker = new Data({} as never, env as never);
+		expect((await worker.fetch(new Request("https://data/v1/snapshot/amc"))).status).toBe(404);
+		const realFetch = globalThis.fetch;
+		globalThis.fetch = f.fetch as typeof fetch;
+		try {
+			await run(env, amc, RUN);
+		} finally {
+			globalThis.fetch = realFetch;
+		}
 		const res = await worker.fetch(new Request("https://data/v1/snapshot/amc"));
 		expect(res.status).toBe(200);
-		expect(res.headers.get("etag")).toMatch(/^"[0-9a-f]{64}"$/);
-		expect(await res.json()).toEqual({ amc: committedAmc, films: committedFilms });
+		expect(res.headers.get("x-built-at")).toBe("2026-12-12T13:47:00.000Z");
+		const body = await res.json();
+		expect(body.amc.movies).toEqual(committedAmc.movies);
+		expect(body.films).toEqual(committedFilms);
+		const runRow = db.sqlite.query("SELECT ok, rows FROM runs WHERE source = 'amc'").get();
+		expect(runRow).toEqual({ ok: 1, rows: committedAmc.movies.length });
+		expect(amc.cron).toBe("47 13 * * *");
+	});
+});
+
+describe("the nightly's pull", () => {
+	const amcText = readFileSync(new URL("../../../src/data/amc.json", import.meta.url), "utf8");
+	const filmsText = readFileSync(new URL("../../../src/data/amc-films.json", import.meta.url), "utf8");
+
+	test("the imported D1's snapshot becomes the committed files byte for byte, and passes the checks", async () => {
+		const [a, f] = amcFiles(JSON.parse(JSON.stringify(await snapshot(imported()))));
+		expect(a).toBe(amcText);
+		expect(f).toBe(filmsText);
+		expect(checkAmc(a!, amcText)).toBeNull();
+		expect(checkAmcFilms(f!, filmsText)).toBeNull();
 	});
 });

@@ -9,9 +9,8 @@
 // - fetch(), read-only:
 //   GET /v1/<source>/<tool>?...   a tool, for checking by hand
 //   GET /v1/snapshot/<source>     the widget file the site build pulls
-//                                 (JSON, or the source's snapshotType);
-//                                 built on request for a source with no
-//                                 collect (its job runs elsewhere)
+//                                 (JSON, or the source's snapshotType),
+//                                 as the last run stored it
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { BadInput, type Env, type Input, type Source } from "./source";
@@ -66,19 +65,6 @@ export default class Data extends WorkerEntrypoint<Env> {
 		const url = new URL(req.url);
 		const snap = url.pathname.match(/^\/v1\/snapshot\/([a-z-]+)$/);
 		if (snap) {
-			const s = byName.get(snap[1]!);
-			if (s?.snapshot && !s.collect) {
-				const now = Math.floor(Date.now() / 1000);
-				const json = JSON.stringify(await s.snapshot(this.env.DB, now));
-				return new Response(json, {
-					headers: {
-						"content-type": "application/json; charset=utf-8",
-						etag: `"${await sha256(json)}"`,
-						"x-built-at": new Date(now * 1000).toISOString(),
-						"cache-control": "public, max-age=60",
-					},
-				});
-			}
 			const row = await this.env.DB.prepare("SELECT json, hash, built_at FROM snapshots WHERE source = ?1")
 				.bind(snap[1])
 				.first<{ json: string; hash: string; built_at: number }>();
