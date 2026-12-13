@@ -8,7 +8,8 @@
 //   over a service binding. They never get SQL.
 // - fetch(), read-only:
 //   GET /v1/<source>/<tool>?...   a tool, for checking by hand
-//   GET /v1/snapshot/<source>     the widget JSON the site build pulls
+//   GET /v1/snapshot/<source>     the widget file the site build pulls
+//                                 (JSON, or the source's snapshotType)
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { BadInput, type Env, type Input, type Source } from "./source";
@@ -33,7 +34,9 @@ export async function run(env: Env, s: Source, now = Math.floor(Date.now() / 100
 	try {
 		const r = await s.collect!(env, now);
 		if (s.snapshot) {
-			const json = JSON.stringify(await s.snapshot(db, now));
+			// A string is the file itself (snapshotType); the column is still `json`.
+			const out = await s.snapshot(db, now);
+			const json = typeof out === "string" ? out : JSON.stringify(out);
 			await db
 				.prepare("INSERT OR REPLACE INTO snapshots (source, json, hash, built_at) VALUES (?1, ?2, ?3, ?4)")
 				.bind(s.name, json, await sha256(json), now)
@@ -66,10 +69,10 @@ export default class Data extends WorkerEntrypoint<Env> {
 				.first<{ json: string; hash: string; built_at: number }>();
 			if (!row) return Response.json({ error: "no snapshot" }, { status: 404 });
 			return new Response(row.json, {
-				headers: { "content-type": "application/json; charset=utf-8", etag: `"${row.hash}"`, "x-built-at": new Date(row.built_at * 1000).toISOString() },
+				headers: { "content-type": byName.get(snap[1]!)?.snapshotType ?? "application/json; charset=utf-8", etag: `"${row.hash}"`, "x-built-at": new Date(row.built_at * 1000).toISOString() },
 			});
 		}
-		const m = url.pathname.match(/^\/v1\/([a-z-]+)\/([a-z-]+)$/);
+		const m = url.pathname.match(/^\/v1\/([a-z-]+)\/([a-z_-]+)$/);
 		const s = m ? byName.get(m[1]!) : undefined;
 		const tool = s && Object.hasOwn(s.tools, m![2]!) ? s.tools[m![2]!] : undefined;
 		if (!tool) return Response.json({ error: "not found", tools: SOURCES.map((s) => `${s.name}: ${Object.keys(s.tools).join(", ")}`) }, { status: 404 });

@@ -23,8 +23,11 @@ export interface Source {
 	/** Fetches from the outside world and writes D1. Returns rows written. */
 	collect?(env: Env, now: number): Promise<{ rows: number; note?: string }>;
 	/** The widget JSON the site builds from, read from D1. Public: aggregates
-	 *  only, nothing the site doesn't already publish. */
+	 *  only, nothing the site doesn't already publish. A string is the file
+	 *  itself (bike's CSV), stored and served as is, as `snapshotType`. */
 	snapshot?(db: DB, now: number): Promise<unknown>;
+	/** The snapshot's content type, for one that isn't JSON. */
+	snapshotType?: string;
 	/** Narrow, capped reads for the chat and MCP. Public too. `env` is for
 	 *  tools that read another Worker (music's day of plays). */
 	tools: Record<string, (db: DB, input: Input, env: Env) => Promise<unknown>>;
