@@ -87,6 +87,27 @@ they publish only what the site already does.
   import once with `importSQL` (`src/amc/import.ts`). Tools: `recent`,
   `counts`, `film` (seen films only: no prices, seats, ids or bookings).
 
+## Volo (Wednesdays and Thursdays, 13:47 UTC)
+
+- **volo** (`src/volo/`, KV namespace `TOKENS`). Every season and game the
+  account has played, from the player dashboard's Hasura GraphQL: a
+  `webRefresh` trades the refresh token in KV (`volo_refresh_token`) for an
+  access token, then one Seasons query (PLAYER role) answers with the whole
+  history. **The refresh token rotates on every use**, as Bay Wheels' does:
+  the new one is in KV before anything is written to D1, a failed KV write
+  fails the run, and nothing else may spend it (moved here from the nightly
+  by `.github/workflows/volo-handoff.yml`; `tools/volo/fetch.mjs` takes an
+  access token only). Its own cron, `47 13 * * 3,4`: games are Tuesday
+  nights, and two runs a week spend the token two times, not seven.
+  `tools/volo/lib.mjs` (shared with fetch.mjs) builds the seasons, and each
+  run replaces `volo_seasons` and `volo_games`; it fails rather than write
+  with no registrations, not one recorded result, or fewer seasons or
+  results than D1 holds. The snapshot is `src/data/volo.json` byte for
+  byte. A game with no recorded result is null, never 0–0. `raw` keeps the
+  league's name and deep link (they name the place), so nothing public
+  reads it. No import: every run rewrites the whole history. Tools:
+  `seasons`, `recent`, `next`.
+
 ## Run and deploy
 
 ```sh

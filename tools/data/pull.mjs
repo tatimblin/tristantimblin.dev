@@ -2,10 +2,11 @@
 /**
  * Pulls snapshots from the Data Worker into src/data, for the sources it now
  * collects (lib.mjs PULLS), so the site keeps building from committed files.
- * The nightly runs this after the Worker's 13:47 UTC run and commits what
- * changed, as it does for its own fetchers.
+ * The nightly runs this after the Worker's 13:47 UTC runs and commits what
+ * changed, as it does for its own fetchers. (Volo's run is Wednesdays and
+ * Thursdays only: lib.mjs knows its snapshot may be days old.)
  *
- *   bun tools/data/pull.mjs bike [more…]
+ *   bun tools/data/pull.mjs bike volo [more…]
  *
  * DATA_URL is the Worker's origin (default below). A snapshot that fails its
  * check or is stale leaves the committed file alone and exits 1, so the
@@ -42,11 +43,12 @@ if (!names.length || names.some((n) => !PULLS[n])) {
 
 let failed = false;
 for (const name of names) {
-	const { file, check, transform } = PULLS[name];
+	const { file, check, transform, maxAgeMs } = PULLS[name];
 	try {
 		const res = await fetch(`${BASE}/v1/snapshot/${name}`);
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
-		const stale = staleness(res.headers.get("x-built-at"));
+		const now = Date.now();
+		const stale = staleness(res.headers.get("x-built-at"), now, maxAgeMs?.(now));
 		if (stale) throw new Error(stale);
 		const text = await res.text();
 		const next = transform ? await TRANSFORMS[transform](text) : text;

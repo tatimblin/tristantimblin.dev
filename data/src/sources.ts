@@ -9,5 +9,6 @@ import { hevy } from "./hevy";
 import { music } from "./music";
 import { pageviews } from "./pageviews";
 import type { Source } from "./source";
+import { volo } from "./volo";
 
-export const SOURCES: Source[] = [music, github, hevy, pageviews, bike, amc];
+export const SOURCES: Source[] = [music, github, hevy, pageviews, bike, amc, volo];

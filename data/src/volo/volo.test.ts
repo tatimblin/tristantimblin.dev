@@ -1,0 +1,436 @@
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
+import { ENDPOINT, seasonsOf, voloFile } from "../../../tools/volo/lib.mjs";
+import type { Statement } from "../db";
+import { testDB } from "../db.test-helper";
+import { BadInput, type Env } from "../source";
+import { REFRESH_KEY, tokensOf, type Tokens } from "./api";
+import { collect, write, type Deps, type Season } from "./collect";
+import { snapshot } from "./read";
+import { voloNext, voloRecent, voloSeasons } from "./tools";
+
+// The Worker entry imports cloudflare:workers, which bun doesn't have.
+mock.module("cloudflare:workers", () => ({
+	WorkerEntrypoint: class {
+		env: unknown;
+		constructor(_ctx: unknown, env: unknown) {
+			this.env = env;
+		}
+	},
+}));
+const { run, default: Data } = await import("../index");
+const { volo } = await import("./index");
+
+// Wednesday 2026-12-16 13:47 UTC.
+const NOW = Date.parse("2026-12-16T13:47:00Z") / 1000;
+
+afterEach(() => setSystemTime());
+
+// ── A fake Volo ───────────────────────────────────────────────────────────
+
+const ME = "team-me";
+const team = (_id: string, name: string) => ({ teamByTeam: { _id, name, color_hex: "#123456" } });
+const played = { game_teams: [{ _id: "gt" }] };
+
+function game(id: string, start: string, opts: { scores?: [number, number]; winner?: string; week?: number | null; round?: string; forfeitter?: string; opp?: string } = {}) {
+	const opp = opts.opp ?? "team-a";
+	return {
+		gameByGame: {
+			_id: id,
+			start_time: start,
+			is_tournament: !!opts.round,
+			winner: opts.winner ?? null,
+			forfeitter: opts.forfeitter ?? null,
+			weekByWeek: opts.week === null || opts.round ? null : { week_num: opts.week ?? 1 },
+			tournament_match: opts.round ? { round: { name: opts.round, order: 2 } } : null,
+			teams: [team(ME, "Us"), team(opp, opp === "team-a" ? "Alphas " : "Bravos")],
+			scores: opts.scores
+				? [
+						{ team: ME, score: opts.scores[0], forfeit: false },
+						{ team: opp, score: opts.scores[1], forfeit: false },
+					]
+				: [],
+		},
+	};
+}
+
+function league(id: string, start: string, label: string, sport = "Softball") {
+	return {
+		_id: id,
+		display_name: "Tuesday Night Softball at Secret Park, Mission",
+		name: "secret-league",
+		status: "completed",
+		start_date: start,
+		timezone: "America/Los_Angeles",
+		deep_link: "https://www.volosports.com/l/secret-park",
+		seasonBySeason: { name: label, order: 5000 },
+		sportBySport: { name: sport },
+		standings: [
+			{ team: ME, wins: 2, losses: 1, ties: 0, points_for: 30, points_against: 20, points_differential: 10, teamByTeam: played },
+			{ team: "team-a", wins: 3, losses: 0, ties: 0, points_for: 40, points_against: 10, points_differential: 30, teamByTeam: played },
+			{ team: "team-b", wins: 0, losses: 3, ties: 0, points_for: 5, points_against: 45, points_differential: -40, teamByTeam: played },
+			// A placeholder: never counted.
+			{ team: "bye", wins: 0, losses: 0, ties: 0, points_for: 0, points_against: 0, points_differential: 0, teamByTeam: { game_teams: [] } },
+		],
+		tournaments: [{ winner: [{ _id: ME }], participants: [{ seed: 2, team: { _id: ME } }, { seed: 1, team: { _id: "team-a" } }] }],
+	};
+}
+
+/** Two seasons (out of order), an event that isn't league play, a forfeit, a
+ *  doubleheader, playoff games and fixtures with no result yet. */
+function registrants() {
+	return [
+		{
+			leagueByLeague: { ...league("league-2", "2026-10-13T19:00:00+00:00", "Fall 2026"), status: "active" },
+			teams: [
+				{
+					_id: ME,
+					name: " Us ",
+					color_hex: "#000000",
+					game_teams: [
+						game("g-24", "2026-12-23T04:00:00+00:00", { week: 6 }),
+						game("g-21", "2026-12-02T04:00:00+00:00", { scores: [10, 12], week: 3 }),
+						game("g-22", "2026-12-09T04:00:00+00:00", { scores: [7, 7], week: 4, opp: "team-b" }),
+						// Played, never scored: no result, not 0–0.
+						game("g-23", "2026-12-16T04:00:00+00:00", { week: 5 }),
+					],
+				},
+			],
+		},
+		{
+			leagueByLeague: league("league-1", "2025-04-22T19:00:00+00:00", "Spring 2025"),
+			teams: [
+				{
+					_id: ME,
+					name: "Us",
+					color_hex: "#ff0000",
+					game_teams: [
+						game("g-13", "2025-05-20T03:00:00+00:00", { scores: [0, 0], winner: ME, forfeitter: "team-a", week: 3 }),
+						// A doubleheader: same kick-off, Volo's order kept.
+						game("g-11", "2025-05-06T03:00:00+00:00", { scores: [12, 4], winner: ME }),
+						game("g-12", "2025-05-06T03:00:00+00:00", { scores: [3, 9], opp: "team-b" }),
+						game("g-15", "2025-06-10T03:00:00+00:00", { scores: [8, 6], winner: ME, round: "Finals" }),
+					],
+				},
+			],
+		},
+		{ leagueByLeague: league("league-0", "2024-01-01T00:00:00+00:00", "Free Beer", "Event"), teams: [{ _id: ME, name: "Us", game_teams: [game("g-0", "2024-01-02T00:00:00+00:00")] }] },
+	];
+}
+
+/** Everything that happened, in order, across Volo, KV and D1. */
+type Log = string[];
+
+function fakeKV(log: Log, token: string | null = "refresh-1", failPuts = 0) {
+	const store = new Map<string, string>(token ? [[REFRESH_KEY, token]] : []);
+	let fails = failPuts;
+	const kv: Tokens & { store: Map<string, string> } = {
+		store,
+		async get(k) {
+			return store.get(k) ?? null;
+		},
+		async put(k, v) {
+			if (fails-- > 0) {
+				log.push("kv.put failed");
+				throw new Error("KV unavailable");
+			}
+			log.push(`kv.put ${k}=${v}`);
+			store.set(k, v);
+		},
+	};
+	return kv;
+}
+
+interface Upstream {
+	/** webRefresh's answer, or GraphQL errors. */
+	refresh?: { data?: unknown; errors?: unknown };
+	registrants?: unknown;
+	seasonsErrors?: unknown;
+	status?: number;
+}
+
+/** Volo: rotates refresh-N to refresh-N+1, unless told otherwise. */
+function fakeFetch(log: Log, up: Upstream = {}, seen: { url: string; init: RequestInit }[] = []) {
+	return async (url: string, init: RequestInit) => {
+		seen.push({ url, init });
+		if (url !== ENDPOINT) throw new Error(`unexpected ${url}`);
+		const { query, variables } = JSON.parse(String(init.body));
+		if (query.includes("webRefresh")) {
+			log.push(`volo refresh ${variables.t}`);
+			const next = `refresh-${Number(String(variables.t).split("-")[1]) + 1}`;
+			const body = up.refresh ?? { data: { webRefresh: { _id: "user-1", username: "tristimb", token: "access-x", web_auth_refresh_token: next } } };
+			return Response.json(body, { status: up.status ?? 200 });
+		}
+		log.push("volo seasons");
+		if (up.seasonsErrors) return Response.json({ errors: up.seasonsErrors });
+		return Response.json({ data: { registrants: up.registrants ?? registrants() } });
+	};
+}
+
+/** A DB that logs its writes into the same log, and answers run() with
+ *  D1's `meta.last_row_id` (index.ts's runs table reads it). */
+function loggedDB(log: Log) {
+	const db = testDB();
+	const batch = db.batch;
+	db.batch = async (s) => {
+		log.push("d1.batch");
+		return batch(s);
+	};
+	const prepare = db.prepare;
+	const d1 = (st: Statement): Statement => ({
+		...st,
+		bind: (...v) => d1(st.bind(...v)),
+		run: async () => {
+			log.push("d1.run");
+			const r = (await st.run()) as { lastInsertRowid: number };
+			return { meta: { last_row_id: Number(r.lastInsertRowid) } };
+		},
+	});
+	db.prepare = (sql) => d1(prepare(sql));
+	return db;
+}
+
+const deps = (log: Log, kv: Tokens, up?: Upstream, seen?: { url: string; init: RequestInit }[]): Deps => ({ fetch: fakeFetch(log, up, seen), tokens: kv });
+
+const counts = (db: ReturnType<typeof testDB>) =>
+	db.sqlite.query("SELECT (SELECT count(*) FROM volo_seasons) AS seasons, (SELECT count(*) FROM volo_games) AS games, (SELECT count(*) FROM volo_state) AS state").get();
+
+/** What tools/volo/fetch.mjs writes for the same answer. */
+const expected = (regs = registrants(), updated = new Date(NOW * 1000).toISOString()) => voloFile({ updated, username: "tristimb", seasons: seasonsOf(regs) });
+
+describe("collect", () => {
+	test("rotates the token into KV before any D1 write, then writes the seasons", async () => {
+		const log: Log = [];
+		const kv = fakeKV(log);
+		const db = loggedDB(log);
+		const seen: { url: string; init: RequestInit }[] = [];
+		const r = await collect(db, deps(log, kv, undefined, seen), NOW);
+		expect(log).toEqual(["volo refresh refresh-1", `kv.put ${REFRESH_KEY}=refresh-2`, "volo seasons", "d1.batch"]);
+		expect(kv.store.get(REFRESH_KEY)).toBe("refresh-2");
+		expect(r).toEqual({ seasons: 2, games: 8, results: 6, rotated: true });
+		// The requests as fetch.mjs sent them: a browser UA, PLAYER role only with a token.
+		const [refreshReq, seasonsReq] = seen;
+		expect(refreshReq!.init.headers).toMatchObject({ "user-agent": expect.stringContaining("Mozilla/5.0") });
+		expect(refreshReq!.init.headers).not.toHaveProperty("authorization");
+		expect(seasonsReq!.init.headers).toMatchObject({ authorization: "Bearer access-x", "x-hasura-role": "PLAYER" });
+		expect(JSON.parse(String(seasonsReq!.init.body)).variables).toEqual({ userId: "user-1" });
+		// No token in D1.
+		const all = JSON.stringify([db.sqlite.query("SELECT * FROM volo_state").all(), db.sqlite.query("SELECT raw FROM volo_seasons").all()]);
+		expect(all).not.toMatch(/refresh-\d|access-x/);
+	});
+
+	test("the snapshot is exactly what tools/volo/fetch.mjs writes for the same answer", async () => {
+		const db = testDB();
+		await collect(db, deps([], fakeKV([])), NOW);
+		const snap = await snapshot(db);
+		expect(snap).toBe(expected());
+		const file = JSON.parse(snap);
+		// Sorted by start date, the event dropped, the doubleheader in Volo's order.
+		expect(file.seasons.map((s: { id: string }) => s.id)).toEqual(["league-1", "league-2"]);
+		expect(file.seasons[0].games.map((g: { for: number }) => g.for)).toEqual([12, 3, 0, 8]);
+		// No result is null, never 0–0; the forfeit's 0–0 is Volo's recorded win.
+		const fall = file.seasons[1].games;
+		expect(fall.map((g: { result: string | null }) => g.result)).toEqual(["L", "T", null, null]);
+		expect(fall[2]).toMatchObject({ result: null, for: null, against: null });
+		expect(file.seasons[0].games[2]).toMatchObject({ result: "W", for: 0, against: 0, forfeit: true });
+		// Placeholders don't count; no place anywhere.
+		expect(file.seasons[0].record).toMatchObject({ rank: 2, teams: 3 });
+		expect(snap).not.toMatch(/Secret Park|secret-league|deep_link|volosports\.com\/l/);
+	});
+
+	test("a second run replaces the tables: same snapshot, new `updated`", async () => {
+		const db = testDB();
+		const kv = fakeKV([]);
+		await collect(db, deps([], kv), NOW);
+		await collect(db, deps([], kv), NOW + 86400);
+		expect(await snapshot(db)).toBe(expected(registrants(), new Date((NOW + 86400) * 1000).toISOString()));
+		expect(kv.store.get(REFRESH_KEY)).toBe("refresh-3");
+	});
+
+	test("run() logs the run, stores the token before the data, and stores the file as is", async () => {
+		const log: Log = [];
+		const kv = fakeKV(log);
+		const db = loggedDB(log);
+		const realFetch = globalThis.fetch;
+		globalThis.fetch = fakeFetch(log) as typeof fetch;
+		try {
+			await run({ DB: db, TOKENS: kv } as Env, volo, NOW);
+		} finally {
+			globalThis.fetch = realFetch;
+		}
+		// The runs row (bookkeeping) is the only write before the token is stored.
+		expect(log).toEqual(["d1.run", "volo refresh refresh-1", `kv.put ${REFRESH_KEY}=refresh-2`, "volo seasons", "d1.batch", "d1.run", "d1.run"]);
+		expect(db.sqlite.query("SELECT source, ok, rows FROM runs").all()).toEqual([{ source: "volo", ok: 1, rows: 10 }]);
+		expect(db.sqlite.query("SELECT json FROM snapshots WHERE source = 'volo'").get()).toEqual({ json: expected() });
+		const res = await new Data({} as never, { DB: db } as Env).fetch(new Request("https://d/v1/snapshot/volo"));
+		expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
+		expect(await res.text()).toBe(expected());
+	});
+
+	test("a KV write that keeps failing aborts the run with nothing written", async () => {
+		const log: Log = [];
+		const kv = fakeKV(log, "refresh-1", 3);
+		const db = loggedDB(log);
+		const err = await collect(db, deps(log, kv), NOW).catch((e) => String(e));
+		expect(err).toMatch(/could NOT store the rotated refresh token/);
+		expect(err).not.toMatch(/refresh-\d|access-x/);
+		expect(log).toEqual(["volo refresh refresh-1", "kv.put failed", "kv.put failed", "kv.put failed"]);
+		expect(counts(db)).toEqual({ seasons: 0, games: 0, state: 0 });
+	});
+
+	test("one failed KV write is retried", async () => {
+		const kv = fakeKV([], "refresh-1", 1);
+		await collect(testDB(), deps([], kv), NOW);
+		expect(kv.store.get(REFRESH_KEY)).toBe("refresh-2");
+	});
+
+	test("a rejected refresh token writes nothing and never echoes a token", async () => {
+		for (const [up, message] of [
+			[{ refresh: { errors: [{ message: "Session not found for refresh-1" }] } }, /Volo rejected the refresh token \(Session not found for \[token\]\)/],
+			[{ refresh: { errors: [{ message: "http exception when calling webhook" }] } }, /Volo rejected the refresh token/],
+			[{ status: 403 }, /403 from the Volo API \(Cloudflare rejected the client/],
+			[{ refresh: { data: { webRefresh: { _id: "u", token: null, web_auth_refresh_token: "refresh-9" } } } }, /without an access token/],
+		] as [Upstream, RegExp][]) {
+			const log: Log = [];
+			const kv = fakeKV(log);
+			const db = loggedDB(log);
+			const err = await collect(db, deps(log, kv, up), NOW).catch((e) => String(e));
+			expect(err).toMatch(message);
+			expect(err).not.toMatch(/refresh-\d/);
+			expect(log).toEqual(["volo refresh refresh-1"]);
+			expect(kv.store.get(REFRESH_KEY)).toBe("refresh-1");
+		}
+	});
+
+	test("an answer with no new refresh token keeps the old one", async () => {
+		const log: Log = [];
+		const kv = fakeKV(log);
+		const r = await collect(testDB(), deps(log, kv, { refresh: { data: { webRefresh: { _id: "user-1", username: "tristimb", token: "a", web_auth_refresh_token: "refresh-1" } } } }), NOW);
+		expect(log).toEqual(["volo refresh refresh-1", "volo seasons"]);
+		expect(r.rotated).toBe(false);
+	});
+
+	test("the guards: no registrations, or not one result, fail after the token is stored, with nothing written", async () => {
+		const unscored = registrants().map((r) => ({ ...r, teams: r.teams.map((t) => ({ ...t, game_teams: t.game_teams.map((g) => ({ gameByGame: { ...g.gameByGame, scores: [] } })) })) }));
+		for (const [up, message] of [
+			[{ registrants: [] }, /No registrations came back/],
+			[{ registrants: unscored }, /No season has a single recorded result/],
+			[{ seasonsErrors: [{ message: "field 'scores' not found in type: 'games'" }] }, /field 'scores' not found/],
+		] as [Upstream, RegExp][]) {
+			const log: Log = [];
+			const kv = fakeKV(log);
+			const db = loggedDB(log);
+			await expect(collect(db, deps(log, kv, up), NOW)).rejects.toThrow(message);
+			expect(kv.store.get(REFRESH_KEY)).toBe("refresh-2");
+			expect(log).not.toContain("d1.batch");
+			expect(counts(db)).toEqual({ seasons: 0, games: 0, state: 0 });
+		}
+	});
+
+	test("history that shrinks, or a repeated id, is refused", async () => {
+		const db = testDB();
+		const kv = fakeKV([]);
+		await collect(db, deps([], kv), NOW);
+		const before = await snapshot(db);
+		const oneSeason = registrants().slice(0, 1);
+		await expect(collect(db, deps([], kv, { registrants: oneSeason }), NOW + 60)).rejects.toThrow(/History went down \(2 seasons, 6 results → 1, 2\)/);
+		const twice = registrants();
+		twice.push(twice[0]!);
+		await expect(collect(db, deps([], kv, { registrants: twice }), NOW + 60)).rejects.toThrow(/repeated Volo id \(league-2\)/);
+		expect(await snapshot(db)).toBe(before);
+	});
+
+	test("checks the binding before spending the token", async () => {
+		expect(() => tokensOf({})).toThrow(/TOKENS/);
+		expect(() => tokensOf({ TOKENS: "a string" })).toThrow(/TOKENS/);
+		await expect(volo.collect!({ DB: testDB() } as Env, NOW)).rejects.toThrow(/TOKENS/);
+		const log: Log = [];
+		await expect(collect(testDB(), deps(log, fakeKV(log, null)), NOW)).rejects.toThrow(/No volo_refresh_token/);
+		expect(log).toEqual([]);
+	});
+});
+
+describe("the committed file", () => {
+	test("its 14 seasons round-trip through the tables byte for byte", async () => {
+		const committed = readFileSync(new URL("../../../src/data/volo.json", import.meta.url), "utf8");
+		const file = JSON.parse(committed) as { updated: string; username: string; seasons: Season[] };
+		const db = testDB();
+		const parsed = file.seasons.map((season) => ({ season, teamId: "t", games: season.games.map((_, i) => ({ _id: `${season.id}/${i}` })) }));
+		await write(db, parsed, () => "{}", [["updated", file.updated], ["username", file.username]]);
+		expect(await snapshot(db)).toBe(committed);
+	});
+});
+
+describe("tools", () => {
+	async function collected() {
+		const db = testDB();
+		await collect(db, deps([], fakeKV([])), NOW);
+		// Wednesday morning, before the Tuesday game's (g-23's) result is in.
+		setSystemTime(new Date("2026-12-16T12:00:00Z"));
+		return db;
+	}
+
+	test("seasons: newest first; a season's record is null until a game has a result", async () => {
+		const db = await collected();
+		const out = await voloSeasons(db);
+		expect(out.seasons[0]).toMatchObject({ season: "Fall 2026", status: "active", team: "Us", record: { wins: 2, losses: 1, ties: 0 }, games: 4, gamesWithResult: 2 });
+		expect(out.seasons[1]).toMatchObject({ season: "Spring 2025", champion: true, seed: 2, finish: { rank: 2, of: 3 }, gamesWithResult: 4 });
+		expect(out).toMatchObject({ allTime: { wins: 3, losses: 2, ties: 1 }, gamesWithoutResult: 2 });
+		db.sqlite.exec("UPDATE volo_games SET result = NULL, points_for = NULL, points_against = NULL WHERE season_id = 'league-2'");
+		expect((await voloSeasons(db)).seasons[0]).toMatchObject({ record: null, finish: null, gamesWithResult: 0 });
+	});
+
+	test("recent: played games newest first; one with no result says null, never 0–0", async () => {
+		const db = await collected();
+		const { games } = await voloRecent(db, { limit: "3" });
+		expect(games).toEqual([
+			// 04:00 UTC on the 16th is the evening of the 15th in Los Angeles.
+			{ date: "2026-12-15", season: "Fall 2026", sport: "Softball", opponent: "Alphas", playoff: false, week: 5, result: null, score: null },
+			{ date: "2026-12-08", season: "Fall 2026", sport: "Softball", opponent: "Bravos", playoff: false, week: 4, result: "T", score: "7–7" },
+			{ date: "2026-12-01", season: "Fall 2026", sport: "Softball", opponent: "Alphas", playoff: false, week: 3, result: "L", score: "10–12" },
+		]);
+		expect((await voloRecent(db, {})).games).toHaveLength(5);
+		expect((await voloRecent(db, { limit: 99 })).games).toHaveLength(7);
+		expect((await voloRecent(db, { limit: 2 })).games.map((g) => g.result)).toEqual([null, "T"]);
+		const finals = (await voloRecent(db, { limit: 7 })).games.find((g) => g.round);
+		expect(finals).toMatchObject({ round: "Finals", playoff: true, result: "W", score: "8–6" });
+		for (const limit of ["0", "-1", "1.5", "lots"]) await expect(voloRecent(db, { limit })).rejects.toBeInstanceOf(BadInput);
+	});
+
+	test("next: the next fixture's day and kick-off, then nothing once the schedule runs out", async () => {
+		const db = await collected();
+		expect(await voloNext(db)).toEqual({
+			scheduled: true,
+			date: "2026-12-22",
+			season: "Fall 2026",
+			sport: "Softball",
+			opponent: "Alphas",
+			playoff: false,
+			week: 6,
+			time: "8:00 PM",
+			timezone: "America/Los_Angeles",
+		});
+		setSystemTime(new Date("2026-12-24T00:00:00Z"));
+		expect(await voloNext(db)).toEqual({ scheduled: false });
+	});
+
+	test("public outputs carry no place, league name, link, id or token", async () => {
+		const db = await collected();
+		const out = JSON.stringify([
+			await snapshot(db),
+			...(await Promise.all(Object.values(volo.tools).map((t) => t(db, {}, { DB: db })))),
+			await voloRecent(db, { limit: 20 }),
+		]);
+		for (const secret of ["Secret Park", "Mission", "secret-league", "volosports.com", "g-11", "team-a", "user-1", "refresh-", "access-x"]) {
+			expect(out).not.toContain(secret);
+		}
+	});
+
+	test("the tools are reachable by name over GET and RPC", async () => {
+		const db = await collected();
+		const worker = new Data({} as never, { DB: db } as Env);
+		expect(await (await worker.fetch(new Request("https://d/v1/volo/next"))).json()).toMatchObject({ scheduled: true });
+		expect(await worker.call("volo", "seasons")).toMatchObject({ allTime: { wins: 3 } });
+		expect((await worker.fetch(new Request("https://d/v1/volo/recent?limit=nope"))).status).toBe(400);
+	});
+});
