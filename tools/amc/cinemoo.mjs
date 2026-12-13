@@ -13,13 +13,15 @@
  * CINEMOO_ROTATED_COOKIE_FILE for the workflow to persist, so the session
  * never lapses while this keeps running.
  *
- * Writes src/data/amc.json in the shape src/widgets/amc/amc.ts reads, keeping the
- * AMC poster and id already on file for a film (matched by name).
+ * Writes the history in the shape src/widgets/amc/amc.ts reads, keeping the
+ * AMC poster and id already on file for a film (matched by name): to D1's
+ * amc_orders (store.mjs; each CSV row kept there, private), or with --json to
+ * src/data/amc.json, or both with --json --d1.
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { openStores } from "./store.mjs";
 
-const OUT_PATH = fileURLToPath(new URL("../../src/data/amc.json", import.meta.url));
 const EXPORT_URL = "https://www.cinemoo.app/api/export?format=csv";
 const COOKIE_NAME = "__Secure-authjs.session-token";
 
@@ -161,13 +163,19 @@ export function parseShowtime(dateStr, timeStr = "") {
 
 /** The widget's movies from CSV rows, oldest first. Exported for the tests. */
 export function toMovies(rows, known = new Map(), now = new Date()) {
+	return toOrders(rows, known, now).map((o) => o.movie);
+}
+
+/** Each movie with its CSV row as {column: value}, oldest first: the row is
+ *  what D1 keeps privately (seats, price, order number). */
+export function toOrders(rows, known = new Map(), now = new Date()) {
 	const [header, ...body] = rows;
 	const col = mapColumns(header);
 	if (col.name < 0 || (col.showtime < 0 && col.date < 0)) {
 		throw new Error(`Cinemoo CSV: no film and/or date column in header [${header.join(" | ")}]`);
 	}
 	const today = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`;
-	const movies = [];
+	const orders = [];
 	for (const r of body) {
 		const name = r[col.name]?.trim();
 		if (!name) continue;
@@ -180,7 +188,7 @@ export function toMovies(rows, known = new Map(), now = new Date()) {
 			col.showtime >= 0 ? parseShowtime(r[col.showtime]) : parseShowtime(r[col.date], col.time >= 0 ? r[col.time] : "");
 		if (!when) continue;
 		const prior = known.get(name.toLowerCase());
-		movies.push({
+		const movie = {
 			id: prior?.id ?? null,
 			name,
 			poster: prior?.poster ?? null,
@@ -191,12 +199,16 @@ export function toMovies(rows, known = new Map(), now = new Date()) {
 			iso: when.iso,
 			start: when.start,
 			...(when.iso > today ? { upcoming: true } : {}),
-		});
+		};
+		orders.push({ movie, raw: Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""])) });
 	}
-	return movies.sort((a, b) => String(a.start ?? a.iso).localeCompare(String(b.start ?? b.iso)));
+	const at = (m) => String(m.start ?? m.iso);
+	return orders.sort((a, b) => at(a.movie).localeCompare(at(b.movie)));
 }
 
 async function main() {
+	// Opened first: a missing D1 credential fails before Cinemoo is asked.
+	const stores = openStores();
 	const secret = process.env.CINEMOO_SESSION;
 	if (!secret) {
 		console.error("::error::CINEMOO_SESSION is not set. Copy __Secure-authjs.session-token from a signed-in cinemoo.app tab.");
@@ -244,21 +256,27 @@ async function main() {
 	const rows = parseCsv(text);
 	console.log(`Cinemoo CSV: ${Math.max(rows.length - 1, 0)} rows; columns: ${(rows[0] ?? []).join(" | ")}`);
 
-	let known = new Map();
-	try {
-		const prev = JSON.parse(await readFile(OUT_PATH, "utf8"));
-		const list = Array.isArray(prev) ? prev : prev.movies ?? [];
-		known = new Map(list.filter((m) => m?.name).map((m) => [m.name.toLowerCase(), m]));
-	} catch {}
-
-	const movies = toMovies(rows, known);
-	if (!movies.length) {
-		console.error("::error::Cinemoo export parsed to no movies — not overwriting amc.json.");
+	if (!(await saveHistory(stores, rows))) {
+		console.error("::error::Cinemoo export parsed to no movies — not overwriting the history.");
 		process.exit(1);
 	}
+}
+
+/** The CSV's movies written to every store, keeping the AMC id and poster the
+ *  read store has for a film. False, and nothing written, when there are none.
+ *  Exported for the tests. */
+export async function saveHistory(stores, rows, now = new Date()) {
+	const prev = await stores.read.readAmc();
+	const known = new Map(prev.movies.filter((m) => m?.name).map((m) => [m.name.toLowerCase(), m]));
+	const orders = toOrders(rows, known, now);
+	const movies = orders.map((o) => o.movie);
+	if (!movies.length) return false;
 	const upcoming = movies.filter((m) => m.upcoming).length;
-	await writeFile(OUT_PATH, `${JSON.stringify({ updated: new Date().toISOString(), movies }, null, "\t")}\n`, "utf8");
-	console.log(`Wrote ${movies.length - upcoming} seen and ${upcoming} booked movies to ${OUT_PATH}`);
+	for (const store of stores.write) {
+		await store.writeAmc({ updated: now.toISOString(), movies }, orders.map((o) => o.raw));
+		console.log(`Wrote ${movies.length - upcoming} seen and ${upcoming} booked movies to ${store.name}`);
+	}
+	return true;
 }
 
 if (import.meta.main ?? process.argv[1] === fileURLToPath(import.meta.url)) {
