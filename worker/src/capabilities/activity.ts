@@ -264,12 +264,20 @@ async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Count
 	const through = mo.to ?? to;
 	// Only the current month can be "so far".
 	const partial = period === "this_month" && through < to;
+	// `from` set: the figure starts on another day (the log began then, or
+	// had no row on the month before's last day), so it isn't the month.
+	const from = mo.from ?? `${key}-01`;
+	const exact = mo.from === undefined;
 	const label = period === "this_month" ? "this month" : "last month";
-	const lead = partial ? `This month, through ${shortDate(through)},` : `In ${monthLabel(key)},`;
-	// Like for like: a whole month against the whole month before, never a month so far.
+	const lead = !exact
+		? `From ${shortDate(from)} to ${shortDate(through)},`
+		: partial
+			? `This month, through ${shortDate(through)},`
+			: `In ${monthLabel(key)},`;
+	// Like for like: a whole, exact month against the exact month before.
 	const prev = b.series[i - 1];
 	const compare =
-		!partial && prev?.known
+		!partial && exact && prev?.known && prev.from === undefined
 			? { label: monthLabel(prev.month), value: prev.rides, display: count(prev.rides), delta: mo.rides - prev.rides }
 			: undefined;
 	return {
@@ -278,8 +286,8 @@ async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Count
 			value: mo.rides,
 			display: count(mo.rides),
 			unit: { one: "ride", other: "rides" },
-			window: { label, from: `${key}-01`, to, through, rolling: false, partial },
-			exact: true,
+			window: { label, from, to, through, rolling: false, partial },
+			exact,
 			...(compare ? { compare } : {}),
 			items: [
 				{ label: "miles", value: miles(mo.miles) },
@@ -288,10 +296,15 @@ async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Count
 		},
 		lead,
 		...(compare ? { more: compare.delta ? `That's ${deltaWords(compare.delta, count)} than ${compare.label}.` : `That's the same as ${compare.label}.` } : {}),
-		facts: [key, monthLabel(key), to, through, b.through, mo.rides, miles(mo.miles), miles(mo.hours), mo.miles, mo.hours],
+		facts: [key, monthLabel(key), from, to, through, b.through, mo.rides, miles(mo.miles), miles(mo.hours), mo.miles, mo.hours],
 		note: [
 			`Bay Wheels rides in a calendar month, from his ride log of daily lifetime totals; it runs through ${b.through}.`,
 			...(partial ? ["The month isn't over: say \"so far\"."] : []),
+			...(exact
+				? []
+				: [
+						`The figure is NOT exactly ${monthLabel(key)}: it covers ${from} through ${through}, because the log has no row on the day before ${from}. Say those dates, never call it the month's total, and never compare it with another month.`,
+					]),
 		].join(" "),
 	};
 }
