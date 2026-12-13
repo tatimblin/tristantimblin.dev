@@ -395,6 +395,17 @@ export const GOLDEN: GoldenCase[] = [
 			},
 		],
 	},
+	{
+		id: "tally.bike_month",
+		about: "Bay Wheels rides this month: activity on bike, this month, the tally card and its figure",
+		turns: [
+			{
+				q: "how many bike rides have you taken this month?",
+				expect: { tools: [[act("bike", "rides", "this_month")]], used: answered, firstPerson: true },
+				data: (_, v) => tallyAnswer(v),
+			},
+		],
+	},
 
 	// PROFILE -------------------------------------------------------------
 	{

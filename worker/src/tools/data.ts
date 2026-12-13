@@ -65,3 +65,35 @@ export type GithubContributions = z.infer<typeof GithubContributions>;
  *  (up to 730) through the last day stored. Only the fields read here are
  *  checked; the languages and projects pass through unread. */
 export const githubContributions = defineRpc({ source: "github", tool: "contributions", ttlSeconds: TTL, parse: (raw) => GithubContributions.parse(raw) });
+
+// BIKE ---------------------------------------------------------------------
+
+export const BikeMonth = z.union([
+	z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), known: z.literal(false) }),
+	z.object({
+		/** "2026-11". */
+		month: z.string().regex(/^\d{4}-\d{2}$/),
+		known: z.literal(true),
+		rides: z.number().int().min(0),
+		miles: z.number().min(0),
+		hours: z.number().min(0),
+		/** The first day the figure covers, when it isn't the 1st: the log
+		 *  began that month, or a missed night folds days before the 1st in. */
+		from: IsoDay.optional(),
+		/** The latest day read, on the latest month only (it's so far). */
+		to: IsoDay.optional(),
+	}),
+]);
+export type BikeMonth = z.infer<typeof BikeMonth>;
+
+export const BikeMonths = z.object({
+	months: z.number().int(),
+	/** The latest day read (the ride log's last row), or null before the first. */
+	through: IsoDay.nullable(),
+	/** Calendar months, oldest first, the last through `through`. */
+	series: z.array(BikeMonth),
+});
+export type BikeMonths = z.infer<typeof BikeMonths>;
+
+/** bike `months({ months })`: rides, miles and hours per calendar month, up to 36. */
+export const bikeMonths = defineRpc({ source: "bike", tool: "months", ttlSeconds: TTL, parse: (raw) => BikeMonths.parse(raw) });

@@ -11,6 +11,10 @@
 //   and falls back to the copy bundled into it (src/snapshots.ts) when the
 //   site doesn't answer or the file doesn't parse. The page's in-browser
 //   fallback reads its own bundled copy (src/chat/local.ts).
+//   A dataset the Data Worker builds (its `data`: bike-stats.csv is the
+//   "bike" snapshot of bike_daily) is read from the Data Worker first, over
+//   the DATA binding's fetch, so it's as fresh as D1; the site's copy and
+//   the bundled one are fallbacks when it can't be reached.
 // - A LIVE source is read on demand (the Spotify feed); a surface may read
 //   it its own way (the page uses EventSource).
 // - An RPC source is one tool of the Data Worker (data/, `tristantimblin-data`),
@@ -30,6 +34,9 @@ interface SourceBase {
 
 export interface Dataset<T> extends SourceBase {
 	kind: "dataset";
+	/** The Data Worker snapshot this file is (GET /v1/snapshot/<data>), read
+	 *  from it first in the Worker. */
+	data?: string;
 	/** The file's text into data. Throws when it's malformed, so a loader
 	 *  can fall back to another copy (and a build fails, not a visitor). */
 	parse(text: string): T;
@@ -49,6 +56,8 @@ export interface Live<T> extends SourceBase {
 /** The Data Worker's RPC surface (data/src/index.ts `Data.call`). */
 export interface DataService {
 	call(source: string, tool: string, input?: Record<string, unknown>): Promise<unknown>;
+	/** The Data Worker's read-only fetch (snapshots); the binding has it, a stand-in may not. */
+	fetch?(url: string): Promise<Response>;
 }
 
 /** An input to an RPC tool: JSON, as the Data Worker reads it. */
