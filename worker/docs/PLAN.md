@@ -264,7 +264,17 @@ for eleven entries), a `read_post` tool returns the top three for a
 question, a `quote@1` card shows them linked to their sections (the DS's
 Blockquote and Body got runtime twins), and quoted words in a reply must be
 the passages' own. Four golden cases, `posts.about_latest`, `posts.plugin`,
-`posts.how_it_works`, `posts.quote`.)
+`posts.how_it_works`, `posts.quote`.) (Articles first done 2026-12-12:
+read_post ranked passages, so one strong sentence in an off-topic post won
+over the post about the topic. Now `writing` ranks whole articles (fields by
+term rarity, a phrase bonus, BM25 with coverage) and returns the top posts
+whole plus the best lines across every post, a passing mention labelled;
+the contents of every post ride in the cached system prompt so the model
+can name a post whose words aren't the question's; `quote` shows a line
+as a `quote@2` card only if it is that post's own words, refusing with a
+reason the model can fix. A card's link reads the post as a sheet over the
+chat (a real navigation with a view transition), and Back restores the chat.
+Golden cases `writing.*`; the trap is `writing.trap`.)
 `cursive` calls Tristan's Cursive MCP server from code (the capability
 fetches, cleans and checks the results; the model never connects to it).
 `compose` once three are in; tool search once there are 10+ tools.

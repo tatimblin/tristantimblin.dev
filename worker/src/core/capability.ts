@@ -84,10 +84,10 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	/** True when a reply after this tool may quote only what the sources
 	 *  say: every run of words it puts in quotation marks must be in them
 	 *  word for word (ai/shared.ts misquoted). For tools that return a
-	 *  writer's own words (posts, read_post). */
+	 *  writer's own words (posts, writing, quote). */
 	quotes?: boolean;
 	/** The name of the capability whose topic this one shares, when it is
-	 *  a second tool for it (read_post, for posts): it isn't named in the
+	 *  a second tool for it (writing and quote, for posts): it isn't named in the
 	 *  opening, help or the prompt's topics on its own, and needs no
 	 *  suggestion. */
 	partOf?: string;

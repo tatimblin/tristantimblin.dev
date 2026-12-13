@@ -27,20 +27,40 @@ the tool definitions, dispatch, suggestions and the opening's links from them:
   number, date, description and the passage the search matched best, and a
   reply after it may name nothing else (the capability's `names`, as the
   profile's) and quote nothing else (`quotes`).
-- **read_post**: the second tool of the posts topic (`partOf: "posts"`: not
-  named in the opening or help on its own). It reads one post (a slug from
-  a posts result, or a few words of a title) for a question: the index
-  keeps each post's whole prose as passages of a paragraph or so, each with
-  its section's heading and the heading's id on the page, and the search's
-  scoring over them (headings weighted, "how does it work" also looking
-  for the mechanism's words) returns the top three, or for "what's it
-  about?" the opening and the outline. A `quote@1` card: each passage cut
-  to a sentence or two, its section linking `url#anchor`. The model reads
-  the passages whole, and anything a reply puts in quotation marks must be
-  in them word for word (`ai/shared.ts` misquoted), or the sentence falls
-  back like any ungrounded one; the template quotes the best sentence: In
-  "Title" I wrote: "…". "what's your latest post about?" answers free and
-  is offered after the latest post.
+- **writing**: the second tool of the posts topic (`partOf: "posts"`: not
+  named in the opening or help on its own). It reads his posts for a
+  question and returns two pools (`tools/posts.ts` readWriting): `articles`,
+  the posts most ABOUT it (each post scored whole: title, tags,
+  description and headings weighted by how rare the word is, a phrase
+  bonus, then BM25 over the prose with coverage and spread; a lone strong
+  sentence in an off-topic post never outranks a post about the topic),
+  at most two (a third only when close), each carried whole with its best
+  lines marked `»` (all current posts fit whole; a post past 9,000
+  characters carries its intro and best sections); and `lines`, the
+  passages that speak to it most across every post, each labelled "about
+  it" or "a passing mention in <title>", plus the best-matching block
+  quote, labelled whose words they are. The model may also name posts by
+  slug from the contents list in the cached system prompt (`ai/claude.ts`
+  contents: one line a post, fenced as data), for "internal tools" → the
+  dashboard post, or the post on screen for a follow-up. Its facts are the
+  posts it read, whole, so a reply may name what they name. The transcript
+  keeps only which posts were read and their best lines (`toHistory`).
+  "what's your latest post about?" answers free and is offered after the
+  latest post. When a turn ends with no card, the top article's best line
+  is drawn late as a quote card.
+- **quote**: the third. Up to three `{ post, text }`: each must be one
+  unbroken run of that post's own words (no ellipsis inside, five words at
+  least, never a block quote of someone else's), snapped to whole
+  sentences, from a post read this turn or earlier in the conversation; a
+  quote that isn't is refused with the reason (an `is_error` result, the
+  model may fix it: a turn that calls writing or quote has one more round).
+  Each becomes a `quote@2` card: the words, from the post's title and date,
+  its footer a real link to the passage. On /chat a click moves to the post
+  as a sheet over the chat, the line highlighted (`src/chat/sheet.ts`);
+  Back returns to the chat as it was left (`src/chat/page.ts`). Anything a
+  reply puts in quotation marks must be in one source word for word, every
+  piece of a cut quote from the same one (`ai/shared.ts` misquoted). The
+  model's own words wear a faint ≈ on the page (a text event's `by`).
 
 ## How data reaches the Worker
 

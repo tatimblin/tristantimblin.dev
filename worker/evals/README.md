@@ -30,8 +30,9 @@ Every turn gets the baseline checks unless its case opts out:
 - `grounded`: every number and date in the words is in the tool results
   (or an earlier turn's), with the Worker's own check (`src/ai/shared.ts`
   `ungrounded`); with no tool behind the words, or after the profile, every
-  name and link too (`unknownNames`); and with no tool, or after posts or
-  read_post, every quote word for word (`misquoted`);
+  name and link too (`unknownNames`); and with no tool, or after posts, writing or
+  quote, every quote word for word, every piece of a cut quote from one
+  source (`misquoted`);
 - `max_sentences`: a model reply runs to three sentences at most.
 
 And whatever the case asks for:
@@ -62,9 +63,16 @@ breaks a case. A case whose premise today's data no longer holds (Dec 7
 falls out of the by_day view's 13 weeks) is skipped, not failed. The
 posts cases (`posts.*`) work the same way: the expected titles are
 searched for in the committed posts index (`src/data/posts.json`) with the
-tool's own search (`d.searchPosts`), and the passages a question should
-quote are read with the tool's own reading (`d.readPost`), so a new post
-moves them with it.
+tool's own search (`d.searchPosts`), and the posts and lines a question should
+quote are read with the tool's own reading (`d.writing`), so a new post
+moves them with it. The `writing.*` cases hold both kinds of question: a
+view on a topic (the card quotes the post most about it: `writing.trap`
+checks it isn't the post with a coincidental line, `noWidgetText`) and
+finding a thing he said (any line, a passing mention said as one), plus a
+follow-up quote from the post on screen and someone else's words in his
+post (`writing.misattribution`). An instruction inside a post's text is
+covered by a unit test (`capabilities/writing.test.ts`), since the golden
+set runs on the real index.
 
 ## Run it locally
 

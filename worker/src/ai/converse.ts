@@ -19,7 +19,7 @@
 //     behind it, or after a tool whose results are names (the profile,
 //     posts: the capability's `names`), must also name nothing (a capitalised
 //     name, a link) the sources don't (unknownNames); after a tool that
-//     returns his own words (posts, read_post: `quotes`), or with no tool
+//     returns his own words (posts, writing, quote: `quotes`), or with no tool
 //     behind it, whatever it puts in quotation marks must be in the sources
 //     word for word (misquoted); and no sentence may speak of Tristan's
 //     data as the visitor's (addressesVisitor).
