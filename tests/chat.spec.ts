@@ -665,6 +665,21 @@ test.describe("/chat", () => {
 			await shrinks(page, 390, 460);
 		});
 
+		test("typing (the keyboard up), the tray's peek steps aside and gives its room back; a tap opens it", async ({ page }) => {
+			await open(page);
+			const peek = page.getByRole("link", { name: /^Open the writing/ });
+			await expect(peek).toBeVisible();
+			const padded = () => page.locator(".chat-page").evaluate((el) => getComputedStyle(el).paddingBottom);
+			expect(await padded()).not.toBe("0px");
+			await input(page).focus();
+			await expect(peek).toBeHidden();
+			expect(await padded()).toBe("0px");
+			await input(page).blur();
+			await expect(peek).toBeVisible();
+			await peek.tap();
+			await expect(page).toHaveURL(/\/chat\/writing\/$/);
+		});
+
 		test("a suggestion's bar redrawn: focus lands on the new bar, never the page, and the prompt line stays unfocused", async ({ page }) => {
 			await open(page);
 			const bike = page.locator("#chat-suggest button", { hasText: "how far have you biked?" });
@@ -865,7 +880,8 @@ test.describe("/chat", () => {
 			await expect(sheet(page)).toBeVisible();
 			expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept)).toBe(true);
 			await expect(page.locator("html")).toHaveAttribute("data-sheet-motion", "up");
-			await expect.poll(() => page.evaluate(() => (window as unknown as { __slides: string[] }).__slides)).toContain("::view-transition-new(chat-sheet) sheet-up");
+			// The tray's own box moves, from the peek up to the inset.
+			await expect.poll(() => page.evaluate(() => (window as unknown as { __slides: string[] }).__slides)).toContain("::view-transition-group(chat-sheet) -ua-view-transition-group-anim-chat-sheet");
 			// The line, marked, in view in the sheet.
 			await expect(page.locator("html")).toHaveAttribute("data-sheet-found", "found");
 			expect(await marked(page)).toBe(LINE);
@@ -1004,6 +1020,203 @@ test.describe("/chat", () => {
 			await cardLink(page).click();
 			await expect(sheet(page)).toBeVisible();
 			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+			expect(await page.locator("[data-sheet-scroll]").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+		});
+	});
+	// THE WRITING TRAY (ChatLayout's peek, ChatTrayLayout, src/chat/sheet.ts,
+	// tray.ts, page.ts): docked at the foot of /chat as a peek; open, the
+	// index (/chat/writing/) and the posts picked from it swap inside it;
+	// closed, it goes back down to the peek, the chat as left.
+	test.describe("the writing tray", () => {
+		const peek = (page: Page) => page.getByRole("link", { name: /^Open the writing/ });
+		const sheet = (page: Page) => page.locator("[data-sheet]");
+		const rows = (page: Page) => page.locator("[data-writing-row]");
+		const motion = (page: Page) => page.locator("html");
+		const keep = (page: Page) => page.evaluate(() => ((window as unknown as { __kept: boolean }).__kept = true));
+		const kept = (page: Page) => page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept === true);
+		/** The move to an open (or closed) tray is over: the new page is in, and
+		 *  its view transition's pictures no longer cover it. */
+		async function settled(page: Page, open: boolean) {
+			await expect(sheet(page)).toHaveCount(open ? 1 : 0);
+			await expect(page.locator("html")).not.toHaveAttribute("data-astro-transition", /.*/);
+		}
+
+		/** The peek's box clears the prompt line's and the suggestions'. */
+		async function clearOfThePeek(page: Page) {
+			const p = (await peek(page).boundingBox())!;
+			const vh = page.viewportSize()!.height;
+			expect(Math.round(p.y + p.height)).toBe(vh);
+			expect(p.height).toBeLessThan(80);
+			for (const sel of ["#chat-form", "#chat-suggest"]) {
+				const b = (await page.locator(sel).boundingBox())!;
+				expect(b.y + b.height, `${sel} ends above the peek`).toBeLessThanOrEqual(p.y + 0.5);
+			}
+			// Scrolled to its foot, the transcript's last line is above it too.
+			await page.locator("#chat-scroll").evaluate((el) => (el.scrollTop = el.scrollHeight));
+			const last = (await log(page).locator(".chat-turn").last().boundingBox())!;
+			expect(last.y + last.height).toBeLessThanOrEqual(p.y);
+		}
+
+		test("docked at the foot of /chat: a labelled link that covers nothing", async ({ page }) => {
+			await open(page);
+			await expect(peek(page)).toBeVisible();
+			await expect(peek(page)).toHaveAttribute("href", "/chat/writing/");
+			await expect(peek(page)).toContainText(/^writing · \d+ posts?$/);
+			const look = await peek(page).evaluate((el) => {
+				const s = getComputedStyle(el);
+				return { radius: s.borderTopLeftRadius, shadow: s.boxShadow, name: s.viewTransitionName };
+			});
+			expect(look.radius).not.toBe("0px");
+			expect(look.shadow).not.toBe("none");
+			expect(look.name).toBe("chat-sheet");
+			await clearOfThePeek(page);
+		});
+
+		test("at 390px the peek still clears the prompt line and the suggestions", async ({ page }) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await open(page);
+			await clearOfThePeek(page);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+		});
+
+		test("open → the index; pick → the post inside the tray; Back → the index; Back → the peek, the chat as left", async ({ page }) => {
+			await open(page);
+			const before = await log(page).innerHTML();
+			await keep(page);
+			await peek(page).click();
+			await expect(page).toHaveURL(/\/chat\/writing\/$/);
+			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "up");
+			await expect(sheet(page)).toBeVisible();
+			await expect(page.getByRole("heading", { level: 1, name: "Writing" })).toBeVisible();
+			// Every post, newest first, numbered, each a link into the tray.
+			const n = await rows(page).count();
+			expect(n).toBeGreaterThan(1);
+			const latest = latestPost();
+			await expect(rows(page).first()).toHaveAttribute("href", `/chat/${latest.slug}/`);
+			await expect(rows(page).first()).toContainText(latest.title);
+			await expect(rows(page).first()).toContainText(`txt / ${String(n).padStart(3, "0")}`);
+			// The chat stays behind it, kept and inert.
+			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(1);
+			expect(await kept(page)).toBe(true);
+
+			await rows(page).nth(1).click();
+			await expect(page).toHaveURL(/\/chat\/[a-z0-9-]+\/$/);
+			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "next");
+			await expect(sheet(page)).toHaveCount(1);
+			await expect(page.locator(".post__prose")).toBeVisible();
+			await expect(page.getByRole("link", { name: "Back to the writing" })).toBeVisible();
+			expect(await kept(page)).toBe(true);
+
+			await page.goBack();
+			await expect(page).toHaveURL(/\/chat\/writing\/$/);
+			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "prev");
+			await expect(rows(page).first()).toBeVisible();
+
+			await page.goBack();
+			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "down");
+			await expect(sheet(page)).toHaveCount(0);
+			await expect(peek(page)).toBeVisible();
+			expect(await kept(page)).toBe(true);
+			expect(await log(page).innerHTML()).toBe(before);
+		});
+
+		test("the tray's ← goes Back to the index a post was picked from; × from any depth closes to the peek", async ({ page }) => {
+			await open(page);
+			await keep(page);
+			await peek(page).focus();
+			await page.keyboard.press("Enter");
+			await expect(page).toHaveURL(/\/chat\/writing\/$/);
+			await rows(page).first().click();
+			await expect(page.locator(".post__prose")).toBeVisible();
+			await page.getByRole("link", { name: "Back to the writing" }).click();
+			await expect(page).toHaveURL(/\/chat\/writing\/$/);
+			// Back, not a new entry: Forward is the post again.
+			await page.goForward();
+			await expect(page.locator(".post__prose")).toBeVisible();
+			await page.getByRole("link", { name: "Back to the chat" }).click();
+			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(peek(page)).toBeVisible();
+			expect(await kept(page)).toBe(true);
+			await expect(log(page).locator(".th")).toBeVisible();
+		});
+
+		test("Esc, the scrim and a drag down close it; a drag up on the peek opens it", async ({ page }) => {
+			await open(page);
+			await peek(page).click();
+			await expect(sheet(page)).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(page).toHaveURL(/\/chat\/$/);
+			await settled(page, false);
+
+			// A drag up on the peek.
+			const p = (await peek(page).boundingBox())!;
+			await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(p.x + p.width / 2, p.y - 80, { steps: 5 });
+			await page.mouse.up();
+			await settled(page, true);
+
+			// A tap on the scrim, above the tray.
+			await page.mouse.click(10, 10);
+			await expect(page).toHaveURL(/\/chat\/$/);
+			await settled(page, false);
+
+			// A drag down on the bar.
+			await peek(page).click();
+			await settled(page, true);
+			const bar = (await page.locator("[data-sheet-bar]").boundingBox())!;
+			await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(bar.x + bar.width / 2, bar.y + 200, { steps: 5 });
+			await page.mouse.up();
+			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(peek(page)).toBeVisible();
+		});
+
+		test("loaded directly: the index over the chat's ground, canonical to /txt/, counted as /txt/; × goes to /chat", async ({ page }) => {
+			await page.route(SSE, (route) => route.abort());
+			await page.goto("/chat/writing/");
+			await expect(sheet(page)).toBeVisible();
+			await expect(rows(page).first()).toBeVisible();
+			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(0);
+			await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tristantimblin.dev/txt/");
+			await expect(page.locator('meta[name="hit-path"]')).toHaveAttribute("content", "/txt/");
+			// The peek's count is the index's.
+			const n = await rows(page).count();
+			await page.getByRole("link", { name: "Back to the chat" }).click();
+			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(peek(page)).toContainText(`writing · ${n} posts`);
+			await expect(log(page).locator(".th")).toBeVisible({ timeout: 15_000 });
+		});
+
+		test("a post loaded directly: its ← goes on to the index, in the tray", async ({ page }) => {
+			await page.goto("/chat/subhumans/");
+			await page.getByRole("link", { name: "Back to the writing" }).click();
+			await expect(page).toHaveURL(/\/chat\/writing\/$/);
+			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "prev");
+			await expect(rows(page).first()).toBeVisible();
+		});
+
+		test("reduced motion: the tray opens and closes, without moving", async ({ page }) => {
+			await page.emulateMedia({ reducedMotion: "reduce" });
+			await open(page);
+			await peek(page).click();
+			await expect(rows(page).first()).toBeVisible();
+			const still = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--duration-settle").trim());
+			expect(["0s", "0ms"]).toContain(still);
+			await rows(page).first().click();
+			await expect(page.locator(".post__prose")).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(peek(page)).toBeVisible();
+		});
+
+		test("at 390px the index reads with no sideways scroll", async ({ page }) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await open(page);
+			await peek(page).click();
+			await expect(rows(page).first()).toBeVisible();
 			expect(await page.locator("[data-sheet-scroll]").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 		});
 	});
