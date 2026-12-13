@@ -1,21 +1,20 @@
 name: Nightly data refresh
 
 # Replaces the per-widget crons (github-stats, readers, volo-seasons); readers
-# is now GoatCounter's pageviews fetch, and Bay Wheels is the Data Worker's
-# (data/src/bike/). Every fetcher runs as its own step and may fail without stopping
-# the others; whatever changed lands as ONE commit, followed by ONE deploy with no
-# Playwright suite.
+# is now GoatCounter's pageviews fetch, and Bay Wheels and Volo are the Data
+# Worker's (data/src/bike/, data/src/volo/). Every fetcher runs as its own
+# step and may fail without stopping the others; whatever changed lands as ONE
+# commit, followed by ONE deploy with no Playwright suite.
 #
 # Why the commit does not trigger deploy.yml: the repo is checked out with the
 # default GITHUB_TOKEN, and pushes made with GITHUB_TOKEN do not start other
 # workflows. This workflow calls build-deploy.yml itself instead, so a data
-# commit deploys exactly once. (GH_PAT is still handed to Volo's secret rotation.)
+# commit deploys exactly once.
 on:
   schedule:
-    # Daily at 14:00 UTC (~7 AM Pacific). This is Volo's old slot: it needs to
-    # run after Tuesday-evening Pacific games (≈ Wednesday 05:00 UTC at the
-    # latest) have scores. The other three never cared about the hour, only
-    # about running daily.
+    # Daily at 14:00 UTC (~7 AM Pacific), after the Data Worker's 13:47 UTC
+    # runs, whose snapshots it pulls. The fetchers here only care about
+    # running daily.
     - cron: "0 14 * * *"
   workflow_dispatch:
 
@@ -59,65 +58,16 @@ jobs:
       # Sources the Data Worker (data/) collects at 13:47 UTC: their snapshots
       # are pulled into src/data and committed with the rest. A stale or
       # failed snapshot leaves the committed file alone and fails this step.
-      # Bay Wheels lives there because the Worker owns the rotating Lyft
-      # refresh token; nothing here may spend it. GitHub, Hevy and pageviews
-      # moved there too (their old fetchers are tools/*/fetch.mjs, kept for
-      # manual runs).
+      # Bay Wheels and Volo live there because the Worker owns their rotating
+      # refresh tokens; nothing here may spend them. GitHub, Hevy and
+      # pageviews moved there too (their old fetchers are tools/*/fetch.mjs,
+      # kept for manual runs). Volo runs on Wednesdays and Thursdays only, so
+      # on the other days its snapshot is the last Thursday's (tools/data/lib.mjs
+      # allows for it).
       - name: "Data Worker: pull snapshots"
         id: pull
         continue-on-error: true
-        run: bun tools/data/pull.mjs bike github hevy pageviews
-
-      # ── Volo ───────────────────────────────────────────────────────────────
-      # Scheduled runs fetch Volo on Wednesday and Thursday (UTC) only, as the old
-      # '0 14 * * 3,4' cron did. Every game so far has been on a Tuesday evening
-      # Pacific, so Wednesday picks up the night's results. Thursday is the
-      # backstop: late-entered scores, a failed Wednesday run, a Wednesday league.
-      # Manual runs always fetch.
-      - name: "Volo: is today a Volo day?"
-        id: volo_day
-        env:
-          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
-        run: |
-          DOW="$(date -u +%u)"
-          if [ "$FORCE" = "true" ] || [ "$DOW" = 3 ] || [ "$DOW" = 4 ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Day $DOW is not Wednesday or Thursday; skipping Volo."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Trades VOLO_REFRESH_TOKEN for a short-lived access token, then pulls every
-      # season's schedule and scores. Exits non-zero if no season has a single
-      # recorded result (stale-auth guard, since scores are PLAYER-only).
-      - name: "Volo: fetch seasons"
-        id: volo
-        if: steps.volo_day.outputs.run == 'true'
-        continue-on-error: true
-        run: bun tools/volo/fetch.mjs
-        env:
-          VOLO_REFRESH_TOKEN: ${{ secrets.VOLO_REFRESH_TOKEN }}
-          VOLO_ROTATED_TOKEN_FILE: ${{ runner.temp }}/volo-rotated
-
-      # Volo rotates the refresh token on every use (verified), so the secret must
-      # be replaced or tomorrow's run authenticates with a dead credential. The
-      # fetch script only writes this file when the returned token differs from
-      # the one sent. This runs whether or not the fetch succeeded, because the
-      # rotation happens before the data query — a rotated token must be
-      # persisted even if the query then failed.
-      - name: "Volo: persist rotated refresh token"
-        id: volo_token
-        if: always() && steps.volo_day.outputs.run == 'true'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-        run: |
-          if [ ! -s "$RUNNER_TEMP/volo-rotated" ]; then
-            echo "Refresh token did not rotate — nothing to persist."
-            exit 0
-          fi
-          gh secret set VOLO_REFRESH_TOKEN --body "$(cat "$RUNNER_TEMP/volo-rotated")"
-          rm -f "$RUNNER_TEMP/volo-rotated"
+        run: bun tools/data/pull.mjs bike github hevy pageviews volo
 
       # ── One commit ─────────────────────────────────────────────────────────
       # Every fetcher writes its file only after its guard passes, so a failed
@@ -125,7 +75,7 @@ jobs:
       - name: Commit and push if changed
         id: commit
         run: |
-          # -I ignores Volo's `updated` stamp, which the fetch rewrites on every
+          # -I ignores Volo's `updated` stamp, which the Worker rewrites on every
           # run: a diff that touches only it is not new data.
           if git diff --quiet -I'^[[:space:]]*"updated": ' -- "$DATA_VOLO"; then
             git checkout -- "$DATA_VOLO"

@@ -5,7 +5,7 @@
  */
 
 const HOUR = 3600 * 1000;
-/** A snapshot older than this means the Worker's daily run failed. */
+/** A daily source's snapshot older than this means the Worker's run failed. */
 export const MAX_AGE_MS = 26 * HOUR;
 
 const BIKE_HEADER = "date,rides,distance,duration";
@@ -64,10 +64,50 @@ export function hevyText(summary) {
 	return `${json}\n`;
 }
 
+const VOLO_KEYS = "updated,username,seasons";
+
+/** Checks one volo.json against the committed one; returns a reason to refuse, or null. */
+export function checkVolo(next, prev) {
+	let n;
+	try {
+		n = JSON.parse(next);
+	} catch {
+		return "not JSON";
+	}
+	if (!n || Object.keys(n).join() !== VOLO_KEYS) return `not volo.json's shape (keys: ${Object.keys(n ?? {}).join(",").slice(0, 60)})`;
+	if (!Array.isArray(n.seasons) || !n.seasons.every((s) => s && typeof s.id === "string" && Array.isArray(s.games))) return "malformed seasons";
+	// An empty score is not a result: count only games that have one.
+	const results = (f) => f.seasons.reduce((k, s) => k + s.games.filter((g) => g.result).length, 0);
+	if (!results(n)) return "not one recorded result";
+	if (prev) {
+		const p = JSON.parse(prev);
+		const ids = new Set(n.seasons.map((s) => s.id));
+		const lost = p.seasons.filter((s) => !ids.has(s.id)).length;
+		if (lost) return `${lost} committed season(s) missing`;
+		// Total games can fall (a fixture cancelled); recorded results can't.
+		if (results(n) < results(p)) return `fewer recorded results than committed (${results(n)} < ${results(p)})`;
+	}
+	return null;
+}
+
+/** The latest Wednesday or Thursday 13:47 UTC at or before `now`: the last
+ *  time the Worker's Volo cron ("47 13 * * 3,4") was due. */
+export function lastVoloRun(now) {
+	for (let day = 0; day < 8; day++) {
+		const d = new Date(now - day * 24 * HOUR);
+		d.setUTCHours(13, 47, 0, 0);
+		if (d.getTime() <= now && [3, 4].includes(d.getUTCDay())) return d.getTime();
+	}
+	throw new Error("unreachable");
+}
+
 /**
- * source → where it lands, how it's checked, and an optional `transform`
- * from the Worker's snapshot text to the file's text (run in the repo, so it
- * may read src/content).
+ * source → where it lands, how it's checked, an optional `transform` from
+ * the Worker's snapshot text to the file's text (run in the repo, so it may
+ * read src/content), and how old its snapshot may be at `now` (default
+ * MAX_AGE_MS). Volo runs Wednesdays and Thursdays only, so on the other days
+ * its snapshot is days old and fine; it must be from the latest due run (an
+ * hour's slack), so a failed run still shows.
  */
 export const PULLS = {
 	bike: { file: "src/data/bike-stats.csv", check: checkBike },
@@ -76,12 +116,13 @@ export const PULLS = {
 	// The Worker keeps every path; the site publishes only real posts and
 	// demos (data/src/pageviews/site.ts forSite).
 	pageviews: { file: "src/data/pageviews.json", check: checkJson(["days"]), transform: "pageviews" },
+	volo: { file: "src/data/volo.json", check: checkVolo, maxAgeMs: (now) => now - lastVoloRun(now) + HOUR },
 };
 
 /** Why a snapshot built at `builtAt` (ISO) is too old at `now`, or null. */
-export function staleness(builtAt, now = Date.now()) {
+export function staleness(builtAt, now = Date.now(), maxAgeMs = MAX_AGE_MS) {
 	const t = Date.parse(builtAt ?? "");
 	if (Number.isNaN(t)) return "no x-built-at header";
 	const age = now - t;
-	return age > MAX_AGE_MS ? `built ${Math.round(age / HOUR)}h ago (the Worker's run failed?)` : null;
+	return age > maxAgeMs ? `built ${Math.round(age / HOUR)}h ago (the Worker's run failed?)` : null;
 }

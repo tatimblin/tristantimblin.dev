@@ -22,9 +22,12 @@
 	//   before the 14:00 UTC nightly build. bike needs the TOKENS KV
 	//   namespace (the Lyft refresh token) and the LYFT_CLIENT_BASIC and
 	//   LYFT_DEVICE_HEADERS secrets: .github/workflows/bike-handoff.yml.
-	"triggers": { "crons": ["7 * * * *", "47 13 * * *"] },
+	// - "47 13 * * 3,4": volo, Wednesdays and Thursdays only (src/volo/index.ts):
+	//   every run rotates its refresh token, and games are Tuesday nights.
+	"triggers": { "crons": ["7 * * * *", "47 13 * * *", "47 13 * * 3,4"] },
 	// Rotating credentials, bound only here: the Lyft refresh token
-	// (lyft_refresh_token), seeded once by bike-handoff.yml.
+	// (lyft_refresh_token), seeded once by bike-handoff.yml, and the Volo one
+	// (volo_refresh_token), by volo-handoff.yml.
 	"kv_namespaces": [{ "binding": "TOKENS", "id": "b58b5007b95b4a1f9c9acb81a78b11bb" }],
 	"vars": {
 		// listenbrainz.org/user/tristimb. The optional LISTENBRAINZ_TOKEN
