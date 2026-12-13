@@ -7,13 +7,14 @@ import type { DefinedWidget } from "./define";
 import { list } from "./list";
 import { quote, quoteLine } from "./quote";
 import { stat } from "./stat";
+import { tally } from "./tally";
 
-export { box, list, quote, quoteLine, stat };
+export { box, list, quote, quoteLine, stat, tally };
 export type { AnsiContext, DefinedWidget, Widget } from "./define";
 
 export const WIDGETS: ReadonlyMap<string, DefinedWidget> = (() => {
 	const m = new Map<string, DefinedWidget>();
-	for (const w of [box, stat, list, quote, quoteLine] as DefinedWidget[]) {
+	for (const w of [box, stat, list, quote, quoteLine, tally] as DefinedWidget[]) {
 		if (m.has(w.key)) throw new Error(`duplicate widget ${w.key}`);
 		m.set(w.key, w);
 	}

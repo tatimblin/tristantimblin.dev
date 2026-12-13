@@ -270,3 +270,31 @@ describe("the registry hands run only its own sources", () => {
 		expect(() => defineRegistry([cap("a", spotify), cap("b", spotify)])).not.toThrow();
 	});
 });
+
+describe("RPC sources: the Data Worker over the DATA binding", () => {
+	const weeks = { through: "2026-12-11", plan: "Tuesday to Saturday", weeks: [] };
+	test("called with the input, parsed, logged by name only, kept per input for its TTL", async () => {
+		const calls: unknown[] = [];
+		const data = { call: async (source: string, tool: string, input?: Record<string, unknown>) => (calls.push([source, tool, input]), weeks) };
+		const s = setup(() => new Response("", { status: 500 }), { data });
+		const { hevyWeeks } = await import("./tools/data");
+		expect(await s.load(hevyWeeks, { weeks: 2 })).toEqual(weeks);
+		expect(await s.load(hevyWeeks, { weeks: 2 })).toEqual(weeks);
+		await s.load(hevyWeeks, { weeks: 3 });
+		expect(calls).toEqual([
+			["hevy", "weeks", { weeks: 2 }],
+			["hevy", "weeks", { weeks: 3 }],
+		]);
+		expect(s.lines.map((l) => JSON.parse(l))).toEqual([
+			{ event: "chat_data", name: "data:hevy.weeks", from: "rpc" },
+			{ event: "chat_data", name: "data:hevy.weeks", from: "rpc" },
+		]);
+	});
+	test("no binding, or an answer that doesn't fit: it throws", async () => {
+		const { hevyWeeks } = await import("./tools/data");
+		await expect(setup(() => new Response("")).load(hevyWeeks, { weeks: 2 })).rejects.toThrow("no DATA binding");
+		const odd = setup(() => new Response(""), { data: { call: async () => ({ through: "yesterday" }) } });
+		await expect(odd.load(hevyWeeks, { weeks: 2 })).rejects.toThrow();
+		await expect(memoryLoader(() => "")(hevyWeeks, { weeks: 2 })).rejects.toThrow("no Data Worker");
+	});
+});

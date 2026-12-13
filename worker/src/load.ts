@@ -16,15 +16,21 @@
 //
 // A live source (Spotify) is read with the Worker's fetch, and a result that
 // isn't null is reused from memory for its TTL.
+//
+// An RPC source is one Data Worker tool, called over the DATA service
+// binding, its answer reused from memory for its TTL (per input). No
+// binding, or a call that fails, throws: the capability says it can't
+// reach it. Each call logs `{"event":"chat_data","name":"data:hevy.weeks","from":"rpc"}`
+// (the source and tool only, never the input).
 
-import type { Dataset, Live, Load, Source } from "./core/source";
+import { loadKey, type Dataset, type DataService, type Live, type Load, type Rpc, type RpcInput, type Source } from "./core/source";
 
 /** How long a site that failed is left alone, in seconds. */
 export const SNAPSHOT_RETRY = 60;
 /** How long the site gets to send a dataset. */
 export const SITE_TIMEOUT_MS = 3000;
 
-export type From = "cache" | "site" | "snapshot";
+export type From = "cache" | "site" | "snapshot" | "rpc";
 
 export interface WorkerLoaderOptions {
 	/** The site's origin, "https://tristantimblin.dev". Empty: snapshots only. */
@@ -33,6 +39,8 @@ export interface WorkerLoaderOptions {
 	snapshots: Record<string, string>;
 	/** The Worker's vars, for live sources. */
 	env?: Record<string, string | undefined>;
+	/** The Data Worker (the DATA service binding), for RPC sources. */
+	data?: DataService;
 	fetch?: typeof fetch;
 	/** The Cache API's cache (caches.default); none in tests or outside Workers. */
 	cache?: Cache | null;
@@ -109,9 +117,17 @@ export function workerLoader(o: WorkerLoaderOptions): Load {
 		return value;
 	}
 
-	return (async <T>(s: Source<T>): Promise<T> => {
-		const m = memo.get(s.name);
+	async function rpc<T>(r: Rpc<T>, input: RpcInput): Promise<T> {
+		if (!o.data) throw new Error(`no DATA binding for ${r.name}`);
+		const value = r.parse(await o.data.call(r.source, r.tool, input));
+		remember(loadKey(r, input), value, r.ttlSeconds);
+		said(r.name, "rpc");
+		return value;
+	}
+
+	return (async <T>(s: Source<T>, input?: RpcInput): Promise<T> => {
+		const m = memo.get(loadKey(s, input));
 		if (m && m.until > now()) return m.value as T;
-		return s.kind === "dataset" ? dataset(s) : live(s);
+		return s.kind === "dataset" ? dataset(s) : s.kind === "rpc" ? rpc(s, input ?? {}) : live(s);
 	}) as Load;
 }

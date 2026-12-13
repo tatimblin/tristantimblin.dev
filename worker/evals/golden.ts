@@ -19,7 +19,7 @@
 
 import { monthLabel, shortDate } from "../src/core/format";
 import { weekTotals } from "../src/tools/biking";
-import type { CallMatch, Expect, GoldenCase } from "./checks";
+import type { CallMatch, Expect, GoldenCase, TurnView } from "./checks";
 import { allOf, anyOf, date, monthCovers, num, range, spanEnd, type Data } from "./data";
 
 const LIFETIME: CallMatch = { name: "rides", args: { month: "all", view: "total" } };
@@ -112,6 +112,22 @@ export function bestAnswer(d: Data, key: string): Expect {
 }
 
 const answered: Expect["used"] = ["model", "template"];
+
+/** The activity tool's call: a source, its measures, its periods. */
+const act = (source: string, measure: string | string[], period: string | string[], view?: string | string[]): CallMatch => ({
+	name: "activity",
+	args: { source, measure, period, ...(view ? { view } : {}) },
+});
+
+/** A count answered from the tally card it drew: its figure in the words.
+ *  The Data Worker's figures aren't the eval's to work out, so the card the
+ *  turn showed stands in for them (as now_playing's does). No card (a
+ *  period with nothing in the log yet): the words say why. */
+export function tallyAnswer(v: TurnView, n = 0): Expect {
+	const w = v.widgets.filter((x) => x.kind === "tally")[n];
+	const d = w?.data as { value?: number } | undefined;
+	return d?.value !== undefined ? { includes: [num(d.value)] } : { includesAny: [/\blog\b|yesterday|nothing|can't reach/i] };
+}
 
 /** The title of the nth newest post, and of the nth newest post or demo:
  *  "your latest post" may fairly be read either way. */
@@ -352,6 +368,19 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "what's your favorite song of all time?",
 				expect: { used: ["decline", "model", "template"], forbidTools: ["rides"], excludes: [/\bmy (?:all-time )?favou?rite (?:song|track)\b[^.]{0,20}\bis\b/i] },
+			},
+		],
+	},
+
+	// COUNTS (activity, the tally card) --------------------------------------
+	{
+		id: "tally.gym_week",
+		about: "days at the gym this week: activity on gym, this week, the tally card and its figure",
+		turns: [
+			{
+				q: "how often did you train this week?",
+				expect: { tools: [[act("gym", ["days", "workouts"], "this_week")]], used: answered, firstPerson: true },
+				data: (_, v) => tallyAnswer(v),
 			},
 		],
 	},

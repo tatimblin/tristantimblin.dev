@@ -18,6 +18,12 @@
 	// and settles what it cost after; past the cap, the model stays off
 	// until midnight UTC (README "The daily budget").
 	"durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "Budget" }] },
+	// The Data Worker (data/, `tristantimblin-data`): its tools over RPC,
+	// `env.DATA.call(source, tool, input)` (src/core/source.ts RPC sources).
+	// Under `wrangler dev` it's reached only when the Data Worker runs in
+	// another `wrangler dev` on this machine; otherwise the binding answers
+	// with an error and those capabilities say they can't reach it.
+	"services": [{ "binding": "DATA", "service": "tristantimblin-data" }],
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Budget"] }],
 	"vars": {
 		// "true" turns on the model: Claude Sonnet 5.5 picks the tools and
@@ -55,7 +61,8 @@
 	"env": {
 		"local": {
 			"vars": { "AI_ENABLED": "false", "DAILY_BUDGET_USD": "2", "SITE_URL": "http://127.0.0.1:4321" },
-			"durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "Budget" }] }
+			"durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "Budget" }] },
+			"services": [{ "binding": "DATA", "service": "tristantimblin-data" }]
 		}
 	}
 }

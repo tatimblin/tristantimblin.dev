@@ -25,7 +25,7 @@ import type { Widget } from "../widgets";
 import type { HeadingRun, ToolEvent } from "./events";
 import { cleanDeep, cleanLine, cleanText } from "./sanitize";
 import { canonical, type Transcript } from "./transcript";
-import type { Dataset, Load, Source } from "./source";
+import type { Dataset, Load, RpcInput, Source } from "./source";
 
 export type { Widget } from "../widgets";
 
@@ -347,8 +347,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		let refused: string | undefined;
 		try {
 			// Only the capability's own sources load.
-			const load = (<T>(s: Source<T>): Promise<T> =>
-				cap.sources.includes(s) ? ctx.load(s) : Promise.reject(new Error(`${cap.name} doesn't list source ${s.name}`))) as Load;
+			const load = (<T>(s: Source<T>, input?: RpcInput): Promise<T> =>
+				cap.sources.includes(s) ? ctx.load(s, input) : Promise.reject(new Error(`${cap.name} doesn't list source ${s.name}`))) as Load;
 			result = await cap.run(parsed.input, { ...ctx, load });
 		} catch (e) {
 			ok = false;

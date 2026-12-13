@@ -3,7 +3,7 @@
 // budget, the log lines), with Claude replaced by a scripted brain playing
 // the SDK's stream (src/ai/fake-stream.ts). Nothing here reaches the
 // network: the ride log and the posts index are files, the Spotify feed
-// is a fixed track.
+// is a fixed track, and the Data Worker is a stand-in (src/tools/data-stub.ts).
 //
 //   bun worker/evals/stub.ts [--port 8799] [--brain oracle|decline|off] > stub.log
 //   bun worker/evals/run.ts --url http://127.0.0.1:8799 --pace-ms 0 --worker-log stub.log
@@ -37,6 +37,7 @@ import { GOLDEN } from "./golden";
 import { bestLine, writingText } from "../src/capabilities/writing";
 import { sentencesOf, type WritingResult } from "../src/tools/posts";
 import { DEFAULT_DATA } from "./run";
+import { dataStub } from "../src/tools/data-stub";
 
 /** What the brain does with one question. */
 export type Plan =
@@ -249,7 +250,7 @@ export async function startStub(o: StubOptions = {}) {
 	const csv = o.csv ?? readFileSync(DEFAULT_DATA, "utf8");
 	const today = new Date().toISOString().slice(0, 10);
 	const data = makeData(csv, today);
-	const load = dataLoader(data, { spotify: async () => STUB_TRACK });
+	const load = dataLoader(data, { spotify: async () => STUB_TRACK }, dataStub(today));
 	const mode = o.brain ?? "oracle";
 	const plans = mode === "oracle" ? await oraclePlans(data, load) : "decline";
 	const env: Env = {

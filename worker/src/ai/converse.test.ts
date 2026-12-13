@@ -589,7 +589,7 @@ describe("profile, decline and follow-ups", () => {
 		const base = request(TODAY);
 		const names = base.tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
-		expect(names).toEqual(["about", "decline", "now_playing", "posts", "profile", "quote", "rides", "writing"]);
+		expect(names).toEqual(["about", "activity", "decline", "now_playing", "posts", "profile", "quote", "rides", "writing"]);
 		for (const { fake } of turns)
 			for (const sent of fake.sent) {
 				expect(JSON.stringify(sent.tools)).toBe(JSON.stringify(base.tools));
