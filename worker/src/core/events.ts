@@ -23,7 +23,7 @@
 //   it doesn't know, or doesn't fit its schema, and draws the rest. A widget
 //   whose `kind@v` it can't draw shows its `text`.
 // - Actions (heading links, suggestions, widget buttons) are one union:
-//   `ask` a prompt, or `open` an https link.
+//   `ask` a prompt, `open` an https link, or `read` a post at a line.
 
 import { z } from "zod";
 import { widgetKind } from "../widgets";
@@ -39,8 +39,25 @@ export { HttpsUrl, isHttpsUrl } from "./url";
 export const AskAction = z.object({ type: z.literal("ask"), prompt: z.string().min(1).max(200) });
 /** Open a link in a new tab. Only absolute https links. */
 export const OpenAction = z.object({ type: z.literal("open"), href: HttpsUrl });
-export const Action = z.discriminatedUnion("type", [AskAction, OpenAction]);
+/** Read a post at a line: the page moves to the post (`/txt/<slug>/`) as a
+ *  sheet over the chat, at the section (`anchor`), the quoted `text`
+ *  highlighted; Back returns to the chat as it was. A surface without the
+ *  page opens `url`. */
+export const ReadAction = z.object({
+	type: z.literal("read"),
+	slug: z.string().regex(/^[a-z0-9-]+$/),
+	url: HttpsUrl,
+	anchor: z
+		.string()
+		.regex(/^[\p{L}\p{N}_-]+$/u)
+		.optional(),
+	text: z.string().min(1).max(1000),
+	/** The post's title, for the page while it moves there. */
+	title: z.string().min(1).max(200).optional(),
+});
+export const Action = z.discriminatedUnion("type", [AskAction, OpenAction, ReadAction]);
 export type Action = z.infer<typeof Action>;
+export type ReadAction = z.infer<typeof ReadAction>;
 
 /** An id: short, from `ids()` or a registry (`bike.lifetime`). */
 const Id = z.string().min(1).max(64);
@@ -56,10 +73,14 @@ export type Button = z.infer<typeof Button>;
 export const StartEvent = z.object({ type: z.literal("start"), v: z.literal(2), id: Id });
 
 /** Words in Tristan's voice. A repeated id appends `delta` to the same
- *  paragraph (sentences streaming in); a new id starts a new paragraph. */
-export const TextEvent = z.object({ type: z.literal("text"), id: Id, delta: z.string() });
+ *  paragraph (sentences streaming in); a new id starts a new paragraph.
+ *  `by` says who wrote them: "model" (Claude's words, checked, but its own:
+ *  the page marks them with a faint ≈) or "template" (the tools' fixed
+ *  sentences, word for word from the data). Absent: fixed copy. The first
+ *  event of an id says it for the paragraph. */
+export const TextEvent = z.object({ type: z.literal("text"), id: Id, delta: z.string(), by: z.enum(["model", "template"]).optional() });
 
-export const ToolArgs = z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]));
+export const ToolArgs = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()).max(8)]));
 
 /** A tool the answer used, shown as a dim line so visitors see what ran. It
  *  comes `running` when the tool starts; the same id comes again `done` or

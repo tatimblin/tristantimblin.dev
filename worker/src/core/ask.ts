@@ -31,6 +31,8 @@ export interface Turn {
 	registry: Registry;
 	id: Ids;
 	stuck: boolean;
+	/** Whether a widget has been drawn this turn (a late widget then isn't). */
+	drew?: boolean;
 	/** The conversation before this question (verified), oldest first. */
 	history: Transcript;
 	/** This turn's rounds of tools, as they ran: what the transcript keeps. */
@@ -183,7 +185,7 @@ export function followups(t: Turn, ran: Ran[]): AskEvent {
 
 /** A tool call after it ran: its outcome, what it draws, and the id of its
  *  tool line. */
-export type Ran = Outcome & { widget: Widget | null; sticker?: string; line: string };
+export type Ran = Outcome & { widgets: Widget[]; sticker?: string; line: string };
 
 /** Runs calls (already parsed by the registry) at once, and tells the
  *  visitor as it goes: every tool line `running`, then, in call order as
@@ -192,7 +194,10 @@ export type Ran = Outcome & { widget: Widget | null; sticker?: string; line: str
  *  `ran`. In call order, so the same answer always has the same ids. */
 export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGenerator<AskEvent> {
 	const lines = calls.map((call) => ({ type: "tool", id: t.id("c"), name: call.name, args: t.registry.args(call, t.today) }) as const);
-	const pending = calls.map((call) => t.registry.run(call, { load: t.load, today: t.today }));
+	// Each call sees the calls before this round (quote checks against what
+	// writing read) and the conversation so far.
+	const turn = { ran: ran.map((r) => ({ name: r.call.name, ok: r.ok, result: r.result })), history: t.history };
+	const pending = calls.map((call) => t.registry.run(call, { load: t.load, today: t.today, turn }));
 	// Nothing may reject unawaited if the visitor leaves early.
 	for (const p of pending) p.catch(() => {});
 	for (const line of lines) yield { ...line, state: "running" };
@@ -200,20 +205,38 @@ export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGe
 		const out = await pending[i]!;
 		ran.push({ ...out, line: line.id });
 		yield { ...line, state: out.ok ? "done" : "error" };
-		if (!out.widget) continue;
-		const widget = t.id("w");
-		const { kind, v, data, text } = out.widget;
-		yield { type: "widget", id: widget, tool: line.id, kind, v, status: "ready", data, text };
-		if (out.sticker && !t.stuck) {
-			t.stuck = true;
-			yield { type: "doodle", id: t.id("d"), target: widget, sticker: out.sticker };
+		for (const w of out.widgets) {
+			const widget = t.id("w");
+			const { kind, v, data, text } = w;
+			t.drew = true;
+			yield { type: "widget", id: widget, tool: line.id, kind, v, status: "ready", data, text };
+			if (out.sticker && !t.stuck) {
+				t.stuck = true;
+				yield { type: "doodle", id: t.id("d"), target: widget, sticker: out.sticker };
+			}
 		}
 	}
 }
 
+/** The late widget, for a turn that ran tools and drew nothing: the first
+ *  call's capability's `lateWidget` (writing's best line, when nothing was
+ *  quoted). Nothing when a widget was drawn, or none has one. */
+export function* lateWidget(t: Turn, ran: Ran[]): Generator<AskEvent> {
+	if (t.drew) return;
+	const w = t.registry.late(ran);
+	if (!w) return;
+	t.drew = true;
+	const from = ran.find((r) => r.ok && t.registry.get(r.call.name)?.lateWidget);
+	yield { type: "widget", id: t.id("w"), ...(from ? { tool: from.line } : {}), kind: w.kind, v: w.v, status: "ready", data: w.data, text: w.text };
+}
+
 /** The template sentences for what ran: the no-model voice, and the
  *  fallback when a model's words can't be shown. */
-export const templateText = (ran: Ran[]) => ran.map((r) => r.text).join(" ");
+export const templateText = (ran: Ran[]) =>
+	ran
+		.map((r) => r.text)
+		.filter(Boolean)
+		.join(" ");
 
 /** The words an answer showed, as the transcript keeps them: its headings
  *  and its paragraphs, in order. */
@@ -268,8 +291,9 @@ async function* answer(q: string, t: Turn, opts: AskOptions): AsyncGenerator<Ask
 	if (fixed) {
 		const ran: Ran[] = [];
 		yield* runTools(t, fixed.calls, ran);
-		record(t, ran.map((r) => r.call), ran.map((r) => ({ content: r.content, error: !r.ok })));
-		yield { type: "text", id: t.id("t"), delta: templateText(ran) };
+		yield* lateWidget(t, ran);
+		record(t, ran.map((r) => r.call), ran.map((r) => ({ content: r.remembered ?? r.content, error: !r.ok })));
+		yield { type: "text", id: t.id("t"), delta: templateText(ran), by: "template" };
 		return yield { type: "done" };
 	}
 	if (opts.limit) return yield* limited(t, opts.limit);

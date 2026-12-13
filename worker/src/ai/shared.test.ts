@@ -142,8 +142,13 @@ describe("misquoted", () => {
 		expect(misquoted('"It runs as a Claude Code hooks module … and it is free."', sources)).toEqual(["It runs as a Claude Code hooks module … and it is free."]);
 		expect(misquoted("I call it “the room”.", sources)).toEqual(["the room"]);
 	});
-	test("pieces of one quote must each be in a source, not split across two", () => {
-		expect(misquoted('"subagents, for humans … a networking layer"', sources)).toEqual([]);
+	test("pieces of one quote must all be in ONE source, in order, not split across two", () => {
+		expect(misquoted('"subagents, for humans … a networking layer"', sources)).toHaveLength(1);
+		expect(misquoted('"a networking layer … sub-human doesn\'t add"', sources)).toHaveLength(1);
 		expect(misquoted('"for humans adds a networking layer"', sources)).toHaveLength(1);
+	});
+	test("a piece of a cut quote must be two words at least: no stitching single words", () => {
+		expect(misquoted('"It … sessions"', sources)).toHaveLength(1);
+		expect(misquoted('"It runs … between sessions"', sources)).toEqual([]);
 	});
 });

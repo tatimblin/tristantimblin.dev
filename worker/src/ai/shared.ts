@@ -1,6 +1,8 @@
 // The guards around the model's words (converse.ts): the question's fence, the
 // reply's length cap and the number check.
 
+import { forQuote } from "../tools/posts";
+
 /** Longest reply we'll show; anything longer goes back to the templates. */
 export const MAX_REPLY = 600;
 
@@ -215,16 +217,6 @@ export const addressesVisitor = (sentence: string): boolean => YOUR.test(sentenc
 
 // QUOTES ---------------------------------------------------------------------
 
-/** Text as quotes are compared: curly quotes and apostrophes straight,
- *  dashes plain, spaces collapsed, lowercase. */
-const forQuote = (s: string) =>
-	s
-		.replace(/[“”„‟″]/g, '"')
-		.replace(/[‘’‚‛′]/g, "'")
-		.replace(/[–—]/g, "-")
-		.replace(/\s+/g, " ")
-		.toLowerCase();
-
 /** An ellipsis, where a quote skips words. */
 const ELLIPSIS = /…|\.{3}/;
 /** What may wrap a quote's words without being them: space, the ellipsis
@@ -250,12 +242,29 @@ export function quotesIn(sentence: string): string[] {
 	return out.map((q) => q.trim()).filter(Boolean);
 }
 
+/** The fewest words each piece of a quote cut by an ellipsis must have: a
+ *  lone word either side of "…" ("a … the") would match anywhere. */
+export const MIN_PIECE_WORDS = 2;
+
+/** True when `pieces` are all in `source`, in order, apart. */
+function inOrder(source: string, pieces: string[]): boolean {
+	let from = 0;
+	for (const p of pieces) {
+		const at = source.indexOf(p, from);
+		if (at < 0) return false;
+		from = at + p.length;
+	}
+	return true;
+}
+
 /** The quotes in `text` that aren't in the sources word for word: each
- *  quoted run (its pieces between ellipses, each) must be a substring of
- *  one source, comparing as forQuote does, its edges' punctuation aside.
- *  Empty when every quote is the sources' own words. Pass the tools' facts
- *  (a post's passages, its title) and template sentences, never the
- *  visitor's question: a reply may not put words in Tristan's mouth. */
+ *  quoted run must be in one source, comparing as forQuote does, its
+ *  edges' punctuation aside; a run an ellipsis cuts must have every piece
+ *  in the SAME source, in order, and each piece MIN_PIECE_WORDS words at
+ *  least (no stitching two posts together, no "a … the"). Empty when every
+ *  quote is the sources' own words. Pass the tools' facts (a post's text,
+ *  its title) and template sentences, never the visitor's question: a
+ *  reply may not put words in Tristan's mouth. */
 export function misquoted(text: string, sources: string[]): string[] {
 	const known = sources.map(forQuote);
 	const bad: string[] = [];
@@ -264,7 +273,9 @@ export function misquoted(text: string, sources: string[]): string[] {
 			.split(ELLIPSIS)
 			.map((p) => p.replace(QUOTE_EDGES, ""))
 			.filter(Boolean);
-		if (pieces.some((p) => !known.some((k) => k.includes(p)))) bad.push(q);
+		if (!pieces.length) continue;
+		const short = pieces.length > 1 && pieces.some((p) => p.split(" ").filter(Boolean).length < MIN_PIECE_WORDS);
+		if (short || !known.some((k) => inOrder(k, pieces))) bad.push(q);
 	}
 	return bad;
 }

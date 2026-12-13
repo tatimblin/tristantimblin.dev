@@ -24,7 +24,7 @@ import { z } from "zod";
 import type { Widget } from "../widgets";
 import type { HeadingRun, ToolEvent } from "./events";
 import { cleanDeep, cleanLine, cleanText } from "./sanitize";
-import { canonical } from "./transcript";
+import { canonical, type Transcript } from "./transcript";
 import type { Dataset, Load, Source } from "./source";
 
 export type { Widget } from "../widgets";
@@ -34,7 +34,22 @@ export interface ToolContext {
 	load: Load;
 	/** "YYYY-MM-DD": what "last month" is relative to. */
 	today: string;
+	/** The turn so far, when a conversation runs the call: the calls this
+	 *  turn has already run (their results), and the conversation before it.
+	 *  A tool that checks its input against what was read (quote, against
+	 *  the posts writing returned) reads it; absent, it checks less. */
+	turn?: TurnContext;
 }
+
+/** What a call can see of the turn it's in. */
+export interface TurnContext {
+	ran: { name: string; ok: boolean; result: unknown }[];
+	history: Transcript;
+}
+
+/** Thrown by a capability's `run` to refuse a call the model may fix: the
+ *  model reads the reason (an is_error tool result) and may call again. */
+export class ToolRefusal extends Error {}
 
 /** A strict zod object: a capability's input. */
 export type Input = z.ZodObject<z.ZodRawShape>;
@@ -94,8 +109,24 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	/** The template sentence, in Tristan's voice. */
 	toText(r: R | null, input: z.output<I>): string;
 	/** The widget, or null when there's nothing to show: a kind's `make`
-	 *  (src/widgets/), which writes its text. */
-	toWidget(r: R | null, input: z.output<I>): Widget | null;
+	 *  (src/widgets/), which writes its text. Several (a card a quote) as a
+	 *  list, drawn in order. */
+	toWidget(r: R | null, input: z.output<I>): Widget | Widget[] | null;
+	/** What the conversation keeps of the result for later turns, when the
+	 *  whole of it is too big to (writing's articles' text): the model reads
+	 *  this in the history instead, and calls the tool again to read more. */
+	toHistory?(r: R | null, input: z.output<I>): unknown;
+	/** A widget drawn at the end of a turn that drew none (writing's best
+	 *  line, when the model quoted nothing), so an answer from it never
+	 *  ends without a card linking what it read. */
+	lateWidget?(r: R | null, input: z.output<I>): Widget | null;
+	/** True when a turn that calls it may take one more round of tools
+	 *  (converse.ts MAX_ROUNDS + 1): reading, then quoting, then a retry of
+	 *  a quote refused. */
+	extraRound?: boolean;
+	/** True for a tool the model doesn't see: it runs only as a suggestion
+	 *  or a template. */
+	hidden?: boolean;
 	/** One of Tristan's drawings (public/stickers/<name>.svg), slapped on
 	 *  this capability's widget. Only when it plainly fits. */
 	sticker?: string;
@@ -153,6 +184,12 @@ export interface Outcome {
 	text: string;
 	/** What the model reads as the tool's result. */
 	content: string;
+	/** Why the call was refused (ToolRefusal), for the model to fix. */
+	refused?: string;
+	/** What the transcript keeps of the result, when not `content` (a
+	 *  capability's `toHistory`: writing keeps the posts it read, not their
+	 *  text). */
+	remembered?: string;
 	/** What a reply may state, as strings for the number check. */
 	facts: string[];
 }
@@ -182,12 +219,29 @@ export const DECLINE_TOOL = {
 /** A JSON schema for a strict tool: every property required, no defaults,
  *  no extra properties. (The model always states presentation fields; the
  *  default is for suggestions and tests.) */
-function toolSchema(schema: Input): Record<string, unknown> {
+export function toolSchema(schema: Input): Record<string, unknown> {
 	const json = z.toJSONSchema(schema, { io: "output" }) as Record<string, unknown>;
 	delete json.$schema;
 	const props = (json.properties ?? {}) as Record<string, Record<string, unknown>>;
 	for (const p of Object.values(props)) delete p.default;
-	return { type: "object", properties: props, required: Object.keys(props), additionalProperties: false };
+	return strictOnly({ type: "object", properties: props, required: Object.keys(props), additionalProperties: false }) as Record<string, unknown>;
+}
+
+/** Constraints strict tool use doesn't take (numbers' and strings' bounds,
+ *  arrays' sizes): left out of the schema the model sees, and checked by
+ *  the input's zod schema when the call is parsed (`call`). */
+const UNSTRICT = new Set(["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength", "minItems", "maxItems", "default"]);
+function strictOnly(v: unknown): unknown {
+	if (Array.isArray(v)) return v.map(strictOnly);
+	if (!v || typeof v !== "object") return v;
+	const out: Record<string, unknown> = {};
+	for (const [k, x] of Object.entries(v)) {
+		if (UNSTRICT.has(k) && typeof x === "number") continue;
+		if (k === "default") continue;
+		// Property names are data, not keywords: keep every one.
+		out[k] = k === "properties" ? Object.fromEntries(Object.entries(x as object).map(([n, p]) => [n, strictOnly(p)])) : strictOnly(x);
+	}
+	return out;
 }
 
 /** A question as typed or clicked, for matching a suggestion's label. */
@@ -270,9 +324,12 @@ export function defineRegistry(list: Capability<any, any>[]) {
 			const field = shape[k] as z.ZodType | undefined;
 			const d = field?.safeParse(undefined);
 			if (d?.success && d.data === v) continue;
-			// A free-text field (a search's query) is printed on one clean line.
+			// A free-text field (a search's query) is printed on one clean line;
+			// a list of short words (slugs) as a list. Anything else (a list of
+			// objects) isn't shown.
 			if (typeof v === "string") out[k] = cleanLine(v, { collapse: true }).slice(0, 80);
 			else if (typeof v === "number" || typeof v === "boolean") out[k] = v;
+			else if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string")) out[k] = v.slice(0, 8).map((x) => cleanLine(x, { collapse: true }).slice(0, 64));
 		}
 		return out;
 	}
@@ -281,21 +338,27 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	 *  the capability's `run`, then everything derived from the result. The
 	 *  call it returns is the parsed one. Throws for an unknown tool or a bad
 	 *  input; a tool that throws comes back with `ok: false`. */
-	async function run(c: ToolCall, ctx: ToolContext): Promise<Outcome & { widget: Widget | null; sticker?: string }> {
+	async function run(c: ToolCall, ctx: ToolContext): Promise<Outcome & { widgets: Widget[]; sticker?: string }> {
 		const cap = caps.get(c.name);
 		const parsed = call(c.name, c.input, ctx.today, c.id);
 		if (!cap || !parsed) throw new Error(`bad tool call ${c.name}`);
 		let result: unknown = null;
 		let ok = true;
+		let refused: string | undefined;
 		try {
 			// Only the capability's own sources load.
 			const load = (<T>(s: Source<T>): Promise<T> =>
 				cap.sources.includes(s) ? ctx.load(s) : Promise.reject(new Error(`${cap.name} doesn't list source ${s.name}`))) as Load;
 			result = await cap.run(parsed.input, { ...ctx, load });
-		} catch {
+		} catch (e) {
 			ok = false;
 			result = null;
+			if (e instanceof ToolRefusal) refused = cleanLine(e.message, { collapse: true }).slice(0, 400);
 		}
+		// Refused: the reason is the whole result, for the model to fix; no
+		// widget, no facts.
+		if (refused !== undefined)
+			return { call: parsed, ok, result, refused, text: "", content: JSON.stringify({ error: refused }), facts: [], widgets: [] };
 		// Strings from a third party are cleaned before the model, the
 		// template, the facts or the widget see them, so all four agree: a
 		// control or bidi character can't smuggle words to the model, and a
@@ -303,16 +366,35 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		if (cap.trust === "third-party") result = cleanDeep(result);
 		const text = cleanText(cap.toText(result, parsed.input));
 		const data = cap.toModel(result, parsed.input);
+		const drawn = cap.toWidget(result, parsed.input);
+		const kept = cap.toHistory ? cap.toHistory(result, parsed.input) : undefined;
 		return {
 			call: parsed,
 			ok,
 			result,
 			text,
 			content: JSON.stringify({ summary: text, data: cap.trust === "third-party" ? cleanDeep(data) : data }),
+			...(kept !== undefined ? { remembered: JSON.stringify({ summary: text, data: kept }) } : {}),
 			facts: cap.facts(result).map((f) => cleanLine(String(f))),
-			widget: cap.toWidget(result, parsed.input),
+			widgets: Array.isArray(drawn) ? drawn : drawn ? [drawn] : [],
 			...(cap.sticker ? { sticker: cap.sticker } : {}),
 		};
+	}
+
+	/** The late widgets for a turn that drew none: each call's capability's
+	 *  `lateWidget`, the first that has one. */
+	function late(ran: { call: ToolCall; ok: boolean; result: unknown }[]): Widget | null {
+		for (const r of ran) {
+			const cap = caps.get(r.call.name);
+			if (!r.ok || !cap?.lateWidget) continue;
+			try {
+				const w = cap.lateWidget(r.result, r.call.input as never);
+				if (w) return w;
+			} catch {
+				// a late widget is a nicety: none
+			}
+		}
+		return null;
 	}
 
 	/** The fixed step for a suggested question (by label, any case, without
@@ -388,7 +470,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	/** The Anthropic tool definitions, sorted by name so the bytes are stable. */
 	function tools(today: string) {
 		const defs = [
-			...capabilities.map((c) => ({ name: c.name, description: c.description, strict: true as const, input_schema: toolSchema(inputOf(c, today)) })),
+			...capabilities.filter((c) => !c.hidden).map((c) => ({ name: c.name, description: c.description, strict: true as const, input_schema: toolSchema(inputOf(c, today)) })),
 			{ ...ABOUT_TOOL, strict: true as const, input_schema: toolSchema(z.object({}).strict()) },
 			{ ...DECLINE_TOOL, strict: true as const, input_schema: toolSchema(DeclineInput) },
 		];
@@ -418,6 +500,9 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		call,
 		args,
 		run,
+		late,
+		/** True when a turn that ran the named tool may take one more round. */
+		extraRound: (name: string) => caps.get(name)?.extraRound === true,
 		suggestion,
 		followups,
 		/** True for a question the terminal answers without a model: a

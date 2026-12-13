@@ -6,7 +6,7 @@ import type { ToolEvent } from "../../worker/src/core/events";
 /** The line that shows a tool ran: "▸ rides(view: by_day)". */
 export function toolLine(e: Pick<ToolEvent, "name" | "args">): string {
 	const args = Object.entries(e.args)
-		.map(([k, v]) => `${k}: ${v}`)
+		.map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.join(", ")}]` : v}`)
 		.join(", ");
 	return `▸ ${e.name}(${args})`;
 }

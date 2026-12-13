@@ -235,7 +235,7 @@ describe("weeks_ago: an earlier week, day by day", () => {
 		const out = await run({ view: "by_day", weeks_ago: 1 });
 		const r = out.result as ReturnType<typeof rides> & {};
 		expect(r.week.map((d) => d.date)).toEqual(["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]);
-		expect((out.widget!.data as { title: string }).title).toBe("bay wheels · Nov 29–Dec 5");
+		expect((out.widgets[0]!.data as { title: string }).title).toBe("bay wheels · Nov 29–Dec 5");
 		expect(out.text).toStartWith("In the 7 days from Nov 29 to Dec 5 I rode ");
 		const data = JSON.parse(out.content).data;
 		expect(data.last7Days).toBeUndefined();
@@ -270,7 +270,7 @@ describe("view best: the days with the most miles", () => {
 		const { memoryLoader } = await import("../core/source");
 		const call = REGISTRY.call("rides", input, TODAY)!;
 		const out = await REGISTRY.run(call, { load: memoryLoader(() => csv), today: TODAY });
-		return { ...out, call, data: JSON.parse(out.content).data, list: out.widget!.data as { title: string; items: { label: string; value?: string; detail?: string }[]; caption?: string } };
+		return { ...out, call, data: JSON.parse(out.content).data, list: out.widgets[0]!.data as { title: string; items: { label: string; value?: string; detail?: string }[]; caption?: string } };
 	};
 	test("in the schema, and its args stay short", () => {
 		const def = REGISTRY.tools(TODAY).find((t) => t.name === "rides")!;

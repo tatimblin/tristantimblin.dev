@@ -37,7 +37,8 @@
 import { z } from "zod";
 import { cleanDeep, cleanLine } from "./sanitize";
 
-export const TRANSCRIPT_VERSION = 2;
+/** 3: calls' input may hold lists (writing's posts, quote's quotes). */
+export const TRANSCRIPT_VERSION = 3;
 /** Turns kept: the newest, whole. */
 export const MAX_TURNS = 6;
 /** The transcript's most, serialized as JSON, in bytes. */
@@ -49,9 +50,13 @@ const SKEW_MS = 60_000;
 /** The longest visible answer a turn keeps. */
 export const MAX_ANSWER = 2_000;
 
-const Primitive = z.union([z.string().max(200), z.number(), z.boolean()]);
+const Primitive = z.union([z.string().max(600), z.number(), z.boolean()]);
+/** A call's input: primitives, lists of them, and lists of small objects of
+ *  them (quote's `quotes`), never deeper. */
+const InputObject = z.record(z.string().max(64), Primitive);
+const InputValue = z.union([Primitive, z.array(z.union([Primitive, InputObject])).max(8)]);
 
-export const TranscriptCall = z.object({ name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), input: z.record(z.string().max(64), Primitive) }).strict();
+export const TranscriptCall = z.object({ name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), input: z.record(z.string().max(64), InputValue) }).strict();
 export const TranscriptResult = z.object({ content: z.string().max(16_000), error: z.boolean().optional() }).strict();
 export const TranscriptRound = z
 	.object({ calls: z.array(TranscriptCall).min(1).max(8), results: z.array(TranscriptResult).max(8) })

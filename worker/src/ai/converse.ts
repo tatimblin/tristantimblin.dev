@@ -51,7 +51,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { REGISTRY } from "../capabilities";
-import { followups, help, NO_ANSWER, record, runTools, shrug, closing, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
+import { followups, help, lateWidget, NO_ANSWER, record, runTools, shrug, closing, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
 import { DECLINE_TOOL, DeclineInput } from "../core/capability";
 import type { AskEvent } from "../core/events";
 import { cleanText } from "../core/sanitize";
@@ -64,7 +64,9 @@ import { addressesVisitor, fenced, MAX_REPLY, misquoted, ungrounded, unknownName
 /** What the model reads back for a decline, in the transcript. */
 const DECLINED = "Declined: the visitor was shown the fixed answer listing what I know.";
 
-/** Rounds of tool calls a turn may make. */
+/** Rounds of tool calls a turn may make; one more once it has run a tool
+ *  that asks for it (`extraRound`: writing, quote), so a quote refused can
+ *  be fixed and called again. The deadline still holds. */
 export const MAX_ROUNDS = 3;
 /** The whole turn's budget for the model, tool time included. */
 export const DEADLINE_MS = 20_000;
@@ -240,7 +242,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 		const delta = shown ? ` ${s}` : s;
 		shown += delta;
 		released++;
-		return { type: "text", id: textId, delta };
+		return { type: "text", id: textId, delta, by: "model" };
 	};
 
 	let current: MessageStream | undefined;
@@ -258,7 +260,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 				reason = "timeout";
 				break;
 			}
-			const last = rounds >= maxRounds;
+			const last = rounds >= maxRounds + (ran.some((r) => reg.extraRound(r.call.name)) ? 1 : 0);
 			steps++;
 			const m = meter();
 			let aborted = false;
@@ -392,10 +394,13 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 			);
 			// The round as the transcript keeps it: every call the model made,
 			// as parsed when it fit, with the result it read.
+			// A result too big to keep (writing's posts' text) is kept as its
+			// capability's `toHistory` says.
+			const kept = new Map(ran.slice(before).map((r) => [r.call.id!, r.remembered] as const));
 			record(
 				t,
 				uses.map((u) => calls.find((c) => c.id === u.id) ?? { name: u.name, input: {} }),
-				results.map((r) => ({ content: typeof r.content === "string" ? r.content : "", error: r.is_error === true })),
+				results.map((r) => ({ content: kept.get(r.tool_use_id) ?? (typeof r.content === "string" ? r.content : ""), error: r.is_error === true })),
 			);
 			// The whole assistant turn goes back as it came, and every result in
 			// one user message.
@@ -426,13 +431,17 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 	// After words: the follow-ups to what ran (or, with no tools behind the
 	// words, the static suggestions, which link to what I know).
 	if (released) {
+		yield* lateWidget(t, ran);
 		yield followups(t, ran);
 		return yield { type: "done" };
 	}
 	if (wantsHelp) return yield* help(t);
 	if (declined && !ran.length) return yield* shrug(t);
-	if (ran.length) {
-		yield { type: "text", id: textId ?? t.id("t"), delta: templateText(ran) };
+	if (ran.some((r) => !r.refused)) {
+		yield* lateWidget(t, ran);
+		// The fallback: the template sentences of what ran (a refused quote has
+		// none). A paragraph of its own if the model's had begun.
+		yield { type: "text", id: t.id("t"), delta: templateText(ran), by: "template" };
 		yield followups(t, ran);
 		return yield { type: "done" };
 	}

@@ -38,7 +38,7 @@ const loader = (index: PostEntry[] | string = FIXTURE) =>
 const ctx = (index?: PostEntry[] | string) => ({ load: loader(index), today: TODAY });
 
 const run = async (input: Record<string, unknown>, index?: PostEntry[] | string) => REGISTRY.run(REGISTRY.call("posts", input, TODAY)!, ctx(index));
-const rows = (o: Awaited<ReturnType<typeof run>>) => list.schema.parse(o.widget!.data);
+const rows = (o: Awaited<ReturnType<typeof run>>) => list.schema.parse(o.widgets[0]!.data);
 
 describe("posts", () => {
 	test("a topic: the matches, best first, as a list card linking each post", async () => {
@@ -130,7 +130,7 @@ describe("posts", () => {
 
 	test("an index that won't load: the tool fails, and says so", async () => {
 		const o = await run({ query: "x" }, "not json");
-		expect([o.ok, o.text, o.widget]).toEqual([false, "I can't reach my posts right now.", null]);
+		expect([o.ok, o.text, o.widgets]).toEqual([false, "I can't reach my posts right now.", []]);
 		expect(postsText(null)).toBe(o.text);
 	});
 });
@@ -189,7 +189,7 @@ describe("the card in a terminal", () => {
 			expect(lines.join("\n").match(/\u001b\]8;;https:\/\/tristantimblin\.dev\/(?:txt|demo)\/[a-z-]+\//g)).toHaveLength(d.items.length);
 			expect(lines.map(plain).join("\n")).toMatchSnapshot();
 		}
-		expect(o.widget!.text).toBe("writing · latest: Sutro: demo / 002 (Sep 2026), Asserting on Agent Behavior: txt / 002 (Feb 2026), Trie type-ahead: demo / 001 (Nov 2023)");
+		expect(o.widgets[0]!.text).toBe("writing · latest: Sutro: demo / 002 (Sep 2026), Asserting on Agent Behavior: txt / 002 (Feb 2026), Trie type-ahead: demo / 001 (Nov 2023)");
 	});
 });
 

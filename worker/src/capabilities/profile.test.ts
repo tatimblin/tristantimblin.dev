@@ -30,12 +30,12 @@ describe("profile", () => {
 			expect(out.text).toBe(profileText(topic));
 			// The template names nothing the facts don't.
 			expect(unknownNames(out.text, out.facts)).toEqual([]);
-			expect(out.widget?.kind).toBe("list");
-			const data = list.schema.parse(out.widget!.data);
+			expect(out.widgets[0]?.kind).toBe("list");
+			const data = list.schema.parse(out.widgets[0]!.data);
 			expect(data.title).toBe(`tristan · ${topic}`);
 			for (const i of data.items) if (i.href) expect(i.href).toStartWith("https://");
 		}
-		const links = list.schema.parse((await REGISTRY.run({ name: "profile", input: { topic: "links" } }, ctx)).widget!.data);
+		const links = list.schema.parse((await REGISTRY.run({ name: "profile", input: { topic: "links" } }, ctx)).widgets[0]!.data);
 		expect(links.items.map((i) => i.label)).toEqual(["site", "posts", "about", "GitHub", "LinkedIn", "Bluesky"]);
 	});
 
