@@ -73,19 +73,46 @@ they publish only what the site already does.
   work) and empty until the ride-history query is known. The committed CSV
   imports once with `importSQL` (`src/bike/import.ts`). Tools: `totals`,
   `months`, `longest_ride` (not available until rides are collected).
+- **amc** (`src/amc/`, migration `0006_amc.sql`, KV namespace `TOKENS`,
+  secret `TMDB_TOKEN`). The A-List history from Cinemoo's MCP server
+  (`www.cinemoo.app/api/mcp`, Streamable HTTP): an OAuth refresh grant
+  (public client, no secret) trades the refresh token in KV
+  (`cinemoo_refresh_token`) for an hour's access token, then `list_visits`
+  (excluded visits included) pages to the end (`src/amc/cinemoo.ts`).
+  **The refresh token rotates on every use**, as Bay Wheels' does: the new
+  one is in KV before anything is written to D1, a failed KV write fails
+  the run, and nothing else may spend it. Visits become `amc.json`'s movies
+  by `tools/amc/cinemoo.mjs` `visitOrders` (the CSV export's rules: no
+  excluded, refunded, cancelled or unconfirmed visits; theatre wall-clock
+  time; `upcoming` for a booking), and each run replaces `amc_orders`,
+  keeping the visit whole in `raw` (PRIVATE: seats, prices, ids). Then
+  `amc_films`, hand-editable and never deleted from, gains each new film's
+  IMDb id and genre from Wikidata (`tools/amc/enrich.mjs`) and its poster
+  from TMDB (`tools/amc/posters.mjs`; a miss is asked again weekly), else
+  the visit's own `posterPath` (a TMDB path too); only changed films are
+  written, so hand edits stay. A Wikidata or TMDB failure writes nothing
+  for that film and is retried tomorrow; it doesn't fail the run. The
+  snapshot is `{ amc, films }`: today's `amc.json` and `amc-films.json`,
+  which the nightly pulls into both files (`tools/data/pull.mjs`). The
+  committed files import once with `importSQL` (`src/amc/import.ts`).
+  Tools: `recent` (with each film's poster, picked as the homepage card picks it: `src/widgets/amc/poster.ts`), `counts`, `film`, and `upcoming` (films booked for today or later by date, with genre, IMDb id and poster; no theatre, time, seats or ids).
 
-## Collected elsewhere
+  Seeding the token (once, or after the chain breaks: the run's error says
+  so). Sign in to Cinemoo's MCP with any OAuth client (client
+  `cmoo_client_-XnbuSpet5NUUsgGaFTETg`, scope `cinemoo:read`), save the
+  tokens to a file only you can read (0600), and put the refresh token in
+  KV from a file, so it's never echoed or in shell history:
 
-- **amc** (`src/amc/`, migration `0006_amc.sql`). The A-List history from
-  Cinemoo, which refuses Cloudflare's IPs: the homelab runner collects it
-  (`.github/workflows/amc.yml`, `tools/amc/*.mjs`) and writes D1 over the
-  REST API (`tools/data/d1.mjs`, `CLOUDFLARE_API_TOKEN` with D1: Edit). No
-  cron here; with no `collect`, its snapshot is built from D1 on request:
-  `{ amc, films }`, today's `amc.json` and `amc-films.json`. `amc_orders`
-  keeps each order's CSV row (`raw`: seats, price, order number) privately;
-  `amc_films` is hand-editable and never deleted from. The committed files
-  import once with `importSQL` (`src/amc/import.ts`). Tools: `recent`,
-  `counts`, `film` (seen films only: no prices, seats, ids or bookings).
+  ```sh
+  umask 077 && jq -j .refresh_token tokens.json > /tmp/cinemoo-refresh
+  cd data && bunx wrangler@4 kv key put cinemoo_refresh_token --path /tmp/cinemoo-refresh --binding TOKENS --remote
+  rm /tmp/cinemoo-refresh
+  ```
+
+  Then don't use that token anywhere else: the next refresh, anyone's,
+  spends it. `TMDB_TOKEN` (a v4 read token or a v3 key) is a Worker secret:
+  `bunx wrangler@4 secret put TMDB_TOKEN`. Without it, posters come from
+  Cinemoo only.
 
 ## Volo (Wednesdays and Thursdays, 13:47 UTC)
 

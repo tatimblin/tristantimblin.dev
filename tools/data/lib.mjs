@@ -90,6 +90,53 @@ export function checkVolo(next, prev) {
 	return null;
 }
 
+const AMC_KEYS = "updated,movies";
+
+/** Checks one amc.json against the committed one; returns a reason to refuse,
+ *  or null. Seen showings never go down (a booking can be cancelled, so the
+ *  upcoming ones may). */
+export function checkAmc(next, prev) {
+	let n;
+	try {
+		n = JSON.parse(next);
+	} catch {
+		return "not JSON";
+	}
+	if (!n || Object.keys(n).join() !== AMC_KEYS) return `not amc.json's shape (keys: ${Object.keys(n ?? {}).join(",").slice(0, 60)})`;
+	if (!Array.isArray(n.movies) || !n.movies.length) return "no movies";
+	const ok = (m) => m && typeof m.name === "string" && /^\d{4}-\d{2}-\d{2}$/.test(m.iso) && typeof m.date === "string" && typeof m.day === "string";
+	if (!n.movies.every(ok)) return "a malformed movie";
+	if (prev) {
+		const seen = (f) => f.movies.filter((m) => !m.upcoming).length;
+		const p = JSON.parse(prev);
+		if (seen(n) < seen(p)) return `fewer seen movies than committed (${seen(n)} < ${seen(p)})`;
+	}
+	return null;
+}
+
+/** Checks one amc-films.json against the committed one: films are never
+ *  deleted, so every committed key is still there. */
+export function checkAmcFilms(next, prev) {
+	let n;
+	try {
+		n = JSON.parse(next);
+	} catch {
+		return "not JSON";
+	}
+	if (!n || typeof n !== "object" || Array.isArray(n)) return "not an object";
+	const keys = Object.keys(n);
+	if (!keys.every((k) => /^[a-z0-9-]+$/.test(k) && n[k] && typeof n[k] === "object" && !Array.isArray(n[k]))) return "a malformed film";
+	if (prev) {
+		const lost = Object.keys(JSON.parse(prev)).filter((k) => !(k in n));
+		if (lost.length) return `${lost.length} committed film(s) missing (${lost.slice(0, 3).join(", ")})`;
+	}
+	return null;
+}
+
+/** amc's snapshot, { amc, films }, as its two files' texts: amc.json and
+ *  amc-films.json as cinemoo.mjs and enrich.mjs wrote them. */
+export const amcFiles = (snapshot) => [pretty(snapshot.amc), pretty(snapshot.films)];
+
 /** The latest Wednesday or Thursday 13:47 UTC at or before `now`: the last
  *  time the Worker's Volo cron ("47 13 * * 3,4") was due. */
 export function lastVoloRun(now) {
@@ -105,7 +152,9 @@ export function lastVoloRun(now) {
  * source → where it lands, how it's checked, an optional `transform` from
  * the Worker's snapshot text to the file's text (run in the repo, so it may
  * read src/content), and how old its snapshot may be at `now` (default
- * MAX_AGE_MS). Volo runs Wednesdays and Thursdays only, so on the other days
+ * MAX_AGE_MS). A source with `files` lands in several: its transform gives
+ * one text per file, in order, and every file must pass its check before any
+ * is written. Volo runs Wednesdays and Thursdays only, so on the other days
  * its snapshot is days old and fine; it must be from the latest due run (an
  * hour's slack), so a failed run still shows.
  */
@@ -117,6 +166,13 @@ export const PULLS = {
 	// demos (data/src/pageviews/site.ts forSite).
 	pageviews: { file: "src/data/pageviews.json", check: checkJson(["days"]), transform: "pageviews" },
 	volo: { file: "src/data/volo.json", check: checkVolo, maxAgeMs: (now) => now - lastVoloRun(now) + HOUR },
+	amc: {
+		files: [
+			{ file: "src/data/amc.json", check: checkAmc },
+			{ file: "src/data/amc-films.json", check: checkAmcFilms },
+		],
+		transform: "amc",
+	},
 };
 
 /** Why a snapshot built at `builtAt` (ISO) is too old at `now`, or null. */

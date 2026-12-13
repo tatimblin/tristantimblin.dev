@@ -3,7 +3,7 @@
  * AMC A-List film metadata — each film's IMDb id and genre bucket, cached in
  * src/data/amc-films.json (committed), keyed by filmKey(name).
  *
- * Runs in the nightly Action after tools/amc/cinemoo.mjs. For every film in
+ * Runs in the data Worker after each collect (or by hand). For every film in
  * src/data/amc.json that the cache doesn't know yet, it asks Wikidata (keyless
  * SPARQL: a title search, narrowed to films with an IMDb id released within a
  * year either side of the screening) for the IMDb id and genre labels, and
@@ -23,11 +23,14 @@
  *
  * Exits 0 even when Wikidata is down: the widget renders uncached films as
  * Other, and the next run fills them in.
+ *
+ * The data Worker runs enrich() and lookup() after each collect
+ * (data/src/amc/collect.ts); store.mjs (node:fs) loads in main() only, so
+ * the Worker can bundle this file.
  */
 import { filmKey, genreBucket } from "../../src/widgets/amc/genres.ts";
 import { D1Error } from "../data/d1.mjs";
 import { changedFilms } from "./rows.mjs";
-import { openStores } from "./store.mjs";
 
 const SPARQL = "https://query.wikidata.org/sparql";
 const UA = "tristantimblin.dev-amc-enrich/1.0 (https://tristantimblin.dev; nightly widget data)";
@@ -95,8 +98,10 @@ export function pickCandidate(bindings, year) {
 	return best ? { imdb_id: best.imdb, labels: [...best.labels].sort() } : null;
 }
 
-async function lookup(movie) {
-	const res = await fetch(`${SPARQL}?${new URLSearchParams({ query: query(searchTitle(movie.name)), format: "json" })}`, {
+/** Wikidata's best candidate for one showing, or null. Throws when the
+ *  request fails. Exported for the data Worker. */
+export async function lookup(movie, fetchFn = fetch) {
+	const res = await fetchFn(`${SPARQL}?${new URLSearchParams({ query: query(searchTitle(movie.name)), format: "json" })}`, {
 		headers: { "user-agent": UA, accept: "application/sparql-results+json" },
 		signal: AbortSignal.timeout(60_000),
 	});
@@ -172,6 +177,7 @@ export async function enrichStores(stores, lookupFn) {
 }
 
 async function main() {
+	const { openStores } = await import("./store.mjs");
 	const pause = () => new Promise((r) => setTimeout(r, 500));
 	const result = await enrichStores(openStores(), async (m) => {
 		await pause(); // gentle on the public endpoint

@@ -17,10 +17,14 @@
  * AMC poster and id already on file for a film (matched by name): to D1's
  * amc_orders (store.mjs; each CSV row kept there, private), or with --json to
  * src/data/amc.json, or both with --json --d1.
+ *
+ * The data Worker now collects the same history daily through Cinemoo's MCP
+ * server (data/src/amc/), mapping each visit with visitOrders() below: the
+ * CSV and the visits go through one set of rules (ordersOf), so both give the
+ * same amc.json. This script (and its session cookie) stays for a manual run
+ * only; nothing schedules it. Everything but main() is pure (no node:
+ * imports at the top): the Worker bundles this file.
  */
-import { writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { openStores } from "./store.mjs";
 
 const EXPORT_URL = "https://www.cinemoo.app/api/export?format=csv";
 const COOKIE_NAME = "__Secure-authjs.session-token";
@@ -174,25 +178,61 @@ export function toOrders(rows, known = new Map(), now = new Date()) {
 	if (col.name < 0 || (col.showtime < 0 && col.date < 0)) {
 		throw new Error(`Cinemoo CSV: no film and/or date column in header [${header.join(" | ")}]`);
 	}
+	const at = (r, i) => (i >= 0 ? (r[i] ?? "") : "");
+	const records = body.map((r) => ({
+		name: r[col.name],
+		theatre: at(r, col.theatre),
+		date: col.showtime >= 0 ? r[col.showtime] : r[col.date],
+		time: col.showtime >= 0 ? "" : at(r, col.time),
+		status: at(r, col.status),
+		excluded: /^(true|yes|1|x)$/i.test(at(r, col.excluded).trim()),
+		raw: Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""])),
+	}));
+	return ordersOf(records, known, now);
+}
+
+/** Each movie with its Cinemoo visit (MCP list_visits, includeExcluded),
+ *  oldest first: the visit is what D1 keeps privately (seats, price, ids).
+ *  The visit's fields are the CSV's columns: title is movieTitle, date and
+ *  time showLocalDate and showLocalTime ("19:45:00"), theatre theatreName;
+ *  needsReview is the flag behind a "needs_review" status. */
+export function visitOrders(visits, known = new Map(), now = new Date()) {
+	const records = visits.map((v) => ({
+		name: v?.title,
+		theatre: v?.theatre ?? "",
+		date: v?.date,
+		time: v?.time ?? "",
+		status: v?.status ?? "",
+		excluded: v?.excluded === true,
+		needsReview: v?.needsReview === true,
+		raw: v,
+	}));
+	return ordersOf(records, known, now);
+}
+
+/** The rules both sources share: which showings count, and each as amc.json's
+ *  movie. `records` are { name, theatre, date, time, status, excluded,
+ *  needsReview?, raw }. */
+function ordersOf(records, known, now) {
 	const today = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`;
 	const orders = [];
-	for (const r of body) {
-		const name = r[col.name]?.trim();
+	for (const r of records) {
+		const name = typeof r.name === "string" ? r.name.trim() : "";
 		if (!name) continue;
 		// An import Cinemoo flagged "please check" carries the email subject
 		// as its title until it is confirmed in the app; it is not a film yet.
 		if (/order number/i.test(name)) continue;
-		if (col.status >= 0 && /refund|cancel|review|check|fail|unread|pending/i.test(r[col.status] ?? "")) continue;
-		if (col.excluded >= 0 && /^(true|yes|1|x)$/i.test(r[col.excluded]?.trim() ?? "")) continue;
-		const when =
-			col.showtime >= 0 ? parseShowtime(r[col.showtime]) : parseShowtime(r[col.date], col.time >= 0 ? r[col.time] : "");
+		if (r.needsReview) continue;
+		if (/refund|cancel|review|check|fail|unread|pending/i.test(r.status ?? "")) continue;
+		if (r.excluded) continue;
+		const when = parseShowtime(r.date, r.time ?? "");
 		if (!when) continue;
 		const prior = known.get(name.toLowerCase());
 		const movie = {
 			id: prior?.id ?? null,
 			name,
 			poster: prior?.poster ?? null,
-			theatre: col.theatre >= 0 ? r[col.theatre]?.trim() || null : null,
+			theatre: String(r.theatre ?? "").trim() || null,
 			date: when.date,
 			time: when.time,
 			day: when.day,
@@ -200,13 +240,16 @@ export function toOrders(rows, known = new Map(), now = new Date()) {
 			start: when.start,
 			...(when.iso > today ? { upcoming: true } : {}),
 		};
-		orders.push({ movie, raw: Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""])) });
+		orders.push({ movie, raw: r.raw });
 	}
 	const at = (m) => String(m.start ?? m.iso);
 	return orders.sort((a, b) => at(a.movie).localeCompare(at(b.movie)));
 }
 
 async function main() {
+	// Loaded here, not at the top: they need node:fs, and the Worker bundles
+	// this file for visitOrders.
+	const [{ writeFile }, { openStores }] = await Promise.all([import("node:fs/promises"), import("./store.mjs")]);
 	// Opened first: a missing D1 credential fails before Cinemoo is asked.
 	const stores = openStores();
 	const secret = process.env.CINEMOO_SESSION;
@@ -240,7 +283,7 @@ async function main() {
 	if (res.status === 403) {
 		console.error(
 			`::error::Cinemoo's Cloudflare blocked the request (403, server=${res.headers.get("server")}). ` +
-				"This must run from the homelab runner's residential IP (amc.yml), not a GitHub-hosted runner.",
+				"Run it from a residential IP, not a GitHub-hosted runner.",
 		);
 		process.exit(1);
 	}
@@ -279,7 +322,7 @@ export async function saveHistory(stores, rows, now = new Date()) {
 	return true;
 }
 
-if (import.meta.main ?? process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
 	main().catch((err) => {
 		console.error(`::error::${err?.stack ?? err}`);
 		process.exit(1);

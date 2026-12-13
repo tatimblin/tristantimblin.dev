@@ -1,8 +1,9 @@
-// The AMC tools: films seen, for the chat and the MCP server. Only what the
-// card already shows (name, date, theatre, genre, IMDb id): no prices, seats,
-// order or AMC ids, and nothing booked ahead.
+// The AMC tools, for the chat and the MCP server. Only what the homepage card
+// already shows (name, date, theatre, genre, IMDb id, poster, and films
+// booked ahead by date): no prices, seats, times of a booking, order or AMC ids.
 
 import { asGenre, filmKey, type Genre } from "../../../src/widgets/amc/genres";
+import { filmPoster } from "../../../src/widgets/amc/poster";
 import type { DB } from "../db";
 import { BadInput } from "../source";
 
@@ -13,27 +14,41 @@ interface Seen {
 	theatre: string | null;
 	genre: Genre;
 	imdb: string | null;
+	/** A full https URL, picked as the card picks it (poster.ts filmPoster). */
+	poster: string | null;
 }
 
-const today = (now: number) => new Date(now * 1000).toISOString().slice(0, 10);
+/** Today's date where the showings are: Pacific, like the tickets' dates. */
+const today = (now: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(now * 1000));
 
-/** Every showing already seen, oldest first, with its film's genre and IMDb
- *  id, joined as the widget joins them (AMC id, else filmKey). */
-async function seen(db: DB, now: number): Promise<Seen[]> {
+type FilmRow = { key: string; amc_id: string | null; imdb_id: string | null; primary_genre: string | null; poster: string | null; tmdb_poster: string | null };
+type OrderRow = { name: string; theatre: string | null; iso: string; day: string; amc_id: string | null; poster: string | null };
+
+/** Showings joined to their films as the widget joins them (AMC id, else
+ *  filmKey), oldest first. */
+async function showings(db: DB, where: string, now: number): Promise<Seen[]> {
 	const [orders, films] = await Promise.all([
-		db
-			.prepare("SELECT name, theatre, iso, day, amc_id FROM amc_orders WHERE upcoming = 0 AND iso <= ?1 ORDER BY seq")
-			.bind(today(now))
-			.all<{ name: string; theatre: string | null; iso: string; day: string; amc_id: string | null }>(),
-		db.prepare("SELECT key, amc_id, imdb_id, primary_genre FROM amc_films").all<{ key: string; amc_id: string | null; imdb_id: string | null; primary_genre: string | null }>(),
+		db.prepare(`SELECT name, theatre, iso, day, amc_id, poster FROM amc_orders WHERE ${where} ORDER BY iso, seq`).bind(today(now)).all<OrderRow>(),
+		db.prepare("SELECT key, amc_id, imdb_id, primary_genre, poster, tmdb_poster FROM amc_films").all<FilmRow>(),
 	]);
 	const byKey = new Map(films.results.map((f) => [f.key, f]));
 	const byAmc = new Map(films.results.filter((f) => f.amc_id).map((f) => [f.amc_id!, f]));
 	return orders.results.map((o) => {
 		const f = (o.amc_id ? byAmc.get(o.amc_id) : undefined) ?? byKey.get(filmKey(o.name));
-		return { name: o.name, date: o.iso, day: o.day, theatre: o.theatre, genre: asGenre(f?.primary_genre), imdb: f?.imdb_id ?? null };
+		return {
+			name: o.name,
+			date: o.iso,
+			day: o.day,
+			theatre: o.theatre,
+			genre: asGenre(f?.primary_genre),
+			imdb: f?.imdb_id ?? null,
+			poster: filmPoster(f ?? {}, o.poster),
+		};
 	});
 }
+
+/** Every showing already seen, oldest first. */
+const seen = (db: DB, now: number) => showings(db, "upcoming = 0 AND iso <= ?1", now);
 
 const whole = (n: unknown, max: number, dflt: number, name: string) => {
 	const v = n === undefined || n === "" ? dflt : Number(n);
@@ -46,6 +61,13 @@ export async function recentFilms(db: DB, input: { limit?: unknown }, now = Math
 	const limit = whole(input.limit, 25, 10, "limit");
 	const all = await seen(db, now);
 	return { total: all.length, films: all.slice(-limit).reverse() };
+}
+
+/** Films booked for today or later, soonest first: no theatre, time, seats
+ *  or ids. */
+export async function upcomingFilms(db: DB, now = Math.floor(Date.now() / 1000)) {
+	const booked = await showings(db, "iso >= ?1", now);
+	return { films: booked.map(({ name, date, day, genre, imdb, poster }) => ({ name, date, day, genre, imdb, poster })) };
 }
 
 const BY = ["genre", "theatre", "month", "year"] as const;

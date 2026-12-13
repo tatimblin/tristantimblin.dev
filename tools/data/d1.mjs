@@ -1,6 +1,6 @@
 /**
  * The data D1 (tristantimblin-data) for jobs that run outside Cloudflare,
- * like the AMC job on the homelab runner, over the REST API:
+ * like the AMC scripts run by hand (tools/amc/), over the REST API:
  *
  *   POST /client/v4/accounts/{account}/d1/database/{id}/query
  *   { "sql", "params" }  or  { "batch": [{ "sql", "params" }, ...] }

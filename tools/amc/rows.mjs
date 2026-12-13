@@ -1,7 +1,7 @@
 /**
  * amc.json's movies and amc-films.json's entries as D1 rows and back
  * (data/migrations/0006_amc.sql), and the SQL that reads and writes them.
- * Shared by the homelab scripts (over the REST API, tools/data/d1.mjs) and the
+ * Shared by the manual scripts (over the REST API, tools/data/d1.mjs) and the
  * data Worker's snapshot (over its binding), so both agree on the shapes.
  *
  * Statements are { sql, params }, every param a string: rows go in as one

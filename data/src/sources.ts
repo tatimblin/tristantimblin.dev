@@ -1,6 +1,5 @@
 // Every data source, once. Adding one: a folder under src/, a migration, a
-// line here, and its cron in wrangler.jsonc (none for a source collected
-// elsewhere, like amc).
+// line here, and its cron in wrangler.jsonc.
 
 import { amc } from "./amc";
 import { bike } from "./bike";

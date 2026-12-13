@@ -1,8 +1,8 @@
 name: Nightly data refresh
 
 # Replaces the per-widget crons (github-stats, readers, volo-seasons); readers
-# is now GoatCounter's pageviews fetch, and Bay Wheels and Volo are the Data
-# Worker's (data/src/bike/, data/src/volo/). Every fetcher runs as its own
+# is now GoatCounter's pageviews fetch, and Bay Wheels, Volo and the AMC
+# A-List are the Data Worker's (data/src/bike/, data/src/volo/, data/src/amc/). Every fetcher runs as its own
 # step and may fail without stopping the others; whatever changed lands as ONE
 # commit, followed by ONE deploy with no Playwright suite.
 #
@@ -29,7 +29,8 @@ env:
   DATA_HEVY: src/data/hevy.json
   DATA_PAGEVIEWS: src/data/pageviews.json
   DATA_VOLO: src/data/volo.json
-  # The AMC A-List data is refreshed by amc.yml, on the homelab runner.
+  DATA_AMC: src/data/amc.json
+  DATA_AMC_FILMS: src/data/amc-films.json
 
 jobs:
   # ── Collect ──────────────────────────────────────────────────────────────
@@ -58,8 +59,9 @@ jobs:
       # Sources the Data Worker (data/) collects at 13:47 UTC: their snapshots
       # are pulled into src/data and committed with the rest. A stale or
       # failed snapshot leaves the committed file alone and fails this step.
-      # Bay Wheels and Volo live there because the Worker owns their rotating
-      # refresh tokens; nothing here may spend them. GitHub, Hevy and
+      # Bay Wheels, Volo and AMC (Cinemoo) live there because the Worker owns
+      # their rotating refresh tokens; nothing here may spend them. AMC's one
+      # snapshot lands in two files, amc.json and amc-films.json. GitHub, Hevy and
       # pageviews moved there too (their old fetchers are tools/*/fetch.mjs,
       # kept for manual runs). Volo runs on Wednesdays and Thursdays only, so
       # on the other days its snapshot is the last Thursday's (tools/data/lib.mjs
@@ -67,7 +69,7 @@ jobs:
       - name: "Data Worker: pull snapshots"
         id: pull
         continue-on-error: true
-        run: bun tools/data/pull.mjs bike github hevy pageviews volo
+        run: bun tools/data/pull.mjs bike github hevy pageviews volo amc
 
       # ── One commit ─────────────────────────────────────────────────────────
       # Every fetcher writes its file only after its guard passes, so a failed
@@ -75,13 +77,15 @@ jobs:
       - name: Commit and push if changed
         id: commit
         run: |
-          # -I ignores Volo's `updated` stamp, which the Worker rewrites on every
-          # run: a diff that touches only it is not new data.
-          if git diff --quiet -I'^[[:space:]]*"updated": ' -- "$DATA_VOLO"; then
-            git checkout -- "$DATA_VOLO"
-          fi
+          # -I ignores Volo's and AMC's `updated` stamps, which the Worker
+          # rewrites on every run: a diff that touches only one is not new data.
+          for f in "$DATA_VOLO" "$DATA_AMC"; do
+            if git diff --quiet -I'^[[:space:]]*"updated": ' -- "$f"; then
+              git checkout -- "$f"
+            fi
+          done
 
-          git add -- "$DATA_BIKE" "$DATA_GITHUB" "$DATA_HEVY" "$DATA_PAGEVIEWS" "$DATA_VOLO"
+          git add -- "$DATA_BIKE" "$DATA_GITHUB" "$DATA_HEVY" "$DATA_PAGEVIEWS" "$DATA_VOLO" "$DATA_AMC" "$DATA_AMC_FILMS"
           if git diff --cached --quiet; then
             echo "No data changed — nothing to commit or deploy."
             echo "committed=false" >> "$GITHUB_OUTPUT"
