@@ -105,7 +105,22 @@ export function addHits(acc: Map<string, number>, hits: Hit[]) {
 
 export type Get = (path: string, query: string) => Promise<unknown>;
 
-/** A GET client for one site: spaced requests, 429 waits, loud errors. */
+/** Hosted GoatCounter now and then answers a valid, authorised request with
+ *  its HTML "Not found" page, so a 404 is retried like a 5xx or a dropped
+ *  connection (tools/pageviews/lib.mjs retryDelay, #134). 401/403 and other
+ *  4xx are real and fail at once. */
+const RETRY_DELAYS_MS = [2_000, 5_000, 15_000];
+
+/** How long to wait before a retry, or null to give up. `status` is 0 for a
+ *  network error; `attempt` counts retries already made. */
+export function retryDelay(status: number, attempt: number, resetSeconds: string | null = null): number | null {
+	if (attempt >= RETRY_DELAYS_MS.length) return null;
+	if (status === 429) return (Number(resetSeconds) || 1) * 1000 + 100;
+	if (status === 0 || status === 404 || status >= 500) return RETRY_DELAYS_MS[attempt]!;
+	return null;
+}
+
+/** A GET client for one site: spaced requests, retries, loud errors. */
 export function client(
 	code: string,
 	token: string,
@@ -115,20 +130,31 @@ export function client(
 	const base = `https://${code}.goatcounter.com/api/v0`;
 	let last = 0;
 	return async (path, query) => {
+		const where = `GoatCounter ${path}?${query}`;
 		for (let attempt = 0; ; attempt++) {
 			const wait = last + SPACING_MS - Date.now();
 			if (wait > 0) await sleep(wait);
 			last = Date.now();
-			const res = await f(`${base}${path}?${query}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
-			if (res.status === 429 && attempt < 3) {
-				await sleep((Number(res.headers.get("x-rate-limit-reset")) || 1) * 1000 + 100);
+			let res: Response;
+			try {
+				res = await f(`${base}${path}?${query}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
+			} catch (err) {
+				const delay = retryDelay(0, attempt);
+				if (delay === null) throw new Error(`${where}: ${(err as Error)?.message ?? err}`);
+				await sleep(delay);
 				continue;
 			}
-			if (!res.ok) {
-				const hint = res.status === 401 ? " (bad API key)" : res.status === 403 ? " (the key lacks a permission: it needs read-stats)" : "";
-				throw new Error(`GoatCounter ${path} ${res.status}${hint}: ${(await res.text()).slice(0, 200)}`);
+			if (res.ok) return res.json();
+			const body = await res.text();
+			const delay = retryDelay(res.status, attempt, res.headers.get("x-rate-limit-reset"));
+			if (delay !== null) {
+				await sleep(delay);
+				continue;
 			}
-			return res.json();
+			const hint = res.status === 401 ? " (bad API key)" : res.status === 403 ? " (the key lacks a permission: it needs read-stats)" : "";
+			// GoatCounter's error pages are whole HTML documents: keep the log readable.
+			const detail = body.match(/<h1>([^<]*)<\/h1>\s*<p>([^<]*)<\/p>/);
+			throw new Error(`${where} ${res.status}${hint}: ${detail ? `${detail[1]}: ${detail[2]}` : body.slice(0, 200)}`);
 		}
 	};
 }

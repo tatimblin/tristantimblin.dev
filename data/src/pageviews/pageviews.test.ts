@@ -148,6 +148,18 @@ describe("collect", () => {
 		expect(sleeps.slice(1).every((ms) => ms > 0 && ms <= 300)).toBe(true);
 	});
 
+	test("retries GoatCounter's spurious 404s and 5xx, then gives up", async () => {
+		const notFound = "<html><body><h1>Not found</h1><p>Could not find the page</p></body></html>";
+		let calls = 0;
+		const flaky = (async () => (++calls <= 2 ? new Response(notFound, { status: 404 }) : Response.json({ stats: [] }))) as unknown as typeof fetch;
+		const sleeps: number[] = [];
+		await client("x", "k", flaky, async (ms) => void sleeps.push(ms))("/stats/total", "");
+		expect(calls).toBe(3);
+		expect(sleeps.filter((ms) => ms > 300)).toEqual([2000, 5000]);
+		const down = (async () => new Response(notFound, { status: 404 })) as unknown as typeof fetch;
+		await expect(client("x", "k", down, async () => {})("/stats/total", "start=a")).rejects.toThrow("GoatCounter /stats/total?start=a 404: Not found: Could not find the page");
+	});
+
 	test("an HTTP error or a changed shape fails loudly", async () => {
 		const unauthorised = (async () => new Response("no", { status: 401 })) as unknown as typeof fetch;
 		await expect(collect(testDB(), client("x", "k", unauthorised, async () => {}), "x", NOW)).rejects.toThrow(/401 \(bad API key\)/);
