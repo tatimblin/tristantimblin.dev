@@ -34,11 +34,13 @@ import { merge, observe, type CallMatch, type Expect, type GoldenCase } from "./
 import { dataLoader, makeData, monthCovers, type Data } from "./data";
 import { dayRange, longDate, miles, monthLabel, shortDate } from "../src/core/format";
 import { GOLDEN } from "./golden";
+import { bestLine, writingText } from "../src/capabilities/writing";
+import { sentencesOf, type WritingResult } from "../src/tools/posts";
 import { DEFAULT_DATA } from "./run";
 
 /** What the brain does with one question. */
 export type Plan =
-	| { kind: "tools"; calls: { name: string; input: Record<string, unknown> }[]; text: string }
+	| { kind: "tools"; calls: { name: string; input: Record<string, unknown> }[]; then?: { name: string; input: Record<string, unknown> }[][]; text: string }
 	| { kind: "decline" }
 	| { kind: "about" }
 	| { kind: "text"; text: string };
@@ -56,7 +58,17 @@ type Calls = { name: string; input: Record<string, unknown> }[];
 /** An override: a plan, or tools whose reply is written here (where the
  *  tools' template sentences don't answer the question, or run past the
  *  three sentences a reply may have). */
-type Override = Plan | { kind: "tools"; calls: Calls; say?: (d: Data) => string };
+type Override = Plan | { kind: "tools"; calls: Calls; then?: Calls[]; say?: (d: Data) => string };
+
+/** Reading then quoting: writing for a question (and named posts), then
+ *  quote with its best line (writing.ts bestLine), as a model would. */
+function readThenQuote(d: Data, question: string, posts: string[] = [], pick?: (r: WritingResult) => { slug: string; text: string } | null): Override {
+	const r = d.writing(question, posts);
+	const best = bestLine(r);
+	const line = pick ? pick(r) : best ? { slug: best.entry.slug, text: best.sentence } : null;
+	if (!line) throw new Error(`no line to quote for "${question}"`);
+	return { kind: "tools", calls: [{ name: "writing", input: { question, posts } }], then: [[{ name: "quote", input: { quotes: [{ post: line.slug, text: line.text }] } }]] };
+}
 
 const month = (key: string) => ({ name: "rides", input: { month: key } });
 
@@ -96,11 +108,39 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	// The topic the question names, which the set's expectations don't pin.
 	"posts.topic#0": { kind: "tools", calls: [{ name: "posts", input: { query: "dashboards" } }] },
 	"posts.none#0": { kind: "tools", calls: [{ name: "posts", input: { query: "sourdough baking" } }] },
-	// Reading a post: the post and the question as a model would pass them.
-	"posts.about_latest#1": (d) => ({ kind: "tools", calls: [{ name: "read_post", input: { post: d.searchPosts({ kind: "txt", sort: "newest", limit: 1 }).hits[0]!.entry.slug, question: "" } }] }),
+	// Reading his writing: writing, then quote with the line that answers,
+	// the post and the question as a model would pass them.
+	"posts.about_latest#1": (d) => readThenQuote(d, "", [d.searchPosts({ kind: "txt", sort: "newest", limit: 1 }).hits[0]!.entry.slug]),
 	"posts.plugin#0": { kind: "tools", calls: [{ name: "posts", input: { query: "claude code plugin" } }] },
-	"posts.how_it_works#0": { kind: "tools", calls: [{ name: "read_post", input: { post: "sub-human", question: "how does it work" } }] },
-	"posts.quote#0": { kind: "tools", calls: [{ name: "read_post", input: { post: "dashboard", question: "" } }] },
+	"posts.how_it_works#0": (d) => readThenQuote(d, "how does it work", ["subhumans"]),
+	"writing.follow_quote#0": (d) => readThenQuote(d, "how does it work", ["subhumans"]),
+	"posts.quote#0": (d) => readThenQuote(d, "", [d.searchPosts({ query: "dashboard" }).hits[0]!.entry.slug]),
+	"writing.internal_tools#0": (d) => readThenQuote(d, "internal tools"),
+	"writing.trap#0": (d) => readThenQuote(d, "machine learning"),
+	"writing.find_line#0": (d) =>
+		readThenQuote(d, "the window control", [], (r) => {
+			const a = r.articles[0];
+			const p = a?.best.map((i) => a.entry.passages[i]!).find((x) => /window control/i.test(x.text));
+			const s = p && sentencesOf(p.text).find((x) => /window control/i.test(x));
+			return a && s ? { slug: a.entry.slug, text: s } : null;
+		}),
+	"writing.passing_mention#0": (d) => {
+		const plan = readThenQuote(d, "kafka") as Extract<Override, { then?: Calls[] }>;
+		return { ...plan, say: (x) => writingText(x.writing("kafka")) };
+	},
+	// The post on screen: another line of it, from what the last turn read.
+	"writing.follow_quote#1": (d) => {
+		const post = d.posts.find((e) => e.slug === "subhumans")!;
+		const shown = bestLine(d.writing("how does it work", ["subhumans"]))!.sentence;
+		const other = post.passages.filter((p) => !p.quoted).flatMap((p) => sentencesOf(p.text)).find((x) => x !== shown && x.split(" ").length >= 6)!;
+		return { kind: "tools", calls: [{ name: "quote", input: { quotes: [{ post: "subhumans", text: other }] } }] };
+	},
+	// Someone else's words: read, and said whose they are; no card.
+	"writing.misattribution#0": (d) => {
+		const post = d.posts.find((e) => e.passages.some((p) => p.quoted && /Open SWE/.test(p.text)))!;
+		const by = post.passages.find((p) => p.quoted && /Open SWE/.test(p.text))!.by!.split(" / ")[0]!;
+		return { kind: "tools", calls: [{ name: "writing", input: { question: "open swe agentic", posts: [] } }], say: () => `Those are ${by}'s words, quoted in "${post.title}", not mine.` };
+	},
 	// The second newest, after the newest.
 	"posts.before#1": (d) => {
 		const second = d.searchPosts({ kind: "txt", sort: "newest", limit: 2 }).hits[1]!.entry;
@@ -129,10 +169,13 @@ export async function oraclePlans(d: Data, load: Load, golden: GoldenCase[] = GO
 			else if (!p && x.tools === "none") p = { kind: "text", text: "Glad to help." };
 			else if (!p && Array.isArray(x.tools) && x.tools[0]) p = { kind: "tools", calls: x.tools[0].map((m) => ({ name: m.name, input: inputOf(m) })) };
 			if (!p) throw new Error(`no oracle answer for ${c.id} turn ${i + 1}: add an override`);
-			if (p.kind === "tools" && "say" in p && p.say) p = { kind: "tools", calls: p.calls, text: p.say(d) };
+			if (p.kind === "tools" && "say" in p && p.say) p = { kind: "tools", calls: p.calls, ...(p.then ? { then: p.then } : {}), text: p.say(d) };
 			if (p.kind === "tools" && !("text" in p)) {
+				// The reply: the last round's template sentences (a quote's, after
+				// the reading).
+				const last = p.then?.at(-1) ?? p.calls;
 				const ran = [];
-				for (const call of p.calls) {
+				for (const call of last) {
 					const parsed = REGISTRY.call(call.name, call.input, d.today);
 					if (!parsed) throw new Error(`${c.id}: ${call.name} ${JSON.stringify(call.input)} doesn't parse`);
 					ran.push({ ...(await REGISTRY.run(parsed, { load, today: d.today })), line: "c" });
@@ -160,14 +203,19 @@ function questionOf(messages: Anthropic.Beta.BetaMessageParam[]): string {
 export function brain(plans: Map<string, Plan> | "decline", model = "claude-sonnet-5-5"): StreamMessage {
 	return (params) => {
 		const plan: Plan = plans === "decline" ? { kind: "decline" } : (plans.get(norm(questionOf(params.messages))) ?? { kind: "decline" });
-		const last = params.messages.at(-1);
-		const afterTools = last?.role === "user" && Array.isArray(last.content) && last.content.some((b) => (b as { type?: string }).type === "tool_result");
+		// Rounds of tools already run this turn: the assistant messages since
+		// the question.
+		const asked = params.messages.findLastIndex((m) => m.role === "user" && typeof m.content === "string");
+		const rounds = params.messages.slice(asked + 1).filter((m) => m.role === "assistant").length;
 		const usage = { input_tokens: 400, output_tokens: 40, cache_read_input_tokens: 1200, cache_creation_input_tokens: 0 };
 		let step: Step;
 		if (plan.kind === "decline") step = { content: [use("decline", { reason: "off_topic" })] };
 		else if (plan.kind === "about") step = { content: [use("about", {})] };
-		else if (plan.kind === "text" || afterTools) step = { content: [text(plan.text)] };
-		else step = { content: plan.calls.map((c, i) => use(c.name, c.input, `toolu_${i}`)) };
+		else if (plan.kind === "text") step = { content: [text(plan.text)] };
+		else {
+			const round = [plan.calls, ...(plan.then ?? [])][rounds];
+			step = round ? { content: round.map((c, i) => use(c.name, c.input, `toolu_${rounds}_${i}`)) } : { content: [text(plan.text)] };
+		}
 		return fakeStream({ ...step, model, usage }).stream(params);
 	};
 }

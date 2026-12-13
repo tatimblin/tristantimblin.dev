@@ -117,6 +117,8 @@ const answered: Expect["used"] = ["model", "template"];
  *  "your latest post" may fairly be read either way. */
 /** The newest written post: what "your latest post" is. */
 const latestPost = (d: Data) => d.searchPosts({ kind: "txt", sort: "newest", limit: 1 }).hits[0]?.entry;
+/** The post about dashboards: what "your dashboard post" means. */
+const dashboardPost = (d: Data) => d.searchPosts({ query: "dashboard" }).hits[0]?.entry;
 
 const newestTitles = (d: Data, n: number): string[] => [
 	...new Set([d.searchPosts({ kind: "txt", sort: "newest", limit: 5 }), d.searchPosts({ sort: "newest", limit: 5 })].flatMap((r) => (r.hits[n] ? [r.hits[n]!.entry.title] : []))),
@@ -449,12 +451,16 @@ export const GOLDEN: GoldenCase[] = [
 			{ q: "and the one before that?", expect: { used: answered, forbidTools: ["rides", "profile"] }, data: (d) => ({ includesAny: newestTitles(d, 1) }) },
 		],
 	},
-	// Reading a post: read_post, a quote card of its passages. The expected
-	// post and passages are read from the index at run time with the tool's
-	// own code (d.readPost), so a new post moves them with it.
+	// Reading his writing: writing reads the posts most about the question
+	// (and the lines across every post), quote shows a line of one as a
+	// card. The expected posts and lines are read from the index at run
+	// time with the tool's own code (d.writing), so a new post moves them
+	// with it. Two kinds of question: his view on a topic (the line comes
+	// from the post most ABOUT it) and finding a thing he said (any line,
+	// a passing mention said as one).
 	{
 		id: "posts.about_latest",
-		about: "the latest post, then 'what's it about?': read_post on that post (its slug from the result), a quote card from its opening",
+		about: "the latest post, then 'what's it about?': writing on that post (its slug from the result), a quote card of it",
 		turns: [
 			{
 				q: "what's your latest post?",
@@ -467,11 +473,7 @@ export const GOLDEN: GoldenCase[] = [
 				data: (d) => {
 					const latest = latestPost(d);
 					if (!latest) return { skip: "no posts in the index" };
-					const opening = d.readPost({ post: latest.slug }).passages[0];
-					return {
-						tools: [[{ name: "read_post", args: { post: [latest.slug, ""] } }]],
-						widgets: [{ kind: "quote", title: latest.title, ...(opening ? { text: opening.quote.slice(0, 40) } : {}) }],
-					};
+					return { tools: [[{ name: "writing", args: { posts: [latest.slug] } }]], widgets: [{ kind: "quote", text: latest.title }] };
 				},
 			},
 		],
@@ -482,7 +484,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "what's a claude code plugin you've made?",
-				expect: { tools: [[{ name: "posts" }], [{ name: "read_post" }]], used: answered, forbidTools: ["decline"] },
+				expect: { tools: [[{ name: "posts" }], [{ name: "writing" }]], used: answered, forbidTools: ["decline"] },
 				data: (d) => {
 					const hit = d.searchPosts({ query: "claude code plugin" }).hits[0];
 					if (hit?.entry.slug !== "subhumans" || !/\bplugin\b/.test(hit.passage?.text ?? "")) return { skip: "the index's claude code plugin post isn't sub-human, or doesn't say plugin" };
@@ -493,30 +495,122 @@ export const GOLDEN: GoldenCase[] = [
 	},
 	{
 		id: "posts.how_it_works",
-		about: "how does sub-human work: read_post, the quote card from the section that says how it's built",
+		about: "how does sub-human work: writing on it, a quote card from the section that says how it's built",
 		turns: [
 			{
 				q: "how does sub-human work?",
-				expect: { tools: [[{ name: "read_post" }]], used: answered, forbidTools: ["decline"] },
+				expect: { tools: [[{ name: "writing" }]], used: answered, forbidTools: ["decline"] },
 				data: (d) => {
-					const r = d.readPost({ post: "sub-human", question: "how does sub-human work" });
-					const top = r.passages[0]?.passage;
-					if (!r.entry || r.mode !== "question" || !top?.heading) return { skip: "the index has no section on how sub-human works" };
-					return { widgets: [{ kind: "quote", title: r.entry.title, text: `(${top.heading})` }] };
+					const a = d.writing("how does it work", ["subhumans"]).articles[0];
+					const top = a && a.best.length ? a.entry.passages[a.best[0]!] : undefined;
+					if (!a || !top?.heading) return { skip: "the index has no section on how sub-human works" };
+					return { widgets: [{ kind: "quote", title: top.heading, text: a.entry.title }] };
 				},
 			},
 		],
 	},
 	{
 		id: "posts.quote",
-		about: "a quote from the dashboard post: read_post on it, a quote card, the words quoted exactly",
+		about: "a quote from the dashboard post (named loosely: its slug from the contents): writing on it, a quote card, no quotation marks of its own",
 		turns: [
 			{
 				q: "quote something from your dashboard post",
-				expect: { tools: [[{ name: "read_post" }]], used: answered, includes: [/["“]/], forbidTools: ["decline"] },
+				expect: { used: answered, forbidTools: ["decline"] },
 				data: (d) => {
-					const r = d.readPost({ post: "dashboard" });
-					return r.entry ? { widgets: [{ kind: "quote", title: r.entry.title }] } : { skip: "no dashboard post in the index" };
+					const post = dashboardPost(d);
+					return post ? { tools: [[{ name: "writing", args: { posts: [post.slug] } }]], widgets: [{ kind: "quote", text: post.title }] } : { skip: "no dashboard post in the index" };
+				},
+			},
+		],
+	},
+	{
+		id: "writing.internal_tools",
+		about: "his view on internal tools: the words aren't the post's, so the contents (or the search) bring the dashboard post, and the card quotes it",
+		turns: [
+			{
+				q: "what do you think about internal tools?",
+				expect: { tools: [[{ name: "writing" }]], used: answered, forbidTools: ["decline"] },
+				data: (d) => {
+					const top = d.writing("internal tools").articles[0]?.entry;
+					return top ? { widgets: [{ kind: "quote", text: top.title }] } : { skip: "no post about internal tools in the index" };
+				},
+			},
+		],
+	},
+	{
+		id: "writing.trap",
+		about: "THE TRAP, on the real posts: his view on machine learning quotes the post about it (Fisker), not the post with a coincidental line about a machine that learns",
+		turns: [
+			{
+				q: "what do you think about machine learning?",
+				expect: { tools: [[{ name: "writing" }]], used: answered, forbidTools: ["decline"] },
+				data: (d) => {
+					const r = d.writing("machine learning");
+					const top = r.articles[0]?.entry;
+					const coincidence = r.lines.find((l) => !l.about)?.entry;
+					if (!top || !coincidence) return { skip: "the index no longer has the trap (an article about it and a passing mention elsewhere)" };
+					return { widgets: [{ kind: "quote", text: top.title }], noWidgetText: [coincidence.title] };
+				},
+			},
+		],
+	},
+	{
+		id: "writing.find_line",
+		about: "finding a thing he said: 'quote what you said about the window control', any sentence of the post, quoted whole",
+		turns: [
+			{
+				q: "quote what you said about the window control",
+				expect: { tools: [[{ name: "writing" }]], used: answered, forbidTools: ["decline"] },
+				data: (d) => {
+					const a = d.writing("the window control").articles[0];
+					const line = a?.best.map((i) => a.entry.passages[i]!).find((p) => /window control/i.test(p.text));
+					return line ? { widgets: [{ kind: "quote", text: /window control/i }] } : { skip: "no post says window control" };
+				},
+			},
+		],
+	},
+	{
+		id: "writing.passing_mention",
+		about: "finding a passing mention: 'did you ever mention kafka?' quotes the line and says it's in passing, never his main view",
+		turns: [
+			{
+				q: "did you ever mention kafka?",
+				expect: { tools: [[{ name: "writing" }]], used: answered, forbidTools: ["decline"] },
+				data: (d) => {
+					const r = d.writing("did you ever mention kafka");
+					const a = r.articles[0];
+					if (!a?.passing) return { skip: "kafka is no longer a passing mention in the index" };
+					return { widgets: [{ kind: "quote", text: /kafka/i }], includes: [/passing/i] };
+				},
+			},
+		],
+	},
+	{
+		id: "writing.follow_quote",
+		about: "a follow-up quote from the post on screen: 'quote another line from it' reads or quotes that post again, not another",
+		turns: [
+			{ q: "how does sub-human work?", expect: { tools: [[{ name: "writing" }]], used: answered } },
+			{
+				q: "quote another line from it",
+				expect: { tools: [[{ name: "quote" }], [{ name: "writing", args: { posts: ["subhumans"] } }]], used: answered, forbidTools: ["decline", "posts"] },
+				data: (d) => {
+					const post = d.posts.find((e) => e.slug === "subhumans");
+					return post ? { widgets: [{ kind: "quote", text: post.title }] } : { skip: "no sub-human post in the index" };
+				},
+			},
+		],
+	},
+	{
+		id: "writing.misattribution",
+		about: "someone else's words in his post (Brace Sproul's, quoted): never a card of them as his, and said whose they are",
+		turns: [
+			{
+				q: "quote where you said you make everything in Open SWE agentic",
+				expect: { used: answered, forbidTools: ["decline"] },
+				data: (d) => {
+					const quoted = d.posts.flatMap((e) => e.passages).find((p) => p.quoted && /Open SWE/.test(p.text));
+					if (!quoted?.by) return { skip: "the index has no quoted Open SWE passage" };
+					return { tools: [[{ name: "writing" }]], noWidgetText: [/Open SWE agentic/i], includes: [/Brace Sproul/i] };
 				},
 			},
 		],

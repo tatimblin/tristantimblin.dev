@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { memoryLoader, type Load } from "../src/core/source";
 import { monthEnd, rideLog, rides, type RideRow, type RidesResult } from "../src/tools/biking";
-import { postsIndex, readPost, searchPosts, type PostEntry, type ReadArgs, type ReadResult, type SearchArgs, type SearchResult } from "../src/tools/posts";
+import { postsIndex, readWriting, searchPosts, type PostEntry, type SearchArgs, type SearchResult, type WritingResult } from "../src/tools/posts";
 import { recentMonths } from "../src/core/format";
 import { WEEKS_AGO } from "../src/capabilities/bike-rides";
 
@@ -26,8 +26,9 @@ export interface Data {
 	posts: PostEntry[];
 	/** The posts tool's search on that index, as the Worker runs it. */
 	searchPosts(args: Partial<SearchArgs>): SearchResult;
-	/** The read_post tool's reading of one post, as the Worker runs it. */
-	readPost(args: Partial<ReadArgs>): ReadResult;
+	/** The writing tool's reading for a question (and named posts), as the
+	 *  Worker runs it. */
+	writing(question: string, posts?: string[]): WritingResult;
 	rows: RideRow[];
 	/** The rides tool's result for the lifetime (and the last 7 days). */
 	life: RidesResult;
@@ -68,7 +69,7 @@ export function makeData(csv: string, today: string, postsText = readFileSync(DE
 		postsText,
 		posts,
 		searchPosts: (a) => searchPosts(posts, { query: "", kind: "any", sort: "relevance", limit: 3, ...a }),
-		readPost: (a) => readPost(posts, { post: "", question: "", ...a }),
+		writing: (question, named = []) => readWriting(posts, { question, posts: named }),
 		rows,
 		life: run(),
 		rides: run,

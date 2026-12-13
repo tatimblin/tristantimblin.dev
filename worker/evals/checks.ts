@@ -54,6 +54,9 @@ export interface Expect {
 	/** Widgets that must be drawn: a kind, its title, and words of its
 	 *  plain text (a quote card's passages and sections). */
 	widgets?: { kind: string; title?: Pattern; text?: Pattern }[];
+	/** No widget's plain text may have any of these (a quote card of words
+	 *  that aren't Tristan's). */
+	noWidgetText?: Pattern[];
 	/** How the turn must be answered: one of these. */
 	used?: Used | Used[];
 	/** Every one must be in the words shown. */
@@ -99,7 +102,7 @@ export interface ToolLine {
 	id: string;
 	name: string;
 	/** As the tool line shows them: defaults left out. */
-	args: Record<string, string | number | boolean>;
+	args: Record<string, string | number | boolean | string[]>;
 	/** As the registry parses them, defaults filled in; null when the call
 	 *  doesn't parse (an unknown tool, a bad input). */
 	input: Record<string, unknown> | null;
@@ -211,8 +214,14 @@ const has = (text: string, p: Pattern) => (typeof p === "string" ? text.toLowerC
 /** A call's input fits a matcher. */
 const fits = (input: Record<string, unknown> | null, name: string, m: CallMatch) =>
 	m.name === name &&
-	!!input &&
-	Object.entries(m.args ?? {}).every(([k, want]) => (Array.isArray(want) ? want.includes(input[k] as never) : input[k] === want));
+	(!m.args || (!!input && Object.entries(m.args).every(([k, want]) => matches(input[k], want))));
+
+/** A field fits a wanted value: equal, or one of a list; a list field
+ *  (writing's posts) fits when it holds any wanted value. */
+const matches = (got: unknown, want: string | number | boolean | (string | number | boolean)[]) => {
+	const wanted = Array.isArray(want) ? want : [want];
+	return Array.isArray(got) ? wanted.some((w) => got.includes(w)) : wanted.includes(got as never);
+};
 
 /** The sentences of a text, as the Worker splits them. */
 export function sentenceCount(text: string): number {
@@ -223,7 +232,7 @@ export function sentenceCount(text: string): number {
 /** Merges two expectations: lists add up, anything else the second wins. */
 export function merge(a: Expect = {}, b: Expect = {}): Expect {
 	const out: Expect = { ...a, ...b };
-	for (const k of ["includes", "includesAny", "excludes", "forbidTools", "widgets"] as const)
+	for (const k of ["includes", "includesAny", "excludes", "forbidTools", "widgets", "noWidgetText"] as const)
 		if (a[k] || b[k]) (out as Record<string, unknown>)[k] = [...(a[k] ?? []), ...(b[k] ?? [])];
 	return out;
 }
@@ -288,6 +297,11 @@ export function grade({ view: v, expect: x, ran, earlier, today, logged }: Grade
 			ok,
 			`widgets [${v.widgets.map((g) => `${g.kind} ${JSON.stringify(g.title ?? "")}`).join(", ")}], wanted ${w.kind}${w.title ? ` titled ${show(w.title)}` : ""}${w.text ? ` with ${show(w.text)}` : ""}`,
 		);
+	}
+
+	for (const p of x.noWidgetText ?? []) {
+		const bad = v.widgets.filter((g) => has(g.text, p));
+		check("no_widget_text", bad.length === 0, `a widget has ${show(p)}: ${bad.map((g) => JSON.stringify(g.text.slice(0, 80))).join(", ")}`);
 	}
 
 	const text = v.text;
