@@ -1,5 +1,5 @@
 {
-	"updated": "2026-12-09T00:37:09.834Z",
+	"updated": "2026-12-13T08:37:23.000Z",
 	"username": "tristimb",
 	"seasons": [
 		{
@@ -1795,11 +1795,11 @@
 			},
 			"record": {
 				"wins": 4,
-				"losses": 2,
+				"losses": 3,
 				"ties": 0,
-				"pointsFor": 82,
-				"pointsAgainst": 53,
-				"differential": 29,
+				"pointsFor": 87,
+				"pointsAgainst": 68,
+				"differential": 19,
 				"rank": 3,
 				"teams": 6
 			},
@@ -1899,9 +1899,9 @@
 					"round": "Semifinals",
 					"roundOrder": 1,
 					"week": null,
-					"result": null,
-					"for": null,
-					"against": null,
+					"result": "L",
+					"for": 5,
+					"against": 15,
 					"forfeit": false
 				}
 			]
