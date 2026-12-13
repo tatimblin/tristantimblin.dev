@@ -60,7 +60,8 @@ jobs:
       # are pulled into src/data and committed with the rest. A stale or
       # failed snapshot leaves the committed file alone and fails this step.
       # Bay Wheels, Volo and AMC (Cinemoo) live there because the Worker owns
-      # their rotating refresh tokens; nothing here may spend them. AMC's one
+      # their rotating refresh tokens; nothing here may spend them, and Volo
+      # has no fetcher outside Cloudflare. AMC's one
       # snapshot lands in two files, amc.json and amc-films.json. GitHub, Hevy and
       # pageviews moved there too (their old fetchers are tools/*/fetch.mjs,
       # kept for manual runs). Volo runs on Wednesdays and Thursdays only, so

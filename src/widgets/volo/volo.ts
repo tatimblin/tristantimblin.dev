@@ -40,7 +40,7 @@ export interface VoloRecord {
 export interface VoloSeason {
 	id: string;
 	sport: string;
-	// No venue, city, league name or deep link — see tools/volo/fetch.mjs. The
+	// No venue, city, league name or deep link — see tools/volo/lib.mjs. The
 	// data file is public and ships to every visitor alongside kick-off times,
 	// so it carries no place.
 	startDate: string; // ISO instant, UTC

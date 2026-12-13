@@ -3,8 +3,8 @@
  * Hevy workouts — the last eight calendar weeks' effort and consistency (the
  * newest so far), and each muscle group's heat on every day of them, for the homepage's Hevy card.
  *
- * Mirrors tools/volo/fetch.mjs: the nightly Action runs this, it writes
- * src/data/hevy.json, and the workflow commits the file if it changed. Astro
+ * The nightly Action ran this until the Data Worker took Hevy over: it wrote
+ * src/data/hevy.json, and the workflow committed the file if it changed. Astro
  * imports the JSON in frontmatter, so no credential reaches the browser.
  *
  * Hevy's public API (https://api.hevyapp.com, docs at developers.hevy.com)

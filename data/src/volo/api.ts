@@ -1,7 +1,6 @@
-// Volo's Hasura GraphQL, the way tools/volo/fetch.mjs read it: a webRefresh
-// mutation trades the refresh token for a ~12h access token, then the Seasons
-// query runs with it as the PLAYER role. The queries and the rules that make
-// the file are tools/volo/lib.mjs, shared with fetch.mjs.
+// Volo's Hasura GraphQL: a webRefresh mutation trades the refresh token for a
+// ~12h access token, then the Seasons query runs with it as the PLAYER role.
+// The queries and the rules that make the file are tools/volo/lib.mjs.
 //
 // THE REFRESH TOKEN ROTATES ON EVERY USE: the old one may die the moment a
 // new one is issued. So the new one is written to KV before anything else
@@ -80,7 +79,7 @@ async function store(tokens: Tokens, token: string) {
 	}
 	throw new Error(
 		`Got an access token but could NOT store the rotated refresh token in KV (${String(last).slice(0, 200)}). ` +
-			`The old token is spent: re-seed ${REFRESH_KEY} (volo-sports skill login, then volo-handoff.yml with overwrite=yes).`,
+			`The old token is spent: re-seed ${REFRESH_KEY} (volo-sports skill login, then wrangler kv key put, data/README.md).`,
 	);
 }
 
@@ -88,7 +87,7 @@ async function store(tokens: Tokens, token: string) {
  *  return the access token and the account. */
 export async function authenticate(f: Fetch, tokens: Tokens): Promise<Auth> {
 	const refresh = await tokens.get(REFRESH_KEY);
-	if (!refresh) throw new Error(`No ${REFRESH_KEY} in TOKENS: seed it with the volo-handoff workflow.`);
+	if (!refresh) throw new Error(`No ${REFRESH_KEY} in TOKENS: seed it with wrangler kv key put (data/README.md).`);
 	let auth: { _id?: unknown; username?: unknown; token?: unknown; web_auth_refresh_token?: unknown } | null | undefined;
 	try {
 		({ webRefresh: auth } = await graphql<{ webRefresh: typeof auth }>(f, REFRESH, { t: refresh }, null, [refresh]));
