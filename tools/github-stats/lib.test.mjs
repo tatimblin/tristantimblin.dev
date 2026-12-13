@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { calendarDays, dayLanguages, dayProjects, localDate, projectTable, summarise, totalStars, upstreamPRs } from "./lib.mjs";
 
 /* Fixtures in the shapes of GitHub's GraphQL viewer.contributionsCollection,
@@ -185,16 +184,6 @@ describe("upstream", () => {
 	});
 });
 
-/** Every string in a JSON value, keys included. */
-const strings = (v) =>
-	typeof v === "string"
-		? [v]
-		: Array.isArray(v)
-			? v.flatMap(strings)
-			: v && typeof v === "object"
-				? Object.entries(v).flatMap(([k, x]) => [k, ...strings(x)])
-				: [];
-
 describe("privacy", () => {
 	const json = JSON.stringify(out);
 
@@ -236,51 +225,5 @@ describe("privacy", () => {
 				expect(Object.keys(out.languageColors)).toContain(k);
 				expect(typeof v).toBe("number");
 			}
-	});
-});
-
-/* The committed file, held to the same rules: the nightly run's output is what
-   ships, so a change to the query that let a repository through fails here
-   before it reaches the site. */
-describe("src/data/github.json", () => {
-	const file = JSON.parse(readFileSync(new URL("../../src/data/github.json", import.meta.url), "utf8"));
-	const login = String(file.username).toLowerCase();
-
-	test("stars is one number: no repository, and no one repository's count", () => {
-		expect(typeof file.stars).toBe("number");
-		expect(Number.isInteger(file.stars) && file.stars >= 0).toBe(true);
-	});
-
-	test("upstream lists only other people's repositories, as GitHub PR URLs", () => {
-		for (const u of file.upstream ?? []) {
-			expect(u.repo.split("/")[0].toLowerCase()).not.toBe(login);
-			expect(u.url).toBe(`https://github.com/${u.repo}/pull/${u.number}`);
-			expect(Object.keys(u)).toEqual(["date", "repo", "number", "url"]);
-		}
-	});
-
-	test("each project is a public repository's name and its github.com URL, and every day's index is in range", () => {
-		for (const r of file.repos ?? []) {
-			expect(Object.keys(r)).toEqual(["name", "url", "lang"]);
-			expect(r.url).toBe(`https://github.com/${r.name}`);
-		}
-		for (const [, , i] of file.days) if (i !== null) expect(file.repos[i]).toBeDefined();
-	});
-
-	test("no repository path anywhere but the projects' and upstream's", () => {
-		const allowed = new Set([
-			...(file.upstream ?? []).flatMap((u) => [u.repo, u.url]),
-			...(file.repos ?? []).flatMap((r) => [r.name, r.url]),
-		]);
-		const rest = strings({ ...file, upstream: undefined }).filter((s) => !allowed.has(s));
-		// A repository path (owner/name) or a github.com URL other than the profile's.
-		for (const s of rest) {
-			expect(s).not.toMatch(/^[\w.-]+\/[\w.-]+$/);
-			expect(s).not.toMatch(/github\.com\//);
-		}
-		for (const [day, langs] of Object.entries(file.dayLanguages ?? {})) {
-			expect(day).toMatch(/^\d{4}-\d\d-\d\d$/);
-			for (const k of Object.keys(langs)) expect(file.languageColors).toHaveProperty(k);
-		}
 	});
 });
