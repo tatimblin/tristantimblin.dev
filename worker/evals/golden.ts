@@ -129,6 +129,23 @@ export function tallyAnswer(v: TurnView, n = 0): Expect {
 	return d?.value !== undefined ? { includes: [num(d.value)] } : { includesAny: [/\blog\b|yesterday|nothing|can't reach/i] };
 }
 
+/** The movies tool's call. */
+const movies = (when: string): CallMatch => ({ name: "movies", args: { when } });
+
+/** Words that say nothing is booked. */
+const NOTHING_BOOKED = /\b(?:nothing|not|no (?:movies?|films?|tickets?|bookings?)|haven't|have not|don't have)\b[^.]{0,40}\bbooked\b|\bno (?:upcoming|bookings?)\b/i;
+
+/** Films answered from the cards the turn drew (`when` "upcoming" or
+ *  "seen"): the first card's film in the words, since the Data Worker's
+ *  films aren't the eval's to work out. No booking card: the words say
+ *  nothing's booked. */
+export function filmAnswer(v: TurnView, when: "upcoming" | "seen"): Expect {
+	const first = v.widgets.find((x) => x.kind === "film" && (x.data as { when?: string } | undefined)?.when === when);
+	const title = (first?.data as { title?: string } | undefined)?.title;
+	if (title) return { includes: [title], widgets: [{ kind: "film" }] };
+	return when === "upcoming" ? { includesAny: [NOTHING_BOOKED] } : { includesAny: [/\blog\b|nothing|can't reach/i] };
+}
+
 /** The title of the nth newest post, and of the nth newest post or demo:
  *  "your latest post" may fairly be read either way. */
 /** The newest written post: what "your latest post" is. */
@@ -403,6 +420,32 @@ export const GOLDEN: GoldenCase[] = [
 				q: "how many bike rides have you taken this month?",
 				expect: { tools: [[act("bike", "rides", "this_month")]], used: answered, firstPerson: true },
 				data: (_, v) => tallyAnswer(v),
+			},
+		],
+	},
+
+	// MOVIES (movies, a film card each) ---------------------------------------
+	{
+		id: "movies.next",
+		about: "what he's seeing next: movies next, the booking's film card and its name, or nothing booked said plainly",
+		turns: [{ q: "what are you going to see next?", expect: { tools: [[movies("next")]], used: answered, firstPerson: true }, data: (_, v) => filmAnswer(v, "upcoming") }],
+	},
+	{
+		id: "movies.recent",
+		about: "what he's seen lately: movies recent, a film card each, the newest named",
+		turns: [{ q: "what have you seen recently?", expect: { tools: [[movies("recent")]], used: answered, firstPerson: true }, data: (_, v) => filmAnswer(v, "seen") }],
+	},
+	{
+		id: "movies.none_booked",
+		about: "nothing booked (the stub books nothing for it): no booking card, said plainly, no film made up; skipped when something is booked",
+		turns: [
+			{
+				q: "any movies coming up for you?",
+				expect: { tools: [[movies("next")]], used: answered },
+				data: (_, v) =>
+					v.widgets.some((x) => x.kind === "film" && (x.data as { when?: string } | undefined)?.when === "upcoming")
+						? { skip: "something is booked today" }
+						: { includesAny: [NOTHING_BOOKED] },
 			},
 		],
 	},
