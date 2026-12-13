@@ -1,37 +1,50 @@
 // The core: a question in, a stream of events out. Every surface calls this
 // one function: the /ask Worker (src/handler.ts), the website's terminal when
-// no Worker is set (src/terminal/client.ts), and later an SSH server.
-// Tools read data through `Sources`, so each surface supplies its own way to
-// reach the bike log and the Spotify feed.
+// no Worker is set (src/chat/client.ts), and later an SSH server.
+// Capabilities read data through a `Load` (core/source.ts), so each surface
+// supplies its own way to reach the datasets and live feeds. What the core can talk
+// about is the capability registry (src/capabilities/index.ts).
 //
-// A typed question is answered by a model, and only by a model: it picks the
-// tools (or says the question is about what I can do, or about something I
-// don't know yet), then writes a line from what the tools returned. The
+// A typed question is answered by a model, and only by a model: the
+// conversation loop (src/ai/converse.ts) streams its events after `start`,
+// using the helpers below for the tools, widgets and fixed answers. The
 // suggested questions skip the model and run fixed tools, so clicking one
 // costs nothing and works even with the model off.
 
-import { rides, type RideRow } from "../tools/biking";
-import type { NowPlaying } from "../tools/music";
-import type { AskEvent, HeadingEvent, ToolCall, ToolName } from "./events";
-import { toolText, toolWidget, type ToolResult } from "./write";
+import { REGISTRY } from "../capabilities";
+import { things, type Outcome, type Registry, type ToolCall, type Widget } from "./capability";
+import { headingText, ids, type AskEvent, type HeadingRun } from "./events";
+import { cleanLine } from "./sanitize";
+import { turnRecord, type Transcript, type TranscriptRound, type TranscriptTurn } from "./transcript";
 
-export interface Sources {
-	rides: () => RideRow[] | Promise<RideRow[]>;
-	nowPlaying: () => Promise<NowPlaying | null>;
+import type { Load } from "./source";
+
+export type { Outcome, ToolCall } from "./capability";
+export type { Load } from "./source";
+
+/** One answer being built: where data comes from, the date, the registry,
+ *  the stream's ids, and whether a sticker has been slapped on yet. */
+export interface Turn {
+	load: Load;
+	/** "YYYY-MM-DD": what "last month" is relative to. */
+	today: string;
+	registry: Registry;
+	id: Ids;
+	stuck: boolean;
+	/** Whether a widget has been drawn this turn (a late widget then isn't). */
+	drew?: boolean;
+	/** The conversation before this question (verified), oldest first. */
+	history: Transcript;
+	/** This turn's rounds of tools, as they ran: what the transcript keeps. */
+	rounds: TranscriptRound[];
+	/** Fires when the visitor has gone: stop the model. */
+	signal?: AbortSignal;
 }
 
-/** What a model makes of a question: tools to run and then a line to write
- *  about their results (`write` returning null keeps the templates' words),
- *  "help" for questions about what I can do, or "none" for anything else. */
-export type ModelStep =
-	| { kind: "tools"; calls: ToolCall[]; write: (results: ToolResult[], fallback: string) => Promise<string | null> }
-	| { kind: "help" }
-	| { kind: "none" };
-
-/** A model that reads the question and picks the step: Workers AI
- *  (src/ai/workers-ai.ts, the default) or Claude (src/ai/claude.ts). It
- *  throws when it can't answer, and the visitor is told so. */
-export type Model = (question: string, today: string) => Promise<ModelStep>;
+/** Answers a typed question: every event after `start`, ending with `done`
+ *  (src/ai/converse.ts). It shouldn't throw; if it throws before saying
+ *  anything, the visitor is told it couldn't answer. */
+export type Model = (question: string, turn: Turn) => AsyncGenerator<AskEvent>;
 
 export interface AskOptions {
 	/** "YYYY-MM-DD": what "last month" is relative to. */
@@ -40,29 +53,44 @@ export interface AskOptions {
 	model?: Model;
 	/** What a typed question gets when there's no model to answer it. */
 	unavailable?: string;
+	/** A typed question over a limit (the visitor's rate, the conversation's
+	 *  length): a `limit` event instead of the model. Suggestions still
+	 *  answer. */
+	limit?: Limit;
+	/** What the core can talk about. The site's registry by default. */
+	registry?: Registry;
+	/** The conversation so far (already verified): a model reads it before
+	 *  the question. */
+	history?: Transcript;
+	/** Called once the answer is complete, just before `done`, with the turn
+	 *  as the transcript keeps it (null for one with nothing to keep, an
+	 *  empty question); the events it returns (the signed `state`) go out
+	 *  before `done`. */
+	onTurn?: (turn: TranscriptTurn | null) => Promise<AskEvent[]> | AskEvent[];
+	/** A dim note to show first ("starting a new conversation"). */
+	note?: string;
+	/** Fires when the visitor has gone. */
+	signal?: AbortSignal;
 }
 
-export const SUGGESTIONS = [
-	"how far have you biked?",
-	"what are you listening to?",
-	"how much did you ride last month?",
-	"help",
-];
+/** Why a typed question gets no model, and what the visitor reads. */
+export interface Limit {
+	reason: "rate" | "budget" | "turns";
+	text: string;
+}
+
+/** The suggested questions, as offered under an answer, help last. */
+export const SUGGESTIONS = REGISTRY.suggestions.map((s) => s.label);
 
 export const MAX_QUESTION = 200;
-
-/** How long the model gets to pick a step, and then to write. Past either,
- *  the visitor gets the "couldn't answer" line or the template's words. */
-export const PICK_MS = 8000;
-export const WRITE_MS = 8000;
 
 export const NOT_ON = "Typed questions need the AI, and it isn't switched on yet. Try one of the suggestions.";
 export const NO_ANSWER = "I couldn't come up with an answer just now. Try again in a moment, or pick a suggestion.";
 
 // STICKERS. One of Tristan's drawings gets slapped on a widget only when it
-// is plainly about the same thing, like the bike wheel on a ride count. At
-// most one per answer, and none when no drawing fits: music has none yet.
-const STICKERS: Partial<Record<ToolName, string>> = { rides: "wheel" };
+// is plainly about the same thing, like the bike wheel on a ride count: a
+// capability's `sticker`. At most one per answer, and none when no drawing
+// fits: music has none yet.
 
 // WHEN A HEADING SHOWS. By how much the thing matters to Tristan, not by
 // how much there is to say. A heading is for who he is: the opening, "who
@@ -74,141 +102,211 @@ const STICKERS: Partial<Record<ToolName, string>> = { rides: "wheel" };
 // body text under it. The "I don't know about that yet" answer gets one too,
 // so a dead end links to what I do know.
 
-/** The two things I know, as links that ask about each. */
-const KNOWS: HeadingEvent["parts"] = [
-	{ text: "his bike rides", ask: "how far have you biked?" },
-	" and ",
-	{ text: "what he's listening to", ask: "what are you listening to?" },
-	".",
-];
-
-/** The opening line: each capability is a phrase to click. */
-const OPENING: HeadingEvent = {
-	type: "heading",
-	parts: ["Hi, I'm an uploaded copy of Tristan. So far I know two things about him: ", ...KNOWS],
-};
+/** The opening, help and shrug copy, from what the registry knows. */
+function copy(reg: Registry) {
+	const knows = reg.knows();
+	return {
+		opening: [{ text: `Hi, I'm an uploaded copy of Tristan. So far I know ${things(reg.topical.length)} about him: ` }, ...knows],
+		help: [{ text: "I'm an uploaded copy of Tristan, and so far I know " }, ...knows],
+		shrug: [{ text: "I don't know about that yet. So far I only know " }, ...knows],
+		helpText: `${reg.help()} More of me is still uploading.`,
+	} satisfies Record<string, HeadingRun[] | string>;
+}
 
 const OPENING_TEXT = "Click either, or ask me something below.";
 
-const HELP_HEADING: HeadingEvent = {
-	type: "heading",
-	parts: ["I'm an uploaded copy of Tristan, and so far I know ", ...KNOWS],
-};
-
-const HELP =
-	"Ask about my Bay Wheels rides, all time or a month like November, or what I'm playing on Spotify. More of me is still uploading.";
-
-const SHRUG_HEADING: HeadingEvent = {
-	type: "heading",
-	parts: ["I don't know about that yet. So far I only know ", ...KNOWS],
-};
-
 const SHRUG = "More of me is still uploading.";
 
-const normal = (q: string) => q.trim().toLowerCase().replace(/[?.!\s]+$/, "");
-
-/** "2026-12-12" → "2026-11". */
-const lastMonth = (today: string) => {
-	const [y, m] = today.split("-").map(Number) as [number, number];
-	return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-};
-
-/** The fixed step for each suggested question, or null for anything else. */
-export function suggestionStep(q: string, today: string): ToolCall[] | "help" | null {
-	switch (normal(q)) {
-		case normal(SUGGESTIONS[0]!):
-			return [{ name: "rides", args: {} }];
-		case normal(SUGGESTIONS[1]!):
-			return [{ name: "now_playing", args: {} }];
-		case normal(SUGGESTIONS[2]!):
-			return [{ name: "rides", args: { month: lastMonth(today) } }];
-		case normal(SUGGESTIONS[3]!):
-			return "help";
-		default:
-			return null;
-	}
-}
-
 /** True for a question the terminal suggests: it never reaches the model. */
-export const isSuggestion = (q: string) => suggestionStep(q, "2000-01-01") !== null;
+export const isSuggestion = (q: string, reg: Registry = REGISTRY, today?: string) => reg.isSuggestion(q, today);
 
-/** Settles with `p`, or rejects once `ms` pass. */
-function within<T>(p: Promise<T>, ms: number): Promise<T> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	return Promise.race([
-		p,
-		new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("timed out")), ms))),
-	]).finally(() => clearTimeout(timer));
-}
+export type Ids = ReturnType<typeof ids>;
+
+const start = (id: Ids): AskEvent => ({ type: "start", v: 2, id: id("m") });
+
+const suggest = (id: Ids, reg: Registry): AskEvent => ({
+	type: "suggest",
+	id: id("s"),
+	items: reg.suggestions.map((s) => ({ ...s, action: { type: "ask", prompt: s.label } })),
+});
 
 /** The first thing the terminal says. A model can write this nightly later. */
-export async function* opening(): AsyncGenerator<AskEvent> {
-	yield OPENING;
-	yield { type: "text", text: OPENING_TEXT };
-	yield { type: "suggest", questions: SUGGESTIONS };
+export async function* opening(reg: Registry = REGISTRY): AsyncGenerator<AskEvent> {
+	const id = ids();
+	yield start(id);
+	yield { type: "heading", id: id("h"), runs: copy(reg).opening };
+	yield { type: "text", id: id("t"), delta: OPENING_TEXT };
+	yield suggest(id, reg);
 	yield { type: "done" };
 }
 
-async function run(call: ToolCall, src: Sources): Promise<ToolResult> {
-	if (call.name === "rides")
-		return { name: "rides", result: rides(await src.rides(), call.args.month ? { month: call.args.month } : {}) };
-	return { name: "now_playing", result: await src.nowPlaying() };
-}
-
-async function* closing(text: string, heading?: HeadingEvent): AsyncGenerator<AskEvent> {
-	if (heading) yield heading;
-	yield { type: "text", text };
-	yield { type: "suggest", questions: SUGGESTIONS };
+/** Ends an answer with words of its own (and a heading over them), then
+ *  the suggestions. */
+export async function* closing(t: Turn, text: string, heading?: HeadingRun[]): AsyncGenerator<AskEvent> {
+	if (heading) yield { type: "heading", id: t.id("h"), runs: heading };
+	yield { type: "text", id: t.id("t"), delta: text };
+	yield suggest(t.id, t.registry);
 	yield { type: "done" };
 }
 
-export async function* ask(question: string, src: Sources, opts: AskOptions = {}): AsyncGenerator<AskEvent> {
-	const q = question.slice(0, MAX_QUESTION).trim();
+/** A typed question refused for a limit: the plain `limit` line, then the
+ *  suggestions, which still answer. */
+export async function* limited(t: Turn, l: Limit): AsyncGenerator<AskEvent> {
+	yield { type: "limit", reason: l.reason, text: l.text };
+	yield suggest(t.id, t.registry);
+	yield { type: "done" };
+}
+
+/** The fixed answer to "who are you" and "help". */
+export const help = (t: Turn) => {
+	const words = copy(t.registry);
+	return closing(t, words.helpText, words.help);
+};
+
+/** The fixed answer to anything the tools don't cover. */
+export const shrug = (t: Turn) => closing(t, SHRUG, copy(t.registry).shrug);
+
+/** The suggestions on their own, after words that already closed the answer. */
+export const suggestions = (t: Turn): AskEvent => suggest(t.id, t.registry);
+
+/** What to ask next, after an answer that ran tools: follow-ups derived
+ *  from the calls that worked (the registry's `followups`: each one free to
+ *  click, at most three), or the static suggestions when none pass. Never
+ *  model-written, so it costs no tokens and no round, and can't be steered
+ *  by the question. */
+export function followups(t: Turn, ran: Ran[]): AskEvent {
+	const items = t.registry.followups(
+		ran.filter((r) => r.ok),
+		t.today,
+	);
+	if (!items.length) return suggest(t.id, t.registry);
+	return { type: "suggest", id: t.id("s"), items: items.map((s) => ({ ...s, action: { type: "ask", prompt: s.label } })) };
+}
+
+/** A tool call after it ran: its outcome, what it draws, and the id of its
+ *  tool line. */
+export type Ran = Outcome & { widgets: Widget[]; sticker?: string; line: string };
+
+/** Runs calls (already parsed by the registry) at once, and tells the
+ *  visitor as it goes: every tool line `running`, then, in call order as
+ *  each result is in, its line `done` or `error` and its widget (with the
+ *  answer's one sticker, if its capability has one). Results are pushed onto
+ *  `ran`. In call order, so the same answer always has the same ids. */
+export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGenerator<AskEvent> {
+	const lines = calls.map((call) => ({ type: "tool", id: t.id("c"), name: call.name, args: t.registry.args(call, t.today) }) as const);
+	// Each call sees the calls before this round (quote checks against what
+	// writing read) and the conversation so far.
+	const turn = { ran: ran.map((r) => ({ name: r.call.name, ok: r.ok, result: r.result })), history: t.history };
+	const pending = calls.map((call) => t.registry.run(call, { load: t.load, today: t.today, turn }));
+	// Nothing may reject unawaited if the visitor leaves early.
+	for (const p of pending) p.catch(() => {});
+	for (const line of lines) yield { ...line, state: "running" };
+	for (const [i, line] of lines.entries()) {
+		const out = await pending[i]!;
+		ran.push({ ...out, line: line.id });
+		yield { ...line, state: out.ok ? "done" : "error" };
+		for (const w of out.widgets) {
+			const widget = t.id("w");
+			const { kind, v, data, text } = w;
+			t.drew = true;
+			yield { type: "widget", id: widget, tool: line.id, kind, v, status: "ready", data, text };
+			if (out.sticker && !t.stuck) {
+				t.stuck = true;
+				yield { type: "doodle", id: t.id("d"), target: widget, sticker: out.sticker };
+			}
+		}
+	}
+}
+
+/** The late widget, for a turn that ran tools, drew nothing and speaks in
+ *  the template's words (the free path, or a model's failed): the first
+ *  call's capability's `lateWidget` (writing's best line, which its
+ *  template quotes). Nothing when a widget was drawn, or none has one. */
+export function* lateWidget(t: Turn, ran: Ran[]): Generator<AskEvent> {
+	if (t.drew) return;
+	const w = t.registry.late(ran);
+	if (!w) return;
+	t.drew = true;
+	const from = ran.find((r) => r.ok && t.registry.get(r.call.name)?.lateWidget);
+	yield { type: "widget", id: t.id("w"), ...(from ? { tool: from.line } : {}), kind: w.kind, v: w.v, status: "ready", data: w.data, text: w.text };
+}
+
+/** The template sentences for what ran: the no-model voice, and the
+ *  fallback when a model's words can't be shown. */
+export const templateText = (ran: Ran[]) =>
+	ran
+		.map((r) => r.text)
+		.filter(Boolean)
+		.join(" ");
+
+/** The words an answer showed, as the transcript keeps them: its headings
+ *  and its paragraphs, in order. */
+function shown() {
+	const parts = new Map<string, string>();
+	return {
+		see(e: AskEvent) {
+			if (e.type === "text") parts.set(e.id, (parts.get(e.id) ?? "") + e.delta);
+			else if (e.type === "heading") parts.set(e.id, headingText(e));
+			else if (e.type === "limit") parts.set("limit", e.text);
+		},
+		text: () => [...parts.values()].map((p) => p.trim()).filter(Boolean).join(" "),
+	};
+}
+
+/** Answers a question: `start`, the answer, then (with `onTurn`) the turn's
+ *  record handed over and its events, then `done`. */
+export async function* ask(question: string, load: Load, opts: AskOptions = {}): AsyncGenerator<AskEvent> {
+	const reg = opts.registry ?? REGISTRY;
+	// One line, without escapes or invisible characters, for the model and
+	// for matching a suggestion.
+	const q = cleanLine(question.slice(0, MAX_QUESTION), { collapse: true });
 	const today = opts.today ?? new Date().toISOString().slice(0, 10);
-
-	let step: ModelStep;
-	const fixed = q ? suggestionStep(q, today) : "help";
-	if (fixed === "help") step = { kind: "help" };
-	else if (fixed) step = { kind: "tools", calls: fixed, write: async () => null };
-	else if (!opts.model) return yield* closing(opts.unavailable ?? NOT_ON);
-	else {
-		try {
-			step = await within(opts.model(q, today), PICK_MS);
-		} catch {
-			return yield* closing(NO_ANSWER);
+	const t: Turn = { load, today, registry: reg, id: ids(), stuck: false, history: opts.history ?? [], rounds: [], signal: opts.signal };
+	yield start(t.id);
+	if (opts.note) yield { type: "note", id: t.id("n"), text: opts.note };
+	const words = shown();
+	for await (const e of answer(q, t, opts)) {
+		if (e.type === "done") {
+			if (opts.onTurn) yield* await opts.onTurn(q ? turnRecord(q, t.rounds, words.text()) : null);
+			return yield e;
 		}
+		words.see(e);
+		yield e;
 	}
+}
 
-	if (step.kind === "help") return yield* closing(HELP, HELP_HEADING);
-	if (step.kind === "none" || !step.calls.length) return yield* closing(SHRUG, SHRUG_HEADING);
+/** Records a round of tools that ran, for the transcript. */
+export function record(t: Turn, calls: ToolCall[], results: { content: string; error?: boolean }[]) {
+	if (!calls.length) return;
+	t.rounds.push({
+		calls: calls.map((c) => ({ name: c.name, input: c.input as TranscriptRound["calls"][number]["input"] })),
+		results: results.map((r) => ({ content: r.content, ...(r.error ? { error: true } : {}) })),
+	});
+}
 
-	const results: ToolResult[] = [];
-	for (const call of step.calls) {
-		yield { type: "tool", name: call.name, args: call.args };
-		try {
-			results.push(await run(call, src));
-		} catch {
-			results.push({ name: call.name, result: null } as ToolResult);
-		}
+async function* answer(q: string, t: Turn, opts: AskOptions): AsyncGenerator<AskEvent> {
+	const { today, registry: reg } = t;
+
+	const fixed = q ? reg.suggestion(q, today) : { id: "help", help: true as const };
+	if (fixed && "help" in fixed) return yield* help(t);
+	if (fixed) {
+		const ran: Ran[] = [];
+		yield* runTools(t, fixed.calls, ran);
+		yield* lateWidget(t, ran);
+		record(t, ran.map((r) => r.call), ran.map((r) => ({ content: r.remembered ?? r.content, error: !r.ok })));
+		yield { type: "text", id: t.id("t"), delta: templateText(ran), by: "template" };
+		return yield { type: "done" };
 	}
-	const fallback = results.map(toolText).join(" ");
-	let text: string | null = null;
+	if (opts.limit) return yield* limited(t, opts.limit);
+	if (!opts.model) return yield* closing(t, opts.unavailable ?? NOT_ON);
+	let said = false;
 	try {
-		text = await within(step.write(results, fallback), WRITE_MS);
-	} catch {
-		text = null;
-	}
-	yield { type: "text", text: text ?? fallback };
-	let stuck = false;
-	for (const r of results) {
-		const w = toolWidget(r);
-		if (!w) continue;
-		yield w;
-		const sticker = STICKERS[r.name];
-		if (sticker && !stuck) {
-			stuck = true;
-			yield { type: "doodle", name: sticker };
+		for await (const e of opts.model(q, t)) {
+			said = true;
+			yield e;
 		}
+	} catch {
+		if (said) return yield { type: "done" };
+		return yield* closing(t, NO_ANSWER);
 	}
-	yield { type: "done" };
 }

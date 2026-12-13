@@ -7,6 +7,10 @@ name: Deploy site to Cloudflare Pages
 #                         spec, perf budgets, then build + smoke + deploy.
 #                         only content/data changed: build + smoke + deploy, no suite.
 #   workflow_dispatch   → as a master push with code changes.
+# The /ask Worker (worker/) deploys after the site, from master pushes that
+# touch worker/** (and manual runs), only while the repository variable
+# ASK_WORKER_DEPLOY is 'true': see the deploy-worker job. Data changes never
+# need it: the Worker reads the datasets the site publishes (worker/README.md).
 # The nightly data refresh (nightly.yml) pushes with GITHUB_TOKEN, which does NOT
 # trigger this workflow; it calls build-deploy.yml itself.
 on:
@@ -33,6 +37,7 @@ jobs:
       contents: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      worker: ${{ steps.filter.outputs.worker }}
     steps:
       - name: Checkout
         if: github.event_name == 'push'
@@ -40,7 +45,9 @@ jobs:
 
       # `every`: a file counts as code only if it matches ALL patterns, i.e. it is
       # not excluded by any `!` line. So `code` is true when at least one changed
-      # file is outside the content/docs/data set. (Nightly data commits never
+      # file is outside the content/docs/data set (worker/** is code: the chat
+      # core's unit tests run). `worker` is true when the Worker's code or
+      # config changed (its README alone doesn't count). (Nightly data commits never
       # reach here: they're pushed with GITHUB_TOKEN and deployed by nightly.yml;
       # the src/data line covers hand edits to the widget data and manifests.)
       - name: Filter changed paths
@@ -54,6 +61,9 @@ jobs:
               - '**'
               - '!src/content/**'
               - '!src/data/**'
+              - '!**/*.md'
+            worker:
+              - 'worker/**'
               - '!**/*.md'
 
   # Layout invariants that only a real engine can confirm — chiefly the homepage's
@@ -132,3 +142,47 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       ERGONOMIST_DISPATCH_TOKEN: ${{ secrets.ERGONOMIST_DISPATCH_TOKEN }}
+
+  # The /ask Worker (worker/wrangler.jsonc), after the site: the site publishes
+  # the datasets a new Worker may read (/chat-data/), so it goes first. Inert
+  # until the repository variable ASK_WORKER_DEPLOY is set to 'true' (Settings
+  # → Secrets and variables → Actions → Variables). It deploys with the site's
+  # Cloudflare credentials, so CLOUDFLARE_API_TOKEN needs the Workers Scripts:
+  # Edit permission as well as Pages. The Worker's own secret
+  # (ANTHROPIC_API_KEY) is set once with `wrangler secret put` and survives
+  # deploys; nothing here sends it.
+  deploy-worker:
+    needs: [changes, test, deploy]
+    if: >-
+      !cancelled()
+      && vars.ASK_WORKER_DEPLOY == 'true'
+      && github.event_name != 'pull_request'
+      && github.ref == 'refs/heads/master'
+      && needs.deploy.result == 'success'
+      && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.worker == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: ask-worker-production
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      # The Worker imports from the root's node_modules (zod, the Anthropic SDK).
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Deploy the /ask Worker
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        # --env="": the top-level config, not `local`.
+        run: bunx wrangler@4 deploy --env=""

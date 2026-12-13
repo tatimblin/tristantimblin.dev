@@ -1,0 +1,913 @@
+// Bun Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`stat@1 ansi 40 cols, color none, unicode 1`] = `
+"
+╭┄ bay wheels · lifetime ┄┄┄┄┄╮
+┆ 552.3 mi                    ┆
+┆ rides 125 · average 9.1 mph ┆
+┆ 12.3 mi in the last 7 days  ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ spotify · now playing ┄┄┄┄┄┄┄┄╮
+┆ New Slang                      ┆
+┆ The Shins · Oh, Inverted World ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ spotify · now playing, a title th… ┄╮
+┆ Supercalifragilisticexpialidocious…  ┆
+┆ a label that is l…  and a value tha… ┆
+┆ plays               1,234            ┆
+┆ Somebody With A Very Long Name, Ano… ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`stat@1 ansi 40 cols, color none, ascii 1`] = `
+"
++- bay wheels · lifetime -----+
+| 552.3 mi                    |
+| rides 125 / average 9.1 mph |
+| 12.3 mi in the last 7 days  |
++-----------------------------+
+
++- spotify · now playing --------+
+| New Slang                      |
+| The Shins · Oh, Inverted World |
++--------------------------------+
+
++- spotify · now playing, a title... --+
+| Supercalifragilisticexpialidociou... |
+| a label that is...  and a value t... |
+| plays               1,234            |
+| Somebody With A Very Long Name, A... |
++--------------------------------------+
+"
+`;
+
+exports[`stat@1 ansi 40 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mbay wheels · lifetime\\e[0m \\e[2m┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[1m552.3\\e[0m mi                    \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mrides\\e[0m 125\\e[2m · \\e[0m\\e[2maverage\\e[0m 9.1 mph \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m12.3 mi in the last 7 days\\e[0m  \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mspotify · now playing\\e[0m \\e[2m┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mNew Slang\\e[0m\\e]8;;\\e\\                      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mThe Shins · Oh, Inverted World\\e[0m \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mspotify · now playing, a title th…\\e[0m \\e[2m┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mSupercalifragilisticexpialidocious…\\e[0m\\e]8;;\\e\\  \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2ma label that is l…\\e[0m  and a value tha… \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mplays             \\e[0m  1,234            \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mSomebody With A Very Long Name, Ano…\\e[0m \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`stat@1 ansi 40 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mbay wheels · lifetime\\e[0m \\e[2m-----+\\e[0m
+\\e[2m|\\e[0m \\e[1m552.3\\e[0m mi                    \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mrides\\e[0m 125\\e[2m / \\e[0m\\e[2maverage\\e[0m 9.1 mph \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m12.3 mi in the last 7 days\\e[0m  \\e[2m|\\e[0m
+\\e[2m+-----------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2mspotify · now playing\\e[0m \\e[2m--------+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mNew Slang\\e[0m\\e]8;;\\e\\                      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mThe Shins · Oh, Inverted World\\e[0m \\e[2m|\\e[0m
+\\e[2m+--------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2mspotify · now playing, a title...\\e[0m \\e[2m--+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mSupercalifragilisticexpialidociou...\\e[0m\\e]8;;\\e\\ \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2ma label that is...\\e[0m  and a value t... \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mplays             \\e[0m  1,234            \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mSomebody With A Very Long Name, A...\\e[0m \\e[2m|\\e[0m
+\\e[2m+--------------------------------------+\\e[0m
+"
+`;
+
+exports[`stat@1 ansi 80 cols, color none, unicode 1`] = `
+"
+╭┄ bay wheels · lifetime ┄┄┄┄┄╮
+┆ 552.3 mi                    ┆
+┆ rides 125 · average 9.1 mph ┆
+┆ 12.3 mi in the last 7 days  ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ spotify · now playing ┄┄┄┄┄┄┄┄╮
+┆ New Slang                      ┆
+┆ The Shins · Oh, Inverted World ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ spotify · now playing, a title that goes on far past any… ┄┄╮
+┆ Supercalifragilisticexpialidocious (Extended Twelve-Inch Cl… ┆
+┆ a label that is long  and a value that is longer still, lon… ┆
+┆ plays                 1,234                                  ┆
+┆ Somebody With A Very Long Name, Another Featured Artist · A… ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`stat@1 ansi 80 cols, color none, ascii 1`] = `
+"
++- bay wheels · lifetime -----+
+| 552.3 mi                    |
+| rides 125 / average 9.1 mph |
+| 12.3 mi in the last 7 days  |
++-----------------------------+
+
++- spotify · now playing --------+
+| New Slang                      |
+| The Shins · Oh, Inverted World |
++--------------------------------+
+
++- spotify · now playing, a title that goes on far past an... -+
+| Supercalifragilisticexpialidocious (Extended Twelve-Inch...  |
+| a label that is long  and a value that is longer still, l... |
+| plays                 1,234                                  |
+| Somebody With A Very Long Name, Another Featured Artist ·... |
++--------------------------------------------------------------+
+"
+`;
+
+exports[`stat@1 ansi 80 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mbay wheels · lifetime\\e[0m \\e[2m┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[1m552.3\\e[0m mi                    \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mrides\\e[0m 125\\e[2m · \\e[0m\\e[2maverage\\e[0m 9.1 mph \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m12.3 mi in the last 7 days\\e[0m  \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mspotify · now playing\\e[0m \\e[2m┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mNew Slang\\e[0m\\e]8;;\\e\\                      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mThe Shins · Oh, Inverted World\\e[0m \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mspotify · now playing, a title that goes on far past any…\\e[0m \\e[2m┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mSupercalifragilisticexpialidocious (Extended Twelve-Inch Cl…\\e[0m\\e]8;;\\e\\ \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2ma label that is long\\e[0m  and a value that is longer still, lon… \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mplays               \\e[0m  1,234                                  \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mSomebody With A Very Long Name, Another Featured Artist · A…\\e[0m \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`stat@1 ansi 80 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mbay wheels · lifetime\\e[0m \\e[2m-----+\\e[0m
+\\e[2m|\\e[0m \\e[1m552.3\\e[0m mi                    \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mrides\\e[0m 125\\e[2m / \\e[0m\\e[2maverage\\e[0m 9.1 mph \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m12.3 mi in the last 7 days\\e[0m  \\e[2m|\\e[0m
+\\e[2m+-----------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2mspotify · now playing\\e[0m \\e[2m--------+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mNew Slang\\e[0m\\e]8;;\\e\\                      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mThe Shins · Oh, Inverted World\\e[0m \\e[2m|\\e[0m
+\\e[2m+--------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2mspotify · now playing, a title that goes on far past an...\\e[0m \\e[2m-+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mSupercalifragilisticexpialidocious (Extended Twelve-Inch...\\e[0m\\e]8;;\\e\\  \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2ma label that is long\\e[0m  and a value that is longer still, l... \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mplays               \\e[0m  1,234                                  \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mSomebody With A Very Long Name, Another Featured Artist ·...\\e[0m \\e[2m|\\e[0m
+\\e[2m+--------------------------------------------------------------+\\e[0m
+"
+`;
+
+exports[`stat@1 ansi 120 cols, color none, unicode 1`] = `
+"
+╭┄ bay wheels · lifetime ┄┄┄┄┄╮
+┆ 552.3 mi                    ┆
+┆ rides 125 · average 9.1 mph ┆
+┆ 12.3 mi in the last 7 days  ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ spotify · now playing ┄┄┄┄┄┄┄┄╮
+┆ New Slang                      ┆
+┆ The Shins · Oh, Inverted World ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ spotify · now playing, a title that goes on far past any… ┄┄╮
+┆ Supercalifragilisticexpialidocious (Extended Twelve-Inch Cl… ┆
+┆ a label that is long  and a value that is longer still, lon… ┆
+┆ plays                 1,234                                  ┆
+┆ Somebody With A Very Long Name, Another Featured Artist · A… ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`stat@1 ansi 120 cols, color none, ascii 1`] = `
+"
++- bay wheels · lifetime -----+
+| 552.3 mi                    |
+| rides 125 / average 9.1 mph |
+| 12.3 mi in the last 7 days  |
++-----------------------------+
+
++- spotify · now playing --------+
+| New Slang                      |
+| The Shins · Oh, Inverted World |
++--------------------------------+
+
++- spotify · now playing, a title that goes on far past an... -+
+| Supercalifragilisticexpialidocious (Extended Twelve-Inch...  |
+| a label that is long  and a value that is longer still, l... |
+| plays                 1,234                                  |
+| Somebody With A Very Long Name, Another Featured Artist ·... |
++--------------------------------------------------------------+
+"
+`;
+
+exports[`stat@1 ansi 120 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mbay wheels · lifetime\\e[0m \\e[2m┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[1m552.3\\e[0m mi                    \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mrides\\e[0m 125\\e[2m · \\e[0m\\e[2maverage\\e[0m 9.1 mph \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m12.3 mi in the last 7 days\\e[0m  \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mspotify · now playing\\e[0m \\e[2m┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mNew Slang\\e[0m\\e]8;;\\e\\                      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mThe Shins · Oh, Inverted World\\e[0m \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mspotify · now playing, a title that goes on far past any…\\e[0m \\e[2m┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mSupercalifragilisticexpialidocious (Extended Twelve-Inch Cl…\\e[0m\\e]8;;\\e\\ \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2ma label that is long\\e[0m  and a value that is longer still, lon… \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mplays               \\e[0m  1,234                                  \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2mSomebody With A Very Long Name, Another Featured Artist · A…\\e[0m \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`stat@1 ansi 120 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mbay wheels · lifetime\\e[0m \\e[2m-----+\\e[0m
+\\e[2m|\\e[0m \\e[1m552.3\\e[0m mi                    \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mrides\\e[0m 125\\e[2m / \\e[0m\\e[2maverage\\e[0m 9.1 mph \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m12.3 mi in the last 7 days\\e[0m  \\e[2m|\\e[0m
+\\e[2m+-----------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2mspotify · now playing\\e[0m \\e[2m--------+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mNew Slang\\e[0m\\e]8;;\\e\\                      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mThe Shins · Oh, Inverted World\\e[0m \\e[2m|\\e[0m
+\\e[2m+--------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2mspotify · now playing, a title that goes on far past an...\\e[0m \\e[2m-+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://open.spotify.com/track/abc\\e\\\\e[1mSupercalifragilisticexpialidocious (Extended Twelve-Inch...\\e[0m\\e]8;;\\e\\  \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2ma label that is long\\e[0m  and a value that is longer still, l... \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mplays               \\e[0m  1,234                                  \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2mSomebody With A Very Long Name, Another Featured Artist ·...\\e[0m \\e[2m|\\e[0m
+\\e[2m+--------------------------------------------------------------+\\e[0m
+"
+`;
+
+exports[`list@1 ansi 40 cols, color none, unicode 1`] = `
+"
+╭┄ bay wheels · last 7 days ┄┄┄┄┄┄┄┄┄┄┄╮
+┆ Dec 6        ·                       ┆
+┆ Dec 7   1.2 mi                       ┆
+┆ Dec 8        ·                       ┆
+┆ Dec 9   4.0 mi  2 rides              ┆
+┆ Dec 10       ·                       ┆
+┆ Dec 11  7.1 mi  3 rides, the long w… ┆
+┆ Dec 12       ·                       ┆
+┆ 12.3 mi in all                       ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ recent posts ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ No honey, we have a dashboard at ho… ┆
+┆ A halftone for the hero              ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`list@1 ansi 40 cols, color none, ascii 1`] = `
+"
++- bay wheels · last 7 days -----------+
+| Dec 6        ·                       |
+| Dec 7   1.2 mi                       |
+| Dec 8        ·                       |
+| Dec 9   4.0 mi  2 rides              |
+| Dec 10       ·                       |
+| Dec 11  7.1 mi  3 rides, the long... |
+| Dec 12       ·                       |
+| 12.3 mi in all                       |
++--------------------------------------+
+
++- recent posts ----------------------+
+| No honey, we have a dashboard at... |
+| A halftone for the hero             |
++-------------------------------------+
+"
+`;
+
+exports[`list@1 ansi 40 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mbay wheels · last 7 days\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m Dec 6        ·                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 7   1.2 mi                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 8        ·                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 9   4.0 mi\\e[2m  2 rides\\e[0m              \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 10       ·                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 11  7.1 mi\\e[2m  3 rides, the long w…\\e[0m \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 12       ·                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m12.3 mi in all\\e[0m                       \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mrecent posts\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/\\e\\\\e[38;5;26mNo honey, we have a dashboard at ho…\\e[0m\\e]8;;\\e\\ \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/halftone/\\e\\\\e[38;5;26mA halftone for the hero\\e[0m\\e]8;;\\e\\              \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`list@1 ansi 40 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mbay wheels · last 7 days\\e[0m \\e[2m-----------+\\e[0m
+\\e[2m|\\e[0m Dec 6        ·                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 7   1.2 mi                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 8        ·                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 9   4.0 mi\\e[2m  2 rides\\e[0m              \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 10       ·                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 11  7.1 mi\\e[2m  3 rides, the long...\\e[0m \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 12       ·                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m12.3 mi in all\\e[0m                       \\e[2m|\\e[0m
+\\e[2m+--------------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2mrecent posts\\e[0m \\e[2m----------------------+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/\\e\\\\e[38;5;26mNo honey, we have a dashboard at...\\e[0m\\e]8;;\\e\\ \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/halftone/\\e\\\\e[38;5;26mA halftone for the hero\\e[0m\\e]8;;\\e\\             \\e[2m|\\e[0m
+\\e[2m+-------------------------------------+\\e[0m
+"
+`;
+
+exports[`list@1 ansi 80 cols, color none, unicode 1`] = `
+"
+╭┄ bay wheels · last 7 days ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ Dec 6        ·                                       ┆
+┆ Dec 7   1.2 mi                                       ┆
+┆ Dec 8        ·                                       ┆
+┆ Dec 9   4.0 mi  2 rides                              ┆
+┆ Dec 10       ·                                       ┆
+┆ Dec 11  7.1 mi  3 rides, the long way round the park ┆
+┆ Dec 12       ·                                       ┆
+┆ 12.3 mi in all                                       ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ recent posts ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ No honey, we have a dashboard at home ┆
+┆ A halftone for the hero               ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`list@1 ansi 80 cols, color none, ascii 1`] = `
+"
++- bay wheels · last 7 days ---------------------------+
+| Dec 6        ·                                       |
+| Dec 7   1.2 mi                                       |
+| Dec 8        ·                                       |
+| Dec 9   4.0 mi  2 rides                              |
+| Dec 10       ·                                       |
+| Dec 11  7.1 mi  3 rides, the long way round the park |
+| Dec 12       ·                                       |
+| 12.3 mi in all                                       |
++------------------------------------------------------+
+
++- recent posts ------------------------+
+| No honey, we have a dashboard at home |
+| A halftone for the hero               |
++---------------------------------------+
+"
+`;
+
+exports[`list@1 ansi 80 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mbay wheels · last 7 days\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m Dec 6        ·                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 7   1.2 mi                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 8        ·                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 9   4.0 mi\\e[2m  2 rides\\e[0m                              \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 10       ·                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 11  7.1 mi\\e[2m  3 rides, the long way round the park\\e[0m \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 12       ·                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m12.3 mi in all\\e[0m                                       \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mrecent posts\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/\\e\\\\e[38;5;26mNo honey, we have a dashboard at home\\e[0m\\e]8;;\\e\\ \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/halftone/\\e\\\\e[38;5;26mA halftone for the hero\\e[0m\\e]8;;\\e\\               \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`list@1 ansi 80 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mbay wheels · last 7 days\\e[0m \\e[2m---------------------------+\\e[0m
+\\e[2m|\\e[0m Dec 6        ·                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 7   1.2 mi                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 8        ·                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 9   4.0 mi\\e[2m  2 rides\\e[0m                              \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 10       ·                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 11  7.1 mi\\e[2m  3 rides, the long way round the park\\e[0m \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 12       ·                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m12.3 mi in all\\e[0m                                       \\e[2m|\\e[0m
+\\e[2m+------------------------------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2mrecent posts\\e[0m \\e[2m------------------------+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/\\e\\\\e[38;5;26mNo honey, we have a dashboard at home\\e[0m\\e]8;;\\e\\ \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/halftone/\\e\\\\e[38;5;26mA halftone for the hero\\e[0m\\e]8;;\\e\\               \\e[2m|\\e[0m
+\\e[2m+---------------------------------------+\\e[0m
+"
+`;
+
+exports[`list@1 ansi 120 cols, color none, unicode 1`] = `
+"
+╭┄ bay wheels · last 7 days ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ Dec 6        ·                                       ┆
+┆ Dec 7   1.2 mi                                       ┆
+┆ Dec 8        ·                                       ┆
+┆ Dec 9   4.0 mi  2 rides                              ┆
+┆ Dec 10       ·                                       ┆
+┆ Dec 11  7.1 mi  3 rides, the long way round the park ┆
+┆ Dec 12       ·                                       ┆
+┆ 12.3 mi in all                                       ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ recent posts ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ No honey, we have a dashboard at home ┆
+┆ A halftone for the hero               ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`list@1 ansi 120 cols, color none, ascii 1`] = `
+"
++- bay wheels · last 7 days ---------------------------+
+| Dec 6        ·                                       |
+| Dec 7   1.2 mi                                       |
+| Dec 8        ·                                       |
+| Dec 9   4.0 mi  2 rides                              |
+| Dec 10       ·                                       |
+| Dec 11  7.1 mi  3 rides, the long way round the park |
+| Dec 12       ·                                       |
+| 12.3 mi in all                                       |
++------------------------------------------------------+
+
++- recent posts ------------------------+
+| No honey, we have a dashboard at home |
+| A halftone for the hero               |
++---------------------------------------+
+"
+`;
+
+exports[`list@1 ansi 120 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mbay wheels · last 7 days\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m Dec 6        ·                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 7   1.2 mi                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 8        ·                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 9   4.0 mi\\e[2m  2 rides\\e[0m                              \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 10       ·                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 11  7.1 mi\\e[2m  3 rides, the long way round the park\\e[0m \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m Dec 12       ·                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m12.3 mi in all\\e[0m                                       \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2mrecent posts\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/\\e\\\\e[38;5;26mNo honey, we have a dashboard at home\\e[0m\\e]8;;\\e\\ \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/halftone/\\e\\\\e[38;5;26mA halftone for the hero\\e[0m\\e]8;;\\e\\               \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`list@1 ansi 120 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mbay wheels · last 7 days\\e[0m \\e[2m---------------------------+\\e[0m
+\\e[2m|\\e[0m Dec 6        ·                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 7   1.2 mi                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 8        ·                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 9   4.0 mi\\e[2m  2 rides\\e[0m                              \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 10       ·                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 11  7.1 mi\\e[2m  3 rides, the long way round the park\\e[0m \\e[2m|\\e[0m
+\\e[2m|\\e[0m Dec 12       ·                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m12.3 mi in all\\e[0m                                       \\e[2m|\\e[0m
+\\e[2m+------------------------------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2mrecent posts\\e[0m \\e[2m------------------------+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/\\e\\\\e[38;5;26mNo honey, we have a dashboard at home\\e[0m\\e]8;;\\e\\ \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/halftone/\\e\\\\e[38;5;26mA halftone for the hero\\e[0m\\e]8;;\\e\\               \\e[2m|\\e[0m
+\\e[2m+---------------------------------------+\\e[0m
+"
+`;
+
+exports[`quote@1 ansi 40 cols, color none, unicode 1`] = `
+"
+╭┄ Introducing sub-human: subagents,… ┄╮
+┆ txt / 007 · Oct 2026                 ┆
+┆                                      ┆
+┆ │ sub-human doesn't add a workflow   ┆
+┆ │ of its own. It runs as a Claude    ┆
+┆ │ Code hooks module and adds a       ┆
+┆ │ networking layer between sessions. ┆
+┆ │ …                                  ┆
+┆   — How it's built                   ┆
+┆                                      ┆
+┆ │ … Install the plugin from any      ┆
+┆ │ Claude Code session.               ┆
+┆   — Try it with a friend             ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ a quote ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Short words then                   ┆
+┆ │ supercalifragilisticsupercalifrag… ┆
+┆ │ and more.                          ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@1 ansi 40 cols, color none, ascii 1`] = `
+"
++- Introducing sub-human: subagent... -+
+| txt / 007 · Oct 2026                 |
+|                                      |
+| | sub-human doesn't add a workflow   |
+| | of its own. It runs as a Claude    |
+| | Code hooks module and adds a       |
+| | networking layer between sessions. |
+| | …                                  |
+|   - How it's built                   |
+|                                      |
+| | … Install the plugin from any      |
+| | Claude Code session.               |
+|   - Try it with a friend             |
++--------------------------------------+
+
++- a quote ----------------------------+
+| | Short words then                   |
+| | supercalifragilisticsupercalifr... |
+| | and more.                          |
++--------------------------------------+
+"
+`;
+
+exports[`quote@1 ansi 40 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mIntroducing sub-human: subagents,…\\e[0m \\e[2m┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                 \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msub-human doesn't add a workflow   \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mof its own. It runs as a Claude    \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mCode hooks module and adds a       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mnetworking layer between sessions. \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0m…                                  \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                   \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0m… Install the plugin from any      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mClaude Code session.               \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\             \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2ma quote\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mShort words then                   \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msupercalifragilisticsupercalifrag… \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mand more.                          \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@1 ansi 40 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mIntroducing sub-human: subagent...\\e[0m \\e[2m-+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                 \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msub-human doesn't add a workflow   \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mof its own. It runs as a Claude    \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mCode hooks module and adds a       \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mnetworking layer between sessions. \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0m…                                  \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                   \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0m… Install the plugin from any      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mClaude Code session.               \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\             \\e[2m|\\e[0m
+\\e[2m+--------------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2ma quote\\e[0m \\e[2m----------------------------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mShort words then                   \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msupercalifragilisticsupercalifr... \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mand more.                          \\e[2m|\\e[0m
+\\e[2m+--------------------------------------+\\e[0m
+"
+`;
+
+exports[`quote@1 ansi 80 cols, color none, unicode 1`] = `
+"
+╭┄ Introducing sub-human: subagents, for humans ┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ txt / 007 · Oct 2026                                        ┆
+┆                                                             ┆
+┆ │ sub-human doesn't add a workflow of its own. It runs as a ┆
+┆ │ Claude Code hooks module and adds a networking layer      ┆
+┆ │ between sessions. …                                       ┆
+┆   — How it's built                                          ┆
+┆                                                             ┆
+┆ │ … Install the plugin from any Claude Code session.        ┆
+┆   — Try it with a friend                                    ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ a quote ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Short words then                                           ┆
+┆ │ supercalifragilisticsupercalifragilisticsupercalifragilis… ┆
+┆ │ and more.                                                  ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@1 ansi 80 cols, color none, ascii 1`] = `
+"
++- Introducing sub-human: subagents, for humans --------------+
+| txt / 007 · Oct 2026                                        |
+|                                                             |
+| | sub-human doesn't add a workflow of its own. It runs as a |
+| | Claude Code hooks module and adds a networking layer      |
+| | between sessions. …                                       |
+|   - How it's built                                          |
+|                                                             |
+| | … Install the plugin from any Claude Code session.        |
+|   - Try it with a friend                                    |
++-------------------------------------------------------------+
+
++- a quote ----------------------------------------------------+
+| | Short words then                                           |
+| | supercalifragilisticsupercalifragilisticsupercalifragil... |
+| | and more.                                                  |
++--------------------------------------------------------------+
+"
+`;
+
+exports[`quote@1 ansi 80 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mIntroducing sub-human: subagents, for humans\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                                        \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                                             \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msub-human doesn't add a workflow of its own. It runs as a \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mClaude Code hooks module and adds a networking layer      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mbetween sessions. …                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                                          \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                                             \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0m… Install the plugin from any Claude Code session.        \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\                                    \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2ma quote\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mShort words then                                           \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msupercalifragilisticsupercalifragilisticsupercalifragilis… \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mand more.                                                  \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@1 ansi 80 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mIntroducing sub-human: subagents, for humans\\e[0m \\e[2m--------------+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                                        \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                                             \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msub-human doesn't add a workflow of its own. It runs as a \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mClaude Code hooks module and adds a networking layer      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mbetween sessions. …                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                                          \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                                             \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0m… Install the plugin from any Claude Code session.        \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\                                    \\e[2m|\\e[0m
+\\e[2m+-------------------------------------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2ma quote\\e[0m \\e[2m----------------------------------------------------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mShort words then                                           \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msupercalifragilisticsupercalifragilisticsupercalifragil... \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mand more.                                                  \\e[2m|\\e[0m
+\\e[2m+--------------------------------------------------------------+\\e[0m
+"
+`;
+
+exports[`quote@1 ansi 120 cols, color none, unicode 1`] = `
+"
+╭┄ Introducing sub-human: subagents, for humans ┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ txt / 007 · Oct 2026                                        ┆
+┆                                                             ┆
+┆ │ sub-human doesn't add a workflow of its own. It runs as a ┆
+┆ │ Claude Code hooks module and adds a networking layer      ┆
+┆ │ between sessions. …                                       ┆
+┆   — How it's built                                          ┆
+┆                                                             ┆
+┆ │ … Install the plugin from any Claude Code session.        ┆
+┆   — Try it with a friend                                    ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+╭┄ a quote ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Short words then                                           ┆
+┆ │ supercalifragilisticsupercalifragilisticsupercalifragilis… ┆
+┆ │ and more.                                                  ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@1 ansi 120 cols, color none, ascii 1`] = `
+"
++- Introducing sub-human: subagents, for humans --------------+
+| txt / 007 · Oct 2026                                        |
+|                                                             |
+| | sub-human doesn't add a workflow of its own. It runs as a |
+| | Claude Code hooks module and adds a networking layer      |
+| | between sessions. …                                       |
+|   - How it's built                                          |
+|                                                             |
+| | … Install the plugin from any Claude Code session.        |
+|   - Try it with a friend                                    |
++-------------------------------------------------------------+
+
++- a quote ----------------------------------------------------+
+| | Short words then                                           |
+| | supercalifragilisticsupercalifragilisticsupercalifragil... |
+| | and more.                                                  |
++--------------------------------------------------------------+
+"
+`;
+
+exports[`quote@1 ansi 120 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mIntroducing sub-human: subagents, for humans\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                                        \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                                             \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msub-human doesn't add a workflow of its own. It runs as a \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mClaude Code hooks module and adds a networking layer      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mbetween sessions. …                                       \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                                          \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m                                                             \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0m… Install the plugin from any Claude Code session.        \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\                                    \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+
+\\e[2m╭┄\\e[0m \\e[2ma quote\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mShort words then                                           \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0msupercalifragilisticsupercalifragilisticsupercalifragilis… \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mand more.                                                  \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@1 ansi 120 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mIntroducing sub-human: subagents, for humans\\e[0m \\e[2m--------------+\\e[0m
+\\e[2m|\\e[0m \\e]8;;https://tristantimblin.dev/txt/subhumans/\\e\\\\e[38;5;26mtxt / 007 · Oct 2026\\e[0m\\e]8;;\\e\\                                        \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                                             \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msub-human doesn't add a workflow of its own. It runs as a \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mClaude Code hooks module and adds a networking layer      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mbetween sessions. …                                       \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#how-its-built\\e\\\\e[38;5;26mHow it's built\\e[0m\\e]8;;\\e\\                                          \\e[2m|\\e[0m
+\\e[2m|\\e[0m                                                             \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0m… Install the plugin from any Claude Code session.        \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend\\e\\\\e[38;5;26mTry it with a friend\\e[0m\\e]8;;\\e\\                                    \\e[2m|\\e[0m
+\\e[2m+-------------------------------------------------------------+\\e[0m
+
+\\e[2m+-\\e[0m \\e[2ma quote\\e[0m \\e[2m----------------------------------------------------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mShort words then                                           \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0msupercalifragilisticsupercalifragilisticsupercalifragil... \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mand more.                                                  \\e[2m|\\e[0m
+\\e[2m+--------------------------------------------------------------+\\e[0m
+"
+`;
+
+exports[`quote@2 ansi 40 cols, color none, unicode 1`] = `
+"
+╭┄ txt / 001 · The workbench ┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Hacked-together tools have a knack ┆
+┆ │ for enduring, and a dashboard      ┆
+┆ │ nobody owns is the one everybody   ┆
+┆ │ opens.                             ┆
+┆   — No Honey, We Have a Dashboard at ┆
+┆     Home · May 22, 2023              ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@2 ansi 40 cols, color none, ascii 1`] = `
+"
++- txt / 001 · The workbench ----------+
+| | Hacked-together tools have a knack |
+| | for enduring, and a dashboard      |
+| | nobody owns is the one everybody   |
+| | opens.                             |
+|   - No Honey, We Have a Dashboard at |
+|     Home · May 22, 2023              |
++--------------------------------------+
+"
+`;
+
+exports[`quote@2 ansi 40 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mHacked-together tools have a knack \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mfor enduring, and a dashboard      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mnobody owns is the one everybody   \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mopens.                             \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at\\e[0m\\e]8;;\\e\\ \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m     \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mHome · May 22, 2023\\e[0m\\e]8;;\\e\\              \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@2 ansi 40 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m----------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mHacked-together tools have a knack \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mfor enduring, and a dashboard      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mnobody owns is the one everybody   \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mopens.                             \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at\\e[0m\\e]8;;\\e\\ \\e[2m|\\e[0m
+\\e[2m|\\e[0m     \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mHome · May 22, 2023\\e[0m\\e]8;;\\e\\              \\e[2m|\\e[0m
+\\e[2m+--------------------------------------+\\e[0m
+"
+`;
+
+exports[`quote@2 ansi 80 cols, color none, unicode 1`] = `
+"
+╭┄ txt / 001 · The workbench ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Hacked-together tools have a knack for enduring, and a ┆
+┆ │ dashboard nobody owns is the one everybody opens.      ┆
+┆   — No Honey, We Have a Dashboard at Home · May 22, 2023 ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@2 ansi 80 cols, color none, ascii 1`] = `
+"
++- txt / 001 · The workbench ------------------------------+
+| | Hacked-together tools have a knack for enduring, and a |
+| | dashboard nobody owns is the one everybody opens.      |
+|   - No Honey, We Have a Dashboard at Home · May 22, 2023 |
++----------------------------------------------------------+
+"
+`;
+
+exports[`quote@2 ansi 80 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mHacked-together tools have a knack for enduring, and a \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mdashboard nobody owns is the one everybody opens.      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at Home · May 22, 2023\\e[0m\\e]8;;\\e\\ \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@2 ansi 80 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m------------------------------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mHacked-together tools have a knack for enduring, and a \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mdashboard nobody owns is the one everybody opens.      \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at Home · May 22, 2023\\e[0m\\e]8;;\\e\\ \\e[2m|\\e[0m
+\\e[2m+----------------------------------------------------------+\\e[0m
+"
+`;
+
+exports[`quote@2 ansi 120 cols, color none, unicode 1`] = `
+"
+╭┄ txt / 001 · The workbench ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Hacked-together tools have a knack for enduring, and a ┆
+┆ │ dashboard nobody owns is the one everybody opens.      ┆
+┆   — No Honey, We Have a Dashboard at Home · May 22, 2023 ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@2 ansi 120 cols, color none, ascii 1`] = `
+"
++- txt / 001 · The workbench ------------------------------+
+| | Hacked-together tools have a knack for enduring, and a |
+| | dashboard nobody owns is the one everybody opens.      |
+|   - No Honey, We Have a Dashboard at Home · May 22, 2023 |
++----------------------------------------------------------+
+"
+`;
+
+exports[`quote@2 ansi 120 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mHacked-together tools have a knack for enduring, and a \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mdashboard nobody owns is the one everybody opens.      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at Home · May 22, 2023\\e[0m\\e]8;;\\e\\ \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@2 ansi 120 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m------------------------------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mHacked-together tools have a knack for enduring, and a \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mdashboard nobody owns is the one everybody opens.      \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at Home · May 22, 2023\\e[0m\\e]8;;\\e\\ \\e[2m|\\e[0m
+\\e[2m+----------------------------------------------------------+\\e[0m
+"
+`;

@@ -4,7 +4,13 @@
 // message is a JSON snapshot of the player. The tool takes the first one and
 // hangs up.
 
+import { cleanLine } from "../core/sanitize";
+import { defineLive } from "../core/source";
+
 export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/";
+/** The feed answers only this site's origin, and a server-side fetch sends
+ *  none, so the Worker names it (a browser sets its own and ignores this). */
+export const FEED_ORIGIN = "https://tristantimblin.dev";
 
 export interface NowPlaying {
 	/** Whether a track is playing right now. */
@@ -15,8 +21,10 @@ export interface NowPlaying {
 	url?: string;
 }
 
-/** One feed message into NowPlaying; null when it carries no track.
- *  The field names are the ones @tristimb/spotify-stream-player reads. */
+/** One feed message into NowPlaying; null when it carries no track (or
+ *  none left once cleaned: names come from Spotify, so they're one-line text
+ *  without escapes or bidi tricks, core/sanitize.ts). The field names are
+ *  the ones @tristimb/spotify-stream-player reads. */
 export function parseNowPlaying(data: string): NowPlaying | null {
 	let m: Record<string, unknown>;
 	try {
@@ -24,19 +32,20 @@ export function parseNowPlaying(data: string): NowPlaying | null {
 	} catch {
 		return null;
 	}
-	const track = typeof m.track === "string" ? m.track.trim() : "";
+	const line = (s: string) => cleanLine(s, { collapse: true });
+	const track = typeof m.track === "string" ? line(m.track) : "";
 	if (!track) return null;
 	const a = m.artists;
 	const artists = Array.isArray(a)
-		? a.map((x) => (typeof x === "string" ? x : typeof x === "object" && x && "name" in x ? String(x.name) : "")).filter(Boolean).join(", ")
+		? a.map((x) => line(typeof x === "string" ? x : typeof x === "object" && x && "name" in x ? String(x.name) : "")).filter(Boolean).join(", ")
 		: typeof a === "string"
-			? a
+			? line(a)
 			: "";
 	return {
 		playing: m.playing === true && m.destroy !== true,
 		track,
 		artists,
-		...(typeof m.album === "string" && m.album ? { album: m.album } : {}),
+		...(typeof m.album === "string" && line(m.album) ? { album: line(m.album) } : {}),
 		...(typeof m.url === "string" && /^https:\/\//.test(m.url) ? { url: m.url } : {}),
 	};
 }
@@ -64,7 +73,7 @@ export async function readNowPlaying(
 	const ctrl = new AbortController();
 	const timer = setTimeout(() => ctrl.abort(), timeoutMs);
 	try {
-		const res = await fetchImpl(url, { headers: { accept: "text/event-stream" }, signal: ctrl.signal });
+		const res = await fetchImpl(url, { headers: { accept: "text/event-stream", origin: FEED_ORIGIN }, signal: ctrl.signal });
 		if (!res.ok || !res.body) return null;
 		const reader = res.body.getReader();
 		const dec = new TextDecoder();
@@ -88,3 +97,11 @@ export async function readNowPlaying(
 		ctrl.abort();
 	}
 }
+
+/** The feed as a source: read live, a result reused for 20 seconds.
+ *  SPOTIFY_SSE_URL in the surface's vars points it elsewhere. */
+export const spotify = defineLive<NowPlaying | null>({
+	name: "spotify",
+	ttlSeconds: 20,
+	read: ({ fetch, env }) => readNowPlaying(fetch, env.SPOTIFY_SSE_URL || SPOTIFY_SSE_URL),
+});

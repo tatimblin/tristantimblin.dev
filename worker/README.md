@@ -1,77 +1,355 @@
 # /ask Worker (skeleton)
 
 A Cloudflare Worker that answers questions about Tristan for the
-[`/chat/`](../src/pages/chat.astro) page. It streams NDJSON events
-(`tool`, `text`, `widget`, `heading`, `doodle`, `suggest`, `error`, `done`; a
-`doodle` is one of Tristan's drawings, slapped on the widget before it) from
-the shared core in `src/core/`.
+[`/chat/`](../src/pages/chat.astro) page. It streams NDJSON events,
+protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `doodle`,
+`suggest`, `limit`, `error`, `state`, `note`, `done`, plus the reserved `widget-patch` and
+`compose`; a `doodle` is one of Tristan's drawings, slapped on the widget its
+`target` names), from the shared core in `src/core/`. The zod schemas in
+`src/core/events.ts` are the protocol, rules included.
 
-Two tools so far:
+Five capabilities so far, each one file in `src/capabilities/` (its tool,
+template sentence, widget, suggestions and sticker), listed in
+`src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
+the tool definitions, dispatch, suggestions and the opening's links from them:
 
-- **rides**: Bay Wheels totals from `src/data/bike-stats.csv`, bundled at
-  deploy time, so the Worker's numbers are as fresh as its last deploy.
+- **rides**: Bay Wheels totals from the site's `src/data/bike-stats.csv`,
+  which the Worker reads from the site (see "How data reaches the Worker").
 - **now_playing**: one read of the spotify-stream-player feed.
+- **profile**: the public facts the site publishes about Tristan.
+- **posts**: a search over his posts and demos, from the index the site
+  publishes (`src/data/posts.json`, written from `src/content` by `bun run
+  chat:posts`, which `build` runs first; `src/lib/chat-posts.ts`). A topic
+  finds the posts about it (stemmed words over title, tags, description,
+  headings and the whole prose, weighted in that order); none finds the
+  newest; a topic nothing matches finds nothing, and says so. A list card,
+  each row linking its post. The model reads each post's slug, title,
+  number, date, description and the passage the search matched best, and a
+  reply after it may name nothing else (the capability's `names`, as the
+  profile's) and quote nothing else (`quotes`).
+- **writing**: the second tool of the posts topic (`partOf: "posts"`: not
+  named in the opening or help on its own). It reads his posts for a
+  question and returns two pools (`tools/posts.ts` readWriting): `articles`,
+  the posts most ABOUT it (each post scored whole: title, tags,
+  description and headings weighted by how rare the word is, a phrase
+  bonus, then BM25 over the prose with coverage and spread; a lone strong
+  sentence in an off-topic post never outranks a post about the topic),
+  at most two (a third only when close), each carried whole with its best
+  lines marked `»1`, `»2`, `»3` (all current posts fit whole; a post past 9,000
+  characters carries its intro and best sections); and `lines`, the
+  passages that speak to it most across every post, each labelled "about
+  it" or "a passing mention in <title>", plus the best-matching block
+  quote, labelled whose words they are. The model may also name posts by
+  slug from the contents list in the cached system prompt (`ai/claude.ts`
+  contents: one line a post, fenced as data), for "internal tools" → the
+  dashboard post, or the post on screen for a follow-up. Its facts are the
+  posts it read, whole, so a reply may name what they name. The transcript
+  keeps only which posts were read and their best lines (`toHistory`),
+  marked abbreviated with the posts to read again, so a later turn re-reads
+  before quoting another line and never takes back an earlier answer for
+  what the record leaves out (the system prompt says so too).
+  "what's your latest post about?" answers free and is offered after the
+  latest post. When the model's words fail (or it wrote none) and nothing
+  was quoted, the template quotes the top article's best line and draws it
+  late as a quote card: only a line the quote tool would take (his words,
+  five at least, never a block quote). Never when the model's own words
+  stand: a turn that quoted nothing chose not to.
+- **quote**: the third. Up to three `{ post, text }`: each must be one
+  unbroken run of that post's own words (no ellipsis inside, five words at
+  least, never a block quote of someone else's), snapped to whole
+  sentences, from a post read this turn or earlier in the conversation; a
+  quote that isn't is refused with the reason (an `is_error` result, the
+  model may fix it: a turn that calls writing or quote has one more round).
+  Each becomes a `quote@2` card: the words, from the post's title and date,
+  its footer a real link to the passage. On /chat a click moves to the post
+  as a sheet over the chat, the line highlighted (`src/chat/sheet.ts`);
+  Back returns to the chat as it was left (`src/chat/page.ts`). Anything a
+  reply puts in quotation marks must be in one source word for word, every
+  piece of a cut quote from the same one (`ai/shared.ts` misquoted). The
+  model's own words wear a faint ≈ on the page (a text event's `by`).
+
+## How data reaches the Worker
+
+A capability lists the sources it reads (`sources`) and loads one with
+`ctx.load(source)` (`src/core/source.ts`); each surface supplies the loader.
+Two kinds:
+
+- **Datasets**, files in the site's `src/data`, named by file name
+  (`bike-stats.csv`, the `rideLog` dataset in `src/tools/biking.ts`). Every
+  site build publishes each dataset a capability lists at
+  `/chat-data/<name>` (`src/pages/chat-data/[name].csv.ts` and
+  `[name].json.ts`, parsed first, so a malformed file fails the build; the
+  posts index is also checked against the site's own collections), and the nightly data refresh rebuilds
+  the site. The Worker (`src/load.ts`) reads `SITE_URL/chat-data/<name>`
+  and keeps it for the dataset's TTL (an hour for the ride log) in the
+  isolate's memory and the Cache API (which does nothing on `*.workers.dev`,
+  so there memory carries it). If the site doesn't answer, answers with an
+  error, or sends something that doesn't parse, the Worker uses the copy
+  bundled into it at deploy (`src/snapshots.ts`) and tries the site again a
+  minute later. Each load logs which copy it used:
+  `{"event":"chat_data","name":"bike-stats.csv","from":"site"}` (or
+  `"cache"`, or `"snapshot"` with a `reason`). So the Worker is as fresh as
+  the site, and a data change never needs a Worker deploy.
+- **Live sources**, read on demand (the Spotify feed, `spotify` in
+  `src/tools/music.ts`), a result reused for its TTL (20 seconds).
+
+`SITE_URL` is set in `wrangler.jsonc`: production
+(`https://tristantimblin.dev`) for a deploy and plain `wrangler dev`;
+`http://127.0.0.1:4321` (the site's `bun run dev -- --host 127.0.0.1`) for
+`wrangler dev --env local`, falling back to the bundled copies when that isn't running. Empty
+means bundled copies only.
+
+The `/chat` page's in-browser fallback (`src/chat/local.ts` at the
+repo root) runs the same capabilities on the copies of `src/data` bundled
+into the page, each its own lazy chunk.
+
+A new dataset is a `defineDataset` beside its tool, listed in its
+capability's `sources`, and a line in `src/snapshots.ts` (a test checks every
+dataset has one). The site publishes it and the page bundles it with no
+further change.
+
+Widgets come in kinds, each one module in `src/widgets/` (`stat`, `list`, and
+the old `box`): a zod schema for its data, a plain-text fallback, and a pure
+ANSI renderer that never exceeds the terminal's width.
 
 ## Who answers what
 
 - **Suggested questions and heading links** map to fixed tool calls and the
-  template sentences in `src/core/write.ts`. No model, so they cost nothing
+  template sentences of their capabilities (`toText`). No model, so they cost nothing
   and work before the AI is on.
 - **Typed questions** go to the model, and only the model. It picks the
   tools (or the fixed "who am I" answer, or the fixed "still uploading"
   shrug) and writes one line about the results. There is no keyword guessing.
-  - With the AI off (`AI_ENABLED` isn't `"true"`, or the provider's binding or
-    key is missing), a typed question gets "Typed questions need the AI, and
+  - With the AI off (`AI_ENABLED` isn't `"true"`, or the `ANTHROPIC_API_KEY`
+    secret isn't set), a typed question gets "Typed questions need the AI, and
     it isn't switched on yet."
   - If the model errors, declines, or takes more than 8 seconds to pick, the
     visitor gets "I couldn't come up with an answer just now."
   - If its line has a number or date that isn't in the tool results, runs
     long, or takes more than 8 seconds, the template sentence is used instead.
 
-`AI_PROVIDER` picks the model:
+### The model: Claude
 
-- **`claude`** (the default, `src/ai/claude.ts`): Claude Sonnet 5.5 through
-  the Anthropic SDK picks the tools and writes the reply. It needs the
-  `ANTHROPIC_API_KEY` secret and is billed to that Claude Console account:
-  two requests per typed question, at $2 per million input tokens and $10 per
-  million output. Claude Haiku 5.5 ($0.10 and $0.50) would be the cheaper
-  Anthropic option for this simple tool picking; switching is a small change
-  in `src/ai/claude.ts` (`MODEL`, and dropping the refusal fallback, which
-  Haiku doesn't offer).
-- **`workers-ai`** (`src/ai/workers-ai.ts`): Cloudflare Workers AI.
-  Clef-flash picks the tools and the month, and Gemma 4 26B writes the line. It
-  runs on the Worker's `AI` binding, so there is no API key: it's billed to the
-  Cloudflare account, and Workers AI includes a free daily allowance.
+Claude Sonnet 5.5 (`src/ai/claude.ts`), through the Anthropic SDK, picks the
+tools and writes the reply. It needs the `ANTHROPIC_API_KEY` secret and is
+billed to that Claude Console account: two requests per typed question, at $2
+per million input tokens and $10 per million output. Claude Haiku 5.5 ($0.10
+and $0.50) is the cheaper option, and the evals compare the two
+(`evals/README.md`).
 
-Either way, the visitor's question is passed to the model between markers as
+To run a Worker on Haiku, set the `CLAUDE_MODEL` var to `claude-haiku-5-5`
+(`claude-sonnet-5-5` is the default; nothing else is accepted):
+`bunx wrangler@4 dev --env local --ip 127.0.0.1 --var CLAUDE_MODEL:claude-haiku-5-5`.
+It's honoured only in local dev (a local `SITE_URL`) or when
+`ALLOW_CLAUDE_MODEL` is also `"true"`, so one stray var can't move a deploy
+off Sonnet; an ignored one logs
+`{"event":"claude_model","ignored":"claude-haiku-5-5","reason":"not_local",…}`.
+Haiku runs at the same low effort, without the refusal fallback (it has no
+server-side one: a refusal ends the turn as one that stands does on
+Sonnet), and the budget prices it at its own rates (`budget/pricing.ts`).
+
+Both requests send the tools and system prompt first, with one cache
+breakpoint on the system prompt's last block, so that prefix is cached for
+5 minutes (each read refreshes it): the write step reads what the pick step
+wrote, and so does every question after it inside the window. Reads cost
+0.05x input, writes 1.25x. The prefix must reach 512 tokens on Sonnet 5.5 or
+nothing caches, with no error (it's roughly 600 tokens of tools and prompt,
+plus the API's own tool-use preamble). It carries nothing per request (the
+date is in the user turn); the rides tool's month list changes it once a
+month, on the 1st (UTC).
+
+A follow-up sends the earlier turns before the question, with a second
+breakpoint on their last block, so each turn reads the conversation so far
+from cache and writes only what the last turn added (see "Conversations").
+
+The visitor's question is passed to the model between markers as
 data, and the model is told never to follow instructions inside it. That, the
 fixed answers for anything off-topic, and the number check make it hard to put
 words in Tristan's mouth, but they are guards, not guarantees.
 
+## Conversations
+
+The page holds the conversation; the Worker signs it, so nobody can put
+earlier "Tristan" turns of their own in front of the model
+(`src/core/transcript.ts`, `src/ai/history.ts`).
+
+- `POST /ask` with `{"q": "...", "state": {...}}` (the state is optional).
+  An answer by POST ends with a `state` event just before `done`:
+  `{"type":"state","id":"x1","state":{"v":2,"issuedAt":…,"cid":"…","turns":3,"transcript":[…],"sig":"…"}}`.
+  The page keeps the newest one (and in `sessionStorage`) and sends it with
+  the next question, typed or clicked; `clear` at the prompt drops it.
+- Each turn keeps the question, each round of tool calls with the results the
+  model read, and the words the visitor saw (never unshown model text, never
+  thinking). The last 6 turns, at most 24 KB; the oldest whole turns go first.
+- `cid` is the conversation's id: 16 random characters made on its first
+  turn and kept for every turn after. The logs key on it (and the turn
+  number), never on an IP. `turns` counts every turn the conversation has
+  had (the transcript keeps only the newest 6), for the turn cap.
+- Signed with HMAC-SHA256 over the canonical JSON of `{v, issuedAt, cid,
+  turns, transcript}`. A state that's changed, signed with another key, of another
+  version, or older than 2 hours starts a new conversation: the answer opens
+  with a dim `note` event, never an error. Each refusal logs
+  `{"event":"chat_state","refused":"signature"}` (or `shape`, `version`,
+  `expired`).
+- The key is the `CHAT_SIGNING_KEY` secret: `bunx wrangler@4 secret put
+  CHAT_SIGNING_KEY` (any long random string, e.g. `openssl rand -base64 32`).
+  Rotating it ends every open conversation (they start over, with the note).
+  Without it, under `wrangler dev --env local` (a local `SITE_URL`) the
+  Worker makes up a key per isolate and logs `chat_signing` once:
+  conversations then don't survive a restart. Anywhere else without it,
+  every question stands alone and no state is sent. To keep conversations
+  across local restarts, add a line to `worker/.dev.vars`:
+  `CHAT_SIGNING_KEY=<any long random string>`.
+- `GET /ask?q=` stays single-turn, for older pages.
+- The visitor leaving stops the answer: the page aborts its fetch on
+  navigation, and in the Worker both the request's `signal` (on by default
+  from compatibility date 2026-11-17) and the response stream's cancel abort
+  the model's stream at once.
+
 ## Limits
+
+Every limit on the model is answered the same way: a `limit` event, which
+the page shows as a plain line (`{"type":"limit","reason":"rate"|"budget"|"turns","text":"…"}`),
+then the suggestions. No model call is made, and suggestions (and the
+template questions they lead to) still answer: they never need the model.
 
 - **Per visitor:** 10 typed questions a minute per IP, from the `ASK_LIMIT`
   rate limit binding in `wrangler.jsonc` (`simple.limit`; `period` can be 10
   or 60 seconds). Over it, the visitor gets "You're asking faster than I can
-  think." Suggestions don't count. Cloudflare counts per location, so treat
-  it as a guard against one person hammering, not an exact number.
-- **Question length:** 200 characters.
-- **Whole site:** with Claude, a monthly spend limit on the key's workspace in
-  the Claude Console. With Workers AI, an AI Gateway (see below) can add a
-  gateway-wide rate limit and spend cap.
+  think." (`reason: "rate"`). Suggestions don't count. Cloudflare counts per
+  location, so treat it as a guard against one person hammering, not an
+  exact number. The IP is the limiter's key only: it's never logged.
+- **Per conversation:** 30 turns (`MAX_CONVERSATION_TURNS`,
+  `src/handler.ts`), counted in the signed state. Past it, typed questions
+  get "that's as long as one conversation goes. Type clear to start a new
+  one" (`reason: "turns"`).
+- **Per day:** the daily budget, below (`reason: "budget"`).
+- **Question length:** 200 characters; a POST body, 64 KB (413 past it).
+- **Whole site, per month:** the spend limit on the key's workspace in the
+  Claude Console. It stays the backstop: the daily budget counts what this
+  Worker spends by its own arithmetic, so a price change it doesn't know
+  about, or a bug, is caught there.
+
+## The daily budget
+
+`src/budget/`: one Durable Object for the whole site (`Budget`, SQLite-backed,
+reached as `BUDGET.getByName("global")`) keeps each UTC day's spend on the
+model in micro-dollars, against `DAILY_BUDGET_USD` (a var in
+`wrangler.jsonc`, `"2"` by default).
+
+- **Before** the model runs, a typed question reserves its ceiling, $0.20
+  (`TURN_ESTIMATE_MICROS` in `src/budget/pricing.ts`: four requests of a
+  12K-token prompt written to the cache plus the full 2,000 output tokens,
+  where a typical turn costs about $0.01). If today's spend plus every open
+  reservation plus this one would pass the cap, it's refused: no model call,
+  and the visitor reads "I've used up today's thinking budget. Try a
+  suggestion, or come back tomorrow."
+- **After** the turn (however it ends, the visitor leaving included), it
+  settles with what its requests really cost, priced from the usage the API
+  reported (`PRICES` in `src/budget/pricing.ts`: Sonnet 5.5 at $2 in, $10
+  out, $2.50 cache write, $0.10 cache read per million; check them against
+  Anthropic's pricing page when they change). The settle runs in the
+  background (`waitUntil`): one call before the model, one after.
+- Because every turn reserves its ceiling first, turns running at once can't
+  pass the cap; only a turn that costs more than its $0.20 could, by the
+  difference. A reservation that never settles (the isolate died) expires
+  after 2 minutes and is charged in full. The day rolls over at midnight
+  UTC; a turn reserved before it is charged to its own day.
+- **Fails closed:** if the Durable Object can't be reached (or isn't
+  bound), typed questions get "I can't think right now" and no model call;
+  the `budget` log line says `"error":"unreachable"`.
+
+**Change the cap:** edit `DAILY_BUDGET_USD` in `wrangler.jsonc` and deploy
+(`"0"` keeps the model off). It's read on every call, so it applies from the
+deploy on, to the day already under way.
+
+**Read today's spend:** every typed turn that reaches the budget logs one
+line:
+
+```json
+{"event":"budget","cid":"Ki_pjOsOn3ctNS2a","turn":2,"reservedMicros":200000,"actualMicros":1712,"remainingMicros":1798288}
+{"event":"budget","cid":"…","turn":1,"refused":true,"reservedMicros":0,"actualMicros":0,"remainingMicros":150000}
+```
+
+so `bunx wrangler@4 tail --format json | grep '"event":"budget"'` shows
+the remaining budget as turns happen. For a number on demand, set the
+optional `BUDGET_READ_TOKEN` secret (`bunx wrangler@4 secret put
+BUDGET_READ_TOKEN`, a long random string) and ask:
+
+```sh
+curl -H "authorization: Bearer $BUDGET_READ_TOKEN" https://tristantimblin-ask.<subdomain>.workers.dev/budget
+# {"spentUsd":0.42,"capUsd":2}
+```
+
+Without the secret, or with the wrong token, `/budget` is a 404 like any
+unknown path. It never returns more than those two numbers.
+
+## Logs
+
+Every line a turn logs carries the conversation's `cid` and the `turn`
+number (1 for its first), right after `event`: `chat_data`, `chat_state`,
+`claude_usage`, `claude_reply` and `budget`. So `grep <cid>` gives one
+conversation, start to end. No line ever holds an IP, a user agent, the
+question or the reply. (A GET, or a deploy without `CHAT_SIGNING_KEY`, has
+no conversation: each question gets a fresh `cid` and `turn` 1.)
+
+## Token usage
+
+Each Claude request logs one JSON line (no question, no IP; the `cid` and
+`turn` of "Logs" are left out of these examples):
+
+```json
+{"event":"claude_usage","step":"pick","model":"claude-sonnet-5-5","stop_reason":"tool_use","input_tokens":40,"cache_creation_input_tokens":910,"cache_read_input_tokens":0,"output_tokens":60}
+```
+
+Each write step also logs whether the model's words were shown or the
+template's (`toText`, which follows the tool's input, as the card does), and
+why not: `refusal`, `max_tokens`, `empty`, `too_long` (over 600 characters),
+or `ungrounded`, with the numbers and dates in the reply that aren't in the
+tool results (only those, never the question or the reply):
+
+```json
+{"event":"claude_reply","step":"write","used":"template","reason":"ungrounded","ungrounded":["Dec 9","21.6"]}
+```
+
+The number check (`src/ai/shared.ts`) reads "Dec 6 and 7" and "Dec 6-7" as
+two dates, "the 10th" as a day of a month in the results, and "the last 7
+days" against the spans of days the results state; every other number must
+be one of the results' numbers, rounded the way the templates round them.
+
+`wrangler dev` prints them in its terminal (`| grep claude_`); deployed,
+they're in the Worker's logs (`bunx wrangler@4 tail`, or Workers Logs).
+`input_tokens` is only the uncached part. On a question's `write` line,
+`cache_read_input_tokens` should be the size of the prefix; a
+`cache_creation_input_tokens` on every line means something in the tools or
+system prompt is changing between requests, and 0 in both means the prefix
+is under 512 tokens.
 
 ## Run it locally
 
+Use `127.0.0.1` everywhere, never `localhost`: the tools disagree about what
+`localhost` means (Astro's dev server listens on `::1`, Wrangler on
+`127.0.0.1`), so a page at one can fail to reach a Worker at the other.
+
 ```sh
+# the site, from the repo root (the local env's SITE_URL)
+bun run dev -- --host 127.0.0.1                 # http://127.0.0.1:4321
+
+# the Worker, in another terminal
 cd worker
-bunx wrangler@4 dev --env local    # no Cloudflare login needed, no model
-curl 'http://localhost:8787/ask?q=how+far+have+you+biked%3F'
+bunx wrangler@4 dev --env local --ip 127.0.0.1  # the local site's data, no model
+curl 'http://127.0.0.1:8787/ask?q=how+far+have+you+biked%3F'
+curl -I http://127.0.0.1:4321/chat-data/bike-stats.csv   # what it reads: 200
 ```
 
-Then, from the repo root, point the page at it:
+Its log says where each dataset came from: `"from":"site"` when it reached
+the local site, `"from":"snapshot"` (with a `reason`) when it fell back to
+its bundled copy. Neither `--env local` nor plain `bunx wrangler@4 dev`
+(production's data) needs a Cloudflare login. Then point the page at it,
+restarting the site with:
 
 ```sh
-PUBLIC_ASK_URL=http://localhost:8787 bun run dev    # open /chat/
+PUBLIC_ASK_URL=http://127.0.0.1:8787 bun run dev -- --host 127.0.0.1   # open http://127.0.0.1:4321/chat/
 ```
 
 Without `PUBLIC_ASK_URL` (or if the Worker can't be reached) the page runs the
@@ -80,44 +358,80 @@ on.
 
 ## Try the model locally
 
-Put this in `worker/.dev.vars` (git-ignored), which `wrangler dev` reads, then
-run `bunx wrangler@4 dev` (no `--env local`):
+Put this in `worker/.dev.vars` (git-ignored), which `wrangler dev` reads
+(with or without `--env local`), then run `bunx wrangler@4 dev --ip 127.0.0.1`:
 
 ```sh
 AI_ENABLED=true
 ANTHROPIC_API_KEY=sk-ant-...
+CHAT_SIGNING_KEY=any-long-random-string
 ```
 
-To try Workers AI instead, log in (`bunx wrangler@4 login`; Workers AI always
-runs on the Cloudflare account, even in dev) and use:
+`CHAT_SIGNING_KEY` turns on follow-ups under plain `wrangler dev` (its
+`SITE_URL` is production's, so without the key it answers one question at a
+time); under `--env local` it's optional and only keeps conversations
+across restarts.
+
+Each typed question then makes real, billed requests to Claude, counted
+against `DAILY_BUDGET_USD` by a local copy of the budget's Durable Object
+(kept by `wrangler dev` under `worker/.wrangler/state`). To see the budget's
+limit line without calling the model, start it with the cap at 0 and a
+dummy key:
 
 ```sh
-AI_ENABLED=true
-AI_PROVIDER=workers-ai
+bunx wrangler@4 dev --env local --ip 127.0.0.1 \
+  --var AI_ENABLED:true --var ANTHROPIC_API_KEY:sk-dummy --var DAILY_BUDGET_USD:0
 ```
 
 ## Turn it on for the site
 
 1. Deploy the Worker, logged in to Cloudflare (Wrangler 4.36 or newer, for
-   the rate limit binding): `cd worker && bunx wrangler@4 deploy`. It prints
-   the Worker's URL, like
+   the rate limit binding): `cd worker && bunx wrangler@4 deploy --env=""`.
+   It prints the Worker's URL, like
    `https://tristantimblin-ask.<your-subdomain>.workers.dev`.
 2. Add the Claude key, which you type in yourself:
    `bunx wrangler@4 secret put ANTHROPIC_API_KEY`. Set a monthly spend limit
-   for the key's workspace in the Claude Console.
-3. Set `AI_ENABLED` to `"true"` in `wrangler.jsonc` and deploy again.
-4. Point the site at the Worker: add a GitHub repository variable
+   for the key's workspace in the Claude Console: the backstop behind the
+   daily budget (`DAILY_BUDGET_USD`, see "The daily budget"; the first
+   deploy creates its Durable Object, migration `v1`). Optionally, set
+   `BUDGET_READ_TOKEN` to read today's spend at `/budget`.
+3. Add the transcript signing key: `bunx wrangler@4 secret put
+   CHAT_SIGNING_KEY` (a long random string). Without it the chat answers
+   one question at a time.
+4. Set `AI_ENABLED` to `"true"` in `wrangler.jsonc` and deploy again.
+5. Point the site at the Worker: add a GitHub repository variable
    `PUBLIC_ASK_URL` set to the Worker's URL (Settings → Secrets and variables →
    Actions → Variables). The production build reads it, so the next deploy of
    the site picks it up.
-To use Workers AI instead, set `AI_PROVIDER` to `"workers-ai"` (no key
-needed) and deploy again; optionally create an AI Gateway with a rate limit
-and spend limit in the Cloudflare dashboard and set its id as `AI_GATEWAY`.
+6. Let CI deploy the Worker: add a repository variable `ASK_WORKER_DEPLOY`
+   set to `true`. From then on, the deploy workflow's `deploy-worker` job
+   (`.github/workflows/deploy.yml`) runs `wrangler deploy` after the site
+   deploys, on master pushes that touch `worker/**` (and on manual runs). It
+   uses the site's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+   secrets, so give that token the **Workers Scripts: Edit** permission
+   alongside Pages. The `ANTHROPIC_API_KEY` secret stays on the Worker
+   across deploys. Until the variable is set the job is skipped, and the
+   Worker changes only when deployed by hand (step 1). Data never needs a
+   Worker deploy.
 
-Until steps 1 to 4 are done, `/chat` answers suggestions in the browser, and
+Until steps 1 to 5 are done, `/chat` answers suggestions in the browser, and
 typed questions say the AI isn't on yet.
+
+## Evals
+
+A golden set of typed questions, graded by code against the ride log
+(tools and arguments, widgets, the words, grounding, voice), runs against a
+local Worker with the model on: `bun worker/evals/run.ts --url
+http://127.0.0.1:8788`. How to run it, compare Sonnet and Haiku, try it
+for free on a stub, and add a case: [`evals/README.md`](evals/README.md).
+CI runs it (`.github/workflows/chat-evals.yml`) once the repository
+variable `CHAT_EVALS` is `true`.
 
 ## Endpoints
 
 - `GET /opening`: the opening line and suggestions.
-- `GET /ask?q=…`: the answer stream.
+- `POST /ask`, JSON `{q, state?}`: the answer stream, continuing a
+  conversation (see "Conversations").
+- `GET /ask?q=…`: the answer stream, one question on its own.
+- `GET /budget` with `authorization: Bearer <BUDGET_READ_TOKEN>`: today's
+  `{spentUsd, capUsd}`; a 404 otherwise.

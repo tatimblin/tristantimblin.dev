@@ -41,6 +41,8 @@
 @import "./mono.css" layer(ds.components);
 @import "./figure.css" layer(ds.components);
 @import "./stat.css" layer(ds.components);
+@import "./stats.css" layer(ds.components);
+@import "./readout.css" layer(ds.components);
 @import "./icon-button.css" layer(ds.components);
 @import "./card.css" layer(ds.components);
 @import "./faces.css" layer(ds.components);

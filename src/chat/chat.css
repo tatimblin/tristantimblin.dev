@@ -1,0 +1,420 @@
+/* THE CHAT'S STYLES: the /chat page (ChatLayout) and what its client draws
+   at runtime (turns, tool lines, headings .th, widgets .chat-widget,
+   stickers), all under .chat-page. A plain stylesheet, not ChatLayout's
+   scoped <style>, because the chat is drawn on two pages: its own, and
+   behind a post read from it as a sheet (ChatArticleLayout,
+   /chat/<slug>/), where the chat's live <main> is carried over and must
+   look the same. Imported by both layouts, and nowhere else. */
+
+.chat-page {
+	/* Bespoke: a heading's largest size (past --font-size-6, short of -7),
+	   body text's indent under the prompt (two cells, as in a shell), a
+	   widget's widest, the focused prompt line's bar (two of the DS bar,
+	   so it reads as the current line, not a hairline), the sticker's size, offset, paper edge and slap,
+	   and the beat of the dots that say an answer is still coming. */
+	--chat-heading-max: 27px;
+	--chat-indent: 2ch;
+	--chat-widget-max: 60ch;
+	--chat-focus-bar: calc(2 * var(--bar-width));
+	--sticker-width: 88px;
+	--sticker-width-narrow: 64px;
+	--sticker-top: -0.6em;
+	--sticker-right: -1.2em;
+	--sticker-right-narrow: -0.4em;
+	--sticker-edge: 2px;
+	--sticker-shadow: 0 3px 4px rgb(0 0 0 / 0.18);
+	--sticker-slap-duration: 320ms;
+	--sticker-slap-ease: cubic-bezier(0.2, 1.4, 0.4, 1);
+	--chat-dots-duration: 1.2s;
+
+	display: flex;
+	flex-direction: column;
+	height: 100dvh;
+	background: var(--background);
+	color: var(--text-primary);
+	font-family: var(--font-code);
+	font-size: var(--font-size-1);
+	line-height: var(--line-height-body);
+}
+.chat-page .chat-head {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--space-3);
+	padding: var(--space-3) var(--space-4) var(--space-2);
+	font-size: var(--font-size-0);
+	color: var(--text-secondary);
+}
+.chat-page .chat-head a {
+	color: var(--text-primary);
+}
+
+/* The scrolling column: the log, then the prompt line under it. Text
+   wraps at any width; nothing scrolls sideways. */
+.chat-page .chat-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: var(--space-2) var(--space-4) var(--space-5);
+}
+.chat-page .chat-turn {
+	margin-block-end: var(--space-5);
+}
+.chat-page .chat-echo,
+.chat-page .chat-text,
+.chat-page .chat-tool {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+/* Everything an answer draws sits two cells in, under the question. */
+.chat-page .chat-answer {
+	padding-inline-start: var(--chat-indent);
+}
+.chat-page .chat-answer > * {
+	margin-block-start: var(--space-2);
+}
+.chat-page .chat-answer > .chat-tool {
+	margin-block-start: var(--space-1);
+}
+/* Prose (an answer's words, its notes) stops at a reading measure; tool
+   lines and echoes may run the column's width. */
+.chat-page .chat-text {
+	max-width: var(--measure-note);
+	white-space: pre-line;
+}
+/* Claude's own words (a text event `by: "model"`): a faint ≈ before
+   them, for "in its words, not the data's". Decoration only: the
+   alternative text after the slash is empty, so it isn't read out. */
+.chat-page .chat-text[data-by="model"]::before {
+	content: "≈ " / "";
+	color: var(--text-tertiary);
+}
+/* A tool line that wraps continues after its "▸ ", not under it. */
+.chat-page .chat-tool {
+	padding-inline-start: 2ch;
+	text-indent: -2ch;
+}
+.chat-page .chat-tool,
+.chat-page .chat-dim {
+	color: var(--text-secondary);
+}
+.chat-page .chat-tool[data-state="error"] {
+	text-decoration: line-through;
+}
+
+/* While a turn runs: dots after a tool line that's running, or else at
+   the foot of the answer, as a terminal shows a command at work. Hidden
+   from screen readers (the alt text after the slash); still dots under
+   reduced motion. */
+.chat-page .chat-turn.is-running .chat-tool[data-state="running"]::after,
+.chat-page .chat-turn.is-running > .chat-answer:not(:has(> .chat-tool[data-state="running"]))::after {
+	content: "...";
+	content: "..." / "";
+	display: inline-block;
+	white-space: nowrap;
+	color: var(--text-secondary);
+	animation: chat-dots var(--chat-dots-duration) steps(4, jump-none) infinite;
+}
+.chat-page .chat-turn.is-running .chat-tool[data-state="running"]::after {
+	margin-inline-start: 1ch;
+	text-indent: 0;
+}
+.chat-page .chat-turn.is-running > .chat-answer:not(:has(> .chat-tool[data-state="running"]))::after {
+	display: block;
+	width: fit-content;
+	margin-block-start: var(--space-2);
+}
+/* Revealed a dot at a time by a clip, so nothing re-lays out. */
+@keyframes chat-dots {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+	to {
+		clip-path: inset(0 0 0 0);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.chat-page .chat-turn.is-running .chat-tool[data-state="running"]::after,
+	.chat-page .chat-turn.is-running > .chat-answer:not(:has(> .chat-tool[data-state="running"]))::after {
+		content: "…";
+		content: "…" / "";
+		animation: none;
+	}
+}
+.chat-page .chat-prompt {
+	white-space: nowrap;
+}
+.chat-page .chat-user {
+	color: var(--link-color);
+}
+
+/* The prompt line: the input sits right after the prompt, borderless,
+   with a block caret. Focused, it's the current line: a wash with the
+   focus colour's bar at its start (padded out into the column's gutter,
+   so its text stays in line with the log's): the stronger wash and a
+   double bar, so it's plain which line has the caret. While an answer runs the
+   prompt is gone, as a shell's is under a running command, but the caret
+   stays for typing ahead; a question queued then waits, dim, on a "next"
+   line over it until it runs. */
+.chat-page .chat-form {
+	display: flex;
+	align-items: baseline;
+	gap: 1ch;
+	margin-inline: calc(-1 * var(--space-2));
+	padding-inline: var(--space-2);
+	border-radius: var(--radius-box);
+	transition: background-color var(--duration-standard) var(--ease-standard);
+}
+.chat-page .chat-form:focus-within {
+	background: var(--wash-2);
+	box-shadow: inset var(--chat-focus-bar) 0 0 var(--focus-ring-color);
+}
+.chat-page .chat-form.is-running {
+	gap: 0;
+}
+.chat-page .chat-form.is-running .chat-label .chat-prompt {
+	display: none;
+}
+.chat-page .chat-queued {
+	margin: 0 0 var(--space-1);
+	color: var(--text-secondary);
+	overflow-wrap: anywhere;
+}
+.chat-page .chat-queued-cancel {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: var(--link-color);
+	text-decoration: underline dotted;
+	text-underline-offset: 0.2em;
+	cursor: pointer;
+}
+/* Said once a question reaches the prompt line's limit. */
+.chat-page .chat-limit {
+	margin: var(--space-1) 0 0;
+	font-size: var(--font-size-0);
+	color: var(--text-secondary);
+}
+.chat-page .chat-limit:empty {
+	display: none;
+}
+.chat-page .chat-input {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text-primary);
+	font: inherit;
+	caret-color: var(--text-primary);
+	caret-shape: block;
+	outline: none;
+}
+/* A phone zooms into an input under 16px when it's focused, so on a
+   touch screen the prompt line is 16px, and the questions echoed above
+   it (and the one queued) match it. */
+@media (pointer: coarse) {
+	.chat-page .chat-form,
+	.chat-page .chat-echo,
+	.chat-page .chat-queued {
+		font-size: var(--font-size-3);
+	}
+}
+
+/* The page's own controls take the DS focus ring (control.css's). */
+.chat-page :is(.th-link, .chat-suggestion, .chat-queued-cancel):focus-visible {
+	outline: var(--focus-ring);
+	outline-offset: var(--control-ring-offset, var(--focus-ring-offset));
+}
+/* The bar takes the focus only when a touch's suggestion was redrawn
+   under it (client.ts): a landing spot, not a control, so no ring. */
+.chat-page .chat-suggest:focus {
+	outline: none;
+}
+.chat-page .chat-suggest:empty {
+	display: none;
+}
+.chat-page .chat-suggest {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1) var(--space-4);
+	padding: var(--space-2) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+	border-top: var(--border);
+}
+.chat-page .chat-suggestion {
+	font: inherit;
+	font-size: var(--font-size-1);
+	color: var(--text-secondary);
+	background: none;
+	border: 0;
+	padding: var(--space-1) 0;
+	cursor: pointer;
+	text-align: start;
+	text-decoration: none;
+}
+.chat-page .chat-suggestion:hover,
+.chat-page .chat-suggestion:focus-visible {
+	color: var(--text-primary);
+}
+/* The mark isn't part of the button's name (the alt text after the
+   slash). */
+.chat-page .chat-suggestion::before {
+	content: "› ";
+	content: "› " / "";
+	color: var(--link-color);
+}
+
+/* A heading: large text in the heading face. Its phrases ask questions
+   (buttons) or open links. */
+.chat-page .th {
+	max-width: 36em;
+	margin-block: var(--space-4);
+	font-family: var(--font-heading);
+	font-weight: var(--font-heading-weight);
+	font-size: clamp(var(--font-size-5), 3vw, var(--chat-heading-max));
+	line-height: 1.5;
+	color: var(--text-primary);
+	text-wrap: pretty;
+	overflow-wrap: anywhere;
+}
+.chat-page .th-link {
+	max-width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: start;
+	cursor: pointer;
+	text-decoration: underline dotted 2px;
+	text-decoration-color: var(--text-secondary);
+	text-underline-offset: 0.2em;
+}
+.chat-page .th-link:hover,
+.chat-page .th-link:focus-visible {
+	color: var(--link-color);
+	text-decoration-color: currentColor;
+}
+
+/* The widgets: the design system's Card (a <figure>, its title the
+   header), Figure, Stats, Readout and Chip, built at runtime by the
+   package's twins of those components (src/chat/widgets/). Here they're
+   set in the terminal's face: the label and figure voices' families
+   retuned to the code face in this scope (the tokens are there for it),
+   and the figure a step down, so a headline reads as a line of output
+   with room for a song's title, not a dashboard's numeral. */
+.chat-page {
+	--voice-mono-family: var(--font-code);
+	--voice-figure-family: var(--font-code);
+	--voice-figure-size: var(--font-size-6);
+}
+.chat-page .chat-widget {
+	max-width: var(--chat-widget-max);
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+/* A widget's buttons: chips in a row that wraps, at the foot of its body. */
+.chat-page .chat-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+/* A card wearing a sticker keeps the room it covers clear, so its words
+   wrap short of it: its header's and its body's inline-end padding become
+   the sticker's width inside the card plus a step. Padding on what's in
+   the card, not the card's own padding or their margins: those would
+   count the sticker's overhang as overflow, and give the column a sliver
+   of sideways scroll. */
+.chat-page .chat-widget.has-sticker > :not(.chat-sticker) {
+	padding-inline-end: calc(var(--sticker-width) + var(--sticker-right) + var(--space-2));
+}
+
+/* A sticker: his drawing with a paper edge, slapped on the card's corner. */
+.chat-page .chat-sticker {
+	position: absolute;
+	top: var(--sticker-top);
+	right: var(--sticker-right);
+	width: var(--sticker-width);
+	height: auto;
+	pointer-events: none;
+	transform: rotate(var(--tilt, -6deg));
+	/* Where the slap starts: bigger and more crooked. Declared here, not
+	   on .chat-page, so it reads this sticker's own --tilt. */
+	--sticker-slap-from: rotate(calc(var(--tilt, -6deg) - 12deg)) scale(1.6);
+	filter: drop-shadow(var(--sticker-edge) 0 0 var(--background))
+		drop-shadow(calc(-1 * var(--sticker-edge)) 0 0 var(--background))
+		drop-shadow(0 var(--sticker-edge) 0 var(--background))
+		drop-shadow(0 calc(-1 * var(--sticker-edge)) 0 var(--background)) drop-shadow(var(--sticker-shadow));
+	animation: chat-slap var(--sticker-slap-duration) var(--sticker-slap-ease) both;
+}
+@keyframes chat-slap {
+	from {
+		opacity: 0;
+		transform: var(--sticker-slap-from);
+	}
+	to {
+		opacity: 1;
+		transform: rotate(var(--tilt, -6deg)) scale(1);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.chat-page .chat-sticker {
+		animation: none;
+	}
+}
+@media (max-width: 640px) {
+	.chat-page .chat-sticker {
+		width: var(--sticker-width-narrow);
+		right: var(--sticker-right-narrow);
+		/* The sticker's edge is near the column's: the slap starts smaller
+		   and nudged inward, so no frame of it pokes past the column. */
+		--sticker-slap-from: translate(-30%, 10%) rotate(calc(var(--tilt, -6deg) - 12deg)) scale(1.25);
+	}
+	.chat-page .chat-widget.has-sticker > :not(.chat-sticker) {
+		padding-inline-end: calc(var(--sticker-width-narrow) + var(--sticker-right-narrow) + var(--space-2));
+	}
+}
+
+/* THE SHEET'S MOVES: a post read from a quote card slides up over the chat
+   as a sheet (/chat/<slug>/, ChatArticleLayout, view-transition-name
+   chat-sheet), and back down to it (src/chat/sheet.ts sets
+   data-sheet-motion on the arriving page's <html> for these two moves
+   only). Under it the page crossfades: the chat to the chat dimmed behind
+   the sheet, and back. Every other navigation keeps the browser's
+   crossfade; under reduced motion, the sheet doesn't move at all. Here, not
+   in the sheet's layout, because a move's pseudo-elements are styled by the
+   page arriving, and the move down arrives at /chat. */
+@keyframes sheet-up {
+	from {
+		transform: translateY(100%);
+	}
+}
+@keyframes sheet-down {
+	to {
+		transform: translateY(100%);
+	}
+}
+html[data-sheet-motion]::view-transition-group(root),
+html[data-sheet-motion]::view-transition-old(root),
+html[data-sheet-motion]::view-transition-new(root) {
+	animation-duration: var(--duration-settle);
+}
+html[data-sheet-motion="up"]::view-transition-new(chat-sheet) {
+	animation: sheet-up var(--duration-settle) var(--ease-standard) both;
+}
+html[data-sheet-motion="down"]::view-transition-old(chat-sheet) {
+	animation: sheet-down var(--duration-settle) var(--ease-standard) both;
+}
+@media (prefers-reduced-motion: reduce) {
+	html[data-sheet-motion]::view-transition-group(*),
+	html[data-sheet-motion]::view-transition-old(*),
+	html[data-sheet-motion]::view-transition-new(*) {
+		animation: none;
+	}
+}

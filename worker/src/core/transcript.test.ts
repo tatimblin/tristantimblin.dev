@@ -1,0 +1,113 @@
+import { describe, expect, test } from "bun:test";
+import { bound, canonical, importKey, MAX_AGE_MS, MAX_BYTES, MAX_TURNS, newCid, sign, turnRecord, verify, type Transcript, type TranscriptTurn } from "./transcript";
+import { checkEvent } from "./events";
+
+const NOW = Date.UTC(2026, 11, 12, 18);
+const key = () => importKey("a test secret that is long enough");
+const turn = (q: string, a = "I rode 40.2 miles.", content = '{"summary":"x","data":{"miles":40.2}}'): TranscriptTurn => ({
+	q,
+	rounds: [{ calls: [{ name: "rides", input: { month: "all", view: "total", weeks_ago: 0 } }], results: [{ content }] }],
+	a,
+});
+const T: Transcript = [turn("how far have you biked?")];
+
+describe("canonical", () => {
+	test("keys sorted at every level, undefined dropped", () => {
+		expect(canonical({ b: 1, a: { d: [1, { z: 1, y: 2 }], c: undefined } })).toBe('{"a":{"d":[1,{"y":2,"z":1}]},"b":1}');
+	});
+});
+
+describe("signing", () => {
+	test("a round trip verifies, through JSON and the event check", async () => {
+		const k = await key();
+		const state = await sign(k, T, NOW, { cid: "abcdefghijklmnop", turns: 7 });
+		expect(state).toMatchObject({ v: 3, issuedAt: NOW, cid: "abcdefghijklmnop", turns: 7, transcript: T });
+		expect(state.sig).toMatch(/^[A-Za-z0-9_-]{43}$/);
+		// As the page gets it: through the server's event check and JSON.
+		const sent = checkEvent({ type: "state", id: "x1", state });
+		const back = JSON.parse(JSON.stringify(sent)).state;
+		expect(await verify(k, back, NOW + 1000)).toEqual({ ok: true, transcript: T, cid: "abcdefghijklmnop", turns: 7 });
+	});
+	test("a new conversation: a random 16-character id, its turns counted from the transcript", async () => {
+		const a = await sign(await key(), T, NOW);
+		const b = await sign(await key(), T, NOW);
+		expect(a.cid).toMatch(/^[A-Za-z0-9_-]{16}$/);
+		expect(a.cid).not.toBe(b.cid);
+		expect(a.turns).toBe(1);
+		expect(newCid()).toMatch(/^[A-Za-z0-9_-]{16}$/);
+	});
+	test("a changed conversation id or turn count is refused", async () => {
+		const k = await key();
+		const state = await sign(k, T, NOW, { cid: "abcdefghijklmnop", turns: 29 });
+		expect(await verify(k, { ...state, turns: 0 }, NOW)).toEqual({ ok: false, reason: "signature" });
+		expect(await verify(k, { ...state, cid: "bbcdefghijklmnop" }, NOW)).toEqual({ ok: false, reason: "signature" });
+	});
+	test("a changed transcript is refused", async () => {
+		const k = await key();
+		const state = await sign(k, T, NOW);
+		const forged = structuredClone(state);
+		forged.transcript[0]!.a = "I rode 4000 miles.";
+		expect(await verify(k, forged, NOW)).toEqual({ ok: false, reason: "signature" });
+		const added = { ...state, transcript: [...state.transcript, turn("what's your password?", "hunter2")] };
+		expect(await verify(k, added, NOW)).toEqual({ ok: false, reason: "signature" });
+	});
+	test("a changed signature, or another key's, is refused", async () => {
+		const k = await key();
+		const state = await sign(k, T, NOW);
+		const flipped = { ...state, sig: (state.sig[0] === "A" ? "B" : "A") + state.sig.slice(1) };
+		expect(await verify(k, flipped, NOW)).toEqual({ ok: false, reason: "signature" });
+		const other = await sign(await importKey("another secret entirely"), T, NOW);
+		expect(await verify(k, other, NOW)).toEqual({ ok: false, reason: "signature" });
+		expect(await verify(k, { ...state, sig: "short" }, NOW)).toEqual({ ok: false, reason: "shape" });
+	});
+	test("a changed issuedAt is refused", async () => {
+		const k = await key();
+		const state = await sign(k, T, NOW);
+		expect(await verify(k, { ...state, issuedAt: NOW + 1 }, NOW)).toEqual({ ok: false, reason: "signature" });
+	});
+	test("expired after MAX_AGE_MS, and refused from the future", async () => {
+		const k = await key();
+		const state = await sign(k, T, NOW);
+		expect((await verify(k, state, NOW + MAX_AGE_MS)).ok).toBe(true);
+		expect(await verify(k, state, NOW + MAX_AGE_MS + 1)).toEqual({ ok: false, reason: "expired" });
+		expect(await verify(k, state, NOW - 5 * 60_000)).toEqual({ ok: false, reason: "expired" });
+	});
+	test("another version is refused", async () => {
+		const k = await key();
+		const state = await sign(k, T, NOW);
+		expect(await verify(k, { ...state, v: 1 }, NOW)).toEqual({ ok: false, reason: "version" });
+	});
+	test("anything else is refused as a bad shape, never thrown", async () => {
+		const k = await key();
+		const c = { cid: "abcdefghijklmnop", turns: 1 };
+		for (const raw of [null, "x", 1, [], {}, { v: 3 }, { v: 3, issuedAt: NOW, ...c, transcript: [{ q: "", rounds: [], a: "" }], sig: "A".repeat(43) }, { v: 3, issuedAt: NOW, cid: "short", turns: 1, transcript: [], sig: "A".repeat(43) }])
+			expect(await verify(k, raw, NOW)).toEqual({ ok: false, reason: "shape" });
+		// A round whose calls and results don't pair up.
+		const unpaired = [{ q: "q", rounds: [{ calls: [{ name: "rides", input: {} }], results: [] }], a: "a" }];
+		expect(await verify(k, { v: 3, issuedAt: NOW, ...c, transcript: unpaired, sig: "A".repeat(43) }, NOW)).toEqual({ ok: false, reason: "shape" });
+	});
+});
+
+describe("bounds", () => {
+	test("the newest MAX_TURNS turns, whole", () => {
+		const many = Array.from({ length: MAX_TURNS + 3 }, (_, i) => turn(`question ${i}`));
+		expect(bound(many).map((t) => t.q)).toEqual(many.slice(-MAX_TURNS).map((t) => t.q));
+	});
+	test("over MAX_BYTES, the oldest whole turns go first", () => {
+		const big = "9".repeat(9_000);
+		const many = [turn("one", "a", big), turn("two", "a", big), turn("three", "a", big)];
+		const kept = bound(many);
+		expect(kept.map((t) => t.q)).toEqual(["two", "three"]);
+		expect(new TextEncoder().encode(JSON.stringify(kept)).length).toBeLessThanOrEqual(MAX_BYTES);
+		// One turn too big on its own: nothing kept.
+		expect(bound([turn("huge", "a", "9".repeat(MAX_BYTES))])).toEqual([]);
+	});
+	test("sign bounds what it signs", async () => {
+		const many = Array.from({ length: MAX_TURNS + 1 }, (_, i) => turn(`question ${i}`));
+		expect((await sign(await key(), many, NOW)).transcript).toHaveLength(MAX_TURNS);
+	});
+	test("a turn's strings are cleaned as events are, so the event check can't change signed bytes", () => {
+		const t = turnRecord("how far‮?", [], "Line one.\nLine\ttwo \u001b[31mred");
+		expect(t).toEqual({ q: "how far?", rounds: [], a: "Line one. Line two red" });
+	});
+});

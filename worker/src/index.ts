@@ -1,10 +1,38 @@
-// The /ask Worker. The bike log is bundled from src/data/bike-stats.csv when
-// the Worker is built, so it is as fresh as the last deploy; the Spotify feed
-// is read live. Routes and the event stream: src/handler.ts.
+// The /ask Worker. Datasets (the bike log) are read from what the site
+// publishes at SITE_URL/chat-data/, cached, with the copy bundled here at
+// deploy as the fallback (src/load.ts); the Spotify feed is read live.
+// Routes and the event stream: src/handler.ts.
 
-import csv from "../../src/data/bike-stats.csv";
-import { handle, sources, type Env } from "./handler";
+import { handle, type Env } from "./handler";
+import { workerLoader } from "./load";
+import { SNAPSHOTS } from "./snapshots";
+
+/** The daily budget's Durable Object class (wrangler.jsonc). */
+export { Budget } from "./budget/do";
+
+/** Values loaded in this isolate, shared across its requests. */
+const memo = new Map<string, { until: number; value: unknown }>();
 
 export default {
-	fetch: (req: Request, env: Env) => handle(req, env, sources(env, csv)),
+	fetch: (req: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) =>
+		handle(
+			req,
+			env,
+			{
+				// Made per request, so its log lines carry the conversation.
+				forLog: (log) =>
+					workerLoader({
+						siteUrl: env.SITE_URL,
+						snapshots: SNAPSHOTS,
+						env: { SPOTIFY_SSE_URL: env.SPOTIFY_SSE_URL },
+						cache: typeof caches === "undefined" ? null : (caches as unknown as { default: Cache }).default,
+						memo,
+						waitUntil: (p) => ctx.waitUntil(p),
+						log,
+					}),
+			},
+			undefined,
+			undefined,
+			(p) => ctx.waitUntil(p),
+		),
 };

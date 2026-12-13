@@ -1,0 +1,17 @@
+// Bun Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`the card in a terminal every row a link, every line within its width 1`] = `
+"╭┄ writing · latest ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ Sutro               demo / 002  Sep… ┆
+┆ Asserting on Agen…   txt / 002  Feb… ┆
+┆ Trie type-ahead     demo / 001  Nov… ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯"
+`;
+
+exports[`the card in a terminal every row a link, every line within its width 2`] = `
+"╭┄ writing · latest ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ Sutro                        demo / 002  Sep 2026 ┆
+┆ Asserting on Agent Behavior   txt / 002  Feb 2026 ┆
+┆ Trie type-ahead              demo / 001  Nov 2023 ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯"
+`;

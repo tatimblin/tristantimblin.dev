@@ -4,7 +4,10 @@
 // CardHeader carrying them is rendered first and the body content follows as
 // children; `squeeze` is CardHeader's. `chrome={false}` drops the frame, the fill and the clip
 // for content that sits straight on the page (a halftone filling its cell)
-// while keeping the card's radius and its place in a grid.
+// while keeping the card's radius and its place in a grid. `clip={false}`
+// keeps the frame and the fill but lets content overhang the edge (the
+// chat's sticker slapped on a card's corner); the header's fill keeps to the
+// rounded corner on its own.
 //
 // There is one card: flat, a surface in a hairline. The DS's depth scale,
 // glass and secondary/tertiary surfaces have no place on it and are gone.
@@ -15,6 +18,8 @@ import CardHeader from "./CardHeader.astro";
 interface Props {
 	as?: string;
 	chrome?: boolean;
+	/** false: content may overhang the card's edge (it is not clipped). */
+	clip?: boolean;
 	title?: string;
 	squeeze?: "meta" | "title";
 	/** The header's element: `figcaption` when the card is a `<figure>`. */
@@ -26,6 +31,7 @@ interface Props {
 const {
 	as,
 	chrome = true,
+	clip = true,
 	title,
 	squeeze,
 	headerAs,
@@ -33,7 +39,7 @@ const {
 	...rest
 } = Astro.props;
 
-const cls = cx("ds-card", !chrome && "ds-card--chrome-false", className);
+const cls = cx("ds-card", !chrome && "ds-card--chrome-false", chrome && !clip && "ds-card--clip-false", className);
 
 // A slot counts only if it RENDERS something. Astro.slots.has() alone is not
 // enough: a wrapper that forwards a slot conditionally (Widget does) still

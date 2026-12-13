@@ -1,0 +1,41 @@
+/* Readout — rows of label · value · detail on one grid's columns (a
+ * subgrid a row), so the values line up, right-aligned, whatever the
+ * labels' lengths. The code face, whose figures share one advance: the one
+ * face here a column of figures can align in. The value never wraps; the
+ * detail keeps at least its longest word and takes the rest; the label
+ * gives way first, wrapping in its own column. Each breaks between words,
+ * and inside one only when a word alone is wider than the room. */
+.ds-readout {
+	display: grid;
+	grid-template-columns: minmax(0, max-content) max-content minmax(min-content, 1fr);
+	column-gap: var(--space-4);
+	font-family: var(--font-code);
+	font-variant-numeric: tabular-nums;
+	line-height: var(--line-height-ui);
+	color: var(--text-primary);
+}
+.ds-readout__row {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: baseline;
+}
+.ds-readout__label {
+	grid-column: 1;
+	min-inline-size: 0;
+	overflow-wrap: break-word;
+}
+.ds-readout__value {
+	grid-column: 2;
+	justify-self: end;
+	white-space: nowrap;
+}
+.ds-readout__detail {
+	grid-column: 3;
+	overflow-wrap: break-word;
+	color: var(--text-secondary);
+}
+.ds-readout__row--empty {
+	display: block;
+	color: var(--text-secondary);
+}

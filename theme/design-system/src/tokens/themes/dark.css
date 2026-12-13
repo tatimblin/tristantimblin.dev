@@ -89,6 +89,10 @@
 	--poster-dim: 0.78;
 	--poster-badge-shadow: 0 1px 6px -1px rgb(0 0 0 / 0.5);
 
+	/* THE SHEET. A deeper shadow and scrim: the dark page needs more to lift. */
+	--sheet-shadow-ink: rgb(0 0 0 / 0.6);
+	--sheet-scrim: rgb(0 0 0 / 0.45);
+
 	/* CODE. Inline code on the first wash. A fenced block sinks BELOW the
 	   page, the darkest thing on it, with the dashed edge drawn round it
 	   (prose.css) so it holds its shape against a page only a step lighter.

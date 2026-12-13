@@ -1,0 +1,28 @@
+---
+// /chat/<slug> — a post read from the chat, as a sheet over it: the same
+// post as /txt/<slug>/, the same body; ChatArticleLayout draws the sheet.
+import type { GetStaticPaths, InferGetStaticPropsType } from "astro";
+import { render } from "astro:content";
+import ChatArticleLayout from "../../layouts/ChatArticleLayout.astro";
+import { mdxComponents } from "../../components/mdx-components";
+import { postPlaces } from "../../lib/blog";
+import { getPosts } from "../../lib/posts";
+
+export const getStaticPaths = (async () => {
+	const posts = await getPosts();
+	const places = postPlaces(posts);
+	return posts.map((post) => ({
+		params: { slug: post.id },
+		props: { post, total: posts.length, ...places.get(post.id)! },
+	}));
+}) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+
+const { post, no, total, prev, next } = Astro.props;
+const { Content } = await render(post);
+---
+
+<ChatArticleLayout post={post} no={no} total={total} prev={prev} next={next}>
+	<Content components={mdxComponents} />
+</ChatArticleLayout>

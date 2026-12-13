@@ -1,0 +1,7 @@
+/* Stats — Stat pairs in a row that wraps: a pair never breaks, the row
+ * does. The pairs are Stat's own (stat.css); this file is the row. */
+.ds-stats {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-5);
+}

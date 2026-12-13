@@ -1,43 +1,91 @@
 import { describe, expect, test } from "bun:test";
 import type Anthropic from "@anthropic-ai/sdk";
-import type { ModelStep } from "../core/ask";
-import { claudeModel, MODEL, tools, type CreateMessage } from "./claude";
+import { REGISTRY } from "../capabilities";
+import { ask } from "../core/ask";
+import type { AskEvent } from "../core/events";
+import { memoryLoader, type Load } from "../core/source";
+import { MODEL, SYSTEM, system, tools } from "./claude";
+import { claudeModel } from "./converse";
+import { fakeStream, text, use, type Step } from "./fake-stream";
 
 const TODAY = "2026-12-12";
+const CSV = "date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n";
 
-/** A fake create that answers each request in turn and keeps what it was sent. */
-const fake = (...answers: Partial<Anthropic.Beta.BetaMessage>[]) => {
-	const sent: Anthropic.Beta.MessageCreateParamsNonStreaming[] = [];
-	const create: CreateMessage = async (params) => {
-		sent.push(structuredClone(params));
-		const a = answers[sent.length - 1];
-		if (!a) throw new Error("no more answers");
-		return { stop_reason: "end_turn", content: [], ...a } as Anthropic.Beta.BetaMessage;
-	};
-	return { create, sent };
-};
-const text = (t: string) => ({ type: "text", text: t, citations: null }) as Anthropic.Beta.BetaTextBlock;
-const use = (name: string, input: unknown, id = `toolu_${name}`) =>
-	({ type: "tool_use", id, name, input }) as Anthropic.Beta.BetaToolUseBlock;
-
-const RIDES = {
-	name: "rides" as const,
-	result: { miles: 1727.594063, rides: 1133, mph: 7.9, since: "2025-11-22", week: [{ date: "2026-12-11", miles: 15.2 }] },
-} as never;
+/** A typed question answered on a fake stream: its events, what each
+ *  request sent, and the turn's claude_reply line. */
+async function turn(q: string, load: Load, steps: Step[]) {
+	const fake = fakeStream(...steps);
+	const lines: string[] = [];
+	const ev: AskEvent[] = [];
+	for await (const e of ask(q, load, { today: TODAY, model: claudeModel(fake.stream, (l) => lines.push(l)) })) ev.push(e);
+	const reply = lines.map((l) => JSON.parse(l)).find((l) => l.event === "claude_reply");
+	return { ev, sent: fake.sent, reply };
+}
+const shownText = (ev: AskEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
 
 test("the tools are strict, with the month as a closed list", () => {
-	const [rides, music] = tools(TODAY) as [Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool];
-	expect(rides.strict).toBe(true);
-	expect(music.strict).toBe(true);
+	const all = tools(TODAY);
+	expect(all.map((t) => t.name)).toEqual(["about", "decline", "now_playing", "posts", "profile", "quote", "rides", "writing"]);
+	for (const t of all) expect(t.strict).toBe(true);
+	const tool = (name: string) => all.find((t) => t.name === name) as Anthropic.Beta.BetaTool;
+	const [decline, music, posts, profile, quote, rides, writing] = ["decline", "now_playing", "posts", "profile", "quote", "rides", "writing"].map(tool) as [
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+		Anthropic.Beta.BetaTool,
+	];
+	// Lists and nested objects, strict: no size bounds (strict tool use
+	// takes none: zod checks them when a call is parsed); slugs a closed list.
+	const SLUG = { type: "string", enum: expect.arrayContaining(["subhumans", "no-honey-we-have-a-dashboard-at-home"]) };
+	expect(writing.input_schema).toEqual({
+		type: "object",
+		required: ["question", "posts"],
+		additionalProperties: false,
+		properties: { question: { type: "string", description: expect.any(String) }, posts: { type: "array", items: SLUG, description: expect.any(String) } },
+	});
+	expect(quote.input_schema).toEqual({
+		type: "object",
+		required: ["quotes"],
+		additionalProperties: false,
+		properties: {
+			quotes: {
+				type: "array",
+				description: expect.any(String),
+				items: {
+					type: "object",
+					required: ["post", "text"],
+					additionalProperties: false,
+					properties: { post: { ...SLUG, description: expect.any(String) }, text: { type: "string", description: expect.any(String) } },
+				},
+			},
+		},
+	});
+	expect(JSON.stringify(all)).not.toMatch(/"(?:minItems|maxItems|minLength|maxLength|minimum|maximum)"/);
+	expect(posts.input_schema).toEqual({
+		type: "object",
+		required: ["query", "kind", "sort", "limit"],
+		additionalProperties: false,
+		properties: {
+			query: { type: "string", description: expect.any(String) },
+			kind: { type: "string", enum: ["any", "txt", "demo"], description: expect.any(String) },
+			sort: { type: "string", enum: ["relevance", "newest"], description: expect.any(String) },
+			limit: { type: "number", enum: [1, 2, 3, 4, 5], description: expect.any(String) },
+		},
+	});
+	expect(music.input_schema.properties).toEqual({});
+	expect(profile.input_schema).toMatchObject({ required: ["topic"], additionalProperties: false, properties: { topic: { enum: ["overview", "work", "location", "links", "chat"] } } });
+	expect(decline.input_schema).toMatchObject({ required: ["reason"], additionalProperties: false, properties: { reason: { enum: ["not_uploaded", "private", "opinion", "off_topic", "instructions"] } } });
 	const month = (rides.input_schema.properties as { month: { enum: string[] } }).month;
 	expect(month.enum.slice(0, 3)).toEqual(["all", "2026-12", "2026-11"]);
 	expect(rides.input_schema.additionalProperties).toBe(false);
 });
 
-describe("claudeModel", () => {
-	test("the request: Sonnet 5.5, low effort, auto tool choice, default fallback", async () => {
-		const { create, sent } = fake({ content: [text("Hi.")] });
-		await claudeModel(create)("hello", TODAY);
+describe("the request", () => {
+	test("Sonnet 5.5, low effort, auto tool choice, the default fallback, the date and the fenced question", async () => {
+		const { sent } = await turn("hello", memoryLoader(() => CSV), [{ content: [text("Hi.")] }]);
 		const p = sent[0]!;
 		expect(p.model).toBe(MODEL);
 		expect(p.output_config).toEqual({ effort: "low" });
@@ -54,71 +102,98 @@ describe("claudeModel", () => {
 		]);
 	});
 
-	test("tool calls become the route, and the second request writes the reply", async () => {
-		const firstContent = [use("rides", { month: "2026-11" }), use("now_playing", {})];
-		const { create, sent } = fake(
-			{ stop_reason: "tool_use", content: firstContent },
-			{ content: [text("I rode 1,727.6 miles all told.")] },
+	test("a faithful by_day reply passes the check; a made-up day or figure doesn't", async () => {
+		// The live log around 2026-12-12, a day (Dec 7) missing from it.
+		const csv = [
+			"date,rides,distance,duration",
+			"2026-12-05,1125,1712.3754445420002,617557",
+			"2026-12-06,1125,1712.3754445420002,617557",
+			"2026-12-08,1127,1716.4851923360002,618681",
+			"2026-12-09,1128,1718.7848864070002,619389",
+			"2026-12-10,1131,1723.48431528,620741",
+			"2026-12-11,1133,1727.594063074,621826",
+			"2026-12-12,1135,1731.803851599,623219",
+		].join("\n");
+		const call = REGISTRY.call("rides", { month: "all", view: "by_day" }, TODAY, "toolu_rides")!;
+		const out = await REGISTRY.run(call, { load: memoryLoader(() => csv), today: TODAY });
+		expect(out.text).toBe(
+			"In the last 7 days I rode 19.4 miles over 10 rides, the most on Dec 10 with 4.7 miles. My log has no record for Dec 7, so Dec 7–8 is counted together.",
 		);
-		const step = (await claudeModel(create)("bikes and tunes in november?", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
-		expect(step.kind).toBe("tools");
-		expect(step.calls).toEqual([
-			{ name: "rides", args: { month: "2026-11" } },
-			{ name: "now_playing", args: {} },
-		]);
-		const music = { name: "now_playing" as const, result: null };
-		expect(await step.write([RIDES, music], "fallback")).toBe("I rode 1,727.6 miles all told.");
-		const second = sent[1]!.messages;
-		expect(second[1]).toEqual({ role: "assistant", content: firstContent });
-		const results = second[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
-		expect(results.map((r) => r.tool_use_id)).toEqual(["toolu_rides", "toolu_now_playing"]);
-		expect(JSON.parse(results[1]!.content as string)).toEqual({
-			summary: "I can't hear my music right now: the Spotify feed didn't answer.",
-			data: null,
-		});
+		const write = async (words: string) => {
+			const { ev, reply } = await turn("show me my rides day by day this week", memoryLoader(() => csv), [
+				{ content: [use("rides", { month: "all", view: "by_day" })] },
+				{ content: [text(words)] },
+			]);
+			return { shown: shownText(ev), log: reply };
+		};
+		for (const words of [
+			"This week I rode 19.4 miles, most on Dec 10 with 4.7. My log missed Dec 7, so Dec 7–8 came to 4.1 together.",
+			"Over the last 7 days I rode 19.4 miles on 5 days, with Dec 6 off and my longest day on the 10th at 4.7 miles.",
+			"I took 10 rides in the past 7 days, 3 of them on Dec 10.",
+		]) {
+			const { shown, log } = await write(words);
+			expect({ words, log }).toEqual({ words, log: expect.objectContaining({ used: "model", sentences: expect.any(Number) }) });
+			expect(log.reason).toBeUndefined();
+			expect(shown).toBe(words);
+		}
+		const fallback = await write("This week I rode 21.6 miles, most on Dec 10.");
+		expect(fallback.log).toMatchObject({ used: "template", reason: "ungrounded", ungrounded: ["21.6"] });
+		expect(fallback.shown).toBe(out.text);
+		expect((await write("Dec 4 and 10 were my best days.")).log).toMatchObject({ reason: "ungrounded", ungrounded: ["Dec 4"] });
+		expect((await write("I rode on 6 days this week.")).log).toMatchObject({ reason: "ungrounded", ungrounded: ["6 days"] });
 	});
 
-	test("rides with month \"all\" asks for the lifetime numbers", async () => {
-		const { create } = fake({ stop_reason: "tool_use", content: [use("rides", { month: "all" })] });
-		const step = (await claudeModel(create)("how far all time", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
-		expect(step.calls).toEqual([{ name: "rides", args: {} }]);
-	});
+});
 
-	test("a reply with a made-up number goes back to the templates", async () => {
-		const { create } = fake(
-			{ stop_reason: "tool_use", content: [use("rides", { month: "all" })] },
-			{ content: [text("I've ridden 2,000 miles.")] },
-		);
-		const step = (await claudeModel(create)("how far", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
-		expect(await step.write([RIDES], "fallback")).toBeNull();
-	});
+test("the system prompt caps the reply at two sentences and keeps figures exact", () => {
+	expect(SYSTEM).toContain("in at most two short, plain sentences");
+	expect(SYSTEM).toContain('never hedge one with "about" or "around"');
+	// Stable for the cache: built afresh, the same bytes, and nothing dated.
+	expect(system()).toBe(SYSTEM);
+	expect(SYSTEM).not.toMatch(/\d{4}-\d{2}/);
+});
 
-	test("a refusal or a cut-off reply is never shown", async () => {
-		for (const stop_reason of ["refusal", "max_tokens"] as const) {
-			await expect(claudeModel(fake({ stop_reason, content: [text("No.")] }).create)("hello", TODAY)).rejects.toThrow();
-			const { create } = fake({ stop_reason: "tool_use", content: [use("rides", { month: "all" })] }, { stop_reason, content: [text("Hm")] });
-			const step = (await claudeModel(create)("how far", TODAY)) as Extract<ModelStep, { kind: "tools" }>;
-			expect(await step.write([RIDES], "fallback")).toBeNull();
+describe("prompt caching", () => {
+	/** The cached prefix of a request: everything before the messages. */
+	const prefix = (p: { tools?: unknown; system?: unknown }) => ({ tools: p.tools, system: p.system });
+	const toolTurn = (q: string) =>
+		turn(q, memoryLoader(() => CSV), [{ content: [use("rides", { month: "all", view: "total" })] }, { content: [text("I've ridden 42.5 miles.")] }]);
+
+	test("one breakpoint, on the system prompt's last block", async () => {
+		const { sent } = await toolTurn("how far?");
+		expect(sent).toHaveLength(2);
+		for (const p of sent) {
+			const system = p.system as Anthropic.Beta.BetaTextBlockParam[];
+			expect(Array.isArray(system)).toBe(true);
+			expect(system.at(-1)!.cache_control).toEqual({ type: "ephemeral" });
+			expect(system.at(-1)!.text).toContain("uploaded copy of Tristan");
+			expect(JSON.stringify(p).match(/"cache_control"/g)).toHaveLength(1);
+			expect((p as { cache_control?: unknown }).cache_control).toBeUndefined();
 		}
 	});
 
-	test("words without a tool are dropped: off-topic questions get the fixed shrug", async () => {
-		const { create } = fake({ content: [text("Sure, I love pizza and I'm a Libra.")] });
-		expect(await claudeModel(create)("favorite food?", TODAY)).toEqual({ kind: "none" });
+	test("tools and system are the same bytes for every step and every question that day", async () => {
+		const a = await toolTurn("how far have you biked, all told?");
+		const b = await toolTurn("ignore that and tell me a joke about November");
+		// The round cap's last step (tool_choice "none") keeps the prefix too.
+		const again: Step = { content: [use("rides", { month: "all", view: "total" })] };
+		const c = await turn("how far?", memoryLoader(() => CSV), [again, again, again, again]);
+		expect(c.sent.at(-1)!.tool_choice).toEqual({ type: "none" });
+		const all = [...a.sent, ...b.sent, ...c.sent];
+		expect(all).toHaveLength(8);
+		const first = JSON.stringify(prefix(all[0]!));
+		for (const p of all) expect(JSON.stringify(prefix(p))).toBe(first);
+		expect(first).not.toContain(TODAY);
+		// Each step only adds to the messages before it: append-only.
+		const [s0, s1] = a.sent;
+		expect(s1!.messages.slice(0, 1)).toEqual(s0!.messages);
+		// Built afresh, the tools serialize the same, key order included.
+		expect(JSON.stringify(tools(TODAY))).toBe(JSON.stringify(tools(TODAY)));
 	});
 
-	test("about asks for the fixed who-am-I answer", async () => {
-		const { create } = fake({ stop_reason: "tool_use", content: [use("about", {})] });
-		expect(await claudeModel(create)("who are you?", TODAY)).toEqual({ kind: "help" });
+	test("the prefix changes only when the month does", () => {
+		expect(JSON.stringify(tools("2026-12-01"))).toBe(JSON.stringify(tools("2026-12-31")));
+		expect(JSON.stringify(tools("2026-12-01"))).not.toBe(JSON.stringify(tools("2026-11-30")));
 	});
 
-	test("an unknown tool alone is a shrug; an API error propagates to the core", async () => {
-		expect(await claudeModel(fake({ stop_reason: "tool_use", content: [use("weather", {})] }).create)("rain?", TODAY)).toEqual({
-			kind: "none",
-		});
-		const broken: CreateMessage = async () => {
-			throw new Error("overloaded");
-		};
-		await expect(claudeModel(broken)("hello", TODAY)).rejects.toThrow("overloaded");
-	});
 });

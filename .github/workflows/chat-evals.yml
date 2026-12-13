@@ -1,0 +1,119 @@
+name: Chat evals
+
+# The /chat golden set (worker/evals/README.md) against a real model: starts
+# the /ask Worker with `wrangler dev` here on the runner, asks it every case,
+# grades the answers by code and uploads the JSON report.
+#
+# Inert until the repository variable CHAT_EVALS is 'true' (Settings →
+# Secrets and variables → Actions → Variables): every run spends real money
+# (~$0.50 on Sonnet 5.5, a few cents on Haiku 5.5). It also needs the
+# repository secret ANTHROPIC_API_KEY: a SEPARATE key from the Worker's
+# production one, made in its own Claude Console workspace with a low
+# monthly spend limit, so a runaway run can't touch the site's budget. The
+# Worker's signing key is made up per run and never stored.
+#
+# Runs on PRs and master pushes that touch worker/** (not on PRs from forks,
+# which get no secrets), and by hand, where it can pick Haiku 5.5 or a few
+# cases.
+on:
+  pull_request:
+    branches: ["master"]
+    paths: ["worker/**"]
+  push:
+    branches: ["master"]
+    paths: ["worker/**"]
+  workflow_dispatch:
+    inputs:
+      model:
+        description: The model the Worker runs on
+        type: choice
+        options: [sonnet, haiku]
+        default: sonnet
+      cases:
+        description: Case ids, comma-separated (empty for all)
+        type: string
+        default: ""
+
+# One run per ref; a new push to a PR supersedes its run (and stops spending).
+concurrency:
+  group: chat-evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    if: >-
+      vars.CHAT_EVALS == 'true'
+      && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      MODEL: ${{ inputs.model || 'sonnet' }}
+      CASES: ${{ inputs.cases || '' }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      # The Worker imports from the root's node_modules (zod, the Anthropic SDK).
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # worker/.dev.vars is what `wrangler dev` reads its secrets from (it's
+      # git-ignored, and this runner is thrown away after the job). The
+      # signing key is random per run: conversations only need to last it.
+      - name: Write the Worker's secrets
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "::error::The ANTHROPIC_API_KEY secret isn't set (see the comment at the top of chat-evals.yml)."; exit 1; fi
+          signing_key="$(openssl rand -hex 32)"
+          echo "::add-mask::$signing_key"
+          umask 077
+          printf 'AI_ENABLED=true\nANTHROPIC_API_KEY=%s\nCHAT_SIGNING_KEY=%s\n' "$ANTHROPIC_API_KEY" "$signing_key" > worker/.dev.vars
+
+      # --env local: no rate limit, and with no site on 127.0.0.1:4321 the
+      # Worker answers from its bundled ride log (src/data/bike-stats.csv),
+      # which is what the runner grades against. Its local SITE_URL is also
+      # what lets CLAUDE_MODEL pick Haiku (src/ai/claude.ts chooseModel).
+      - name: Start the Worker
+        working-directory: worker
+        run: |
+          model_var=()
+          if [ "$MODEL" = "haiku" ]; then model_var=(--var CLAUDE_MODEL:claude-haiku-5-5); fi
+          nohup bunx wrangler@4 dev --env local --ip 127.0.0.1 --port 8787 --var AI_ENABLED:true "${model_var[@]}" \
+            > "$RUNNER_TEMP/wrangler.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8787/opening > /dev/null; then echo "Worker up"; exit 0; fi
+            sleep 2
+          done
+          echo "::error::The Worker didn't start"
+          cat "$RUNNER_TEMP/wrangler.log"
+          exit 1
+
+      - name: Run the golden set
+        run: |
+          case_args=()
+          if [ -n "$CASES" ]; then case_args=(--cases "$CASES"); fi
+          bun worker/evals/run.ts --url http://127.0.0.1:8787 --model "$MODEL" "${case_args[@]}" \
+            --pace-ms 1000 --max-requests 60 \
+            --worker-log "$RUNNER_TEMP/wrangler.log" --out "$RUNNER_TEMP/chat-evals.json"
+
+      # The report holds the questions, answers and checks; wrangler's log
+      # holds the per-turn cost lines (never an IP or a question).
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-evals-${{ env.MODEL }}
+          path: |
+            ${{ runner.temp }}/chat-evals.json
+            ${{ runner.temp }}/wrangler.log
+          if-no-files-found: ignore
+          retention-days: 30

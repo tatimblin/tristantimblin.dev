@@ -8,6 +8,7 @@
     "./styles.css": "./src/styles/index.css",
     "./icons": "./src/icons/icons.ts",
     "./lib/*": "./src/lib/*.ts",
+    "./dom": "./src/dom/index.ts",
     "./*": "./src/components/*.astro"
   },
   "files": [

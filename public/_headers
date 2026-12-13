@@ -43,6 +43,12 @@
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
 
+# The /ask Worker's datasets (src/pages/chat-data/[name].csv.ts): data, not pages,
+# so out of search. No Cache-Control: Pages revalidates them, and the Worker
+# keeps its own copy for an hour (worker/src/load.ts).
+/chat-data/*
+  X-Robots-Tag: noindex
+
 # Keep the pages.dev hosts out of search: the site is tristantimblin.dev, and
 # these serve the same pages. Pages already sends noindex on preview URLs, but
 # not on the production alias (<project>.pages.dev); the second rule covers

@@ -1,0 +1,138 @@
+---
+// ChatArticleLayout — a post read from the chat, /chat/<slug>/: the same
+// article as /txt/<slug>/ (PostArticle), always in a sheet's dress, whatever
+// the history says. The sheet stops a gap below the top of the screen
+// (--sheet-inset), its top corners rounded, casting its shadow up
+// (--shadow-sheet) over what's behind it: the chat it was opened from,
+// carried over live and dimmed (`[data-sheet-backdrop]`, filled by
+// src/chat/page.ts on the move up), or, loaded directly, the chat's ground.
+// The sheet scrolls inside itself, so the gap stays while the post is read.
+// Its bar holds the drag handle and the ×, a real link back to /chat/.
+//
+// One post, two URLs: the canonical is the post's own page, and the visit
+// counts under /txt/<slug>/ (Layout's hitPath), so the post's numbers aren't
+// split. /chat/* is out of the sitemap (astro.config) and the feeds (they
+// list the collection's /txt URLs). The moves up and down, the line's
+// highlight and the ways back: src/chat/sheet.ts, src/chat/article.ts.
+import IconButton from "@whois/design-system/IconButton";
+import Icon from "@whois/design-system/Icon";
+import Layout from "./Layout.astro";
+import PostArticle from "../components/PostArticle.astro";
+import { postHref } from "../lib/blog";
+import { postSeo } from "../lib/post-seo";
+import type { Post } from "../lib/posts";
+import "../chat/chat.css";
+
+interface Props {
+	post: Post;
+	no: number;
+	total: number;
+	prev: Post | null;
+	next: Post | null;
+}
+
+const { post, no, total, prev, next } = Astro.props;
+const seo = await postSeo(post);
+const own = postHref(post.id);
+const canonical = seo.canonical ?? new URL(own, Astro.site).href;
+---
+
+<Layout {...seo} canonical={canonical} hitPath={own} footer={false}>
+	<div class="chat-sheet-backdrop" data-sheet-backdrop inert aria-hidden="true"></div>
+	<div class="chat-sheet" data-sheet>
+		<div class="chat-sheet__bar" data-sheet-bar>
+			<span class="chat-sheet__handle" aria-hidden="true"></span>
+			<IconButton as="a" href="/chat/" size="sm" class="chat-sheet__close" aria-label="Back to the chat" data-sheet-close>
+				<Icon name="clear" />
+			</IconButton>
+		</div>
+		<main class="chat-sheet__scroll" data-sheet-scroll tabindex="-1">
+			<PostArticle post={post} no={no} total={total} prev={prev} next={next}>
+				<slot />
+			</PostArticle>
+		</main>
+	</div>
+	<script>
+		// The line found and marked, and the ways back: src/chat/article.ts.
+		import { boot } from "../chat/article";
+		boot();
+	</script>
+</Layout>
+
+<style>
+	/* Behind the sheet: the chat's ground, the kept chat on it when there is
+	   one, and the scrim it dims under. Fixed, so the sheet's scroll never
+	   moves it. */
+	:global(html:has(.chat-sheet)) {
+		background: var(--background);
+	}
+	.chat-sheet-backdrop {
+		position: fixed;
+		inset: 0;
+		overflow: hidden;
+	}
+	.chat-sheet-backdrop::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		background: var(--sheet-scrim);
+	}
+
+	/* THE SHEET. From the inset to the foot of the screen, its own scroller,
+	   the post on the UI face as on its own page. Only the top inset: the
+	   post's columns keep their width on a phone. */
+	.chat-sheet {
+		position: fixed;
+		inset: var(--sheet-inset) 0 0;
+		display: flex;
+		flex-direction: column;
+		border-start-start-radius: var(--radius-sheet);
+		border-start-end-radius: var(--radius-sheet);
+		background: var(--background);
+		box-shadow: var(--shadow-sheet);
+		font-family: var(--font-ui);
+		view-transition-name: chat-sheet;
+	}
+	.chat-sheet__bar {
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		align-items: center;
+		padding: var(--space-2) var(--container-inset);
+		touch-action: none;
+		cursor: grab;
+	}
+	.chat-sheet__handle {
+		grid-column: 2;
+		inline-size: var(--space-9);
+		block-size: var(--space-1);
+		border-radius: var(--space-1);
+		background: var(--text-tertiary);
+	}
+	:global(.chat-sheet__close) {
+		grid-column: 3;
+		justify-self: end;
+		cursor: pointer;
+	}
+	.chat-sheet__scroll {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding-inline: var(--container-inset);
+		padding-block-end: var(--space-13);
+		outline: none;
+	}
+	@media (max-width: 639px) {
+		.chat-sheet__scroll {
+			padding-block-end: var(--space-10);
+		}
+	}
+
+	/* The quoted line, found on arrival: a wash of the accent, kept. */
+	.chat-sheet :global(mark[data-chat-quote]) {
+		background: color-mix(in oklab, var(--accent) 30%, transparent);
+		color: inherit;
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
+	}
+</style>

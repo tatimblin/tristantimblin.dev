@@ -88,6 +88,12 @@
 	--poster-dim: 1;
 	--poster-badge-shadow: 0 1px 6px -1px rgb(0 0 0 / 0.35);
 
+	/* THE SHEET. A post read from /chat slides up over the chat: the ink of
+	   the shadow it casts up over the chat, and the scrim the chat dims
+	   under while it's up. Warm, as the posters' are, so paper stays paper. */
+	--sheet-shadow-ink: rgb(40 30 10 / 0.22);
+	--sheet-scrim: rgb(40 30 10 / 0.16);
+
 	/* CODE. Inline code and a fenced block both on the first wash, the
 	   block with the dashed edge round it; the token colours are GitHub-light
 	   inks, dark enough to read on the wash. */

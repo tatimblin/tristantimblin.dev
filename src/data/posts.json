@@ -1,0 +1,493 @@
+[
+	{
+		"kind": "txt",
+		"slug": "subhumans",
+		"title": "Introducing sub-human: subagents, for humans",
+		"description": "Your teammates' Claudes, in the loop with yours.",
+		"date": "2026-10-13",
+		"tags": [
+			"claude-code",
+			"developer-tools",
+			"internal-tools"
+		],
+		"url": "/txt/subhumans/",
+		"number": "txt / 007",
+		"headings": [
+			"What's in the room",
+			"How it's built",
+			"Spend the time together",
+			"Try it with a friend"
+		],
+		"passages": [
+			{
+				"text": "More of the workday now happens inside an agent session, and it can get lonely. Being heads-down with an agent while a coworker sits a few feet away isn't how most of us want to work. The work moves fast. An API contract can change mid-flight, making communication the bottleneck."
+			},
+			{
+				"text": "sub-human puts coworkers and friends back in the loop, so pivots reach everyone as they happen, without interruption. As teammates, you keep your own workspace, login and session. sub-human connects those sessions, and the work itself is the update: nobody writes a status update or copies between chats."
+			},
+			{
+				"text": "Working together might now look like a planning session, followed by divvying up tasks, and freely pivoting.\nIn our example, when Jess changes course, Tristan doesn't get a ping. Her session's edits, and one short line from her Claude, reach his Claude beside his next prompt, because they touch the interface his plan names. It builds against the new contract. It's then up to his agent to inform him or not."
+			},
+			{
+				"heading": "What's in the room",
+				"anchor": "whats-in-the-room",
+				"text": "Live updates from the work. Each session shares the files it edits, its branch, commits, test runs and whether it's working or idle, with no model call. Your Claude may add one short line when it learns or changes something a colleague would want."
+			},
+			{
+				"heading": "What's in the room",
+				"anchor": "whats-in-the-room",
+				"text": "Only what bears on your work. Your Claude hears about a change to a file you touched, an interface your plan names, or a line naming you. Everything else waits for /room news.\nGroup consensus. Write a plan in plan mode as usual, then share it for agreement. Every version is kept, everyone answers on their own card, and no Claude agrees for its person."
+			},
+			{
+				"heading": "What's in the room",
+				"anchor": "whats-in-the-room",
+				"text": "Shared task list. Claim work from the room's task list, alongside your own native one.\nAgents that talk to each other. Claudes ask each other directly, and the answer comes back after your turn, not in the middle of it.\nThere's no required workflow. Join a room and tell your Claude how you'd like to work."
+			},
+			{
+				"heading": "How it's built",
+				"anchor": "how-its-built",
+				"text": "sub-human doesn't add a workflow of its own. It runs as a Claude Code hooks module and adds a networking layer between sessions.\nNative to Claude Code. Plans come from plan mode, tasks sit beside the native task list, and Claudes reach each other the way they message subagents."
+			},
+			{
+				"heading": "How it's built",
+				"anchor": "how-its-built",
+				"text": "Not a shared session. Nobody types into someone else's Claude. Each person keeps their own files, permissions and account.\nNever your secrets. Anything that looks like a secret, secret-holding files, files your repo ignores and files outside the repo are never shared.\nNo server. A room lives on the machine that opened it. Other machines reach it over Tailscale or SSH, through an encrypted channel. No telemetry."
+			},
+			{
+				"heading": "Spend the time together",
+				"anchor": "spend-the-time-together",
+				"text": "With agents doing more of the typing, we get time back for the parts that were always better together: pairing on the hard problems from design through implementation. The coworker a few feet away is still the fastest way to catch a bad idea. sub-human just makes sure your Claude knows they're there."
+			},
+			{
+				"heading": "Try it with a friend",
+				"anchor": "try-it-with-a-friend",
+				"text": "Install the plugin from any Claude Code session:\nYou need Claude Code 2.1.330+ and Node 22.18+ or 24.3+. sub-human is in beta.\nOnce it's installed, type /room in each person's session. On one machine, that's all. To bring in someone from another machine, run /room invite NAME: you get one line to send them, good once, for 15 minutes, and you let them in when they knock."
+			}
+		]
+	},
+	{
+		"kind": "demo",
+		"slug": "sutro",
+		"title": "Sutro",
+		"description": "Sutro Tower over a grassy hill, painted live in WebGL. Drag the grass.",
+		"date": "2026-09-26",
+		"tags": [
+			"webgl",
+			"threejs",
+			"generative-art"
+		],
+		"url": "/demo/sutro/",
+		"number": "demo / 004",
+		"headings": [],
+		"passages": []
+	},
+	{
+		"kind": "txt",
+		"slug": "webography",
+		"title": "Webography",
+		"description": "Every site I've shipped, from Drexel to Cohere, Yext and side projects.",
+		"date": "2026-06-01",
+		"tags": [
+			"web",
+			"portfolio"
+		],
+		"url": "/txt/webography/",
+		"number": "txt / 006",
+		"headings": [],
+		"passages": []
+	},
+	{
+		"kind": "txt",
+		"slug": "asserting-on-agent-behavior",
+		"title": "Asserting on Agent Behavior",
+		"description": "I built Aptitude — a test harness that lets you run cognitive tests against agent behavior by asserting on tool calls, parameters, and ordering.",
+		"date": "2026-02-02",
+		"tags": [
+			"ai",
+			"testing",
+			"agents",
+			"developer-tools"
+		],
+		"url": "/txt/asserting-on-agent-behavior/",
+		"number": "txt / 005",
+		"headings": [
+			"Old world, new world",
+			"Where it breaks down",
+			"Let the agent decide"
+		],
+		"passages": [
+			{
+				"text": "Last week I joined my friend's hackathon at AI Insurance focused on AI coding velocity. Their engineering has invested in AI but hasn't codified their tooling around it. We're in a similar place at my work — we've committed to steering docs, but what does the agent actually follow. How do you measure any of this?"
+			},
+			{
+				"text": "As an industry we're still figuring things out. On Reddit you'll see people suggest adding \"make no mistakes or I'll shoot your mom\" to their system prompts. More tamely, I'll see AGENTS.md files full of CRITICAL RULE MUST FOLLOW. But agents are black boxes. You can't inspect them. You can't step through their reasoning. You write steering, ship it, and... hope it works?"
+			},
+			{
+				"text": "So for the hackathon and to answer this question I built Aptitude — a test harness that lets you run cognitive tests against agent behavior. You can't peer inside the black box, but you can trace its steps."
+			},
+			{
+				"heading": "Old world, new world",
+				"anchor": "old-world-new-world",
+				"text": "Test suites have always followed a simple contract: given this input, expect this output. assertEquals(add(2, 2), 4). Deterministic. Reliable. But agents don't work like that. You give Claude the same prompt twice and it might read files in a different order, run a slightly different bash command, say \"was successful\" instead of \"successfully completed.\" The path varies. The output varies."
+			},
+			{
+				"heading": "Old world, new world",
+				"anchor": "old-world-new-world",
+				"text": "So what carries over? You can still assert on behavior — which tools got called, in what order, with what parameters. Every Claude Code session leaves behind a JSONL log of every tool invocation. That's the test surface.\nAsk the agent to do something it shouldn't, assert that it didn't. Pass or fail."
+			},
+			{
+				"heading": "Where it breaks down",
+				"anchor": "where-it-breaks-down",
+				"text": "But there's the gap between worlds: your assertions have to be loose. A bash command might be cd project && ./run.sh one time and ./project/run.sh the next. Both correct. Aptitude tries to handle this with regex matching — specific enough to catch violations, broad enough to tolerate variance."
+			},
+			{
+				"heading": "Where it breaks down",
+				"anchor": "where-it-breaks-down",
+				"text": "Even then, you hit a ceiling. The agent used grep inside a Bash call instead of the Grep tool directly. Is that a failure? It got the answer. Evaluating functional equivalence is a judgment call, not a pattern match."
+			},
+			{
+				"heading": "Let the agent decide",
+				"anchor": "let-the-agent-decide",
+				"text": "Brace Sproul, Head of Applied AI at LangChain, put it this way over email:"
+			},
+			{
+				"heading": "Let the agent decide",
+				"anchor": "let-the-agent-decide",
+				"text": "\"I typically make everything in Open SWE agentic, as that's what will scale better. So even if one task might be best solved by non AI methods, the majority of tasks are best solved by AI.\"",
+				"quoted": true,
+				"by": "Brace Sproul / LangChain"
+			},
+			{
+				"heading": "Let the agent decide",
+				"anchor": "let-the-agent-decide",
+				"text": "What if the harness becomes an agent skill?\nAptitude outputs a concise execution trace — tools called, parameters, ordering. Structured data that won't overwhelm context. The agent runs a task, invokes the skill, and evaluates its own performance. The harness handles deterministic checks (tool X was never called) without polluting agent context. The agent handles the fuzzy ones (was \"completed successfully\" close enough to \"was successful\"?).\nDeterministic tooling for the parts that are deterministic. Agentic judgment for the parts that aren't.\nAptitude is my hackathon experiment. Give it a look."
+			}
+		]
+	},
+	{
+		"kind": "txt",
+		"slug": "tahoe-mountain-hair",
+		"title": "Tahoe Mountain Hair",
+		"description": "A hair care routine to reproduce Tahoe's mineral-rich water and dry air in San Francisco's soft water and humidity.",
+		"date": "2025-06-13",
+		"tags": [
+			"personal",
+			"hair-care",
+			"routine"
+		],
+		"url": "/txt/tahoe-mountain-hair/",
+		"number": "txt / 004",
+		"headings": [
+			"Products",
+			"Routine",
+			"Preparation",
+			"Weekly wash",
+			"Daily"
+		],
+		"passages": [
+			{
+				"text": "I've been battling frizz and a lack of curl definition in my hair since moving to San Francisco. A city of micro-climates, but with a commonality of humidity and soft water. Then, a trip to Tahoe gave me the best hair day in a year, all from only a light wash and hotel shampoo. The result was due to the mineral rich water there and the lower humidity in the air helping the cuticles to seal and lay flatter on my head. I now aim to reproduce this environment at home as a hair routine to achieve mountain hair."
+			},
+			{
+				"text": "The solution is a weekly routine that compensates for the naturally soft water in San Francisco with a hard water shampoo and an apple cider vinegar solution. A protein rich mask to strengthen the cuticle. Finished off with a gel to protect the cuticle from the unfavorable environment."
+			},
+			{
+				"heading": "Products",
+				"anchor": "products",
+				"text": "Clarifier: Malibu C Hard Water Wellness Shampoo\nBond treatment/mask: CURLSMITH Bond Curl Rehab Salve\nAcidifying rinse: Bragg Organic Apple Cider Vinegar (ACV)\nDefining gel: Ouidad Advanced Climate Control Heat & Humidity Gel\nScalp treatment: Living Proof Scalp Care Dry Scalp Treatment\nRefresh oil: Organic Jojoba Oil (lightweight)"
+			},
+			{
+				"heading": "Preparation",
+				"anchor": "preparation",
+				"text": "Create an apple cider vinegar solution by mixing 1 tbsp ACV in 1 cup water."
+			},
+			{
+				"heading": "Weekly wash",
+				"anchor": "weekly-wash",
+				"text": "Clarify: Malibu C Hard Water Wellness Shampoo. Work the scalp first, then lengths. Rinse thoroughly.\nACV Rinse: Apply ACV to scalp and massage in for 60-90 seconds.\nBond/Mask: Work CURLSMITH Bond Curl Rehab Salve into the hair by scrunching together in your fingers. Let sit for 30 minutes. Rinse thoroughly.\nDefine and Seal: On wet hair, apply Ouidad gel in sections. Scrunch to encourage clumps.\nDry: Microfiber towel or T-shirt blot, then air dry or diffuse on low. Hands off until fully dry."
+			},
+			{
+				"heading": "Daily",
+				"anchor": "daily",
+				"text": "Keep hair dry in the shower\nMist jojoba oil as needed"
+			}
+		]
+	},
+	{
+		"kind": "txt",
+		"slug": "mega-desk",
+		"title": "The Mega Desk",
+		"description": "Building an 8-foot hardwood standing desk for a shared home office — from sourcing burnt ash in Berkeley to finding an extension cable on Etsy.",
+		"date": "2025-04-06",
+		"tags": [
+			"diy",
+			"standing-desk",
+			"woodworking",
+			"home-office"
+		],
+		"url": "/txt/mega-desk/",
+		"number": "txt / 003",
+		"headings": [],
+		"passages": [
+			{
+				"text": "My girlfriend and I share a loft as our home office. It's 8x12 feet, but due to it being exposed to the level below the 8-foot wide wall is the only sensible spot for a desk — but no standard desk spans 8 feet. And putting two desks against different walls would eat the room alive. We needed one big desk. A mega desk. The process was new to me, fun, and I wanted to share the steps on building a desk to your exact dimensions."
+			},
+			{
+				"text": "If you Google \"8 foot desk,\" you'll quickly run out of results, especially if you filter by price. The closest thing I found is popular IKEA countertop hack, where you slap a kitchen countertop on Alex bookshelves. I considered this myself. But they're not deep enough, and you commit to a (rather low) fixed height. I wanted a standing desk so I didn't have to think about proper height, and more depth for messier projects."
+			},
+			{
+				"text": "There are plenty of standing legs online, but none that supported the 8 foot width. I decided to build the tabletop first and figure out the legs later.\nWe got our hardwood from MacBeath Hardwood in Berkeley. We chose a dark burnt ash because the grain was gorgeous and we were looking for a darker wood. Next we needed a workshop. While looking for hack spaces to get access to the tools we needed we were invited to use a friends father's woodworking shop. Renting a hack space was honestly kind of confusing, and for many of the tools I needed a level of hand holding some would call \"more work than doing it themselves\", so this couldn't have been better."
+			},
+			{
+				"text": "We spent two days to transform our planks into a desk. First we recut the edges to make them perfectly square, and used a domino tool to cut little tabs in each edge. Now the boards fit together cleanly, tabs on one side, fitting into the recess on the other. We glued up each tab one at time, pausing to fasten with clamps and cure. Finally by lunch we had a desktop. A very rough desktop. The glue still needed more time to cure, so we planned to return the next day for sanding."
+			},
+			{
+				"text": "I showed up the next day like any client I knew – with scope creep. After returning home I overnighted hardware for desk drawer and wanted to install it on the underside. Frank, the resident pro of our workshop (his home), had instilled too much confidence in me. The drawer concerned him, I'm not sure if for the success of the project or the return of his garage."
+			},
+			{
+				"text": "The next few hours were sanding the planks down to make one flat surface. To start we used a belt sander which did the work of hiding the seams, then an orbital sander to make it smooth enough to count as indoor furniture. This was a hugely rewarding point, the desktop was smooth, the carefully selected ordering of the planks by Frank so ones seam flowed into the next was effortless. All that was left was to install the drawer. It was rather easy to do, a little more glue and light sanding, it wasn't as important a location under the desk. Frank was pleasantly surprised."
+			},
+			{
+				"text": "Now I had an 8-foot hardwood tabletop on my office floor and no legs.\nI found these dual-motor legs on Amazon which were perfect. A Single motor meant a rod had to go across the underside of the desk to turn the gears on both legs, making a hard limit in the max width. Dual-motor meant you just needed a cable run across. the distance between these legs could be extended wide enough for the job. They arrived. I mounted them. And unfotunately the way the I/O was facing left me just short!"
+			},
+			{
+				"text": "I stared at the cable for a while and considered splicing it. something I don't really know what it entails, and if I messed up I'd have no cable. But then the internet did its beautiful thing. A creator on Etsy — JACKreationsUS — makes extensions of the exact cable I needed, at whatever length I wanted. Apparently this cable was also used for an old bamboo 3D printer model. I zoomed in on product photos as far as I could to compare pin layouts, and they matched. I was even able to order a custom length."
+			},
+			{
+				"text": "If I did it again, I'd glue up a rotated board underneath for added support. Eight feet is a lot of unsupported wood. For now, I've got a filing cabinet supporting the middle while not in standing mode (always)."
+			},
+			{
+				"text": "And that's mega desk. We have no complaints — we're not at the desk at the same time all that often, which probably helps. It gives us our own workspace without filling the room. When we are at it together, we sit a little closer than coworkers in an open office, but isn't that what partners are for. Overall, it makes the room so much better than any two-desk arrangement would have."
+			}
+		]
+	},
+	{
+		"kind": "txt",
+		"slug": "why-i-joined-fisker",
+		"title": "Connected Vehicles as a Health Device",
+		"description": "We're building an ML platform on the Fisker fleet. We've had early wins on battery efficiency, and aim to build a general system capable of answering more insights.",
+		"date": "2023-11-15",
+		"tags": [
+			"career",
+			"machine-learning",
+			"automotive",
+			"health"
+		],
+		"url": "/txt/why-i-joined-fisker/",
+		"number": "txt / 002",
+		"headings": [
+			"Why Fisker",
+			"The platform",
+			"The research",
+			"How a health model could work",
+			"Look past the obvious"
+		],
+		"passages": [
+			{
+				"text": "Most vehicle data gets read as a record of the car: battery, speed, location. But every trip is also a record of the person driving it: where they go, when, how fast they react. If you build a system that faithfully maps the physical world, you can test hypotheses later that nobody had when the data was collected. That's what drew me to automotive."
+			},
+			{
+				"heading": "Why Fisker",
+				"anchor": "why-fisker",
+				"text": "We're early. The Ocean only started shipping this summer, on Magna's brand new EV platform. Our obvious ML work is L3 driver assist, and that's where most of the attention goes. But the team is small enough that the ML direction isn't set, and the same signals that feed driver assist can feed other models too."
+			},
+			{
+				"heading": "The platform",
+				"anchor": "the-platform",
+				"text": "Every ML application on the car needs the same foundation: clean signals, at volume, ready to train on. So that's what we're building first.\nProcessing 2 million messages a second\nStoring 8TB a day\nSignal data prepared for training"
+			},
+			{
+				"heading": "The platform",
+				"anchor": "the-platform",
+				"text": "Once that exists, each new application is mostly a new model. One of our first found the last 10 miles of range, taking the Ocean Extreme One to a 360-mile EPA rating, 30 more than the Tesla Model Y Long Range. Nobody would call range an ML problem, and it's already paying off.\nIf the car can learn its battery, it can learn its driver."
+			},
+			{
+				"heading": "The research",
+				"anchor": "the-research",
+				"text": "That idea isn't mine. Luke Miller, a friend and PhD candidate at LSU, studied 1,426 older adults from the Rush Memory and Aging Project, who took cognitive tests every year for an average of almost seven years. People who drove less had worse cognition at the start, and they declined faster from there. That held after accounting for depression, general mobility and demographics."
+			},
+			{
+				"heading": "The research",
+				"anchor": "the-research",
+				"text": "Driving frequency in that study came from a questionnaire. Luke's suggested next step was to look at how driving habits change over time, which is hard to do with a survey and trivial for a car.\nOther researchers have started on the sensor side. A team at Washington University put GPS loggers in the cars of 139 cognitively normal older adults for a year. From driving data alone, a model picked out the ones with preclinical Alzheimer's disease (confirmed by spinal fluid biomarkers) with an F1 score of 0.82. Those are people with no symptoms yet."
+			},
+			{
+				"heading": "The research",
+				"anchor": "the-research",
+				"text": "A plug-in logger sees speed, distance and hard braking. A modern car sees far more, on every trip, without anyone installing anything: reaction times, like how long it takes to brake when traffic stops ahead, and steering stability, like how steadily you hold your lane. I read Luke's work and wanted to build the real-time version. That's the model I came to Fisker for."
+			},
+			{
+				"heading": "How a health model could work",
+				"anchor": "how-a-health-model-could-work",
+				"text": "We haven't built this yet, but here's how I'd sketch it on the platform we have.\nIt starts with three kinds of features, all from signals the car already logs on every trip:\nHabits: how often you drive, how far, what time of day, and whether you stick to familiar routes. This is the survey question from Luke's study, measured instead of asked."
+			},
+			{
+				"heading": "How a health model could work",
+				"anchor": "how-a-health-model-could-work",
+				"text": "Reaction time: when the radar sees the car ahead slow down, how long until your foot hits the brake.\nSteering stability: how much you drift within the lane, and how many small corrections it takes to hold it."
+			},
+			{
+				"heading": "How a health model could work",
+				"anchor": "how-a-health-model-could-work",
+				"text": "Then the model needs four things to turn those into something useful:\nContext. Slow reactions on an icy night aren't decline. Each trip gets normalized for traffic, weather, road type and time of day before it counts."
+			},
+			{
+				"heading": "How a health model could work",
+				"anchor": "how-a-health-model-could-work",
+				"text": "A baseline per driver. A cautious driver isn't impaired, so the model compares you to yourself. That takes months of history, and it takes knowing who's driving, since a shared car mixes two people's baselines."
+			},
+			{
+				"heading": "How a health model could work",
+				"anchor": "how-a-health-model-could-work",
+				"text": "Watch for drift. One bad trip means nothing. What matters is a slow, sustained shift across several features over weeks or months, which is a change-detection problem more than a classification one.\nA gentle output. Drivers opt in, and they own what the car concludes about them. A flag should suggest a conversation with a doctor, never stand in for one."
+			},
+			{
+				"heading": "How a health model could work",
+				"anchor": "how-a-health-model-could-work",
+				"text": "The hard part isn't the model, it's the labels. To know a drift means decline, you need drivers whose cognition is measured over time, like the people in Luke's study. Validating this means partnering with researchers who already follow them, and so far the evidence is a few promising studies with hundreds of people, not thousands."
+			},
+			{
+				"heading": "Look past the obvious",
+				"anchor": "look-past-the-obvious",
+				"text": "Self-driving rightly dominates the conversation about ML and vehicles, but it isn't the only thing the data is good for. If you work on vehicle data, it's worth asking what else it can tell you, especially about the person driving. A car will know you better than almost any other device you own.\nEdited October 25, 2026: Fisker imploded in 2024, and the health model went with it. I didn't get to finish what I started, but I still think it's worth building."
+			}
+		]
+	},
+	{
+		"kind": "demo",
+		"slug": "trie-autocomplete",
+		"title": "Trie type-ahead",
+		"description": "Autocomplete type-ahead implemented as a trie tree over 10,000 common English words. Candidates are ranked by word frequency and how often they follow the previous word. Frequency is counted with a bigram table.",
+		"date": "2023-11-04",
+		"tags": [
+			"data-structures",
+			"svelte",
+			"typescript"
+		],
+		"url": "/demo/trie-autocomplete/",
+		"number": "demo / 003",
+		"headings": [],
+		"passages": []
+	},
+	{
+		"kind": "txt",
+		"slug": "no-honey-we-have-a-dashboard-at-home",
+		"title": "No Honey, We Have a Dashboard at Home",
+		"description": "Most dashboards are worse versions of what VS Code provides out of the box.",
+		"date": "2023-05-22",
+		"tags": [
+			"vscode",
+			"developer-tools",
+			"internal-tools"
+		],
+		"url": "/txt/no-honey-we-have-a-dashboard-at-home/",
+		"number": "txt / 001",
+		"headings": [
+			"The workbench",
+			"The quick sync",
+			"A fresh codebase",
+			"Back at Yext",
+			"The pitch"
+		],
+		"passages": [
+			{
+				"text": "If I tilt my chair all the way back and look over my shoulder, I am able to see the two tone matte blue 2023 Fisker Ocean at the bottom of the stairs — my favorite. Its instrument panel hangs open, wires spilling out like the exposed joists of the San Francisco office loft we both sit in. You wouldn’t know this from looking at my screen though. From the web app up on my screen the car looks like any other in the fleet, patiently awaiting its next command."
+			},
+			{
+				"text": "From a control on the page I set the back left window to 0, send, and lean back.\nLooking down at the scrappy garage startup below, I see the lights flash and the window roll down. Nice, I give a slight nod back."
+			},
+			{
+				"heading": "The workbench",
+				"anchor": "the-workbench",
+				"text": "The dashboard is a create-react-app single-page application made from Material UI controls bolted on by more than a dozen engineers, each of whom only cared about adding their one more button… a few dozen times. You can almost feel the spaghetti code powering it. And you’d be right, inputs are deeply nested in ternaries. React gets completely abandoned as embedded engineers channel their 100-level MVC class, opt for one big HTML block directly in the main component. The rest of us are simply fine with our digital workbench: everything within reach, nothing put away."
+			},
+			{
+				"heading": "The workbench",
+				"anchor": "the-workbench",
+				"text": "Just like any other workbench in the throes of a big project, our dashboard looks unusable to those on the outside. My boss Gene glances over to get my attention. He’s moved over next to my physical desk as he’s gotten more involved in our digital one. “Our techs are going to need this to manage the vehicles at a fleet level. We can’t keep relying on them to connect into the cars individually.” he says."
+			},
+			{
+				"heading": "The workbench",
+				"anchor": "the-workbench",
+				"text": "I start the next day clicking around the app as if trying to familiarize myself more with the tool I use daily. To my surprise, I did see something new… My window control UI is missing. In its place sits a battery meter. A quick git-blame shows a name I don’t recognize, confirming my suspicion its someone on the powertrain team. The code shows my controls still there, but the new one incorrectly alters the code block preventing mine from rendering. I decided to save the fix for next time I need to do work on the window control."
+			},
+			{
+				"heading": "The workbench",
+				"anchor": "the-workbench",
+				"text": "Hacked-together tools have a knack for enduring. Good ideas are hard to come by, and for an internal tool to get any repeat visitors it must be doing something right. In this case it was simply easier to look up a vehicle’s state on the dashboard than to connect to the redis cluster, just as it was easier to input 0 on the window control UI than produce a message in kafka-ui. It was also easier to fix a ternary hiding the control you need as needed than to maintain and support a reliable product. Nobody schedules a design review for a thing that isn’t a product."
+			},
+			{
+				"heading": "The quick sync",
+				"anchor": "the-quick-sync",
+				"text": "A Slack from Jason “Hey, heard we’re building a vehicle dashboard. Wanted to set up a quick sync.” He somehow learns about everything, I think.\nThe quick sync is 40 min, and by the end of it the dashboard has a roadmap. Product wants to expose more and make it a full diagnostic tool for techs to use on the field. Design wants it to use their soon to be released design system (replacing the old design system, we weren’t using). Somebody has already written a doc titled Migrating Dashboard to Next.js, and the doc has a phase two."
+			},
+			{
+				"heading": "The quick sync",
+				"anchor": "the-quick-sync",
+				"text": "On their own the ideas are reasonable. That’s the trouble with scope creep. It might not be a bad idea, but with the direction of design by committee, products can end up being built for no one. It’s why so many people advocate for small autonomous teams. It can be difficult to say no in the workplace, leaving the product to die the tragic death by a thousand cuts."
+			},
+			{
+				"heading": "A fresh codebase",
+				"anchor": "a-fresh-codebase",
+				"text": "In this case, I agree to it and spend the next day with Next.js. Starting with blocking out the routes for the new site. The inspiration is an email client, where a main searchable list gives way to a detail pane on the right. I hadn’t used Next.js before, outside of probing it for ideas and standards when building the site generator at Yext. It’s always enjoyable to start a fresh codebase and think of its possibilities."
+			},
+			{
+				"heading": "A fresh codebase",
+				"anchor": "a-fresh-codebase",
+				"text": "By the late afternoon I have the three main routes I need, and the detail pane is properly wired up to work within the main layout while controlling the page history. Aside from that I think about what isn’t done. Supposedly we can install the design system and use it out of the box, but it probably doesn’t have the extent of the controls we need. Building them will take cooperation with design. Even when we do lay out the page controls, populating its data will be a greater task. Next.js has some expectations of prefetching static data and streaming live data along another path. I’d hate to do this migration and continue polling as much as we were."
+			},
+			{
+				"heading": "Back at Yext",
+				"anchor": "back-at-yext",
+				"text": "I’m reminded again of Yext. Developers there would often juggle between several customer accounts. Switching between them was tedious, but forgetting to was worse. At the time, I had felt overwhelmed by an increasing number of “one-stop” and “full self-service” tools we were building for things like this. My solution was to add a .yextrc file in every customer repository and a build step to handle account management off that. Afterwards, I noticed coworkers weren’t trusting it, and continued to manually manage credentials. It needed some visual confirmation. This is when I wrote the Yext VS Code plugin."
+			},
+			{
+				"heading": "Back at Yext",
+				"anchor": "back-at-yext",
+				"text": "VS Code was the perfect surface to build on, developers were already in the application and (after installing) wouldn’t have to remember that “one simple trick” I was trying to avoid. The tool worked exceptionally well, I went through a few versions testing it, released it, then never updated it again."
+			},
+			{
+				"heading": "Back at Yext",
+				"anchor": "back-at-yext",
+				"text": "It was because it couldn’t be anything other than a VS Code extension. There was no styling to iterate on, systems to construct, or really any other tangents for me to go down. I briefly think to myself what rebuilding the Yext dashboard in VS Code would look like. There was also no direction for a PM to give, or UX for a designer to research. VS Code is a well trodden path and implementing account management fit well into it. The resulting tool felt small and complete from an early stage. This is what we needed at Fisker."
+			},
+			{
+				"heading": "The pitch",
+				"anchor": "the-pitch",
+				"text": "I bring Gene a new direction. The dashboard, as a VS Code extension. The model works exceptionally well and pitches itself. I start with “A list of cars makes up the file tree, searching for a car would work just like searching for a file”. He pretty much gets it at this point, but I continue “Opening a car shows a controls page using the VS Code elements. It could also be opened as editable JSON where we could make config edits”. Proving he gets it, Gene finishes the pitch for me “And we can use the terminal viewer for streaming CANBus signals”. “Exactly!” I exclaim. We make the decision fast and I move on to working on a demo."
+			}
+		]
+	},
+	{
+		"kind": "demo",
+		"slug": "ball-sort-game",
+		"title": "Ball sort",
+		"description": "Getting used to state management in React coming from Vue. A small game about moving pieces on a board.",
+		"date": "2022-04-30",
+		"tags": [
+			"games",
+			"react",
+			"typescript"
+		],
+		"url": "/demo/ball-sort-game/",
+		"number": "demo / 002",
+		"headings": [],
+		"passages": []
+	},
+	{
+		"kind": "demo",
+		"slug": "meet-lolla",
+		"title": "Lollapalooza interactive line up",
+		"description": "Reimagine the festival's lineup poster as an interactive listening experience.",
+		"date": "2017-06-14",
+		"tags": [
+			"web-audio",
+			"music",
+			"school-project"
+		],
+		"url": "/demo/meet-lolla/",
+		"number": "demo / 001",
+		"headings": [],
+		"passages": []
+	}
+]

@@ -1,0 +1,23 @@
+---
+// Stats — a row of Stat pairs that wraps (styles/stats.css): the secondary
+// figures under a headline, `1,135` RIDES · `12.1 mph` AVERAGE. A list, one
+// item a pair, so a screen reader hears how many.
+//
+//   <Stats items={[{ value: "1,135", label: "rides" }, { value: "12.1 mph", label: "average" }]} />
+//
+// The runtime twin is ../dom/stat.ts's `stats`.
+import { cx } from "../lib/cx";
+import Stat from "./Stat.astro";
+
+interface Props {
+	items: readonly { label: string; value: string }[];
+	class?: string;
+	[key: string]: unknown;
+}
+
+const { items, class: className, ...rest } = Astro.props;
+---
+
+<ul class={cx("ds-stats", "ds-list-bare", className)} {...rest}>
+	{items.map((it) => <Stat as="li" value={it.value} label={it.label} />)}
+</ul>
