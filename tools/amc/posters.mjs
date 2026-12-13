@@ -29,14 +29,14 @@
  * header) or a v3 API key (32 hex, sent as ?api_key=); its shape decides.
  * Never logged: errors name the path, not the URL. Without a token it warns
  * and exits 0.
+ *
+ * Reads and writes D1, or the files with --json, or both with --json --d1
+ * (store.mjs), as enrich.mjs does: only changed films are written to D1.
  */
-import { readFile, writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { filmKey } from "../../src/widgets/amc/genres.ts";
 import { screeningYear, searchTitle } from "./enrich.mjs";
-
-const AMC_PATH = fileURLToPath(new URL("../../src/data/amc.json", import.meta.url));
-const CACHE_PATH = fileURLToPath(new URL("../../src/data/amc-films.json", import.meta.url));
+import { changedFilms } from "./rows.mjs";
+import { openStores } from "./store.mjs";
 
 export const API = "https://api.themoviedb.org/3";
 /** A film TMDB had nothing for is asked again after this many days. */
@@ -180,8 +180,6 @@ async function main() {
 		console.log("::warning::AMC posters: TMDB_TOKEN is not set — skipping.");
 		return;
 	}
-	const { movies = [] } = JSON.parse(await readFile(AMC_PATH, "utf8"));
-	const cache = JSON.parse(await readFile(CACHE_PATH, "utf8"));
 	const client = tmdbClient(token);
 	// One request at a time, a little apart: well under TMDB's rate limit.
 	const get = async (path, params) => {
@@ -189,17 +187,29 @@ async function main() {
 		return client(path, params);
 	};
 	const today = new Date().toISOString().slice(0, 10);
-	const result = await posters(movies, cache, get, today);
+	const result = await postersStores(openStores(), get, today);
 
 	for (const f of result.found) console.log(`Poster: ${f}`);
 	for (const m of result.missed) console.log(`No TMDB poster: ${m} — asked again in ${RECHECK_DAYS} days.`);
 	for (const f of result.failed) console.log(`::warning::AMC posters: ${f} — will retry next run.`);
 	const all = Object.values(result.cache);
 	console.log(`TMDB posters: ${all.filter((e) => e?.tmdb_poster).length} of ${all.length} films.`);
+}
+
+/** posters() from the read store, its changes written to every store.
+ *  Exported for the tests. */
+export async function postersStores(stores, get, today) {
+	const { movies } = await stores.read.readAmc();
+	const cache = await stores.read.readFilms();
+	const result = await posters(movies, cache, get, today);
 	if (result.changed) {
-		await writeFile(CACHE_PATH, `${JSON.stringify(result.cache, null, "\t")}\n`, "utf8");
-		console.log(`Wrote ${CACHE_PATH}`);
+		const changed = changedFilms(cache, result.cache);
+		for (const store of stores.write) {
+			await store.writeFilms(result.cache, changed);
+			console.log(`Wrote ${Object.keys(changed).length} films to ${store.name}`);
+		}
 	}
+	return result;
 }
 
 if (import.meta.main) {

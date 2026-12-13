@@ -17,15 +17,17 @@
  * gains the AMC movie id when it has none. `poster` on an entry overrides
  * AMC's poster URL.
  *
+ * Reads and writes D1 (amc_orders, amc_films; store.mjs), or with --json the
+ * two files, or with --json --d1 both. Only the films that changed are
+ * written to D1, so a hand edit made there meanwhile isn't overwritten.
+ *
  * Exits 0 even when Wikidata is down: the widget renders uncached films as
  * Other, and the next run fills them in.
  */
-import { readFile, writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { filmKey, genreBucket } from "../../src/widgets/amc/genres.ts";
-
-const AMC_PATH = fileURLToPath(new URL("../../src/data/amc.json", import.meta.url));
-const CACHE_PATH = fileURLToPath(new URL("../../src/data/amc-films.json", import.meta.url));
+import { D1Error } from "../data/d1.mjs";
+import { changedFilms } from "./rows.mjs";
+import { openStores } from "./store.mjs";
 
 const SPARQL = "https://query.wikidata.org/sparql";
 const UA = "tristantimblin.dev-amc-enrich/1.0 (https://tristantimblin.dev; nightly widget data)";
@@ -153,17 +155,25 @@ export async function enrich(movies, cache, lookupFn) {
 	return { cache: sorted, changed, added, failed, pending };
 }
 
-async function main() {
-	const { movies = [] } = JSON.parse(await readFile(AMC_PATH, "utf8"));
-	let cache = {};
-	try {
-		cache = JSON.parse(await readFile(CACHE_PATH, "utf8"));
-	} catch (err) {
-		if (err?.code !== "ENOENT") throw err;
+/** enrich() from the read store, its changes written to every store.
+ *  Exported for the tests. */
+export async function enrichStores(stores, lookupFn) {
+	const { movies } = await stores.read.readAmc();
+	const cache = await stores.read.readFilms();
+	const result = await enrich(movies, cache, lookupFn);
+	if (result.changed) {
+		const changed = changedFilms(cache, result.cache);
+		for (const store of stores.write) {
+			await store.writeFilms(result.cache, changed);
+			console.log(`Wrote ${Object.keys(changed).length} of ${Object.keys(result.cache).length} films to ${store.name}`);
+		}
 	}
+	return result;
+}
 
+async function main() {
 	const pause = () => new Promise((r) => setTimeout(r, 500));
-	const result = await enrich(movies, cache, async (m) => {
+	const result = await enrichStores(openStores(), async (m) => {
 		await pause(); // gentle on the public endpoint
 		return lookup(m);
 	});
@@ -171,16 +181,13 @@ async function main() {
 	for (const a of result.added) console.log(`Added ${a}`);
 	for (const f of result.failed) console.log(`::warning::AMC enrich: ${f} — will retry next run.`);
 	for (const p of result.pending) console.log(`AMC enrich: ${p} is booked and not on Wikidata yet — will retry next run.`);
-	if (result.changed) {
-		await writeFile(CACHE_PATH, `${JSON.stringify(result.cache, null, "\t")}\n`, "utf8");
-		console.log(`Wrote ${Object.keys(result.cache).length} films to ${CACHE_PATH}`);
-	} else {
-		console.log("Every film is cached — nothing to do.");
-	}
+	if (!result.changed) console.log("Every film is cached — nothing to do.");
 }
 
 if (import.meta.main) {
 	main().catch((err) => {
 		console.log(`::warning::AMC enrich failed: ${err?.stack ?? err}`);
+		// Wikidata being down is a warning; D1 refusing the write is a failure.
+		if (err instanceof D1Error) process.exitCode = 1;
 	});
 }

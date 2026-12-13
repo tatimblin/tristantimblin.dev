@@ -74,6 +74,19 @@ they publish only what the site already does.
   imports once with `importSQL` (`src/bike/import.ts`). Tools: `totals`,
   `months`, `longest_ride` (not available until rides are collected).
 
+## Collected elsewhere
+
+- **amc** (`src/amc/`, migration `0006_amc.sql`). The A-List history from
+  Cinemoo, which refuses Cloudflare's IPs: the homelab runner collects it
+  (`.github/workflows/amc.yml`, `tools/amc/*.mjs`) and writes D1 over the
+  REST API (`tools/data/d1.mjs`, `CLOUDFLARE_API_TOKEN` with D1: Edit). No
+  cron here; with no `collect`, its snapshot is built from D1 on request:
+  `{ amc, films }`, today's `amc.json` and `amc-films.json`. `amc_orders`
+  keeps each order's CSV row (`raw`: seats, price, order number) privately;
+  `amc_films` is hand-editable and never deleted from. The committed files
+  import once with `importSQL` (`src/amc/import.ts`). Tools: `recent`,
+  `counts`, `film` (seen films only: no prices, seats, ids or bookings).
+
 ## Run and deploy
 
 ```sh
