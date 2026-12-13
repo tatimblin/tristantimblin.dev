@@ -18,36 +18,49 @@
 import { z } from "zod";
 import { defineCapability, ToolRefusal, type ToolContext } from "../core/capability";
 import { count, shortDate } from "../core/format";
-import { hevyWeeks, type HevyWeek } from "../tools/data";
+import { githubContributions, hevyWeeks, type HevyWeek } from "../tools/data";
 import { tally } from "../widgets";
-import type { TallyData } from "../widgets/tally";
+import { deltaWords, type TallyData } from "../widgets/tally";
 
-export const SOURCES = ["gym"] as const;
+export const SOURCES = ["gym", "code"] as const;
 export type ActivitySource = (typeof SOURCES)[number];
 
-export const MEASURES = ["days", "workouts"] as const;
+export const MEASURES = ["days", "workouts", "contributions"] as const;
 export type Measure = (typeof MEASURES)[number];
 
-export const PERIODS = ["this_week", "last_week"] as const;
+export const PERIODS = ["this_week", "last_week", "last_7_days", "last_30_days"] as const;
 export type Period = (typeof PERIODS)[number];
 
 /** The measures each source counts, its default first. */
 export const MEASURES_OF: Record<ActivitySource, readonly Measure[]> = {
 	gym: ["days", "workouts"],
+	code: ["contributions", "days"],
 };
 
 /** The periods each source can answer today. */
 export const PERIODS_OF: Record<ActivitySource, readonly Period[]> = {
 	gym: ["this_week", "last_week"],
+	code: ["this_week", "last_week", "last_7_days", "last_30_days"],
 };
 
 /** How a source is named on its card. */
-const SOURCE_TITLE: Record<ActivitySource, string> = { gym: "gym" };
+const SOURCE_TITLE: Record<ActivitySource, string> = { gym: "gym", code: "GitHub" };
 
-/** How each measure is said: its verb (past and perfect) and its noun. */
-const SAY: Record<Measure, { past: string; perfect: string; one: string; other: string }> = {
-	days: { past: "trained on", perfect: "trained on", one: "day", other: "days" },
-	workouts: { past: "logged", perfect: "logged", one: "workout", other: "workouts" },
+/** The card's name (its client renderer), by source. */
+const SOURCE_NAME: Record<ActivitySource, string> = { gym: "hevy", code: "github" };
+
+type Say = { past: string; perfect: string; one: string; other: string };
+
+/** How each source's measures are said: the verb (past and perfect) and the noun. */
+const SAY: Record<ActivitySource, Partial<Record<Measure, Say>>> = {
+	gym: {
+		days: { past: "trained on", perfect: "trained on", one: "day", other: "days" },
+		workouts: { past: "logged", perfect: "logged", one: "workout", other: "workouts" },
+	},
+	code: {
+		contributions: { past: "made", perfect: "made", one: "contribution", other: "contributions" },
+		days: { past: "was active on", perfect: "been active on", one: "day", other: "days" },
+	},
 };
 
 /** What an adapter returns: the card (bar its title, which the period
@@ -129,15 +142,106 @@ async function gym(measure: Measure, period: Period, ctx: ToolContext): Promise<
 	};
 }
 
+// CODE -------------------------------------------------------------------------
+//
+// The GitHub contribution calendar (commits, pull requests, issues and
+// reviews, private repositories counted but never named), one count a day.
+// The Data Worker's `contributions` sums the last N days through the last
+// day stored, so a span that ends earlier is the difference of two sums.
+
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+
+type Span = { contributions: number; activeDays: number; busiest?: { date: string; contributions: number } | null };
+
+/** The calendar from `from` through `last`, the last day stored. */
+async function since(from: string, last: string, ctx: ToolContext): Promise<Span> {
+	if (from > last) return { contributions: 0, activeDays: 0, busiest: null };
+	const c = await ctx.load(githubContributions, { days: daysBetween(from, last) + 1 });
+	return { contributions: c.contributions, activeDays: c.activeDays ?? 0, busiest: c.busiestDay ?? null };
+}
+
+/** The calendar from `from` to `to`: one sum when it runs to the last day
+ *  stored (with the busiest day), else the difference of two. */
+async function span(from: string, to: string, last: string, ctx: ToolContext): Promise<Span> {
+	if (to >= last) return since(from, last, ctx);
+	const [all, after] = await Promise.all([since(from, last, ctx), since(addDays(to, 1), last, ctx)]);
+	return minus(all, after);
+}
+
+/** What's in `all` but not in `after`, its tail. */
+const minus = (all: Span, after: Span): Span => ({ contributions: all.contributions - after.contributions, activeDays: all.activeDays - after.activeDays });
+
+async function code(measure: Measure, period: Period, ctx: ToolContext): Promise<Counted> {
+	// The last day stored: a one-day read names it.
+	const head = await ctx.load(githubContributions, { days: 1 });
+	const last = head.to;
+	if (!last) return { none: "My GitHub log is empty right now.", facts: [], note: "No card: the Data Worker has no GitHub days stored. Say so; never give a count." };
+	const rolling = period === "last_7_days" || period === "last_30_days";
+	const len = period === "last_30_days" ? 30 : 7;
+	const monday = addDays(mondayOf(ctx.today), period === "last_week" ? -7 : 0);
+	// A rolling span ends on the last whole day: today, if stored, has only
+	// the nightly read's first hours.
+	const end = last >= ctx.today ? addDays(ctx.today, -1) : last;
+	const from = rolling ? addDays(end, -(len - 1)) : monday;
+	const to = rolling ? end : addDays(monday, 6);
+	const week = period === "this_week" ? "This week" : "Last week";
+	if (from > last)
+		return {
+			none: `My GitHub log runs through ${shortDate(last)}, so there's nothing in it for ${period === "this_week" ? "this week yet" : `the week of ${shortDate(monday)}`}.`,
+			facts: [last, monday],
+			note: "No card: the week has no days in the log yet. Say so; never give a count for it.",
+		};
+	const through = last < to ? last : to;
+	// Not over while it runs to today: the nightly read has only its first hours.
+	const partial = !rolling && (last < to || to >= ctx.today);
+	// Like for like, for a rolling span: the same number of days just before.
+	const [s, before] = await Promise.all([span(from, to, last, ctx), rolling ? span(addDays(from, -len), addDays(from, -1), last, ctx) : null]);
+	const label = rolling ? `the last ${len} days` : week.toLowerCase();
+	const lead = rolling
+		? `In the last ${len} days (${shortDate(from)} – ${shortDate(to)}),`
+		: partial
+			? `${week}, through ${shortDate(through)},`
+			: `${week} (${shortDate(from)} – ${shortDate(to)}),`;
+	const pick = (x: Span) => (measure === "days" ? x.activeDays : x.contributions);
+	const value = pick(s);
+	const compare = before ? { label: `the ${len} days before`, value: pick(before), display: count(pick(before)), delta: value - pick(before) } : undefined;
+	const items = [
+		measure === "days" ? { label: "contributions", value: count(s.contributions) } : { label: "active days", value: count(s.activeDays) },
+		...(s.busiest ? [{ label: "busiest day", value: `${shortDate(s.busiest.date)} (${count(s.busiest.contributions)})` }] : []),
+	];
+	return {
+		card: {
+			metric: measure === "days" ? "active days" : "contributions",
+			value,
+			display: count(value),
+			unit: measure === "days" ? { one: "active day", other: "active days" } : { one: "contribution", other: "contributions" },
+			window: { label, from, to, through, rolling, partial },
+			exact: true,
+			...(compare ? { compare } : {}),
+			items,
+			href: "https://github.com/tatimblin",
+		},
+		lead,
+		...(compare ? { more: compare.delta ? `That's ${deltaWords(compare.delta, count)} than ${compare.label}.` : `That's the same as ${compare.label}.` } : {}),
+		facts: [from, to, through, last, s.contributions, s.activeDays, ...(s.busiest ? [s.busiest.date, s.busiest.contributions] : []), `${len} days`],
+		note: [
+			"GitHub's contribution calendar: commits, pull requests, issues and reviews, private repositories included. Call them contributions, not commits.",
+			`The log is read once a day, early morning Pacific; its last day is ${last}${last === ctx.today ? ", which had barely begun" : ""}.`,
+			...(rolling ? [`A rolling ${len} days ending on the last day stored, compared with the ${len} days before.`] : ["Calendar week, Monday to Sunday."]),
+			...(partial ? ["The week isn't over: say \"so far\"."] : []),
+		].join(" "),
+	};
+}
+
 // THE CAPABILITY ---------------------------------------------------------------
 
-const ADAPTERS: Record<ActivitySource, (m: Measure, p: Period, ctx: ToolContext) => Promise<Counted>> = { gym };
+const ADAPTERS: Record<ActivitySource, (m: Measure, p: Period, ctx: ToolContext) => Promise<Counted>> = { gym, code };
 
 /** The template sentence: the lead, the count, then the rest. */
 export function activityText(r: ActivityResult | null): string {
 	if (!r) return "I can't reach my activity data right now.";
 	if ("none" in r) return r.none;
-	const say = SAY[r.measure];
+	const say = SAY[r.source][r.measure]!;
 	const partial = r.card.window.partial;
 	const n = r.card.value;
 	const head = `${r.lead} I${partial ? "'ve" : ""} ${partial ? say.perfect : say.past} ${r.card.display} ${plural(n, say.one, say.other)}.`;
@@ -150,16 +254,20 @@ export const activity = defineCapability({
 	topic: "how often he does things",
 	hint: "how many days I trained at the gym this week",
 	description:
-		"How many times Tristan did something over a period, as a count card. source \"gym\" (his Hevy workout log, Monday-to-Sunday weeks through yesterday; his plan is Tuesday to Saturday): measure \"days\" (days trained) or \"workouts\". period \"this_week\" or \"last_week\". A pair the source can't answer is refused with the reason.",
+		"How many times Tristan did something over a period, as a count card. source \"gym\" (his Hevy workout log, Monday-to-Sunday weeks through yesterday; his plan is Tuesday to Saturday): measure \"days\" (days trained) or \"workouts\"; period \"this_week\" or \"last_week\". source \"code\" (his GitHub contribution calendar: commits, pull requests, issues, reviews): measure \"contributions\" or \"days\" (days with any); any period, \"last_7_days\" and \"last_30_days\" being rolling. A pair the source can't answer is refused with the reason.",
 	input: z
 		.object({
-			source: z.enum(SOURCES).describe("Where the count comes from: \"gym\" (Hevy workouts)."),
-			measure: z.enum(MEASURES).describe("What's counted: gym takes \"days\" (days trained) or \"workouts\"."),
-			period: z.enum(PERIODS).describe("The period, from today's date: \"this_week\" (Monday through yesterday) or \"last_week\"."),
+			source: z.enum(SOURCES).describe("Where the count comes from: \"gym\" (Hevy workouts) or \"code\" (GitHub contributions: commits, PRs and the like)."),
+			measure: z
+				.enum(MEASURES)
+				.describe("What's counted: gym takes \"days\" (days trained) or \"workouts\"; code takes \"contributions\" or \"days\" (days with a contribution)."),
+			period: z
+				.enum(PERIODS)
+				.describe("The period, from today's date: \"this_week\" (Monday on), \"last_week\", or (code only) the rolling \"last_7_days\" or \"last_30_days\"."),
 		})
 		.strict(),
 	trust: "own",
-	sources: [hevyWeeks],
+	sources: [hevyWeeks, githubContributions],
 	ttlSeconds: 300,
 	run: async ({ source, measure, period }, ctx) => {
 		if (!MEASURES_OF[source].includes(measure)) throw new ToolRefusal(`${source} counts ${MEASURES_OF[source].join(" or ")}, not ${measure}.`);
@@ -184,6 +292,6 @@ export const activity = defineCapability({
 		];
 	},
 	toText: (r) => activityText(r),
-	toWidget: (r) => (r && !("none" in r) ? tally.make({ name: r.source === "gym" ? "hevy" : r.source, title: `${SOURCE_TITLE[r.source]} · ${r.card.window.label}`, ...r.card }) : null),
+	toWidget: (r) => (r && !("none" in r) ? tally.make({ name: SOURCE_NAME[r.source], title: `${SOURCE_TITLE[r.source]} · ${r.card.window.label}`, ...r.card }) : null),
 	suggestions: [],
 });

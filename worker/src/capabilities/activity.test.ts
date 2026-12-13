@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { REGISTRY } from ".";
 import { ungrounded } from "../ai/shared";
 import { memoryLoader } from "../core/source";
+import { pacificToday } from "../core/format";
 import { dataStub } from "../tools/data-stub";
 
 /** Runs activity on the stand-in Data Worker, as of `today`. */
@@ -56,4 +57,68 @@ describe("activity: gym", () => {
 		expect(def.input_schema).toMatchObject({ required: ["source", "measure", "period"], additionalProperties: false });
 		expect(REGISTRY.topical.map((c) => c.name)).not.toContain("activity");
 	});
+});
+
+describe("activity: code", () => {
+	test("this week, partial: contributions so far, the busiest day, a tally card", async () => {
+		// Saturday Dec 12, 2026: the nightly read has today, barely begun.
+		const o = await run({ source: "code", measure: "contributions", period: "this_week" });
+		expect(o.ok).toBe(true);
+		expect(o.text).toBe("This week, through Dec 12, I've made 15 contributions.");
+		const w = o.widgets[0]!;
+		expect(w.kind).toBe("tally");
+		expect(w.data).toMatchObject({
+			name: "github",
+			title: "GitHub · this week",
+			value: 15,
+			window: { from: "2026-12-07", to: "2026-12-13", through: "2026-12-12", partial: true, rolling: false },
+			items: [
+				{ label: "active days", value: "5" },
+				{ label: "busiest day", value: "Dec 7 (5)" },
+			],
+		});
+		expect(w.data).not.toHaveProperty("compare");
+		expect(grounded(o)).toEqual([]);
+	});
+	test("on Sunday this week isn't over: today is only the nightly read's first hours", async () => {
+		const o = await run({ source: "code", measure: "contributions", period: "this_week" }, "2026-12-13");
+		expect(o.text).toBe("This week, through Dec 13, I've made 15 contributions.");
+		expect(o.widgets[0]!.data).toMatchObject({ window: { through: "2026-12-13", partial: true } });
+	});
+	test("last week, whole: active days, the difference of two sums", async () => {
+		const calls: { source: string; tool: string; input: Record<string, unknown> }[] = [];
+		const call = REGISTRY.call("activity", { source: "code", measure: "days", period: "last_week" }, "2026-12-12")!;
+		const o = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: dataStub("2026-12-12", calls) }), today: "2026-12-12" });
+		expect(o.text).toBe("Last week (Nov 30 – Dec 6), I was active on 5 days.");
+		expect(o.widgets[0]!.data).toMatchObject({ title: "GitHub · last week", value: 5, window: { partial: false, through: "2026-12-06" } });
+		expect(calls.map((c) => c.input.days)).toEqual([1, 13, 6]);
+		expect(grounded(o)).toEqual([]);
+	});
+	test("the last 30 days, rolling: compared with the 30 days before", async () => {
+		const o = await run({ source: "code", measure: "contributions", period: "last_30_days" });
+		const d = o.widgets[0]!.data as { value: number; compare: { label: string; value: number; delta: number }; window: unknown };
+		expect(d.window).toMatchObject({ from: "2026-11-12", to: "2026-12-11", rolling: true, partial: false });
+		expect(d.compare.label).toBe("the 30 days before");
+		expect(d.compare.delta).toBe(d.value - d.compare.value);
+		expect(o.text).toStartWith(`In the last 30 days (Nov 12 – Dec 11), I made ${d.value} contributions. That's `);
+		expect(grounded(o)).toEqual([]);
+	});
+	test("the last 7 days end yesterday (today is only begun): the same as the 7 days before", async () => {
+		const o = await run({ source: "code", measure: "contributions", period: "last_7_days" });
+		expect(o.text).toBe("In the last 7 days (Dec 5 – Dec 11), I made 15 contributions. That's the same as the 7 days before.");
+	});
+	test("pairs a source can't answer are refused with what it takes", async () => {
+		const a = await run({ source: "code", measure: "workouts", period: "this_week" });
+		expect(a.ok).toBe(false);
+		expect(a.refused).toContain("contributions or days");
+		const b = await run({ source: "gym", measure: "days", period: "last_7_days" });
+		expect(b.ok).toBe(false);
+		expect(b.refused).toContain("this_week, last_week");
+	});
+});
+
+test("today is San Francisco's date, not UTC's", () => {
+	// 5pm Sunday in San Francisco is already Monday in UTC.
+	expect(pacificToday(new Date("2026-12-14T01:00:00Z"))).toBe("2026-12-13");
+	expect(pacificToday(new Date("2026-12-14T09:00:00Z"))).toBe("2026-12-14");
 });
