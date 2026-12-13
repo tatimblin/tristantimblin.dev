@@ -3,9 +3,9 @@ import stringWidth from "string-width";
 import { checkEvent, type WidgetEvent } from "../core/events";
 import { plain, truncate } from "./ansi";
 import type { AnsiContext } from "./define";
-import { box, list, quote, stat, WIDGETS, widgetKind } from "./index";
+import { box, list, quote, quoteLine, stat, WIDGETS, widgetKind } from "./index";
 import type { ListData } from "./list";
-import type { QuoteData } from "./quote";
+import type { QuoteData, QuoteLineData } from "./quote";
 import type { StatData } from "./stat";
 
 const LIFETIME: StatData = {
@@ -76,6 +76,18 @@ const QUOTES: QuoteData = {
 /** One quote, no meta, no link, a word too long for any line. */
 const BARE: QuoteData = { title: "a quote", items: [{ text: `Short words then ${"supercalifragilistic".repeat(4)} and more.` }] };
 
+/** quote@2: one line of a post, from its title and date, linked. */
+const LINE: QuoteLineData = {
+	name: "posts",
+	title: "txt / 001 · The workbench",
+	text: "Hacked-together tools have a knack for enduring, and a dashboard nobody owns is the one everybody opens.",
+	post: "No Honey, We Have a Dashboard at Home",
+	date: "May 22, 2023",
+	slug: "no-honey-we-have-a-dashboard-at-home",
+	anchor: "the-workbench",
+	href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench",
+};
+
 const WIDTHS = [40, 80, 120];
 const CTXS: AnsiContext[] = [];
 for (const width of WIDTHS)
@@ -87,10 +99,15 @@ const show = (lines: string[]) => "\n" + lines.join("\n").replaceAll("\x1b", "\\
 /** A line's width as a reader sees it, measured with its codes removed. */
 const seen = (line: string) => stringWidth(plain(line));
 
-const CASES = { stat: { kind: stat, data: [LIFETIME, SONG, LONG] }, list: { kind: list, data: [WEEK, POSTS] }, quote: { kind: quote, data: [QUOTES, BARE] } } as const;
+const CASES = {
+	"stat@1": { kind: stat, data: [LIFETIME, SONG, LONG] },
+	"list@1": { kind: list, data: [WEEK, POSTS] },
+	"quote@1": { kind: quote, data: [QUOTES, BARE] },
+	"quote@2": { kind: quoteLine, data: [LINE] },
+} as const;
 
 for (const [name, { kind, data }] of Object.entries(CASES))
-	describe(`${name}@1 ansi`, () => {
+	describe(`${name} ansi`, () => {
 		for (const ctx of CTXS)
 			test(label(ctx), () => {
 				// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -104,6 +121,7 @@ describe("every line fits its width", () => {
 		...[LIFETIME, SONG, LONG].map((d) => [`stat ${d.title}`, (c: AnsiContext) => stat.ansi(d, c)] as [string, (c: AnsiContext) => string[]]),
 		...[WEEK, POSTS].map((d) => [`list ${d.title}`, (c: AnsiContext) => list.ansi(d, c)] as [string, (c: AnsiContext) => string[]]),
 		...[QUOTES, BARE].map((d) => [`quote ${d.title}`, (c: AnsiContext) => quote.ansi(d, c)] as [string, (c: AnsiContext) => string[]]),
+		[`quote@2 ${LINE.title}`, (c: AnsiContext) => quoteLine.ansi(LINE, c)] as [string, (c: AnsiContext) => string[]],
 	];
 	for (const [name, render] of all)
 		test(name, () => {
@@ -231,6 +249,16 @@ describe("schemas", () => {
 		expect(ok({ ...LIFETIME, items: Array(5).fill({ label: "a", value: "b" }) })).toBe(false);
 		expect(ok({ ...SONG, value: 5 })).toBe(false);
 	});
+	test("quote@2: one plain line, the words, the post and date, the link", () => {
+		expect(quoteLine.text(LINE)).toBe(`“${LINE.text}” — ${LINE.post}, ${LINE.date} (${LINE.href})`);
+	});
+	test("quote@2 rejects what it can't draw: a slug or anchor that isn't one, a link that isn't https", () => {
+		const ok = (d: unknown) => quoteLine.schema.safeParse(d).success;
+		expect(ok(LINE)).toBe(true);
+		expect(ok({ ...LINE, slug: "../etc" })).toBe(false);
+		expect(ok({ ...LINE, anchor: "a b" })).toBe(false);
+		expect(ok({ ...LINE, href: "http://x.test/" })).toBe(false);
+	});
 	test("quote rejects what it can't draw", () => {
 		const ok = (d: unknown) => quote.schema.safeParse(d).success;
 		expect(ok(QUOTES)).toBe(true);
@@ -253,7 +281,7 @@ describe("schemas", () => {
 
 describe("the registry", () => {
 	test("every kind by kind@v, box kept", () => {
-		expect([...WIDGETS.keys()]).toEqual(["box@1", "stat@1", "list@1", "quote@1"]);
+		expect([...WIDGETS.keys()]).toEqual(["box@1", "stat@1", "list@1", "quote@1", "quote@2"]);
 		expect(widgetKind("stat", 1)).toBe(stat);
 		expect(widgetKind("box", 1)).toBe(box);
 		expect(widgetKind("stat", 2)).toBeUndefined();

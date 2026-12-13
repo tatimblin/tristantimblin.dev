@@ -779,3 +779,135 @@ exports[`quote@1 ansi 120 cols, color 256, ascii, osc8 1`] = `
 \\e[2m+--------------------------------------------------------------+\\e[0m
 "
 `;
+
+exports[`quote@2 ansi 40 cols, color none, unicode 1`] = `
+"
+╭┄ txt / 001 · The workbench ┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Hacked-together tools have a knack ┆
+┆ │ for enduring, and a dashboard      ┆
+┆ │ nobody owns is the one everybody   ┆
+┆ │ opens.                             ┆
+┆   — No Honey, We Have a Dashboard at ┆
+┆     Home · May 22, 2023              ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@2 ansi 40 cols, color none, ascii 1`] = `
+"
++- txt / 001 · The workbench ----------+
+| | Hacked-together tools have a knack |
+| | for enduring, and a dashboard      |
+| | nobody owns is the one everybody   |
+| | opens.                             |
+|   - No Honey, We Have a Dashboard at |
+|     Home · May 22, 2023              |
++--------------------------------------+
+"
+`;
+
+exports[`quote@2 ansi 40 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mHacked-together tools have a knack \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mfor enduring, and a dashboard      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mnobody owns is the one everybody   \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mopens.                             \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at\\e[0m\\e]8;;\\e\\ \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m     \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mHome · May 22, 2023\\e[0m\\e]8;;\\e\\              \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@2 ansi 40 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m----------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mHacked-together tools have a knack \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mfor enduring, and a dashboard      \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mnobody owns is the one everybody   \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mopens.                             \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at\\e[0m\\e]8;;\\e\\ \\e[2m|\\e[0m
+\\e[2m|\\e[0m     \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mHome · May 22, 2023\\e[0m\\e]8;;\\e\\              \\e[2m|\\e[0m
+\\e[2m+--------------------------------------+\\e[0m
+"
+`;
+
+exports[`quote@2 ansi 80 cols, color none, unicode 1`] = `
+"
+╭┄ txt / 001 · The workbench ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Hacked-together tools have a knack for enduring, and a ┆
+┆ │ dashboard nobody owns is the one everybody opens.      ┆
+┆   — No Honey, We Have a Dashboard at Home · May 22, 2023 ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@2 ansi 80 cols, color none, ascii 1`] = `
+"
++- txt / 001 · The workbench ------------------------------+
+| | Hacked-together tools have a knack for enduring, and a |
+| | dashboard nobody owns is the one everybody opens.      |
+|   - No Honey, We Have a Dashboard at Home · May 22, 2023 |
++----------------------------------------------------------+
+"
+`;
+
+exports[`quote@2 ansi 80 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mHacked-together tools have a knack for enduring, and a \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mdashboard nobody owns is the one everybody opens.      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at Home · May 22, 2023\\e[0m\\e]8;;\\e\\ \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@2 ansi 80 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m------------------------------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mHacked-together tools have a knack for enduring, and a \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mdashboard nobody owns is the one everybody opens.      \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at Home · May 22, 2023\\e[0m\\e]8;;\\e\\ \\e[2m|\\e[0m
+\\e[2m+----------------------------------------------------------+\\e[0m
+"
+`;
+
+exports[`quote@2 ansi 120 cols, color none, unicode 1`] = `
+"
+╭┄ txt / 001 · The workbench ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+┆ │ Hacked-together tools have a knack for enduring, and a ┆
+┆ │ dashboard nobody owns is the one everybody opens.      ┆
+┆   — No Honey, We Have a Dashboard at Home · May 22, 2023 ┆
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+"
+`;
+
+exports[`quote@2 ansi 120 cols, color none, ascii 1`] = `
+"
++- txt / 001 · The workbench ------------------------------+
+| | Hacked-together tools have a knack for enduring, and a |
+| | dashboard nobody owns is the one everybody opens.      |
+|   - No Honey, We Have a Dashboard at Home · May 22, 2023 |
++----------------------------------------------------------+
+"
+`;
+
+exports[`quote@2 ansi 120 cols, color 256, unicode, osc8 1`] = `
+"
+\\e[2m╭┄\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mHacked-together tools have a knack for enduring, and a \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m \\e[2m│ \\e[0mdashboard nobody owns is the one everybody opens.      \\e[2m┆\\e[0m
+\\e[2m┆\\e[0m   — \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at Home · May 22, 2023\\e[0m\\e]8;;\\e\\ \\e[2m┆\\e[0m
+\\e[2m╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯\\e[0m
+"
+`;
+
+exports[`quote@2 ansi 120 cols, color 256, ascii, osc8 1`] = `
+"
+\\e[2m+-\\e[0m \\e[2mtxt / 001 · The workbench\\e[0m \\e[2m------------------------------+\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mHacked-together tools have a knack for enduring, and a \\e[2m|\\e[0m
+\\e[2m|\\e[0m \\e[2m| \\e[0mdashboard nobody owns is the one everybody opens.      \\e[2m|\\e[0m
+\\e[2m|\\e[0m   - \\e]8;;https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench\\e\\\\e[38;5;26mNo Honey, We Have a Dashboard at Home · May 22, 2023\\e[0m\\e]8;;\\e\\ \\e[2m|\\e[0m
+\\e[2m+----------------------------------------------------------+\\e[0m
+"
+`;
