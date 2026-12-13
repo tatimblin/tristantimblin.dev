@@ -105,6 +105,13 @@ const props = Astro.props;
 		max-width: var(--measure-note);
 		white-space: pre-line;
 	}
+	/* Claude's own words (a text event `by: "model"`): a faint ≈ before
+	   them, for "in its words, not the data's". Decoration only: the
+	   alternative text after the slash is empty, so it isn't read out. */
+	.chat-page :global(.chat-text[data-by="model"])::before {
+		content: "≈ " / "";
+		color: var(--text-tertiary);
+	}
 	/* A tool line that wraps continues after its "▸ ", not under it. */
 	.chat-page :global(.chat-tool) {
 		padding-inline-start: 2ch;

@@ -146,6 +146,9 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 			switch (e.type) {
 				case "text": {
 					const p = el("p", "chat-text");
+					// Claude's own words wear a faint ≈ (ChatLayout): checked, but
+					// not word for word from the data, as a template's are.
+					if (e.by) p.dataset.by = e.by;
 					add(e.id, p);
 					drawn = true;
 					return type(p, e.delta);
