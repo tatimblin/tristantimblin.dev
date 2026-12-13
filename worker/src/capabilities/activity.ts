@@ -163,11 +163,13 @@ async function since(from: string, last: string, ctx: ToolContext): Promise<Span
 /** The calendar from `from` to `to`: one sum when it runs to the last day
  *  stored (with the busiest day), else the difference of two. */
 async function span(from: string, to: string, last: string, ctx: ToolContext): Promise<Span> {
-	const all = await since(from, last, ctx);
-	if (to >= last) return all;
-	const after = await since(addDays(to, 1), last, ctx);
-	return { contributions: all.contributions - after.contributions, activeDays: all.activeDays - after.activeDays };
+	if (to >= last) return since(from, last, ctx);
+	const [all, after] = await Promise.all([since(from, last, ctx), since(addDays(to, 1), last, ctx)]);
+	return minus(all, after);
 }
+
+/** What's in `all` but not in `after`, its tail. */
+const minus = (all: Span, after: Span): Span => ({ contributions: all.contributions - after.contributions, activeDays: all.activeDays - after.activeDays });
 
 async function code(measure: Measure, period: Period, ctx: ToolContext): Promise<Counted> {
 	// The last day stored: a one-day read names it.
@@ -177,26 +179,29 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 	const rolling = period === "last_7_days" || period === "last_30_days";
 	const len = period === "last_30_days" ? 30 : 7;
 	const monday = addDays(mondayOf(ctx.today), period === "last_week" ? -7 : 0);
-	const from = rolling ? addDays(last, -(len - 1)) : monday;
-	const to = rolling ? last : addDays(monday, 6);
+	// A rolling span ends on the last whole day: today, if stored, has only
+	// the nightly read's first hours.
+	const end = last >= ctx.today ? addDays(ctx.today, -1) : last;
+	const from = rolling ? addDays(end, -(len - 1)) : monday;
+	const to = rolling ? end : addDays(monday, 6);
+	const week = period === "this_week" ? "This week" : "Last week";
 	if (from > last)
 		return {
-			none: `My GitHub log runs through ${shortDate(last)}, so there's nothing in it for this week yet.`,
+			none: `My GitHub log runs through ${shortDate(last)}, so there's nothing in it for ${period === "this_week" ? "this week yet" : `the week of ${shortDate(monday)}`}.`,
 			facts: [last, monday],
 			note: "No card: the week has no days in the log yet. Say so; never give a count for it.",
 		};
 	const through = last < to ? last : to;
 	// Not over while it runs to today: the nightly read has only its first hours.
 	const partial = !rolling && (last < to || to >= ctx.today);
-	const s = await span(from, to, last, ctx);
-	// Like for like: the same number of days just before, for a rolling span.
-	const before = rolling ? await span(addDays(from, -len), addDays(from, -1), last, ctx) : null;
-	const label = rolling ? `the last ${len} days` : period === "this_week" ? "this week" : "last week";
+	// Like for like, for a rolling span: the same number of days just before.
+	const [s, before] = await Promise.all([span(from, to, last, ctx), rolling ? span(addDays(from, -len), addDays(from, -1), last, ctx) : null]);
+	const label = rolling ? `the last ${len} days` : week.toLowerCase();
 	const lead = rolling
 		? `In the last ${len} days (${shortDate(from)} – ${shortDate(to)}),`
 		: partial
-			? `${period === "this_week" ? "This week" : "Last week"}, through ${shortDate(through)},`
-			: `${period === "this_week" ? "This week" : "Last week"} (${shortDate(from)} – ${shortDate(to)}),`;
+			? `${week}, through ${shortDate(through)},`
+			: `${week} (${shortDate(from)} – ${shortDate(to)}),`;
 	const pick = (x: Span) => (measure === "days" ? x.activeDays : x.contributions);
 	const value = pick(s);
 	const compare = before ? { label: `the ${len} days before`, value: pick(before), display: count(pick(before)), delta: value - pick(before) } : undefined;

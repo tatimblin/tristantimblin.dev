@@ -58,3 +58,6 @@ export function recentMonths(today: string, n = 18): string[] {
 	}
 	return out;
 }
+
+/** Today in San Francisco, "YYYY-MM-DD": the sources' days are Pacific. */
+export const pacificToday = (now = new Date()) => now.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });

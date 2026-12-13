@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { REGISTRY } from ".";
 import { ungrounded } from "../ai/shared";
 import { memoryLoader } from "../core/source";
+import { pacificToday } from "../core/format";
 import { dataStub } from "../tools/data-stub";
 
 /** Runs activity on the stand-in Data Worker, as of `today`. */
@@ -96,15 +97,15 @@ describe("activity: code", () => {
 	test("the last 30 days, rolling: compared with the 30 days before", async () => {
 		const o = await run({ source: "code", measure: "contributions", period: "last_30_days" });
 		const d = o.widgets[0]!.data as { value: number; compare: { label: string; value: number; delta: number }; window: unknown };
-		expect(d.window).toMatchObject({ from: "2026-11-13", to: "2026-12-12", rolling: true, partial: false });
+		expect(d.window).toMatchObject({ from: "2026-11-12", to: "2026-12-11", rolling: true, partial: false });
 		expect(d.compare.label).toBe("the 30 days before");
 		expect(d.compare.delta).toBe(d.value - d.compare.value);
-		expect(o.text).toStartWith(`In the last 30 days (Nov 13 – Dec 12), I made ${d.value} contributions. That's `);
+		expect(o.text).toStartWith(`In the last 30 days (Nov 12 – Dec 11), I made ${d.value} contributions. That's `);
 		expect(grounded(o)).toEqual([]);
 	});
-	test("the last 7 days: the same as the 7 days before", async () => {
+	test("the last 7 days end yesterday (today is only begun): the same as the 7 days before", async () => {
 		const o = await run({ source: "code", measure: "contributions", period: "last_7_days" });
-		expect(o.text).toBe("In the last 7 days (Dec 6 – Dec 12), I made 15 contributions. That's the same as the 7 days before.");
+		expect(o.text).toBe("In the last 7 days (Dec 5 – Dec 11), I made 15 contributions. That's the same as the 7 days before.");
 	});
 	test("pairs a source can't answer are refused with what it takes", async () => {
 		const a = await run({ source: "code", measure: "workouts", period: "this_week" });
@@ -114,4 +115,10 @@ describe("activity: code", () => {
 		expect(b.ok).toBe(false);
 		expect(b.refused).toContain("this_week, last_week");
 	});
+});
+
+test("today is San Francisco's date, not UTC's", () => {
+	// 5pm Sunday in San Francisco is already Monday in UTC.
+	expect(pacificToday(new Date("2026-12-14T01:00:00Z"))).toBe("2026-12-13");
+	expect(pacificToday(new Date("2026-12-14T09:00:00Z"))).toBe("2026-12-14");
 });
