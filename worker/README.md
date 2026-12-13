@@ -293,6 +293,9 @@ conversation, start to end. No line ever holds an IP, a user agent, the
 question or the reply. (A GET, or a deploy without `CHAT_SIGNING_KEY`, has
 no conversation: each question gets a fresh `cid` and `turn` 1.)
 
+Deployed, they're kept in Workers Logs, with invocation logs off (those
+would store the URL, a GET's `?q=`, and headers).
+
 ## Token usage
 
 Each Claude request logs one JSON line (no question, no IP; the `cid` and

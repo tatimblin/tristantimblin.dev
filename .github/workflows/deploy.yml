@@ -8,9 +8,11 @@ name: Deploy site to Cloudflare Pages
 #                         only content/data changed: build + smoke + deploy, no suite.
 #   workflow_dispatch   → as a master push with code changes.
 # The /ask Worker (worker/) deploys after the site, from master pushes that
-# touch worker/** (and manual runs), only while the repository variable
-# ASK_WORKER_DEPLOY is 'true': see the deploy-worker job. Data changes never
-# need it: the Worker reads the datasets the site publishes (worker/README.md).
+# touch worker/** or a data file it bundles (src/data/posts.json,
+# src/data/bike-stats.csv), and manual runs, only while the repository variable
+# ASK_WORKER_DEPLOY is 'true': see the deploy-worker job. Other data changes
+# never need it: the Worker reads the datasets the site publishes
+# (worker/README.md).
 # The nightly data refresh (nightly.yml) pushes with GITHUB_TOKEN, which does NOT
 # trigger this workflow; it calls build-deploy.yml itself.
 on:
@@ -47,7 +49,8 @@ jobs:
       # not excluded by any `!` line. So `code` is true when at least one changed
       # file is outside the content/docs/data set (worker/** is code: the chat
       # core's unit tests run). `worker` is true when the Worker's code or
-      # config changed (its README alone doesn't count). (Nightly data commits never
+      # config changed (its README alone doesn't count), or a data file it
+      # bundles (one brace pattern: `every` ANDs the lines). (Nightly data commits never
       # reach here: they're pushed with GITHUB_TOKEN and deployed by nightly.yml;
       # the src/data line covers hand edits to the widget data and manifests.)
       - name: Filter changed paths
@@ -63,7 +66,7 @@ jobs:
               - '!src/data/**'
               - '!**/*.md'
             worker:
-              - 'worker/**'
+              - '{worker/**,src/data/posts.json,src/data/bike-stats.csv}'
               - '!**/*.md'
 
   # Layout invariants that only a real engine can confirm — chiefly the homepage's
