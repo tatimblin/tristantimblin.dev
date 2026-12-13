@@ -1174,6 +1174,29 @@ test.describe("/chat", () => {
 			await expect(peek(page)).toBeVisible();
 		});
 
+		test("closes even before the arriving page's scripts have loaded (a slow network or runner)", async ({ page }) => {
+			await open(page);
+			// From here on, every script chunk comes late: the tray is on screen
+			// well before its own page's script runs.
+			await page.route(/\/_astro\/.*\.js$/, async (route) => {
+				await new Promise((r) => setTimeout(r, 1500));
+				await route.continue();
+			});
+			await peek(page).click();
+			await expect(sheet(page)).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(page).toHaveURL(/\/chat\/$/, { timeout: 3000 });
+			await settled(page, false);
+			await peek(page).click();
+			await settled(page, true);
+			await rows(page).first().click();
+			await expect(page.locator(".post__prose")).toBeVisible();
+			await page.getByRole("link", { name: "Back to the chat" }).click();
+			await expect(page).toHaveURL(/\/chat\/$/, { timeout: 3000 });
+			// Back, not a new entry: the history before /chat is the test's own start.
+			await expect(peek(page)).toBeVisible();
+		});
+
 		test("loaded directly: the index over the chat's ground, canonical to /txt/, counted as /txt/; × goes to /chat", async ({ page }) => {
 			await page.route(SSE, (route) => route.abort());
 			await page.goto("/chat/writing/");

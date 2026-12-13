@@ -21,6 +21,7 @@
 
 import { start, type ChatElements } from "./client";
 import { onPage } from "@whois/design-system/lib/lifecycle";
+import { bootTray } from "./tray";
 import { WRITING, followLink, isChat, isTray, sheetMove, watchSheetMoves, type SwapEvent } from "./sheet";
 
 interface Kept {
@@ -52,6 +53,8 @@ export function boot() {
 	if (w.__chatPage) return;
 	w.__chatPage = true;
 	watchSheetMoves();
+	// The open tray's ways closed, bound now, before it first comes up.
+	bootTray();
 	onPage(dragPeek);
 
 	document.addEventListener("astro:page-load", () => {
