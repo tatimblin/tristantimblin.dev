@@ -308,7 +308,10 @@ test.describe("desktop", () => {
 		await expect(live).toHaveText(/^Dec \d+: |^[A-Z][a-z]{2} \d+: |pull request/);
 		await page.keyboard.press("ArrowRight");
 		await check(2);
-		expect(await el.locator("[data-gh-hov]").getAttribute("d")).not.toBe("");
+		// A PR day shrinks its own hex; any other day gets the hover overlay.
+		const hov = await el.locator("[data-gh-hov]").getAttribute("d");
+		if (prs.includes(2)) expect(hov).toBe("");
+		else expect(hov).not.toBe("");
 		await page.keyboard.press("Escape");
 		await check(-1);
 		await page.keyboard.press("ArrowLeft");

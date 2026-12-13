@@ -281,7 +281,7 @@ describe("schemas", () => {
 
 describe("the registry", () => {
 	test("every kind by kind@v, box kept", () => {
-		expect([...WIDGETS.keys()]).toEqual(["box@1", "stat@1", "list@1", "quote@1", "quote@2", "tally@1"]);
+		expect([...WIDGETS.keys()]).toEqual(["box@1", "stat@1", "list@1", "quote@1", "quote@2", "tally@1", "film@1"]);
 		expect(widgetKind("stat", 1)).toBe(stat);
 		expect(widgetKind("box", 1)).toBe(box);
 		expect(widgetKind("stat", 2)).toBeUndefined();

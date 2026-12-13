@@ -127,7 +127,8 @@ describe("buildFilms", () => {
 			["The Hunger Games: Sunrise on the Reaping", "2026-11-21", "Action"],
 			["Hexed", "2026-11-27", "Animation"],
 		]);
-		expect(films.slice(-2)).toEqual(booked);
+		// After every seen film (a real booking in the committed data may follow).
+		expect(films.filter((f) => !f.u || fixture.has(f.n)).slice(-2)).toEqual(booked);
 		expect(booked[1].h).toBe("https://www.imdb.com/find/?q=Hexed");
 	});
 

@@ -464,7 +464,7 @@ describe("collect: the films", () => {
 		// Not cached: tomorrow's run asks again.
 		expect(films["brand-new"]).toBeUndefined();
 		expect(r.failed).toBe(1);
-		expect((await snapshot(db)).amc.movies.at(-1)!.name).toBe("Brand New");
+		expect((await snapshot(db)).amc.movies.filter((m) => !m.upcoming).at(-1)!.name).toBe("Brand New");
 	});
 });
 

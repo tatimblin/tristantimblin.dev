@@ -144,7 +144,7 @@ describe("amc", () => {
 		bad.movies[0].iso = "Dec 25";
 		expect(checkAmc(pretty(bad), amcText)).toBe("a malformed movie");
 		const lost = amc();
-		lost.movies.pop();
+		lost.movies.splice(lost.movies.findLastIndex((m) => !m.upcoming), 1); // a seen one, not a booking
 		expect(checkAmc(pretty(lost), amcText)).toMatch(/fewer seen movies than committed \(122 < 123\)/);
 	});
 

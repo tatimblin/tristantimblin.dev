@@ -6,7 +6,8 @@
 // The made-up life: gym on Tuesday, Wednesday, Thursday and Saturday; code
 // on weekdays, more on Monday, and nothing on weekends; a 2.5-mile, 15-minute
 // Bay Wheels ride every Monday, Wednesday and Friday since the ride log began
-// on Sep 1, 2026.
+// on Sep 1, 2026; three films seen at AMC (the oldest with no poster or IMDb
+// id) and one booked six days ahead.
 
 import { recentMonths } from "../core/format";
 import type { DataService } from "../core/source";
@@ -92,20 +93,47 @@ function bikeMonths(today: string, n: number) {
 	return { months: Math.min(n, 36), through: today, series };
 }
 
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** A film as the amc tools answer it, `ago` days before today (negative: ahead). */
+const amcFilm = (today: string, ago: number, name: string, genre: string, imdb: string | null, poster: string | null) => {
+	const date = addDays(today, -ago);
+	return { name, date, day: DAYS[weekday(date)]!, genre, imdb, poster };
+};
+
+/** The films seen, newest first, with the theatre `recent` also answers. */
+const amcSeen = (today: string) =>
+	[
+		amcFilm(today, 4, "Hamnet", "Drama", "tt14905854", "https://image.tmdb.org/t/p/w185/stub-hamnet.jpg"),
+		amcFilm(today, 11, "Wake Up Dead Man", "Thriller", "tt14364480", "https://image.tmdb.org/t/p/w185/stub-wake-up-dead-man.jpg"),
+		amcFilm(today, 25, "A Film Nobody Indexed", "Other", null, null),
+	].map((f) => ({ ...f, theatre: "AMC Metreon 16" }));
+
 /** Tools by "source.tool". */
 type Tool = (input: Record<string, unknown>, today: string) => unknown;
 const TOOLS: Record<string, Tool> = {
 	"hevy.weeks": (i, today) => hevyWeeks(today, Number(i.weeks ?? 8)),
 	"github.contributions": (i, today) => githubContributions(today, Number(i.days ?? 30)),
 	"bike.months": (i, today) => bikeMonths(today, Number(i.months ?? 12)),
+	"amc.recent": (i, today) => {
+		const all = amcSeen(today);
+		return { total: all.length, films: all.slice(0, Number(i.limit ?? 10)) };
+	},
+	"amc.upcoming": (_, today) => ({ films: [amcFilm(today, -6, "Avatar: Fire and Ash", "Sci-Fi", "tt1757678", "https://image.tmdb.org/t/p/w185/stub-avatar.jpg")] }),
 };
+
+/** What the stand-in may leave out: `bookings` false, nothing booked ahead. */
+export interface StubOptions {
+	bookings?: boolean;
+}
 
 /** The stand-in, for a today ("YYYY-MM-DD"). A tool it doesn't have
  *  throws, as the real one's BadInput does. `calls` records each call. */
-export function dataStub(today: string, calls: { source: string; tool: string; input: Record<string, unknown> }[] = []): DataService {
+export function dataStub(today: string, calls: { source: string; tool: string; input: Record<string, unknown> }[] = [], opts: StubOptions = {}): DataService {
 	return {
 		async call(source, tool, input = {}) {
 			calls.push({ source, tool, input });
+			if (source === "amc" && tool === "upcoming" && opts.bookings === false) return { films: [] };
 			const t = TOOLS[`${source}.${tool}`];
 			if (!t) throw new Error(`no tool ${source}.${tool}`);
 			return t(input, today);

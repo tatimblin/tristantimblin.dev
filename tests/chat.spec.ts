@@ -101,6 +101,18 @@ const LIST_STREAM = [
 	{ type: "done" },
 ];
 
+/** A film seen, as the movies tool draws it: its poster on TMDB's image CDN
+ *  (answered by tests/fixtures/test.ts with a stub poster, never TMDB). */
+const FILM = {
+	name: "amc",
+	title: "You Can See Everything",
+	when: "seen",
+	date: "2026-11-21",
+	day: "Saturday",
+	genre: "Drama",
+	poster: "https://image.tmdb.org/t/p/w185/stub-poster.jpg",
+	href: "https://www.imdb.com/title/tt45368240/",
+};
 /** Kinds drawn as skeleton cards (src/chat/widgets/skeleton.ts): each as
  *  one widget event, its title, and a field of its data the dump shows. */
 const SKELETONS: { kind: string; v: number; data: Record<string, unknown>; text: string; field: string; value: string }[] = [
@@ -121,6 +133,14 @@ const SKELETONS: { kind: string; v: number; data: Record<string, unknown>; text:
 		text: "gym · this week: 3 days trained (Dec 7 – Dec 13, through Dec 11). planned so far: 4",
 		field: "display",
 		value: "3",
+	},
+	{
+		kind: "film",
+		v: 1,
+		data: FILM,
+		text: "You Can See Everything: seen Saturday, November 21, 2026 (Drama)",
+		field: "date",
+		value: "2026-11-21",
 	},
 ];
 
@@ -639,6 +659,40 @@ test.describe("/chat", () => {
 			// Inside the column: no sideways scroll at a phone's width.
 			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 		});
+
+	test("a film@1 skeleton draws its poster first: an image named for the film, lazy, 2:3, its size set before it loads", async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await stubWorker(page, [
+			{ type: "start", v: 2, id: "m1" },
+			{ type: "tool", id: "c1", name: "movies", args: { when: "recent" }, state: "done" },
+			{ type: "widget", id: "w1", tool: "c1", kind: "film", v: 1, status: "ready", data: FILM, text: "You Can See Everything: seen Saturday, November 21, 2026 (Drama)" },
+			{ type: "widget", id: "w2", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, title: "No Poster", poster: undefined }, text: "No Poster: seen Saturday, November 21, 2026 (Drama)" },
+			{ type: "widget", id: "w3", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, title: "Plain HTTP", poster: "http://image.tmdb.org/t/p/w185/x.jpg" }, text: "Plain HTTP: seen" },
+			{ type: "done" },
+		]);
+		await open(page, { worker: true });
+		await askTyped(page, "what have you seen recently?");
+		const card = widget(page, "You Can See Everything");
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		const img = card.getByRole("img", { name: "You Can See Everything" });
+		await expect(img).toHaveAttribute("src", FILM.poster);
+		await expect(img).toHaveAttribute("loading", "lazy");
+		await expect(img).toHaveAttribute("width", "128");
+		await expect(img).toHaveAttribute("height", "192");
+		// The stub poster loaded (no network), and the box is 2:3 whatever its pixels.
+		await expect.poll(() => img.evaluate((n: HTMLImageElement) => n.complete && n.naturalWidth > 0)).toBe(true);
+		const box = (await img.boundingBox())!;
+		expect(Math.abs(box.height / box.width - 1.5)).toBeLessThan(0.02);
+		// At the top of the box: above the kind label and the data.
+		const label = (await card.getByText("film@1", { exact: true }).boundingBox())!;
+		expect(box.y + box.height).toBeLessThanOrEqual(label.y);
+		// No https poster, no image: the data alone.
+		await expect(widget(page, "No Poster")).toBeVisible();
+		await expect(widget(page, "No Poster").getByRole("img")).toHaveCount(0);
+		// A poster that isn't https fails the kind's schema: the widget's text instead.
+		await expect(widget(page, "Plain HTTP")).toHaveCount(0);
+		await expect(log(page).getByText("Plain HTTP: seen")).toBeVisible();
+	});
 
 	for (const width of [1280, 390]) {
 		test(`a list's values line up (${width}px)`, async ({ page }) => {

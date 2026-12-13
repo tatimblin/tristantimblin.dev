@@ -25,7 +25,7 @@ const shownText = (ev: AskEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.
 
 test("the tools are strict, with the month as a closed list", () => {
 	const all = tools(TODAY);
-	expect(all.map((t) => t.name)).toEqual(["about", "activity", "decline", "now_playing", "posts", "profile", "quote", "rides", "writing"]);
+	expect(all.map((t) => t.name)).toEqual(["about", "activity", "decline", "movies", "now_playing", "posts", "profile", "quote", "rides", "writing"]);
 	for (const t of all) expect(t.strict).toBe(true);
 	const tool = (name: string) => all.find((t) => t.name === name) as Anthropic.Beta.BetaTool;
 	const [decline, music, posts, profile, quote, rides, writing] = ["decline", "now_playing", "posts", "profile", "quote", "rides", "writing"].map(tool) as [

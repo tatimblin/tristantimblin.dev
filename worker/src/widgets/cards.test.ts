@@ -1,4 +1,4 @@
-// The kinds the newer tools draw (tally@1 so far): their text, their ANSI
+// The kinds the newer tools draw (tally@1, film@1): their text, their ANSI
 // (every line within its width, snapshotted), and what their schemas refuse.
 // The older kinds' tests are in widgets.test.ts.
 
@@ -7,7 +7,8 @@ import stringWidth from "string-width";
 import { checkEvent, type WidgetEvent } from "../core/events";
 import { plain } from "./ansi";
 import type { AnsiContext, DefinedWidget } from "./define";
-import { tally } from "./index";
+import type { FilmData } from "./film";
+import { film, tally } from "./index";
 import type { TallyData } from "./tally";
 
 export const GYM_WEEK: TallyData = {
@@ -39,8 +40,28 @@ export const RIDES_MONTH: TallyData = {
 	caption: "covers Nov 1 – Nov 29: gaps in my log",
 };
 
+export const FILM_SEEN: FilmData = {
+	name: "amc",
+	title: "You Can See Everything",
+	when: "seen",
+	date: "2026-11-21",
+	day: "Saturday",
+	genre: "Drama",
+	poster: "https://image.tmdb.org/t/p/w185/Ap8QwmKfSjYbWC4XIP8w9pdn72O.jpg",
+	href: "https://www.imdb.com/title/tt45368240/",
+};
+export const FILM_BOOKED: FilmData = {
+	title: "A film whose name runs on long enough to be cut at forty columns: Part Two",
+	when: "upcoming",
+	date: "2026-12-18",
+	day: "Friday",
+};
+
 /** Every case, by kind. */
-export const CASES: [DefinedWidget, unknown[]][] = [[tally as DefinedWidget, [GYM_WEEK, RIDES_MONTH]]];
+export const CASES: [DefinedWidget, unknown[]][] = [
+	[tally as DefinedWidget, [GYM_WEEK, RIDES_MONTH]],
+	[film as DefinedWidget, [FILM_SEEN, FILM_BOOKED]],
+];
 
 const show = (lines: string[]) => "\n" + lines.join("\n").replaceAll("\x1b", "\\e") + "\n";
 const seen = (line: string) => stringWidth(plain(line));
@@ -89,5 +110,23 @@ describe("tally@1", () => {
 			{ ...GYM_WEEK, href: "http://example.com" },
 		])
 			expect(tally.schema.safeParse(bad).success).toBe(false);
+	});
+});
+
+describe("film@1", () => {
+	test("text: the film, seen or booked, the day and the genre", () => {
+		expect(film.text(FILM_SEEN)).toBe("You Can See Everything: seen Saturday, November 21, 2026 (Drama)");
+		expect(film.text(FILM_BOOKED)).toBe("A film whose name runs on long enough to be cut at forty columns: Part Two: booked for Friday, December 18, 2026");
+	});
+	test("rejects what it can't draw: a poster or link that isn't https, a date that isn't ISO, another when", () => {
+		for (const bad of [
+			{ ...FILM_SEEN, poster: "http://image.tmdb.org/t/p/w185/x.jpg" },
+			{ ...FILM_SEEN, poster: "javascript:alert(1)" },
+			{ ...FILM_SEEN, href: "http://www.imdb.com/" },
+			{ ...FILM_SEEN, date: "Nov 21" },
+			{ ...FILM_SEEN, when: "soon" },
+			{ ...FILM_SEEN, title: "" },
+		])
+			expect(film.schema.safeParse(bad).success).toBe(false);
 	});
 });

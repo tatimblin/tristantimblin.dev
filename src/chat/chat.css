@@ -346,6 +346,19 @@
 	margin: 0;
 	list-style: decimal inside;
 }
+/* A skeleton's poster (film@1): 2:3 at a fixed width, so the card's height
+   is set before the image arrives (the <img> carries the same size). */
+.chat-page .chat-skeleton-poster {
+	display: block;
+	inline-size: var(--space-13);
+	max-inline-size: 100%;
+	block-size: auto;
+	aspect-ratio: 2 / 3;
+	object-fit: cover;
+	border: var(--border);
+	border-radius: var(--radius-box);
+	background: var(--panel-header-bg);
+}
 
 /* A widget's buttons: chips in a row that wraps, at the foot of its body. */
 .chat-page .chat-actions {
