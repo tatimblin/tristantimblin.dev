@@ -30,5 +30,8 @@
 		// GOATCOUNTER_TOKEN secret.
 		"GOATCOUNTER_CODE": "tristantimblin"
 	},
+	// The Spotify scrobbler's plays, over RPC (src/music/scrobbler.ts). Without
+	// this binding, music reads ListenBrainz instead.
+	"services": [{ "binding": "SCROBBLER", "service": "spotify-scrobbler", "entrypoint": "Scrobbler" }],
 	"observability": { "enabled": true }
 }

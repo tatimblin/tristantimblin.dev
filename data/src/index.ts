@@ -74,7 +74,7 @@ export default class Data extends WorkerEntrypoint<Env> {
 		const tool = s && Object.hasOwn(s.tools, m![2]!) ? s.tools[m![2]!] : undefined;
 		if (!tool) return Response.json({ error: "not found", tools: SOURCES.map((s) => `${s.name}: ${Object.keys(s.tools).join(", ")}`) }, { status: 404 });
 		try {
-			const body = await tool(this.env.DB, Object.fromEntries(url.searchParams));
+			const body = await tool(this.env.DB, Object.fromEntries(url.searchParams), this.env);
 			return Response.json(body, { headers: { "cache-control": "public, max-age=300" } });
 		} catch (e) {
 			if (e instanceof BadInput) return Response.json({ error: e.message }, { status: 400 });
@@ -86,6 +86,6 @@ export default class Data extends WorkerEntrypoint<Env> {
 	call(source: string, tool: string, input: Input = {}) {
 		const t = byName.get(source)?.tools[tool];
 		if (!t) throw new BadInput(`no tool ${source}.${tool}`);
-		return t(this.env.DB, input);
+		return t(this.env.DB, input, this.env);
 	}
 }

@@ -3,6 +3,7 @@ import { testDB } from "../db.test-helper";
 import { KEEP, local, rollup } from "./aggregate";
 import { collect, MAX_PAGES, readState } from "./collect";
 import { PAGE, toListen, type Client, type Listen } from "./listenbrainz";
+import { dayPlays, scrobblerClient, type Scrobbler } from "./scrobbler";
 import { artistStory, BadInput, listeningHabits, listeningTrends, musicStatus, recentListening, topMusic } from "./tools";
 
 // 2026-12-12 12:00 Pacific.
@@ -145,5 +146,42 @@ describe("tools", () => {
 		// 23:00 and 01:00 Pacific on a Friday night.
 		await collect(db, fakeLB([listen("2026-12-12T07:00:00Z", "A", "T"), listen("2026-12-12T09:00:00Z", "B", "T")]), NOW);
 		expect(await listeningHabits(db)).toMatchObject({ plays: 2, percent: { lateNight: 100 }, byDay: { Friday: 1, Saturday: 1 } });
+	});
+});
+
+describe("scrobbler", () => {
+	const play = (iso: string, artist: string, track: string) => ({ played_at: Date.parse(iso), artists: [{ name: artist }], track, album: "LP" });
+	const fake = (plays: ReturnType<typeof play>[], size = 1000): Scrobbler => ({
+		async plays(afterSec, limit) {
+			// Like the real one: after is a second, so the cursor's own second comes back.
+			const page = plays.filter((p) => p.played_at >= afterSec * 1000).slice(0, Math.min(limit, size));
+			const last = page.at(-1);
+			return { plays: page, next: page.length === Math.min(limit, size) && last ? Math.floor(last.played_at / 1000) : null };
+		},
+		count: async () => ({ count: plays.length }),
+		status: async () => ({ needs_reconnect: false }),
+	});
+	test("counts each play once across runs", async () => {
+		const db = testDB();
+		const plays = [play("2026-12-12T20:30:00.400Z", "Olivia Dean", "Dive"), play("2026-12-12T20:34:00.900Z", "Olivia Dean", "Man I Need")];
+		const s = fake(plays);
+		await collect(db, scrobblerClient(s), NOW);
+		await collect(db, scrobblerClient(s), NOW);
+		plays.push(play("2026-12-12T20:38:00.100Z", "Lorde", "Supercut"));
+		await collect(db, scrobblerClient(s), NOW);
+		expect((await topMusic(db, { period: "all" })).entries).toEqual([
+			{ name: "Olivia Dean", plays: 2 },
+			{ name: "Lorde", plays: 1 },
+		]);
+		expect((await readState(db))?.counted).toBe(3);
+	});
+	test("a day's plays, Pacific time", async () => {
+		const s = fake([
+			play("2026-12-12T07:59:00Z", "A", "before midnight"),
+			play("2026-12-12T08:01:00Z", "B", "after midnight"),
+			play("2026-12-13T07:59:00Z", "C", "last of the day"),
+			play("2026-12-13T08:01:00Z", "D", "next day"),
+		], 1);
+		expect((await dayPlays(s, "2026-12-12")).map((p) => p.track)).toEqual(["after midnight", "last of the day"]);
 	});
 });

@@ -25,6 +25,7 @@ export interface Source {
 	/** The widget JSON the site builds from, read from D1. Public: aggregates
 	 *  only, nothing the site doesn't already publish. */
 	snapshot?(db: DB, now: number): Promise<unknown>;
-	/** Narrow, capped reads for the chat and MCP. Public too. */
-	tools: Record<string, (db: DB, input: Input) => Promise<unknown>>;
+	/** Narrow, capped reads for the chat and MCP. Public too. `env` is for
+	 *  tools that read another Worker (music's day of plays). */
+	tools: Record<string, (db: DB, input: Input, env: Env) => Promise<unknown>>;
 }
