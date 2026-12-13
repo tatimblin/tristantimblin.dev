@@ -132,6 +132,12 @@
 		"tmdb_id": 792293,
 		"tmdb_poster": "/e9u7luSxFKOZgPTB9XHFnPArGdP.jpg"
 	},
+	"dune-part-three": {
+		"title": "Dune: Part Three",
+		"imdb_id": "tt31378509",
+		"primary_genre": "Sci-Fi",
+		"tmdb_poster": "/4JUv2TCQ8nOE5joqLvmBc4KTv9.jpg"
+	},
 	"dune-part-two": {
 		"title": "Dune: Part Two",
 		"imdb_id": "tt15239678",
@@ -527,7 +533,7 @@
 		"title": "Sing Along",
 		"imdb_id": null,
 		"primary_genre": "Other",
-		"tmdb_checked": "2026-12-12"
+		"tmdb_poster": "/gwvui6H9QWoKlfC81IHmD1pJgd4.jpg"
 	},
 	"sisu": {
 		"title": "Sisu",

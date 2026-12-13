@@ -1,5 +1,5 @@
 {
-	"updated": "2026-11-21T19:52:13.184Z",
+	"updated": "2026-12-13T17:07:35.000Z",
 	"movies": [
 		{
 			"id": null,
@@ -1353,6 +1353,18 @@
 			"day": "Saturday",
 			"iso": "2026-11-21",
 			"start": "2026-11-21T15:15"
+		},
+		{
+			"id": null,
+			"name": "Dune: Part Three",
+			"poster": null,
+			"theatre": "AMC Tysons Corner 16",
+			"date": "December 23, 2026",
+			"time": "4:10pm",
+			"day": "Wednesday",
+			"iso": "2026-12-23",
+			"start": "2026-12-23T16:10",
+			"upcoming": true
 		}
 	]
 }
