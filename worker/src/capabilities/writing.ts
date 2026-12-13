@@ -164,6 +164,10 @@ export const WRITING_NOTE = [
 	"Then write one short line of your own, with no quotation marks, that doesn't repeat it. Say nothing the posts don't say.",
 ].join(" ");
 
+/** What a later turn reads where this turn's result was: abbreviated. */
+export const HISTORY_NOTE =
+	"Abbreviated: read in an earlier turn, this keeps only which posts were read and a few of their lines, not the whole text read then. The answer after it was checked against that whole text: never take it back or correct it for not being here. To quote another line or say more, call writing with read_again's posts first, then quote a line not shown before.";
+
 const input = z
 	.object({
 		question: z
@@ -228,11 +232,14 @@ export const writing = defineCapability({
 	},
 	// What later turns keep: which posts were read (the post on screen, for a
 	// follow-up's `posts`) and their best lines, not their text (writing
-	// again reads it).
+	// again reads it). The note says it's abbreviated, so a later turn
+	// neither quotes from these scraps as if they were all, nor takes back
+	// what the earlier answer said from the whole text.
 	toHistory: (r) =>
 		r
 			? {
-					note: "Read in an earlier turn: call writing with a slug in posts to read it again.",
+					note: HISTORY_NOTE,
+					read_again: { posts: [...new Set([...r.articles.map((a) => a.entry.slug), ...r.lines.map((l) => l.entry.slug)])].slice(0, MAX_POSTS) },
 					articles: r.articles.map((a) => ({
 						slug: a.entry.slug,
 						title: a.entry.title,

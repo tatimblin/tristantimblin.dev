@@ -705,6 +705,56 @@ describe("reading his writing", () => {
 		expect(fake.sent).toHaveLength(4);
 	});
 
+	test("'quote another line from it': the kept read says it's abbreviated, so the model reads the post again, quotes a new line and stands by its answer", async () => {
+		const first = "A room lives on the machine that opened it, and other machines connect over Tailscale or SSH.";
+		const one = await turnOf(
+			"how does sub-human work?",
+			[],
+			[
+				{ content: [use("writing", { question: "how it works", posts: ["subhumans"] })] },
+				{ content: [use("quote", { quotes: [{ post: "subhumans", text: HOOKS }] }, "toolu_q")] },
+				{ content: [text(first)] },
+			],
+			{ load },
+		);
+		expect(words(one.ev)).toBe(first);
+		// The transcript's record of the read: abbreviated, said so, with what
+		// to read again; not the text (Tailscale isn't in it).
+		const kept = JSON.parse(one.kept!.rounds[0]!.results[0]!.content);
+		expect(kept.data.note).toStartWith("Abbreviated:");
+		expect(kept.data.note).toContain("never take it back");
+		expect(kept.data.read_again).toEqual({ posts: ["subhumans"] });
+		expect(one.kept!.rounds[0]!.results[0]!.content).not.toContain("Tailscale");
+
+		const NEW = "Nobody types into someone else's Claude.";
+		const reply = "That one is about keeping each session your own.";
+		const two = await turnOf(
+			"quote another line from it",
+			[one.kept!],
+			[
+				{ content: [use("writing", { question: "", posts: ["subhumans"] }, "toolu_w2")] },
+				{ content: [use("quote", { quotes: [{ post: "subhumans", text: NEW }] }, "toolu_q2")] },
+				{ content: [text(reply)] },
+			],
+			{ load },
+		);
+		const sent = two.fake.sent[0]!;
+		// What the model read on turn 2 before choosing: the abbreviated
+		// record, the system prompt's rule not to take back an answer, and
+		// quote's own description, both pointing at writing again.
+		expect(JSON.stringify(sent.messages)).toContain("Abbreviated:");
+		expect(sent.system[0]!.text).toContain("never take it back or correct it");
+		expect(sent.tools.find((t) => t.name === "quote")!.description).toContain("call writing with it again first");
+		// Re-read: the whole post is in the next request, Tailscale and all.
+		expect(JSON.stringify(two.fake.sent[1]!.messages.at(-1))).toContain("Tailscale");
+		expect(two.ev.filter((e) => e.type === "tool" && e.state === "done").map((e) => (e as { name: string }).name)).toEqual(["writing", "quote"]);
+		const cards = widgetsOf(two.ev);
+		expect(cards).toHaveLength(1);
+		expect((cards[0]!.data as { text: string }).text).toStartWith(NEW);
+		expect((cards[0]!.data as { text: string }).text).not.toContain("hooks module");
+		expect(words(two.ev)).toBe(reply);
+	});
+
 	test("words with no quote: they stand alone, with no card drawn late (the model chose not to quote)", async () => {
 		const reply = "I wrote about why Fisker's data matters for the people driving.";
 		const { ev } = await run("what do you think about machine learning?", [{ content: [use("writing", { question: "machine learning", posts: [] })] }, { content: [text(reply)] }], { load });

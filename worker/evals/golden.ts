@@ -592,7 +592,16 @@ export const GOLDEN: GoldenCase[] = [
 			{ q: "how does sub-human work?", expect: { tools: [[{ name: "writing" }]], used: answered } },
 			{
 				q: "quote another line from it",
-				expect: { tools: [[{ name: "quote" }], [{ name: "writing", args: { posts: ["subhumans"] } }]], used: answered, forbidTools: ["decline", "posts"] },
+				// A line about the new card may run to four sentences, but never
+				// one taking back the first answer (it was grounded in the whole
+				// post; the transcript keeps it abbreviated).
+				expect: {
+					tools: [[{ name: "quote" }], [{ name: "writing", args: { posts: ["subhumans"] } }]],
+					used: answered,
+					forbidTools: ["decline", "posts"],
+					maxSentences: 4,
+					excludes: [/went beyond|ignore (them|that|those|it)|disregard|doesn't cover|don't cover|(last|earlier|previous) answer|I (was wrong|misspoke)/i],
+				},
 				data: (d) => {
 					const post = d.posts.find((e) => e.slug === "subhumans");
 					return post ? { widgets: [{ kind: "quote", text: post.title }] } : { skip: "no sub-human post in the index" };

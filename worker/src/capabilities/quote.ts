@@ -98,7 +98,7 @@ export const quote = defineCapability({
 	topic: "what he's written",
 	hint: "what I've written",
 	description:
-		"Shows lines from Tristan's posts as cards, after writing read them: each card is the post's own words with a link to read it there. Pass each line's post slug and its exact words (one unbroken run of at least five words, no ellipsis inside, never someone else's words the post quotes). A line that isn't the post's own words comes back as an error with the reason: fix it and call again.",
+		"Shows lines from Tristan's posts as cards, after writing read them: each card is the post's own words with a link to read it there. Pass each line's post slug and its exact words (one unbroken run of at least five words, no ellipsis inside, never someone else's words the post quotes). A line that isn't the post's own words comes back as an error with the reason: fix it and call again. For another line of a post read in an earlier turn (kept abbreviated), call writing with it again first.",
 	input,
 	trust: "own",
 	sources: [postsIndex],

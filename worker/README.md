@@ -44,7 +44,10 @@ the tool definitions, dispatch, suggestions and the opening's links from them:
   contents: one line a post, fenced as data), for "internal tools" → the
   dashboard post, or the post on screen for a follow-up. Its facts are the
   posts it read, whole, so a reply may name what they name. The transcript
-  keeps only which posts were read and their best lines (`toHistory`).
+  keeps only which posts were read and their best lines (`toHistory`),
+  marked abbreviated with the posts to read again, so a later turn re-reads
+  before quoting another line and never takes back an earlier answer for
+  what the record leaves out (the system prompt says so too).
   "what's your latest post about?" answers free and is offered after the
   latest post. When the model's words fail (or it wrote none) and nothing
   was quoted, the template quotes the top article's best line and draws it
