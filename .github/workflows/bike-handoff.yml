@@ -1,0 +1,98 @@
+name: Bay Wheels token handoff
+
+# One time: moves the Bay Wheels credentials from this repo's secrets to the
+# Data Worker (data/, `tristantimblin-data`), which collects Bay Wheels from
+# then on (data/src/bike/). Run it once, after the Worker has the TOKENS KV
+# namespace bound and nightly.yml no longer has its Bay Wheels steps.
+#
+# THE LYFT REFRESH TOKEN ROTATES ON EVERY USE. Whoever spends it next owns
+# it: after this, the Worker's first run rotates it and the copy in this
+# repo's LYFT_REFRESH_TOKEN is dead. So:
+#   - nothing else may spend it between this and the Worker's first run (the
+#     nightly-data group below waits for a running nightly);
+#   - it refuses to overwrite a token already in KV (a live one, rotated by
+#     the Worker) unless `overwrite` is "yes", for a fresh re-seed only.
+#
+# Values are never echoed: the token goes to KV from a file, the two static
+# secrets to `wrangler secret put` on stdin.
+#
+# CLOUDFLARE_API_TOKEN needs Account > Workers KV Storage: Edit and Account >
+# Workers Scripts: Edit (secret put), on the account CLOUDFLARE_ACCOUNT_ID.
+on:
+  workflow_dispatch:
+    inputs:
+      overwrite:
+        description: 'Type "yes" to replace a token already in KV (only to re-seed from a fresh capture)'
+        required: false
+        default: ""
+
+concurrency:
+  group: nightly-data
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  handoff:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: data
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      KEY: lyft_refresh_token
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Check the secrets are set
+        env:
+          LYFT_REFRESH_TOKEN: ${{ secrets.LYFT_REFRESH_TOKEN }}
+          LYFT_CLIENT_BASIC: ${{ secrets.LYFT_CLIENT_BASIC }}
+          LYFT_DEVICE_HEADERS: ${{ secrets.LYFT_DEVICE_HEADERS }}
+        run: |
+          for name in LYFT_REFRESH_TOKEN LYFT_CLIENT_BASIC LYFT_DEVICE_HEADERS CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            [ -n "${!name}" ] || { echo "::error::$name is not set."; exit 1; }
+          done
+          # The Worker fails on malformed device headers before spending the token; fail here first.
+          printf '%s' "$LYFT_DEVICE_HEADERS" | jq -e 'type == "object"' > /dev/null \
+            || { echo "::error::LYFT_DEVICE_HEADERS is not a JSON object."; exit 1; }
+          grep -Eq '"binding"[[:space:]]*:[[:space:]]*"TOKENS"' wrangler.jsonc \
+            || { echo "::error::data/wrangler.jsonc has no TOKENS KV binding yet."; exit 1; }
+
+      # Key names only: `kv key list` never prints values.
+      - name: Refuse to overwrite a live token
+        if: inputs.overwrite != 'yes'
+        run: |
+          if bunx wrangler@4 kv key list --binding TOKENS --remote --prefix "$KEY" | jq -e --arg k "$KEY" 'any(.[]; .name == $k)' > /dev/null; then
+            echo "::error::$KEY is already in KV: the Worker owns the token now. Re-run with overwrite=yes only to re-seed from a fresh capture."
+            exit 1
+          fi
+
+      - name: Copy the refresh token into KV
+        env:
+          LYFT_REFRESH_TOKEN: ${{ secrets.LYFT_REFRESH_TOKEN }}
+        run: |
+          umask 077
+          f="$(mktemp)"
+          trap 'rm -f "$f"' EXIT
+          printf '%s' "$LYFT_REFRESH_TOKEN" > "$f"
+          bunx wrangler@4 kv key put "$KEY" --path "$f" --binding TOKENS --remote
+
+      - name: Set the Worker's static secrets
+        env:
+          LYFT_CLIENT_BASIC: ${{ secrets.LYFT_CLIENT_BASIC }}
+          LYFT_DEVICE_HEADERS: ${{ secrets.LYFT_DEVICE_HEADERS }}
+        run: |
+          printf '%s' "$LYFT_CLIENT_BASIC" | bunx wrangler@4 secret put LYFT_CLIENT_BASIC
+          printf '%s' "$LYFT_DEVICE_HEADERS" | bunx wrangler@4 secret put LYFT_DEVICE_HEADERS
+
+      - name: Next
+        run: |
+          echo "Handed off. The Worker spends the token at its next 13:47 UTC run (or trigger one);"
+          echo "from then on this repo's LYFT_REFRESH_TOKEN is dead: delete it so nothing tries it."

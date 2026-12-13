@@ -18,9 +18,14 @@
 	// Each source names its cron (src/sources.ts).
 	// - "7 * * * *": music, hourly. A run with nothing new is two small
 	//   requests; a rebuild takes up to 60 pages a run.
-	// - "47 13 * * *": the daily sources (hevy, github, pageviews), before
-	//   the 14:00 UTC nightly build.
+	// - "47 13 * * *": the daily sources (hevy, github, pageviews, bike),
+	//   before the 14:00 UTC nightly build. bike needs the TOKENS KV
+	//   namespace (the Lyft refresh token) and the LYFT_CLIENT_BASIC and
+	//   LYFT_DEVICE_HEADERS secrets: .github/workflows/bike-handoff.yml.
 	"triggers": { "crons": ["7 * * * *", "47 13 * * *"] },
+	// Rotating credentials, bound only here: the Lyft refresh token
+	// (lyft_refresh_token), seeded once by bike-handoff.yml.
+	"kv_namespaces": [{ "binding": "TOKENS", "id": "b58b5007b95b4a1f9c9acb81a78b11bb" }],
 	"vars": {
 		// listenbrainz.org/user/tristimb. The optional LISTENBRAINZ_TOKEN
 		// secret raises the rate limit: `bunx wrangler@4 secret put

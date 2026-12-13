@@ -42,7 +42,8 @@ Tools (`src/music/tools.ts`), over RPC and as `GET /v1/music/<name>`:
 ## Daily sources (13:47 UTC)
 
 Each has a `snapshot` at `GET /v1/snapshot/<name>` in the shape of today's
-`src/data` file, rebuilt after every run. Snapshots and tools are public, so
+`src/data` file, rebuilt after every run: JSON, or the file itself when the
+source names a `snapshotType` (bike's CSV). Snapshots and tools are public, so
 they publish only what the site already does.
 
 - **hevy** (`src/hevy/`, secret `HEVY_API_KEY`, GET only: the key can
@@ -60,6 +61,18 @@ they publish only what the site already does.
   `forSite(snapshot, { posts, demos })` (`src/pageviews/site.ts`). The
   committed history imports once with `importSQL` (`src/pageviews/import.ts`).
   Tools: `top`, `trend`, `page`.
+- **bike** (`src/bike/`, KV namespace `TOKENS`, secrets `LYFT_CLIENT_BASIC`
+  and `LYFT_DEVICE_HEADERS`). Bay Wheels' lifetime totals, the way the Lyft
+  app reads them: the refresh token in KV (`lyft_refresh_token`) mints an
+  access token for Bay Wheels' GraphQL. **The refresh token rotates on
+  every use**: the new one is in KV before anything is written to D1, a
+  failed KV write fails the run, and nothing else may spend it (moved here
+  from the nightly by `.github/workflows/bike-handoff.yml`). `bike_daily` is
+  `src/data/bike-stats.csv` row for row, and the snapshot is that CSV,
+  served as `text/csv`. `bike_rides` is PRIVATE (stations reveal home and
+  work) and empty until the ride-history query is known. The committed CSV
+  imports once with `importSQL` (`src/bike/import.ts`). Tools: `totals`,
+  `months`, `longest_ride` (not available until rides are collected).
 
 ## Run and deploy
 

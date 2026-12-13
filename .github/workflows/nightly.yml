@@ -1,7 +1,8 @@
 name: Nightly data refresh
 
-# Replaces the four per-widget crons (baywheels-stats, github-stats, readers,
-# volo-seasons); readers is now GoatCounter's pageviews fetch. Every fetcher runs as its own step and may fail without stopping
+# Replaces the per-widget crons (github-stats, readers, volo-seasons); readers
+# is now GoatCounter's pageviews fetch, and Bay Wheels is the Data Worker's
+# (data/src/bike/). Every fetcher runs as its own step and may fail without stopping
 # the others; whatever changed lands as ONE commit, followed by ONE deploy with no
 # Playwright suite.
 #
@@ -9,7 +10,7 @@ name: Nightly data refresh
 # default GITHUB_TOKEN, and pushes made with GITHUB_TOKEN do not start other
 # workflows. This workflow calls build-deploy.yml itself instead, so a data
 # commit deploys exactly once. (GH_PAT is still handed to the steps that used it:
-# private-repo checkout, the GitHub stats query and the secret rotations.)
+# the GitHub stats query and Volo's secret rotation.)
 on:
   schedule:
     # Daily at 14:00 UTC (~7 AM Pacific). This is Volo's old slot: it needs to
@@ -60,65 +61,16 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-      # ── BayWheels ──────────────────────────────────────────────────────────
-      # The query action lives in the private tatimblin/baywheels-stats repo and
-      # is checked out at run time. Its csv-output action is NOT used: it commits
-      # and pushes on its own, and this workflow makes one commit. Its "Write CSV
-      # row" upsert is inlined below instead.
-      - name: "BayWheels: checkout actions"
-        id: bw_checkout
+      # ── Data Worker ────────────────────────────────────────────────────────
+      # Sources the Data Worker (data/) collects at 13:47 UTC: their snapshots
+      # are pulled into src/data and committed with the rest. A stale or
+      # failed snapshot leaves the committed file alone and fails this step.
+      # Bay Wheels lives there now because the Worker owns the rotating Lyft
+      # refresh token; nothing here may spend it.
+      - name: "Data Worker: pull snapshots"
+        id: pull
         continue-on-error: true
-        uses: actions/checkout@v5
-        with:
-          repository: tatimblin/baywheels-stats
-          token: ${{ secrets.GH_PAT }}
-          path: .github/actions/baywheels-stats
-
-      # Mobile OAuth path: query-stats mints an access token from the durable
-      # refresh token and persists the rotated token back to secrets itself, so
-      # no separate browser refresh step is needed.
-      - name: "BayWheels: query statistics"
-        id: bw_query
-        if: steps.bw_checkout.outcome == 'success'
-        continue-on-error: true
-        uses: ./.github/actions/baywheels-stats/query-stats
-        with:
-          github_token: ${{ secrets.GH_PAT }}
-        env:
-          LYFT_CLIENT_BASIC: ${{ secrets.LYFT_CLIENT_BASIC }}
-          LYFT_REFRESH_TOKEN: ${{ secrets.LYFT_REFRESH_TOKEN }}
-          LYFT_DEVICE_HEADERS: ${{ secrets.LYFT_DEVICE_HEADERS }}
-          # Fallback for the browser cookie flow if mobile secrets are unset.
-          BAYWHEELS_COOKIES: ${{ secrets.BAYWHEELS_COOKIES }}
-
-      # Stale-read guard, then the upsert from baywheels-stats/csv-output: one row
-      # per date (re-running a date refreshes it), kept sorted by date.
-      - name: "BayWheels: guard and write CSV row"
-        id: baywheels
-        if: steps.bw_query.outcome == 'success'
-        continue-on-error: true
-        env:
-          RIDES: ${{ steps.bw_query.outputs.number_of_rides }}
-          DISTANCE: ${{ steps.bw_query.outputs.total_distance }}
-          TIME: ${{ steps.bw_query.outputs.total_time }}
-        run: |
-          if [ -z "$RIDES" ] || [ "$RIDES" = "null" ]; then
-            echo "::error::Stats query returned no ride count - auth likely broken. Not committing."
-            exit 1
-          fi
-          echo "Ride count: $RIDES"
-
-          FILE="$DATA_BIKE"
-          DATE="$(date +'%Y-%m-%d')"
-          ROW="$DATE,$RIDES,$DISTANCE,$TIME"
-          mkdir -p "$(dirname "$FILE")"
-          [ -s "$FILE" ] || echo "date,rides,distance,duration" > "$FILE"
-          tmp="$(mktemp)"
-          {
-            head -n 1 "$FILE"
-            { tail -n +2 "$FILE" | grep -v "^${DATE},"; echo "$ROW"; } | sort -t, -k1,1
-          } > "$tmp"
-          mv "$tmp" "$FILE"
+        run: bun tools/data/pull.mjs bike
 
       # ── GitHub ─────────────────────────────────────────────────────────────
       # Fetches the contribution calendar, each day's commits by language and
