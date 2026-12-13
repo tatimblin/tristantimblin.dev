@@ -725,11 +725,13 @@ export function readWriting(index: PostEntry[], args: WritingArgs): WritingResul
  *  line apart; a best line's passage starts "» "; a block quote's passage
  *  starts "[quoted, by Brace Sproul / LangChain, not Tristan] ". */
 export function articleText(a: Pick<ReadArticle, "sections" | "best">, intro = "Intro"): string {
-	const best = new Set(a.best);
+	// "»1 " on the best line, "»2 " the next: the model reads the rank, not
+	// only the document's order.
+	const rank = new Map(a.best.map((i, n) => [i, n + 1]));
 	return a.sections
 		.map((s) => {
 			const body = s.passages
-				.map(({ passage: p, index }) => `${best.has(index) ? "» " : ""}${p.quoted ? `[quoted, by ${p.by ?? "someone else"}, not Tristan] ` : ""}${p.text}`)
+				.map(({ passage: p, index }) => `${rank.has(index) ? `»${rank.get(index)} ` : ""}${p.quoted ? `[quoted, by ${p.by ?? "someone else"}, not Tristan] ` : ""}${p.text}`)
 				.join("\n\n");
 			return `## ${s.heading ?? intro}\n${body}`;
 		})

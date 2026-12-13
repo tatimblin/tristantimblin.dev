@@ -35,7 +35,7 @@ the tool definitions, dispatch, suggestions and the opening's links from them:
   bonus, then BM25 over the prose with coverage and spread; a lone strong
   sentence in an off-topic post never outranks a post about the topic),
   at most two (a third only when close), each carried whole with its best
-  lines marked `»` (all current posts fit whole; a post past 9,000
+  lines marked `»1`, `»2`, `»3` (all current posts fit whole; a post past 9,000
   characters carries its intro and best sections); and `lines`, the
   passages that speak to it most across every post, each labelled "about
   it" or "a passing mention in <title>", plus the best-matching block

@@ -224,7 +224,7 @@ describe("reading writing", () => {
 		const r = readWriting([ROOM], { question: "is it a plugin", posts: ["room"] });
 		const text = articleText(r.articles[0]!);
 		expect(text).toContain("## Intro\nWorking beside an agent");
-		expect(text).toContain("## Try it\n» Install the plugin");
+		expect(text).toContain("## Try it\n»1 Install the plugin");
 		expect(text).toContain('[quoted, by A Friend / Co, not Tristan] "Rooms are the future');
 	});
 	test("a line inside a returned article isn't repeated in the lines", () => {
