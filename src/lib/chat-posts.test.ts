@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { buildPostsIndex, PASSAGE_MAX, PASSAGE_MIN, passagesOf, plainText, POST_PROSE_MAX, readContent, sentencesOf, serialize, type Block, type RawEntry } from "./chat-posts";
+import { buildPostsIndex, PASSAGE_MAX, PASSAGE_MIN, passagesOf, plainText, readContent, sentencesOf, serialize, type Block, type RawEntry } from "./chat-posts";
 import { PostEntry } from "../../worker/src/tools/posts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -47,11 +47,25 @@ describe("plainText", () => {
 		expect(headings).toEqual([{ text: "The workbench", anchor: "the-workbench" }]);
 		expect(blocks).toEqual([
 			{ text: "First bold and em with a link and code. Same paragraph, tagged ." },
-			{ heading: headings[0], text: "A quote" },
+			{ heading: headings[0], text: "A quote", quoted: true },
 			{ heading: headings[0], text: "a list item" },
 		]);
 		const all = blocks.map((b) => b.text).join(" ");
 		for (const gone of ["import", "secret", "hidden", "alt text", "table", "comment", "FleetDemo", "https://"]) expect(all).not.toContain(gone);
+	});
+});
+
+describe("block quotes and struck words", () => {
+	test("a block quote is someone else's: its own blocks, quoted, with the attribution", () => {
+		const { blocks } = plainText(["## Them", "", "Someone put it this way:", "", '> "Their words, not mine."', ">", "> — Brace Sproul / LangChain", "", "And mine after."].join("\n"));
+		expect(blocks.map((b) => [b.text, b.quoted ?? false, b.by ?? null])).toEqual([
+			["Someone put it this way:", false, null],
+			['"Their words, not mine."', true, "Brace Sproul / LangChain"],
+			["And mine after.", false, null],
+		]);
+	});
+	test("struck-out words are dropped: crossed out, not said", () => {
+		expect(plainText("~~I believed~~ the distance was wide enough.").blocks[0]!.text).toBe("the distance was wide enough.");
 	});
 });
 
@@ -92,12 +106,22 @@ describe("passagesOf", () => {
 		const out = passagesOf([{ heading: H, text: long }, { heading: H, text: "A tail." }]);
 		expect(out).toEqual([{ heading: "A section", anchor: "a-section", text: `${long}\nA tail.` }]);
 	});
-	test("capped at POST_PROSE_MAX: whole passages, in order", () => {
-		const many = Array.from({ length: 60 }, (_, i) => `${sentence(i, 60)}`);
+	test("no cap: every word of a long post is kept, so any line is quotable", () => {
+		const many = Array.from({ length: 200 }, (_, i) => `${sentence(i, 60)}`);
 		const out = passagesOf(blocks(...many));
-		const total = out.reduce((n, p) => n + p.text.length, 0);
-		expect(total).toBeLessThanOrEqual(POST_PROSE_MAX);
-		expect(out[0]!.text.startsWith("Sentence 0 ")).toBe(true);
+		expect(out.map((p) => p.text).join(" ").replace(/\n/g, " ")).toBe(many.join(" "));
+	});
+	test("a block quote's passages never join the author's, and carry its attribution", () => {
+		const out = passagesOf([
+			{ heading: H, text: "Mine." },
+			{ heading: H, text: "Theirs.", quoted: true, by: "Someone / Co" },
+			{ heading: H, text: "Mine again." },
+		]);
+		expect(out).toEqual([
+			{ heading: "A section", anchor: "a-section", text: "Mine." },
+			{ heading: "A section", anchor: "a-section", text: "Theirs.", quoted: true, by: "Someone / Co" },
+			{ heading: "A section", anchor: "a-section", text: "Mine again." },
+		]);
 	});
 	test("sentences end at . ! ? … before a capital, not inside a number or a version", () => {
 		expect(sentencesOf("It costs $1.50 now. Node 22.18+ works! Really? Yes… And e.g. this.")).toEqual(["It costs $1.50 now.", "Node 22.18+ works!", "Really?", "Yes…", "And e.g. this."]);
@@ -141,7 +165,6 @@ describe("the repo's index (src/data/posts.json)", () => {
 		expect(built.length).toBe(all.length - drafts.length);
 		for (const d of drafts) expect(built.some((e) => e.slug === d)).toBe(false);
 		expect(built.some((e) => e.kind === "txt") && built.some((e) => e.kind === "demo")).toBe(true);
-		for (const e of built) expect(e.passages.reduce((n, p) => n + p.text.length, 0)).toBeLessThanOrEqual(POST_PROSE_MAX);
 		expect(serialize(built).length).toBeLessThan(64 * 1024);
 	});
 	test("no MDX left in any passage", () => {
@@ -160,6 +183,12 @@ describe("the repo's index (src/data/posts.json)", () => {
 		// Most passages are at least PASSAGE_MIN: only a section's lone short paragraph isn't.
 		const all = built.flatMap((e) => e.passages);
 		expect(all.filter((p) => p.text.length >= PASSAGE_MIN).length / all.length).toBeGreaterThan(0.8);
+	});
+	test("Brace Sproul's words are marked his, in a passage of their own", () => {
+		const post = built.find((e) => e.slug === "asserting-on-agent-behavior");
+		const q = post?.passages.find((p) => /Open SWE agentic/.test(p.text));
+		expect(q).toMatchObject({ quoted: true, by: "Brace Sproul / LangChain" });
+		expect(q?.text).not.toContain("What if the harness");
 	});
 	test("each passage's section is one of the post's headings, with its anchor", () => {
 		for (const e of built) for (const p of e.passages) if (p.heading) expect(e.headings).toContain(p.heading);

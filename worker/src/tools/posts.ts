@@ -27,6 +27,11 @@ export const Passage = z
 			.regex(/^[\p{L}\p{N}_-]+$/u)
 			.optional(),
 		text: z.string().min(1),
+		/** Someone else's words, quoted in the post (a block quote): never
+		 *  Tristan's to be quoted as his. */
+		quoted: z.literal(true).optional(),
+		/** Their attribution, as the post gives it ("Brace Sproul / LangChain"). */
+		by: z.string().min(1).optional(),
 	})
 	.strict();
 export type Passage = z.infer<typeof Passage>;

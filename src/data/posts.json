@@ -148,7 +148,14 @@
 			{
 				"heading": "Let the agent decide",
 				"anchor": "let-the-agent-decide",
-				"text": "Brace Sproul, Head of Applied AI at LangChain, put it this way over email:\n\"I typically make everything in Open SWE agentic, as that's what will scale better. So even if one task might be best solved by non AI methods, the majority of tasks are best solved by AI.\" — Brace Sproul / LangChain"
+				"text": "Brace Sproul, Head of Applied AI at LangChain, put it this way over email:"
+			},
+			{
+				"heading": "Let the agent decide",
+				"anchor": "let-the-agent-decide",
+				"text": "\"I typically make everything in Open SWE agentic, as that's what will scale better. So even if one task might be best solved by non AI methods, the majority of tasks are best solved by AI.\"",
+				"quoted": true,
+				"by": "Brace Sproul / LangChain"
 			},
 			{
 				"heading": "Let the agent decide",
@@ -241,7 +248,7 @@
 				"text": "The next few hours were sanding the planks down to make one flat surface. To start we used a belt sander which did the work of hiding the seams, then an orbital sander to make it smooth enough to count as indoor furniture. This was a hugely rewarding point, the desktop was smooth, the carefully selected ordering of the planks by Frank so ones seam flowed into the next was effortless. All that was left was to install the drawer. It was rather easy to do, a little more glue and light sanding, it wasn't as important a location under the desk. Frank was pleasantly surprised."
 			},
 			{
-				"text": "Now I had an 8-foot hardwood tabletop on my office floor and no legs.\nI found these dual-motor legs on Amazon which were perfect. A Single motor meant a rod had to go across the underside of the desk to turn the gears on both legs, making a hard limit in the max width. Dual-motor meant you just needed a cable run across. ~~I believed~~ the distance between these legs could be extended wide enough for the job. They arrived. I mounted them. And unfotunately the way the I/O was facing left me just short!"
+				"text": "Now I had an 8-foot hardwood tabletop on my office floor and no legs.\nI found these dual-motor legs on Amazon which were perfect. A Single motor meant a rod had to go across the underside of the desk to turn the gears on both legs, making a hard limit in the max width. Dual-motor meant you just needed a cable run across. the distance between these legs could be extended wide enough for the job. They arrived. I mounted them. And unfotunately the way the I/O was facing left me just short!"
 			},
 			{
 				"text": "I stared at the cable for a while and considered splicing it. something I don't really know what it entails, and if I messed up I'd have no cable. But then the internet did its beautiful thing. A creator on Etsy — JACKreationsUS — makes extensions of the exact cable I needed, at whatever length I wanted. Apparently this cable was also used for an old bamboo 3D printer model. I zoomed in on product photos as far as I could to compare pin layouts, and they matched. I was even able to order a custom length."

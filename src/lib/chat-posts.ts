@@ -13,9 +13,12 @@
  * Per entry: kind, slug, title, the one-line description, date, tags, the
  * site-relative url, the number the site prints (`txt / 007`, `demo / 001`),
  * the section headings, and the whole prose as plain text (MDX imports,
- * components, code, images, tables and markup stripped) in passages of a
- * paragraph or so, each with its section's heading and the heading's id on
- * the page, so the chat can quote one and link to it (url#anchor).
+ * components, code, images, tables, markup and struck-out words stripped)
+ * in passages of a paragraph or so, each with its section's heading and the
+ * heading's id on the page, so the chat can quote one and link to it
+ * (url#anchor). A block quote (`>`) is someone else's words: its passages
+ * are marked `quoted`, with their attribution (`by`), and never join the
+ * author's own, so the chat never puts them in Tristan's mouth.
  * Drafts never appear, and nothing else from the frontmatter does.
  *
  * Pure but for `readContent`, which reads the two folders with Astro's own
@@ -45,9 +48,12 @@ function isoDay(v: unknown, where: string): string {
 }
 
 /** Inline markdown as plain text: links and emphasis to their words, code
- *  spans to their text, tags dropped. */
-function inline(s: string): string {
+ *  spans to their text, tags dropped, and struck-out words (`~~…~~`)
+ *  dropped whole: the author crossed them out, so they aren't his to quote
+ *  (the tray's highlight skips the page's <del> the same way). */
+export function inline(s: string): string {
 	return s
+		.replace(/~~[\s\S]*?~~/g, " ")
 		.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.replace(/\[([^\]]*)\]\[[^\]]*\]/g, "$1")
@@ -69,10 +75,14 @@ export interface Heading {
 }
 
 /** One block of prose, in order: a paragraph, or one item of a list, with
- *  the heading it sits under (none before the first). */
+ *  the heading it sits under (none before the first). A paragraph of a
+ *  block quote is `quoted`, with the quote's attribution when it has one
+ *  (`> — Brace Sproul / LangChain`). */
 export interface Block {
 	heading?: Heading;
 	text: string;
+	quoted?: true;
+	by?: string;
 }
 
 /** A post's body as its headings and its prose, plain text, in order. MDX
@@ -85,15 +95,41 @@ export function plainText(body: string): { headings: Heading[]; blocks: Block[] 
 	const slugger = new GithubSlugger();
 	const lines = body.replace(/<!--[\s\S]*?-->/g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").split("\n");
 	let para: string[] = [];
+	// A block quote being read: where its blocks start, and its attribution.
+	let quote: { from: number; by?: string } | null = null;
 	const flush = () => {
 		const p = inline(para.join(" "));
 		const heading = headings.at(-1);
-		if (p) blocks.push({ ...(heading ? { heading } : {}), text: p });
+		if (p) blocks.push({ ...(heading ? { heading } : {}), text: p, ...(quote ? { quoted: true as const } : {}) });
 		para = [];
+	};
+	/** The quote ends: its blocks take its attribution. */
+	const endQuote = () => {
+		if (!quote) return;
+		flush();
+		const by = quote.by;
+		if (by) for (const b of blocks.slice(quote.from)) b.by = by;
+		quote = null;
 	};
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i]!;
 		const t = line.trim();
+		// A block quote: someone else's words, in blocks of their own. A bare
+		// `>` breaks its paragraphs; a line of `— Name` is its attribution.
+		if (t.startsWith(">")) {
+			if (!quote) {
+				flush();
+				quote = { from: blocks.length };
+			}
+			const q = t.replace(/^>\s?/, "").trim();
+			if (!q) flush();
+			else if (/^(?:—|–|--?)\s*\S/.test(q)) {
+				flush();
+				quote.by = inline(q.replace(/^(?:—|–|--?)\s*/, ""));
+			} else para.push(q);
+			continue;
+		}
+		endQuote();
 		// Fenced code: skip to the closing fence.
 		const fence = /^(`{3,}|~{3,})/.exec(t);
 		if (fence) {
@@ -129,8 +165,9 @@ export function plainText(body: string): { headings: Heading[]; blocks: Block[] 
 		}
 		// A list item starts a block of its own.
 		if (/^(?:[-*+]|\d+[.)])\s+/.test(t)) flush();
-		para.push(t.replace(/^>\s?/, "").replace(/^(?:[-*+]|\d+[.)])\s+/, ""));
+		para.push(t.replace(/^(?:[-*+]|\d+[.)])\s+/, ""));
 	}
+	endQuote();
 	flush();
 	return { headings, blocks };
 }
@@ -148,13 +185,11 @@ export const sentencesOf = (text: string): string[] =>
 
 /** A passage's least and most characters: a short paragraph joins the next
  *  until it has PASSAGE_MIN; a long one is cut between sentences to keep
- *  under PASSAGE_MAX (a single longer sentence stays whole). */
+ *  under PASSAGE_MAX (a single longer sentence stays whole). Every word of
+ *  a post's prose is kept, so any line of it can be quoted: no cap (the
+ *  longest post is about 7 KB; the whole index about 35 KB). */
 export const PASSAGE_MIN = 200;
 export const PASSAGE_MAX = 700;
-/** The most prose a post keeps, in characters: its passages in order until
- *  the next would pass it. No post comes near it yet (the longest is about
- *  7 KB); it keeps a very long one from swelling the Worker's bundle. */
-export const POST_PROSE_MAX = 12_000;
 
 /** A block too long for one passage, cut between sentences. */
 function pieces(text: string): string[] {
@@ -173,32 +208,47 @@ function pieces(text: string): string[] {
 
 /** The prose as passages: paragraph-sized (PASSAGE_MIN to PASSAGE_MAX
  *  characters where the prose allows), never cut mid-sentence, never across
- *  a heading; the paragraphs one joins are a line apart. Each carries its
- *  section's heading and anchor. Capped at POST_PROSE_MAX characters. */
-export function passagesOf(blocks: Block[], max = POST_PROSE_MAX): Passage[] {
+ *  a heading, and never mixing a block quote's words with the author's;
+ *  the paragraphs one joins are a line apart. Each carries its section's
+ *  heading and anchor, and a quote's passages `quoted` and `by`. */
+export function passagesOf(blocks: Block[]): Passage[] {
 	const out: Passage[] = [];
-	let cur: { heading?: Heading; text: string } | null = null;
+	type Cur = { heading?: Heading; text: string; quoted?: true; by?: string };
+	let cur: Cur | null = null;
 	const close = () => {
 		if (!cur) return;
 		const prev = out.at(-1);
-		// A short tail joins the passage before it, in the same section, when
-		// there's room.
-		if (cur.text.length < PASSAGE_MIN && prev && prev.anchor === cur.heading?.anchor && prev.text.length + 1 + cur.text.length <= PASSAGE_MAX)
+		// A short tail joins the passage before it, in the same section and of
+		// the same voice, when there's room.
+		if (
+			cur.text.length < PASSAGE_MIN &&
+			prev &&
+			prev.anchor === cur.heading?.anchor &&
+			prev.quoted === cur.quoted &&
+			prev.by === cur.by &&
+			prev.text.length + 1 + cur.text.length <= PASSAGE_MAX
+		)
 			prev.text = `${prev.text}\n${cur.text}`;
-		else out.push({ ...(cur.heading ? { heading: cur.heading.text, anchor: cur.heading.anchor } : {}), text: cur.text });
+		else
+			out.push({
+				...(cur.heading ? { heading: cur.heading.text, anchor: cur.heading.anchor } : {}),
+				text: cur.text,
+				...(cur.quoted ? { quoted: true as const, ...(cur.by ? { by: cur.by } : {}) } : {}),
+			});
 		cur = null;
 	};
 	for (const b of blocks) {
 		pieces(b.text).forEach((piece, i) => {
-			if (cur && cur.heading !== b.heading) close();
+			if (cur && (cur.heading !== b.heading || cur.quoted !== b.quoted || cur.by !== b.by)) close();
 			if (cur && (cur.text.length >= PASSAGE_MIN || cur.text.length + 1 + piece.length > PASSAGE_MAX)) close();
 			// Paragraphs (and list items) a passage joins keep their break.
-			cur = cur ? { ...cur, text: `${cur.text}${i ? " " : "\n"}${piece}` } : { ...(b.heading ? { heading: b.heading } : {}), text: piece };
+			cur = cur
+				? { ...cur, text: `${cur.text}${i ? " " : "\n"}${piece}` }
+				: { ...(b.heading ? { heading: b.heading } : {}), text: piece, ...(b.quoted ? { quoted: true as const } : {}), ...(b.by ? { by: b.by } : {}) };
 		});
 	}
 	close();
-	let total = 0;
-	return out.filter((p) => (total += p.text.length) <= max);
+	return out;
 }
 
 /** The index: published entries only, each kind numbered on its own the
