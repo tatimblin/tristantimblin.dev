@@ -20,6 +20,13 @@ const turns = (page: Page) => log(page).locator(".chat-turn");
 /** A widget's card: a figure named by its title. */
 const widget = (page: Page, title: string | RegExp = /^bay wheels/) => log(page).getByRole("figure", { name: title });
 
+/** The newest written post in the index. */
+const latestPost = () => {
+	const index = JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { kind: string; slug: string; number: string; title: string; date: string; url: string }[];
+	return index.filter((e) => e.kind === "txt").sort((a, b) => (a.date < b.date ? 1 : -1))[0]!;
+};
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** Opens /chat and waits for the opening to finish: the log no longer busy. */
 async function open(page: Page, opts: { worker?: boolean } = {}) {
 	await page.route(SSE, (route) => route.abort());
@@ -137,19 +144,19 @@ test.describe("/chat", () => {
 		await expect(turns(page).nth(1).locator(".chat-text").last()).toContainText("My latest posts and demos are");
 	});
 
-	test("the latest post, read: a quote card of its opening, linking the post", async ({ page }) => {
+	test("the latest post, read: a quote card of its opening, its footer a real link to the post", async ({ page }) => {
 		await open(page);
 		// A template question (offered as a follow-up to the latest post):
 		// answered for free, no Worker.
 		await askTyped(page, "what's your latest post about?");
-		const index = JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { kind: string; title: string; date: string; url: string; passages: { text: string }[] }[];
-		const latest = index.filter((e) => e.kind === "txt").sort((a, b) => (a.date < b.date ? 1 : -1))[0]!;
-		const card = widget(page, latest.title);
+		const latest = latestPost();
+		const card = widget(page, new RegExp(`^${latest.number} · `));
 		await expect(card).toBeVisible({ timeout: 15_000 });
 		await expect(card.locator("blockquote")).toHaveCount(1);
 		await expect(card.locator("blockquote footer a")).toHaveAttribute("href", `https://tristantimblin.dev${latest.url}`);
-		await expect(card.locator("blockquote footer a")).toHaveAttribute("target", "_blank");
-		await expect(turns(page).nth(1).locator(".chat-text").last()).toContainText(`In "${latest.title}" I wrote: "`);
+		await expect(card.locator("blockquote footer a")).toHaveText(new RegExp(`^${escapeRe(latest.title)} · `));
+		await expect(card.locator("blockquote footer a")).not.toHaveAttribute("target", /.+/);
+		await expect(turns(page).nth(1).locator(".chat-text").last()).toContainText(`"${latest.title}" opens: "`);
 	});
 
 	test("every passage the chat can quote links to a section the built post has", async ({ request }) => {
@@ -677,7 +684,7 @@ test.describe("/chat", () => {
 		/** A signed state as the Worker sends it (the page never checks the
 		 *  signature, only the shape). */
 		const state = (n: number) => ({
-			v: 2,
+			v: 3,
 			issuedAt: 1_765_000_000_000 + n,
 			cid: "abcdefghijklmnop",
 			turns: n,
@@ -769,5 +776,149 @@ test.describe("/chat", () => {
 		expect(posts.status()).toBe(200);
 		expect(posts.headers()["content-type"]).toContain("application/json");
 		expect(await posts.text()).toBe(readFileSync("src/data/posts.json", "utf8"));
+	});
+
+	// READING A POST FROM A QUOTE CARD (src/chat/sheet.ts, src/chat/page.ts,
+	// PostLayout): a real navigation to the post's canonical page, at the
+	// line, that slides up over the chat as a sheet; Back is the chat as left.
+	test.describe("a quote card's post, as a sheet over the chat", () => {
+		/** A Worker answer: a quote@2 card of sub-human's How it's built, then
+		 *  words long enough to still be typing when the card is clicked. */
+		const LINE = "It runs as a Claude Code hooks module and adds a networking layer between sessions.";
+		const QUOTE_CARD = {
+			name: "posts",
+			title: "txt / 011 · How it's built",
+			text: LINE,
+			post: "Introducing sub-human: subagents, for humans",
+			date: "Oct 13, 2026",
+			slug: "subhumans",
+			anchor: "how-its-built",
+			href: "https://tristantimblin.dev/txt/subhumans/#how-its-built",
+		};
+		const answer = (words: string) => [
+			{ type: "start", v: 2, id: "m1" },
+			{ type: "tool", id: "c1", name: "quote", args: {}, state: "done" },
+			{ type: "widget", id: "w1", tool: "c1", kind: "quote", v: 2, status: "ready", data: QUOTE_CARD, text: `“${LINE}” — ${QUOTE_CARD.post}` },
+			{ type: "text", id: "t1", delta: words, by: "model" },
+			{ type: "state", state: { v: 3, issuedAt: 1, cid: "abcdefghijklmnop", turns: 1, transcript: [], sig: "A".repeat(43) } },
+			{ type: "done" },
+		];
+		const card = (page: Page) => widget(page, "txt / 011 · How it's built");
+
+		async function askForCard(page: Page, words = "That's the whole trick.") {
+			await stubWorker(page, answer(words));
+			await open(page, { worker: true });
+			await askTyped(page, "how does sub-human work?");
+			await expect(card(page)).toBeVisible({ timeout: 15_000 });
+		}
+
+		test("click: the post's own URL, the sheet's dress, the line highlighted; Back: the chat exactly as left", async ({ page }) => {
+			await askForCard(page);
+			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+			const before = {
+				log: await log(page).innerHTML(),
+				suggest: await page.locator("#chat-suggest").innerHTML(),
+				state: await page.evaluate(() => sessionStorage.getItem("chat-state")),
+			};
+			// Scroll the transcript off its bottom, so the scroll is worth restoring.
+			await page.locator("#chat-scroll").evaluate((el) => (el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 40)));
+			const scrollTop = await page.locator("#chat-scroll").evaluate((el) => el.scrollTop);
+			await card(page).locator("blockquote footer a").click();
+
+			await expect(page).toHaveURL(/\/txt\/subhumans\/#how-its-built$/);
+			const html = page.locator("html");
+			await expect(html).toHaveAttribute("data-sheet", "");
+			await expect(html).toHaveAttribute("data-sheet-found", "found");
+			await expect(page.getByRole("button", { name: "Back to the chat" })).toBeVisible();
+			// The highlight is the quoted words, kept.
+			expect(await page.evaluate(() => [...(CSS.highlights.get("chat-quote") ?? [])].map((r) => (r as Range).toString().replace(/\s+/g, " ")))).toEqual([LINE]);
+			// The sheet's look: rounded top corners.
+			expect(await page.locator(".post-page").evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).not.toBe("0px");
+
+			await page.goBack();
+			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(html).not.toHaveAttribute("data-sheet", /.*/);
+			await expect(card(page)).toBeVisible();
+			expect(await log(page).innerHTML()).toBe(before.log);
+			expect(await page.locator("#chat-suggest").innerHTML()).toBe(before.suggest);
+			expect(await page.evaluate(() => sessionStorage.getItem("chat-state"))).toBe(before.state);
+			expect(await page.locator("#chat-scroll").evaluate((el) => el.scrollTop)).toBe(scrollTop);
+			// Focus is back on the link that was followed; the chat still answers.
+			await expect(card(page).locator("blockquote footer a")).toBeFocused();
+			await expect(turns(page)).toHaveCount(2);
+		});
+
+		test("the sheet's ×, and Esc, go back to the chat; Forward comes back as the sheet", async ({ page }) => {
+			await askForCard(page);
+			await card(page).locator("blockquote footer a").click();
+			await expect(page.locator("html")).toHaveAttribute("data-sheet", "");
+			await page.getByRole("button", { name: "Back to the chat" }).click();
+			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(card(page)).toBeVisible();
+
+			await page.goForward();
+			await expect(page).toHaveURL(/\/txt\/subhumans\/#how-its-built$/);
+			await expect(page.locator("html")).toHaveAttribute("data-sheet-found", "found");
+			await page.keyboard.press("Escape");
+			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(card(page)).toBeVisible();
+		});
+
+		test("a reply still typing when the card is clicked finishes while the post is read", async ({ page }) => {
+			const long = Array.from({ length: 14 }, (_, i) => `Sentence ${i + 1} of a long answer, so it is still being typed out.`).join(" ");
+			await askForCard(page, long);
+			await expect(log(page)).toHaveAttribute("aria-busy", "true");
+			await card(page).locator("blockquote footer a").click();
+			await expect(page.locator("html")).toHaveAttribute("data-sheet", "");
+			await page.goBack();
+			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 20_000 });
+			await expect(turns(page).last().locator(".chat-text").last()).toHaveText(long);
+		});
+
+		test("the post loaded directly is the plain page: no sheet, no bar; reloaded at its URL it is the post", async ({ page }) => {
+			await page.goto("/txt/subhumans/#how-its-built");
+			await expect(page.locator("html")).not.toHaveAttribute("data-sheet", /.*/);
+			await expect(page.locator("[data-sheet-bar]")).toBeHidden();
+			await expect(page.getByRole("heading", { level: 1 })).toContainText("sub-human");
+			// The canonical link is the post's own.
+			await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tristantimblin.dev/txt/subhumans/");
+		});
+
+		test("reduced motion: the move doesn't slide, and still arrives", async ({ page }) => {
+			await page.emulateMedia({ reducedMotion: "reduce" });
+			await askForCard(page);
+			await card(page).locator("blockquote footer a").click();
+			await expect(page.locator("html")).toHaveAttribute("data-sheet-found", "found");
+			// The stylesheet's reduced-motion rule for the sheet's moves (in
+			// whatever layer it sits): no animation at all.
+			const still = await page.evaluate(() => {
+				const walk = (rules: CSSRuleList): boolean =>
+					[...rules].some(
+						(r) =>
+							(r instanceof CSSMediaRule &&
+								r.conditionText.includes("prefers-reduced-motion") &&
+								[...r.cssRules].some((x) => x instanceof CSSStyleRule && x.selectorText.includes("data-sheet-motion") && x.style.animationName === "none")) ||
+							("cssRules" in r && walk((r as CSSGroupingRule).cssRules)),
+					);
+				return [...document.styleSheets].some((sheet) => {
+					try {
+						return walk(sheet.cssRules);
+					} catch {
+						return false;
+					}
+				});
+			});
+			expect(still).toBe(true);
+			await page.goBack();
+			await expect(card(page)).toBeVisible();
+		});
+
+		test("at 390px the sheet keeps the post's own width: no sideways scroll", async ({ page }) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await askForCard(page);
+			await card(page).locator("blockquote footer a").click();
+			await expect(page.locator("html")).toHaveAttribute("data-sheet", "");
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+		});
 	});
 });

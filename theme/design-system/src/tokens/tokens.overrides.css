@@ -238,6 +238,9 @@
 	--border-style: dashed;
 	--radius-box: 2.5px;
 	--radius-square: 0;
+	/* A sheet's top corners: the one thing that slides over a page (a post
+	   read from /chat), rounded so it reads as lifted, not boxed. */
+	--radius-sheet: 12px;
 
 	/* The generated radius scale collapses onto the one corner: the design
 	   has a single radius, and a component that asks for a step still gets it.

@@ -78,3 +78,12 @@ test("a quote card's runtime twin: Blockquotes, each with its words as Body and 
 	await expect(card.locator("blockquote .ds-body").first()).toContainText("It runs as a Claude Code hooks module");
 	await expect(card.locator("blockquote footer a").first()).toHaveAttribute("href", "https://tristantimblin.dev/txt/subhumans/#how-its-built");
 });
+
+test("a one-line quote card's runtime twin: one Blockquote, its footer a real link to the passage", async ({ page }) => {
+	await page.goto(PAGE);
+	const card = page.locator('[data-twin="quote-line"] [data-from=dom]').getByRole("figure", { name: "txt / 011 · How it's built" });
+	await expect(card).toBeVisible();
+	await expect(card.locator("blockquote.ds-blockquote")).toHaveCount(1);
+	await expect(card.locator("blockquote footer a")).toHaveAttribute("href", "https://tristantimblin.dev/txt/subhumans/#how-its-built");
+	await expect(card.locator("blockquote footer a")).not.toHaveAttribute("target", /.+/);
+});

@@ -39,26 +39,9 @@ import ChatLayout from "../layouts/ChatLayout.astro";
 	</div>
 	<nav id="chat-suggest" class="chat-suggest" aria-label="Suggested questions"></nav>
 	<script>
-		import { start } from "../chat/client";
-		// The site's ClientRouter runs this module once per visit, so the chat
-		// starts on every arrival at /chat (Back and Forward too) and is torn
-		// down before the page is swapped away.
-		let running: Promise<() => void> | undefined;
-		const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
-		document.addEventListener("astro:page-load", () => {
-			const scroller = byId("chat-scroll");
-			const log = byId("chat-log");
-			const form = byId<HTMLFormElement>("chat-form");
-			const input = byId<HTMLInputElement>("chat-q");
-			const suggestBar = byId("chat-suggest");
-			const status = byId("chat-status");
-			if (scroller && log && form && input && suggestBar && status && !running)
-				running = start({ scroller, log, form, input, suggestBar, status });
-		});
-		document.addEventListener("astro:before-swap", () => {
-			const stop = running;
-			running = undefined;
-			void stop?.then((s) => s());
-		});
+		// Starts the chat on every arrival, and keeps it while a post is read
+		// from a quote card: src/chat/page.ts.
+		import { boot } from "../chat/page";
+		boot();
 	</script>
 </ChatLayout>

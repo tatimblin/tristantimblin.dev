@@ -153,11 +153,24 @@ const chatQuote = {
 		{ text: "… Install the plugin from any Claude Code session.", cite: "Try it with a friend", href: "https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend" },
 	],
 } as const;
+// quote@2: one line of a post, the card a quote; its footer the real link
+// that, in /chat, reads the post as a sheet over the chat at the line.
+const chatQuoteLine = {
+	name: "posts",
+	title: "txt / 011 · How it's built",
+	text: "It runs as a Claude Code hooks module and adds a networking layer between sessions.",
+	post: "Introducing sub-human: subagents, for humans",
+	date: "Oct 13, 2026",
+	slug: "subhumans",
+	anchor: "how-its-built",
+	href: "https://tristantimblin.dev/txt/subhumans/#how-its-built",
+} as const;
 const chatTwins = [
 	...Object.entries(chatStats).map(([key, data]) => ({ key: `stat-${key}`, kind: "stat@1", data })),
 	...Object.entries(chatLists).map(([key, data]) => ({ key: `list-${key}`, kind: "list@1", data })),
 	{ key: "box", kind: "box@1", data: { name: "biking", ...chatBox } },
 	{ key: "quote", kind: "quote@1", data: chatQuote },
+	{ key: "quote-line", kind: "quote@2", data: chatQuoteLine },
 ];
 
 // A sixteen-step sequencer row: which steps are on.
@@ -1409,7 +1422,14 @@ assertions:
 							<div data-from="astro">
 								<Card as="figure" headerAs="figcaption" title={d.title} clip={false} class="chat-widget">
 									<CardBody stack>
-										{t.kind === "quote@1" ? (
+										{t.kind === "quote@2" ? (
+											<Blockquote>
+												<Body>{d.text}</Body>
+												<Mono as="footer">
+													<Anchor href={d.href}>{`${d.post} · ${d.date}`}</Anchor>
+												</Mono>
+											</Blockquote>
+										) : t.kind === "quote@1" ? (
 											<>
 												{d.meta && (
 													<Mono as="p" variant="text" size={1} tone="secondary">
@@ -1432,7 +1452,7 @@ assertions:
 										) : (
 											<Figure unit={d.unit} href={d.href} newTab>{d.value}</Figure>
 										)}
-										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@1" ? <Stats items={d.items} /> : null}
+										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
 										{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
 									</CardBody>
 								</Card>

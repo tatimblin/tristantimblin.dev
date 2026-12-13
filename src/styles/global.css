@@ -113,3 +113,39 @@ img {
 .container {
   padding-inline: var(--container-inset);
 }
+
+/* THE SHEET'S MOVES: a post read from a /chat quote card slides up over the
+   chat, and back down to it (src/chat/sheet.ts sets data-sheet-motion on
+   the arriving page's <html> for these two moves only). The page left
+   stays put under the one moving. Every other navigation keeps the
+   browser's crossfade; under reduced motion, none moves at all. */
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+html[data-sheet-motion="up"]::view-transition-old(root) {
+  animation: none;
+}
+html[data-sheet-motion="up"]::view-transition-new(root) {
+  animation: sheet-up var(--duration-settle) var(--ease-standard) both;
+}
+html[data-sheet-motion="down"]::view-transition-new(root) {
+  animation: none;
+}
+html[data-sheet-motion="down"]::view-transition-old(root) {
+  z-index: 1;
+  animation: sheet-down var(--duration-settle) var(--ease-standard) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-sheet-motion]::view-transition-group(root),
+  html[data-sheet-motion]::view-transition-old(root),
+  html[data-sheet-motion]::view-transition-new(root) {
+    animation: none;
+  }
+}

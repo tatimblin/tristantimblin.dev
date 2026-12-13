@@ -29,6 +29,7 @@ import { decodeEvents, type Action, type AskEvent, type SuggestEvent } from "../
 import { SignedState } from "../../worker/src/core/transcript";
 import { actionControl } from "./dom";
 import { safeHref } from "./format";
+import { readPost } from "./sheet";
 import { promptLine } from "./input";
 import { localLoad } from "./local";
 import { transcript, type PromptKind, type Turn } from "./transcript";
@@ -351,9 +352,11 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 	};
 
 	/** Does what a heading phrase, a suggestion or a widget button says: asks
-	 *  its question, or opens its link. */
+	 *  its question, opens its link, or reads a post (a quote card: the post
+	 *  as a sheet over the chat, sheet.ts). */
 	function act(a: Action, clicked?: HTMLElement) {
 		if (a.type === "ask") return void run(a.prompt, clicked);
+		if (a.type === "read") return void readPost(a);
 		const href = safeHref(a.href);
 		if (href) window.open(href, "_blank", "noopener,noreferrer");
 	}

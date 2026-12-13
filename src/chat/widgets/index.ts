@@ -9,23 +9,26 @@ import { NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
 import { widgetData, type Action, type WidgetEvent } from "../../../worker/src/core/events";
 import type { BoxData } from "../../../worker/src/widgets/box";
 import type { ListData } from "../../../worker/src/widgets/list";
-import type { QuoteData } from "../../../worker/src/widgets/quote";
+import type { QuoteData, QuoteLineData } from "../../../worker/src/widgets/quote";
 import type { StatData } from "../../../worker/src/widgets/stat";
 import { byPointer, el, type Act } from "../dom";
 import { safeHref } from "../format";
 import { renderBox } from "./box";
 import { renderList } from "./list";
-import { renderQuote } from "./quote";
+import { renderQuote, renderQuoteLine } from "./quote";
 import { renderStat } from "./stat";
 
+/** A kind's renderer: its data, and what a button in it does (absent in
+ *  the catalogue, where its buttons do nothing). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Render = (data: any) => HTMLElement;
+type Render = (data: any, act?: Act) => HTMLElement;
 
 export const RENDERERS: ReadonlyMap<string, Render> = new Map<string, Render>([
 	["box@1", (d: BoxData) => renderBox(d)],
 	["stat@1", (d: StatData) => renderStat(d)],
 	["list@1", (d: ListData) => renderList(d)],
 	["quote@1", (d: QuoteData) => renderQuote(d)],
+	["quote@2", (d: QuoteLineData, act?: Act) => renderQuoteLine(d, act)],
 ]);
 
 /** A widget's button as a DS Chip: a chip button that asks, or a chip link
@@ -36,7 +39,8 @@ function actionChip(label: string, action: Action, act: Act): HTMLElement {
 		const href = safeHref(action.href);
 		return href ? chip({ as: "a", href, target: "_blank", rel: NEW_TAB_REL }, label, newTabCue()) : el("span", "", label);
 	}
-	const b = chip({ as: "button", type: "button", title: action.prompt !== label ? action.prompt : undefined }, label);
+	const title = action.type === "ask" && action.prompt !== label ? action.prompt : undefined;
+	const b = chip({ as: "button", type: "button", title }, label);
 	b.addEventListener("click", (e) => act(action, byPointer(e) ? b : undefined));
 	return b;
 }
@@ -55,7 +59,7 @@ export function renderWidget(w: WidgetEvent, act: Act): HTMLElement {
 	const data = render ? widgetData(w) : null;
 	if (!render || data === null) return el("p", w.status === "error" ? "chat-text chat-dim" : "chat-text", w.text);
 	const out = el("div", "chat-slot");
-	const widget = render(data);
+	const widget = render(data, act);
 	if (w.actions?.length) {
 		const row = el("div", "chat-actions");
 		for (const b of w.actions) row.append(actionChip(b.label, b.action, act));

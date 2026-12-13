@@ -57,7 +57,7 @@ export function actionControl(label: string, action: Action, act: Act, cls: stri
 	if (action.type === "open") return linkTo(action.href, cls, label) ?? el("span", "", label);
 	const b = el("button", cls, label);
 	b.type = "button";
-	if (action.prompt !== label) b.title = action.prompt;
+	if (action.type === "ask" && action.prompt !== label) b.title = action.prompt;
 	b.addEventListener("click", (e) => act(action, byPointer(e) ? b : undefined));
 	return b;
 }
