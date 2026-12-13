@@ -1,10 +1,12 @@
 /* THE CHAT'S STYLES: the /chat page (ChatLayout) and what its client draws
    at runtime (turns, tool lines, headings .th, widgets .chat-widget,
-   stickers), all under .chat-page. A plain stylesheet, not ChatLayout's
-   scoped <style>, because the chat is drawn on two pages: its own, and
-   behind a post read from it as a sheet (ChatArticleLayout,
-   /chat/<slug>/), where the chat's live <main> is carried over and must
-   look the same. Imported by both layouts, and nowhere else. */
+   stickers), all under .chat-page; and the writing tray, docked on /chat as
+   its peek and open over the chat on its own pages (ChatTrayLayout,
+   /chat/writing/ and /chat/<slug>/). A plain stylesheet, not a layout's
+   scoped <style>, because the chat is drawn on both kinds of page (its
+   live <main> is carried behind the open tray and must look the same), and
+   the tray's moves are styled by whichever page arrives. Imported by the
+   chat's layouts, and nowhere else. */
 
 .chat-page {
 	/* Bespoke: a heading's largest size (past --font-size-6, short of -7),
@@ -381,35 +383,199 @@
 	}
 }
 
-/* THE SHEET'S MOVES: a post read from a quote card slides up over the chat
-   as a sheet (/chat/<slug>/, ChatArticleLayout, view-transition-name
-   chat-sheet), and back down to it (src/chat/sheet.ts sets
-   data-sheet-motion on the arriving page's <html> for these two moves
-   only). Under it the page crossfades: the chat to the chat dimmed behind
-   the sheet, and back. Every other navigation keeps the browser's
-   crossfade; under reduced motion, the sheet doesn't move at all. Here, not
-   in the sheet's layout, because a move's pseudo-elements are styled by the
-   page arriving, and the move down arrives at /chat. */
-@keyframes sheet-up {
-	from {
-		transform: translateY(100%);
+/* THE WRITING TRAY. Closed, it's the peek docked at the foot of /chat
+   (ChatLayout): the sheet's rounded top edge, its handle and a line of
+   label, its shadow cast up, --tray-peek tall (plus the phone's safe area);
+   the chat's column keeps that much clear at its foot, so the peek covers
+   nothing. On a touch screen, while the prompt line has the focus (the
+   on-screen keyboard is up), the peek steps aside and gives the room back.
+   Open, it's the sheet (ChatTrayLayout): from --sheet-inset to the foot of
+   the screen, over the chat it was opened from, carried over live and
+   dimmed behind a scrim (or, loaded directly, the chat's ground). */
+.chat-page--docked {
+	padding-block-end: calc(var(--tray-peek) + env(safe-area-inset-bottom));
+}
+.chat-tray-peek {
+	position: fixed;
+	inset: auto 0 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-2);
+	block-size: calc(var(--tray-peek) + env(safe-area-inset-bottom));
+	padding-block-start: var(--space-2);
+	border-start-start-radius: var(--radius-sheet);
+	border-start-end-radius: var(--radius-sheet);
+	background: var(--background);
+	box-shadow: var(--shadow-sheet);
+	color: var(--text-secondary);
+	font-family: var(--font-ui);
+	font-size: var(--font-size-1);
+	text-decoration: none;
+	touch-action: none;
+	user-select: none;
+	cursor: grab;
+	view-transition-name: chat-sheet;
+	transition: color var(--duration-standard) var(--ease-standard);
+}
+.chat-tray-peek:hover,
+.chat-tray-peek:focus-visible {
+	color: var(--text-primary);
+}
+.chat-tray-peek:focus-visible {
+	outline: var(--focus-ring);
+	outline-offset: var(--focus-ring-inset);
+}
+@media (pointer: coarse) {
+	.chat-page--docked:has(.chat-input:focus) {
+		padding-block-end: 0;
+	}
+	.chat-page--docked:has(.chat-input:focus) ~ .chat-tray-peek {
+		display: none;
 	}
 }
-@keyframes sheet-down {
-	to {
-		transform: translateY(100%);
+
+/* Behind the open tray: the chat's ground, the kept chat on it when there
+   is one, and the scrim it dims under (a tap on it closes the tray). Fixed,
+   so the tray's scroll never moves them. */
+html:has(.chat-sheet) {
+	background: var(--background);
+}
+.chat-sheet-backdrop,
+.chat-sheet-scrim {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+}
+.chat-sheet-scrim {
+	background: var(--sheet-scrim);
+}
+.chat-sheet {
+	position: fixed;
+	inset: var(--sheet-inset) 0 0;
+	display: flex;
+	flex-direction: column;
+	border-start-start-radius: var(--radius-sheet);
+	border-start-end-radius: var(--radius-sheet);
+	background: var(--background);
+	box-shadow: var(--shadow-sheet);
+	font-family: var(--font-ui);
+	view-transition-name: chat-sheet;
+}
+.chat-sheet__bar {
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	align-items: center;
+	padding: var(--space-2) var(--container-inset);
+	touch-action: none;
+	cursor: grab;
+}
+.chat-sheet__handle {
+	grid-column: 2;
+	inline-size: var(--space-9);
+	block-size: var(--space-1);
+	border-radius: var(--space-1);
+	background: var(--text-tertiary);
+}
+.chat-sheet__back {
+	grid-column: 1;
+	justify-self: start;
+	cursor: pointer;
+}
+/* The DS arrow points forward; back is the way it doesn't. */
+.chat-sheet__back svg {
+	scale: -1 1;
+}
+.chat-sheet__close {
+	grid-column: 3;
+	justify-self: end;
+	cursor: pointer;
+}
+.chat-sheet__scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding-inline: var(--container-inset);
+	padding-block-end: var(--space-13);
+	outline: none;
+}
+@media (max-width: 639px) {
+	.chat-sheet__scroll {
+		padding-block-end: var(--space-10);
 	}
 }
+/* The quoted line, found on arrival: a wash of the accent, kept. */
+.chat-sheet mark[data-chat-quote] {
+	background: color-mix(in oklab, var(--accent) 30%, transparent);
+	color: inherit;
+	box-decoration-break: clone;
+	-webkit-box-decoration-break: clone;
+}
+
+/* THE TRAY'S MOVES (src/chat/sheet.ts sets data-sheet-motion on <html>,
+   on the page left and the page arriving, for these moves only). UP from
+   the peek and DOWN to it: the peek and the open sheet are one
+   view-transition-name, chat-sheet, so the browser's own move of its box
+   carries the sheet's top from the peek's line to the inset and back, each
+   picture pinned to that top edge, at full size (no crossfade, which would
+   show the chat through the sheet). Under it the page crossfades: the chat
+   to the chat dimmed behind the tray, and back. NEXT and PREV, between the
+   index and a post inside the open tray: the tray stays put and its content
+   (named chat-tray-body for these moves only) slides out one way as the new
+   slides in. Every other navigation keeps the browser's crossfade; under
+   reduced motion nothing moves (--duration-settle is 0s, and the rule
+   below). Here, not in a layout, because a move's pseudo-elements are
+   styled by the page arriving: the move down arrives at /chat. */
 html[data-sheet-motion]::view-transition-group(root),
 html[data-sheet-motion]::view-transition-old(root),
-html[data-sheet-motion]::view-transition-new(root) {
+html[data-sheet-motion]::view-transition-new(root),
+html[data-sheet-motion]::view-transition-group(chat-sheet) {
 	animation-duration: var(--duration-settle);
+	animation-timing-function: var(--ease-standard);
 }
-html[data-sheet-motion="up"]::view-transition-new(chat-sheet) {
-	animation: sheet-up var(--duration-settle) var(--ease-standard) both;
+html:is([data-sheet-motion="up"], [data-sheet-motion="down"])::view-transition-old(chat-sheet),
+html:is([data-sheet-motion="up"], [data-sheet-motion="down"])::view-transition-new(chat-sheet) {
+	animation: none;
 }
-html[data-sheet-motion="down"]::view-transition-old(chat-sheet) {
-	animation: sheet-down var(--duration-settle) var(--ease-standard) both;
+html:is([data-sheet-motion="next"], [data-sheet-motion="prev"]) .chat-sheet__scroll {
+	view-transition-name: chat-tray-body;
+}
+@keyframes tray-out-start {
+	to {
+		opacity: 0;
+		transform: translateX(-25%);
+	}
+}
+@keyframes tray-in-end {
+	from {
+		opacity: 0;
+		transform: translateX(25%);
+	}
+}
+@keyframes tray-out-end {
+	to {
+		opacity: 0;
+		transform: translateX(25%);
+	}
+}
+@keyframes tray-in-start {
+	from {
+		opacity: 0;
+		transform: translateX(-25%);
+	}
+}
+html[data-sheet-motion="next"]::view-transition-old(chat-tray-body) {
+	animation: tray-out-start var(--duration-swap) var(--ease-standard) both;
+}
+html[data-sheet-motion="next"]::view-transition-new(chat-tray-body) {
+	animation: tray-in-end var(--duration-swap) var(--ease-standard) both;
+}
+html[data-sheet-motion="prev"]::view-transition-old(chat-tray-body) {
+	animation: tray-out-end var(--duration-swap) var(--ease-standard) both;
+}
+html[data-sheet-motion="prev"]::view-transition-new(chat-tray-body) {
+	animation: tray-in-start var(--duration-swap) var(--ease-standard) both;
 }
 @media (prefers-reduced-motion: reduce) {
 	html[data-sheet-motion]::view-transition-group(*),

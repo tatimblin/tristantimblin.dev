@@ -1,0 +1,55 @@
+---
+// ChatTrayLayout — the writing tray, open over the chat: its two kinds of
+// page, the index (/chat/writing/) and a post (/chat/<slug>/,
+// ChatArticleLayout). Closed, the tray is the peek docked at the foot of the
+// chat (ChatLayout); open, it's a sheet a gap below the top of the screen
+// (--sheet-inset), its top corners rounded, casting its shadow up
+// (--shadow-sheet) over what's behind it: the chat it was opened from,
+// carried over live and dimmed (`[data-sheet-backdrop]`, filled by
+// src/chat/page.ts on the move up), or, loaded directly, the chat's ground.
+// The tray scrolls inside itself, so the gap stays while it's read. Its bar
+// holds, on a post, a ← to the index; the drag handle; and the ×, a real
+// link back to /chat/. The scrim over the chat closes it on a tap.
+//
+// Each page counts under, and is canonical to, its /txt twin (`hitPath`,
+// `canonical`), so the tray never splits a page's numbers. /chat/* is out of
+// the sitemap (astro.config) and the feeds. The moves (up from the peek,
+// down to it, across between the index and a post): src/chat/sheet.ts,
+// src/chat/chat.css; the ways it closes: src/chat/tray.ts.
+import type { ComponentProps } from "astro/types";
+import IconButton from "@whois/design-system/IconButton";
+import Icon from "@whois/design-system/Icon";
+import Layout from "./Layout.astro";
+import { WRITING } from "../chat/sheet";
+import "../chat/chat.css";
+
+type Props = ComponentProps<typeof Layout> & {
+	/** A ← in the bar, back to the writing index (on a post). */
+	back?: boolean;
+};
+
+const { back = false, ...layout } = Astro.props;
+---
+
+<Layout {...layout} footer={false}>
+	<div class="chat-sheet-backdrop" data-sheet-backdrop inert aria-hidden="true"></div>
+	<div class="chat-sheet-scrim" data-sheet-scrim aria-hidden="true"></div>
+	<div class="chat-sheet" data-sheet>
+		<div class="chat-sheet__bar" data-sheet-bar>
+			{
+				back && (
+					<IconButton as="a" href={WRITING} size="sm" class="chat-sheet__back" aria-label="Back to the writing" data-sheet-back>
+						<Icon name="arrow" />
+					</IconButton>
+				)
+			}
+			<span class="chat-sheet__handle" aria-hidden="true"></span>
+			<IconButton as="a" href="/chat/" size="sm" class="chat-sheet__close" aria-label="Back to the chat" data-sheet-close>
+				<Icon name="clear" />
+			</IconButton>
+		</div>
+		<main class="chat-sheet__scroll" data-sheet-scroll tabindex="-1">
+			<slot />
+		</main>
+	</div>
+</Layout>

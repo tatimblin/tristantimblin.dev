@@ -6,19 +6,32 @@
 // src/chat/client.ts). It owns the page's CSS, including what the client
 // draws at runtime (turns, tool lines, headings .th, widgets .chat-widget, stickers),
 // in src/chat/chat.css: a plain stylesheet, because the chat's <main> is also
-// drawn behind a post read from it as a sheet (ChatArticleLayout).
+// drawn behind the writing tray when it's open (ChatTrayLayout).
+//
+// Under the column, docked at the foot of the screen, the writing tray's
+// peek: its rounded top edge, the handle and a line saying what's in it, a
+// link that opens the tray at its index (/chat/writing/; a drag up opens it
+// too, src/chat/page.ts). The column keeps its height clear (--tray-peek),
+// so the peek never covers the prompt line, the suggestions or the last
+// answer. Outside the <main>: that's what's carried behind the open tray,
+// and the tray is the peek's other self in the move up (one
+// view-transition-name, chat-sheet).
 import type { ComponentProps } from "astro/types";
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import Layout from "./Layout.astro";
+import { WRITING } from "../chat/sheet";
+import { getPosts } from "../lib/posts";
 import "../chat/chat.css";
 
 type Props = Pick<ComponentProps<typeof Layout>, "title" | "description" | "noindex" | "footer">;
 
 const props = Astro.props;
+const posts = (await getPosts()).length;
+const label = `writing · ${posts} ${posts === 1 ? "post" : "posts"}`;
 ---
 
 <Layout {...props}>
-	<main class="chat-page">
+	<main class="chat-page chat-page--docked">
 		<header class="chat-head">
 			<VisuallyHidden as="h1">Chat with an uploaded copy of Tristan</VisuallyHidden>
 			<a href="/">tristantimblin.dev</a>
@@ -26,4 +39,8 @@ const props = Astro.props;
 		</header>
 		<slot />
 	</main>
+	<a href={WRITING} class="chat-tray-peek" data-tray-peek draggable="false" aria-label={`Open the writing: ${posts} ${posts === 1 ? "post" : "posts"}`}>
+		<span class="chat-sheet__handle" aria-hidden="true"></span>
+		<span class="chat-tray-peek__label">{label}</span>
+	</a>
 </Layout>

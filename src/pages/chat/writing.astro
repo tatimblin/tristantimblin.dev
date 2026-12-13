@@ -1,0 +1,20 @@
+---
+// /chat/writing — the writing tray, open at its index over the chat: the
+// same posts as /txt/, and the tray's own way in from its peek on /chat.
+// ChatTrayLayout draws the tray; WritingIndex the list.
+import ChatTrayLayout from "../../layouts/ChatTrayLayout.astro";
+import WritingIndex from "../../components/chat/WritingIndex.astro";
+import { BLOG_DESCRIPTION, BLOG_TITLE, TXT_HREF } from "../../lib/blog";
+import { getPosts } from "../../lib/posts";
+
+const posts = await getPosts();
+---
+
+<ChatTrayLayout title={BLOG_TITLE} description={BLOG_DESCRIPTION} canonical={new URL(TXT_HREF, Astro.site).href} hitPath={TXT_HREF}>
+	<WritingIndex posts={posts} />
+	<script>
+		// The tray's ways closed: src/chat/tray.ts.
+		import { bootTray } from "../../chat/tray";
+		bootTray();
+	</script>
+</ChatTrayLayout>
