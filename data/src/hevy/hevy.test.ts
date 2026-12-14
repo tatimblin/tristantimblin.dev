@@ -216,7 +216,7 @@ describe("tools", () => {
 		expect(out.through).toBe("2026-12-03");
 		expect(out.weeks).toHaveLength(2);
 		// Last week: Tue, Thu, Sat trained, five planned days, three hit.
-		expect(out.weeks[0]).toMatchObject({ from: "2026-11-23", to: "2026-11-29", daysElapsed: 7, daysTrained: 3, workouts: 3, plannedDays: 5, plannedDaysHit: 3 });
+		expect(out.weeks[0]).toMatchObject({ from: "2026-11-23", through: "2026-11-29", daysElapsed: 7, daysTrained: 3, workouts: 3, plannedDays: 5, plannedDaysHit: 3 });
 		// This week: Monday to Thursday so far; Tuesday's and Thursday's workouts.
 		expect(out.weeks[1]).toMatchObject({ from: "2026-11-30", daysElapsed: 4, daysTrained: 2, workouts: 2, plannedDays: 3, plannedDaysHit: 2 });
 		// The card's effort for the same week.
@@ -245,6 +245,7 @@ describe("tools", () => {
 		const db = testDB();
 		for (const weeks of ["0", "abc", "1.5"]) await expect(hevyWeeks(db, { weeks }, CTX)).rejects.toBeInstanceOf(BadInput);
 		for (const days of ["6", "x"]) await expect(hevyMuscles(db, { days }, CTX)).rejects.toBeInstanceOf(BadInput);
+		await collect(db, fakeHevy(history()).client(), NOW);
 		expect((await hevyWeeks(db, { weeks: 26 }, CTX)).weeks).toHaveLength(26);
 		// Too many is clamped, not refused; "" is the default.
 		expect((await hevyWeeks(db, { weeks: "27" }, CTX)).weeks).toHaveLength(26);
@@ -259,17 +260,15 @@ describe("tools", () => {
 		expect(await hevyMuscles(db, { days: "7" }, CTX)).toMatchObject({ through: "2026-12-03" });
 	});
 
-	test("an empty DB answers with the same keys: muscles' through is null, weeks' every count 0", async () => {
+	test("an empty DB answers with the same keys, through null", async () => {
 		const db = testDB();
 		await collect(db, fakeHevy(history()).client(), NOW);
 		const empty = testDB();
 		const keys = (o: object) => Object.keys(o).sort();
 		expect(keys(await hevyMuscles(empty, {}, CTX))).toEqual(keys(await hevyMuscles(db, {}, CTX)));
 		expect(await hevyMuscles(empty, {}, CTX)).toEqual({ from: null, through: null, groups: [] });
-		// weeks keeps its date: /ask's schema requires one (see packages/domain/src/hevy.ts).
-		const weeks = await hevyWeeks(empty, { weeks: 2 }, CTX);
-		expect(keys(weeks)).toEqual(keys(await hevyWeeks(db, {}, CTX)));
-		for (const w of weeks.weeks) expect([w.daysTrained, w.workouts, w.workSets, w.effort, w.plannedDaysHit]).toEqual([0, 0, 0, 0, 0]);
+		expect(keys(await hevyWeeks(empty, {}, CTX))).toEqual(keys(await hevyWeeks(db, {}, CTX)));
+		expect(await hevyWeeks(empty, { weeks: 2 }, CTX)).toEqual({ through: null, plan: "Tuesday to Saturday", weeks: [] });
 		expect(await hevyStatus(empty)).toEqual({ workouts: 0, firstMonth: null, lastRun: null });
 	});
 });
@@ -289,13 +288,11 @@ describe("the Worker", () => {
 
 describe("contract", () => {
 	test("weeks parses with the schema /ask reads it with (@whois/domain/hevy), empty and full", async () => {
-		// /ask reads each week's `to` as `through`, the key this tool moves to next.
-		const asRead = (a: Awaited<ReturnType<typeof hevyWeeks>>) => ({ ...a, weeks: a.weeks.map(({ to, ...w }) => ({ ...w, through: to })) });
 		const db = testDB();
-		expect(HevyWeeks.parse(await hevyWeeks(db, {}, CTX))).toEqual(asRead(await hevyWeeks(db, {}, CTX)));
+		expect(HevyWeeks.parse(await hevyWeeks(db, {}, CTX))).toEqual(await hevyWeeks(db, {}, CTX));
 		await collect(db, fakeHevy(history()).client(), NOW);
 		const full = await hevyWeeks(db, { weeks: 26 }, CTX);
 		expect(full.weeks.some((w) => w.workouts > 0)).toBe(true);
-		expect(HevyWeeks.parse(full)).toEqual(asRead(full));
+		expect(HevyWeeks.parse(full)).toEqual(full);
 	});
 });

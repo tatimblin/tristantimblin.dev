@@ -185,14 +185,14 @@ describe("tools", () => {
 		await runOnce(db);
 		const r = await contributions(db, { days: "10" });
 		expect(r.from).toBe("2026-12-03");
-		expect(r.to).toBe("2026-12-12");
+		expect(r.through).toBe("2026-12-12");
 		expect(r.commits).toBe(10);
 		expect(r.languages).toEqual([
 			{ language: "Rust", commits: 4 },
 			{ language: "Go", commits: 1 },
 		]);
 		// Public projects only: the private and unknown ones are never named.
-		expect(r.publicProjects).toEqual([{ name: "someone/docs", url: "https://github.com/someone/docs", commits: 5 }]);
+		expect(r.projects).toEqual([{ name: "someone/docs", url: "https://github.com/someone/docs", commits: 5 }]);
 		expect((await contributions(db, {})).from).toBe("2026-11-13");
 	});
 
@@ -219,10 +219,10 @@ describe("tools", () => {
 		const db = testDB();
 		for (const days of ["0", "abc", "1.5", -3]) await expect(contributions(db, { days })).rejects.toBeInstanceOf(BadInput);
 		await expect(upstream(db, { limit: "x" })).rejects.toBeInstanceOf(BadInput);
-		expect(await contributions(db, {})).toEqual({ days: 30, contributions: 0 });
 		// Too many is clamped, not refused; "" is the default.
-		expect(await contributions(db, { days: "731" })).toEqual({ days: 730, contributions: 0 });
-		expect(await contributions(db, { days: "" })).toEqual({ days: 30, contributions: 0 });
+		await runOnce(db);
+		expect(await contributions(db, { days: "731" })).toEqual(await contributions(db, { days: "730" }));
+		expect(await contributions(db, { days: "" })).toEqual(await contributions(db, { days: "30" }));
 	});
 
 	test("nothing stored: the same keys, through null", async () => {
@@ -230,8 +230,7 @@ describe("tools", () => {
 		expect(await streaks(db)).toEqual({ from: null, through: null, active: 0, contributions: 0, current: { days: 0 }, longest: null });
 		expect(await stars(db, {})).toEqual({ stars: 0, repos: 0, top: [] });
 		expect(await upstream(db, {})).toEqual({ pulls: [] });
-		// contributions keeps the short empty answer /ask reads: a deferred shape change.
-		expect(await contributions(db, {})).toEqual({ days: 30, contributions: 0 });
+		expect(await contributions(db, {})).toEqual({ from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] });
 	});
 });
 
@@ -240,8 +239,10 @@ describe("contract", () => {
 		const full = testDB();
 		await runOnce(full);
 		for (const db of [full, testDB()]) {
-			GithubContributions.parse(await contributions(db, { days: "730" }));
-			GithubContributions.parse(await contributions(db, { days: "1" }));
+			for (const days of ["730", "1"]) {
+				const c = await contributions(db, { days });
+				expect(GithubContributions.parse(c)).toEqual(c);
+			}
 			GithubStreaks.parse(await streaks(db));
 			GithubStars.parse(await stars(db, { limit: "20" }));
 			GithubUpstream.parse(await upstream(db, {}));

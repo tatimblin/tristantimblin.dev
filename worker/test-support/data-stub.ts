@@ -30,7 +30,7 @@ function hevyWeeks(today: string, n: number) {
 		const planned = days.filter((d) => PLANNED.has(weekday(d)));
 		return {
 			from,
-			to: addDays(from, 6),
+			through: addDays(from, 6),
 			daysElapsed: days.length,
 			daysTrained: trained.length,
 			workouts: trained.length,
@@ -54,13 +54,13 @@ function githubContributions(today: string, n: number) {
 	const top = cal[0]!;
 	return {
 		from: days.at(-1)!,
-		to: today,
+		through: today,
 		contributions: cal.reduce((s, d) => s + d.count, 0),
-		activeDays: cal.filter((d) => d.count > 0).length,
-		busiestDay: top.count > 0 ? { date: top.date, contributions: top.count } : null,
+		active: cal.filter((d) => d.count > 0).length,
+		busiest: top.count > 0 ? { date: top.date, contributions: top.count } : null,
 		commits: 0,
 		languages: [],
-		publicProjects: [],
+		projects: [],
 	};
 }
 
@@ -125,8 +125,8 @@ const TOOLS: Record<string, Tool> = {
 /** Each tool's answer with nothing in it, as the real one gives it: a log
  *  with no rows yet, nothing booked. */
 const EMPTY: Record<string, Tool> = {
-	"hevy.weeks": (_, today) => ({ through: addDays(today, -1), plan: "Tuesday to Saturday", weeks: [] }),
-	"github.contributions": () => ({ contributions: 0 }),
+	"hevy.weeks": () => ({ through: null, plan: "Tuesday to Saturday", weeks: [] }),
+	"github.contributions": () => ({ from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] }),
 	"bike.months": (i) => ({ months: Math.min(Number(i.months ?? 12), 36), through: null, series: [] }),
 	"amc.recent": () => ({ total: 0, films: [] }),
 	"amc.upcoming": () => ({ films: [] }),
