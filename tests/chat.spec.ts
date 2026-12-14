@@ -1,20 +1,24 @@
 import { readFileSync } from "node:fs";
 import { CARDS } from "@whois/chat-protocol/cards";
 import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
+import { encodeEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { test, expect, type Page } from "./fixtures/test";
 
 /**
- * THE /chat TRANSCRIPT (src/pages/chat.astro, src/chat/). The build has no
- * PUBLIC_ASK_URL, so the core runs in the page: the suggested questions
- * answer from the bundled bike log, and a typed question says the AI isn't
- * on. A test that wants the /ask Worker sets `window.__chatAskUrl` (read only
- * under automation) to a stub host and routes it. The Spotify feed
- * (worker/src/sources/music.ts's SPOTIFY_SSE_URL) is refused, so nothing here
- * reaches the network.
+ * THE /chat TRANSCRIPT (src/pages/chat.astro, src/chat/). The opening is
+ * built into the page. Every question goes to the stub /ask Worker that
+ * playwright.config.ts starts (worker/evals/stub.ts, the AI off): the
+ * Worker's own request handling on the site's data, so the suggestions
+ * answer and a typed question says the AI isn't on. The page is pointed at
+ * it with `window.__chatAskUrl` (read only under automation). A test that
+ * scripts an answer routes it, with events that must pass the protocol's
+ * checkEvent. The Spotify feed (worker/src/sources/music.ts's
+ * SPOTIFY_SSE_URL) is refused, so nothing here reaches the network.
  */
 
 const SSE = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/**";
-const ASK = "https://ask.example.test";
+/** The stub Worker (PW_STUB_PORT, as playwright.config.ts starts it). */
+const ASK = `http://127.0.0.1:${process.env.PW_STUB_PORT ?? 8797}`;
 
 const log = (page: Page) => page.locator("#chat-log");
 const input = (page: Page) => page.getByRole("textbox", { name: "Ask Tristan a question" });
@@ -30,34 +34,27 @@ const latestPost = () => {
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Opens /chat and waits for the opening to finish: the log no longer busy. */
-async function open(page: Page, opts: { worker?: boolean } = {}) {
+async function open(page: Page) {
 	await page.route(SSE, (route) => route.abort());
-	if (opts.worker) await page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
 	await page.goto("/chat/");
 	await expect(log(page).locator(".th")).toBeVisible({ timeout: 15_000 });
 	await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 }
 
-/** Events as the Worker's NDJSON body. */
-const ndjson = (events: object[]) => events.map((e) => JSON.stringify(e)).join("\n") + "\n";
+/** Events as the Worker's NDJSON body, each checked as the Worker checks
+ *  it (checkEvent throws on one the protocol doesn't allow). */
+const ndjson = (events: object[]) => events.map((e) => encodeEvent(e as AskEvent)).join("");
 
-const OPENING = [
-	{ type: "start", v: 2, id: "m1" },
-	{ type: "heading", id: "h1", runs: [{ text: "Hi from the Worker. Ask about " }, { text: "rides", action: { type: "ask", prompt: "how far have you biked?" } }] },
-	{ type: "suggest", id: "s1", items: [{ id: "rides.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } }] },
-	{ type: "done" },
-];
+const SUGGEST = { type: "suggest", id: "s1", items: [{ id: "rides.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } }] };
 
 const STAT = { name: "bike", title: "bay wheels · lifetime", value: 40, display: "40", unit: "mi", items: [{ label: "rides", value: "12" }] };
 
 /** An answer that streams: a repeated text id, a tool going running → done,
- *  a widget, a sticker on it, and lines the page must ignore (an unknown
- *  type, not JSON). */
+ *  a widget, and a sticker on it. */
 const STREAM = [
 	{ type: "start", v: 2, id: "m1" },
 	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "running" },
 	{ type: "text", id: "t1", delta: "I rode " },
-	{ type: "sparkle", id: "x1" },
 	{ type: "text", id: "t1", delta: "40 miles " },
 	{ type: "text", id: "t1", delta: "this year." },
 	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "done" },
@@ -66,11 +63,28 @@ const STREAM = [
 	{ type: "done" },
 ];
 
-/** Routes the stub Worker: the opening, and `events` (or a raw body) for /ask. */
+/** Scripts the stub Worker's answers: `events` (or a raw body) for /ask. */
 async function stubWorker(page: Page, ask: object[] | string) {
-	await page.route((url) => url.origin === ASK && url.pathname === "/opening", (route) => route.fulfill({ contentType: "application/x-ndjson", body: ndjson(OPENING) }));
 	await page.route((url) => url.origin === ASK && url.pathname === "/ask", (route) =>
 		route.fulfill({ contentType: "application/x-ndjson", body: typeof ask === "string" ? ask : ndjson(ask) }),
+	);
+}
+
+/** The music suggestion's answer, held open for a few seconds: its tool
+ *  line running while a long reply types out. Other questions go on to the
+ *  stub. */
+async function slowMusic(page: Page) {
+	const q = "what are you listening to?";
+	const body = ndjson([
+		{ type: "start", v: 2, id: "m1" },
+		{ type: "tool", id: "c1", name: "now_playing", args: {}, state: "running" },
+		{ type: "text", id: "t1", delta: Array.from({ length: 400 }, () => "la").join(" ") },
+		{ type: "tool", id: "c1", name: "now_playing", args: {}, state: "done" },
+		{ type: "done" },
+	]);
+	await page.route(
+		(url) => url.origin === ASK && url.pathname === "/ask",
+		(route) => ((route.request().postDataJSON() as { q?: string } | null)?.q === q ? route.fulfill({ contentType: "application/x-ndjson", body }) : route.fallback()),
 	);
 }
 
@@ -117,6 +131,8 @@ const SKELETONS = [
 });
 
 test.describe("/chat", () => {
+	test.beforeEach(({ page }) => page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK));
+
 	test("opens with the heading, the suggestions and the prompt line", async ({ page }) => {
 		await open(page);
 		await expect(page.getByRole("log", { name: "Conversation" })).toBeVisible();
@@ -208,7 +224,7 @@ test.describe("/chat", () => {
 			{ type: "done" },
 		];
 		await stubWorker(page, FOLLOWUPS);
-		await open(page, { worker: true });
+		await open(page);
 		await askTyped(page, "how much in november?");
 		await expect(page.locator("#chat-suggest button")).toHaveText(["how much did you ride in October 2026?", "how far have you biked?"]);
 	});
@@ -221,7 +237,7 @@ test.describe("/chat", () => {
 			{ type: "suggest", id: "s1", items: [{ id: "rides.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } }] },
 			{ type: "done" },
 		]);
-		await open(page, { worker: true });
+		await open(page);
 		await askTyped(page, "what's your favourite film?");
 		await expect(turns(page).nth(1).locator(".chat-text")).toHaveText(SPENT);
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
@@ -281,13 +297,9 @@ test.describe("/chat", () => {
 	});
 
 	test("the Worker's stream updates in place by id", async ({ page }) => {
-		await page.route((url) => url.origin === ASK && url.pathname === "/opening", (route) => route.fulfill({ contentType: "application/x-ndjson", body: ndjson(OPENING) }));
-		await page.route((url) => url.origin === ASK && url.pathname === "/ask", (route) =>
-			route.fulfill({ contentType: "application/x-ndjson", body: ndjson(STREAM).replace("\n", "\nnot json\n") }),
-		);
-		await open(page, { worker: true });
-		await expect(log(page).locator(".th")).toContainText("Hi from the Worker.");
-		await expect(page.locator("#chat-suggest button")).toHaveText(["how far have you biked?"]);
+		// Lines the page must ignore: not JSON, and a type it doesn't know.
+		await stubWorker(page, ndjson(STREAM).replace("\n", '\nnot json\n{"type":"sparkle","id":"x1"}\n'));
+		await open(page);
 		// Count every node each id puts into the answer, from here on.
 		await page.evaluate(() => {
 			const added: Record<string, number> = {};
@@ -329,11 +341,10 @@ test.describe("/chat", () => {
 
 	test("when the Worker fails, the page answers on its own", async ({ page }) => {
 		await page.route(`${ASK}/**`, (route) => route.abort());
-		await open(page, { worker: true });
-		const first = turns(page).first().locator(".chat-answer");
-		await expect(first.locator(".chat-note")).toHaveText("(I couldn't reach my server, so this page is answering on its own)");
-		await expect(first.locator(".th")).toContainText("Hi, I'm an uploaded copy of Tristan");
+		await open(page);
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		const answer = turns(page).nth(1).locator(".chat-answer");
+		await expect(answer.locator(".chat-note")).toHaveText("(I couldn't reach my server, so this page is answering on its own)");
 		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
 	});
 
@@ -393,9 +404,8 @@ test.describe("/chat", () => {
 	});
 
 	test("a running answer shows its dots and hides the next prompt; text typed meanwhile runs next", async ({ page }) => {
+		await slowMusic(page);
 		await open(page);
-		// The music answer waits on the (refused) feed for a few seconds, its
-		// tool line running.
 		await page.locator("#chat-suggest button", { hasText: "what are you listening to?" }).click();
 		const tool = turns(page).nth(1).locator('.chat-tool[data-state="running"]');
 		await expect(tool).toBeVisible({ timeout: 5_000 });
@@ -426,6 +436,7 @@ test.describe("/chat", () => {
 	});
 
 	test("type-ahead: five quick questions, only the last queued runs, nothing joined, history clean", async ({ page }) => {
+		await slowMusic(page);
 		await open(page);
 		await page.locator("#chat-suggest button", { hasText: "what are you listening to?" }).click();
 		await expect(turns(page).nth(1).locator('.chat-tool[data-state="running"]')).toBeVisible({ timeout: 5_000 });
@@ -453,6 +464,7 @@ test.describe("/chat", () => {
 	});
 
 	test("type-ahead: Escape, Backspace on an empty line and the cancel button drop the queued question", async ({ page }) => {
+		await slowMusic(page);
 		await open(page);
 		await page.locator("#chat-suggest button", { hasText: "what are you listening to?" }).click();
 		await expect(turns(page).nth(1).locator('.chat-tool[data-state="running"]')).toBeVisible({ timeout: 5_000 });
@@ -550,7 +562,7 @@ test.describe("/chat", () => {
 
 	test("with the Worker down, a typed question is told the AI couldn't be reached", async ({ page }) => {
 		await page.route(`${ASK}/**`, (route) => route.abort());
-		await open(page, { worker: true });
+		await open(page);
 		await askTyped(page, "who are you");
 		const answer = turns(page).nth(1).locator(".chat-answer");
 		await expect(answer).toContainText("I couldn't reach the AI just now", { timeout: 15_000 });
@@ -560,7 +572,7 @@ test.describe("/chat", () => {
 
 	test("the status region says each finished answer once, without its tool lines", async ({ page }) => {
 		await stubWorker(page, STREAM);
-		await open(page, { worker: true });
+		await open(page);
 		await expect(page.getByRole("log", { name: "Conversation" })).toHaveAttribute("aria-live", "off");
 		await page.evaluate(() => {
 			const said: string[] = [];
@@ -579,28 +591,26 @@ test.describe("/chat", () => {
 		const asked: string[] = [];
 		// Never answered.
 		await page.route(`${ASK}/**`, (route) => void asked.push(route.request().url()));
-		await page.route(SSE, (route) => route.abort());
-		await page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
-		const t0 = Date.now();
-		await page.goto("/chat/");
-		// Nothing to suggest yet: no empty bar.
-		await expect(page.locator("#chat-suggest")).toBeHidden();
-		await expect(log(page).locator(".th")).toContainText("Hi, I'm an uploaded copy of Tristan", { timeout: 8_000 });
-		expect(Date.now() - t0).toBeLessThan(7_000);
-		await expect(page.locator("#chat-suggest")).toBeVisible();
-		await expect(log(page)).toHaveAttribute("aria-busy", "false");
-		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
-		await expect(widget(page)).toBeVisible({ timeout: 3_000 });
-		await expect(log(page)).toHaveAttribute("aria-busy", "false");
+		await open(page);
+		const ask = async (q: string) => {
+			const t0 = Date.now();
+			await page.locator("#chat-suggest button", { hasText: q }).click();
+			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 8_000 });
+			return Date.now() - t0;
+		};
+		expect(await ask("how far have you biked?")).toBeLessThan(7_000);
+		await expect(widget(page)).toBeVisible();
+		// Left alone now: the next answer comes from the page, with no wait.
+		expect(await ask("what do you do?")).toBeLessThan(4_000);
 		expect(asked).toHaveLength(1);
 		await expect(log(page).locator(".chat-note")).toHaveCount(1);
 		await expect(log(page).locator(".chat-note")).toHaveText("(I couldn't reach my server, so this page is answering on its own)");
 	});
 
 	test("a stream that ends without done shows as broken off", async ({ page }) => {
-		const cut = ndjson(STREAM.slice(0, 4)) + '{"type":"text","id":"t1","del';
+		const cut = ndjson(STREAM.slice(0, 3)) + '{"type":"text","id":"t1","del';
 		await stubWorker(page, cut);
-		await open(page, { worker: true });
+		await open(page);
 		await askTyped(page, "how far have you biked?");
 		const answer = turns(page).nth(1).locator(".chat-answer");
 		await expect(answer.locator(".chat-note")).toHaveText("(the answer broke off)", { timeout: 15_000 });
@@ -617,7 +627,7 @@ test.describe("/chat", () => {
 				{ type: "widget", id: "w1", tool: "c1", kind: sk.kind, v: sk.v, status: "ready", data: sk.data, text: sk.text },
 				{ type: "done" },
 			]);
-			await open(page, { worker: true });
+			await open(page);
 			await askTyped(page, "a question for the skeleton");
 			const card = widget(page, String(sk.data.title));
 			await expect(card).toBeVisible({ timeout: 15_000 });
@@ -633,15 +643,21 @@ test.describe("/chat", () => {
 
 	test("a film@1 skeleton draws its poster first: an image named for the film, lazy, 2:3, its size set before it loads", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
-		await stubWorker(page, [
-			{ type: "start", v: 2, id: "m1" },
-			{ type: "tool", id: "c1", name: "movies", args: { when: "recent" }, state: "done" },
-			{ type: "widget", id: "w1", tool: "c1", kind: "film", v: 1, status: "ready", data: FILM, text: CARDS.get("film@1")!.text(FILM) },
-			{ type: "widget", id: "w2", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, film: "No Poster", poster: undefined }, text: "No Poster: seen Saturday, November 21, 2026 (Drama)" },
-			{ type: "widget", id: "w3", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, film: "Plain HTTP", poster: "http://image.tmdb.org/t/p/w185/x.jpg" }, text: "Plain HTTP: seen" },
-			{ type: "done" },
-		]);
-		await open(page, { worker: true });
+		// w3 is raw: a poster that isn't https is no event a Worker may send
+		// (checkEvent refuses it), and the page must still draw no image from it.
+		const plainHttp = { type: "widget", id: "w3", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, film: "Plain HTTP", poster: "http://image.tmdb.org/t/p/w185/x.jpg" }, text: "Plain HTTP: seen" };
+		await stubWorker(
+			page,
+			ndjson([
+				{ type: "start", v: 2, id: "m1" },
+				{ type: "tool", id: "c1", name: "movies", args: { when: "recent" }, state: "done" },
+				{ type: "widget", id: "w1", tool: "c1", kind: "film", v: 1, status: "ready", data: FILM, text: CARDS.get("film@1")!.text(FILM) },
+				{ type: "widget", id: "w2", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, film: "No Poster", poster: undefined }, text: "No Poster: seen Saturday, November 21, 2026 (Drama)" },
+			]) +
+				`${JSON.stringify(plainHttp)}\n` +
+				ndjson([{ type: "done" }]),
+		);
+		await open(page);
 		await askTyped(page, "what have you seen recently?");
 		// Each card's header is "AMC · seen": find them by widget id.
 		const slot = (id: string) => log(page).locator(`[data-id="${id}"]`).getByRole("figure");
@@ -672,7 +688,7 @@ test.describe("/chat", () => {
 		test(`a list's values line up (${width}px)`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 844 });
 			await stubWorker(page, LIST_STREAM);
-			await open(page, { worker: true });
+			await open(page);
 			await askTyped(page, "how did you ride this week?");
 			const box = widget(page, "bay wheels · last 7 days");
 			await expect(box).toBeVisible({ timeout: 15_000 });
@@ -705,13 +721,13 @@ test.describe("/chat", () => {
 				data: linked,
 				text: "bay wheels · lifetime: 40 mi",
 			},
-			OPENING[2],
+			SUGGEST,
 			{ type: "done" },
 		]);
-		await open(page, { worker: true });
-		await expect(page.getByRole("navigation", { name: "Suggested questions" }).getByRole("button")).toHaveAccessibleName("how far have you biked?");
+		await open(page);
 		await askTyped(page, "how far have you biked?");
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(page.getByRole("navigation", { name: "Suggested questions" }).getByRole("button")).toHaveAccessibleName("how far have you biked?");
 		const turn = turns(page).nth(1);
 		await expect(turn.getByRole("figure", { name: "bay wheels · lifetime" })).toBeVisible();
 		await expect(turn.getByRole("link", { name: "40 mi (opens in a new tab)" })).toBeVisible();
@@ -786,7 +802,6 @@ test.describe("/chat", () => {
 		/** What the next answer ends with: a state, or (a refusal) a note and none. */
 		let next: "state" | "refuse" = "state";
 		let n = 0;
-		await page.route((url) => url.origin === ASK && url.pathname === "/opening", (route) => route.fulfill({ contentType: "application/x-ndjson", body: ndjson(OPENING) }));
 		await page.route((url) => url.origin === ASK && url.pathname === "/ask", (route) => {
 			const req = route.request();
 			const body = req.postDataJSON() as { q?: string; state?: { issuedAt: number } } | null;
@@ -799,7 +814,7 @@ test.describe("/chat", () => {
 			events.push({ type: "done" });
 			return route.fulfill({ contentType: "application/x-ndjson", body: ndjson(events) });
 		});
-		await open(page, { worker: true });
+		await open(page);
 		const answered = async (count: number) => {
 			await expect(log(page).locator(".chat-text", { hasText: `Answer ${count}.` })).toBeVisible();
 			await expect(log(page)).toHaveAttribute("aria-busy", "false");
@@ -895,7 +910,7 @@ test.describe("/chat", () => {
 			{ type: "tool", id: "c1", name: "quote", args: {}, state: "done" },
 			{ type: "widget", id: "w1", tool: "c1", kind: "quote", v: 2, status: "ready", data: QUOTE_CARD, text: `“${LINE}” — ${QUOTE_CARD.post}` },
 			{ type: "text", id: "t1", delta: words, by: "model" },
-			{ type: "state", state: { v: 3, issuedAt: 1, cid: "abcdefghijklmnop", turns: 1, transcript: [], sig: "A".repeat(43) } },
+			{ type: "state", id: "x1", state: { v: 3, issuedAt: 1, cid: "abcdefghijklmnop", turns: 1, transcript: [], sig: "A".repeat(43) } },
 			{ type: "done" },
 		];
 		const card = (page: Page) => widget(page, "txt / 011 · How it's built");
@@ -907,7 +922,7 @@ test.describe("/chat", () => {
 
 		async function askForCard(page: Page, words = "That's the whole trick.") {
 			await stubWorker(page, answer(words));
-			await open(page, { worker: true });
+			await open(page);
 			await askTyped(page, "how does sub-human work?");
 			await expect(card(page)).toBeVisible({ timeout: 15_000 });
 		}

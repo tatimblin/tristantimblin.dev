@@ -1,7 +1,8 @@
 // The /chat page (src/pages/chat.astro): a transcript styled as a terminal.
 // Each question is a turn in a role="log" region (transcript.ts), answered
 // from the core's events; the prompt line under it is a real form
-// (input.ts); the suggestions sit in a bar below.
+// (input.ts); the suggestions sit in a bar below. The opening's events are
+// built into the page (ChatElements.opening), so it asks nothing first.
 //
 // Answers come from the /ask Worker when PUBLIC_ASK_URL is set. Without it,
 // or when the Worker can't be reached, the same core runs in the page, which
@@ -24,8 +25,8 @@
 // then stops the model.
 
 import { REGISTRY } from "../../worker/src/capabilities";
-import { ask, opening } from "../../worker/src/core/ask";
-import { decodeEvents, type Action, type AskEvent, type SuggestEvent } from "@whois/chat-protocol/events";
+import { ask } from "../../worker/src/core/ask";
+import { decodeEvents, parseEvent, type Action, type AskEvent, type SuggestEvent } from "@whois/chat-protocol/events";
 import { SignedState } from "@whois/chat-protocol/transcript";
 import { actionControl } from "./dom";
 import { promptLine } from "./input";
@@ -101,11 +102,13 @@ export interface ChatElements {
 	suggestBar: HTMLElement;
 	/** A visually hidden status region: each finished answer, said once. */
 	status: HTMLElement;
+	/** The opening's events, as JSON, built into the page. */
+	opening: HTMLElement;
 }
 
 /** Starts the chat in the page's elements. Returns a function that tears it
  *  down, for when the page is swapped away. */
-export async function start({ scroller, log, form, input, suggestBar, status }: ChatElements): Promise<() => void> {
+export async function start({ scroller, log, form, input, suggestBar, status, opening }: ChatElements): Promise<() => void> {
 	let stopped = false;
 	const ASK_URL = askUrl();
 	const abort = new AbortController();
@@ -123,11 +126,17 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 	// away, so it leaves `follow` as it was.
 	const size = () => `${scroller.clientWidth}x${scroller.clientHeight}`;
 	let seen = size();
+	// Only a scroll up leaves the answer: the page's own scroll down can be
+	// short of a bottom that grew again before its event came.
+	let top = scroller.scrollTop;
 	scroller.addEventListener(
 		"scroll",
 		() => {
+			const up = scroller.scrollTop < top;
+			top = scroller.scrollTop;
 			if (size() !== seen) return;
-			follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < FOLLOW_SLACK;
+			if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < FOLLOW_SLACK) follow = true;
+			else if (up) follow = false;
 		},
 		{ passive: true, signal },
 	);
@@ -168,7 +177,7 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 	 *  be reached, doesn't start within FIRST_EVENT_MS, goes quiet for
 	 *  STALL_MS (only time spent waiting on the network counts, not the
 	 *  drawing), takes past ANSWER_MS in all, or ends without `done`. */
-	const remote = async function* (path: string, q?: string): AsyncGenerator<AskEvent> {
+	const remote = async function* (q: string): AsyncGenerator<AskEvent> {
 		const ctl = new AbortController();
 		// A newer request supersedes this one.
 		current?.abort();
@@ -177,13 +186,14 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 		signal.addEventListener("abort", giveUp, { signal: ctl.signal });
 		const total = setTimeout(giveUp, ANSWER_MS);
 		let quiet = setTimeout(giveUp, FIRST_EVENT_MS);
-		// A question goes by POST, with the conversation so far.
-		const init: RequestInit =
-			q === undefined
-				? {}
-				: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q, ...(talk.get() ? { state: talk.get() } : {}) }) };
 		try {
-			const res = await fetch(`${ASK_URL}${path}`, { ...init, signal: ctl.signal });
+			// By POST, with the conversation so far.
+			const res = await fetch(`${ASK_URL}/ask`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ q, ...(talk.get() ? { state: talk.get() } : {}) }),
+				signal: ctl.signal,
+			});
 			if (!res.ok || !res.body) throw new Error(`ask ${res.status}`);
 			let done = false;
 			for await (const e of decodeEvents(res.body)) {
@@ -210,18 +220,19 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 		turn.note(FALLBACK_NOTE);
 	};
 
-	/** Draws one answer into `turn`, from the Worker if set, else from the
-	 *  page's own core. If the Worker fails before drawing anything, the page
-	 *  answers instead; if it fails partway, the answer is left as it is with
-	 *  a note, so the visitor never sees two answers to one question. A
-	 *  Worker that failed is skipped until DOWN_MS has passed. */
+	/** Draws one answer into `turn`: the opening (q null) from the page,
+	 *  a question from the Worker if set, else from the page's own core. If
+	 *  the Worker fails before drawing anything, the page answers instead;
+	 *  if it fails partway, the answer is left as it is with a note, so the
+	 *  visitor never sees two answers to one question. A Worker that failed
+	 *  is skipped until DOWN_MS has passed. */
 	const answer = async (turn: Turn, q: string | null) => {
-		const local = () => (q === null ? opening() : ask(q, localLoad, ASK_URL ? { unavailable: UNREACHABLE } : {}));
-		if (ASK_URL && Date.now() < downUntil) noteFallback(turn);
-		else if (ASK_URL) {
+		const local = () => (q === null ? openingEvents() : ask(q, localLoad, ASK_URL ? { unavailable: UNREACHABLE } : {}));
+		if (q !== null && ASK_URL && Date.now() < downUntil) noteFallback(turn);
+		else if (q !== null && ASK_URL) {
 			try {
 				let kept = false;
-				for await (const e of remote(q === null ? "/opening" : "/ask", q ?? undefined)) {
+				for await (const e of remote(q)) {
 					if (stopped) return;
 					if (e.type === "state") {
 						talk.set(e.state);
@@ -232,7 +243,7 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 				}
 				// An answer with no state: the Worker didn't continue the
 				// conversation, so the next question starts a new one.
-				if (q !== null && !kept) talk.set(null);
+				if (!kept) talk.set(null);
 				return;
 			} catch {
 				if (stopped) return;
@@ -249,6 +260,16 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 			}
 		} catch {
 			turn.note("(something went wrong drawing that answer)");
+		}
+	};
+
+	/** The opening's events, from the page's JSON. */
+	const openingEvents = (): AskEvent[] => {
+		try {
+			const raw: unknown = JSON.parse(opening.textContent ?? "");
+			return Array.isArray(raw) ? raw.map(parseEvent).filter((e) => e !== null) : [];
+		} catch {
+			return [];
 		}
 	};
 
