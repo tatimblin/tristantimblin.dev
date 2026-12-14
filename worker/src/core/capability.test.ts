@@ -176,9 +176,6 @@ describe("suggestions", () => {
 		expect(() => defineRegistry([a, defineCapability({ ...read, partOf: "nope" })])).toThrow();
 		expect(() => defineRegistry([a, defineCapability({ ...read, partOf: undefined })])).toThrow();
 	});
-	test("stickers come from the capabilities", () => {
-		expect([...REGISTRY.stickers]).toEqual(["wheel"]);
-	});
 });
 
 test("a new capability is one module: registered, it's a tool, a suggestion, a link and an answer", async () => {

@@ -61,7 +61,7 @@ function build(): Effect[] {
 		effects.push({ el, animation, start, end });
 	};
 
-	// theme/stories-heading/src/styles.css: the drift, the wipe and the fade.
+	// src/components/StoriesHeading.css: the drift, the wipe and the fade.
 	if (matchMedia(screenMotion).matches) {
 		for (const host of document.querySelectorAll("stories-heading")) {
 			const pinAt = resolveLength(host, "var(--sh-pin-at, 0px)");

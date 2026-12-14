@@ -13,7 +13,6 @@
         "@tristimb/spotify-stream-player": "https://github.com/tatimblin/spotify-stream-player/releases/download/0.6.0/tristimb-spotify-stream-player-0.6.0.tgz",
         "@tristimb/video-carousel": "https://github.com/tatimblin/dotgrid/releases/download/v0.1.5/tristimb-video-carousel-0.1.5.tgz",
         "@whois/design-system": "workspace:*",
-        "@whois/stories-heading": "workspace:*",
         "@whois/wobble-text": "workspace:*",
         "astro": "^7.1.6",
         "astro-seo": "^1.1.0",
@@ -37,10 +36,6 @@
     },
     "theme/design-system": {
       "name": "@whois/design-system",
-      "version": "0.0.1",
-    },
-    "theme/stories-heading": {
-      "name": "@whois/stories-heading",
       "version": "0.0.1",
     },
     "theme/wobble-text": {
@@ -429,8 +424,6 @@
     "@vscode/l10n": ["@vscode/l10n@0.0.18", "", {}, "sha512-KYSIHVmslkaCDyw013pphY+d7x1qV8IZupYfeIfzNA+nsaWHbn5uPuQRvdRFsa9zFzGeudPuoGoZ1Op4jrJXIQ=="],
 
     "@whois/design-system": ["@whois/design-system@workspace:theme/design-system"],
-
-    "@whois/stories-heading": ["@whois/stories-heading@workspace:theme/stories-heading"],
 
     "@whois/wobble-text": ["@whois/wobble-text@workspace:theme/wobble-text"],
 

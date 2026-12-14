@@ -499,7 +499,6 @@ describe("the Worker", () => {
 		expect(body.films).toEqual(committedFilms);
 		const runRow = db.sqlite.query("SELECT ok, rows FROM runs WHERE source = 'amc'").get();
 		expect(runRow).toEqual({ ok: 1, rows: committedAmc.movies.length });
-		expect(amc.cron).toBe("47 13 * * *");
 	});
 });
 

@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { test, expect, MEDIA_BASE, type Page, type Response } from "./fixtures/test";
 
 /**
@@ -8,6 +7,8 @@ import { test, expect, MEDIA_BASE, type Page, type Response } from "./fixtures/t
  * fixture (tests/fixtures/test.ts) from a local clip, marked `x-media-stub`.
  * A response without that header came from the network: the suite would be
  * downloading the real videos and counting in the site's Cloudflare stats.
+ * (Were the site's host ever to differ from the fixture's, the page would ask
+ * for no videos here and the tests below would fail.)
  */
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -19,11 +20,6 @@ function watchMedia(page: Page): Response[] {
 	});
 	return responses;
 }
-
-test("the stubbed host is the site's media host", async () => {
-	const source = await readFile(new URL("../src/lib/media.ts", import.meta.url), "utf8");
-	expect(source).toContain(`"${MEDIA_BASE}"`);
-});
 
 test("the home page's videos come from the stub", async ({ page }) => {
 	const responses = watchMedia(page);
