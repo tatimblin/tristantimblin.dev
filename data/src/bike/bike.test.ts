@@ -260,7 +260,11 @@ describe("tools", () => {
 
 	test("totals: the latest day's lifetime figures", async () => {
 		expect(await bikeTotals(testDB())).toEqual({ through: null, rides: 0, miles: 0, hours: 0, mph: 0, logSince: null, sinceLog: { rides: 0, miles: 0 } });
-		expect(await bikeTotals(await imported())).toEqual({
+		// The log's first and latest rows as of 2026-12-13, frozen: the nightly
+		// moves the committed file's.
+		const db = testDB();
+		db.sqlite.exec(importSQL("date,rides,distance,duration\n2025-11-22,701,937.6283337570001,396842\n2026-12-13,1135,1731.803851599,623219\n"));
+		expect(await bikeTotals(db)).toEqual({
 			through: "2026-12-13",
 			rides: 1135,
 			miles: 1731.8,
@@ -269,6 +273,10 @@ describe("tools", () => {
 			logSince: "2025-11-22",
 			sinceLog: { rides: 434, miles: 794.2 },
 		});
+		// The committed log: its first and latest rows.
+		const rows = CSV.trim().split("\n").slice(1);
+		const [first, last] = [rows[0]!.split(","), rows.at(-1)!.split(",")];
+		expect(await bikeTotals(await imported())).toMatchObject({ through: last[0], rides: Number(last[1]), logSince: first[0] });
 	});
 
 	test("months: the month's last row less the one before, flagged where the log doesn't cover it", async () => {

@@ -26,7 +26,7 @@ mock.module("cloudflare:workers", () => ({
 const { run, default: Data } = await import("../index");
 const { amc } = await import("./index");
 
-// 2026-12-12: the committed history is all seen.
+// 2026-12-12, after every showing in small() but its booking.
 const NOW = Date.parse("2026-12-12T14:00:00Z") / 1000;
 
 function imported() {
@@ -199,8 +199,13 @@ describe("tools", () => {
 
 // ── A fake Cinemoo, Wikidata and TMDB ─────────────────────────────────────
 
-// Saturday 2026-12-12 13:47 UTC: the committed history is all seen.
+// Saturday 2026-12-12 13:47 UTC: the made-up visits below are dated around it.
 const RUN = Date.parse("2026-12-12T13:47:00Z") / 1000;
+/** Noon UTC on the day the committed amc.json was written: a run then marks
+ *  the same bookings `upcoming` as the nightly did (a fixed date would not,
+ *  once a booked showing has passed), in any zone a test runs in. */
+const WRITTEN = Date.parse(`${committedAmc.updated.slice(0, 10)}T12:00:00Z`) / 1000;
+const writtenIso = new Date(WRITTEN * 1000).toISOString();
 
 /** A visit as list_visits answers it, with the private fields filled. */
 function visit(title: string, date: string, time: string | null, theatre: string | null, extra: Partial<Visit> = {}): Visit {
@@ -386,10 +391,10 @@ describe("collect: the visits", () => {
 		for (const sse of [false, true]) {
 			const f = fake(committedVisits(), { sse });
 			const db = imported();
-			const r = await collect(db, { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, RUN);
+			const r = await collect(db, { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, WRITTEN);
 			const snap = await snapshot(db);
 			expect(snap.amc.movies).toEqual(committedAmc.movies);
-			expect(snap.amc.updated).toBe("2026-12-12T13:47:00.000Z");
+			expect(snap.amc.updated).toBe(writtenIso);
 			// Every film is cached and no token for TMDB: nothing asked, nothing written.
 			expect(snap.films).toEqual(committedFilms);
 			expect(r.films).toBe(0);
@@ -515,13 +520,13 @@ describe("the Worker", () => {
 		const realFetch = globalThis.fetch;
 		globalThis.fetch = f.fetch as typeof fetch;
 		try {
-			await run(env, amc, RUN);
+			await run(env, amc, WRITTEN);
 		} finally {
 			globalThis.fetch = realFetch;
 		}
 		const res = await worker.fetch(new Request("https://data/v1/snapshot/amc"));
 		expect(res.status).toBe(200);
-		expect(res.headers.get("x-built-at")).toBe("2026-12-12T13:47:00.000Z");
+		expect(res.headers.get("x-built-at")).toBe(writtenIso);
 		const body = await res.json();
 		expect(body.amc.movies).toEqual(committedAmc.movies);
 		expect(body.films).toEqual(committedFilms);
