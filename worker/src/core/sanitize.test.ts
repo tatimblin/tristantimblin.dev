@@ -139,8 +139,8 @@ describe("cleanDeep and cleanEvent", () => {
 	test("paragraph fields keep their line breaks; one-line fields don't", () => {
 		expect(cleanEvent({ type: "text", id: "t1", delta: "a\r\nb\x1b[2J" })).toEqual({ type: "text", id: "t1", delta: "a\nb" });
 		expect(cleanEvent({ type: "error", text: "x\ny" })).toEqual({ type: "error", text: "x\ny" });
-		const tool = cleanEvent({ type: "tool", id: "c1", name: "rides", args: { q: "a\n\x1b]0;t\x07b" }, state: "running", label: "che‮cking" });
-		expect(tool).toEqual({ type: "tool", id: "c1", name: "rides", args: { q: "a b" }, state: "running", label: "checking" });
+		const tool = cleanEvent({ type: "tool", id: "c1", name: "rides", args: { q: "a\n\x1b]0;t\x07b", r: "che‮cking" }, state: "running" });
+		expect(tool).toEqual({ type: "tool", id: "c1", name: "rides", args: { q: "a b", r: "checking" }, state: "running" });
 		const h = cleanEvent({ type: "heading", id: "h1", runs: [{ text: "hi\n", action: { type: "ask", prompt: "‮who" } }] });
 		expect(h).toEqual({ type: "heading", id: "h1", runs: [{ text: "hi ", action: { type: "ask", prompt: "who" } }] });
 	});

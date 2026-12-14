@@ -38,10 +38,6 @@ export interface Quoted {
 	text: string;
 }
 
-export interface QuoteResult {
-	quotes: Quoted[];
-}
-
 /** Slugs a JSON tool result names, in order: writing's articles and lines,
  *  a quote's quotes. */
 function slugsIn(content: string): string[] {
@@ -102,7 +98,6 @@ export const quote = defineCapability({
 	input,
 	trust: "own",
 	sources: [postsIndex],
-	ttlSeconds: 3600,
 	names: true,
 	quotes: true,
 	extraRound: true,

@@ -118,8 +118,6 @@ export function contents(index = BUNDLED_INDEX): string {
 /** The whole system prompt: the rules, then the contents. */
 export const systemText = (reg: Registry = REGISTRY) => `${system(reg)}\n\n${contents()}`;
 
-export const SYSTEM = system();
-
 /** Where the log lines go: console.log in the Worker (wrangler dev prints
  *  it; Workers Logs keeps it), something else in tests. */
 export type Log = (line: string) => void;

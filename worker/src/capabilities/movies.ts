@@ -63,7 +63,6 @@ export const movies = defineCapability({
 	// Film titles are AMC's and TMDB's, not his.
 	trust: "third-party",
 	sources: [amcUpcoming, amcRecent],
-	ttlSeconds: 300,
 	run: ({ when, limit }, ctx) => read(when, limit, ctx),
 	toModel: (r) =>
 		r

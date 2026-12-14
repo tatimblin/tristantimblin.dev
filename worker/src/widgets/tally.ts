@@ -73,8 +73,6 @@ export const TallyData = z.object({
 	href: HttpsUrl.optional(),
 });
 export type TallyData = z.infer<typeof TallyData>;
-export type TallyInput = z.input<typeof TallyData>;
-
 /** "day" or "days", for a value. */
 export const unitFor = (d: Pick<TallyData, "value" | "unit">) => (d.value === 1 ? d.unit.one : d.unit.other);
 

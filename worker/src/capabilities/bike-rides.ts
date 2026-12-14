@@ -288,7 +288,6 @@ export const bikeRides = defineCapability({
 	input,
 	trust: "own",
 	sources: [rideLog],
-	ttlSeconds: Infinity,
 	// weeks_ago moves the 7 days only for the by_day view: the totals always
 	// give the last 7.
 	// best ranks days since the log began ("all") or in the month, instead of the month's figure.

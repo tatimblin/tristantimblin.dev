@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { recentMonths } from "../core/format";
-import { addressesVisitor, fenced, misquoted, numbersCheck, quotesIn, ungrounded, unknownNames } from "./shared";
+import { addressesVisitor, fenced, misquoted, quotesIn, ungrounded, unknownNames } from "./shared";
+
+/** True when every number and date in `text` comes from the sources. */
+const numbersCheck = (text: string, sources: string[]) => ungrounded(text, sources).length === 0;
 import { profileFacts, profileText } from "../capabilities/profile";
 
 test("recentMonths", () => {

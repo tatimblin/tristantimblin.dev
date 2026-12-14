@@ -52,12 +52,10 @@ export interface GateOptions {
 	log: (line: string) => void;
 	/** Keeps the settle going after the answer's stream ends. */
 	waitUntil?: (p: Promise<unknown>) => void;
-	estimate?: number;
 }
 
 /** `model`, behind the daily budget. */
 export function budgeted(model: Model, o: GateOptions): Model {
-	const estimate = o.estimate ?? TURN_ESTIMATE_MICROS;
 	const say = (fields: Record<string, unknown>) => o.log(JSON.stringify({ event: "budget", ...fields }));
 	return async function* (q, t) {
 		let stub: BudgetStub;
@@ -65,7 +63,7 @@ export function budgeted(model: Model, o: GateOptions): Model {
 		try {
 			if (!o.budget) throw new Error("no BUDGET binding");
 			stub = o.budget.getByName(BUDGET_INSTANCE);
-			r = await stub.reserve(o.id, estimate);
+			r = await stub.reserve(o.id, TURN_ESTIMATE_MICROS);
 		} catch {
 			say({ error: "unreachable", reservedMicros: 0, actualMicros: 0 });
 			return yield* limited(t, { reason: "budget", text: UNREACHABLE });
@@ -81,8 +79,8 @@ export function budgeted(model: Model, o: GateOptions): Model {
 			const actual = o.spent();
 			const settled = stub
 				.settle(o.id, actual)
-				.then((s) => say({ reservedMicros: estimate, actualMicros: actual, remainingMicros: s.remainingMicros }))
-				.catch(() => say({ error: "settle", reservedMicros: estimate, actualMicros: actual }));
+				.then((s) => say({ reservedMicros: TURN_ESTIMATE_MICROS, actualMicros: actual, remainingMicros: s.remainingMicros }))
+				.catch(() => say({ error: "settle", reservedMicros: TURN_ESTIMATE_MICROS, actualMicros: actual }));
 			if (o.waitUntil) o.waitUntil(settled);
 			else void settled;
 		}

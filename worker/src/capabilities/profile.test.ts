@@ -152,7 +152,6 @@ describe("follow-ups", () => {
 			input: z.object({ kind: z.enum(["green", "black"]).default("green") }).strict(),
 			trust: "own",
 			sources: [],
-			ttlSeconds: 1,
 			run: ({ kind }) => kind,
 			toModel: (k) => k,
 			facts: () => [],

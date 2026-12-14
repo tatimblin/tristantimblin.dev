@@ -24,8 +24,7 @@ const STAT: StatData = { name: "biking", title: "bay wheels · lifetime", value:
 const EVERY: AskEvent[] = [
 	{ type: "start", v: 2, id: "m1" },
 	{ type: "text", id: "t1", delta: "Hello." },
-	{ type: "tool", id: "c1", name: "rides", args: { month: "2026-11", limit: 3, all: false }, state: "running", label: "checking rides" },
-	{ type: "widget", id: "w1", tool: "c1", kind: "stat", v: 1, status: "loading", text: "loading rides" },
+	{ type: "tool", id: "c1", name: "rides", args: { month: "2026-11", limit: 3, all: false }, state: "running" },
 	{
 		type: "widget",
 		id: "w1",
@@ -35,13 +34,10 @@ const EVERY: AskEvent[] = [
 		status: "ready",
 		data: STAT,
 		text: stat.text(STAT),
-		actions: [{ label: "last month", action: { type: "ask", prompt: "how much did you ride last month?" } }],
 	},
-	{ type: "widget-patch", id: "w1", patch: [{ op: "replace", path: "/data/value", value: "553 mi" }] },
 	{ type: "heading", id: "h1", runs: [{ text: "I know " }, { text: "my rides", action: { type: "ask", prompt: "rides?" } }] },
 	{ type: "doodle", id: "d1", target: "w1", sticker: "wheel" },
-	{ type: "suggest", id: "s1", items: [{ id: "site", label: "the site", action: { type: "open", href: "https://tristantimblin.dev/" } }] },
-	{ type: "compose", id: "k1", arrangement: "compare", widgets: ["w1", "w2"], caption: "October and November" },
+	{ type: "suggest", id: "s1", items: [{ id: "site", label: "the site", action: { type: "ask", prompt: "what is this site?" } }] },
 	{ type: "limit", reason: "rate", text: "Slow down." },
 	{ type: "error", id: "w1", text: "That broke." },
 	{ type: "error", text: "Something broke." },
@@ -68,14 +64,8 @@ describe("schemas", () => {
 		}
 	});
 	test("a widget's text is required", () => {
-		const { text: _, ...noText } = EVERY[4] as Extract<AskEvent, { type: "widget" }>;
+		const { text: _, ...noText } = EVERY[3] as Extract<AskEvent, { type: "widget" }>;
 		expect(parseEvent(noText)).toBeNull();
-	});
-	test("open actions take absolute https links only", () => {
-		const open = (href: string) =>
-			parseEvent({ type: "heading", id: "h1", runs: [{ text: "x", action: { type: "open", href } }] }) !== null;
-		expect(open("https://tristantimblin.dev/txt")).toBe(true);
-		for (const href of ["http://tristantimblin.dev", "javascript:alert(1)", "/txt", "https://"]) expect(open(href)).toBe(false);
 	});
 });
 
@@ -109,14 +99,12 @@ describe("checkEvent, the server's side", () => {
 		expect(() => checkEvent({ type: "nope" } as unknown as AskEvent)).toThrow();
 	});
 	test("a widget's data must fit its kind, and its kind must be known", () => {
-		const w = EVERY[4] as Extract<AskEvent, { type: "widget" }>;
+		const w = EVERY[3] as Extract<AskEvent, { type: "widget" }>;
 		expect(checkEvent(w)).toEqual(w);
 		expect(() => checkEvent({ ...w, data: { title: "no value" } })).toThrow();
-		expect(() => checkEvent({ ...w, data: { ...BOX, href: "http://x.y" } })).toThrow();
+		expect(() => checkEvent({ ...w, data: { ...STAT, href: "http://x.y" } })).toThrow();
 		expect(() => checkEvent({ ...w, kind: "sparkline" })).toThrow();
 		expect(() => checkEvent({ ...w, data: undefined })).toThrow();
-		// Loading needs no data yet.
-		expect(checkEvent({ ...w, status: "loading", data: undefined }).type).toBe("widget");
 	});
 	test("encodeEvent checks first", () => {
 		expect(() => encodeEvent({ type: "doodle", id: "d1", target: "w1", sticker: "Wheel!" })).toThrow();
@@ -124,7 +112,7 @@ describe("checkEvent, the server's side", () => {
 });
 
 test("widgetData reads a known kind's data, or null", () => {
-	const w = EVERY[4] as Extract<AskEvent, { type: "widget" }>;
+	const w = EVERY[3] as Extract<AskEvent, { type: "widget" }>;
 	expect(widgetData<StatData>(w)).toEqual(STAT);
 	expect(widgetData({ ...w, data: { nope: 1 } })).toBeNull();
 	expect(widgetData({ ...w, kind: "media" })).toBeNull();

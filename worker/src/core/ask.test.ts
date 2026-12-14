@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, SUGGESTIONS, templateText, type Model, type Ran } from "./ask";
+import { REGISTRY } from "../capabilities";
+import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
 import { memoryLoader, type Load } from "./source";
 import type { NowPlaying } from "../tools/music";
 import { checkEvent, headingText, type AskEvent, type HeadingEvent } from "./events";
 import { SNAPSHOTS } from "../snapshots";
+
+/** The suggested questions, as offered under an answer, help last. */
+const SUGGESTIONS = REGISTRY.suggestions.map((s) => s.label);
 
 const CSV = `date,rides,distance,duration
 2026-11-01,100,500.0,200000
