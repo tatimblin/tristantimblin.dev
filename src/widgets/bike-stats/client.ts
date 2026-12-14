@@ -40,6 +40,70 @@ interface Data {
 	recent?: number[];
 }
 
+/** Each moving layer is an <svg> turned by one CSS transform (./dial.ts layers). */
+const turn = (els: SVGSVGElement[], deg: number) => {
+	for (const el of els) el.style.transform = `rotate(${deg.toFixed(3)}deg)`;
+};
+/** The activated tick: the long or the short one shows, a hard switch. */
+const showTick = (els: SVGSVGElement[], long: boolean) => {
+	for (const el of els) el.style.opacity = el.hasAttribute("data-bw-long") === long ? "" : "0";
+};
+
+/** One of the two odometers (the miles, and the month's speed under them):
+ *  sets it to a value, ghosting its leading zeros. */
+function odometer(widget: HTMLElement, sel: string, n: number) {
+	const wheels = [...widget.querySelectorAll<HTMLElement>(sel)];
+	const cols = wheels.map((w) => w.firstElementChild as HTMLElement);
+	let lead = -1;
+	return (value: number, settled: boolean) => {
+		const pos = wheelPos(value, settled, n);
+		cols.forEach((c, i) => (c.style.transform = `translateY(${f(-pos[i]! * PITCH)}em)`));
+		const z = leadingZeros(value, n);
+		if (z === lead) return;
+		lead = z;
+		wheels.slice(0, n - 1).forEach((w, i) => w.classList.toggle("is-ghost", i < z));
+	};
+}
+
+/** Puts the dial at a reading, `mi` miles at `speedNow` mph: every turning
+ *  layer, the activated ticks and both odometers. */
+function dialPainter(widget: HTMLElement, dial: HTMLElement, total: number) {
+	const layer = (key: string) => [...dial.querySelectorAll<SVGSVGElement>(`[data-bw-turn="${key}"]`)];
+	const [speed, miles, split, actS, actM] = [layer("speed"), layer("miles"), layer("split"), layer("actS"), layer("actM")];
+	const milesOdo = odometer(widget, "[data-bw-wheel]", WHEELS);
+	const speedOdo = odometer(widget, "[data-bw-speed]", SPEED_WHEELS);
+	return (mi: number, speedNow: number, settled = false) => {
+		const t = turns(mi, speedNow, total);
+		turn(speed, t.speed);
+		turn(miles, t.miles);
+		turn(split, t.split);
+		turn(actS, t.actS);
+		turn(actM, t.actM);
+		showTick(actS, t.sLong);
+		showTick(actM, t.mLong);
+		milesOdo(mi, settled);
+		speedOdo(speedNow, settled);
+	};
+}
+
+/** The run's course from the card's data: the miles where the last two weeks
+ *  begin, the recent days, when it ends, the final speed, and the month's
+ *  average speed at any mileage (bike-stats.ts steps). */
+function course(data: Data) {
+	const recent = data.recent ?? [];
+	return {
+		pre: data.steps[1]?.at ?? data.miles,
+		recent,
+		end: revealEnd(recent),
+		mph: data.steps.at(-1)!.mph,
+		speedAt: (mi: number) => {
+			let cur = data.steps[0]!;
+			for (const s of data.steps) if (mi >= s.at) cur = s;
+			return cur.mph;
+		},
+	};
+}
+
 export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetContext) {
 	const dial = widget.querySelector<HTMLElement>("[data-bw-dial]");
 	const json = widget.querySelector<HTMLScriptElement>("[data-bw-data]");
@@ -58,57 +122,8 @@ export function mount(widget: HTMLElement, { frame, activity, signal }: WidgetCo
 	const data = JSON.parse(json.textContent ?? "{}") as Data;
 	const total = data.miles;
 	if (!(total > 0) || !data.steps?.length) return;
-	const pre = data.steps[1]?.at ?? total;
-	const recent = data.recent ?? [];
-	const end = revealEnd(recent);
-	const mph = data.steps.at(-1)!.mph;
-	const speedAt = (mi: number) => {
-		let cur = data.steps[0]!;
-		for (const s of data.steps) if (mi >= s.at) cur = s;
-		return cur.mph;
-	};
-
-	// Each moving layer is an <svg> turned by one CSS transform (./dial.ts layers).
-	const layer = (key: string) => [...dial.querySelectorAll<SVGSVGElement>(`[data-bw-turn="${key}"]`)];
-	const [speed, miles, split, actS, actM] = [layer("speed"), layer("miles"), layer("split"), layer("actS"), layer("actM")];
-	// The two odometers: the miles, and the month's speed under them.
-	const odometer = (sel: string, n: number) => {
-		const wheels = [...widget.querySelectorAll<HTMLElement>(sel)];
-		const cols = wheels.map((w) => w.firstElementChild as HTMLElement);
-		let lead = -1;
-		return (value: number, settled: boolean) => {
-			const pos = wheelPos(value, settled, n);
-			cols.forEach((c, i) => (c.style.transform = `translateY(${f(-pos[i]! * PITCH)}em)`));
-			const z = leadingZeros(value, n);
-			if (z === lead) return;
-			lead = z;
-			wheels.slice(0, n - 1).forEach((w, i) => w.classList.toggle("is-ghost", i < z));
-		};
-	};
-	const milesOdo = odometer("[data-bw-wheel]", WHEELS);
-	const speedOdo = odometer("[data-bw-speed]", SPEED_WHEELS);
-
-	const set = (els: SVGSVGElement[], deg: number) => {
-		for (const el of els) el.style.transform = `rotate(${deg.toFixed(3)}deg)`;
-	};
-	// The activated tick: the long or the short one shows, a hard switch.
-	const show = (els: SVGSVGElement[], long: boolean) => {
-		for (const el of els) el.style.opacity = el.hasAttribute("data-bw-long") === long ? "" : "0";
-	};
-
-	const paint = (mi: number, speedNow: number, settled = false) => {
-		const t = turns(mi, speedNow, total);
-		set(speed, t.speed);
-		set(miles, t.miles);
-		set(split, t.split);
-		set(actS, t.actS);
-		set(actM, t.actM);
-		show(actS, t.sLong);
-		show(actM, t.mLong);
-		milesOdo(mi, settled);
-		speedOdo(speedNow, settled);
-	};
-
+	const { pre, recent, end, mph, speedAt } = course(data);
+	const paint = dialPainter(widget, dial, total);
 	const deep = dial.querySelector<SVGSVGElement>("[data-bw-deep]");
 
 	// The start, while the card is still out of sight.
