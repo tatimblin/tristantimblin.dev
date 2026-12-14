@@ -215,7 +215,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					// An aside about the answer ("starting a new conversation").
 					return add(e.id, el("p", "chat-text chat-dim chat-note", e.text));
 				default:
-					// start, done, state (the page keeps it, client.ts), and any
+					// start, done, state (the page keeps it, answer.ts), and any
 					// type added later.
 					return;
 			}
