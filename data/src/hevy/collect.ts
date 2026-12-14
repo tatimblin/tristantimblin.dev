@@ -2,7 +2,7 @@
 //
 // - The first run (an empty table) pages through every workout Hevy holds.
 // - After that a run re-reads the window the card covers (windowStart in
-//   tools/hevy/lib.mjs, about 11 weeks), newest first: each workout it reads
+//   rules.ts, about 11 weeks), newest first: each workout it reads
 //   has its sets replaced whole, so an edit in Hevy lands, and a workout in
 //   the window Hevy no longer returns is deleted.
 // - When D1 then holds a different number of workouts than Hevy counts (one
@@ -13,7 +13,7 @@
 //   deleted since, and its row goes.
 // - Everything a run writes is one D1 batch: all of it or none.
 
-import { localDate, windowStart } from "../../../tools/hevy/lib.mjs";
+import { localDate, windowStart } from "./rules";
 import { chunks, type DB, type Statement } from "../db";
 import { type Client, type HevyTemplate, type HevyWorkout, inBatches, PAGE_SIZE } from "./api";
 

@@ -1,5 +1,5 @@
 // Hevy stats — read at build time from hevy.json (the nightly workflow pulls
-// it from the data Worker; tools/hevy/lib.mjs summarise() decides what is published) and
+// it from the data Worker; data/src/hevy/rules.ts summarise() decides what is published) and
 // shaped for Hevy.astro: the eight calendar weeks as a chart (each week's
 // height its effort, its colour its consistency, the week in progress with a
 // faint projection of its whole), each week's Figure, and which layers of the
@@ -25,7 +25,7 @@ export { LAYERS, type Layer };
 
 /** Hevy's muscle groups → the layers they light. Groups with no layer on the
  *  figure (forearms, lower back, full body, cardio…) are left out; so is
- *  their heat, in lib.mjs (FIGURE_GROUPS, the same keys). */
+ *  their heat, in data/src/hevy/rules.ts (FIGURE_GROUPS, the same keys). */
 export const GROUP_LAYERS: Record<string, readonly Layer[]> = {
 	shoulders: ["shoulders"],
 	chest: ["chest"],
@@ -42,7 +42,7 @@ export const GROUP_LAYERS: Record<string, readonly Layer[]> = {
 };
 
 // ── Heat ─────────────────────────────────────────────────────────────────
-// Each day's `heat` is each Hevy group's decayed work sets (lib.mjs
+// Each day's `heat` is each Hevy group's decayed work sets (rules.ts
 // muscleHeat: a set counts in full that day, half three days on). The figure
 // lights a layer by it, in Hevy's own blue, fully at HEAT_FULL; a layer under
 // HEAT_OFF is left off, so a neglected muscle is just the grey body.
@@ -166,7 +166,7 @@ export interface Week {
 	/** Its days up to the chart's last: 7, fewer in the week in progress. */
 	elapsed: number;
 	/** Work sets as a share of each exercise's best, summed over those days
-	 *  (lib.mjs setEffort). */
+	 *  (rules.ts setEffort). */
 	effort: number;
 	/** The week before's, over its first `elapsed` days: like for like. */
 	before: number;
