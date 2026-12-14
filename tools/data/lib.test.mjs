@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { amcFiles, checkAmc, checkAmcFilms, checkBike, checkGithub, checkJson, checkVolo, hevyText, lastVoloRun, MAX_AGE_MS, pretty, PULLS, staleness } from "./lib.mjs";
+import { amcFiles, checkAmc, checkAmcFilms, checkBike, checkGithub, checkJson, checkVolo, hevyText, lastVoloRun, MAX_AGE_MS, pageviewsText, pretty, PULLS, staleness } from "./lib.mjs";
 
 const committed = readFileSync(new URL("../../src/data/bike-stats.csv", import.meta.url), "utf8");
 const voloText = readFileSync(new URL("../../src/data/volo.json", import.meta.url), "utf8");
@@ -205,5 +205,51 @@ describe("checkGithub", () => {
 		expect(check((g) => (g.dayLanguages["2026-12-13"].Secret = 1))).toMatch(/without a colour/);
 		expect(check((g) => (g.updated = "me/secret"))).toMatch(/repository outside/);
 		expect(check((g) => (g.languageColors.TypeScript = "https://github.com/me/secret"))).toMatch(/repository outside/);
+	});
+});
+
+describe("PULLS", () => {
+	const entries = Object.entries(PULLS);
+	test("every file of every entry has a check, and a transform is a function or absent", () => {
+		for (const [, e] of entries) {
+			for (const f of e.files ?? [e]) expect([f.file, typeof f.check]).toEqual([expect.stringMatching(/^src\/data\//), "function"]);
+			expect(["undefined", "function"]).toContain(typeof e.transform);
+		}
+	});
+
+	test("the transforms write each file's format", async () => {
+		expect(await PULLS.github.transform('{"a":[1]}')).toBe('{\n\t"a": [\n\t\t1\n\t]\n}\n');
+		const hevy = { username: "u", profileUrl: "p", weeks: [{ from: "w" }], days: [{ chest: 1 }, {}] };
+		expect(await PULLS.hevy.transform(JSON.stringify(hevy))).toBe(
+			'{\n\t"username": "u",\n\t"profileUrl": "p",\n\t"weeks": [\n\t\t{"from":"w"}\n\t],\n\t"days": [\n\t\t{"chest":1},\n\t\t{}\n\t]\n}\n',
+		);
+		expect(await PULLS.amc.transform('{"amc":{"x":1},"films":{"y":2}}')).toEqual(['{\n\t"x": 1\n}\n', '{\n\t"y": 2\n}\n']);
+		expect(PULLS.bike.transform).toBeUndefined();
+		expect(PULLS.volo.transform).toBeUndefined();
+	});
+
+	test("pageviews keeps only post and demo pages", async () => {
+		const day = "2026-12-11";
+		const snap = {
+			updated: "2026-12-12",
+			source: "goatcounter",
+			code: "x",
+			metric: "visitors",
+			days: [{ date: day, visitors: 6 }],
+			pathDays: [
+				{ date: day, path: "/txt/a/", visitors: 3 },
+				{ date: day, path: "/elsewhere/", visitors: 2 },
+				{ date: day, path: "/demo/d/", visitors: 1 },
+			],
+		};
+		const out = JSON.parse(await pageviewsText(JSON.stringify(snap), { posts: ["a"], demos: ["d"] }));
+		expect(out.pathDays.map((r) => r.path)).toEqual(["/demo/d/", "/txt/a/"]);
+		expect(out.paths).toEqual({ "/demo/d/": { reads: 1, recent: 1 }, "/txt/a/": { reads: 3, recent: 3 } });
+	});
+
+	test("hevy refuses lost weeks, but not the days that drop each Monday", () => {
+		const f = (weeks, days) => JSON.stringify({ username: "u", profileUrl: "p", weeks: Array(weeks).fill({}), days: Array(days).fill({}) });
+		expect(PULLS.hevy.check(f(8, 50), f(8, 56))).toBeNull();
+		expect(PULLS.hevy.check(f(7, 56), f(8, 56))).toMatch(/weeks shrank/);
 	});
 });
