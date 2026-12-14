@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { REGISTRY } from ".";
 import { ask } from "../core/ask";
-import { checkEvent, type AskEvent } from "../core/events";
+import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader } from "../core/source";
 import { SNAPSHOTS } from "../snapshots";
-import { postsIndex, type PostEntry } from "../tools/posts";
-import { list } from "../widgets";
-import { unknownNames, ungrounded } from "../ai/shared";
+import { postsIndex, type PostEntry } from "../sources/posts";
+import { list } from "@whois/chat-protocol/cards";
+import { unknownNames, ungrounded } from "../ai/grounding";
 import { DEMO_QUESTION, parseTagQuestion, postsText, tagQuestion } from "./posts";
 
 const TODAY = "2026-12-12";

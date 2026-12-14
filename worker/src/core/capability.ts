@@ -21,14 +21,15 @@
 //   `toWidget` what's drawn. A null result means the source didn't answer.
 
 import { z } from "zod";
-import type { Widget } from "../widgets";
-import type { HeadingRun, ToolEvent } from "./events";
+import type { Widget } from "@whois/chat-protocol/cards";
+import type { HeadingRun, ToolEvent } from "@whois/chat-protocol/events";
 import { localDate } from "@whois/domain/time";
-import { cleanDeep, cleanLine, cleanText } from "./sanitize";
-import { canonical, type Transcript } from "./transcript";
+import { cleanDeep, cleanLine, cleanText } from "@whois/chat-protocol/sanitize";
+import { canonical } from "./transcript";
+import type { Transcript } from "@whois/chat-protocol/transcript";
 import type { Dataset, Load, RpcInput, Source } from "./source";
 
-export type { Widget } from "../widgets";
+export type { Widget } from "@whois/chat-protocol/cards";
 
 export interface ToolContext {
 	/** Loads one of the capability's `sources`; each surface supplies its own. */
@@ -82,12 +83,12 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	input: I | ((today: string) => I);
 	/** True when a reply after this tool may name only what the sources
 	 *  name: every capitalised name, link and handle in it must be in the
-	 *  facts (ai/shared.ts unknownNames), as well as its numbers and dates.
+	 *  facts (ai/grounding.ts unknownNames), as well as its numbers and dates.
 	 *  For tools whose results are names and text (the profile, posts). */
 	names?: boolean;
 	/** True when a reply after this tool may quote only what the sources
 	 *  say: every run of words it puts in quotation marks must be in them
-	 *  word for word (ai/shared.ts misquoted). For tools that return a
+	 *  word for word (ai/grounding.ts misquoted). For tools that return a
 	 *  writer's own words (posts, writing, quote). */
 	quotes?: boolean;
 	/** The name of the capability whose topic this one shares, when it is
@@ -96,7 +97,7 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	 *  suggestion. */
 	partOf?: string;
 	/** "third-party" when results carry strings Tristan didn't write (song
-	 *  titles): `run`'s result is cleaned (core/sanitize.ts) before anything
+	 *  titles): `run`'s result is cleaned (@whois/chat-protocol/sanitize) before anything
 	 *  is derived from it, and the prompt treats it as data. */
 	trust: "own" | "third-party";
 	/** Every source `run` loads. The registry lets `run` load only these, and
@@ -111,7 +112,7 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	/** The template sentence, in Tristan's voice. */
 	toText(r: R | null, input: z.output<I>): string;
 	/** The widget, or null when there's nothing to show: a kind's `make`
-	 *  (src/widgets/), which writes its text. Several (a card a quote) as a
+	 *  (@whois/chat-protocol/cards), which writes its text. Several (a card a quote) as a
 	 *  list, drawn in order. */
 	toWidget(r: R | null, input: z.output<I>): Widget | Widget[] | null;
 	/** What the conversation keeps of the result for later turns, when the

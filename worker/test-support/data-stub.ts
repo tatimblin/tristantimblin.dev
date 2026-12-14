@@ -1,7 +1,7 @@
 // A stand-in Data Worker for tests and the evals' stub (worker/evals/stub.ts):
 // the same `call(source, tool, input)` as data/src/index.ts, answering with
 // made-up but self-consistent data relative to a given today, in the shapes
-// the real tools return (tools/data.ts checks them). Never the network.
+// the real tools return (src/sources/<source>.ts check them). Never the network.
 //
 // The made-up life: gym on Tuesday, Wednesday, Thursday and Saturday; code
 // on weekdays, more on Monday, and nothing on weekends; a 2.5-mile, 15-minute
@@ -10,8 +10,8 @@
 // id) and one booked six days ahead.
 
 import { addDays, mondayOf } from "@whois/domain/time";
-import { recentMonths } from "../core/format";
-import { memoryLoader, type DataService, type Load } from "../core/source";
+import { recentMonths } from "@whois/chat-protocol/format";
+import { memoryLoader, type DataService, type Load } from "../src/core/source";
 
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 

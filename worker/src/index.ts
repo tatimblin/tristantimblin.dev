@@ -19,21 +19,21 @@ export default {
 			req,
 			env,
 			{
-				// Made per request, so its log lines carry the conversation.
-				forLog: (log) =>
-					workerLoader({
-						siteUrl: env.SITE_URL,
-						snapshots: SNAPSHOTS,
-						env: { SPOTIFY_SSE_URL: env.SPOTIFY_SSE_URL },
-						...(env.DATA ? { data: env.DATA } : {}),
-						cache: typeof caches === "undefined" ? null : (caches as unknown as { default: Cache }).default,
-						memo,
-						waitUntil: (p) => ctx.waitUntil(p),
-						log,
-					}),
+				load: {
+					// Made per request, so its log lines carry the conversation.
+					forLog: (log) =>
+						workerLoader({
+							siteUrl: env.SITE_URL,
+							snapshots: SNAPSHOTS,
+							env: { SPOTIFY_SSE_URL: env.SPOTIFY_SSE_URL },
+							...(env.DATA ? { data: env.DATA } : {}),
+							cache: typeof caches === "undefined" ? null : (caches as unknown as { default: Cache }).default,
+							memo,
+							waitUntil: (p) => ctx.waitUntil(p),
+							log,
+						}),
+				},
+				waitUntil: (p) => ctx.waitUntil(p),
 			},
-			undefined,
-			undefined,
-			(p) => ctx.waitUntil(p),
 		),
 };

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { REGISTRY } from "./capabilities";
 import { ask } from "./core/ask";
-import { checkEvent, type AskEvent } from "./core/events";
+import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { defineLive, memoryLoader } from "./core/source";
 import { datasetUrl, SNAPSHOT_RETRY, workerLoader, type WorkerLoaderOptions } from "./load";
 import { SNAPSHOTS } from "./snapshots";
-import { rideLog } from "./tools/biking";
-import { spotify } from "./tools/music";
+import { rideLog } from "./sources/bike";
+import { spotify } from "./sources/music";
 
 const SITE = "https://site.test";
 const URL_ = datasetUrl(SITE, "bike-stats.csv");
@@ -305,7 +305,7 @@ describe("RPC sources: the Data Worker over the DATA binding", () => {
 		const calls: unknown[] = [];
 		const data = { call: async (source: string, tool: string, input?: Record<string, unknown>) => (calls.push([source, tool, input]), weeks) };
 		const s = setup(() => new Response("", { status: 500 }), { data });
-		const { hevyWeeks } = await import("./tools/data");
+		const { hevyWeeks } = await import("./sources/hevy");
 		expect(await s.load(hevyWeeks, { weeks: 2 })).toEqual(weeks);
 		expect(await s.load(hevyWeeks, { weeks: 2 })).toEqual(weeks);
 		await s.load(hevyWeeks, { weeks: 3 });
@@ -319,7 +319,7 @@ describe("RPC sources: the Data Worker over the DATA binding", () => {
 		]);
 	});
 	test("no binding, or an answer that doesn't fit: it throws", async () => {
-		const { hevyWeeks } = await import("./tools/data");
+		const { hevyWeeks } = await import("./sources/hevy");
 		await expect(setup(() => new Response("")).load(hevyWeeks, { weeks: 2 })).rejects.toThrow("no DATA binding");
 		const odd = setup(() => new Response(""), { data: { call: async () => ({ through: "yesterday" }) } });
 		await expect(odd.load(hevyWeeks, { weeks: 2 })).rejects.toThrow();

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { REGISTRY } from ".";
-import { ungrounded } from "../ai/shared";
+import { ungrounded } from "../ai/grounding";
 import { memoryLoader } from "../core/source";
-import { filmCard } from "../tools/data";
-import { testLoader } from "../tools/data-stub";
+import { filmCard } from "../sources/amc";
+import { testLoader } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
 

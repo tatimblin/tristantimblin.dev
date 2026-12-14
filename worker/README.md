@@ -5,7 +5,9 @@ A Cloudflare Worker that answers questions about Tristan for the
 protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `doodle`,
 `suggest`, `limit`, `error`, `state`, `note`, `done`; a `doodle` is one of
 Tristan's drawings, slapped on the widget its `target` names), from the shared core in `src/core/`. The zod schemas in
-`src/core/events.ts` are the protocol, rules included.
+`@whois/chat-protocol` (`packages/chat-protocol`: the events, the blocks
+reducer, sanitizing and the card kinds, shared with the page) are the
+protocol, rules included.
 
 Five capabilities so far, each one file in `src/capabilities/` (its tool,
 template sentence, widget, suggestions and sticker), listed in
@@ -32,7 +34,7 @@ the opening and no suggestion needed.
   profile's) and quote nothing else (`quotes`).
 - **writing**: the second tool of the posts topic (`partOf: "posts"`: not
   named in the opening or help on its own). It reads his posts for a
-  question and returns two pools (`tools/posts.ts` readWriting): `articles`,
+  question and returns two pools (`sources/posts.ts` readWriting): `articles`,
   the posts most ABOUT it (each post scored whole: title, tags,
   description and headings weighted by how rare the word is, a phrase
   bonus, then BM25 over the prose with coverage and spread; a lone strong
@@ -68,7 +70,7 @@ the opening and no suggestion needed.
   as a sheet over the chat, the line highlighted (`src/chat/sheet.ts`);
   Back returns to the chat as it was left (`src/chat/page.ts`). Anything a
   reply puts in quotation marks must be in one source word for word, every
-  piece of a cut quote from the same one (`ai/shared.ts` misquoted). The
+  piece of a cut quote from the same one (`ai/grounding.ts` misquoted). The
   model's own words wear a faint ≈ on the page (a text event's `by`).
 
 ## How data reaches the Worker
@@ -78,7 +80,7 @@ A capability lists the sources it reads (`sources`) and loads one with
 Two kinds:
 
 - **Datasets**, files in the site's `src/data`, named by file name
-  (`bike-stats.csv`, the `rideLog` dataset in `src/tools/biking.ts`). Every
+  (`bike-stats.csv`, the `rideLog` dataset in `src/sources/bike.ts`). Every
   site build publishes each dataset a capability lists at
   `/chat-data/<name>` (`src/pages/chat-data/[name].csv.ts` and
   `[name].json.ts`, parsed first, so a malformed file fails the build; the
@@ -94,7 +96,7 @@ Two kinds:
   `"cache"`, or `"snapshot"` with a `reason`). So the Worker is as fresh as
   the site, and a data change never needs a Worker deploy.
 - **Live sources**, read on demand (the Spotify feed, `spotify` in
-  `src/tools/music.ts`), a result reused for its TTL (20 seconds).
+  `src/sources/music.ts`), a result reused for its TTL (20 seconds).
 
 `SITE_URL` is set in `wrangler.jsonc`: production
 (`https://tristantimblin.dev`) for a deploy and plain `wrangler dev`;
@@ -111,8 +113,12 @@ capability's `sources`, and a line in `src/snapshots.ts` (a test checks every
 dataset has one). The site publishes it and the page bundles it with no
 further change.
 
-Widgets come in kinds, each one module in `src/widgets/` (`stat`, `list`,
-`quote@2`, `tally`, `film`): a zod schema for its data and a plain-text fallback.
+Widgets (cards) come in kinds, each one module in
+`packages/chat-protocol/src/cards/` (`stat`, `list`, `quote@2`, `tally`,
+`film`): a zod schema for its data and a plain-text fallback, registered in
+`CARDS`. Each Data Worker source the capabilities read is one file in
+`src/sources/`; test doubles (the fake model stream, the Data Worker stub)
+live in `test-support/`.
 
 ## Who answers what
 
@@ -317,7 +323,7 @@ tool results (only those, never the question or the reply):
 {"event":"claude_reply","step":"write","used":"template","reason":"ungrounded","ungrounded":["Dec 9","21.6"]}
 ```
 
-The number check (`src/ai/shared.ts`) reads "Dec 6 and 7" and "Dec 6-7" as
+The number check (`src/ai/grounding.ts`) reads "Dec 6 and 7" and "Dec 6-7" as
 two dates, "the 10th" as a day of a month in the results, and "the last 7
 days" against the spans of days the results state; every other number must
 be one of the results' numbers, rounded the way the templates round them.

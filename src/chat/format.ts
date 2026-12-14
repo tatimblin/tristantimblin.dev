@@ -1,7 +1,7 @@
 // Pure pieces of the /chat transcript, kept apart from the DOM so they can be
 // unit tested without a browser.
 
-import type { ToolEvent } from "../../worker/src/core/events";
+import type { ToolEvent } from "@whois/chat-protocol/events";
 
 /** The line that shows a tool ran: "▸ rides(view: by_day)". */
 export function toolLine(e: Pick<ToolEvent, "name" | "args">): string {

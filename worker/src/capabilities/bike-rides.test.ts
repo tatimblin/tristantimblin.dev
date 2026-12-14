@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { REGISTRY } from ".";
-import { ungrounded } from "../ai/shared";
-import { monthsSince } from "../core/format";
-import { parseRides, rides } from "../tools/biking";
+import { ungrounded } from "../ai/grounding";
+import { monthsSince } from "@whois/chat-protocol/format";
+import { parseRides, rides } from "../sources/bike";
 import { bikeRides, EARLIEST_MONTH, rideMonths, ridesText, weekText } from "./bike-rides";
 
 // The real log's shape around Dec 7, 2026: no snapshot that night, so Dec 8's

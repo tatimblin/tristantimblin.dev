@@ -1,6 +1,6 @@
 // What Tristan has written and made: his posts (/txt) and demos (/demo),
 // searched in the index the site publishes (src/data/posts.json, the
-// `postsIndex` dataset in src/tools/posts.ts). A topic finds the posts that
+// `postsIndex` dataset in src/sources/posts.ts). A topic finds the posts that
 // are about it, best first; no topic finds the newest. A topic nothing
 // matches finds nothing, and the answer says so: never a near miss.
 //
@@ -14,10 +14,10 @@
 
 import { z } from "zod";
 import { defineCapability, things } from "../core/capability";
-import { longDate, shortDate } from "../core/format";
-import { cleanLine } from "../core/sanitize";
-import { postsIndex, postUrl, queryTerms, searchPosts, stem, SITE_ORIGIN, words, type Hit, type PostKind, type SearchResult } from "../tools/posts";
-import { list } from "../widgets";
+import { longDate, shortDate } from "@whois/chat-protocol/format";
+import { cleanLine } from "@whois/chat-protocol/sanitize";
+import { postsIndex, postUrl, queryTerms, searchPosts, stem, SITE_ORIGIN, words, type Hit, type PostKind, type SearchResult } from "../sources/posts";
+import { list } from "@whois/chat-protocol/cards";
 
 /** The longest query the tool searches with. */
 export const MAX_QUERY = 80;

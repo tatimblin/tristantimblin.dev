@@ -2,27 +2,27 @@
 // question as it was asked and an answer drawn from the core's events.
 //
 // An answer's children are keyed by event id, and every event goes through
-// the core's blocks() reducer (worker/src/core/blocks.ts), so a repeated id
+// the core's blocks() reducer (@whois/chat-protocol/blocks), so a repeated id
 // updates what it drew instead of drawing again: a text delta is appended to
 // its paragraph, a tool line goes running → done on the same node, a widget
 // is swapped for its new version in the same place, keeping its sticker. That's
 // what streaming answers rely on.
 //
 // Everything printed is text (textContent or text nodes), never HTML, and
-// cleaned again here (core/sanitize.ts) whatever its source.
+// cleaned again here (@whois/chat-protocol/sanitize) whatever its source.
 //
 // The log isn't live (streamed text would be read a word at a time, or not
 // at all): when a turn ends, end() gives what a screen reader should hear of
 // its answer, for the page's status region to say once. Each echo and answer
 // carries a visually hidden speaker ("You asked:", "Tristan:").
 
-import { blocks } from "../../worker/src/core/blocks";
-import type { AskEvent, SuggestEvent } from "../../worker/src/core/events";
-import { cleanEvent } from "../../worker/src/core/sanitize";
+import { blocks } from "@whois/chat-protocol/blocks";
+import type { AskEvent, SuggestEvent } from "@whois/chat-protocol/events";
+import { cleanEvent } from "@whois/chat-protocol/sanitize";
 import { el, hiddenText, spokenText, type Act } from "./dom";
 import { sentences, toolLine, typingChunks } from "./format";
 import { renderHeading } from "./heading";
-import { renderWidget } from "./widgets";
+import { renderWidget } from "./cards";
 
 export interface TranscriptOptions {
 	/** What a heading phrase does. */

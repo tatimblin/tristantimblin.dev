@@ -98,7 +98,7 @@ const edgeTokens = [
 ] as const;
 
 // The /chat widgets, drawn twice in the "Chat widgets" section: at build time
-// from the components (below), and at runtime by src/chat/widgets from the
+// from the components (below), and at runtime by src/chat/cards from the
 // same data, through the package's runtime twins (src/dom). tests/ds-dom.spec.ts
 // asserts each pair is the same tree. The data is what the /ask Worker's
 // capabilities send (worker/src/capabilities).
@@ -1388,7 +1388,7 @@ assertions:
 				VisuallyHidden),
 				functions that make the same markup from the same props. Each pair below is the
 				same data drawn both ways: on the left by the components at build time, on the
-				right by the chat's own renderers (<code>src/chat/widgets</code>) when the page
+				right by the chat's own renderers (<code>src/chat/cards</code>) when the page
 				loads. <code>tests/ds-dom.spec.ts</code> asserts each pair is the same tree, so a
 				change to a component's markup fails until its twin follows. Set as /chat sets
 				them: the label and figure voices in the code face, the figure a step down.
@@ -1623,7 +1623,7 @@ assertions:
 		import { onPage } from "@whois/design-system/lib/lifecycle";
 		import { chip, h, newTabCue } from "@whois/design-system/dom";
 		import { NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
-		import { RENDERERS } from "../chat/widgets";
+		import { RENDERERS } from "../chat/cards";
 
 		onPage(() => {
 			for (const twin of document.querySelectorAll<HTMLElement>("[data-twin]")) {

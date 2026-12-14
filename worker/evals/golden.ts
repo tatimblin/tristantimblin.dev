@@ -17,8 +17,8 @@
 // and mustn't contain. Prefer `data` patterns (num, date, range) over
 // literal figures.
 
-import { monthLabel, shortDate } from "../src/core/format";
-import { weekTotals } from "../src/tools/biking";
+import { monthLabel, shortDate } from "@whois/chat-protocol/format";
+import { weekTotals } from "../src/sources/bike";
 import type { CallMatch, Expect, GoldenCase, TurnView } from "./checks";
 import { allOf, anyOf, date, monthCovers, num, range, spanEnd, type Data } from "./data";
 

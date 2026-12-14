@@ -13,10 +13,11 @@
 
 import { REGISTRY } from "../capabilities";
 import { things, type Outcome, type Registry, type ToolCall, type Widget } from "./capability";
-import { headingText, ids, type AskEvent, type HeadingRun } from "./events";
+import { headingText, ids, MAX_QUESTION, type AskEvent, type HeadingRun } from "@whois/chat-protocol/events";
 import { localDate } from "@whois/domain/time";
-import { cleanLine } from "./sanitize";
-import { turnRecord, type Transcript, type TranscriptRound, type TranscriptTurn } from "./transcript";
+import { cleanLine } from "@whois/chat-protocol/sanitize";
+import { turnRecord } from "./transcript";
+import type { Transcript, TranscriptRound, TranscriptTurn } from "@whois/chat-protocol/transcript";
 
 import type { Load } from "./source";
 
@@ -80,7 +81,6 @@ export interface Limit {
 	text: string;
 }
 
-export const MAX_QUESTION = 200;
 
 export const NOT_ON = "Typed questions need the AI, and it isn't switched on yet. Try one of the suggestions.";
 export const NO_ANSWER = "I couldn't come up with an answer just now. Try again in a moment, or pick a suggestion.";

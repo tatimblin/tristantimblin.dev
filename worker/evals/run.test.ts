@@ -8,9 +8,9 @@ import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { encodeEvent } from "../src/core/events";
+import { encodeEvent } from "@whois/chat-protocol/events";
 import { GOLDEN } from "./golden";
-import { miles } from "../src/core/format";
+import { miles } from "@whois/chat-protocol/format";
 import { makeData } from "./data";
 import { DEFAULT_DATA, DEFAULTS, plan, regrade, runEvals, Usage, type Io, type Report, type RunOptions } from "./run";
 import { startStub, type StubOptions } from "./stub";

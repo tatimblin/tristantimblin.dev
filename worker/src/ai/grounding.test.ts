@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { recentMonths } from "../core/format";
-import { addressesVisitor, fenced, misquoted, quotesIn, ungrounded, unknownNames } from "./shared";
+import { recentMonths } from "@whois/chat-protocol/format";
+import { addressesVisitor, fenced, misquoted, quotesIn, ungrounded, unknownNames } from "./grounding";
 
 /** True when every number and date in `text` comes from the sources. */
 const numbersCheck = (text: string, sources: string[]) => ungrounded(text, sources).length === 0;

@@ -7,7 +7,7 @@
 //   GET  /budget   (with the BUDGET_READ_TOKEN)   {"spentUsd": 0.42, "capUsd": 2}
 //
 // Each answer is a stream of events (NDJSON), one object per line, as
-// src/core/events.ts describes.
+// @whois/chat-protocol/events describes.
 //
 // A conversation is held by the page, signed here (core/transcript.ts):
 // POST sends the `state` the last answer ended with, and an answer that
@@ -30,10 +30,11 @@
 // conversation's `cid` (random, signed into its state) and the `turn`
 // (1 for the first). Never an IP, a user agent or the question.
 
-import { ask, isSuggestion, MAX_QUESTION, opening, type AskOptions, type Load } from "./core/ask";
-import { encodeEvent, type AskEvent } from "./core/events";
+import { ask, isSuggestion, opening, type AskOptions, type Load } from "./core/ask";
+import { encodeEvent, MAX_QUESTION, type AskEvent } from "@whois/chat-protocol/events";
 import type { DataService } from "./core/source";
-import { importKey, newCid, randomKey, sign, verify, type Transcript, type TranscriptTurn } from "./core/transcript";
+import { importKey, newCid, randomKey, sign, verify } from "./core/transcript";
+import type { Transcript, TranscriptTurn } from "@whois/chat-protocol/transcript";
 import { anthropicStream, chooseModel, isLocalSite, type Log, type StreamMessage } from "./ai/claude";
 import { claudeModel } from "./ai/converse";
 import { budgeted, BUDGET_INSTANCE, type BudgetNamespace } from "./budget/gate";
@@ -271,14 +272,17 @@ function parseBody(text: string): { q: string; state?: unknown } | null {
 	}
 }
 
-export async function handle(
-	req: Request,
-	env: Env,
-	load: Load | LoadFor,
-	connect: Connect = anthropicStream,
-	log: Log = console.log,
-	waitUntil?: (p: Promise<unknown>) => void,
-): Promise<Response> {
+/** What a request is answered with besides the request and env: where the
+ *  data comes from, and, swapped in tests, the model's stream and the log.
+ *  `waitUntil` is the runtime's, for the budget's settle. */
+export interface Deps {
+	load: Load | LoadFor;
+	connect?: Connect;
+	log?: Log;
+	waitUntil?: (p: Promise<unknown>) => void;
+}
+
+export async function handle(req: Request, env: Env, { load, connect = anthropicStream, log = console.log, waitUntil }: Deps): Promise<Response> {
 	const url = new URL(req.url);
 	if (req.method === "GET" && url.pathname === "/budget") return budgetStatus(req, env);
 	const origin = allowedOrigin(req.headers.get("origin"));

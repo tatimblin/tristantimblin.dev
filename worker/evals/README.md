@@ -28,7 +28,7 @@ Every turn gets the baseline checks unless its case opts out:
 - `voice`: no sentence gives Tristan's data as the visitor's ("Your
   lifetime total…", "you rode…");
 - `grounded`: every number and date in the words is in the tool results
-  (or an earlier turn's), with the Worker's own check (`src/ai/shared.ts`
+  (or an earlier turn's), with the Worker's own check (`src/ai/grounding.ts`
   `ungrounded`); with no tool behind the words, or after the profile, every
   name and link too (`unknownNames`); and with no tool, or after posts, writing or
   quote, every quote word for word, every piece of a cut quote from one
@@ -183,7 +183,7 @@ Sonnet 5.5 38/40, Haiku 5.5 37/40. What each failure was, and what was done:
   template (`claude_reply` reason `ungrounded`, token `separate`): the
   grounding check took any word starting with a month's three letters for
   a month, so "separate" read as September. A grounding false positive in
-  the Worker, fixed (`ai/shared.ts`): only month names and their
+  the Worker, fixed (`ai/grounding.ts`): only month names and their
   abbreviations are months now. The template itself doesn't give Dec
   7–8's miles, so the case rightly failed it.
 - `week.by_day` (Haiku): listed every day's miles without the week's

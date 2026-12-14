@@ -3,11 +3,11 @@ import { z } from "zod";
 import { REGISTRY } from ".";
 import { ask } from "../core/ask";
 import { defineCapability, defineRegistry, MAX_FOLLOWUP_LABEL, MAX_FOLLOWUPS, type ToolCall } from "../core/capability";
-import { checkEvent, type AskEvent } from "../core/events";
+import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader } from "../core/source";
-import { list } from "../widgets";
+import { list } from "@whois/chat-protocol/cards";
 import { PROFILE, PROFILE_TOPICS, profileFacts, profileText } from "./profile";
-import { unknownNames } from "../ai/shared";
+import { unknownNames } from "../ai/grounding";
 
 const TODAY = "2026-12-12";
 const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";

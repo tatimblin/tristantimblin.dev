@@ -7,7 +7,7 @@ import { test, expect, type Page } from "./fixtures/test";
  * answer from the bundled bike log, and a typed question says the AI isn't
  * on. A test that wants the /ask Worker sets `window.__chatAskUrl` (read only
  * under automation) to a stub host and routes it. The Spotify feed
- * (worker/src/tools/music.ts's SPOTIFY_SSE_URL) is refused, so nothing here
+ * (worker/src/sources/music.ts's SPOTIFY_SSE_URL) is refused, so nothing here
  * reaches the network.
  */
 
@@ -111,7 +111,7 @@ const FILM = {
 	poster: "https://image.tmdb.org/t/p/w185/stub-poster.jpg",
 	href: "https://www.imdb.com/title/tt45368240/",
 };
-/** Kinds drawn as skeleton cards (src/chat/widgets/skeleton.ts): each as
+/** Kinds drawn as skeleton cards (src/chat/cards/skeleton.ts): each as
  *  one widget event, its title, and a field of its data the dump shows. */
 const SKELETONS: { kind: string; v: number; data: Record<string, unknown>; text: string; field: string; value: string }[] = [
 	{

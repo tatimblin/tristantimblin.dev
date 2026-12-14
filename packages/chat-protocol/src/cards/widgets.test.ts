@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { checkEvent, type WidgetEvent } from "../core/events";
-import { list, quoteLine, stat, WIDGETS, widgetKind } from "./index";
+import { checkEvent, type WidgetEvent } from "../events";
+import { list, quoteLine, stat, CARDS, cardKind } from ".";
 import type { ListData } from "./list";
 import type { QuoteLineData } from "./quote";
 import type { StatData } from "./stat";
@@ -108,10 +108,10 @@ describe("schemas", () => {
 
 describe("the registry", () => {
 	test("every kind by kind@v", () => {
-		expect([...WIDGETS.keys()]).toEqual(["stat@1", "list@1", "quote@2", "tally@1", "film@1"]);
-		expect(widgetKind("stat", 1)).toBe(stat);
-		expect(widgetKind("quote", 1)).toBeUndefined();
-		expect(widgetKind("stat", 2)).toBeUndefined();
+		expect([...CARDS.keys()]).toEqual(["stat@1", "list@1", "quote@2", "tally@1", "film@1"]);
+		expect(cardKind("stat", 1)).toBe(stat);
+		expect(cardKind("quote", 1)).toBeUndefined();
+		expect(cardKind("stat", 2)).toBeUndefined();
 	});
 	test("checkEvent reads it: a stat or list must fit its schema", () => {
 		const w: WidgetEvent = { type: "widget", id: "w1", status: "ready", ...stat.make(SONG) };

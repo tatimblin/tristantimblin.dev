@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Transcript } from "../core/transcript";
+import type { Transcript } from "@whois/chat-protocol/transcript";
 import { historyMessages, historySources } from "./history";
-import { fenced } from "./shared";
+import { fenced } from "./grounding";
 
 const T: Transcript = [
 	{

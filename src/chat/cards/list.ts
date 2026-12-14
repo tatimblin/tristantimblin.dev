@@ -3,7 +3,7 @@
 // one grid, so the values line up; then the caption. No headline.
 
 import { readout } from "@whois/design-system/dom";
-import type { ListData } from "../../../worker/src/widgets/list";
+import type { ListData } from "@whois/chat-protocol/cards/list";
 import { safeHref } from "../format";
 import { caption, widgetCard } from "./card";
 

@@ -1,0 +1,23 @@
+{
+  "name": "@whois/chat-protocol",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./blocks": "./src/blocks.ts",
+    "./cards": "./src/cards/index.ts",
+    "./cards/*": "./src/cards/*.ts",
+    "./events": "./src/events.ts",
+    "./format": "./src/format.ts",
+    "./sanitize": "./src/sanitize.ts",
+    "./transcript": "./src/transcript.ts",
+    "./url": "./src/url.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "@whois/domain": "workspace:*",
+    "zod": "^4.3.6"
+  }
+}

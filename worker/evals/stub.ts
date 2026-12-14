@@ -1,9 +1,9 @@
 // A stand-in Worker for trying the runner without spending anything: the
 // real request handling (src/handler.ts: POST /ask, signed state, the
 // budget, the log lines), with Claude replaced by a scripted brain playing
-// the SDK's stream (src/ai/fake-stream.ts). Nothing here reaches the
+// the SDK's stream (test-support/fake-stream.ts). Nothing here reaches the
 // network: the ride log and the posts index are files, the Spotify feed
-// is a fixed track, and the Data Worker is a stand-in (src/tools/data-stub.ts;
+// is a fixed track, and the Data Worker is a stand-in (test-support/data-stub.ts;
 // a golden case's `stub.empty` tools answer nothing for its questions).
 //
 //   bun worker/evals/stub.ts [--port 8799] [--brain oracle|decline|off] > stub.log
@@ -27,18 +27,19 @@ import { resolve } from "node:path";
 import { REGISTRY } from "../src/capabilities";
 import { templateText, type Load } from "../src/core/ask";
 import { handle, type Env } from "../src/handler";
-import { fakeStream, text, use, type Step } from "../src/ai/fake-stream";
+import { fakeStream, text, use, type Step } from "../test-support/fake-stream";
 import type { StreamMessage } from "../src/ai/claude";
-import { Ledger, memoryStore } from "../src/budget/ledger";
+import { Ledger } from "../src/budget/ledger";
+import { memoryStore } from "../test-support/memory-store";
 import type { BudgetNamespace } from "../src/budget/gate";
 import { merge, observe, type CallMatch, type Expect, type GoldenCase } from "./checks";
 import { dataLoader, makeData, monthCovers, type Data } from "./data";
-import { dayRange, longDate, miles, monthLabel, shortDate } from "../src/core/format";
+import { dayRange, longDate, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { GOLDEN } from "./golden";
 import { bestLine, writingText } from "../src/capabilities/writing";
-import { sentencesOf, type WritingResult } from "../src/tools/posts";
+import { sentencesOf, type WritingResult } from "../src/sources/posts";
 import { DEFAULT_DATA } from "./run";
-import { dataStub } from "../src/tools/data-stub";
+import { dataStub } from "../test-support/data-stub";
 
 /** What the brain does with one question. */
 export type Plan =
@@ -275,7 +276,7 @@ export async function startStub(o: StubOptions = {}) {
 			if (own) return own;
 		}
 		const q = req.method === "POST" ? String(((await req.clone().json().catch(() => ({}))) as { q?: unknown }).q ?? "") : "";
-		return handle(req, env, loadFor(q), () => brain(plans, o.model), log);
+		return handle(req, env, { load: loadFor(q), connect: () => brain(plans, o.model), log });
 	};
 	// node:http, so it runs (and type-checks) without Bun's own types.
 	const server = createServer(async (inc, out) => {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { bound, canonical, importKey, MAX_AGE_MS, MAX_BYTES, MAX_TURNS, newCid, sign, turnRecord, verify, type Transcript, type TranscriptTurn } from "./transcript";
-import { checkEvent } from "./events";
+import { bound, canonical, importKey, MAX_AGE_MS, MAX_BYTES, newCid, sign, turnRecord, verify } from "./transcript";
+import { MAX_TURNS, type Transcript, type TranscriptTurn } from "@whois/chat-protocol/transcript";
+import { checkEvent } from "@whois/chat-protocol/events";
 
 const NOW = Date.UTC(2026, 11, 12, 18);
 const key = () => importKey("a test secret that is long enough");

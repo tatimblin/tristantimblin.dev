@@ -11,8 +11,8 @@
 // when it's asked. Only while a suggestion is typed into the line is it
 // read-only.
 
-import { MAX_QUESTION } from "../../worker/src/core/ask";
-import { cleanLine } from "../../worker/src/core/sanitize";
+import { MAX_QUESTION } from "@whois/chat-protocol/events";
+import { cleanLine } from "@whois/chat-protocol/sanitize";
 import { el, hiddenText } from "./dom";
 import { history } from "./format";
 

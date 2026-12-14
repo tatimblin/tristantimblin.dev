@@ -10,9 +10,9 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import { z } from "zod";
-import { longDate } from "../core/format";
-import { HttpsUrl } from "../core/url";
-import { defineWidget } from "./define";
+import { longDate } from "../format";
+import { HttpsUrl } from "../url";
+import { defineCard } from "./define";
 import { WidgetName } from "./stat";
 import { IsoDate } from "./tally";
 
@@ -36,7 +36,7 @@ export type FilmData = z.infer<typeof FilmData>;
 /** "Saturday, November 21, 2026". */
 export const filmDay = (d: Pick<FilmData, "date" | "day">) => `${d.day}, ${longDate(d.date)}`;
 
-export const film = defineWidget({
+export const film = defineCard({
 	kind: "film",
 	v: 1,
 	schema: FilmData,

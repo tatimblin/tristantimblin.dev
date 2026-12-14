@@ -9,8 +9,8 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import { z } from "zod";
-import { HttpsUrl } from "../core/url";
-import { defineWidget } from "./define";
+import { HttpsUrl } from "../url";
+import { defineCard } from "./define";
 import { WidgetName } from "./stat";
 
 /** The most rows a list carries; a longer one is a tool's job to page. */
@@ -31,7 +31,7 @@ export const ListData = z.object({
 });
 export type ListData = z.infer<typeof ListData>;
 
-export const list = defineWidget({
+export const list = defineCard({
 	kind: "list",
 	v: 1,
 	schema: ListData,

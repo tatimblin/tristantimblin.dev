@@ -1,7 +1,7 @@
 // The films Tristan sees with his AMC A-List: what he's booked to see next,
 // and what he's seen lately, each film its own card (film@1, with its
 // poster). Only the films themselves for now: no counts, genres or
-// favourites. The Data Worker answers (tools/data.ts amcUpcoming and
+// favourites. The Data Worker answers (sources/amc.ts amcUpcoming and
 // amcRecent, the one place its shape is read).
 //
 // Worker-only, as activity is: no link in the opening and no suggestion
@@ -9,9 +9,9 @@
 
 import { z } from "zod";
 import { defineCapability, type ToolContext } from "../core/capability";
-import { shortDate } from "../core/format";
-import { amcRecent, amcUpcoming, type FilmCard } from "../tools/data";
-import { film } from "../widgets";
+import { shortDate } from "@whois/chat-protocol/format";
+import { amcRecent, amcUpcoming, type FilmCard } from "../sources/amc";
+import { film } from "@whois/chat-protocol/cards";
 
 export const WHEN = ["next", "recent"] as const;
 export type When = (typeof WHEN)[number];

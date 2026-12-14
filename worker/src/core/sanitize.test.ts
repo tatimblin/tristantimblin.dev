@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import type { NowPlaying } from "../tools/music";
-import { parseNowPlaying } from "../tools/music";
+import type { NowPlaying } from "../sources/music";
+import { parseNowPlaying } from "../sources/music";
 import { ask, type Model } from "./ask";
 import { claudeModel } from "../ai/converse";
-import { fakeStream, text, use } from "../ai/fake-stream";
+import { fakeStream, text, use } from "../../test-support/fake-stream";
 import type Anthropic from "@anthropic-ai/sdk";
-import { encodeEvent, parseEvent, type AskEvent } from "./events";
-import { cleanDeep, cleanEvent, cleanLine, cleanText } from "./sanitize";
+import { encodeEvent, parseEvent, type AskEvent } from "@whois/chat-protocol/events";
+import { cleanDeep, cleanEvent, cleanLine, cleanText } from "@whois/chat-protocol/sanitize";
 import { memoryLoader } from "./source";
 
 const ESC = "\x1b";

@@ -2,7 +2,7 @@
 // the post here, as a sheet over the chat.
 
 import { anchor, blockquote, body, mono } from "@whois/design-system/dom";
-import type { QuoteLineData } from "../../../worker/src/widgets/quote";
+import type { QuoteLineData } from "@whois/chat-protocol/cards/quote";
 import { safeHref } from "../format";
 import { articlePath } from "../sheet";
 import { widgetCard } from "./card";

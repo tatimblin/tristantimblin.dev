@@ -1,10 +1,10 @@
-// What Tristan is playing on Spotify, from the live feed (src/tools/music.ts).
+// What Tristan is playing on Spotify, from the live feed (src/sources/music.ts).
 
 import { z } from "zod";
 import { defineCapability } from "../core/capability";
-import { isHttpsUrl } from "../core/url";
-import { spotify, type NowPlaying } from "../tools/music";
-import { stat } from "../widgets";
+import { isHttpsUrl } from "@whois/chat-protocol/url";
+import { spotify, type NowPlaying } from "../sources/music";
+import { stat } from "@whois/chat-protocol/cards";
 
 export function musicText(np: NowPlaying | null): string {
 	if (!np) return "I can't hear my music right now: the Spotify feed didn't answer.";

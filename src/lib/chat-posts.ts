@@ -1,6 +1,6 @@
 /**
  * The chat's index of the site's posts and demos (src/data/posts.json): what
- * the /ask Worker's `posts` capability searches (worker/src/tools/posts.ts).
+ * the /ask Worker's `posts` capability searches (worker/src/sources/posts.ts).
  *
  * Written from src/content by `bun run chat:posts` (tools/chat/posts.ts),
  * which `build` runs first, and committed, so the Worker bundles a copy of
@@ -28,7 +28,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "@astrojs/markdown-remark";
 import GithubSlugger from "github-slugger";
-import { PostsIndex, type Passage, type PostEntry, type PostKind } from "../../worker/src/tools/posts";
+import { PostsIndex, type Passage, type PostEntry, type PostKind } from "../../worker/src/sources/posts";
 import { demoHref, padNo, postHref } from "./blog";
 
 /** One content file, as read. */
