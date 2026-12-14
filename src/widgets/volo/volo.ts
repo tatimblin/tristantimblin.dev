@@ -5,7 +5,7 @@
 //
 // Vite inlines the JSON at build time, so the data is bundled with the page — no
 // filesystem read or API call at render time, and no credential shipped to the
-// client. See tools/volo/lib.mjs for the shape and
+// client. See data/src/volo/lib.ts for the shape and
 // .github/workflows/nightly.yml for the pipeline.
 import { TIME_ZONE } from "@whois/domain/time";
 import data from "../../data/volo.json";
@@ -41,7 +41,7 @@ export interface VoloRecord {
 export interface VoloSeason {
 	id: string;
 	sport: string;
-	// No venue, city, league name or deep link — see tools/volo/lib.mjs. The
+	// No venue, city, league name or deep link — see data/src/volo/lib.ts. The
 	// data file is public and ships to every visitor alongside kick-off times,
 	// so it carries no place.
 	startDate: string; // ISO instant, UTC

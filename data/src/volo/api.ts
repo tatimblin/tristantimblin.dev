@@ -1,12 +1,12 @@
 // Volo's Hasura GraphQL: a webRefresh mutation trades the refresh token for a
 // ~12h access token, then the Seasons query runs with it as the PLAYER role.
-// The queries and the rules that make the file are tools/volo/lib.mjs.
+// The queries and the rules that make the file are ./lib.ts.
 //
 // THE REFRESH TOKEN ROTATES ON EVERY USE: ../tokens.ts stores the new one
 // before anything else happens. Never log a token or a response that carries one.
 
-import { ENDPOINT, REFRESH, UA } from "../../../tools/volo/lib.mjs";
 import { rotate, type Tokens } from "../tokens";
+import { ENDPOINT, REFRESH, UA } from "./lib";
 
 /** The KV key the refresh token lives under, in the TOKENS namespace. */
 export const REFRESH_KEY = "volo_refresh_token";

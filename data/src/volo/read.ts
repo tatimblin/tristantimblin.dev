@@ -1,11 +1,10 @@
-// The snapshot: src/data/volo.json, byte for byte as tools/volo/lib.mjs
+// The snapshot: src/data/volo.json, byte for byte as lib.ts's
 // voloFile makes it (tab-indented, a trailing newline), from volo_seasons and
 // volo_games. Returned as text so the nightly's pull writes the same bytes
 // and its `-I updated` diff still sees a run that changed nothing.
 
 import type { DB } from "../db";
-import { voloFile } from "../../../tools/volo/lib.mjs";
-import type { Game, Season } from "./collect";
+import { voloFile, type Game, type Season } from "./lib";
 
 interface SeasonRow {
 	id: string;

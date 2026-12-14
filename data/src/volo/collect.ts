@@ -3,70 +3,21 @@
 // - The rotated refresh token is in KV before any of this run's data is
 //   written (api.ts); a failed KV write fails the run with nothing written.
 // - The query answers with every season, so a run replaces both tables in one
-//   batch. tools/volo/lib.mjs turns the answer into the file's seasons, with
+//   batch. lib.ts turns the answer into the file's seasons, with
 //   the nightly's guards: no registrations, or not one recorded result, is
 //   broken auth and fails rather than writing.
 // - History doesn't shrink: fewer seasons, or fewer recorded results, than
 //   D1 holds is another account or a broken answer, and fails too.
 
 import { chunks, type DB } from "../db";
-import { parseSeasons, SEASONS } from "../../../tools/volo/lib.mjs";
 import type { Tokens } from "../tokens";
 import { authenticate, graphql, type Fetch } from "./api";
+import { parseSeasons, SEASONS, type Parsed, type Registrant } from "./lib";
 
 export interface Deps {
 	fetch: Fetch;
 	tokens: Tokens;
 }
-
-/** One of the file's games (tools/volo/lib.mjs toGame). */
-export interface Game {
-	startTime: string;
-	opponent: string;
-	opponentRank: number | null;
-	opponentSeed: number | null;
-	playoff: boolean;
-	round: string | null;
-	roundOrder: number | null;
-	week: number | null;
-	result: "W" | "L" | "T" | null;
-	for: number | null;
-	against: number | null;
-	forfeit: boolean;
-}
-
-/** One of the file's seasons (tools/volo/lib.mjs toSeason). */
-export interface Season {
-	id: string;
-	sport: string;
-	seasonLabel: string | null;
-	seasonOrder: number | null;
-	startDate: string;
-	timezone: string;
-	status: string;
-	team: { name: string; color: string | null };
-	record: {
-		wins: number;
-		losses: number;
-		ties: number;
-		pointsFor: number | null;
-		pointsAgainst: number | null;
-		differential: number | null;
-		rank: number | null;
-		teams: number;
-	};
-	seed: number | null;
-	champion: boolean;
-	games: Game[];
-}
-
-export interface Parsed {
-	season: Season;
-	teamId: string;
-	games: { _id: string }[];
-}
-
-type Registrant = { leagueByLeague?: Record<string, unknown> | null };
 
 /** The registration's league as Volo sent it, less its standings and
  *  brackets (other teams' rows, already folded into the season's numbers). */
@@ -78,7 +29,7 @@ function leagueRaw(r: Registrant, teamId: string) {
 export async function collect(db: DB, deps: Deps, now = Math.floor(Date.now() / 1000)) {
 	const auth = await authenticate(deps.fetch, deps.tokens);
 	const { registrants } = await graphql<{ registrants: Registrant[] }>(deps.fetch, SEASONS, { userId: auth.userId }, auth.accessToken, [auth.accessToken]);
-	const parsed = parseSeasons(registrants) as Parsed[];
+	const parsed = parseSeasons(registrants);
 
 	// Natural ids: a league registered twice, or a game listed twice, would
 	// collide; say so rather than drop one.
@@ -100,7 +51,7 @@ export async function collect(db: DB, deps: Deps, now = Math.floor(Date.now() / 
 	const state: [string, string][] = [["updated", updated]];
 	if (auth.username !== null) state.push(["username", auth.username]);
 	if (auth.rotated) state.push(["rotated_at", String(now)]);
-	const raws = new Map(registrants.map((r) => [(r.leagueByLeague as { _id?: string } | null)?._id, r]));
+	const raws = new Map(registrants.map((r) => [r.leagueByLeague?._id, r]));
 	const w = await write(db, parsed, (id, teamId) => leagueRaw(raws.get(id)!, teamId), state);
 	return { ...w, results, rotated: auth.rotated };
 }
