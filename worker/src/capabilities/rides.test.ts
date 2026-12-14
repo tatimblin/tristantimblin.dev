@@ -368,8 +368,8 @@ describe("on the test loader: answered, empty, unreachable, refused", () => {
 		expect(ungrounded(out.text, out.facts)).toEqual([]);
 	});
 	test("empty: a log with no rows is none, said plainly, with no card", async () => {
-		// rideLog refuses an empty file (the loader falls back to the next
-		// copy), so only a source that gives no rows gets here.
+		// rideLog refuses an empty file (the load throws), so only a source
+		// that gives no rows gets here.
 		const out = await run({}, (async () => []) as never);
 		expect(out.ok).toBe(true);
 		expect(out.text).toBe("My ride log is empty right now, so I can't tell you about my riding.");

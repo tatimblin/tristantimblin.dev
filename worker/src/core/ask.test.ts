@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { REGISTRY } from "../capabilities";
 import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
 import { memoryLoader, type Load } from "./source";
 import type { NowPlaying } from "../sources/music";
 import { checkEvent, decodeEvents, encodeEvent, headingText, type AskEvent, type HeadingEvent } from "@whois/chat-protocol/events";
-import { SNAPSHOTS } from "../snapshots";
 
 /** The suggested questions, as offered under an answer, help last. */
 const SUGGESTIONS = REGISTRY.suggestions.map((s) => s.label);
@@ -14,7 +14,8 @@ const CSV = `date,rides,distance,duration
 2026-11-30,120,540.0,214400
 2026-12-11,125,552.3,218000
 `;
-const src = (np: NowPlaying | null = null): Load => memoryLoader((name) => (name === "posts.json" ? SNAPSHOTS["posts.json"]! : CSV), { live: { spotify: async () => np } });
+const INDEX = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");
+const src = (np: NowPlaying | null = null): Load => memoryLoader((name) => (name === "posts.json" ? INDEX : CSV), { live: { spotify: async () => np } });
 /** Every event the core emits, each checked against the protocol (a bad
  *  one throws), with ids unique per stream except where the rules allow. */
 const all = async (g: AsyncGenerator<AskEvent>) => {

@@ -1,8 +1,8 @@
 // Writes src/data/posts.json, the chat's index of the site's posts and demos
 // (src/lib/chat-posts.ts), from src/content. `bun run chat:posts`; `build`
 // runs it first, so a deploy always publishes the current index. Commit the
-// file when it changes: the Worker bundles it as its fallback copy, and
-// src/lib/chat-posts.test.ts fails while it's behind the content.
+// file when it changes: src/lib/chat-posts.test.ts fails while it's behind
+// the content.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

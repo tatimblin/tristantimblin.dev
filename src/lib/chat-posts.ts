@@ -4,8 +4,7 @@
  *
  * Written from src/content by `bun run chat:posts` (tools/chat/posts.ts),
  * which `build` runs first, and committed: the site publishes it at
- * /chat-data/posts.json, which the Worker reads, and the Worker bundles a
- * copy for when it can't (worker/src/snapshots.ts). src/lib/chat-posts.test.ts fails when the
+ * /chat-data/posts.json, which the Worker reads. src/lib/chat-posts.test.ts fails when the
  * committed copy is behind the content, and the published route
  * (src/pages/chat-data/[name].json.ts) fails the build when its titles,
  * dates, numbers or urls disagree with the site's own collections.

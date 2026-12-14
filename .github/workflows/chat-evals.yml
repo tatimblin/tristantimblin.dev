@@ -78,12 +78,23 @@ jobs:
           umask 077
           printf 'AI_ENABLED=true\nANTHROPIC_API_KEY=%s\nCHAT_SIGNING_KEY=%s\n' "$ANTHROPIC_API_KEY" "$signing_key" > worker/.dev.vars
 
-      # --env local: no rate limit, and with no site on 127.0.0.1:4321 the
-      # Worker answers from its bundled ride log (src/data/bike-stats.csv),
-      # which is what the runner grades against. Its local SITE_URL is also
-      # what lets CLAUDE_MODEL pick Haiku (src/ai/claude.ts chooseModel).
+      # The posts index as the site publishes it (/chat-data/posts.json), on
+      # the local SITE_URL the Worker's --env local reads.
+      - name: Serve the posts index
+        run: |
+          nohup bun -e 'Bun.serve({ hostname: "127.0.0.1", port: 4321, fetch: (r) => new URL(r.url).pathname === "/chat-data/posts.json" ? new Response(Bun.file("src/data/posts.json")) : new Response("", { status: 404 }) })' \
+            > "$RUNNER_TEMP/site.log" 2>&1 &
+
+      # --env local: no rate limit; the posts index from the step above, the
+      # ride log from the Data Worker (its remote DATA binding needs the
+      # Cloudflare token), which the runner grades against too. Its local
+      # SITE_URL is also what lets CLAUDE_MODEL pick Haiku (src/ai/claude.ts
+      # chooseModel).
       - name: Start the Worker
         working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           model_var=()
           if [ "$MODEL" = "haiku" ]; then model_var=(--var CLAUDE_MODEL:claude-haiku-5-5); fi
@@ -102,7 +113,7 @@ jobs:
           case_args=()
           if [ -n "$CASES" ]; then case_args=(--cases "$CASES"); fi
           bun worker/evals/run.ts --url http://127.0.0.1:8787 --model "$MODEL" "${case_args[@]}" \
-            --pace-ms 1000 --max-requests 60 \
+            --pace-ms 1000 --max-requests 60 --data https://tristantimblin-data.tatimblin.workers.dev/v1/snapshot/bike \
             --worker-log "$RUNNER_TEMP/wrangler.log" --out "$RUNNER_TEMP/chat-evals.json"
 
       # The report holds the questions, answers and checks; wrangler's log

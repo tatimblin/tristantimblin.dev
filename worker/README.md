@@ -87,31 +87,27 @@ Two kinds:
   parsed first, so a malformed file fails the build; the posts index is also
   checked against the site's own collections), and the nightly data refresh
   rebuilds the site. The Worker (`src/load.ts`) reads `SITE_URL/chat-data/<name>`
-  and keeps it for the dataset's TTL (an hour) in the isolate's memory and
-  the Cache API (which does nothing on `*.workers.dev`, so there memory
-  carries it). If the Data Worker or the site doesn't answer, answers with
-  an error, or sends something that doesn't parse, the Worker uses the copy
-  bundled into it at deploy (`src/snapshots.ts`) and tries again a minute
-  later. Each load logs which copy it used:
-  `{"event":"chat_data","name":"posts.json","from":"site"}` (or `"data"`,
-  `"cache"`, or `"snapshot"` with a `reason`). So a data change never needs
-  a Worker deploy.
+  and keeps it for the dataset's TTL (an hour) in the isolate's memory. Each
+  dataset has that one source: one that doesn't answer, answers with an
+  error, or sends something that doesn't parse makes the capability say it
+  can't reach it. Each load logs which source it used:
+  `{"event":"chat_data","name":"posts.json","from":"site"}` (or `"data"`).
+  So a data change never needs a Worker deploy.
 - **Live sources**, read on demand (the Spotify feed, `spotify` in
   `src/sources/music.ts`), a result reused for its TTL (20 seconds).
 
 `SITE_URL` is set in `wrangler.jsonc`: production
 (`https://tristantimblin.dev`) for a deploy and plain `wrangler dev`;
 `http://127.0.0.1:4321` (the site's `bun run dev -- --host 127.0.0.1`) for
-`wrangler dev --env local`, falling back to the bundled copies when that isn't running. Empty
-means bundled copies only.
+`wrangler dev --env local`, which needs that site running for the posts
+index.
 
 The `/chat` page runs no capability itself: every answer comes from this
 Worker. Its opening (heading, words, first suggestions) is built into the
 page at build time from the same registry (`src/pages/chat.astro`).
 
 A new dataset is a `defineDataset` beside its tool, listed in its
-capability's `sources`, and a line in `src/snapshots.ts` (a test checks every
-dataset has one). One the site serves must be JSON, which the site then
+capability's `sources`. One the site serves must be JSON, which the site then
 publishes with no further change.
 
 Widgets (cards) come in kinds, each one module in
@@ -354,8 +350,8 @@ curl -I http://127.0.0.1:4321/chat-data/posts.json   # what it reads: 200
 ```
 
 Its log says where each dataset came from: `"from":"site"` when it reached
-the local site, `"from":"data"` for the Data Worker's, `"from":"snapshot"`
-(with a `reason`) when it fell back to its bundled copy. Neither `--env local` nor plain `bunx wrangler@4 dev`
+the local site, `"from":"data"` for the Data Worker's; a source it can't reach
+answers "can't reach" instead. Neither `--env local` nor plain `bunx wrangler@4 dev`
 (production's data) needs a Cloudflare login. Then point the page at it,
 restarting the site with:
 

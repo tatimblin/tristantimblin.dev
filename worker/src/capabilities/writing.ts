@@ -74,7 +74,7 @@ export const quoteCard = (e: PostEntry, p: Passage, text: string) =>
 	});
 
 /** Opens on a quotation mark: words quoted inline, maybe someone else's
- *  (an older index carried a block quote inline, its attribution and all). */
+ *  (dialogue, or a quote run into his own paragraph). */
 const OPENS_QUOTED = /^["“‘«]/;
 
 /** Whether a sentence of a passage may be shown as Tristan's words: the

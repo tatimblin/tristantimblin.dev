@@ -84,8 +84,8 @@ prints the estimate first and refuses a run over `--max-requests` (60).
 
 ```sh
 # 1. The Worker, with its log saved for the runner to read the cost from.
-#    --env local: no rate limit, and the bundled ride log unless the site
-#    runs on 127.0.0.1:4321 (the same src/data/bike-stats.csv either way).
+#    --env local: no rate limit; the ride log from the Data Worker, the
+#    posts index from the site on 127.0.0.1:4321.
 cd worker
 bunx wrangler@4 dev --env local --ip 127.0.0.1 --port 8788 2>&1 | tee ../evals-sonnet.log
 
@@ -105,7 +105,7 @@ Options:
 | `--out file` | (none) | The JSON report: every turn's words, tools, widgets, checks, latency, cost |
 | `--pace-ms` | 7000 | Between requests: the deployed Worker allows 10 a minute per IP. `0` is fine under `--env local` |
 | `--max-requests` | 60 | Refuses a bigger run before asking anything |
-| `--data path\|url` | `src/data/bike-stats.csv` | The ride log the Worker reads. Plain `wrangler dev` reads production's: `--data https://tristantimblin.dev/chat-data/bike-stats.csv` |
+| `--data path\|url` | `src/data/bike-stats.csv` | The ride log the Worker reads. The Data Worker's copy: `--data https://tristantimblin-data.tatimblin.workers.dev/v1/snapshot/bike` |
 | `--worker-log file` | (none) | wrangler's output: each turn's real cost, the model that answered, and the Worker's own verdict on its words |
 | `--fail-threshold` | 0.1 | The share of case runs that may fail; any error (no answer, a lost conversation, a limit) fails the run |
 | `--timeout-ms` | 60000 | Per request |

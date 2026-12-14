@@ -10,9 +10,8 @@
 //   the DATA binding's fetch, so it's as fresh as D1. Any other the site
 //   publishes at /chat-data/<name> (src/pages/chat-data/[name].json.ts) on
 //   every build, the nightly's included, and the Worker reads it from there,
-//   cached for `ttlSeconds`. Either way the Worker falls back to the copy
-//   bundled into it (src/snapshots.ts) when its source doesn't answer or the
-//   file doesn't parse (src/load.ts).
+//   kept for `ttlSeconds`. A source that doesn't answer, or a file that
+//   doesn't parse, throws (src/load.ts): the capability can't reach it.
 // - A LIVE source is read on demand (the Spotify feed); a surface may read
 //   it its own way (the page uses EventSource).
 // - An RPC source is one tool of the Data Worker (data/, `tristantimblin-data`),
@@ -35,8 +34,8 @@ export interface Dataset<T> extends SourceBase {
 	/** The Data Worker snapshot this file is (GET /v1/snapshot/<data>), read
 	 *  from it first in the Worker. */
 	data?: string;
-	/** The file's text into data. Throws when it's malformed, so a loader
-	 *  can fall back to another copy (and a build fails, not a visitor). */
+	/** The file's text into data. Throws when it's malformed (so a build
+	 *  fails, not a visitor). */
 	parse(text: string): T;
 }
 
@@ -105,7 +104,7 @@ export function contentType(name: string): string {
 	return "text/plain; charset=utf-8";
 }
 
-/** A loader over datasets' text in hand (bundled copies, test fixtures).
+/** A loader over datasets' text in hand (test fixtures, the evals).
  *  Live sources go to `live` (by name) when it has one, else their own
  *  `read` with `io`. RPC sources go to `rpc` (a stand-in Data Worker), and
  *  throw without one, as the page's fallback does. */

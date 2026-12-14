@@ -1,20 +1,13 @@
 // The Worker's loader (core/source.ts's `Load`).
 //
-// A dataset the Data Worker builds (its `data`: the ride log) is read from
-// the DATA binding's fetch, its snapshot of the data: `"from":"data"`.
-// Any other (the posts index) comes from the site: <SITE_URL>/chat-data/<name>,
-// which every site build publishes, so the Worker is as fresh as the site
-// without being redeployed. The order:
-//   1. this isolate's memory, while the value is younger than its TTL;
-//   2. the Data Worker, for a dataset it builds; otherwise
-//   3. the Workers Cache API, under the published URL, for the TTL (a no-op
-//      on *.workers.dev, where step 1 carries it);
-//   4. the site itself, then stored in both;
-//   5. the copy bundled into the Worker at its deploy (src/snapshots.ts),
-//      when step 2 or 4 fails, answers with an error, or sends a file that
-//      doesn't parse. It's kept for a minute before trying again. The Worker
-//      never goes dark for want of the site or the Data Worker.
-// Every load from 2 to 5 logs one JSON line saying which copy was used:
+// Each dataset has one source. One the Data Worker builds (its `data`: the
+// ride log) is read from the DATA binding's fetch, its snapshot of the data:
+// `"from":"data"`. Any other (the posts index) comes from the site:
+// <SITE_URL>/chat-data/<name>, which every site build publishes, so the
+// Worker is as fresh as the site without being redeployed: `"from":"site"`.
+// A value is kept in this isolate's memory for its TTL. A source that fails,
+// answers with an error or sends a file that doesn't parse throws, and the
+// capability says it can't reach it. Each load logs one JSON line:
 //   {"event":"chat_data","name":"posts.json","from":"site"}
 //
 // A live source (Spotify) is read with the Worker's fetch, and a result that
@@ -28,30 +21,21 @@
 
 import { loadKey, type Dataset, type DataService, type Live, type Load, type Rpc, type RpcInput, type Source } from "./core/source";
 
-/** How long a site that failed is left alone, in seconds. */
-export const SNAPSHOT_RETRY = 60;
 /** How long the site gets to send a dataset. */
 export const SITE_TIMEOUT_MS = 3000;
 
-export type From = "data" | "cache" | "site" | "snapshot" | "rpc";
+export type From = "data" | "site" | "rpc";
 
 export interface WorkerLoaderOptions {
-	/** The site's origin, "https://tristantimblin.dev". Empty: snapshots
-	 *  only, for a dataset the Data Worker doesn't build. */
+	/** The site's origin, "https://tristantimblin.dev", for the datasets it publishes. */
 	siteUrl?: string;
-	/** Each dataset's bundled text, by name. */
-	snapshots: Record<string, string>;
 	/** The Worker's vars, for live sources. */
 	env?: Record<string, string | undefined>;
-	/** The Data Worker (the DATA service binding), for RPC sources. */
+	/** The Data Worker (the DATA service binding), for its datasets and RPC sources. */
 	data?: DataService;
 	fetch?: typeof fetch;
-	/** The Cache API's cache (caches.default); none in tests or outside Workers. */
-	cache?: Cache | null;
 	/** Values already loaded in this isolate: share one across requests. */
 	memo?: Map<string, { until: number; value: unknown }>;
-	/** Keeps the worker alive for a cache write after the answer. */
-	waitUntil?: (p: Promise<unknown>) => void;
 	now?: () => number;
 	log?: (line: string) => void;
 }
@@ -64,74 +48,32 @@ export function workerLoader(o: WorkerLoaderOptions): Load {
 	const memo = o.memo ?? new Map();
 	const now = o.now ?? Date.now;
 	const log = o.log ?? ((line: string) => console.log(line));
-	const waitUntil = o.waitUntil ?? ((p: Promise<unknown>) => void p.catch(() => {}));
 
 	const remember = (name: string, value: unknown, seconds: number) => {
 		if (Number.isFinite(seconds) && seconds > 0) memo.set(name, { until: now() + seconds * 1000, value });
 	};
-	const said = (name: string, from: From, reason?: string) =>
-		log(JSON.stringify({ event: "chat_data", name, from, ...(reason ? { reason } : {}) }));
+	const said = (name: string, from: From) => log(JSON.stringify({ event: "chat_data", name, from }));
 
-	/** The Data Worker's snapshot of a dataset, or why not. */
-	async function fromData<T>(d: Dataset<T>): Promise<{ value: T } | { reason: string }> {
-		if (!o.data?.fetch) return { reason: "no DATA binding" };
-		try {
-			const res = await o.data.fetch(`https://data/v1/snapshot/${d.data}`);
-			if (!res.ok) throw new Error(`data HTTP ${res.status}`);
-			return { value: d.parse(await res.text()) };
-		} catch (e) {
-			return { reason: e instanceof Error ? e.message : String(e) };
-		}
+	/** The Data Worker's snapshot of a dataset. */
+	async function fromData(snapshot: string): Promise<string> {
+		if (!o.data?.fetch) throw new Error(`no DATA binding for ${snapshot}`);
+		const res = await o.data.fetch(`https://data/v1/snapshot/${snapshot}`);
+		if (!res.ok) throw new Error(`data HTTP ${res.status}`);
+		return res.text();
+	}
+
+	/** The site's published copy of a dataset. */
+	async function fromSite(d: Dataset<unknown>): Promise<string> {
+		if (!o.siteUrl) throw new Error(`no SITE_URL for ${d.name}`);
+		const res = await fetchImpl(datasetUrl(o.siteUrl, d.name), { signal: AbortSignal.timeout(SITE_TIMEOUT_MS) });
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		return res.text();
 	}
 
 	async function dataset<T>(d: Dataset<T>): Promise<T> {
-		let reason = "no SITE_URL";
-		if (d.data) {
-			const r = await fromData(d);
-			if ("value" in r) {
-				remember(d.name, r.value, d.ttlSeconds);
-				said(d.name, "data");
-				return r.value;
-			}
-			reason = r.reason;
-		} else if (o.siteUrl) {
-			const url = datasetUrl(o.siteUrl, d.name);
-			try {
-				const hit = await o.cache?.match(url);
-				if (hit) {
-					const value = d.parse(await hit.text());
-					remember(d.name, value, d.ttlSeconds);
-					said(d.name, "cache");
-					return value;
-				}
-			} catch {
-				// a cache that fails or holds a bad copy: ask the site
-			}
-			const ctrl = new AbortController();
-			const timer = setTimeout(() => ctrl.abort(), SITE_TIMEOUT_MS);
-			try {
-				const res = await fetchImpl(url, { signal: ctrl.signal });
-				if (!res.ok) throw new Error(`HTTP ${res.status}`);
-				const text = await res.text();
-				const value = d.parse(text);
-				remember(d.name, value, d.ttlSeconds);
-				if (o.cache) {
-					const copy = new Response(text, { headers: { "content-type": res.headers.get("content-type") ?? "text/plain", "cache-control": `max-age=${d.ttlSeconds}` } });
-					waitUntil(o.cache.put(url, copy).catch(() => {}));
-				}
-				said(d.name, "site");
-				return value;
-			} catch (e) {
-				reason = e instanceof Error ? e.message : String(e);
-			} finally {
-				clearTimeout(timer);
-			}
-		}
-		const text = o.snapshots[d.name];
-		if (text === undefined) throw new Error(`no snapshot of ${d.name}`);
-		const value = d.parse(text);
-		remember(d.name, value, Math.min(d.ttlSeconds, SNAPSHOT_RETRY));
-		said(d.name, "snapshot", reason);
+		const value = d.parse(d.data ? await fromData(d.data) : await fromSite(d));
+		remember(d.name, value, d.ttlSeconds);
+		said(d.name, d.data ? "data" : "site");
 		return value;
 	}
 
