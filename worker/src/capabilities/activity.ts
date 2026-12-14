@@ -269,7 +269,7 @@ async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Count
 			[...(b.through ? [b.through] : []), monthLabel(key)],
 		);
 	const to = monthEnd(key);
-	const through = mo.to ?? to;
+	const through = mo.through ?? to;
 	// Only the current month can be "so far".
 	const partial = period === "this_month" && through < to;
 	const from = mo.from ?? `${key}-01`;

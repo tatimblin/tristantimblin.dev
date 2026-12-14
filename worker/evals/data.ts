@@ -1,15 +1,17 @@
 // What the golden set's data-dependent expectations are computed from: the
 // ride log the Worker answers from (src/data/bike-stats.csv by default),
-// read at run time with the Worker's own code (sources/bike.ts), so a
-// nightly data change moves the expected figures with it and never breaks
-// a case. Also the patterns that match a figure or a date however a reply
+// read at run time with the Data Worker's own rules (@whois/domain/bike-rules,
+// through the stand-in's ridesOf), so a nightly data change moves the
+// expected figures with it and never breaks a case. Also the patterns that match a figure or a date however a reply
 // may write it ("1,731.8" or "1,732"; "Dec 7", "December 7th").
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { memoryLoader, type DataService, type Load } from "../src/core/source";
+import { memoryLoader, type Load } from "../src/core/source";
 import { monthEnd } from "@whois/domain/time";
-import { rideLog, rides, type RideRow, type RidesResult } from "../src/sources/bike";
+import { parseRides, type LogDay } from "@whois/domain/bike-rules";
+import type { RidesResult } from "../src/capabilities/rides";
+import { dataStub, ridesOf } from "../test-support/data-stub";
 import type { PostEntry } from "@whois/domain/posts";
 import { postsIndex } from "../src/sources/posts";
 import { searchPosts, type SearchArgs, type SearchResult } from "../src/sources/posts-search";
@@ -17,7 +19,7 @@ import { readWriting, type WritingResult } from "../src/sources/posts-writing";
 import { recentMonths } from "@whois/chat-protocol/format";
 import { WEEKS_AGO } from "../src/capabilities/rides";
 
-type RidesArgs = NonNullable<Parameters<typeof rides>[1]>;
+type RidesArgs = NonNullable<Parameters<typeof ridesOf>[1]>;
 
 /** Everything a case's `data` function may read. */
 export interface Data {
@@ -33,7 +35,7 @@ export interface Data {
 	/** The writing tool's reading for a question (and named posts), as the
 	 *  Worker runs it. */
 	writing(question: string, posts?: string[]): WritingResult;
-	rows: RideRow[];
+	rows: LogDay[];
 	/** The rides tool's result for the lifetime (and the last 7 days). */
 	life: RidesResult;
 	/** The rides tool's result for some arguments, as the Worker runs it
@@ -60,10 +62,10 @@ export async function readCsv(where: string, fetcher: typeof fetch = fetch): Pro
 export const DEFAULT_POSTS = fileURLToPath(new URL("../../src/data/posts.json", import.meta.url));
 
 export function makeData(csv: string, today: string, postsText = readFileSync(DEFAULT_POSTS, "utf8")): Data {
-	const rows = rideLog.parse(csv);
+	const rows = parseRides(csv);
 	const posts = postsIndex.parse(postsText);
 	const run = (args: RidesArgs = {}) => {
-		const r = rides(rows, args);
+		const r = ridesOf(rows, args);
 		if (!r) throw new Error("the ride log is empty");
 		return r;
 	};
@@ -86,12 +88,12 @@ export function makeData(csv: string, today: string, postsText = readFileSync(DE
 	};
 }
 
-/** A loader over the eval's data, by dataset name, as the Worker's would
- *  read it: the ride log and the posts index. Live sources are left to
- *  `live`, the Data Worker's tools to `rpc` (the stub's stand-in; without
- *  one they throw, as on the page). */
-export const dataLoader = (d: Pick<Data, "csv" | "postsText">, live: Record<string, () => Promise<unknown>> = {}, rpc?: DataService): Load =>
-	memoryLoader((name) => (name === "posts.json" ? d.postsText : d.csv), { live, ...(rpc ? { rpc } : {}) });
+/** A loader over the eval's data, as the Worker's would read it: the posts
+ *  index, and the stand-in Data Worker with its bike tools on the eval's
+ *  ride log (`empty`: tools that answer nothing). Live sources are left to
+ *  `live`. */
+export const dataLoader = (d: Pick<Data, "postsText" | "rows" | "today">, live: Record<string, () => Promise<unknown>> = {}, empty?: string[]): Load =>
+	memoryLoader(() => d.postsText, { live, rpc: dataStub(d.today, [], { empty, rides: d.rows }) });
 
 // PATTERNS ---------------------------------------------------------------
 
@@ -169,6 +171,6 @@ export const allOf = (...res: RegExp[]): RegExp => new RegExp(`^${res.map((r) =>
  *  log's edges, or a gap across the 1st or the month's end), else null. */
 export function monthCovers(r: RidesResult): { from: string; to: string } | null {
 	const m = r.month;
-	if (!m?.known || m.exact) return null;
-	return { from: m.from ?? `${m.key}-01`, to: m.to ?? monthEnd(m.key) };
+	if (!m?.known || (m.exact && !m.through)) return null;
+	return { from: m.from ?? `${m.month}-01`, to: m.through ?? monthEnd(m.month) };
 }

@@ -4,6 +4,7 @@ import { REGISTRY } from "../capabilities";
 import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
 import { memoryLoader, type Load } from "./source";
 import { dataStub } from "../../test-support/data-stub";
+import { parseRides } from "@whois/domain/bike-rules";
 import type { NowPlaying } from "../sources/music";
 import { checkEvent, decodeEvents, encodeEvent, headingText, type AskEvent, type HeadingEvent } from "@whois/chat-protocol/events";
 
@@ -17,7 +18,7 @@ const CSV = `date,rides,distance,duration
 `;
 const INDEX = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");
 const src = (np: NowPlaying | null = null): Load =>
-	memoryLoader((name) => (name === "posts.json" ? INDEX : CSV), { live: { spotify: async () => np }, rpc: dataStub("2026-12-12") });
+	memoryLoader(() => INDEX, { live: { spotify: async () => np }, rpc: dataStub("2026-12-12", [], { rides: parseRides(CSV) }) });
 /** Every event the core emits, each checked against the protocol (a bad
  *  one throws), with ids unique per stream except where the rules allow. */
 const all = async (g: AsyncGenerator<AskEvent>) => {

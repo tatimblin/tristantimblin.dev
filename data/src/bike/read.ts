@@ -1,6 +1,6 @@
 // The snapshot: src/data/bike-stats.csv, byte for byte, from bike_daily. The
-// widget (src/widgets/bike-stats) and the /ask Worker's rides tool parse
-// this CSV, so it's served as text/csv, not JSON (index.ts).
+// homepage card (src/widgets/bike-stats) parses this CSV, so it's served as
+// text/csv, not JSON (index.ts).
 
 import type { DB } from "../db";
 

@@ -186,13 +186,15 @@ they publish only what the site already does.
   failed KV write fails the run, and nothing else may spend it (moved here
   from the nightly by `.github/workflows/bike-handoff.yml`). `bike_daily` is
   `src/data/bike-stats.csv` row for row, and the snapshot is that CSV,
-  served as `text/csv`. `bike_rides` is PRIVATE (stations reveal home and
-  work) and empty until the ride-history query is known. The committed CSV
-  imports once with `importSQL` (`src/bike/import.ts`). Tools
-  (`src/bike/tools.ts`): `totals`, `months` (its answer's schema is
-  `packages/domain/src/bike.ts`, which /ask parses it with) and `longest`
-  (`available: false` until rides are collected). An empty log answers
-  the same keys, `through` or `date` null.
+  served as `text/csv`. The committed CSV imports once with `importSQL`
+  (`src/bike/import.ts`). Tools (`src/bike/tools.ts`, each a rule from
+  `packages/domain/src/bike-rules.ts`; /ask reads all four, with the schemas
+  in `packages/domain/src/bike.ts`): `totals` (lifetime, and since
+  `logStart`, the log's first day), `months({ months })` (per calendar
+  month, `from`/`through` where the log's gaps move a month's edge, `exact`
+  when neither moved), `week({ ago })` (7 days, a missed night folded into
+  the next row's day) and `best({ month })` (the days with the most miles,
+  `"all"` or a month). An empty log answers the same keys, `through` null.
 - **amc** (`src/amc/`, migration `0006_amc.sql`, KV namespace `TOKENS`,
   secret `TMDB_TOKEN`). The A-List history from Cinemoo's MCP server
   (`www.cinemoo.app/api/mcp`, Streamable HTTP): an OAuth refresh grant

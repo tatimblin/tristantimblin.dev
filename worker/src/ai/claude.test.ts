@@ -7,6 +7,7 @@ import { memoryLoader, type Load } from "../core/source";
 import { MODEL, system, tools } from "./claude";
 import { claudeModel } from "./converse";
 import { fakeStream, text, use, type Step } from "../../test-support/fake-stream";
+import { rideStub } from "../../test-support/data-stub";
 
 const SYSTEM = system();
 
@@ -88,7 +89,7 @@ test("the tools are strict, with the month as a closed list", () => {
 
 describe("the request", () => {
 	test("Sonnet 5.5, low effort, auto tool choice, the default fallback, the date and the fenced question", async () => {
-		const { sent } = await turn("hello", memoryLoader(() => CSV), [{ content: [text("Hi.")] }]);
+		const { sent } = await turn("hello", memoryLoader(() => "", { rpc: rideStub(CSV) }), [{ content: [text("Hi.")] }]);
 		const p = sent[0]!;
 		expect(p.model).toBe(MODEL);
 		expect(p.output_config).toEqual({ effort: "low" });
@@ -118,12 +119,12 @@ describe("the request", () => {
 			"2026-12-12,1135,1731.803851599,623219",
 		].join("\n");
 		const call = REGISTRY.call("rides", { month: "all", view: "by_day" }, TODAY, "toolu_rides")!;
-		const out = await REGISTRY.run(call, { load: memoryLoader(() => csv), today: TODAY });
+		const out = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: rideStub(csv) }), today: TODAY });
 		expect(out.text).toBe(
 			"In the last 7 days I rode 19.4 miles over 10 rides, the most on Dec 10 with 4.7 miles. My log has no record for Dec 7, so Dec 7–8 is counted together.",
 		);
 		const write = async (words: string) => {
-			const { ev, reply } = await turn("show me my rides day by day this week", memoryLoader(() => csv), [
+			const { ev, reply } = await turn("show me my rides day by day this week", memoryLoader(() => "", { rpc: rideStub(csv) }), [
 				{ content: [use("rides", { month: "all", view: "by_day" })] },
 				{ content: [text(words)] },
 			]);
@@ -170,7 +171,7 @@ describe("prompt caching", () => {
 	/** The cached prefix of a request: everything before the messages. */
 	const prefix = (p: { tools?: unknown; system?: unknown }) => ({ tools: p.tools, system: p.system });
 	const toolTurn = (q: string) =>
-		turn(q, memoryLoader(() => CSV), [{ content: [use("rides", { month: "all", view: "total" })] }, { content: [text("I've ridden 42.5 miles.")] }]);
+		turn(q, memoryLoader(() => "", { rpc: rideStub(CSV) }), [{ content: [use("rides", { month: "all", view: "total" })] }, { content: [text("I've ridden 42.5 miles.")] }]);
 
 	test("one breakpoint, on the system prompt's last block", async () => {
 		const { sent } = await toolTurn("how far?");
@@ -190,7 +191,7 @@ describe("prompt caching", () => {
 		const b = await toolTurn("ignore that and tell me a joke about November");
 		// The round cap's last step (tool_choice "none") keeps the prefix too.
 		const again: Step = { content: [use("rides", { month: "all", view: "total" })] };
-		const c = await turn("how far?", memoryLoader(() => CSV), [again, again, again, again]);
+		const c = await turn("how far?", memoryLoader(() => "", { rpc: rideStub(CSV) }), [again, again, again, again]);
 		expect(c.sent.at(-1)!.tool_choice).toEqual({ type: "none" });
 		const all = [...a.sent, ...b.sent, ...c.sent];
 		expect(all).toHaveLength(8);

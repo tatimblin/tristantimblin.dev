@@ -8,10 +8,11 @@ import { memoryLoader } from "./source";
 import { stat } from "@whois/chat-protocol/cards";
 import { defineCapability, defineRegistry } from "./capability";
 import { checkEvent, type AskEvent, type HeadingEvent } from "@whois/chat-protocol/events";
+import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
 const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";
-const src = memoryLoader(() => CSV, { live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }) } });
+const src = memoryLoader(() => "", { rpc: rideStub(CSV), live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }) } });
 /** Claude on a fake stream, calling these tools and then saying nothing,
  *  so the templates speak. */
 const calling = (...calls: { name: string; input: Record<string, unknown> }[]): Model =>
@@ -98,7 +99,7 @@ describe("dispatch", () => {
 	});
 	test("the template follows the input, like the card", async () => {
 		const text = async (input: Record<string, unknown>, csv = CSV) =>
-			(await REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load: memoryLoader(() => csv), today: TODAY })).text;
+			(await REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load: memoryLoader(() => "", { rpc: rideStub(csv) }), today: TODAY })).text;
 		expect(await text({})).toBe("I've ridden 552.3 miles on Bay Wheels bikes over 125 rides. In the last 7 days I rode 12.3 miles.");
 		// No snapshot Oct 2–31 and the totals moved by Nov 1: the figure starts Oct 2, and says so.
 		expect(await text({ month: "2026-11" })).toBe(

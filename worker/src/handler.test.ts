@@ -9,8 +9,10 @@ import { memoryLoader } from "./core/source";
 import { importKey, MAX_AGE_MS, sign } from "./core/transcript";
 import type { SignedState } from "@whois/chat-protocol/transcript";
 import { fakeStream, text, use } from "../test-support/fake-stream";
+import { rideStub } from "../test-support/data-stub";
 
-const src = memoryLoader(() => "date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n", {
+const src = memoryLoader(() => "", {
+	rpc: rideStub("date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n"),
 	live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }) },
 });
 /** A question, as the page sends it: POST /ask with JSON. */
