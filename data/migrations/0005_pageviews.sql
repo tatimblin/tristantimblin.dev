@@ -1,16 +1,17 @@
 -- GoatCounter's daily visitors (data/README.md). The metric is visitors, not
--- views: GoatCounter keeps no raw pageview count (tools/pageviews/lib.mjs).
+-- views: GoatCounter keeps no raw pageview count (src/pageviews/api.ts).
 
--- Site-wide visitors per day, from /stats/total. Not the sum of the paths:
+-- PUBLISHED (pageviews.json). Site-wide visitors per day, from /stats/total. Not the sum of the paths:
 -- one visitor reading two pages is one here and one on each path.
 CREATE TABLE pageviews_days (
 	date TEXT PRIMARY KEY,
 	visitors INTEGER NOT NULL
 );
 
--- Visitors per day per page, every page GoatCounter counted (paths
--- normalised, events dropped, zero days left out). Which pages the site
--- shows is decided at build time from src/content (pageviews/site.ts).
+-- PUBLISHED (the tools; pageviews.json keeps only the posts and demos). Visitors
+-- per day per page, every page GoatCounter counted (paths normalised, events
+-- dropped, zero days left out). Which pages the site shows is decided by the
+-- nightly pull from src/content (forSite, packages/domain/src/pageviews.ts).
 CREATE TABLE pageviews_paths (
 	date TEXT NOT NULL,
 	path TEXT NOT NULL,

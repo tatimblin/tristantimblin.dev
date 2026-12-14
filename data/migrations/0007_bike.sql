@@ -1,7 +1,7 @@
 -- Bay Wheels (data/README.md). The account's lifetime totals, read once a
 -- day, are the only thing the API is known to answer with.
 
--- One row a day (UTC): the LIFETIME totals as of that day's read, not the
+-- PUBLISHED (bike-stats.csv). One row a day (UTC): the LIFETIME totals as of that day's read, not the
 -- day's riding (the difference between two rows is). The site's
 -- src/data/bike-stats.csv, row for row: distance in miles, duration in
 -- seconds, both as the API gives them.
