@@ -168,8 +168,7 @@ export const MAX_FOLLOWUP_LABEL = 60;
 export type None = { none: string; facts: (string | number)[]; note: string };
 export const none = (text: string, note: string, facts: (string | number)[] = []): None => ({ none: text, facts, note });
 
-/** True when a capability reads the Data Worker: only the Worker can run
- *  it (the page's in-browser fallback has no binding), so it is no topic
+/** True when a capability reads the Data Worker over RPC: it is no topic
  *  of the opening, help or the prompt, and needs no suggestion. */
 const workerOnly = (c: Capability) => c.sources.some((s) => s.kind === "rpc");
 

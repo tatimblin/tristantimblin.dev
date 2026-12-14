@@ -1,4 +1,4 @@
-# /ask Worker (skeleton)
+# /ask Worker
 
 A Cloudflare Worker that answers questions about Tristan for the
 [`/chat/`](../src/pages/chat.astro) page. It streams NDJSON events,
@@ -9,17 +9,22 @@ Tristan's drawings, slapped on the widget its `target` names), from the shared c
 reducer, sanitizing and the card kinds, shared with the page) are the
 protocol, rules included.
 
-Five capabilities so far, each one file in `src/capabilities/` (its tool,
-template sentence, widget, suggestions and sticker), listed in
+Eight capabilities, each one file in `src/capabilities/` (its tool,
+template sentence, card, suggestions and sticker), listed in
 `src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
 the tool definitions, dispatch, suggestions, the opening's links and the
 system prompt's routing (each capability's `route` sentence, in registry
-order) from them. One that reads the Data Worker is worker-only: no link in
-the opening and no suggestion needed.
+order) from them. One that reads the Data Worker over RPC is worker-only:
+no link in the opening and no suggestion needed.
 
-
-- **rides**: Bay Wheels totals from the site's `src/data/bike-stats.csv`,
-  which the Worker reads from the site (see "How data reaches the Worker").
+- **rides**: Bay Wheels totals, months, weeks and best days from the ride
+  log (`src/data/bike-stats.csv`, the Data Worker's bike snapshot: see "How
+  data reaches the Worker").
+- **activity**: how many times he did something over a period (the gym,
+  GitHub contributions, Bay Wheels rides a month), one `tally@1` card, an
+  adapter per Data Worker source.
+- **movies**: what he's booked to see or has seen at AMC, a `film@1` card a
+  film, from the Data Worker's amc tools.
 - **now_playing**: one read of the spotify-stream-player feed.
 - **profile**: the public facts the site publishes about Tristan.
 - **posts**: a search over his posts and demos, from the index the site
@@ -76,46 +81,81 @@ the opening and no suggestion needed.
 ## How data reaches the Worker
 
 A capability lists the sources it reads (`sources`) and loads one with
-`ctx.load(source)` (`src/core/source.ts`); each surface supplies the loader.
-Two kinds:
+`ctx.load(source, input?)` (`src/core/source.ts`); the Worker's loader is
+`src/load.ts`, which keeps each value in memory for the source's TTL and
+logs every load as `{"event":"chat_data","name":…,"from":…}`. Three kinds:
 
-- **Datasets**, files in the site's `src/data`, named by file name. One the
-  Data Worker builds (`bike-stats.csv`, the `rideLog` dataset in
-  `src/sources/bike.ts`, its `data: "bike"`) is read from the Data Worker's
-  snapshot over the DATA binding. Any other (`posts.json`) the site publishes
-  on every build at `/chat-data/<name>` (`src/pages/chat-data/[name].json.ts`,
-  parsed first, so a malformed file fails the build; the posts index is also
-  checked against the site's own collections), and the nightly data refresh
-  rebuilds the site. The Worker (`src/load.ts`) reads `SITE_URL/chat-data/<name>`
-  and keeps it for the dataset's TTL (an hour) in the isolate's memory. Each
-  dataset has that one source: one that doesn't answer, answers with an
-  error, or sends something that doesn't parse makes the capability say it
-  can't reach it. Each load logs which source it used:
-  `{"event":"chat_data","name":"posts.json","from":"site"}` (or `"data"`).
-  So a data change never needs a Worker deploy.
-- **Live sources**, read on demand (the Spotify feed, `spotify` in
-  `src/sources/music.ts`), a result reused for its TTL (20 seconds).
+- **RPC**: one Data Worker tool (`data/`), called over the `DATA` service
+  binding as `call(source, tool, input)`, its answer parsed with the tool's
+  zod schema from `@whois/domain` (`defineRpc` in `src/sources/<s>.ts`). A
+  call that fails or doesn't parse throws: the capability says it can't
+  reach it.
+- **Datasets**: a file named by its name in the site's `src/data`, each
+  with one source. The ride log (`rideLog` in `src/sources/bike.ts`, `data:
+  "bike"`) is the Data Worker's bike snapshot; the posts index
+  (`posts.json`) is what the site publishes at `/chat-data/<name>`
+  (`src/pages/chat-data/[name].json.ts`) on every build. A source that
+  fails or sends a file that doesn't parse throws, as an RPC call does.
+  (The posts index is also bundled at deploy, `BUNDLED_INDEX` in
+  `src/capabilities/writing.ts`, only for the prompt's contents list.)
+- **Live**: read on demand (the Spotify feed, `spotify` in
+  `src/sources/music.ts`).
 
-`SITE_URL` is set in `wrangler.jsonc`: production
-(`https://tristantimblin.dev`) for a deploy and plain `wrangler dev`;
-`http://127.0.0.1:4321` (the site's `bun run dev -- --host 127.0.0.1`) for
-`wrangler dev --env local`, which needs that site running for the posts
-index.
+So a data change never needs a Worker deploy. `SITE_URL` (`wrangler.jsonc`)
+is production's for a deploy and plain `wrangler dev`, and
+`http://127.0.0.1:4321` under `wrangler dev --env local`, which needs that
+site running for the posts index.
 
 The `/chat` page runs no capability itself: every answer comes from this
 Worker. Its opening (heading, words, first suggestions) is built into the
-page at build time from the same registry (`src/pages/chat.astro`).
+page at build time from the same registry (`src/pages/chat.astro`). Test
+doubles (the fake model stream, the Data Worker stub, `testLoader`) live in
+`test-support/`.
 
-A new dataset is a `defineDataset` beside its tool, listed in its
-capability's `sources`. One the site serves must be JSON, which the site then
-publishes with no further change.
+## Adding a capability
 
-Widgets (cards) come in kinds, each one module in
-`packages/chat-protocol/src/cards/` (`stat`, `list`, `quote@2`, `tally`,
-`film`): a zod schema for its data and a plain-text fallback, registered in
-`CARDS`. Each Data Worker source the capabilities read is one file in
-`src/sources/`; test doubles (the fake model stream, the Data Worker stub)
-live in `test-support/`.
+One tool, `<name>`, reading Data Worker source `<s>` (whose tool follows
+`data/README.md` "Adding a data source", including its `contract` test and
+its schema in `packages/domain/src/<s>.ts`):
+
+1. `src/sources/<s>.ts`: `defineRpc({ source: "<s>", tool, ttlSeconds:
+   RPC_TTL, parse: (raw) => Schema.parse(raw) })`, one per tool, with the
+   domain schema.
+2. `test-support/data-stub.ts`: `"<s>.<tool>"` in `TOOLS` (made-up answers
+   in the real shape, relative to `today`) and in `EMPTY` (its answer on an
+   empty DB).
+3. `src/capabilities/<name>.ts`: `defineCapability({ … })`
+   (`src/core/capability.ts` documents every field). `input` is a strict zod
+   object of closed enums and ranges; `route` is the system prompt's
+   sentence on which questions go to it; `sources` lists what `run` loads;
+   `toWidget` builds cards with a kind's `make` (`name: "<s>"`, `title` the
+   header); `suggestions: []` for a worker-only one.
+4. A line in `REGISTRY` (`src/capabilities/index.ts`). Its place is the
+   order of the opening and of the prompt's routes.
+5. The prompt and the tools change on purpose, so update what pins them:
+   `SYSTEM_TEXT` (its `route`) and the tool names in
+   `src/ai/claude.test.ts`, and the tool names in `src/ai/converse.test.ts`.
+   (A topical capability, one that isn't worker-only, also changes the
+   opening copy pinned in `src/core/capability.test.ts`.)
+6. `src/capabilities/<name>.test.ts`, on `testLoader({ today, empty })`:
+   the happy path, the empty one (`empty: ["<s>.<tool>"]`), unreachable (a
+   `memoryLoader` with no Data Worker) and the refused inputs.
+7. Evals `<name>.*` in `evals/golden.ts`: happy, empty (`stub: { empty:
+   ["<s>.<tool>"] }`) and one the tools can't answer. The stub's oracle
+   answers the first two from their expectations; the refusal needs an
+   `OVERRIDES` entry in `evals/stub.ts` (`{ kind: "decline" }`) and its id
+   in the decline-brain test's pattern in `evals/run.test.ts`. `bun test
+   ./worker/evals` checks all three.
+
+Rules:
+
+- A capability never touches `src/ai/claude.ts`.
+- Empty is `none(text, note, facts)`; `null` means only that a load threw
+  (`toText(null)` says it can't reach it).
+- A count over a period is an `activity` adapter, not a new capability.
+
+A new card kind: the recipe at the top of
+`packages/chat-protocol/src/cards/define.ts`.
 
 ## Who answers what
 
@@ -349,10 +389,10 @@ curl http://127.0.0.1:8787/ask -d '{"q":"how far have you biked?"}'
 curl -I http://127.0.0.1:4321/chat-data/posts.json   # what it reads: 200
 ```
 
-Its log says where each dataset came from: `"from":"site"` when it reached
-the local site, `"from":"data"` for the Data Worker's; a source it can't reach
-answers "can't reach" instead. Neither `--env local` nor plain `bunx wrangler@4 dev`
-(production's data) needs a Cloudflare login. Then point the page at it,
+Its `chat_data` log lines say where each load came from; a source it can't
+reach answers "can't reach" instead. Plain `bunx wrangler@4 dev` needs no
+Cloudflare login; `--env local` calls the deployed Data Worker over a remote
+binding, which does (`wrangler login`). Then point the page at it,
 restarting the site with:
 
 ```sh

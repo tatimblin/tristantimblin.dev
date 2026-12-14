@@ -35,8 +35,8 @@ Guidance for AI agents working in this repo.
   (`<video-carousel>`), installed from GitHub Release tarballs (see the URLs in
   `package.json`). To change them, release there and bump the URL here.
 - **`tests/`** — Playwright, against the built site (`bun run test`);
-  `bun run test:unit` runs the unit tests beside the code (`src/**/*.test.ts`,
-  `theme/*/src/**/*.test.ts` and `tools/**/*.test.ts`; a bare `bun test` sees `src/` only — see
+  `bun run test:unit` runs the unit tests beside the code (in `src`, `theme`,
+  `packages`, `tools`, `worker` and `data`; a bare `bun test` sees `src/` only — see
   `bunfig.toml`). Specs import `test` from `tests/fixtures/test.ts`, not
   `@playwright/test`: it answers the media host from two tiny local clips
   (`tests/fixtures/media-stub.*`, the only videos in git), so the suite never
@@ -58,6 +58,63 @@ and `/txt` read at build time; counts under 10 are not shown.
 - Run the dev server with **`bun run dev`** (copies the fleet demo, then
   `bunx astro dev` under Node). Do **not** use
   `bunx --bun astro dev` — it crashes the HMR WebSocket.
+
+## /chat — the /ask Worker
+
+`/chat` (`src/pages/chat.astro`, client in `src/chat/`) is a terminal that
+asks the **/ask Worker** (`worker/`, `tristantimblin-ask`) and draws the
+NDJSON events it streams back; the page runs no capability itself, and its
+opening is built in at build time from the Worker's registry. The page finds
+the Worker through `PUBLIC_ASK_URL` (a repository variable, read at build).
+- **`@whois/chat-protocol`** (`packages/chat-protocol`) is the contract
+  both sides import: the event schemas (`checkEvent`), the blocks reducer,
+  sanitizing, the transcript and the card kinds (`cards/`).
+- **Capabilities** (one file each in `worker/src/capabilities/`, listed in
+  `REGISTRY`) are the tools; their data comes from the data Worker over RPC
+  (`worker/src/sources/<s>.ts`), the Spotify feed, or the posts index.
+- **Adding things:** a capability — `worker/README.md` "Adding a
+  capability"; a card kind — the comment at the top of
+  `packages/chat-protocol/src/cards/define.ts`. A kind with no styled
+  renderer in `src/chat/cards` (`STYLED`) is drawn as a skeleton.
+- **Tests:** `bun run test:unit` covers both sides; `tests/chat.spec.ts`
+  runs the page against a stub Worker (`worker/evals/stub.ts`, the AI off)
+  that `playwright.config.ts` starts. The evals (`worker/evals/`, a golden
+  set graded by code) run against a real Worker with the model on, or for
+  free on the stub brain; CI runs them (`chat-evals.yml`) when the variable
+  `CHAT_EVALS` is `true` (off for now). That job needs the
+  `CLOUDFLARE_API_TOKEN` secret: its `wrangler dev` reaches the Data Worker
+  over a remote `DATA` binding.
+- **Deploys:** the `deploy-worker` job in `deploy.yml`, on master pushes
+  that touch `worker/` (variable `ASK_WORKER_DEPLOY`). Never by hand from an
+  agent. Details: `worker/README.md`.
+
+## The data Worker — D1
+
+`data/` (`tristantimblin-data`) is the only thing bound to the D1 database.
+Each source (bike, hevy, github, amc, music, pageviews, volo) is a folder
+in `data/src/`, listed once in `data/src/sources.ts`, with its cron in
+`data/wrangler.jsonc`; each run collects into D1 and rebuilds the source's
+snapshot. Its tools answer the /ask Worker over a service binding
+(`call(source, tool, input)`) and `GET /v1/<source>/<tool>`. The nightly
+(`.github/workflows/nightly.yml`, 14:00 UTC) pulls the snapshots into
+`src/data` with `tools/data/pull.ts` (each file checked by its `PULLS`
+entry in `tools/data/lib.ts`), commits and deploys the site.
+- **`@whois/domain`** (`packages/domain`) holds what more than one
+  deployable shares: the zod schemas of the tool answers /ask reads (both
+  sides parse with them), `IsoDay`, the Pacific-day helpers (`time.ts`) and
+  pure rules (AMC genres and posters, pageview paths). Keep zod out of a
+  module the homepage imports.
+- **Adding a source or a tool:** `data/README.md` "Adding a data source"
+  and its tool rules.
+- **Rotating tokens** (bike, amc, volo) live in the `TOKENS` KV namespace;
+  re-seeding: `data/README.md` "Rotating tokens".
+- **Deploys:** the `deploy-data` job in `deploy.yml` (remote migrations,
+  then deploy) on master pushes that touch `data/`, when the variable
+  `DATA_WORKER_DEPLOY` is `true`. Never by hand from an agent.
+- Share through the packages, not each other's `src`. (Today's exceptions,
+  all build- or test-time: the site build reads the Worker's registry and
+  posts index schema for `/chat`'s opening and `/chat-data`; a few tests read
+  the other side's code.)
 
 ## The fleet demo — a prebuilt dependency
 

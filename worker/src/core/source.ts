@@ -107,7 +107,7 @@ export function contentType(name: string): string {
 /** A loader over datasets' text in hand (test fixtures, the evals).
  *  Live sources go to `live` (by name) when it has one, else their own
  *  `read` with `io`. RPC sources go to `rpc` (a stand-in Data Worker), and
- *  throw without one, as the page's fallback does. */
+ *  throw without one. */
 export function memoryLoader(
 	text: (name: string) => string | Promise<string>,
 	opts: { live?: Record<string, () => Promise<unknown>>; io?: LiveIO; rpc?: DataService } = {},

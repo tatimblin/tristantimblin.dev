@@ -12,8 +12,8 @@
 // the Data Worker has per-day data) is refused with the reason, so the model
 // can call again.
 //
-// Worker-only (it reads the Data Worker, which the page's in-browser
-// fallback can't reach): no link in the opening and no suggestion button.
+// Worker-only (it reads the Data Worker over RPC): no link in the opening
+// and no suggestion button.
 
 import { z } from "zod";
 import { defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";

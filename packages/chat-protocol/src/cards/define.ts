@@ -8,6 +8,22 @@
 //   new `v`, never an edit to the schema in place.
 // - `text(data)` is a plain line or a few: what SSH without the kind, a
 //   screen reader, a client that doesn't know the kind, and a model see.
+// - `title` is the header ("AMC · next"); `name` is only a styling hook (the
+//   source: `amc`). Figures are `value` plus `display`, days are `IsoDate`,
+//   links `HttpsUrl`: build on the primitives in ./schema.ts.
+//
+// ADDING A KIND
+// 1. ./<kind>.ts: its zod schema and `defineCard({ kind, v, schema, text })`,
+//    with `media: { field, ratio }` when its skeleton should show an image.
+// 2. A line in CARDS (./index.ts), and its key in the registry test
+//    (./cards.test.ts).
+// 3. `full` and `minimal` payloads in FIXTURES (./fixtures.ts). The
+//    conformance suite (./conformance.test.ts) holds the kind to them; its
+//    first run writes the text snapshot (commit __snapshots__).
+// No client work: the page draws a kind it has no styled card for as a
+// skeleton. To style it later: src/chat/cards/<kind>.ts with `renderer`, an
+// entry in STYLED (src/chat/cards/index.ts), and its twin in the catalogue
+// (src/pages/design-system.astro).
 
 import type { z } from "zod";
 
