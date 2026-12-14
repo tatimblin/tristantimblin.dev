@@ -23,6 +23,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
+import { localDate } from "@whois/domain/time";
 import { resolve } from "node:path";
 import { REGISTRY } from "../src/capabilities";
 import { templateText, type Load } from "../src/core/ask";
@@ -253,7 +254,8 @@ export interface StubOptions {
 /** Starts the stub on 127.0.0.1 (port 0: any free one). */
 export async function startStub(o: StubOptions = {}) {
 	const csv = o.csv ?? readFileSync(DEFAULT_DATA, "utf8");
-	const today = new Date().toISOString().slice(0, 10);
+	// The Pacific day, as the Worker counts it: a UTC day disagrees from 4pm.
+	const today = localDate(new Date());
 	const data = makeData(csv, today);
 	const loader = (empty?: string[]) => dataLoader(data, { spotify: async () => STUB_TRACK }, dataStub(today, [], { empty }));
 	const load = loader();
