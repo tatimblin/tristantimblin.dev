@@ -320,7 +320,7 @@
 	margin: 0;
 	overflow-wrap: anywhere;
 }
-/* A skeleton card (widgets/skeleton.ts): a kind not designed yet, its
+/* A skeleton card (cards/skeleton.ts): a kind not designed yet, its
    data dumped as nested term/value lists. Plain on purpose. */
 .chat-page .chat-skeleton-data {
 	display: grid;
@@ -346,14 +346,14 @@
 	margin: 0;
 	list-style: decimal inside;
 }
-/* A skeleton's poster (film@1): 2:3 at a fixed width, so the card's height
-   is set before the image arrives (the <img> carries the same size). */
+/* A skeleton's media (a kind's declared `media`, film@1's poster): a fixed
+   width, its aspect ratio on the <img> (skeleton.ts), so the card's height
+   is set before the image arrives. */
 .chat-page .chat-skeleton-poster {
 	display: block;
 	inline-size: var(--space-13);
 	max-inline-size: 100%;
 	block-size: auto;
-	aspect-ratio: 2 / 3;
 	object-fit: cover;
 	border: var(--border);
 	border-radius: var(--radius-box);

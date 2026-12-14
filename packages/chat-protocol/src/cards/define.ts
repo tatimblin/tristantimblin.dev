@@ -25,6 +25,9 @@ export interface CardKind<S extends z.ZodType = z.ZodType> {
 	v: number;
 	schema: S;
 	text(data: z.output<S>): string;
+	/** Until the kind has a styled card, the image its skeleton draws on
+	 *  top: the https URL in `field`, `ratio` its width over its height. */
+	media?: { field: keyof z.output<S> & string; ratio: number };
 }
 
 export type DefinedCard<S extends z.ZodType = z.ZodType> = CardKind<S> & {

@@ -1,3 +1,4 @@
+import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 import { test, expect } from "./fixtures/test";
 
 /**
@@ -71,9 +72,10 @@ test("a runtime widget is named by its title, as its build-time twin is", async 
 
 test("a one-line quote card's runtime twin: one Blockquote, its footer a real link to the post's sheet at the line", async ({ page }) => {
 	await page.goto(PAGE);
-	const card = page.locator('[data-twin="quote-line"] [data-from=dom]').getByRole("figure", { name: "txt / 011 · How it's built" });
+	const quote = FIXTURES["quote@2"].full;
+	const card = page.locator('[data-twin="quote-line"] [data-from=dom]').getByRole("figure", { name: quote.title });
 	await expect(card).toBeVisible();
 	await expect(card.locator("blockquote.ds-blockquote")).toHaveCount(1);
-	await expect(card.locator("blockquote footer a")).toHaveAttribute("href", /^\/chat\/subhumans\/\?q=It%20runs%20as%20a%20Claude%20Code.+#how-its-built$/);
+	await expect(card.locator("blockquote footer a")).toHaveAttribute("href", `/chat/${quote.slug}/?q=${encodeURIComponent(quote.text)}#${quote.anchor}`);
 	await expect(card.locator("blockquote footer a")).not.toHaveAttribute("target", /.+/);
 });

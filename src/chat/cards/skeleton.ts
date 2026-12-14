@@ -1,20 +1,15 @@
-// The skeleton card: one renderer for every kind whose real card isn't
-// built yet (tally@1, film@1, …). A plain DS Card labelled with its kind@v and
-// title, its data as a readable dump (nested <dl>s, lists as <ol>s), and
-// the widget's text as a visually hidden description. A placeholder, so
-// the data a kind will need can be seen in the transcript before its
-// design is: no charts, no art direction. One exception: an https
-// `poster` (film@1's, hotlinked from TMDB's or AMC's image CDN) is drawn
-// at the top as an image, 2:3, its film's name its alt, since the poster
-// is that card's point. Replace a kind's entry in
-// RENDERERS (./index.ts) with its own renderer when its card is designed.
+// The skeleton card: how every kind in CARDS without a styled renderer
+// (STYLED, ./index.ts) is drawn, so a new kind is on the page before its
+// design is. A plain DS Card labelled with its kind@v and title, its data
+// as a readable dump (nested <dl>s, lists as <ol>s), and the widget's text
+// as a visually hidden description. No charts, no art direction; only the
+// media a kind declares (`media` on its card: film@1's poster) is drawn as
+// an image on top, since that is the card's point.
 
+import type { DefinedCard } from "@whois/chat-protocol/cards";
 import { h, mono, visuallyHidden, type Child } from "@whois/design-system/dom";
 import { safeHref } from "../format";
 import { widgetCard } from "./card";
-
-/** The kinds drawn as skeletons, by kind@v. */
-export const SKELETON_KINDS = ["tally@1", "film@1"] as const;
 
 let described = 0;
 
@@ -29,26 +24,26 @@ function dump(v: unknown): Child {
 	return String(v);
 }
 
-/** A poster's size: 2:3, as TMDB's and AMC's are (and as the CSS holds
- *  it), so the card's height is known before the image loads. */
-const POSTER = { width: 128, height: 192 };
+/** The media's width; its height follows from the kind's ratio, so the
+ *  card's height is known before the image loads. */
+const MEDIA_WIDTH = 128;
 
-/** The poster as an <img>, when the data has an https one. */
-function poster(src: unknown, alt: string): HTMLElement | null {
+/** The kind's media as an <img>, when the data has an https one there. */
+function media(card: DefinedCard, data: Record<string, unknown>, alt: string): HTMLElement | null {
+	const src = card.media && data[card.media.field];
 	const href = typeof src === "string" ? safeHref(src) : undefined;
-	if (!href) return null;
-	return h("img", { class: "chat-skeleton-poster", src: href, alt, loading: "lazy", decoding: "async", width: POSTER.width, height: POSTER.height });
+	if (!href || !card.media) return null;
+	const height = Math.round(MEDIA_WIDTH / card.media.ratio);
+	return h("img", { class: "chat-skeleton-poster", src: href, alt, loading: "lazy", decoding: "async", width: MEDIA_WIDTH, height, style: `aspect-ratio: ${MEDIA_WIDTH} / ${height}` });
 }
 
-/** A kind's data as a skeleton card: `key` ("tally@1") over its fields. */
-export function renderSkeleton(key: string, data: Record<string, unknown>, text?: string): HTMLElement {
-	const { title, ...rest } = data;
-	const label = typeof title === "string" && title ? title : key;
+/** A kind's data as a skeleton card: its `kind@v` over its fields. */
+export function renderSkeleton(card: DefinedCard, data: unknown, text?: string): HTMLElement {
+	const { title, ...rest } = data as Record<string, unknown>;
+	const label = typeof title === "string" && title ? title : card.key;
 	const desc = text ? visuallyHidden({ id: `chat-skeleton-desc-${++described}` }, text) : null;
-	const card = widgetCard(label, poster(rest.poster, label), mono({ as: "p", variant: "caps", tone: "tertiary" }, key), dump(rest), desc);
-	card.classList.add("chat-skeleton");
-	card.dataset.kind = key;
-	if (typeof rest.name === "string") card.dataset.name = rest.name;
-	if (desc) card.setAttribute("aria-describedby", desc.id);
-	return card;
+	const root = widgetCard(label, media(card, rest, label), mono({ as: "p", variant: "caps", tone: "tertiary" }, card.key), dump(rest), desc);
+	root.classList.add("chat-skeleton");
+	if (desc) root.setAttribute("aria-describedby", desc.id);
+	return root;
 }

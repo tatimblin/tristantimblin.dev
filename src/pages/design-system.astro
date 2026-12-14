@@ -61,6 +61,7 @@ import KnobGroup from "@whois/design-system/KnobGroup";
 import Knob from "@whois/design-system/Knob";
 import ThemePage from "@whois/design-system/ThemePage";
 import { articlePath } from "../chat/sheet";
+import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -100,60 +101,27 @@ const edgeTokens = [
 // The /chat widgets, drawn twice in the "Chat widgets" section: at build time
 // from the components (below), and at runtime by src/chat/cards from the
 // same data, through the package's runtime twins (src/dom). tests/ds-dom.spec.ts
-// asserts each pair is the same tree. The data is what the /ask Worker's
-// capabilities send (worker/src/capabilities).
-const chatStats = {
-	lifetime: {
-		title: "bay wheels · lifetime",
-		value: "552.3",
-		unit: "mi",
-		items: [
-			{ label: "rides", value: "1,135" },
-			{ label: "average", value: "12.1 mph" },
-		],
-		caption: "12.3 mi in the last 7 days",
-	},
-	playing: {
-		title: "spotify · now playing",
-		value: "Everything In Its Right Place",
-		caption: "Radiohead · Kid A",
-		href: "https://open.spotify.com/",
-	},
-} as const;
-const chatLists = {
-	byDay: {
-		title: "bay wheels · last 7 days",
-		items: [
-			{ label: "Dec 6", value: "·" },
-			{ label: "Dec 7–8", value: "5.3 mi", detail: "2 days" },
-			{ label: "Dec 9", value: "1.2 mi" },
-			{ label: "Dec 10", value: "no record" },
-			{ label: "Dec 11", value: "14.7 mi" },
-		],
-		caption: "21.2 mi in all",
-	},
-	links: {
-		title: "posts · linked rows",
-		items: [{ label: "No honey, we have a dashboard at home", detail: "Dec 2026", href: "https://tristantimblin.dev/txt/" }, { label: "an unlinked row" }],
-	},
-	empty: { title: "an empty list", items: [] },
-} as const;
-// quote@2: one line of a post, the card a quote; its footer the real link
-// to the post's sheet over the chat, at the line (/chat/<slug>/?q=…#section).
-const chatQuoteLine = {
-	name: "posts",
-	title: "txt / 011 · How it's built",
-	text: "It runs as a Claude Code hooks module and adds a networking layer between sessions.",
-	post: "Introducing sub-human: subagents, for humans",
-	date: "Oct 13, 2026",
-	slug: "subhumans",
-	anchor: "how-its-built",
-	href: "https://tristantimblin.dev/txt/subhumans/#how-its-built",
-} as const;
+// asserts each pair is the same tree. The data is each kind's fixtures
+// (FIXTURES, the payloads the cards' conformance suite holds them to), plus
+// the variants they don't cover: a linked headline, linked rows.
 const chatTwins = [
-	...Object.entries(chatStats).map(([key, data]) => ({ key: `stat-${key}`, kind: "stat@1", data })),
-	...Object.entries(chatLists).map(([key, data]) => ({ key: `list-${key}`, kind: "list@1", data })),
-	{ key: "quote-line", kind: "quote@2", data: chatQuoteLine },
+	{ key: "stat-lifetime", kind: "stat@1", data: FIXTURES["stat@1"].full },
+	{
+		key: "stat-playing",
+		kind: "stat@1",
+		data: { title: "spotify · now playing", value: "Everything In Its Right Place", caption: "Radiohead · Kid A", href: "https://open.spotify.com/" },
+	},
+	{ key: "list-byDay", kind: "list@1", data: FIXTURES["list@1"].full },
+	{
+		key: "list-links",
+		kind: "list@1",
+		data: {
+			title: "posts · linked rows",
+			items: [{ label: "No honey, we have a dashboard at home", detail: "Dec 2026", href: "https://tristantimblin.dev/txt/" }, { label: "an unlinked row" }],
+		},
+	},
+	{ key: "list-empty", kind: "list@1", data: FIXTURES["list@1"].minimal },
+	{ key: "quote-line", kind: "quote@2", data: FIXTURES["quote@2"].full },
 ];
 
 // A sixteen-step sequencer row: which steps are on.
@@ -662,7 +630,7 @@ const faces = [
 			<div class="ds-demo__col" style="gap: var(--space-5);">
 				<Stats items={[{ value: "1,135", label: "rides" }, { value: "12.1 mph", label: "average" }, { value: "552.3 mi", label: "lifetime" }]} />
 				<div style="max-inline-size: 28rem;">
-					<Readout items={chatLists.byDay.items} />
+					<Readout items={FIXTURES["list@1"].full.items} />
 				</div>
 			</div>
 		</section>
@@ -1623,7 +1591,7 @@ assertions:
 		import { onPage } from "@whois/design-system/lib/lifecycle";
 		import { chip, h, newTabCue } from "@whois/design-system/dom";
 		import { NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
-		import { RENDERERS } from "../chat/cards";
+		import { STYLED } from "../chat/cards";
 
 		onPage(() => {
 			for (const twin of document.querySelectorAll<HTMLElement>("[data-twin]")) {
@@ -1632,7 +1600,7 @@ assertions:
 				const json = twin.querySelector("[data-twin-data]")?.textContent;
 				if (json) {
 					const { kind, data } = JSON.parse(json);
-					const render = RENDERERS.get(kind);
+					const render = STYLED.get(kind);
 					if (render) slot.replaceChildren(render(data));
 				} else if (twin.dataset.twin === "chips") {
 					slot.replaceChildren(
