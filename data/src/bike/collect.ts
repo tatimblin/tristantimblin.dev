@@ -1,7 +1,7 @@
 // The daily Bay Wheels run: one refresh grant, one stats query, one row.
 //
 // - The rotated refresh token is in KV before any of this run's data is
-//   written (lyft.ts); a failed KV write fails the run with nothing written.
+//   written (api.ts); a failed KV write fails the run with nothing written.
 // - The row is the day's (UTC, as the old workflow's `date +%F`), and a
 //   re-run that day replaces it.
 // - Lifetime totals don't go down: a read below the last day's is another
@@ -9,7 +9,7 @@
 
 import type { DB } from "../db";
 import type { Tokens } from "../tokens";
-import { DEGRADED_SECONDS, grant, memberStats, type Fetch } from "./lyft";
+import { DEGRADED_SECONDS, grant, memberStats, type Fetch } from "./api";
 
 export interface Deps {
 	fetch: Fetch;

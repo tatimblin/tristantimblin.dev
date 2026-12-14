@@ -5,9 +5,13 @@
   "type": "module",
   "exports": {
     "./amc": "./src/amc.ts",
+    "./bike": "./src/bike.ts",
     "./time": "./src/time.ts"
   },
   "files": [
     "src"
-  ]
+  ],
+  "dependencies": {
+    "zod": "^4.3.6"
+  }
 }

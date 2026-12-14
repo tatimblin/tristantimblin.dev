@@ -51,6 +51,9 @@
     "packages/domain": {
       "name": "@whois/domain",
       "version": "0.0.1",
+      "dependencies": {
+        "zod": "^4.3.6",
+      },
     },
     "theme/design-system": {
       "name": "@whois/design-system",

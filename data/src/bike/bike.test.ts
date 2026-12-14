@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import { BikeMonths } from "@whois/domain/bike";
 import { readFileSync } from "node:fs";
 import type { Statement } from "../db";
 import { fakeKV, testDB } from "../db.test-helper";
@@ -6,9 +7,9 @@ import { BadInput, type Env } from "../source";
 import { collect, type Deps } from "./collect";
 import { importSQL } from "./import";
 import { tokensOf, type Tokens } from "../tokens";
-import { deviceHeaders, GQL_URL, REFRESH_KEY, TOKEN_URL } from "./lyft";
+import { deviceHeaders, GQL_URL, REFRESH_KEY, TOKEN_URL } from "./api";
 import { snapshot } from "./read";
-import { bikeMonths, bikeTotals, longestRide } from "./tools";
+import { bikeLongest, bikeMonths, bikeTotals } from "./tools";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
@@ -258,7 +259,7 @@ describe("tools", () => {
 	}
 
 	test("totals: the latest day's lifetime figures", async () => {
-		expect(await bikeTotals(testDB())).toEqual({ through: null });
+		expect(await bikeTotals(testDB())).toEqual({ through: null, rides: 0, miles: 0, hours: 0, mph: 0, logSince: null, sinceLog: { rides: 0, miles: 0 } });
 		expect(await bikeTotals(await imported())).toEqual({
 			through: "2026-12-13",
 			rides: 1135,
@@ -294,15 +295,15 @@ describe("tools", () => {
 		for (const months of ["0", "-1", "1.5", "lots"]) await expect(bikeMonths(db, { months })).rejects.toBeInstanceOf(BadInput);
 	});
 
-	test("longest_ride: not available yet, then a day and a length, never a station or a time", async () => {
+	test("longest: not available yet, then a day and a length, never a station or a time", async () => {
 		const db = await imported();
-		expect(await longestRide(db)).toEqual({ available: false, note: expect.stringMatching(/^Not available yet/) });
+		expect(await bikeLongest(db)).toEqual({ available: false, date: null, miles: null, minutes: null, bikeType: null, note: expect.stringMatching(/^Not available yet/) });
 		const raw = JSON.stringify({ startStation: "Home St & 1st", endStation: "Office Ave", lat: 37.77 });
 		db.sqlite
 			.query("INSERT INTO bike_rides (id, started_at, ended_at, duration, distance, bike_type, cost_cents, raw) VALUES ('a', ?1, ?2, 2700, 9.44, 'ebike', 350, ?3), ('b', ?1, ?2, 600, 2, 'classic', 0, ?3)")
 			.run(Date.parse("2026-12-01T02:30:00Z") / 1000, Date.parse("2026-12-01T03:15:00Z") / 1000, raw);
 		// 02:30 UTC on the 1st is the evening of Nov 30 in San Francisco.
-		expect(await longestRide(db)).toEqual({ available: true, date: "2026-11-30", miles: 9.4, minutes: 45, bikeType: "ebike" });
+		expect(await bikeLongest(db)).toEqual({ available: true, date: "2026-11-30", miles: 9.4, minutes: 45, bikeType: "ebike", note: null });
 	});
 
 	test("public outputs carry no ride's stations, times or cost", async () => {
@@ -314,18 +315,29 @@ describe("tools", () => {
 			await snapshot(db),
 			await bikeTotals(db),
 			await bikeMonths(db, { months: 36 }),
-			await longestRide(db),
+			await bikeLongest(db),
 			...(await Promise.all(Object.values(bike.tools).map((t) => t(db, {}, { DB: db })))),
 		]);
 		for (const secret of ["Home St", "Office Ave", "37.7749", "ride-77", "1764556200", "98765", "02:30"]) expect(out).not.toContain(secret);
 	});
 
-	test("the tools are reachable by name, longest_ride included, over GET and RPC", async () => {
+	test("the tools are reachable by name, longest included, over GET and RPC", async () => {
 		const db = await imported();
 		const worker = new Data({} as never, { DB: db } as Env);
-		const res = await worker.fetch(new Request("https://d/v1/bike/longest_ride"));
+		const res = await worker.fetch(new Request("https://d/v1/bike/longest"));
 		expect(await res.json()).toMatchObject({ available: false });
 		expect(await worker.call("bike", "totals")).toMatchObject({ rides: 1135 });
 		expect((await worker.fetch(new Request("https://d/v1/bike/months?months=nope"))).status).toBe(400);
+	});
+});
+
+describe("contract", () => {
+	test("months parses with the schema /ask reads it with (@whois/domain/bike), empty and full", async () => {
+		const db = testDB();
+		expect(BikeMonths.parse(await bikeMonths(db, {}))).toEqual(await bikeMonths(db, {}));
+		db.sqlite.exec(importSQL(CSV));
+		const full = await bikeMonths(db, { months: 36 });
+		expect(full.series.some((m) => m.known && m.to)).toBe(true);
+		expect(BikeMonths.parse(full)).toEqual(full);
 	});
 });

@@ -2,6 +2,7 @@
 // aggregates only: lifetime totals and months from bike_daily, and from
 // bike_rides (private: stations) only a ride's day, length and bike type.
 
+import { addDays, localDate } from "@whois/domain/time";
 import type { DB } from "../db";
 import { wholeNumber } from "../source";
 
@@ -17,12 +18,13 @@ interface Day {
 const days = async (db: DB) =>
 	(await db.prepare("SELECT date, rides, distance, duration FROM bike_daily ORDER BY date").all<Day>()).results;
 
-/** Lifetime totals as of the latest day read, and how much of it the log covers. */
+/** Lifetime totals as of the latest day read, and how much of it the log
+ *  covers. An empty log answers the same keys, zeroed, `through: null`. */
 export async function bikeTotals(db: DB) {
 	const rows = await days(db);
 	const first = rows[0];
 	const last = rows.at(-1);
-	if (!first || !last) return { through: null };
+	if (!first || !last) return { through: null, rides: 0, miles: 0, hours: 0, mph: 0, logSince: null, sinceLog: { rides: 0, miles: 0 } };
 	const hours = last.duration / 3600;
 	return {
 		through: last.date,
@@ -60,7 +62,7 @@ export async function bikeMonths(db: DB, input: { months?: unknown }) {
 		if (!end) return { month: key, known: false as const };
 		const before = rows.filter((r) => r.date < key).at(-1);
 		const base = before ?? inMonth[0]!;
-		const next = before && new Date(Date.parse(before.date) + 86400_000).toISOString().slice(0, 10);
+		const next = before && addDays(before.date, 1);
 		const from = !before ? inMonth[0]!.date : next !== `${key}-01` ? next : undefined;
 		return {
 			month: key,
@@ -77,19 +79,23 @@ export async function bikeMonths(db: DB, input: { months?: unknown }) {
 }
 
 /** The longest ride by distance. Rides aren't collected yet (bike_rides is
- *  empty until the ride-history query is known), and until then this says so. */
-export async function longestRide(db: DB) {
+ *  empty until the ride-history query is known), and until then this says so
+ *  in `note`, with the same keys null. */
+export async function bikeLongest(db: DB) {
 	const r = await db
 		.prepare("SELECT started_at, duration, distance, bike_type FROM bike_rides WHERE distance IS NOT NULL ORDER BY distance DESC, started_at LIMIT 1")
 		.first<{ started_at: number; duration: number | null; distance: number; bike_type: string | null }>();
-	if (!r) return { available: false as const, note: "Not available yet: only lifetime totals are collected, not individual rides." };
-	// The day only, Pacific: never the time or the stations.
-	const date = new Date(r.started_at * 1000).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+	if (!r) {
+		const note = "Not available yet: only lifetime totals are collected, not individual rides.";
+		return { available: false, date: null, miles: null, minutes: null, bikeType: null, note };
+	}
 	return {
-		available: true as const,
-		date,
+		available: true,
+		// The day only, Pacific: never the time or the stations.
+		date: localDate(new Date(r.started_at * 1000)),
 		miles: round(r.distance),
-		...(r.duration !== null ? { minutes: Math.round(r.duration / 60) } : {}),
-		...(r.bike_type ? { bikeType: r.bike_type } : {}),
+		minutes: r.duration !== null ? Math.round(r.duration / 60) : null,
+		bikeType: r.bike_type || null,
+		note: null,
 	};
 }
