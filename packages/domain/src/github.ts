@@ -6,9 +6,11 @@
 import { z } from "zod";
 import { IsoDay } from "./schema";
 
-const Contributions = z.object({
+/** github `contributions({ days })`. Nothing stored: the same keys, `from`
+ *  and `through` null. */
+export const GithubContributions = z.object({
 	/** The span counted: `days` days through the last day stored (the
-	 *  nightly read, so today barely begun). Null when nothing is stored. */
+	 *  nightly read, so today barely begun). */
 	from: IsoDay.nullable(),
 	through: IsoDay.nullable(),
 	/** The contribution calendar's count, private repositories included. */
@@ -16,18 +18,11 @@ const Contributions = z.object({
 	/** Days with any contribution. */
 	active: z.number().int().min(0),
 	busiest: z.object({ date: IsoDay, contributions: z.number().int().min(0) }).nullable(),
+	/** Commits to repositories it knows, and the top five by language and by public project. */
+	commits: z.number().int().min(0),
+	languages: z.array(z.object({ language: z.string(), commits: z.number().int().min(0) })),
+	projects: z.array(z.object({ name: z.string(), url: z.string().nullable(), commits: z.number().int().min(0) })),
 });
-
-/** The data Worker's older answer (`to`, `activeDays`, `busiestDay`, and a
- *  bare `{ days, contributions: 0 }` when empty), mapped onto the new keys:
- *  it deploys apart from /ask, so /ask reads both shapes until it has moved. */
-const fromOld = (raw: unknown) => {
-	if (!raw || typeof raw !== "object" || "through" in raw) return raw;
-	const r = raw as Record<string, unknown>;
-	return { from: r.from ?? null, through: r.to ?? null, contributions: r.contributions, active: r.activeDays ?? 0, busiest: r.busiestDay ?? null };
-};
-
-export const GithubContributions = z.preprocess(fromOld, Contributions);
 export type GithubContributions = z.infer<typeof GithubContributions>;
 
 const Run = z.object({ days: z.number().int().min(1), from: IsoDay, through: IsoDay });

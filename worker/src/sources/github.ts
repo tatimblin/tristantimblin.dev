@@ -8,6 +8,5 @@ import { GithubContributions } from "@whois/domain/github";
 import { defineRpc, RPC_TTL } from "../core/source";
 
 /** github `contributions({ days })`: the calendar over the last `days` days
- *  (up to 730) through the last day stored. Only the fields read here are
- *  checked; the languages and projects pass through unread. */
+ *  (up to 730) through the last day stored. */
 export const githubContributions = defineRpc({ source: "github", tool: "contributions", ttlSeconds: RPC_TTL, parse: (raw) => GithubContributions.parse(raw) });

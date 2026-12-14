@@ -3,7 +3,7 @@ import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
 import { memoryLoader } from "../core/source";
 import { localDate } from "@whois/domain/time";
-import { dataStub, testLoader } from "../../test-support/data-stub";
+import { testLoader } from "../../test-support/data-stub";
 
 /** Runs activity on the stand-in Data Worker, as of `today`. */
 async function run(input: Record<string, unknown>, today = "2026-12-12") {
@@ -68,7 +68,7 @@ describe("activity: gym", () => {
 		expectNone(o, "This week only began today, and my gym log runs through yesterday, so there's nothing in it yet.");
 	});
 	test("an empty log: no card, and why", async () => {
-		expectNone(await runEmpty({ source: "gym", measure: "days", period: "last_week" }, "hevy.weeks"), "My gym log has nothing for the week of Nov 30.");
+		expectNone(await runEmpty({ source: "gym", measure: "days", period: "last_week" }, "hevy.weeks"), "My gym log is empty right now.");
 	});
 	test("no Data Worker: it can't reach it, no card", async () => {
 		expectUnreachable(await runUnreachable({ source: "gym", measure: "days", period: "this_week" }));
@@ -257,48 +257,5 @@ describe("activity: bike", () => {
 		const o = await run({ source: "bike", measure: "days", period: "this_month" });
 		expect(o.ok).toBe(false);
 		expect(o.refused).toBe("bike counts rides, not days.");
-	});
-});
-
-// The data Worker is moving github.contributions and hevy.weeks to one-word
-// keys and `through` (recipe A); it deploys apart from /ask, so /ask reads
-// both shapes until it has. The stand-in still answers the old one: this
-// rewrites its answers into the new one, and the output must not change.
-describe("activity: the old and new data Worker shapes read the same", () => {
-	type Raw = Record<string, unknown>;
-	const toNew = (name: string, a: Raw): Raw => {
-		if (name === "github.contributions") {
-			const { to, activeDays, busiestDay, publicProjects, days: _, ...rest } = a;
-			return to === undefined
-				? { from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] }
-				: { ...rest, through: to, active: activeDays, busiest: busiestDay, projects: publicProjects };
-		}
-		if (name === "hevy.weeks") return { ...a, weeks: (a.weeks as Raw[]).map(({ to, ...w }) => ({ ...w, through: to })) };
-		return a;
-	};
-	const runNew = (input: Record<string, unknown>, today = "2026-12-12", empty: string[] = []) => {
-		const old = dataStub(today, [], { empty });
-		const rpc = { call: async (source: string, tool: string, i?: Record<string, unknown>) => toNew(`${source}.${tool}`, (await old.call(source, tool, i)) as Raw) };
-		return REGISTRY.run(REGISTRY.call("activity", input, today)!, { load: memoryLoader(() => "", { rpc }), today });
-	};
-	const cases: [Record<string, unknown>, string][] = [
-		[{ source: "gym", measure: "days", period: "this_week" }, "2026-12-12"],
-		[{ source: "gym", measure: "workouts", period: "last_week" }, "2026-12-12"],
-		[{ source: "code", measure: "contributions", period: "this_week" }, "2026-12-12"],
-		[{ source: "code", measure: "days", period: "last_week" }, "2026-12-12"],
-		[{ source: "code", measure: "contributions", period: "last_30_days" }, "2026-12-13"],
-	];
-	for (const [input, today] of cases)
-		test(`${input.source} ${input.measure} ${input.period}`, async () => {
-			expect(await runNew(input, today)).toEqual(await run(input, today));
-		});
-	test("an empty GitHub log, new shape (`through` null): no card, and why", async () => {
-		expectNone(await runNew({ source: "code", measure: "contributions", period: "this_week" }, "2026-12-12", ["github.contributions"]), "My GitHub log is empty right now.");
-	});
-	test("an empty gym log, new shape (`through` null): no card, and why", async () => {
-		const old = dataStub("2026-12-12");
-		const rpc = { call: async (source: string, tool: string, i?: Record<string, unknown>) => (tool === "weeks" ? { through: null, plan: "Tuesday to Saturday", weeks: [] } : old.call(source, tool, i)) };
-		const o = await REGISTRY.run(REGISTRY.call("activity", { source: "gym", measure: "days", period: "this_week" }, "2026-12-12")!, { load: memoryLoader(() => "", { rpc }), today: "2026-12-12" });
-		expectNone(o, "My gym log is empty right now.");
 	});
 });

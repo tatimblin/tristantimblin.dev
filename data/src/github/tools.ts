@@ -14,13 +14,12 @@ const login = async (db: DB) =>
 
 /** Contributions over the last `days` days (default 30, up to 730): the
  *  total, active days, the busiest day, and commits by language and by
- *  public project. /ask reads this answer (@whois/domain/github), and the
- *  two Workers deploy apart, so its keys (`to`, the camelCase ones, the
- *  short empty answer) change only by a both-shapes step first. */
+ *  public project. /ask reads this answer (@whois/domain/github). Nothing
+ *  stored: the same keys, `from` and `through` null. */
 export async function contributions(db: DB, input: { days?: unknown }) {
 	const n = wholeNumber(input.days, "days", { max: 730, dflt: 30 });
 	const last = await db.prepare("SELECT max(date) AS d FROM github_days").first<{ d: string | null }>();
-	if (!last?.d) return { days: n, contributions: 0 };
+	if (!last?.d) return { from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] };
 	const from = dayBefore(last.d, n - 1);
 	const cal = await db
 		.prepare("SELECT date, count FROM github_days WHERE date >= ?1 ORDER BY count DESC, date DESC")
@@ -50,13 +49,13 @@ export async function contributions(db: DB, input: { days?: unknown }) {
 	const top = cal.results[0];
 	return {
 		from,
-		to: last.d,
+		through: last.d,
 		contributions: cal.results.reduce((s, d) => s + d.count, 0),
-		activeDays: cal.results.filter((d) => d.count > 0).length,
-		busiestDay: top && top.count > 0 ? { date: top.date, contributions: top.count } : null,
+		active: cal.results.filter((d) => d.count > 0).length,
+		busiest: top && top.count > 0 ? { date: top.date, contributions: top.count } : null,
 		commits: total,
 		languages: [...langs].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([language, commits]) => ({ language, commits })),
-		publicProjects: [...projects.values()].sort((a, b) => b.commits - a.commits).slice(0, 5),
+		projects: [...projects.values()].sort((a, b) => b.commits - a.commits).slice(0, 5),
 	};
 }
 

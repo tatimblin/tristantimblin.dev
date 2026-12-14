@@ -12,11 +12,15 @@ import { loadHistory, loadTemplates, loadWorkouts } from "./read";
 
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+const PLAN = "Tuesday to Saturday";
+const synced = async (db: DB) => !!(await db.prepare("SELECT 1 FROM hevy_state WHERE key = 'synced_at'").first());
 
 /** Calendar weeks, Monday to Sunday, oldest first: days trained, workouts,
- *  work sets, effort (the card's measure) and planned days hit. */
+ *  work sets, effort (the card's measure) and planned days hit. Before the
+ *  first sync, `through` is null and there are no weeks. */
 export async function hevyWeeks(db: DB, input: { weeks?: unknown }, ctx: Ctx) {
 	const n = wholeNumber(input.weeks, "weeks", { max: 26, dflt: 8 });
+	if (!(await synced(db))) return { through: null, plan: PLAN, weeks: [] };
 	const last = lastDay(dayOf(ctx.now));
 	const first = addDays(mondayOf(last), -(n - 1) * WEEK_DAYS);
 	const workouts = (await loadWorkouts(db, first)).filter((w) => localDate(w.start_time) <= last);
@@ -34,7 +38,7 @@ export async function hevyWeeks(db: DB, input: { weeks?: unknown }, ctx: Ctx) {
 		const planned = days.filter((d) => PLANNED_DAYS.includes(weekday(d)));
 		return {
 			from,
-			to: addDays(from, WEEK_DAYS - 1),
+			through: addDays(from, WEEK_DAYS - 1),
 			daysElapsed: days.length,
 			daysTrained: days.filter((d) => byDate.has(d)).length,
 			workouts: days.reduce((s, d) => s + (byDate.get(d)?.workouts ?? 0), 0),
@@ -44,7 +48,7 @@ export async function hevyWeeks(db: DB, input: { weeks?: unknown }, ctx: Ctx) {
 			plannedDaysHit: planned.filter((d) => (efforts[d] ?? 0) > 0).length,
 		};
 	});
-	return { through: last, plan: "Tuesday to Saturday", weeks };
+	return { through: last, plan: PLAN, weeks };
 }
 
 /** Work sets per Hevy muscle group over the last `days` days: a full set to
@@ -52,7 +56,7 @@ export async function hevyWeeks(db: DB, input: { weeks?: unknown }, ctx: Ctx) {
  *  Before the first sync, `from` and `through` are null. */
 export async function hevyMuscles(db: DB, input: { days?: unknown }, ctx: Ctx) {
 	const days = wholeNumber(input.days, "days", { min: 7, max: 90, dflt: 28 });
-	if (!(await db.prepare("SELECT 1 FROM hevy_state WHERE key = 'synced_at'").first())) return { from: null, through: null, groups: [] };
+	if (!(await synced(db))) return { from: null, through: null, groups: [] };
 	const last = lastDay(dayOf(ctx.now));
 	const workouts = await loadWorkouts(db, addDays(last, -(days - 1)));
 	const sets: Record<string, number> = muscleHeat(workouts, await loadTemplates(db), last, { windowDays: days, halfLife: Infinity });

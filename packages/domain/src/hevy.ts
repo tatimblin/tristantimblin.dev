@@ -22,29 +22,13 @@ export const HevyWeek = z.object({
 });
 export type HevyWeek = z.infer<typeof HevyWeek>;
 
-/** The data Worker's older answer (each week's `to`), mapped onto `through`:
- *  it deploys apart from /ask, so /ask reads both shapes until it has moved. */
-const fromOld = (raw: unknown) => {
-	const r = raw as { weeks?: unknown } | null;
-	if (!r || !Array.isArray(r.weeks)) return raw;
-	const weeks = r.weeks.map((w) => {
-		if (!w || typeof w !== "object" || !("to" in w)) return w;
-		const { to, ...rest } = w as Record<string, unknown>;
-		return { ...rest, through: to };
-	});
-	return { ...r, weeks };
-};
-
-/** hevy `weeks`. An empty DB answers the same keys, `through` null. */
-export const HevyWeeks = z.preprocess(
-	fromOld,
-	z.object({
-		/** The last day counted: yesterday, Pacific (nothing says he's at the
-		 *  gym today); null before the first sync. */
-		through: IsoDay.nullable(),
-		plan: z.string(),
-		/** Calendar weeks, Monday to Sunday, oldest first. */
-		weeks: z.array(HevyWeek),
-	}),
-);
+/** hevy `weeks`. An empty DB answers the same keys, `through` null, no weeks. */
+export const HevyWeeks = z.object({
+	/** The last day counted: yesterday, Pacific (nothing says he's at the
+	 *  gym today); null before the first sync. */
+	through: IsoDay.nullable(),
+	plan: z.string(),
+	/** Calendar weeks, Monday to Sunday, oldest first; none before the first sync. */
+	weeks: z.array(HevyWeek),
+});
 export type HevyWeeks = z.infer<typeof HevyWeeks>;
