@@ -333,7 +333,7 @@ describe("collect", () => {
 });
 
 describe("the committed file", () => {
-	test("its 14 seasons round-trip through the tables byte for byte", async () => {
+	test("its seasons round-trip through the tables byte for byte", async () => {
 		const committed = readFileSync(new URL("../../../src/data/volo.json", import.meta.url), "utf8");
 		const file = JSON.parse(committed) as { updated: string; username: string; seasons: Season[] };
 		const db = testDB();
