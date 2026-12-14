@@ -34,10 +34,9 @@ export interface Dataset<T> extends SourceBase {
 	parse(text: string): T;
 }
 
-/** What a live source may use to read: the surface's fetch and its vars. */
-export interface LiveIO {
+/** What a live source may use to read: the surface's fetch. */
+interface LiveIO {
 	fetch: typeof fetch;
-	env: Record<string, string | undefined>;
 }
 
 export interface Live<T> extends SourceBase {
@@ -92,11 +91,11 @@ export const loadKey = (s: { name: string; kind: string }, input?: RpcInput) =>
 
 /** A loader over datasets' text in hand (test fixtures, the evals).
  *  Live sources go to `live` (by name) when it has one, else their own
- *  `read` with `io`. RPC sources go to `rpc` (a stand-in Data Worker), and
+ *  `read`. RPC sources go to `rpc` (a stand-in Data Worker), and
  *  throw without one. */
 export function memoryLoader(
 	text: (name: string) => string | Promise<string>,
-	opts: { live?: Record<string, () => Promise<unknown>>; io?: LiveIO; rpc?: DataService } = {},
+	opts: { live?: Record<string, () => Promise<unknown>>; rpc?: DataService } = {},
 ): Load {
 	return (async <T>(s: Source<T>, input?: RpcInput): Promise<T> => {
 		if (s.kind === "dataset") return s.parse(await text(s.name));
@@ -106,6 +105,6 @@ export function memoryLoader(
 		}
 		const own = opts.live?.[s.name];
 		if (own) return (await own()) as T;
-		return s.read(opts.io ?? { fetch: globalThis.fetch, env: {} });
+		return s.read({ fetch: globalThis.fetch });
 	}) as Load;
 }

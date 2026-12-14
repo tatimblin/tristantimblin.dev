@@ -35,7 +35,7 @@ export const MAX_QUESTION = 200;
 
 /** Ask the core a question, as if typed: its answer prints below. A union
  *  of one, so a new kind of action is a new member, not a new shape. */
-export const AskAction = z.object({ type: z.literal("ask"), prompt: z.string().min(1).max(200) });
+const AskAction = z.object({ type: z.literal("ask"), prompt: z.string().min(1).max(200) });
 export const Action = z.discriminatedUnion("type", [AskAction]);
 export type Action = z.infer<typeof Action>;
 
@@ -50,7 +50,7 @@ export type Button = z.infer<typeof Button>;
 
 /** The first event of every stream. `v` is the protocol version; `id` names
  *  this answer (a message, in later multi-turn terms). */
-export const StartEvent = z.object({ type: z.literal("start"), v: z.literal(2), id: Id });
+const StartEvent = z.object({ type: z.literal("start"), v: z.literal(2), id: Id });
 
 /** Words in Tristan's voice. A repeated id appends `delta` to the same
  *  paragraph (sentences streaming in); a new id starts a new paragraph.
@@ -60,7 +60,7 @@ export const StartEvent = z.object({ type: z.literal("start"), v: z.literal(2), 
  *  event of an id says it for the paragraph. */
 export const TextEvent = z.object({ type: z.literal("text"), id: Id, delta: z.string(), by: z.enum(["model", "template"]).optional() });
 
-export const ToolArgs = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()).max(8)]));
+const ToolArgs = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()).max(8)]));
 
 /** A tool the answer used, shown as a dim line so visitors see what ran. It
  *  comes `running` when the tool starts; the same id comes again `done` or
@@ -100,7 +100,7 @@ export const HeadingEvent = z.object({ type: z.literal("heading"), id: Id, runs:
 
 /** One of Tristan's drawings, by name, slapped on the widget whose id is
  *  `target`, like a sticker. Only when the drawing fits what it's about. */
-export const DoodleEvent = z.object({ type: z.literal("doodle"), id: Id, target: Id, sticker: z.string().regex(/^[a-z][a-z0-9-]*$/) });
+const DoodleEvent = z.object({ type: z.literal("doodle"), id: Id, target: Id, sticker: z.string().regex(/^[a-z][a-z0-9-]*$/) });
 
 /** Questions (or links) to offer next. `id` per item is stable (a registry
  *  id like `rides.lifetime`); a repeated event id replaces the set. */
@@ -112,7 +112,7 @@ export const SuggestEvent = z.object({
 
 /** A refusal for being over a limit: the visitor's rate, the day's budget,
  *  or the conversation's length. The page shows its text plainly. */
-export const LimitEvent = z.object({ type: z.literal("limit"), reason: z.enum(["rate", "budget", "turns"]), text: z.string() });
+const LimitEvent = z.object({ type: z.literal("limit"), reason: z.enum(["rate", "budget", "turns"]), text: z.string() });
 
 /** Something went wrong; the text is safe to show. `id`, when given, is what
  *  it's about (a widget, a tool). */
@@ -123,14 +123,14 @@ export const ErrorEvent = z.object({ type: z.literal("error"), id: Id.optional()
  *  page keeps the newest and sends it back with the next question; it never
  *  reads inside it. A client that doesn't know it skips it (and stays
  *  single-turn). */
-export const StateEvent = z.object({ type: z.literal("state"), id: Id, state: SignedState });
+const StateEvent = z.object({ type: z.literal("state"), id: Id, state: SignedState });
 
 /** A dim aside about the answer, not in Tristan's voice: "(starting a new
  *  conversation)". */
-export const NoteEvent = z.object({ type: z.literal("note"), id: Id, text: z.string().min(1).max(200) });
+const NoteEvent = z.object({ type: z.literal("note"), id: Id, text: z.string().min(1).max(200) });
 
 /** The end of one answer. */
-export const DoneEvent = z.object({ type: z.literal("done") });
+const DoneEvent = z.object({ type: z.literal("done") });
 
 export const AskEvent = z.discriminatedUnion("type", [
 	StartEvent,
@@ -147,18 +147,18 @@ export const AskEvent = z.discriminatedUnion("type", [
 	DoneEvent,
 ]);
 export type AskEvent = z.infer<typeof AskEvent>;
-export type StartEvent = z.infer<typeof StartEvent>;
+type StartEvent = z.infer<typeof StartEvent>;
 export type TextEvent = z.infer<typeof TextEvent>;
 export type ToolEvent = z.infer<typeof ToolEvent>;
 export type WidgetEvent = z.infer<typeof WidgetEvent>;
 export type HeadingEvent = z.infer<typeof HeadingEvent>;
-export type DoodleEvent = z.infer<typeof DoodleEvent>;
+type DoodleEvent = z.infer<typeof DoodleEvent>;
 export type SuggestEvent = z.infer<typeof SuggestEvent>;
-export type LimitEvent = z.infer<typeof LimitEvent>;
+type LimitEvent = z.infer<typeof LimitEvent>;
 export type ErrorEvent = z.infer<typeof ErrorEvent>;
-export type DoneEvent = z.infer<typeof DoneEvent>;
-export type StateEvent = z.infer<typeof StateEvent>;
-export type NoteEvent = z.infer<typeof NoteEvent>;
+type DoneEvent = z.infer<typeof DoneEvent>;
+type StateEvent = z.infer<typeof StateEvent>;
+type NoteEvent = z.infer<typeof NoteEvent>;
 
 // WIDGET KINDS --------------------------------------------------------------
 // Each kind (`stat@1`, `list@1`, `quote@2`, ...) is a module in

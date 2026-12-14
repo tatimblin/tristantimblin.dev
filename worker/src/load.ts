@@ -20,15 +20,13 @@
 import { loadKey, type Dataset, type DataService, type Live, type Load, type Rpc, type RpcInput, type Source } from "./core/source";
 
 /** How long the site gets to send a dataset. */
-export const SITE_TIMEOUT_MS = 3000;
+const SITE_TIMEOUT_MS = 3000;
 
 export type From = "site" | "rpc";
 
 export interface WorkerLoaderOptions {
 	/** The site's origin, "https://tristantimblin.dev", for the datasets it publishes. */
 	siteUrl?: string;
-	/** The Worker's vars, for live sources. */
-	env?: Record<string, string | undefined>;
 	/** The Data Worker (the DATA service binding), for RPC sources. */
 	data?: DataService;
 	fetch?: typeof fetch;
@@ -39,7 +37,7 @@ export interface WorkerLoaderOptions {
 }
 
 /** The published URL of a dataset. */
-export const datasetUrl = (siteUrl: string, name: string) => new URL(`/chat-data/${encodeURIComponent(name)}`, siteUrl).toString();
+const datasetUrl = (siteUrl: string, name: string) => new URL(`/chat-data/${encodeURIComponent(name)}`, siteUrl).toString();
 
 export function workerLoader(o: WorkerLoaderOptions): Load {
 	const fetchImpl = o.fetch ?? fetch;
@@ -68,7 +66,7 @@ export function workerLoader(o: WorkerLoaderOptions): Load {
 	}
 
 	async function live<T>(l: Live<T>): Promise<T> {
-		const value = await l.read({ fetch: fetchImpl, env: o.env ?? {} });
+		const value = await l.read({ fetch: fetchImpl });
 		if (value !== null && value !== undefined) remember(l.name, value, l.ttlSeconds);
 		return value;
 	}

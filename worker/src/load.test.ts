@@ -6,7 +6,7 @@ import { defineLive, memoryLoader } from "./core/source";
 import { readFileSync } from "node:fs";
 import { workerLoader, type WorkerLoaderOptions } from "./load";
 import { bikeTotals } from "./sources/bike";
-import { spotify } from "./sources/music";
+import { spotify, SPOTIFY_SSE_URL } from "./sources/spotify";
 import { postsIndex } from "./sources/posts";
 import { dataStub } from "../test-support/data-stub";
 
@@ -102,11 +102,11 @@ describe("datasets", () => {
 });
 
 describe("live sources", () => {
-	test("Spotify is read with the Worker's fetch and vars, and a result reused for 20 seconds", async () => {
+	test("Spotify is read with the Worker's fetch, and a result reused for 20 seconds", async () => {
 		const sse = `data: ${JSON.stringify({ track: "New Slang", artists: [{ name: "The Shins" }], playing: true })}\n\n`;
-		const s = setup(() => new Response(sse), { env: { SPOTIFY_SSE_URL: "https://feed.test/" } });
+		const s = setup(() => new Response(sse));
 		expect(await s.load(spotify)).toEqual({ playing: true, track: "New Slang", artists: "The Shins" });
-		expect(s.calls).toEqual(["https://feed.test/"]);
+		expect(s.calls).toEqual([SPOTIFY_SSE_URL]);
 		await s.load(spotify);
 		expect(s.calls.length).toBe(1);
 		s.tick(21);
@@ -129,7 +129,7 @@ describe("the datasets", () => {
 	// The site publishes one dataset, the posts index
 	// (src/pages/chat-data/posts.json.ts). A new one needs its route there too.
 	test("the one dataset is the one the site publishes", () => {
-		expect(REGISTRY.datasets.map((d) => d.name)).toEqual(["posts.json"]);
+		expect([...REGISTRY.sources.values()].filter((s) => s.kind === "dataset").map((s) => s.name)).toEqual(["posts.json"]);
 	});
 });
 

@@ -81,7 +81,7 @@ export interface Expect {
 
 /** One turn of a case: the question, what's expected of any answer, and
  *  what's expected given the data and what the turn showed. */
-export interface GoldenTurn {
+interface GoldenTurn {
 	q: string;
 	expect?: Expect;
 	data?: (d: Data, v: TurnView) => Expect;
@@ -99,9 +99,9 @@ export interface GoldenCase {
 
 /** The most sentences a model reply may run to (the prompt asks for two;
  *  a gap in the log earns a third). */
-export const MAX_SENTENCES = 3;
+const MAX_SENTENCES = 3;
 
-export interface ToolLine {
+interface ToolLine {
 	id: string;
 	name: string;
 	/** As the tool line shows them: defaults left out. */
@@ -112,7 +112,7 @@ export interface ToolLine {
 	state: "running" | "done" | "error";
 }
 
-export interface WidgetView {
+interface WidgetView {
 	id: string;
 	kind: string;
 	title?: string;
@@ -242,7 +242,7 @@ export function merge(a: Expect = {}, b: Expect = {}): Expect {
 	return out;
 }
 
-export interface GradeInput {
+interface GradeInput {
 	view: TurnView;
 	expect: Expect;
 	/** The tools re-run (rerun). */

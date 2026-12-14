@@ -12,7 +12,7 @@ import { test, expect, type Page } from "./fixtures/test";
  * answer and a typed question says the AI isn't on. The page is pointed at
  * it with `window.__chatAskUrl` (read only under automation). A test that
  * scripts an answer routes it, with events that must pass the protocol's
- * checkEvent. The Spotify feed (worker/src/sources/music.ts's
+ * checkEvent. The Spotify feed (worker/src/sources/spotify.ts's
  * SPOTIFY_SSE_URL) is refused, so nothing here reaches the network.
  */
 

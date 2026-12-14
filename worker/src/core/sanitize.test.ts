@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { NowPlaying } from "../sources/music";
-import { parseNowPlaying } from "../sources/music";
+import type { NowPlaying } from "../sources/spotify";
+import { parseNowPlaying } from "../sources/spotify";
 import { ask, type Model } from "./ask";
 import { claudeModel } from "../ai/converse";
 import { fakeStream, text, use } from "../../test-support/fake-stream";

@@ -7,7 +7,7 @@
 import type { AskEvent, TextEvent } from "./events";
 
 /** A text paragraph as it stands, its deltas joined. */
-export type TextBlock = TextEvent & { text: string };
+type TextBlock = TextEvent & { text: string };
 
 /** What an event does to the screen:
  *  - `add`: a new block (a first id, or an event with no id of its own:

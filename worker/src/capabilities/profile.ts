@@ -13,7 +13,7 @@ import { z } from "zod";
 import { defineCapability } from "../core/capability";
 import { list } from "@whois/chat-protocol/cards";
 
-export interface ProfileLink {
+interface ProfileLink {
 	label: string;
 	href: string;
 	/** As said in a sentence: "tristantimblin.dev". */
@@ -59,7 +59,7 @@ export const PROFILE = {
 /** What the tool can be asked about: a closed list, so a question outside
  *  it is the decline tool's. */
 export const PROFILE_TOPICS = ["overview", "work", "location", "links", "chat"] as const;
-export type ProfileTopic = (typeof PROFILE_TOPICS)[number];
+type ProfileTopic = (typeof PROFILE_TOPICS)[number];
 
 const P = PROFILE;
 const link = (label: string) => P.links.find((l) => l.label === label)!;
@@ -130,7 +130,7 @@ export const profileFacts = (): string[] => [
 
 /** A question for each topic: the suggestion, and the templates that answer
  *  them for free when they're offered after an answer. */
-export const TOPIC_QUESTIONS: Record<ProfileTopic, string> = {
+const TOPIC_QUESTIONS: Record<ProfileTopic, string> = {
 	overview: "who is tristan?",
 	work: "what do you do?",
 	location: "where are you based?",

@@ -14,7 +14,7 @@
 
 import { z } from "zod";
 import { defineCapability, things } from "../core/capability";
-import { longDate, shortDate } from "@whois/chat-protocol/format";
+import { listOf, longDate, shortDate } from "@whois/chat-protocol/format";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
 import type { PostKind } from "@whois/domain/posts";
 import { postsIndex, postUrl, queryTerms, stem, SITE_ORIGIN, words } from "../sources/posts";
@@ -22,9 +22,9 @@ import { searchPosts, type Hit, type SearchResult } from "../sources/posts-searc
 import { list } from "@whois/chat-protocol/cards";
 
 /** The longest query the tool searches with. */
-export const MAX_QUERY = 80;
+const MAX_QUERY = 80;
 
-export const POST_LIMITS = [1, 2, 3, 4, 5] as const;
+const POST_LIMITS = [1, 2, 3, 4, 5] as const;
 
 /** "show me a demo": the newest one. */
 export const DEMO_QUESTION = "show me a demo";
@@ -33,13 +33,13 @@ export const DEMO_INPUT = { kind: "demo" as const, sort: "newest" as const, limi
 /** "what's your latest post about?": writing on the newest post (no
  *  question, no posts), for free (writing.ts's template), offered after
  *  the latest. */
-export const LATEST_ABOUT = "what's your latest post about?";
+const LATEST_ABOUT = "what's your latest post about?";
 export const LATEST_ABOUT_INPUT = { question: "", posts: [] as string[] };
 
 /** The whole list of posts, on the site. */
 export const POSTS_HOME = { href: `${SITE_ORIGIN}/txt/`, text: "tristantimblin.dev/txt" };
 
-export interface PostsResult extends SearchResult {
+interface PostsResult extends SearchResult {
 	/** The query's words that found something: words of Tristan's own posts,
 	 *  never the visitor's others, so the template and the card can say them. */
 	about: string;
@@ -65,7 +65,6 @@ export const monthYear = (date: string) => `${shortDate(date).split(" ")[0]} ${d
 /** What a post is called in a sentence: "Title" (February 2, 2026). */
 const said = (h: Hit) => `"${h.entry.title}" (${longDate(h.entry.date)})`;
 
-const listOf = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 /** "posts", "demos", or "posts and demos". */
 const noun = (kind: "any" | PostKind) => (kind === "txt" ? "posts" : kind === "demo" ? "demos" : "posts and demos");

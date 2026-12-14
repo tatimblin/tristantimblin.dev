@@ -28,7 +28,8 @@
 // conversation's `cid` (random, signed into its state) and the `turn`
 // (1 for the first). Never an IP, a user agent or the question.
 
-import { ask, isSuggestion, type AskOptions, type Load } from "./core/ask";
+import { ask, type AskOptions, type Load } from "./core/ask";
+import { REGISTRY } from "./capabilities";
 import { encodeEvent, MAX_QUESTION, type AskEvent } from "@whois/chat-protocol/events";
 import type { DataService } from "./core/source";
 import { importKey, newCid, randomKey, sign, verify } from "./core/transcript";
@@ -50,7 +51,6 @@ export interface Env {
 	/** Caps typed questions per visitor (wrangler.jsonc `ratelimits`). Missing
  *  in tests and `wrangler dev --env local`, where nothing is capped. */
 	ASK_LIMIT?: RateLimit;
-	SPOTIFY_SSE_URL?: string;
 	/** The Data Worker (`tristantimblin-data`), a service binding
 	 *  (wrangler.jsonc): its tools over RPC, for the RPC sources. Unbound,
 	 *  those capabilities say they can't reach it. */
@@ -82,7 +82,7 @@ export interface Env {
 
 /** A loader made per request, so its log lines carry the conversation
  *  (src/index.ts). */
-export interface LoadFor {
+interface LoadFor {
 	forLog(log: Log): Load;
 }
 
@@ -221,7 +221,7 @@ async function budgetStatus(req: Request, env: Env): Promise<Response> {
  *  keyed by IP, by the ASK_LIMIT binding: 10 a minute, set in wrangler.jsonc.
  *  Over the cap, the question gets SLOW_DOWN. Suggestions never count. */
 async function limited(env: Env, req: Request, q: string, log: Log): Promise<boolean> {
-	if (!env.ASK_LIMIT || !q.trim() || isSuggestion(q)) return false;
+	if (!env.ASK_LIMIT || !q.trim() || REGISTRY.isSuggestion(q)) return false;
 	const key = req.headers.get("cf-connecting-ip") ?? "unknown";
 	try {
 		return !(await env.ASK_LIMIT.limit({ key })).success;

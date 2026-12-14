@@ -23,23 +23,23 @@ import { tally } from "@whois/chat-protocol/cards";
 import { deltaWords, type TallyData } from "@whois/chat-protocol/cards/tally";
 
 export const SOURCES = ["gym", "code", "bike"] as const;
-export type ActivitySource = (typeof SOURCES)[number];
+type ActivitySource = (typeof SOURCES)[number];
 
-export const MEASURES = ["days", "workouts", "contributions", "rides"] as const;
-export type Measure = (typeof MEASURES)[number];
+const MEASURES = ["days", "workouts", "contributions", "rides"] as const;
+type Measure = (typeof MEASURES)[number];
 
-export const PERIODS = ["this_week", "last_week", "last_7_days", "last_30_days", "this_month", "last_month"] as const;
-export type Period = (typeof PERIODS)[number];
+const PERIODS = ["this_week", "last_week", "last_7_days", "last_30_days", "this_month", "last_month"] as const;
+type Period = (typeof PERIODS)[number];
 
 /** The measures each source counts, its default first. */
-export const MEASURES_OF: Record<ActivitySource, readonly Measure[]> = {
+const MEASURES_OF: Record<ActivitySource, readonly Measure[]> = {
 	gym: ["days", "workouts"],
 	code: ["contributions", "days"],
 	bike: ["rides"],
 };
 
 /** The periods each source can answer today. */
-export const PERIODS_OF: Record<ActivitySource, readonly Period[]> = {
+const PERIODS_OF: Record<ActivitySource, readonly Period[]> = {
 	gym: ["this_week", "last_week"],
 	code: ["this_week", "last_week", "last_7_days", "last_30_days"],
 	// The Data Worker counts rides by calendar month; a week of riding is the rides tool's.
@@ -87,7 +87,7 @@ export type Counted =
 	  }
 	| None;
 
-export type ActivityResult = Counted & { source: ActivitySource; measure: Measure; period: Period };
+type ActivityResult = Counted & { source: ActivitySource; measure: Measure; period: Period };
 
 // SHARED -----------------------------------------------------------------------
 //
@@ -320,9 +320,8 @@ async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Count
 const ADAPTERS: Record<ActivitySource, (m: Measure, p: Period, ctx: ToolContext) => Promise<Counted>> = { gym, code, bike };
 
 /** The template sentence: the lead, the count, then the rest. */
-export function activityText(r: ActivityResult | null): string {
+function activityText(r: Exclude<ActivityResult, None> | null): string {
 	if (!r) return "I can't reach my activity data right now.";
-	if ("none" in r) return r.none;
 	const say = SAY[r.source][r.measure]!;
 	const partial = r.card.window.partial;
 	const n = r.card.value;
@@ -359,7 +358,6 @@ export const activity = defineCapability({
 	toModel: (r) => (r ? ("none" in r ? { card: null, note: r.note } : { card: r.card, ...(r.note ? { note: r.note } : {}) }) : null),
 	facts: (r) => {
 		if (!r) return [];
-		if ("none" in r) return r.facts;
 		const c = r.card;
 		return [
 			...r.facts,
@@ -374,6 +372,6 @@ export const activity = defineCapability({
 		];
 	},
 	toText: (r) => activityText(r),
-	toWidget: (r) => (r && !("none" in r) ? tally.make({ name: SOURCE_NAME[r.source], title: `${SOURCE_TITLE[r.source]} · ${r.card.window.label}`, ...r.card }) : null),
+	toWidget: (r) => (r ? tally.make({ name: SOURCE_NAME[r.source], title: `${SOURCE_TITLE[r.source]} · ${r.card.window.label}`, ...r.card }) : null),
 	suggestions: [{ id: "activity.gym", label: "how many days did you train this week?", input: { source: "gym", measure: "days", period: "this_week" } }],
 });

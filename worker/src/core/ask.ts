@@ -115,9 +115,6 @@ const OPENING_TEXT = "Click either, or ask me something below.";
 
 const SHRUG = "More of me is still uploading.";
 
-/** True for a question the terminal suggests: it never reaches the model. */
-export const isSuggestion = (q: string, reg: Registry = REGISTRY, today?: string) => reg.isSuggestion(q, today);
-
 export type Ids = ReturnType<typeof ids>;
 
 const start = (id: Ids): AskEvent => ({ type: "start", v: 2, id: id("m") });
@@ -163,9 +160,6 @@ export const help = (t: Turn) => {
 
 /** The fixed answer to anything the tools don't cover. */
 export const shrug = (t: Turn) => closing(t, SHRUG, copy(t.registry).shrug);
-
-/** The suggestions on their own, after words that already closed the answer. */
-export const suggestions = (t: Turn): AskEvent => suggest(t.id, t.registry);
 
 /** What to ask next, after an answer that ran tools: follow-ups derived
  *  from the calls that worked (the registry's `followups`: each one free to
@@ -222,11 +216,11 @@ export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGe
  *  template quotes). Nothing when a widget was drawn, or none has one. */
 export function* lateWidget(t: Turn, ran: Ran[]): Generator<AskEvent> {
 	if (t.drew) return;
-	const w = t.registry.late(ran);
-	if (!w) return;
+	const late = t.registry.late(ran);
+	if (!late) return;
 	t.drew = true;
-	const from = ran.find((r) => r.ok && t.registry.get(r.call.name)?.lateWidget);
-	yield { type: "widget", id: t.id("w"), ...(from ? { tool: from.line } : {}), kind: w.kind, v: w.v, status: "ready", data: w.data, text: w.text };
+	const { widget: w, from } = late;
+	yield { type: "widget", id: t.id("w"), tool: from.line, kind: w.kind, v: w.v, status: "ready", data: w.data, text: w.text };
 }
 
 /** The template sentences for what ran: the no-model voice, and the

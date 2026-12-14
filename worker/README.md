@@ -97,7 +97,7 @@ logs every load as `{"event":"chat_data","name":…,"from":…}`. Three kinds:
   (The posts index is also bundled at deploy, `BUNDLED_INDEX` in
   `src/capabilities/writing.ts`, only for the prompt's contents list.)
 - **Live**: read on demand (the Spotify feed, `spotify` in
-  `src/sources/music.ts`).
+  `src/sources/spotify.ts`).
 
 So a data change never needs a Worker deploy. `SITE_URL` (`wrangler.jsonc`)
 is production's for a deploy and plain `wrangler dev`, and

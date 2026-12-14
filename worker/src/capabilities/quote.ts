@@ -32,7 +32,7 @@ import { INTRO, quoteCard, sectionOf, TXT_SLUGS } from "./writing";
 /** The most quotes a call shows. */
 export const MAX_QUOTES = 3;
 /** The longest quote the model may send. */
-export const MAX_QUOTE_TEXT = 600;
+const MAX_QUOTE_TEXT = 600;
 
 export interface Quoted {
 	entry: PostEntry;

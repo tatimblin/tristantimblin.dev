@@ -13,7 +13,7 @@ import { defineCard } from "./define";
 import { HttpsUrl, WidgetName } from "./schema";
 
 /** The most rows a list carries; a longer one is a tool's job to page. */
-export const MAX_LIST = 20;
+const MAX_LIST = 20;
 
 export const ListItem = z.object({
 	label: z.string().min(1),

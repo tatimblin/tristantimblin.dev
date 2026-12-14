@@ -23,7 +23,6 @@ export default {
 					forLog: (log) =>
 						workerLoader({
 							siteUrl: env.SITE_URL,
-							env: { SPOTIFY_SSE_URL: env.SPOTIFY_SSE_URL },
 							...(env.DATA ? { data: env.DATA } : {}),
 							memo,
 							log,

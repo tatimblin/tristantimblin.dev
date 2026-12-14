@@ -60,7 +60,7 @@
 
 import type { AskEvent } from "./events";
 
-export interface CleanOptions {
+interface CleanOptions {
 	/** Runs of spaces and tabs → one space, 3+ line breaks → 2, then trim. */
 	collapse?: boolean;
 	/** The longest the result may be, in UTF-16 units, "…" included. */

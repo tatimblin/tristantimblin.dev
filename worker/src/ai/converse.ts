@@ -50,7 +50,6 @@
 // to `onCost`, for the daily budget.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { REGISTRY } from "../capabilities";
 import { followups, help, lateWidget, NO_ANSWER, record, runTools, shrug, closing, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
 import { DECLINE_TOOL, DeclineInput, type Registry } from "../core/capability";
 import type { AskEvent } from "@whois/chat-protocol/events";
@@ -289,7 +288,7 @@ interface State {
  *  messages (the conversation so far, its last block marked for the cache,
  *  then the question). */
 function start(q: string, t: Turn, opts: ConverseOptions): State {
-	const reg = t.registry ?? REGISTRY;
+	const reg = t.registry;
 	return {
 		t,
 		reg,

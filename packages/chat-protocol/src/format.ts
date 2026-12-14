@@ -11,6 +11,9 @@ const MONTHS = [
 export const miles = (n: number) =>
 	n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
+/** ["a", "b", "c"] → "a, b and c"; `last` joins the final two (", or "). */
+export const listOf = (xs: string[], last = " and ") => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")}${last}${xs.at(-1)}`);
+
 /** 1133 → "1,133". */
 export const count = (n: number) => Math.round(n).toLocaleString("en-US");
 

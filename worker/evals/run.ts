@@ -38,8 +38,8 @@ import { readLog, turnLog, type LogLine, type TurnLog } from "./logs";
 /** The model label: which model the Worker was started on. The runner
  *  can't choose it (the Worker's CLAUDE_MODEL does); a Worker log, when
  *  given, confirms it. */
-export const MODEL_LABELS = { sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" } as const;
-export type ModelLabel = keyof typeof MODEL_LABELS;
+const MODEL_LABELS = { sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" } as const;
+type ModelLabel = keyof typeof MODEL_LABELS;
 
 /** The models a label may be served by: Sonnet 5.5's refusal fallback
  *  (ai/claude.ts) answers for it now and then. */
@@ -48,7 +48,7 @@ const SERVED: Record<ModelLabel, string[]> = { sonnet: ["claude-sonnet-5-5", "cl
 /** What one typed turn costs on average, in USD (worker/docs/archive/PLAN.md "Cost
  *  and limits"), for the estimate printed before a run. The ceiling uses
  *  the budget's per-turn reservation (budget/pricing.ts). */
-export const TURN_USD: Record<ModelLabel, number> = { sonnet: 0.01, haiku: 0.0005 };
+const TURN_USD: Record<ModelLabel, number> = { sonnet: 0.01, haiku: 0.0005 };
 
 export interface RunOptions {
 	url: string;
@@ -97,7 +97,7 @@ const defaultIo: Io = {
 
 export class Usage extends Error {}
 
-export function parseArgs(argv: string[]): RunOptions {
+function parseArgs(argv: string[]): RunOptions {
 	const o: Partial<RunOptions> & { repeat: number } = { ...DEFAULTS, data: DEFAULT_DATA };
 	const int = (flag: string, v: string | undefined, min: number) => {
 		const n = Number(v);
@@ -199,7 +199,7 @@ export interface Asked {
 }
 
 /** POSTs one question (with the state so far) and reads the NDJSON. */
-export async function askOnce(io: Io, url: string, q: string, state: unknown, timeoutMs: number): Promise<Omit<Asked, "attempts">> {
+async function askOnce(io: Io, url: string, q: string, state: unknown, timeoutMs: number): Promise<Omit<Asked, "attempts">> {
 	const t0 = io.now();
 	const events: AskEvent[] = [];
 	let malformed = 0;
@@ -250,7 +250,7 @@ export async function askOnce(io: Io, url: string, q: string, state: unknown, ti
 
 export type Status = "pass" | "fail" | "error";
 
-export interface TurnReport {
+interface TurnReport {
 	q: string;
 	status: Status;
 	used?: Used;
@@ -269,7 +269,7 @@ export interface TurnReport {
 	events?: AskEvent[];
 }
 
-export interface CaseReport {
+interface CaseReport {
 	id: string;
 	about: string;
 	rep: number;
@@ -310,7 +310,7 @@ interface Raw {
 
 /** Grades one case run's turns, in order, each against what the earlier
  *  ones left to ground in. */
-export async function gradeCase(c: GoldenCase, rep: number, raws: Raw[], d: Data, log: LogLine[] | null): Promise<CaseReport> {
+async function gradeCase(c: GoldenCase, rep: number, raws: Raw[], d: Data, log: LogLine[] | null): Promise<CaseReport> {
 	const earlier: string[] = [];
 	const turns: TurnReport[] = [];
 	let cid: string | undefined;
@@ -504,7 +504,7 @@ function finish(report: Report, o: Pick<RunOptions, "out">, io: Io): { report: R
  *  kept) rebuilt from what it kept: its tool lines, widget kinds and
  *  titles, words, limit, and a heading for the fixed help and decline
  *  copy. */
-export function savedEvents(t: TurnReport): AskEvent[] {
+function savedEvents(t: TurnReport): AskEvent[] {
 	if (t.events) return t.events;
 	const ev: AskEvent[] = [{ type: "start", v: 2, id: "m1" }];
 	if (t.used === "help") ev.push({ type: "heading", id: "h1", runs: [{ text: "I'm an uploaded copy of Tristan, and so far I know" }] } as AskEvent);

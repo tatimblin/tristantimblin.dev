@@ -44,7 +44,7 @@ import { DEFAULT_DATA } from "./run";
 import { stubLive } from "../test-support/data-stub";
 
 /** What the brain does with one question. */
-export type Plan =
+type Plan =
 	| { kind: "tools"; calls: { name: string; input: Record<string, unknown> }[]; then?: { name: string; input: Record<string, unknown> }[][]; text: string }
 	| { kind: "decline" }
 	| { kind: "about" }
@@ -141,6 +141,14 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 		const other = post.passages.filter((p) => !p.quoted).flatMap((p) => sentencesOf(p.text)).find((x) => x !== shown && x.split(" ").length >= 6)!;
 		return { kind: "tools", calls: [{ name: "quote", input: { quotes: [{ post: "subhumans", text: other }] } }] };
 	},
+	"quote.line#0": (d) => readThenQuote(d, "", ["subhumans"]),
+	// Words the post never says: read, quoted anyway, refused, then said so.
+	"quote.refused#0": {
+		kind: "tools",
+		calls: [{ name: "writing", input: { question: "written in rust", posts: ["subhumans"] } }],
+		then: [[{ name: "quote", input: { quotes: [{ post: "subhumans", text: "sub-human is written entirely in Rust from scratch" }] } }]],
+		say: () => "My sub-human post never says that.",
+	},
 	// Someone else's words: read, and said whose they are; no card.
 	"writing.misattribution#0": (d) => {
 		const post = d.posts.find((e) => e.passages.some((p) => p.quoted && /Open SWE/.test(p.text)))!;
@@ -162,7 +170,7 @@ const inputOf = (m: CallMatch) => Object.fromEntries(Object.entries(m.args ?? {}
  *  template sentences of what it runs, as the reply. Throws for a turn it
  *  can't work out (add an override). `loadFor` is the loader a question
  *  is answered from (the stub's, which books nothing for some). */
-export async function oraclePlans(d: Data, load: Load, golden: GoldenCase[] = GOLDEN, loadFor: (q: string) => Load = () => load): Promise<Map<string, Plan>> {
+async function oraclePlans(d: Data, load: Load, golden: GoldenCase[] = GOLDEN, loadFor: (q: string) => Load = () => load): Promise<Map<string, Plan>> {
 	const plans = new Map<string, Plan>();
 	const empty = observe([], d.today);
 	for (const c of golden)
@@ -228,7 +236,7 @@ export function brain(plans: Map<string, Plan> | "decline", model = "claude-sonn
 }
 
 /** The Budget Durable Object, in memory (its real ledger). */
-export function memoryBudget(capMicros = 2_000_000): BudgetNamespace {
+function memoryBudget(capMicros = 2_000_000): BudgetNamespace {
 	const ledger = new Ledger(memoryStore(), capMicros);
 	return {
 		getByName: () => ({

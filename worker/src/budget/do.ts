@@ -16,7 +16,7 @@ import { Ledger, type ReserveResult, type SettleResult, type Status, type Store 
 import { migrate, sqlStore } from "./sql-store";
 import { capMicros } from "./pricing";
 
-export interface BudgetEnv {
+interface BudgetEnv {
 	DAILY_BUDGET_USD?: string;
 }
 

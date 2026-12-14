@@ -7,8 +7,6 @@ import cache from "../../data/amc-films.json";
 import { asGenre, filmKey, filmPoster, type Genre } from "@whois/domain/amc-rules";
 import { MONTHS } from "../../lib/format";
 
-export { posterUrl, tmdbPosterUrl } from "@whois/domain/amc-rules";
-
 /** One film as the client sees it: short keys, since all of them ship in the
  *  page. */
 export interface Film {

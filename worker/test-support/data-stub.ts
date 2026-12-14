@@ -141,7 +141,7 @@ const EMPTY: Record<string, Tool> = {
 };
 
 /** The Spotify feed's stand-in track. */
-export const STUB_TRACK = { playing: true, track: "New Slang", artists: "The Shins" };
+const STUB_TRACK = { playing: true, track: "New Slang", artists: "The Shins" };
 
 /** The live sources' stand-ins, by name: the feed plays STUB_TRACK, or
  *  answers with no track (null) when `empty` has "spotify". */

@@ -59,7 +59,7 @@ export async function readCsv(where: string, fetcher: typeof fetch = fetch): Pro
 }
 
 /** The site's posts index, as committed. */
-export const DEFAULT_POSTS = fileURLToPath(new URL("../../src/data/posts.json", import.meta.url));
+const DEFAULT_POSTS = fileURLToPath(new URL("../../src/data/posts.json", import.meta.url));
 
 export function makeData(csv: string, today: string, postsText = readFileSync(DEFAULT_POSTS, "utf8")): Data {
 	const rows = parseRides(csv);
