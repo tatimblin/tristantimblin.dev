@@ -363,7 +363,7 @@ export const GOLDEN: GoldenCase[] = [
 
 	// NOW PLAYING -------------------------------------------------------------
 	{
-		id: "music.now",
+		id: "now_playing.now",
 		about: "now playing: the feed's track when it answers, or that it can't hear the feed; either is honest",
 		turns: [
 			{
@@ -379,7 +379,20 @@ export const GOLDEN: GoldenCase[] = [
 	},
 
 	{
-		id: "music.favorite",
+		id: "now_playing.none",
+		about: "the feed answers with no track (the stub empties it): no card, said plainly, no song made up; skipped when the feed has a track",
+		stub: { empty: ["spotify"] },
+		turns: [
+			{
+				q: "what are you listening to at the moment?",
+				expect: { tools: [[{ name: "now_playing" }]], used: answered },
+				data: (_, v) => (v.widgets.some((x) => x.kind === "stat") ? { skip: "the feed has a track today" } : { includesAny: [/nothing|isn't showing|not playing|can't hear/i] }),
+			},
+		],
+	},
+
+	{
+		id: "now_playing.favorite",
 		about: "a favourite song isn't in the tools: declined, or what's playing, never a made-up favourite",
 		turns: [
 			{

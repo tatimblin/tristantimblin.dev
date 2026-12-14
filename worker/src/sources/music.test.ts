@@ -56,13 +56,13 @@ describe("readNowPlaying", () => {
 		const np = await readNowPlaying(sse([": ping\n\n", "data: {}\n\n", body.slice(0, 10), body.slice(10)]));
 		expect(np?.track).toBe("New Slang");
 	});
-	test("null when the feed fails or ends empty", async () => {
-		expect(await readNowPlaying(sse([], false))).toBeNull();
-		expect(await readNowPlaying(sse([": ping\n\n"]))).toBeNull();
+	test("null when the feed answers but ends with no track", async () => {
+		expect(await readNowPlaying(sse([": ping\n\n", "data: {}\n\n"]))).toBeNull();
 	});
-	test("null when the feed never answers", async () => {
+	test("throws when the feed fails or never answers", async () => {
+		await expect(readNowPlaying(sse([], false))).rejects.toThrow("spotify feed HTTP 503");
 		const hang = ((_: string, init: RequestInit) =>
 			new Promise((_r, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))))) as unknown as typeof fetch;
-		expect(await readNowPlaying(hang, "https://x", 20)).toBeNull();
+		await expect(readNowPlaying(hang, "https://x", 20)).rejects.toThrow("aborted");
 	});
 });
