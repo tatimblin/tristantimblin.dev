@@ -322,8 +322,9 @@ test.describe("demos in the index, the feed and the sitemap", () => {
 	test("the posts keep their numbers", async ({ page }) => {
 		// The newest post's number is the count of posts: a demo would push it up.
 		await page.goto("/txt/");
-		const posts = await page.locator('.stack__post:not([data-demo]) a.stack__title').count();
-		await page.goto("/txt/subhumans/");
+		const titles = page.locator(".stack__post:not([data-demo]) a.stack__title");
+		const posts = await titles.count();
+		await page.goto((await titles.first().getAttribute("href"))!);
 		await expect(page.locator(".post-more__count")).toHaveText(new RegExp(`txt / ${String(posts).padStart(3, "0")} of`));
 	});
 

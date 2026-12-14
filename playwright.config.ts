@@ -68,7 +68,10 @@ export default defineConfig({
 	webServer: [
 		{
 			// The root build: it copies the prebuilt fleet demo into public/ first.
-			command: `${BUILD}bunx --bun astro preview --port ${PORT}`,
+			// The preview runs under Node, not `--bun`: Bun's node:http resets
+			// about one kept-alive connection in a hundred, which the browser
+			// retries but the `request` fixture reports as ECONNRESET.
+			command: `${BUILD}bunx astro preview --port ${PORT}`,
 			url: `http://localhost:${PORT}`,
 			reuseExistingServer: !process.env.CI,
 			timeout: 180_000,

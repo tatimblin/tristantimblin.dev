@@ -166,8 +166,7 @@ test("reduced motion and print show the chrome", async ({ page }) => {
 	await open(page);
 	expect(await chrome(page), "reduced motion").toBe(1);
 	await page.emulateMedia({ reducedMotion: "no-preference", media: "print" });
-	await page.waitForTimeout(100);
-	expect(await chrome(page), "print").toBe(1);
+	await expect.poll(() => chrome(page), { message: "print" }).toBe(1);
 });
 
 test("focus on the ruler brings the floating chrome on", async ({ page }) => {
