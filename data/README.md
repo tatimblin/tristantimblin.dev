@@ -63,16 +63,20 @@ they publish only what the site already does.
   Tools: `top`, `trend`, `page`.
 - **bike** (`src/bike/`, KV namespace `TOKENS`, secrets `LYFT_CLIENT_BASIC`
   and `LYFT_DEVICE_HEADERS`). Bay Wheels' lifetime totals, the way the Lyft
-  app reads them: the refresh token in KV (`lyft_refresh_token`) mints an
-  access token for Bay Wheels' GraphQL. **The refresh token rotates on
+  app reads them (`src/bike/api.ts`): the refresh token in KV
+  (`lyft_refresh_token`, rotated through `src/tokens.ts`) mints an access
+  token for Bay Wheels' GraphQL. **The refresh token rotates on
   every use**: the new one is in KV before anything is written to D1, a
   failed KV write fails the run, and nothing else may spend it (moved here
   from the nightly by `.github/workflows/bike-handoff.yml`). `bike_daily` is
   `src/data/bike-stats.csv` row for row, and the snapshot is that CSV,
   served as `text/csv`. `bike_rides` is PRIVATE (stations reveal home and
   work) and empty until the ride-history query is known. The committed CSV
-  imports once with `importSQL` (`src/bike/import.ts`). Tools: `totals`,
-  `months`, `longest_ride` (not available until rides are collected).
+  imports once with `importSQL` (`src/bike/import.ts`). Tools
+  (`src/bike/tools.ts`): `totals`, `months` (its answer's schema is
+  `packages/domain/src/bike.ts`, which /ask parses it with) and `longest`
+  (`available: false` until rides are collected). An empty log answers
+  the same keys, `through` or `date` null.
 - **amc** (`src/amc/`, migration `0006_amc.sql`, KV namespace `TOKENS`,
   secret `TMDB_TOKEN`). The A-List history from Cinemoo's MCP server
   (`www.cinemoo.app/api/mcp`, Streamable HTTP): an OAuth refresh grant
