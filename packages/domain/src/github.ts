@@ -6,16 +6,28 @@
 import { z } from "zod";
 import { IsoDay } from "./schema";
 
-export const GithubContributions = z.object({
+const Contributions = z.object({
 	/** The span counted: `days` days through the last day stored (the
-	 *  nightly read, so today barely begun). Missing when nothing is stored. */
-	from: IsoDay.optional(),
-	to: IsoDay.optional(),
+	 *  nightly read, so today barely begun). Null when nothing is stored. */
+	from: IsoDay.nullable(),
+	through: IsoDay.nullable(),
 	/** The contribution calendar's count, private repositories included. */
 	contributions: z.number().int().min(0),
-	activeDays: z.number().int().min(0).optional(),
-	busiestDay: z.object({ date: IsoDay, contributions: z.number().int().min(0) }).nullable().optional(),
+	/** Days with any contribution. */
+	active: z.number().int().min(0),
+	busiest: z.object({ date: IsoDay, contributions: z.number().int().min(0) }).nullable(),
 });
+
+/** The data Worker's older answer (`to`, `activeDays`, `busiestDay`, and a
+ *  bare `{ days, contributions: 0 }` when empty), mapped onto the new keys:
+ *  it deploys apart from /ask, so /ask reads both shapes until it has moved. */
+const fromOld = (raw: unknown) => {
+	if (!raw || typeof raw !== "object" || "through" in raw) return raw;
+	const r = raw as Record<string, unknown>;
+	return { from: r.from ?? null, through: r.to ?? null, contributions: r.contributions, active: r.activeDays ?? 0, busiest: r.busiestDay ?? null };
+};
+
+export const GithubContributions = z.preprocess(fromOld, Contributions);
 export type GithubContributions = z.infer<typeof GithubContributions>;
 
 const Run = z.object({ days: z.number().int().min(1), from: IsoDay, through: IsoDay });
