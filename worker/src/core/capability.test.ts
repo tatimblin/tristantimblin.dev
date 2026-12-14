@@ -91,7 +91,7 @@ describe("dispatch", () => {
 		const ev = await all(ask("november, by day", src, { today: TODAY, model }));
 		expect(ev.find((e) => e.type === "tool")).toMatchObject({ args: { month: "2026-11", view: "by_day" } });
 		const w = ev.find((e) => e.type === "widget");
-		expect(w).toMatchObject({ kind: "list", v: 1, data: { name: "biking", title: "bay wheels · last 7 days" } });
+		expect(w).toMatchObject({ kind: "list", v: 1, data: { name: "bike", title: "bay wheels · last 7 days" } });
 		// The log has no rows between Nov 30 and Dec 11, so Dec 11's riding
 		// covers all of it: one entry, not six days off.
 		expect((w as { data: { items?: unknown[] } }).data.items).toEqual([{ label: "Dec 1–11", value: "12.3 mi", detail: "11 days" }]);
@@ -126,7 +126,7 @@ describe("dispatch", () => {
 
 describe("suggestions", () => {
 	test("offered interleaved, help last, with stable ids", () => {
-		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["bike.lifetime", "music.now", "profile.work", "posts.latest", "bike.last_month", "help"]);
+		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["rides.lifetime", "music.now", "profile.work", "posts.latest", "rides.last_month", "help"]);
 	});
 	test("every suggestion id resolves to a fixed step, and every next id is a suggestion", () => {
 		for (const s of REGISTRY.suggestions) {
@@ -134,7 +134,7 @@ describe("suggestions", () => {
 			expect(step?.id).toBe(s.id);
 		}
 		expect(REGISTRY.suggestion("how much did you ride last month?", TODAY)).toEqual({
-			id: "bike.last_month",
+			id: "rides.last_month",
 			calls: [{ name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 } }],
 		});
 		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.label(id)).toBeString();

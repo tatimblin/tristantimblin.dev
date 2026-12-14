@@ -7,8 +7,7 @@
 // doesn't bundle zod.
 
 import { z } from "zod";
-
-const IsoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+import { IsoDay } from "./schema";
 
 /** One showing of a film, as recent and upcoming answer it. */
 export const AmcFilm = z.object({

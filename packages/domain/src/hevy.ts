@@ -4,8 +4,7 @@
 // receives with them, so the two can't drift apart.
 
 import { z } from "zod";
-
-const IsoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+import { IsoDay } from "./schema";
 
 export const HevyWeek = z.object({
 	/** Monday and Sunday of the week. */

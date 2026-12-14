@@ -4,8 +4,8 @@
 // receives with them, so the two can't drift apart.
 
 import { z } from "zod";
+import { IsoDay } from "./schema";
 
-const IsoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const MonthKey = z.string().regex(/^\d{4}-\d{2}$/);
 
 export const BikeMonth = z.union([

@@ -44,11 +44,11 @@ const ndjson = (events: object[]) => events.map((e) => JSON.stringify(e)).join("
 const OPENING = [
 	{ type: "start", v: 2, id: "m1" },
 	{ type: "heading", id: "h1", runs: [{ text: "Hi from the Worker. Ask about " }, { text: "rides", action: { type: "ask", prompt: "how far have you biked?" } }] },
-	{ type: "suggest", id: "s1", items: [{ id: "bike.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } }] },
+	{ type: "suggest", id: "s1", items: [{ id: "rides.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } }] },
 	{ type: "done" },
 ];
 
-const STAT = { name: "biking", title: "bay wheels · lifetime", value: 40, display: "40", unit: "mi", items: [{ label: "rides", value: "12" }] };
+const STAT = { name: "bike", title: "bay wheels · lifetime", value: 40, display: "40", unit: "mi", items: [{ label: "rides", value: "12" }] };
 
 /** An answer that streams: a repeated text id, a tool going running → done,
  *  a widget, a sticker on it, and lines the page must ignore (an unknown
@@ -82,7 +82,7 @@ async function askTyped(page: Page, q: string) {
 
 /** A day-by-day list, as the bike capability draws it: a range a missed night folded into, and a detail. */
 const LIST = {
-	name: "biking",
+	name: "bike",
 	title: "bay wheels · last 7 days",
 	items: [
 		{ label: "Dec 6", value: "·" },
@@ -201,8 +201,8 @@ test.describe("/chat", () => {
 				type: "suggest",
 				id: "s1",
 				items: [
-					{ id: "bike.month:1", label: "how much did you ride in October 2026?", action: { type: "ask", prompt: "how much did you ride in October 2026?" } },
-					{ id: "bike.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } },
+					{ id: "rides.month:1", label: "how much did you ride in October 2026?", action: { type: "ask", prompt: "how much did you ride in October 2026?" } },
+					{ id: "rides.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } },
 				],
 			},
 			{ type: "done" },
@@ -218,7 +218,7 @@ test.describe("/chat", () => {
 		await stubWorker(page, [
 			{ type: "start", v: 2, id: "m1" },
 			{ type: "limit", reason: "budget", text: SPENT },
-			{ type: "suggest", id: "s1", items: [{ id: "bike.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } }] },
+			{ type: "suggest", id: "s1", items: [{ id: "rides.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } }] },
 			{ type: "done" },
 		]);
 		await open(page, { worker: true });

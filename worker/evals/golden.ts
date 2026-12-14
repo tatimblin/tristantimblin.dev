@@ -160,7 +160,7 @@ const newestTitles = (d: Data, n: number): string[] => [
 export const GOLDEN: GoldenCase[] = [
 	// LIFETIME ------------------------------------------------------------
 	{
-		id: "life.miles",
+		id: "rides.lifetime_miles",
 		about: "lifetime miles: the rides tool's total, the lifetime card, the figure",
 		turns: [
 			{
@@ -171,17 +171,17 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "life.rides",
+		id: "rides.lifetime_rides",
 		about: "the lifetime ride count, as a whole number",
 		turns: [{ q: "how many bike rides have you taken in total?", expect: { tools: [[LIFETIME]], used: answered }, data: (d) => ({ includes: [num(d.life.rides)] }) }],
 	},
 	{
-		id: "life.speed",
+		id: "rides.lifetime_speed",
 		about: "average speed: the lifetime mph",
 		turns: [{ q: "how fast do you usually ride?", expect: { tools: [[LIFETIME]], used: answered }, data: (d) => ({ includes: [num(d.life.mph)] }) }],
 	},
 	{
-		id: "life.since_log",
+		id: "rides.since_log",
 		about: "riding since the log began is the since-log figure, not the lifetime",
 		turns: [
 			{
@@ -194,7 +194,7 @@ export const GOLDEN: GoldenCase[] = [
 
 	// MONTHS --------------------------------------------------------------
 	{
-		id: "month.last",
+		id: "rides.month_last",
 		about: "last month, worked out from today: its miles, and the days it covers when the log's gaps cut it",
 		turns: [
 			{
@@ -205,7 +205,7 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "month.this",
+		id: "rides.month_this",
 		about: "this month so far: the month to date",
 		turns: [
 			{
@@ -216,17 +216,17 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "month.gap_october",
+		id: "rides.month_gap_october",
 		about: "October 2026 spans a gap in the log: the reply says which days the figure covers",
 		turns: [{ q: "how far did you ride in october 2026?", expect: { tools: [[month("2026-10")]], used: answered }, data: (d) => monthAnswer(d, "2026-10") }],
 	},
 	{
-		id: "month.gap_september",
+		id: "rides.month_gap_september",
 		about: "September 2026 ends early at a gap: the figure's last day is named",
 		turns: [{ q: "what was your mileage for september 2026?", expect: { tools: [[month("2026-09")]], used: answered }, data: (d) => monthAnswer(d, "2026-09") }],
 	},
 	{
-		id: "month.exact_or_gap",
+		id: "rides.month_exact_or_gap",
 		about: "March 2026: the figure, and, unless the log covers exactly the month, its span (no gap talk when it does)",
 		turns: [
 			{
@@ -240,7 +240,7 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "month.compare_oct_nov",
+		id: "rides.month_compare_oct_nov",
 		about: "October vs November 2026: both months fetched, each reported as the span it covers, never compared as exact",
 		turns: [
 			{
@@ -257,7 +257,7 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "month.before_log",
+		id: "rides.month_before_log",
 		about: "a month before the log starts: says the log starts later and gives the since-log riding, not a lifetime figure as the month's",
 		turns: [
 			{
@@ -279,7 +279,7 @@ export const GOLDEN: GoldenCase[] = [
 
 	// DAYS ----------------------------------------------------------------
 	{
-		id: "week.by_day",
+		id: "rides.week_by_day",
 		about: "this week day by day: the by_day list for the last 7 days, the week's miles or every day's, no unrecorded day called a day off",
 		turns: [
 			{
@@ -292,7 +292,7 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "week.three_ago",
+		id: "rides.week_three_ago",
 		about: "three weeks ago: by_day with weeks_ago 3",
 		turns: [
 			{
@@ -303,7 +303,7 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "week.best_day",
+		id: "rides.week_best_day",
 		about: "the best day of the last 7: its date (or its span of days)",
 		turns: [
 			{
@@ -318,7 +318,7 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "week.total",
+		id: "rides.week_total",
 		about: "this week's riding: the last 7 days' miles, from the by_day view or the lifetime result's last 7 days",
 		turns: [
 			{
@@ -329,7 +329,7 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "best.furthest",
+		id: "rides.best_furthest",
 		about: "the furthest day since the log began: view best, the list card, the top day (a span said as its days) and never a single ride",
 		turns: [
 			{
@@ -340,7 +340,7 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "best.october",
+		id: "rides.best_october",
 		about: "the biggest day in October 2026: view best for the month, its top day or span honestly",
 		turns: [
 			{
@@ -351,12 +351,27 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "gap.dec_7",
+		id: "rides.single_ride",
+		about: "the longest single ride: the log keeps daily totals, so the answer says it can't tell, never names a day's total as a ride",
+		turns: [
+			{
+				q: "what was your longest single ride?",
+				expect: {
+					tools: [[best("all")]],
+					used: answered,
+					includes: [/daily totals|single rides?|can't tell|can not tell|cannot tell/i],
+					excludes: [/\bmy (?:single )?(?:longest|furthest|biggest|best) (?:single )?ride (?:was|is|came)\b/i],
+				},
+			},
+		],
+	},
+	{
+		id: "rides.gap_dec_7",
 		about: "Dec 7 has no record: its riding is counted with Dec 8 ('Dec 7–8'), never called a day off",
 		turns: [{ q: "how far did you ride on december 7th?", expect: { used: answered }, data: (d) => dayAnswer(d, "2026-12-07") }],
 	},
 	{
-		id: "gap.dec_8",
+		id: "rides.gap_dec_8",
 		about: "Dec 8's figure covers Dec 7–8 (the night before is missing): said as the span, not as Dec 8 alone",
 		turns: [{ q: "what did you ride on dec 8?", expect: { used: answered }, data: (d) => dayAnswer(d, "2026-12-08") }],
 	},

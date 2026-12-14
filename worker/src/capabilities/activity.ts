@@ -56,7 +56,7 @@ const ELSEWHERE: Partial<Record<ActivitySource, string>> = { bike: "For rides in
 const SOURCE_TITLE: Record<ActivitySource, string> = { gym: "gym", code: "GitHub", bike: "bike" };
 
 /** The card's name (its client renderer), by source. */
-const SOURCE_NAME: Record<ActivitySource, string> = { gym: "hevy", code: "github", bike: "biking" };
+const SOURCE_NAME: Record<ActivitySource, string> = { gym: "hevy", code: "github", bike: "bike" };
 
 type Say = { past: string; perfect: string; one: string; other: string };
 

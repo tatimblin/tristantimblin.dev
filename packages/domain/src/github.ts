@@ -4,8 +4,7 @@
 // them (data/src/github/github.test.ts). The empty answer parses too.
 
 import { z } from "zod";
-
-const IsoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+import { IsoDay } from "./schema";
 
 export const GithubContributions = z.object({
 	/** The span counted: `days` days through the last day stored (the

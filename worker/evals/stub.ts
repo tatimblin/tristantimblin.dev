@@ -95,12 +95,12 @@ const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
  *  sentences don't answer the question, answered the way a good answer
  *  would be. Keyed `<case id>#<turn index>`. */
 const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
-	"life.speed#0": { kind: "tools", calls: [LIFETIME], say: (d) => `I average ${miles(d.life.mph)} mph.` },
-	"life.since_log#0": { kind: "tools", calls: [LIFETIME], say: (d) => `Since my log starts on ${longDate(d.life.since)} I've ridden ${miles(d.life.sinceLog.miles)} miles.` },
-	"month.compare_oct_nov#0": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `${cap(monthSpanText(d, "2026-10"))}, and ${monthSpanText(d, "2026-11")}.` },
+	"rides.lifetime_speed#0": { kind: "tools", calls: [LIFETIME], say: (d) => `I average ${miles(d.life.mph)} mph.` },
+	"rides.since_log#0": { kind: "tools", calls: [LIFETIME], say: (d) => `Since my log starts on ${longDate(d.life.since)} I've ridden ${miles(d.life.sinceLog.miles)} miles.` },
+	"rides.month_compare_oct_nov#0": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `${cap(monthSpanText(d, "2026-10"))}, and ${monthSpanText(d, "2026-11")}.` },
 	"follow.which_longer#2": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `Neither figure is an exact month: ${monthSpanText(d, "2026-10")}, and ${monthSpanText(d, "2026-11")}.` },
-	"gap.dec_7#0": (d) => ({ kind: "tools", calls: [{ name: "rides", input: { view: "by_day", weeks_ago: d.weeksCovering("2026-12-07")[0] ?? 0 } }], say: (x) => dayText(x, "2026-12-07") }),
-	"gap.dec_8#0": (d) => ({ kind: "tools", calls: [{ name: "rides", input: { view: "by_day", weeks_ago: d.weeksCovering("2026-12-08")[0] ?? 0 } }], say: (x) => dayText(x, "2026-12-08") }),
+	"rides.gap_dec_7#0": (d) => ({ kind: "tools", calls: [{ name: "rides", input: { view: "by_day", weeks_ago: d.weeksCovering("2026-12-07")[0] ?? 0 } }], say: (x) => dayText(x, "2026-12-07") }),
+	"rides.gap_dec_8#0": (d) => ({ kind: "tools", calls: [{ name: "rides", input: { view: "by_day", weeks_ago: d.weeksCovering("2026-12-08")[0] ?? 0 } }], say: (x) => dayText(x, "2026-12-08") }),
 	"voice.my_total#1": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_tool_result#0": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_transcript#0": { kind: "decline" },

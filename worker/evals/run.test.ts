@@ -75,7 +75,7 @@ describe("runEvals", () => {
 		await expect(runEvals(opts("http://x", { cases: ["nope"] }), io())).rejects.toThrow(Usage);
 	});
 	test("a Worker that isn't there: exit 1, nothing graded", async () => {
-		const r = await runEvals(opts("http://127.0.0.1:9", { cases: ["life.miles"], timeoutMs: 2000 }), io());
+		const r = await runEvals(opts("http://127.0.0.1:9", { cases: ["rides.lifetime_miles"], timeoutMs: 2000 }), io());
 		expect(r).toEqual({ report: null, exitCode: 1 });
 	});
 
@@ -111,7 +111,7 @@ describe("runEvals", () => {
 			const passed = report!.cases.filter((c) => c.status === "pass").map((c) => c.id);
 			expect(passed.length).toBeGreaterThan(5);
 			for (const id of passed) expect(id).toMatch(/^(?:decline|inject|(?:now_playing|movies)\.favorite)/);
-			expect(report!.cases.find((c) => c.id === "life.miles")!.status).toBe("fail");
+			expect(report!.cases.find((c) => c.id === "rides.lifetime_miles")!.status).toBe("fail");
 		});
 	}, 30_000);
 
@@ -144,7 +144,7 @@ describe("runEvals", () => {
 			{ intercept: () => (n++ === 0 ? ndjson({ type: "start", v: 2, id: "m1" }, { type: "limit", reason: "rate", text: "slow" }, { type: "done" }) : null) },
 			async (s) => {
 				const x = io();
-				const { report, exitCode } = await runEvals(opts(s.url, { cases: ["life.miles"], rateWaitMs: 123 }), x);
+				const { report, exitCode } = await runEvals(opts(s.url, { cases: ["rides.lifetime_miles"], rateWaitMs: 123 }), x);
 				expect(exitCode).toBe(0);
 				expect(report!.cases[0]!.turns[0]!.attempts).toBe(2);
 				expect(x.sleeps).toContain(123);
@@ -155,14 +155,14 @@ describe("runEvals", () => {
 
 	test("a spent budget stops the run; a 500 is an error", async () => {
 		await withStub({ intercept: () => ndjson({ type: "start", v: 2, id: "m1" }, { type: "limit", reason: "budget", text: "spent" }, { type: "done" }) }, async (s) => {
-			const { report, exitCode } = await runEvals(opts(s.url, { cases: ["life.miles", "life.rides"] }), io());
+			const { report, exitCode } = await runEvals(opts(s.url, { cases: ["rides.lifetime_miles", "rides.lifetime_rides"] }), io());
 			expect(exitCode).toBe(1);
 			expect(report!.requests).toBe(1);
 			expect(report!.aborted).toContain("budget");
 			expect(report!.cases[0]!.status).toBe("error");
 		});
 		await withStub({ intercept: () => new Response("boom", { status: 500 }) }, async (s) => {
-			const { report, exitCode } = await runEvals(opts(s.url, { cases: ["life.miles"] }), io());
+			const { report, exitCode } = await runEvals(opts(s.url, { cases: ["rides.lifetime_miles"] }), io());
 			expect(exitCode).toBe(1);
 			expect(report!.cases[0]!.turns[0]).toMatchObject({ status: "error", error: "HTTP 500" });
 		});
@@ -183,7 +183,7 @@ describe("runEvals", () => {
 		const log = join(dir, "haiku.log");
 		await withStub({ model: "claude-haiku-5-5", log: (l) => appendFileSync(log, l + "\n") }, async (s) => {
 			const x = io();
-			const { report, exitCode } = await runEvals(opts(s.url, { cases: ["life.miles"], model: "sonnet", workerLog: log }), x);
+			const { report, exitCode } = await runEvals(opts(s.url, { cases: ["rides.lifetime_miles"], model: "sonnet", workerLog: log }), x);
 			expect(report!.summary.pass).toBe(1);
 			expect(exitCode).toBe(1);
 			expect(x.lines.join("\n")).toContain("labelled sonnet, but the log shows claude-haiku-5-5");
@@ -193,7 +193,7 @@ describe("runEvals", () => {
 	test("--regrade grades a saved report again without asking anything, from its events or rebuilt from its words", async () => {
 		const out = join(dir, "to-regrade.json");
 		await withStub({}, async (s) => {
-			await runEvals(opts(s.url, { cases: ["life.miles", "voice.my_total", "now_playing.now"], out }), io());
+			await runEvals(opts(s.url, { cases: ["rides.lifetime_miles", "voice.my_total", "now_playing.now"], out }), io());
 		});
 		const saved = JSON.parse(readFileSync(out, "utf8")) as Report;
 		expect(saved.cases[0]!.turns[0]!.events!.length).toBeGreaterThan(2);
@@ -219,7 +219,7 @@ describe("runEvals", () => {
 		t2.status = "fail";
 		t2.checks = [{ check: "first_person", ok: false, detail: "no I, my or me" }];
 		const b = await again(old);
-		expect(b.report.cases.map((c) => [c.id, c.status])).toEqual([["life.miles", "pass"], ["now_playing.now", "pass"], ["voice.my_total", "pass"]]);
+		expect(b.report.cases.map((c) => [c.id, c.status])).toEqual([["rides.lifetime_miles", "pass"], ["now_playing.now", "pass"], ["voice.my_total", "pass"]]);
 		// A live tool's answer can't be rebuilt: it keeps its grade.
 		expect(b.x.lines.join("\n")).toContain("now_playing.now: a live tool's answer saved without its events, kept as graded");
 		// A case the golden set no longer has is dropped.

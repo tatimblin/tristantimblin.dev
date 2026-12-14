@@ -4,7 +4,8 @@ import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
 import { monthsSince } from "@whois/chat-protocol/format";
 import { parseRides, rides } from "../sources/bike";
-import { bikeRides, EARLIEST_MONTH, rideMonths, ridesText, weekText } from "./bike-rides";
+import { testLoader } from "../../test-support/data-stub";
+import { bikeRides, EARLIEST_MONTH, rideMonths, ridesText, weekText } from "./rides";
 
 // The real log's shape around Dec 7, 2026: no snapshot that night, so Dec 8's
 // row carries both days' riding.
@@ -290,7 +291,7 @@ describe("view best: the days with the most miles", () => {
 		expect(out.data.note).toContain("never as one day's riding");
 		expect(out.data.week).toBeUndefined();
 		expect(out.list).toEqual({
-			name: "biking",
+			name: "bike",
 			title: "bay wheels · best days since Sep 1, 2026",
 			items: [
 				{ label: "Sep 3–5", value: "8.0 mi", detail: "3 days, 4 rides" },
@@ -352,5 +353,43 @@ describe("view best: the days with the most miles", () => {
 		expect(REGISTRY.isSuggestion("what was your best day ever?", TODAY)).toBe(true);
 		expect(REGISTRY.isSuggestion("what was your best day in October 2026?", TODAY)).toBe(true);
 		expect(REGISTRY.isSuggestion("when did you ride the furthest?", TODAY)).toBe(false);
+	});
+});
+
+describe("on the test loader: answered, empty, unreachable, refused", () => {
+	const TODAY = "2026-12-12";
+	const run = (input: Record<string, unknown>, load = testLoader({ today: TODAY, text: () => CSV })) =>
+		REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load, today: TODAY });
+	test("answered: the lifetime card, sentence and facts agree", async () => {
+		const out = await run({});
+		expect(out.ok).toBe(true);
+		expect(out.widgets[0]).toMatchObject({ kind: "stat", data: { name: "bike", title: "bay wheels · lifetime", value: 1731.8, display: "1,731.8" } });
+		expect(out.text).toStartWith("I've ridden 1,731.8 miles on Bay Wheels bikes over 1,135 rides.");
+		expect(ungrounded(out.text, out.facts)).toEqual([]);
+	});
+	test("empty: a log with no rows is none, said plainly, with no card", async () => {
+		// rideLog refuses an empty file (the loader falls back to the next
+		// copy), so only a source that gives no rows gets here.
+		const out = await run({}, (async () => []) as never);
+		expect(out.ok).toBe(true);
+		expect(out.text).toBe("My ride log is empty right now, so I can't tell you about my riding.");
+		expect(out.widgets).toEqual([]);
+		expect(out.facts).toEqual([]);
+		expect(JSON.parse(out.content).data).toEqual({ note: "No card: the ride log has no rows. Say so; never give a figure." });
+	});
+	test("unreachable: the load threw, so the result is null and no card", async () => {
+		const out = await run({}, testLoader({ today: TODAY }));
+		expect(out.ok).toBe(false);
+		expect(out.result).toBeNull();
+		expect(out.text).toBe("I can't reach my ride log right now.");
+		expect(out.widgets).toEqual([]);
+		expect(out.facts).toEqual([]);
+	});
+	test("refused: an input outside the tool's schema never runs", () => {
+		expect(REGISTRY.call("rides", { month: "2024-10" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { month: "2027-01" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { view: "chart" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { weeks_ago: 13 }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { miles: 10 }, TODAY)).toBeNull();
 	});
 });

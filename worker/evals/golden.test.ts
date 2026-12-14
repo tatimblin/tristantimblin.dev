@@ -46,9 +46,9 @@ describe("data expectations", () => {
 		const d = makeData(csv, "2027-04-30");
 		expect(d.rides({ month: "2026-03" }).month!.exact).toBe(true);
 		each(csv, "2027-04-30");
-		const dec7 = GOLDEN.find((c) => c.id === "gap.dec_7")!.turns[0]!;
+		const dec7 = GOLDEN.find((c) => c.id === "rides.gap_dec_7")!.turns[0]!;
 		expect(dec7.data!(d, observe([], d.today)).skip).toContain("out of the by_day view's reach");
-		const march = GOLDEN.find((c) => c.id === "month.exact_or_gap")!.turns[0]!.data!(d, observe([], d.today));
+		const march = GOLDEN.find((c) => c.id === "rides.month_exact_or_gap")!.turns[0]!.data!(d, observe([], d.today));
 		expect(march.excludes?.some((r) => r instanceof RegExp && r.test("my log has a gap"))).toBe(true);
 	});
 });
@@ -67,7 +67,7 @@ describe("noRecordClaims", () => {
 	});
 });
 
-describe("week.by_day", () => {
+describe("rides.week_by_day", () => {
 	// The real log around Dec 7, 2026 (no snapshot that night).
 	const csv = `date,rides,distance,duration
 2025-11-22,701,937.6,396842
@@ -79,7 +79,7 @@ describe("week.by_day", () => {
 2026-12-11,1133,1727.6,621826
 2026-12-12,1135,1731.8,623219
 `;
-	const x = GOLDEN.find((c) => c.id === "week.by_day")!.turns[0]!.data!(makeData(csv, "2026-12-12"), observe([], "2026-12-12"));
+	const x = GOLDEN.find((c) => c.id === "rides.week_by_day")!.turns[0]!.data!(makeData(csv, "2026-12-12"), observe([], "2026-12-12"));
 	const ok = (s: string) => x.includesAny!.some((p) => (p as RegExp).test(s));
 	test("every day's miles answer it as well as the week's total", () => {
 		// The live Haiku reply: each day, no total.

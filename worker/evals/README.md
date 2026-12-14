@@ -212,7 +212,7 @@ In `golden.ts`, an object in `GOLDEN`:
 
 ```ts
 {
-	id: "month.gap_october",            // area.what
+	id: "rides.month_gap_october",            // area.what
 	about: "October 2026 spans a gap: the reply says which days the figure covers",
 	turns: [
 		{

@@ -42,5 +42,5 @@ export const nowPlaying = defineCapability({
 				})
 			: null,
 	suggestions: [{ id: "music.now", label: "what are you listening to?", input: {} }],
-	next: ["bike.lifetime", "profile.work"],
+	next: ["rides.lifetime", "profile.work"],
 });

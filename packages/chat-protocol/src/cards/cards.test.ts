@@ -17,7 +17,7 @@ const SONG: StatData = {
 };
 const GYM_WEEK = tally.schema.parse(FIXTURES["tally@1"].full);
 const RIDES_MONTH: TallyData = {
-	name: "biking",
+	name: "bike",
 	title: "bay wheels · November 2026, a title long enough to be cut at forty columns",
 	metric: "rides",
 	value: 1,
