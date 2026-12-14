@@ -5,7 +5,7 @@
 // so: its result and score are null, never 0–0.
 
 import type { DB } from "../db";
-import { BadInput } from "../source";
+import { wholeNumber } from "../source";
 import { GAME_COLUMNS, toGame, type GameRow } from "./read";
 
 /** The game's day where it was played, as the widget shows it. */
@@ -67,10 +67,9 @@ const ROWS = `SELECT ${GAME_COLUMNS.split(", ").map((c) => `g.${c}`).join(", ")}
 
 /** The latest games already played, newest first: `limit` (default 5, at most 20). */
 export async function voloRecent(db: DB, input: { limit?: unknown }) {
-	const n = input.limit === undefined || input.limit === "" ? 5 : Number(input.limit);
-	if (!Number.isInteger(n) || n < 1) throw new BadInput("limit must be a positive whole number");
+	const n = wholeNumber(input.limit, "limit", { max: 20, dflt: 5 });
 	const now = new Date().toISOString();
-	const { results } = await db.prepare(`${ROWS} WHERE julianday(g.start_time) <= julianday(?1) ORDER BY julianday(g.start_time) DESC, g.seq DESC LIMIT ?2`).bind(now, Math.min(n, 20)).all<Row>();
+	const { results } = await db.prepare(`${ROWS} WHERE julianday(g.start_time) <= julianday(?1) ORDER BY julianday(g.start_time) DESC, g.seq DESC LIMIT ?2`).bind(now, n).all<Row>();
 	return { games: results.map(game) };
 }
 

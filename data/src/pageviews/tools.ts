@@ -3,19 +3,13 @@
 // the site already publishes (pageviews.json carries per-page days).
 
 import type { DB } from "../db";
-import { BadInput } from "../source";
+import { BadInput, enumOf, wholeNumber } from "../source";
 import { addDays } from "./goatcounter";
 
 const WINDOWS = { "7d": 7, "30d": 30, "90d": 90, "365d": 365, all: 0 } as const;
 type Window = keyof typeof WINDOWS;
 
 const KINDS = { all: ["/txt/*", "/demo/*"], txt: ["/txt/*"], demo: ["/demo/*"] } as const;
-
-const whole = (n: unknown, max: number, dflt: number, name: string) => {
-	const v = n === undefined || n === "" ? dflt : Number(n);
-	if (!Number.isInteger(v) || v < 1) throw new BadInput(`${name} must be a positive whole number`);
-	return Math.min(v, max);
-};
 
 async function updated(db: DB) {
 	const r = await db.prepare("SELECT value FROM pageviews_state WHERE key = 'updated'").first<{ value: string }>();
@@ -27,11 +21,9 @@ const from = (until: string, w: Window) => (WINDOWS[w] ? addDays(until, -(WINDOW
 
 /** The most-read posts and demos over a window: visitors summed by day. */
 export async function topPages(db: DB, input: { window?: unknown; kind?: unknown; limit?: unknown }) {
-	const window = (input.window ?? "30d") as Window;
-	if (!Object.hasOwn(WINDOWS, window)) throw new BadInput('window is "7d", "30d", "90d", "365d" or "all"');
-	const kind = (input.kind ?? "all") as keyof typeof KINDS;
-	if (!Object.hasOwn(KINDS, kind)) throw new BadInput('kind is "txt" (posts), "demo" or "all"');
-	const limit = whole(input.limit, 10, 5, "limit");
+	const window = enumOf(input.window, "window", Object.keys(WINDOWS) as Window[], "30d");
+	const kind = enumOf(input.kind, "kind", Object.keys(KINDS) as (keyof typeof KINDS)[], "all");
+	const limit = wholeNumber(input.limit, "limit", { max: 10, dflt: 5 });
 	const until = await updated(db);
 	if (!until) return { window, kind, through: null, pages: [] };
 	const globs = KINDS[kind];
@@ -48,9 +40,8 @@ export async function topPages(db: DB, input: { window?: unknown; kind?: unknown
 
 /** Site-wide visitors per day, or per week, over the last N days. */
 export async function visitorTrend(db: DB, input: { days?: unknown; by?: unknown }) {
-	const days = whole(input.days, 365, 30, "days");
-	const by = input.by ?? (days > 90 ? "week" : "day");
-	if (by !== "day" && by !== "week") throw new BadInput('by is "day" or "week"');
+	const days = wholeNumber(input.days, "days", { max: 365, dflt: 30 });
+	const by = enumOf(input.by, "by", ["day", "week"], days > 90 ? "week" : "day");
 	const until = await updated(db);
 	if (!until) return { days, by, through: null, total: 0, series: [] };
 	const { results } = await db

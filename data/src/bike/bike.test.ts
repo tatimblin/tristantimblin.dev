@@ -1,11 +1,12 @@
 import { describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { Statement } from "../db";
-import { testDB } from "../db.test-helper";
+import { fakeKV, testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
 import { collect, type Deps } from "./collect";
 import { importSQL } from "./import";
-import { deviceHeaders, GQL_URL, REFRESH_KEY, TOKEN_URL, tokensOf, type Tokens } from "./lyft";
+import { tokensOf, type Tokens } from "../tokens";
+import { deviceHeaders, GQL_URL, REFRESH_KEY, TOKEN_URL } from "./lyft";
 import { snapshot } from "./read";
 import { bikeMonths, bikeTotals, longestRide } from "./tools";
 
@@ -27,27 +28,6 @@ const NOW = Date.parse("2026-12-14T13:47:00Z") / 1000;
 
 /** Everything that happened, in order, across Lyft, Bay Wheels, KV and D1. */
 type Log = string[];
-
-/** A KV namespace holding one token. `failPuts` fails that many puts. */
-function fakeKV(log: Log, token: string | null = "refresh-1", failPuts = 0) {
-	const store = new Map<string, string>(token ? [[REFRESH_KEY, token]] : []);
-	let fails = failPuts;
-	const kv: Tokens & { store: Map<string, string> } = {
-		store,
-		async get(k) {
-			return store.get(k) ?? null;
-		},
-		async put(k, v) {
-			if (fails-- > 0) {
-				log.push("kv.put failed");
-				throw new Error("KV unavailable");
-			}
-			log.push(`kv.put ${k}=${v}`);
-			store.set(k, v);
-		},
-	};
-	return kv;
-}
 
 interface Upstream {
 	/** The token endpoint's answer. */
@@ -114,7 +94,7 @@ const daily = (db: ReturnType<typeof testDB>) => db.sqlite.query("SELECT * FROM 
 describe("collect", () => {
 	test("rotates the token into KV before any D1 write, then writes the day", async () => {
 		const log: Log = [];
-		const kv = fakeKV(log);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 		const db = loggedDB(log);
 		const seen: { url: string; init: RequestInit }[] = [];
 		const r = await collect(db, deps(log, kv, undefined, seen), NOW);
@@ -134,7 +114,7 @@ describe("collect", () => {
 
 	test("run() logs the run, and the token is still stored before the data", async () => {
 		const log: Log = [];
-		const kv = fakeKV(log);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 		const db = loggedDB(log);
 		const realFetch = globalThis.fetch;
 		globalThis.fetch = fakeFetch(log) as typeof fetch;
@@ -154,19 +134,19 @@ describe("collect", () => {
 
 	test("a KV write that keeps failing aborts the run with nothing written", async () => {
 		const log: Log = [];
-		const kv = fakeKV(log, "refresh-1", 3);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1", log, 3);
 		const db = loggedDB(log);
 		await expect(collect(db, deps(log, kv), NOW)).rejects.toThrow(/could NOT store the rotated refresh token/);
 		expect(log).toEqual(["lyft grant refresh-1", "kv.put failed", "kv.put failed", "kv.put failed"]);
 		expect(daily(db)).toEqual([]);
 		expect(db.sqlite.query("SELECT * FROM bike_state").all()).toEqual([]);
 		// And the message never carries a token.
-		await collect(db, deps([], fakeKV([], "refresh-1", 3)), NOW).catch((e) => expect(String(e)).not.toMatch(/refresh-\d/));
+		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1", [], 3)), NOW).catch((e) => expect(String(e)).not.toMatch(/refresh-\d/));
 	});
 
 	test("one failed KV write is retried", async () => {
 		const log: Log = [];
-		const kv = fakeKV(log, "refresh-1", 1);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1", log, 1);
 		await collect(testDB(), deps(log, kv), NOW);
 		expect(kv.store.get(REFRESH_KEY)).toBe("refresh-2");
 	});
@@ -177,7 +157,7 @@ describe("collect", () => {
 			{ status: 502, body: "<html>refresh-9</html>" },
 		]) {
 			const log: Log = [];
-			const kv = fakeKV(log);
+			const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 			const db = loggedDB(log);
 			const err = await collect(db, deps(log, kv, { grant }), NOW).catch((e) => String(e));
 			expect(err).toMatch(/Refresh grant failed \(400, error: invalid_grant\)|answered 502/);
@@ -189,7 +169,7 @@ describe("collect", () => {
 
 	test("a grant with no new refresh token keeps the old one", async () => {
 		const log: Log = [];
-		const kv = fakeKV(log);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 		const r = await collect(testDB(), deps(log, kv, { grant: { body: { access_token: "a", expires_in: 300 } } }), NOW);
 		expect(log).toEqual(["lyft grant refresh-1", "baywheels stats"]);
 		expect(r).toMatchObject({ rotated: false, degraded: true });
@@ -198,7 +178,7 @@ describe("collect", () => {
 	test("broken stats fail after the token is stored, with no row", async () => {
 		for (const up of [{ stats: { numberOfRides: null, totalTime: 1, totalDistance: { value: 1 } } }, { gqlStatus: 401 }]) {
 			const log: Log = [];
-			const kv = fakeKV(log);
+			const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 			const db = loggedDB(log);
 			await expect(collect(db, deps(log, kv, up), NOW)).rejects.toThrow(/no usable totals|answered 401/);
 			expect(kv.store.get(REFRESH_KEY)).toBe("refresh-2");
@@ -208,7 +188,7 @@ describe("collect", () => {
 
 	test("the day's row is upserted, and totals that go down are refused", async () => {
 		const db = testDB();
-		const kv = fakeKV([]);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1");
 		await collect(db, deps([], kv), NOW);
 		await collect(db, deps([], kv, { stats: { numberOfRides: 1141, totalTime: 625500, totalDistance: { value: 1742 } } }), NOW + 3600);
 		expect(daily(db)).toEqual([{ date: "2026-12-14", rides: 1141, distance: 1742, duration: 625500 }]);
@@ -218,19 +198,19 @@ describe("collect", () => {
 	});
 
 	test("checks the bindings before spending the token", async () => {
-		expect(() => tokensOf({})).toThrow(/TOKENS/);
-		expect(() => tokensOf({ TOKENS: "a string" })).toThrow(/TOKENS/);
+		expect(() => tokensOf({}, "Lyft")).toThrow(/TOKENS/);
+		expect(() => tokensOf({ TOKENS: "a string" }, "Lyft")).toThrow(/TOKENS/);
 		expect(() => deviceHeaders("{nope")).toThrow(/not JSON/);
 		expect(() => deviceHeaders("[1]")).toThrow(/not a JSON object/);
 		expect(deviceHeaders(undefined)).toEqual({});
 		expect(deviceHeaders('{"x-a":1}')).toEqual({ "x-a": "1" });
 		const log: Log = [];
-		const kv = fakeKV(log);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 		const env = { DB: testDB(), TOKENS: kv } as Env;
 		await expect(bike.collect!(env, NOW)).rejects.toThrow(/LYFT_CLIENT_BASIC/);
 		await expect(bike.collect!({ ...env, LYFT_CLIENT_BASIC: "b", LYFT_DEVICE_HEADERS: "{nope" }, NOW)).rejects.toThrow(/not JSON/);
 		await expect(bike.collect!({ DB: testDB(), LYFT_CLIENT_BASIC: "b" } as Env, NOW)).rejects.toThrow(/TOKENS/);
-		await expect(collect(testDB(), deps(log, fakeKV(log, null)), NOW)).rejects.toThrow(/No lyft_refresh_token/);
+		await expect(collect(testDB(), deps(log, fakeKV(REFRESH_KEY, null, log)), NOW)).rejects.toThrow(/No lyft_refresh_token/);
 		expect(log).toEqual([]);
 	});
 });
@@ -246,7 +226,7 @@ describe("import and snapshot", () => {
 
 	test("never overwrites what a run read; a run after the import appends", async () => {
 		const db = testDB();
-		await collect(db, deps([], fakeKV([])), NOW);
+		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1")), NOW);
 		db.sqlite.exec(importSQL("date,rides,distance,duration\n2026-12-14,1,2,3\n2026-12-13,1135,1731.803851599,623219\n"));
 		expect(await snapshot(db)).toBe("date,rides,distance,duration\n2026-12-13,1135,1731.803851599,623219\n2026-12-14,1140,1740.25,625000\n");
 	});

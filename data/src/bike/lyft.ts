@@ -3,10 +3,10 @@
 // Wheels. Ported from tatimblin/baywheels-stats (MobileAuthService.js,
 // ApiService.js, StatsService.js), fetch only.
 //
-// THE REFRESH TOKEN ROTATES ON EVERY GRANT: the old one dies the moment a new
-// one is issued. So the new one is written to KV before anything else
-// happens, and if that write fails the run fails: an access token is no use
-// once the chain is stranded. Never log a token or a token response's body.
+// THE REFRESH TOKEN ROTATES ON EVERY GRANT: ../tokens.ts stores the new one
+// before anything else happens. Never log a token or a token response's body.
+
+import { rotate, type Tokens } from "../tokens";
 
 export const TOKEN_URL = "https://api.lyft.com/oauth2/access_token";
 export const GQL_URL = "https://account.baywheels.com/bikesharefe-gql";
@@ -21,22 +21,7 @@ export const REFRESH_KEY = "lyft_refresh_token";
  *  (missing or malformed device headers), which may expire mid-run. */
 export const DEGRADED_SECONDS = 3600;
 
-/** The slice of KVNamespace this uses. */
-export interface Tokens {
-	get(key: string): Promise<string | null>;
-	put(key: string, value: string): Promise<void>;
-}
-
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
-
-/** The TOKENS binding, checked: a missing binding fails before anything is spent. */
-export function tokensOf(env: Record<string, unknown>): Tokens {
-	const kv = env.TOKENS as Partial<Tokens> | undefined;
-	if (!kv || typeof kv.get !== "function" || typeof kv.put !== "function") {
-		throw new Error("TOKENS (the KV namespace holding the Lyft refresh token) is not bound.");
-	}
-	return kv as Tokens;
-}
 
 /** LYFT_DEVICE_HEADERS: a JSON object of header names to values. Unset is
  *  allowed (the grant is degraded, not refused); malformed fails before the
@@ -60,52 +45,32 @@ export interface Grant {
 	expiresIn: number | null;
 }
 
-/** Writes the rotated token, trying three times: by now the old one is dead. */
-async function store(tokens: Tokens, token: string) {
-	let last: unknown;
-	for (let i = 0; i < 3; i++) {
-		try {
-			await tokens.put(REFRESH_KEY, token);
-			return;
-		} catch (e) {
-			last = e;
-		}
-	}
-	throw new Error(
-		`Got an access token but could NOT store the rotated refresh token in KV (${String(last).slice(0, 200)}). ` +
-			`The old token is spent: re-seed ${REFRESH_KEY} from a fresh capture.`,
-	);
-}
-
 /** The refresh grant (MobileAuthService.getAccessToken): exchange the stored
  *  refresh token, store the rotated one, return the access token. */
 export async function grant(f: Fetch, tokens: Tokens, creds: { basic: string; headers: Record<string, string> }): Promise<Grant> {
-	const refresh = await tokens.get(REFRESH_KEY);
-	if (!refresh) throw new Error(`No ${REFRESH_KEY} in TOKENS: seed it with the bike-handoff workflow.`);
-	const res = await f(TOKEN_URL, {
-		method: "POST",
-		headers: { authorization: `Basic ${creds.basic}`, "content-type": "application/x-www-form-urlencoded", ...creds.headers },
-		body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh }).toString(),
+	const { result, rotated } = await rotate(tokens, REFRESH_KEY, "from a fresh capture (the bike-handoff workflow)", async (refresh) => {
+		const res = await f(TOKEN_URL, {
+			method: "POST",
+			headers: { authorization: `Basic ${creds.basic}`, "content-type": "application/x-www-form-urlencoded", ...creds.headers },
+			body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh }).toString(),
+		});
+		const text = await res.text();
+		let data: { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; error?: unknown };
+		try {
+			data = JSON.parse(text);
+		} catch {
+			// The status only: the body may echo token material.
+			throw new Error(`Lyft's token endpoint answered ${res.status} with something other than JSON.`);
+		}
+		if (res.status !== 200 || typeof data.access_token !== "string" || !data.access_token) {
+			throw new Error(
+				`Refresh grant failed (${res.status}, error: ${typeof data.error === "string" ? data.error : "unknown"}). ` +
+					`The token may have been rotated out by another run, or revoked: re-seed ${REFRESH_KEY}.`,
+			);
+		}
+		return { result: { accessToken: data.access_token, expiresIn: typeof data.expires_in === "number" ? data.expires_in : null }, next: data.refresh_token };
 	});
-	const text = await res.text();
-	let data: { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; error?: unknown };
-	try {
-		data = JSON.parse(text);
-	} catch {
-		// The status only: the body may echo token material.
-		throw new Error(`Lyft's token endpoint answered ${res.status} with something other than JSON.`);
-	}
-	if (res.status !== 200 || typeof data.access_token !== "string" || !data.access_token) {
-		throw new Error(
-			`Refresh grant failed (${res.status}, error: ${typeof data.error === "string" ? data.error : "unknown"}). ` +
-				`The token may have been rotated out by another run, or revoked: re-seed ${REFRESH_KEY}.`,
-		);
-	}
-	// Store FIRST. A grant without a new refresh token keeps the old one alive,
-	// so only a replacement is written.
-	const rotated = typeof data.refresh_token === "string" && !!data.refresh_token && data.refresh_token !== refresh;
-	if (rotated) await store(tokens, data.refresh_token as string);
-	return { accessToken: data.access_token, rotated, expiresIn: typeof data.expires_in === "number" ? data.expires_in : null };
+	return { ...result, rotated };
 }
 
 /** The ProfileQuery both of the old auth paths sent (StatsService._statsOperation). */

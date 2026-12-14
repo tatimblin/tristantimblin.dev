@@ -2,16 +2,10 @@
 // the MCP server. Inputs are checked here, since a model writes them.
 
 import type { DB } from "../db";
-import { BadInput } from "../source";
+import { BadInput, enumOf, wholeNumber } from "../source";
 import { local, norm, SEP, type Kind } from "./aggregate";
 
 export { BadInput };
-
-const clamp = (n: unknown, max: number, dflt: number) => {
-	const v = n === undefined ? dflt : Number(n);
-	if (!Number.isInteger(v) || v < 1) throw new BadInput("limit must be a positive whole number");
-	return Math.min(v, max);
-};
 
 const iso = (at: number) => new Date(at * 1000).toISOString();
 
@@ -29,8 +23,7 @@ const entry = (r: { name: string; artist: string | null; plays: number }): Entry
 
 /** What he's been playing lately: the last 7 or 30 days. */
 export async function recentListening(db: DB, input: { window?: string }, now = Math.floor(Date.now() / 1000)) {
-	const window = input.window ?? "7d";
-	if (window !== "7d" && window !== "30d") throw new BadInput('window is "7d" or "30d"');
+	const window = enumOf(input.window, "window", ["7d", "30d"], "7d");
 	const since = now - (window === "7d" ? 7 : 30) * 86400;
 	const total = await db.prepare("SELECT COUNT(*) AS n FROM music_recent WHERE listened_at >= ?1").bind(since).first<{ n: number }>();
 	const artists = await db
@@ -48,11 +41,10 @@ export async function recentListening(db: DB, input: { window?: string }, now = 
 
 /** Top artists, tracks or albums: all time, a year ("2024") or a month ("2024-03"). */
 export async function topMusic(db: DB, input: { kind?: string; period?: string; limit?: number }) {
-	const kind = (input.kind ?? "artist") as Kind;
-	if (!["artist", "track", "album"].includes(kind)) throw new BadInput('kind is "artist", "track" or "album"');
+	const kind = enumOf<Kind>(input.kind, "kind", ["artist", "track", "album"], "artist");
 	const period = input.period ?? "all";
 	if (!/^(all|\d{4}|\d{4}-(0[1-9]|1[0-2]))$/.test(period)) throw new BadInput('period is "all", a year like "2024" or a month like "2024-03"');
-	const limit = clamp(input.limit, 10, 5);
+	const limit = wholeNumber(input.limit, "limit", { max: 10, dflt: 5 });
 	const { results } = await db
 		.prepare("SELECT name, artist, plays FROM music_counts WHERE period = ?1 AND kind = ?2 ORDER BY plays DESC, last_at DESC LIMIT ?3")
 		.bind(period, kind, limit)
@@ -100,7 +92,7 @@ export async function artistStory(db: DB, input: { name?: string }) {
 
 /** Plays, distinct artists and new artists per month, newest last. */
 export async function listeningTrends(db: DB, input: { months?: number }) {
-	const n = clamp(input.months, 24, 12);
+	const n = wholeNumber(input.months, "months", { max: 24, dflt: 12 });
 	const { results } = await db
 		.prepare("SELECT month, plays, artists FROM (SELECT * FROM music_months ORDER BY month DESC LIMIT ?1) ORDER BY month")
 		.bind(n)

@@ -8,7 +8,8 @@
 //   account or a broken answer, and fails rather than writing.
 
 import type { DB } from "../db";
-import { DEGRADED_SECONDS, grant, memberStats, type Fetch, type Tokens } from "./lyft";
+import type { Tokens } from "../tokens";
+import { DEGRADED_SECONDS, grant, memberStats, type Fetch } from "./lyft";
 
 export interface Deps {
 	fetch: Fetch;

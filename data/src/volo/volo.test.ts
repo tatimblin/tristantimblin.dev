@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { ENDPOINT, seasonsOf, voloFile } from "../../../tools/volo/lib.mjs";
 import type { Statement } from "../db";
-import { testDB } from "../db.test-helper";
+import { fakeKV, testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
-import { REFRESH_KEY, tokensOf, type Tokens } from "./api";
+import { tokensOf, type Tokens } from "../tokens";
+import { REFRESH_KEY } from "./api";
 import { collect, write, type Deps, type Season } from "./collect";
 import { snapshot } from "./read";
 import { voloNext, voloRecent, voloSeasons } from "./tools";
@@ -121,26 +122,6 @@ function registrants() {
 /** Everything that happened, in order, across Volo, KV and D1. */
 type Log = string[];
 
-function fakeKV(log: Log, token: string | null = "refresh-1", failPuts = 0) {
-	const store = new Map<string, string>(token ? [[REFRESH_KEY, token]] : []);
-	let fails = failPuts;
-	const kv: Tokens & { store: Map<string, string> } = {
-		store,
-		async get(k) {
-			return store.get(k) ?? null;
-		},
-		async put(k, v) {
-			if (fails-- > 0) {
-				log.push("kv.put failed");
-				throw new Error("KV unavailable");
-			}
-			log.push(`kv.put ${k}=${v}`);
-			store.set(k, v);
-		},
-	};
-	return kv;
-}
-
 interface Upstream {
 	/** webRefresh's answer, or GraphQL errors. */
 	refresh?: { data?: unknown; errors?: unknown };
@@ -201,7 +182,7 @@ const expected = (regs = registrants(), updated = new Date(NOW * 1000).toISOStri
 describe("collect", () => {
 	test("rotates the token into KV before any D1 write, then writes the seasons", async () => {
 		const log: Log = [];
-		const kv = fakeKV(log);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 		const db = loggedDB(log);
 		const seen: { url: string; init: RequestInit }[] = [];
 		const r = await collect(db, deps(log, kv, undefined, seen), NOW);
@@ -221,7 +202,7 @@ describe("collect", () => {
 
 	test("the snapshot is exactly the file lib.mjs makes for the same answer", async () => {
 		const db = testDB();
-		await collect(db, deps([], fakeKV([])), NOW);
+		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1")), NOW);
 		const snap = await snapshot(db);
 		expect(snap).toBe(expected());
 		const file = JSON.parse(snap);
@@ -240,7 +221,7 @@ describe("collect", () => {
 
 	test("a second run replaces the tables: same snapshot, new `updated`", async () => {
 		const db = testDB();
-		const kv = fakeKV([]);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1");
 		await collect(db, deps([], kv), NOW);
 		await collect(db, deps([], kv), NOW + 86400);
 		expect(await snapshot(db)).toBe(expected(registrants(), new Date((NOW + 86400) * 1000).toISOString()));
@@ -249,7 +230,7 @@ describe("collect", () => {
 
 	test("run() logs the run, stores the token before the data, and stores the file as is", async () => {
 		const log: Log = [];
-		const kv = fakeKV(log);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 		const db = loggedDB(log);
 		const realFetch = globalThis.fetch;
 		globalThis.fetch = fakeFetch(log) as typeof fetch;
@@ -269,7 +250,7 @@ describe("collect", () => {
 
 	test("a KV write that keeps failing aborts the run with nothing written", async () => {
 		const log: Log = [];
-		const kv = fakeKV(log, "refresh-1", 3);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1", log, 3);
 		const db = loggedDB(log);
 		const err = await collect(db, deps(log, kv), NOW).catch((e) => String(e));
 		expect(err).toMatch(/could NOT store the rotated refresh token/);
@@ -279,7 +260,7 @@ describe("collect", () => {
 	});
 
 	test("one failed KV write is retried", async () => {
-		const kv = fakeKV([], "refresh-1", 1);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1", [], 1);
 		await collect(testDB(), deps([], kv), NOW);
 		expect(kv.store.get(REFRESH_KEY)).toBe("refresh-2");
 	});
@@ -292,7 +273,7 @@ describe("collect", () => {
 			[{ refresh: { data: { webRefresh: { _id: "u", token: null, web_auth_refresh_token: "refresh-9" } } } }, /without an access token/],
 		] as [Upstream, RegExp][]) {
 			const log: Log = [];
-			const kv = fakeKV(log);
+			const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 			const db = loggedDB(log);
 			const err = await collect(db, deps(log, kv, up), NOW).catch((e) => String(e));
 			expect(err).toMatch(message);
@@ -304,7 +285,7 @@ describe("collect", () => {
 
 	test("an answer with no new refresh token keeps the old one", async () => {
 		const log: Log = [];
-		const kv = fakeKV(log);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 		const r = await collect(testDB(), deps(log, kv, { refresh: { data: { webRefresh: { _id: "user-1", username: "tristimb", token: "a", web_auth_refresh_token: "refresh-1" } } } }), NOW);
 		expect(log).toEqual(["volo refresh refresh-1", "volo seasons"]);
 		expect(r.rotated).toBe(false);
@@ -318,7 +299,7 @@ describe("collect", () => {
 			[{ seasonsErrors: [{ message: "field 'scores' not found in type: 'games'" }] }, /field 'scores' not found/],
 		] as [Upstream, RegExp][]) {
 			const log: Log = [];
-			const kv = fakeKV(log);
+			const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 			const db = loggedDB(log);
 			await expect(collect(db, deps(log, kv, up), NOW)).rejects.toThrow(message);
 			expect(kv.store.get(REFRESH_KEY)).toBe("refresh-2");
@@ -329,7 +310,7 @@ describe("collect", () => {
 
 	test("history that shrinks, or a repeated id, is refused", async () => {
 		const db = testDB();
-		const kv = fakeKV([]);
+		const kv = fakeKV(REFRESH_KEY, "refresh-1");
 		await collect(db, deps([], kv), NOW);
 		const before = await snapshot(db);
 		const oneSeason = registrants().slice(0, 1);
@@ -341,11 +322,11 @@ describe("collect", () => {
 	});
 
 	test("checks the binding before spending the token", async () => {
-		expect(() => tokensOf({})).toThrow(/TOKENS/);
-		expect(() => tokensOf({ TOKENS: "a string" })).toThrow(/TOKENS/);
+		expect(() => tokensOf({}, "Volo")).toThrow(/TOKENS/);
+		expect(() => tokensOf({ TOKENS: "a string" }, "Volo")).toThrow(/TOKENS/);
 		await expect(volo.collect!({ DB: testDB() } as Env, NOW)).rejects.toThrow(/TOKENS/);
 		const log: Log = [];
-		await expect(collect(testDB(), deps(log, fakeKV(log, null)), NOW)).rejects.toThrow(/No volo_refresh_token/);
+		await expect(collect(testDB(), deps(log, fakeKV(REFRESH_KEY, null, log)), NOW)).rejects.toThrow(/No volo_refresh_token/);
 		expect(log).toEqual([]);
 	});
 });
@@ -364,7 +345,7 @@ describe("the committed file", () => {
 describe("tools", () => {
 	async function collected() {
 		const db = testDB();
-		await collect(db, deps([], fakeKV([])), NOW);
+		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1")), NOW);
 		// Wednesday morning, before the Tuesday game's (g-23's) result is in.
 		setSystemTime(new Date("2026-12-16T12:00:00Z"));
 		return db;

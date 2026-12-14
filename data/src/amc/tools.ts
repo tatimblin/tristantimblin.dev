@@ -5,7 +5,7 @@
 import { asGenre, filmKey, type Genre } from "../../../src/widgets/amc/genres";
 import { filmPoster } from "../../../src/widgets/amc/poster";
 import type { DB } from "../db";
-import { BadInput } from "../source";
+import { BadInput, enumOf, wholeNumber } from "../source";
 
 interface Seen {
 	name: string;
@@ -50,15 +50,9 @@ async function showings(db: DB, where: string, now: number): Promise<Seen[]> {
 /** Every showing already seen, oldest first. */
 const seen = (db: DB, now: number) => showings(db, "upcoming = 0 AND iso <= ?1", now);
 
-const whole = (n: unknown, max: number, dflt: number, name: string) => {
-	const v = n === undefined || n === "" ? dflt : Number(n);
-	if (!Number.isInteger(v) || v < 1) throw new BadInput(`${name} must be a positive whole number`);
-	return Math.min(v, max);
-};
-
 /** The latest films seen, newest first. */
 export async function recentFilms(db: DB, input: { limit?: unknown }, now = Math.floor(Date.now() / 1000)) {
-	const limit = whole(input.limit, 25, 10, "limit");
+	const limit = wholeNumber(input.limit, "limit", { max: 25, dflt: 10 });
 	const all = await seen(db, now);
 	return { total: all.length, films: all.slice(-limit).reverse() };
 }
@@ -75,8 +69,7 @@ type By = (typeof BY)[number];
 
 /** Films seen per genre, theatre, month or year; optionally within one year. */
 export async function filmCounts(db: DB, input: { by?: unknown; year?: unknown }, now = Math.floor(Date.now() / 1000)) {
-	const by = (input.by ?? "genre") as By;
-	if (!BY.includes(by)) throw new BadInput('by is "genre", "theatre", "month" or "year"');
+	const by = enumOf(input.by, "by", BY, "genre");
 	const year = input.year === undefined || input.year === "" ? null : String(input.year);
 	if (year !== null && !/^(19|20)\d{2}$/.test(year)) throw new BadInput("year is a year, like 2025");
 	const films = (await seen(db, now)).filter((f) => year === null || f.date.startsWith(year));

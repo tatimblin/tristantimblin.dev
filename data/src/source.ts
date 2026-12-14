@@ -32,3 +32,25 @@ export interface Source {
 	 *  tools that read another Worker (music's day of plays). */
 	tools: Record<string, (db: DB, input: Input, env: Env) => Promise<unknown>>;
 }
+
+/** A whole-number input (a string over GET). Missing or "" is `dflt`; below
+ *  `min` or not whole is BadInput; above `max` is clamped, since asking for
+ *  too many is still a fair question. */
+export function wholeNumber(input: unknown, name: string, { min = 1, max, dflt }: { min?: number; max: number; dflt: number }) {
+	const v = input === undefined || input === "" ? dflt : Number(input);
+	if (!Number.isInteger(v) || v < min) throw new BadInput(`${name} is a whole number from ${min} to ${max}`);
+	return Math.min(v, max);
+}
+
+/** One of `values`. Missing or "" is `dflt`. */
+export function enumOf<T extends string>(input: unknown, name: string, values: readonly T[], dflt: T): T {
+	const v = input === undefined || input === "" ? dflt : input;
+	if (!values.includes(v as T)) throw new BadInput(`${name} is ${values.map((x) => `"${x}"`).join(", ").replace(/, ([^,]*)$/, " or $1")}`);
+	return v as T;
+}
+
+/** A secret or var the job can't run without, checked before anything is spent. */
+export function requireSecret(env: Env, name: string): string {
+	if (!env[name]) throw new Error(`${name} is not set.`);
+	return String(env[name]);
+}

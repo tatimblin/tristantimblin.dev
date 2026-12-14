@@ -25,3 +25,25 @@ export function testDB(): DB & { sqlite: Database } {
 		batch: async (statements) => sqlite.transaction(() => statements.map((s) => (s as ReturnType<typeof prepare>).exec()))(),
 	};
 }
+
+/** A TOKENS namespace holding one refresh token under `key` (none if null).
+ *  Every put goes in `log` as `kv.put key=value`; the first `failPuts` puts
+ *  throw instead. */
+export function fakeKV(key: string, token: string | null, log: string[] = [], failPuts = 0) {
+	const store = new Map<string, string>(token ? [[key, token]] : []);
+	let fails = failPuts;
+	return {
+		store,
+		async get(k: string) {
+			return store.get(k) ?? null;
+		},
+		async put(k: string, v: string) {
+			if (fails-- > 0) {
+				log.push("kv.put failed");
+				throw new Error("KV unavailable");
+			}
+			log.push(`kv.put ${k}=${v}`);
+			store.set(k, v);
+		},
+	};
+}

@@ -15,18 +15,11 @@ import {
 	weekStart,
 } from "../../../tools/hevy/lib.mjs";
 import type { DB } from "../db";
-import { BadInput } from "../source";
+import { BadInput, wholeNumber } from "../source";
 import { dayOf } from "./collect";
 import { loadHistory, loadTemplates, loadWorkouts } from "./read";
 
 export { BadInput };
-
-/** A whole number from `min` to `max` (strings over GET), or `dflt`. */
-const int = (name: string, n: unknown, min: number, max: number, dflt: number) => {
-	const v = n === undefined ? dflt : Number(n);
-	if (!Number.isInteger(v) || v < min || v > max) throw new BadInput(`${name} is a whole number from ${min} to ${max}`);
-	return v;
-};
 
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
@@ -34,7 +27,7 @@ const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 /** Calendar weeks, Monday to Sunday, oldest first: days trained, workouts,
  *  work sets, effort (the card's measure) and planned days hit. */
 export async function trainingWeeks(db: DB, input: { weeks?: unknown }, now = Math.floor(Date.now() / 1000)) {
-	const n = int("weeks", input.weeks, 1, 26, 8);
+	const n = wholeNumber(input.weeks, "weeks", { max: 26, dflt: 8 });
 	const last = lastDay(dayOf(now));
 	const first = addDays(weekStart(last), -(n - 1) * WEEK_DAYS);
 	const workouts = (await loadWorkouts(db, first)).filter((w) => localDate(w.start_time) <= last);
@@ -68,7 +61,7 @@ export async function trainingWeeks(db: DB, input: { weeks?: unknown }, now = Ma
 /** Work sets per Hevy muscle group over the last `days` days: a full set to
  *  an exercise's primary group, half to each secondary (lib.mjs credit). */
 export async function muscleFocus(db: DB, input: { days?: unknown }, now = Math.floor(Date.now() / 1000)) {
-	const days = int("days", input.days, 7, 90, 28);
+	const days = wholeNumber(input.days, "days", { min: 7, max: 90, dflt: 28 });
 	const last = lastDay(dayOf(now));
 	const workouts = await loadWorkouts(db, addDays(last, -(days - 1)));
 	const sets: Record<string, number> = muscleHeat(workouts, await loadTemplates(db), last, { windowDays: days, halfLife: Infinity });

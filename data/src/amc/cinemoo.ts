@@ -4,10 +4,10 @@
 // list_visits pages through every visit, excluded ones included (the rules
 // that drop them are tools/amc/cinemoo.mjs's).
 //
-// THE REFRESH TOKEN ROTATES ON EVERY USE: the old one dies the moment a new
-// one is issued. So the new one is written to KV before anything else
-// happens, and if that write fails the run fails: an access token is no use
-// once the chain is stranded. Never log a token or a response that carries one.
+// THE REFRESH TOKEN ROTATES ON EVERY USE: ../tokens.ts stores the new one
+// before anything else happens. Never log a token or a response that carries one.
+
+import { rotate, type Tokens } from "../tokens";
 
 /** The KV key the refresh token lives under, in the TOKENS namespace. */
 export const REFRESH_KEY = "cinemoo_refresh_token";
@@ -20,39 +20,7 @@ const PROTOCOL = "2025-06-18";
 /** list_visits' largest page. */
 const PAGE = 200;
 
-/** The slice of KVNamespace this uses. */
-export interface Tokens {
-	get(key: string): Promise<string | null>;
-	put(key: string, value: string): Promise<void>;
-}
-
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
-
-/** The TOKENS binding, checked: a missing binding fails before anything is spent. */
-export function tokensOf(env: Record<string, unknown>): Tokens {
-	const kv = env.TOKENS as Partial<Tokens> | undefined;
-	if (!kv || typeof kv.get !== "function" || typeof kv.put !== "function") {
-		throw new Error("TOKENS (the KV namespace holding the Cinemoo refresh token) is not bound.");
-	}
-	return kv as Tokens;
-}
-
-/** Writes the rotated token, trying three times: by now the old one is dead. */
-async function store(tokens: Tokens, token: string) {
-	let last: unknown;
-	for (let i = 0; i < 3; i++) {
-		try {
-			await tokens.put(REFRESH_KEY, token);
-			return;
-		} catch (e) {
-			last = e;
-		}
-	}
-	throw new Error(
-		`Got an access token but could NOT store the rotated refresh token in KV (${String(last).slice(0, 200)}). ` +
-			`The old token is spent: sign in to Cinemoo's MCP again and re-seed ${REFRESH_KEY} (data/README.md).`,
-	);
-}
 
 export interface Auth {
 	accessToken: string;
@@ -63,36 +31,32 @@ export interface Auth {
 /** The refresh grant: exchange the stored refresh token, store the rotated
  *  one, return the access token. */
 export async function authenticate(f: Fetch, tokens: Tokens): Promise<Auth> {
-	const refresh = await tokens.get(REFRESH_KEY);
-	if (!refresh) throw new Error(`No ${REFRESH_KEY} in TOKENS: seed it (data/README.md).`);
-	const res = await f(TOKEN_URL, {
-		method: "POST",
-		headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-		body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh, client_id: CLIENT_ID, resource: MCP_URL }).toString(),
-		signal: AbortSignal.timeout(30_000),
+	const { result, rotated } = await rotate(tokens, REFRESH_KEY, "from a sign-in to Cinemoo's MCP (data/README.md)", async (refresh) => {
+		const res = await f(TOKEN_URL, {
+			method: "POST",
+			headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+			body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh, client_id: CLIENT_ID, resource: MCP_URL }).toString(),
+			signal: AbortSignal.timeout(30_000),
+		});
+		let body: { access_token?: unknown; refresh_token?: unknown; error?: unknown } = {};
+		try {
+			body = JSON.parse(await res.text());
+		} catch {
+			// Reported below by status; the body is never quoted (it may hold a token).
+		}
+		if (!res.ok) {
+			// invalid_grant is a revoked, expired or already-spent token: it needs
+			// a human with a browser, not a retry.
+			const code = typeof body.error === "string" ? body.error.replace(/[^a-z_]/g, "").slice(0, 40) : "";
+			throw new Error(
+				`Cinemoo refused the refresh token (${res.status}${code ? ` ${code}` : ""})` +
+					(res.status === 403 ? ": Cloudflare refused the client, not the token." : `. Sign in again and re-seed ${REFRESH_KEY}.`),
+			);
+		}
+		if (typeof body.access_token !== "string" || !body.access_token) throw new Error("Cinemoo's token endpoint answered without an access token.");
+		return { result: body.access_token, next: body.refresh_token };
 	});
-	let body: { access_token?: unknown; refresh_token?: unknown; error?: unknown } = {};
-	try {
-		body = JSON.parse(await res.text());
-	} catch {
-		// Reported below by status; the body is never quoted (it may hold a token).
-	}
-	if (!res.ok) {
-		// invalid_grant is a revoked, expired or already-spent token: it needs
-		// a human with a browser, not a retry.
-		const code = typeof body.error === "string" ? body.error.replace(/[^a-z_]/g, "").slice(0, 40) : "";
-		throw new Error(
-			`Cinemoo refused the refresh token (${res.status}${code ? ` ${code}` : ""})` +
-				(res.status === 403 ? ": Cloudflare refused the client, not the token." : `. Sign in again and re-seed ${REFRESH_KEY}.`),
-		);
-	}
-	if (typeof body.access_token !== "string" || !body.access_token) throw new Error("Cinemoo's token endpoint answered without an access token.");
-	// Store FIRST. Only a replacement is written: an answer without a new
-	// refresh token leaves the old one alive.
-	const next = body.refresh_token;
-	const rotated = typeof next === "string" && !!next && next !== refresh;
-	if (rotated) await store(tokens, next);
-	return { accessToken: body.access_token, rotated };
+	return { accessToken: result, rotated };
 }
 
 /** A JSON-RPC answer from a Streamable HTTP response: plain JSON, or an SSE

@@ -6,7 +6,7 @@
 // (tools/data/pull.mjs).
 
 import type { Source } from "../source";
-import { tokensOf } from "./cinemoo";
+import { tokensOf } from "../tokens";
 import { collect } from "./collect";
 import { snapshot } from "./read";
 import { filmCounts, filmShowings, upcomingFilms, recentFilms } from "./tools";
@@ -15,7 +15,7 @@ export const amc: Source = {
 	name: "amc",
 	cron: "47 13 * * *",
 	async collect(env, now) {
-		const tokens = tokensOf(env);
+		const tokens = tokensOf(env, "Cinemoo");
 		const tmdbToken = typeof env.TMDB_TOKEN === "string" ? env.TMDB_TOKEN : null;
 		const r = await collect(env.DB, { fetch: (url, init) => fetch(url, init), tokens, tmdbToken }, now);
 		return {

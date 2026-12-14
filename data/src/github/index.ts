@@ -8,7 +8,7 @@
 
 import { summarise as summariseJS } from "../../../tools/github-stats/lib.mjs";
 import { chunks, type DB, type Statement } from "../db";
-import type { Source } from "../source";
+import { requireSecret, type Source } from "../source";
 import { client, type CommitNode, type Entry, type Gathered, type PRNode, type Repository } from "./api";
 import { contributions, stars, streaks, upstream } from "./tools";
 
@@ -140,8 +140,7 @@ export const github: Source = {
 	name: "github",
 	cron: "47 13 * * *",
 	async collect(env) {
-		if (!env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN is not set");
-		const g = await client(String(env.GITHUB_TOKEN)).gather();
+		const g = await client(requireSecret(env, "GITHUB_TOKEN")).gather();
 		const rows = await store(env.DB, g);
 		return { rows, note: `${g.requests} requests` };
 	},

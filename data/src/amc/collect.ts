@@ -24,7 +24,8 @@ import { enrich, lookup } from "../../../tools/amc/enrich.mjs";
 import { cinemooPosters, posters, tmdbClient } from "../../../tools/amc/posters.mjs";
 import { amcFromRows, changedFilms, filmsFromRows, replaceOrders, SELECT_FILMS, SELECT_ORDERS, SELECT_UPDATED, upsertFilms } from "../../../tools/amc/rows.mjs";
 import type { DB } from "../db";
-import { authenticate, listVisits, mcpClient, type Fetch, type Tokens, type Visit } from "./cinemoo";
+import type { Tokens } from "../tokens";
+import { authenticate, listVisits, mcpClient, type Fetch, type Visit } from "./cinemoo";
 
 export interface Deps {
 	fetch: Fetch;

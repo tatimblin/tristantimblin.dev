@@ -8,7 +8,7 @@
 // league). Every run spends and rotates the token, so two a week, not seven.
 
 import type { Source } from "../source";
-import { tokensOf } from "./api";
+import { tokensOf } from "../tokens";
 import { collect } from "./collect";
 import { snapshot } from "./read";
 import { voloNext, voloRecent, voloSeasons } from "./tools";
@@ -17,7 +17,7 @@ export const volo: Source = {
 	name: "volo",
 	cron: "47 13 * * 3,4",
 	async collect(env, now) {
-		const tokens = tokensOf(env);
+		const tokens = tokensOf(env, "Volo");
 		const r = await collect(env.DB, { fetch: (url, init) => fetch(url, init), tokens }, now);
 		return { rows: r.seasons + r.games, note: `${r.seasons} seasons, ${r.games} games, ${r.results} with a result${r.rotated ? "" : ", token not rotated"}` };
 	},
