@@ -32,7 +32,7 @@ export const PROFILE = {
 	statement: "a craftsman who builds things to be used, finding creativity through empathetic design",
 	// "since moving to San Francisco" (src/content/txt/tahoe-mountain-hair.mdx).
 	based: "San Francisco",
-	// The site (astro.config.mjs `site`), its pages, and the Person's sameAs (Seo.astro).
+	// The site (astro.config.ts `site`), its pages, and the Person's sameAs (Seo.astro).
 	links: [
 		{ label: "site", href: "https://tristantimblin.dev/", text: "tristantimblin.dev" },
 		{ label: "posts", href: "https://tristantimblin.dev/txt/", text: "tristantimblin.dev/txt" },

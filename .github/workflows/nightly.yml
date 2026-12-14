@@ -60,11 +60,11 @@ jobs:
       # their rotating refresh tokens; nothing here may spend them. AMC's one
       # snapshot lands in two files, amc.json and amc-films.json. Volo runs on
       # Wednesdays and Thursdays only, so on the other days its snapshot is
-      # the last Thursday's (tools/data/lib.mjs allows for it).
+      # the last Thursday's (tools/data/lib.ts allows for it).
       - name: "Data Worker: pull snapshots"
         id: pull
         continue-on-error: true
-        run: bun tools/data/pull.mjs
+        run: bun tools/data/pull.ts
 
       # ── One commit ─────────────────────────────────────────────────────────
       # The pull writes a file only after its check passes, so a failed

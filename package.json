@@ -14,7 +14,7 @@
     "test": "playwright test",
     "test:unit": "bun test ./src ./theme ./packages ./tools ./worker ./data",
     "typecheck": "tsc -p worker && tsc -p data",
-    "media:push": "bun tools/media/push.mjs"
+    "media:push": "bun tools/media/push.ts"
   },
   "dependencies": {
     "@astrojs/mdx": "^7.0.5",

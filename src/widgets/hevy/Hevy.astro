@@ -34,7 +34,7 @@
 // and every week's Figure are computed there and handed to the script as
 // JSON; the last day's are rendered inline, so the first paint needs no
 // script. The figure is public/hevy/base.webp with one transparent layer per
-// muscle group stacked over it (tools/hevy/figure/build.mjs), each at an
+// muscle group stacked over it (tools/hevy/figure/build.ts), each at an
 // opacity. With no data the card says so (WidgetEmpty).
 import Widget from "@whois/design-system/Widget";
 import CardBody from "@whois/design-system/CardBody";
@@ -63,7 +63,7 @@ const GLOW_STOPS = Array.from({ length: 9 }, (_, i) => {
 // The figure image's own size: the box is the body's, the art fits inside it.
 const FIG_W = 640;
 const FIG_H = 699;
-// Each image at 640px and at half that (build.mjs). The art is ~145 CSS px
+// Each image at 640px and at half that (build.ts). The art is ~145 CSS px
 // wide on a desktop at most, and on the two-column grid (≤900px) about
 // 43vw - 62px (105px on a 390px phone, 325px at 900px): the half size serves
 // both at 2x, the full one a tablet. Measured off the grid; re-measure if its

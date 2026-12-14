@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, mock, test } from "bun:test";
-import { PULLS } from "../../tools/data/lib.mjs";
+import { PULLS } from "../../tools/data/lib.ts";
 import { testDB } from "./db.test-helper";
 import { BadInput, enumOf, type Env, wholeNumber } from "./source";
 import { SOURCES } from "./sources";

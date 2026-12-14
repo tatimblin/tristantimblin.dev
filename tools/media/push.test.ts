@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { keyFor } from "./push.mjs";
+import { keyFor } from "./push.ts";
 
 test("keyFor puts the first 8 hex of the SHA-256 before the extension", () => {
 	// sha256("hello") = 2cf24dba...

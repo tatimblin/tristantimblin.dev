@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
 /**
  * Pulls snapshots from the Data Worker into src/data, for the sources it now
- * collects (lib.mjs PULLS), so the site keeps building from committed files.
+ * collects (lib.ts PULLS), so the site keeps building from committed files.
  * The nightly runs this after the Worker's 13:47 UTC runs and commits what
  * changed, as it does for its own fetchers. (Volo's run is Wednesdays and
- * Thursdays only: lib.mjs knows its snapshot may be days old.)
+ * Thursdays only: lib.ts knows its snapshot may be days old.)
  *
- *   bun tools/data/pull.mjs            every source in PULLS
- *   bun tools/data/pull.mjs bike volo  just these
+ *   bun tools/data/pull.ts            every source in PULLS
+ *   bun tools/data/pull.ts bike volo  just these
  *
  * amc's one snapshot lands in two files, amc.json and amc-films.json: both
  * pass their checks or neither is written.
@@ -18,22 +18,23 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { PULLS, staleness } from "./lib.mjs";
+import { PULLS, staleness } from "./lib.ts";
 
 const BASE = process.env.DATA_URL || "https://tristantimblin-data.tatimblin.workers.dev";
-const root = (p) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
+const root = (p: string) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
 
 const args = process.argv.slice(2);
 if (args.some((n) => !PULLS[n])) {
-	console.error(`Usage: pull.mjs [${Object.keys(PULLS).join("|")}]…`);
+	console.error(`Usage: pull.ts [${Object.keys(PULLS).join("|")}]…`);
 	process.exit(2);
 }
 const names = args.length ? args : Object.keys(PULLS);
 
 let failed = false;
 for (const name of names) {
-	const { transform, maxAgeMs } = PULLS[name];
-	const files = PULLS[name].files ?? [{ file: PULLS[name].file, check: PULLS[name].check }];
+	const pull = PULLS[name];
+	const { transform, maxAgeMs } = pull;
+	const files = "files" in pull ? pull.files : [{ file: pull.file, check: pull.check }];
 	const where = files.map((f) => f.file).join(" and ");
 	try {
 		const res = await fetch(`${BASE}/v1/snapshot/${name}`);
@@ -46,7 +47,7 @@ for (const name of names) {
 		const nexts = Array.isArray(out) ? out : [out];
 		if (nexts.length !== files.length) throw new Error(`${nexts.length} texts for ${files.length} files`);
 		// Every file checked before any is written.
-		const writes = [];
+		const writes: [string, string][] = [];
 		for (const [i, { file, check }] of files.entries()) {
 			const prev = await readFile(root(file), "utf8").catch(() => null);
 			const refused = check(nexts[i], prev);
@@ -57,7 +58,7 @@ for (const name of names) {
 		console.log(`${name}: ${writes.length ? `wrote ${writes.map(([f]) => f).join(" and ")}` : "unchanged"}`);
 	} catch (err) {
 		failed = true;
-		console.error(`::error::${name}: ${err.message}. ${where} left as committed.`);
+		console.error(`::error::${name}: ${err instanceof Error ? err.message : err}. ${where} left as committed.`);
 	}
 }
 process.exit(failed ? 1 : 0);

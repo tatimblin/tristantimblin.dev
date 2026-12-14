@@ -6,7 +6,7 @@ import { expect, observed, test } from "./fixtures";
 
 /**
  * EACH WIDGET'S SCRIPT STAYS SMALL. A card's client is its own chunk,
- * dist/_astro/widget-<name>.<hash>.js (astro.config.mjs names them), and is
+ * dist/_astro/widget-<name>.<hash>.js (astro.config.ts names them), and is
  * held to a gzipped size: what a visitor downloads for that card. Reads the
  * build the project's web server just made.
  */

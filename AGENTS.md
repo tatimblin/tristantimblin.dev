@@ -12,7 +12,7 @@ Guidance for AI agents working in this repo.
   `theme/design-system/src/lib/WIDGETS.md`), posts as `src/content/txt/<slug>.mdx` with their images
   (`images/`) beside them. Data lives in `src/data/`: the widgets' JSON/CSV
   (collected by the Data Worker, `data/`, into D1 and pulled into `src/data` by the
-  nightly's `tools/data/pull.mjs`; see `.github/workflows/nightly.yml` and `data/README.md`)
+  nightly's `tools/data/pull.ts`; see `.github/workflows/nightly.yml` and `data/README.md`)
   and the media manifests. A change to only content, data or docs skips the
   full Playwright suite in CI (build, smoke, deploy only). CI's Bun version
   is pinned in `.bun-version`.

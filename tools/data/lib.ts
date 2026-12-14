@@ -1,11 +1,27 @@
 /**
  * The sources whose src/data file now comes from the Data Worker (data/)
  * instead of a fetcher here: how each snapshot becomes its file and the
- * checks it must pass before it replaces the committed one. pull.mjs runs
+ * checks it must pass before it replaces the committed one. pull.ts runs
  * them in the nightly.
  */
 import { readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+
+/** A file's check: why `next` may not replace `prev` (null when there is no
+ *  committed file), or null when it may. */
+export type Check = (next: string, prev: string | null) => string | null;
+
+/** One file a source lands in. */
+export interface PullFile {
+	file: string;
+	check: Check;
+}
+
+/** One source of PULLS: one file, or several from one snapshot. */
+export type Pull = (PullFile | { files: PullFile[] }) & {
+	transform?: (text: string) => Promise<string | string[]>;
+	maxAgeMs?: (now: number) => number;
+};
 
 const HOUR = 3600 * 1000;
 /** A daily source's snapshot older than this means the Worker's run failed. */
@@ -14,8 +30,8 @@ export const MAX_AGE_MS = 26 * HOUR;
 const BIKE_HEADER = "date,rides,distance,duration";
 
 /** Checks one bike-stats.csv against the committed one; returns a reason to refuse, or null. */
-export function checkBike(next, prev) {
-	const rows = (text) => text.trim().split("\n");
+export function checkBike(next: string, prev: string | null): string | null {
+	const rows = (text: string) => text.trim().split("\n");
 	const n = rows(next);
 	if (n[0] !== BIKE_HEADER) return `bad header: ${n[0]?.slice(0, 60)}`;
 	if (n.length < 2) return "no rows";
@@ -23,7 +39,7 @@ export function checkBike(next, prev) {
 	if (prev) {
 		const p = rows(prev);
 		if (n.length < p.length) return `fewer rows than committed (${n.length - 1} < ${p.length - 1})`;
-		if (n.at(-1) < p.at(-1)) return "older than the committed file";
+		if (n[n.length - 1] < p[p.length - 1]) return "older than the committed file";
 	}
 	return null;
 }
@@ -33,9 +49,9 @@ export function checkBike(next, prev) {
  * top-level keys, and none of `lists` (top-level arrays) got shorter: a
  * snapshot that lost history is refused.
  */
-export function checkJson(lists = []) {
+export function checkJson(lists: string[] = []): Check {
 	return (next, prev) => {
-		let n;
+		let n: Record<string, unknown>;
 		try {
 			n = JSON.parse(next);
 		} catch {
@@ -43,19 +59,21 @@ export function checkJson(lists = []) {
 		}
 		if (!n || typeof n !== "object" || Array.isArray(n)) return "not an object";
 		if (!prev) return null;
-		const p = JSON.parse(prev);
-		const keys = (o) => Object.keys(o).sort().join(",");
+		const p: Record<string, unknown> = JSON.parse(prev);
+		const keys = (o: object) => Object.keys(o).sort().join(",");
 		if (keys(n) !== keys(p)) return `top-level keys changed: ${keys(n)} (was ${keys(p)})`;
 		for (const k of lists) {
-			if (!Array.isArray(n[k])) return `${k} is not a list`;
-			if (n[k].length < (p[k]?.length ?? 0)) return `${k} shrank (${n[k].length} < ${p[k].length})`;
+			const list = n[k];
+			if (!Array.isArray(list)) return `${k} is not a list`;
+			const was = (p[k] as { length?: number } | null | undefined)?.length ?? 0;
+			if (list.length < was) return `${k} shrank (${list.length} < ${was})`;
 		}
 		return null;
 	};
 }
 
 /** Every string in a JSON value, keys included. */
-const strings = (v) =>
+const strings = (v: unknown): string[] =>
 	typeof v === "string"
 		? [v]
 		: Array.isArray(v)
@@ -67,15 +85,26 @@ const strings = (v) =>
 const UPSTREAM_KEYS = "date,repo,number,url";
 const REPO_KEYS = "name,url,lang";
 
+/** github.json, as far as checkGithub reads it. */
+interface GithubFile {
+	username: unknown;
+	stars: number;
+	days: [string, number, number | null][];
+	upstream?: { repo: string; number: number; url: string }[];
+	repos?: { name: string; url: string }[];
+	dayLanguages?: Record<string, Record<string, number>>;
+	languageColors?: Record<string, string>;
+}
+
 /**
  * Checks one github.json: checkJson's shape and history, then the privacy
  * rules. The nightly commits and deploys what passes, so a repository that
  * slipped through the Worker's query is refused here, before it ships.
  */
-export function checkGithub(next, prev) {
+export function checkGithub(next: string, prev: string | null): string | null {
 	const shape = checkJson(["days"])(next, prev);
 	if (shape) return shape;
-	const f = JSON.parse(next);
+	const f: GithubFile = JSON.parse(next);
 	const login = String(f.username).toLowerCase();
 	if (!Number.isInteger(f.stars) || f.stars < 0) return "stars is not one whole number";
 	for (const u of f.upstream ?? []) {
@@ -101,12 +130,12 @@ export function checkGithub(next, prev) {
 }
 
 /** The committed files' text: tab-indented JSON and a final newline. */
-export const pretty = (value) => `${JSON.stringify(value, null, "\t")}\n`;
+export const pretty = (value: unknown): string => `${JSON.stringify(value, null, "\t")}\n`;
 
 /** Hevy's file keeps one line per week and per day, so a nightly diff reads
  *  day by day. */
-export function hevyText(summary) {
-	const rows = (xs) => `[\n${xs.map((x) => `\t\t${JSON.stringify(x)}`).join(",\n")}\n\t]`;
+export function hevyText(summary: { weeks: unknown[]; days: unknown[] }): string {
+	const rows = (xs: unknown[]) => `[\n${xs.map((x) => `\t\t${JSON.stringify(x)}`).join(",\n")}\n\t]`;
 	const json = JSON.stringify({ ...summary, weeks: "@weeks", days: "@days" }, null, "\t")
 		.replace('"@weeks"', rows(summary.weeks))
 		.replace('"@days"', rows(summary.days));
@@ -115,9 +144,14 @@ export function hevyText(summary) {
 
 const VOLO_KEYS = "updated,username,seasons";
 
+/** volo.json, as far as checkVolo reads it. */
+interface VoloFile {
+	seasons: { id: string; games: { result: unknown }[] }[];
+}
+
 /** Checks one volo.json against the committed one; returns a reason to refuse, or null. */
-export function checkVolo(next, prev) {
-	let n;
+export function checkVolo(next: string, prev: string | null): string | null {
+	let n: VoloFile | null;
 	try {
 		n = JSON.parse(next);
 	} catch {
@@ -126,10 +160,10 @@ export function checkVolo(next, prev) {
 	if (!n || Object.keys(n).join() !== VOLO_KEYS) return `not volo.json's shape (keys: ${Object.keys(n ?? {}).join(",").slice(0, 60)})`;
 	if (!Array.isArray(n.seasons) || !n.seasons.every((s) => s && typeof s.id === "string" && Array.isArray(s.games))) return "malformed seasons";
 	// An empty score is not a result: count only games that have one.
-	const results = (f) => f.seasons.reduce((k, s) => k + s.games.filter((g) => g.result).length, 0);
+	const results = (f: VoloFile) => f.seasons.reduce((k, s) => k + s.games.filter((g) => g.result).length, 0);
 	if (!results(n)) return "not one recorded result";
 	if (prev) {
-		const p = JSON.parse(prev);
+		const p: VoloFile = JSON.parse(prev);
 		const ids = new Set(n.seasons.map((s) => s.id));
 		const lost = p.seasons.filter((s) => !ids.has(s.id)).length;
 		if (lost) return `${lost} committed season(s) missing`;
@@ -141,11 +175,16 @@ export function checkVolo(next, prev) {
 
 const AMC_KEYS = "updated,movies";
 
+/** amc.json, as far as checkAmc reads it. */
+interface AmcFile {
+	movies: { name: unknown; iso: string; date: unknown; day: unknown; upcoming?: boolean }[];
+}
+
 /** Checks one amc.json against the committed one; returns a reason to refuse,
  *  or null. Seen showings never go down (a booking can be cancelled, so the
  *  upcoming ones may). */
-export function checkAmc(next, prev) {
-	let n;
+export function checkAmc(next: string, prev: string | null): string | null {
+	let n: AmcFile | null;
 	try {
 		n = JSON.parse(next);
 	} catch {
@@ -153,11 +192,11 @@ export function checkAmc(next, prev) {
 	}
 	if (!n || Object.keys(n).join() !== AMC_KEYS) return `not amc.json's shape (keys: ${Object.keys(n ?? {}).join(",").slice(0, 60)})`;
 	if (!Array.isArray(n.movies) || !n.movies.length) return "no movies";
-	const ok = (m) => m && typeof m.name === "string" && /^\d{4}-\d{2}-\d{2}$/.test(m.iso) && typeof m.date === "string" && typeof m.day === "string";
+	const ok = (m: AmcFile["movies"][number]) => m && typeof m.name === "string" && /^\d{4}-\d{2}-\d{2}$/.test(m.iso) && typeof m.date === "string" && typeof m.day === "string";
 	if (!n.movies.every(ok)) return "a malformed movie";
 	if (prev) {
-		const seen = (f) => f.movies.filter((m) => !m.upcoming).length;
-		const p = JSON.parse(prev);
+		const seen = (f: AmcFile) => f.movies.filter((m) => !m.upcoming).length;
+		const p: AmcFile = JSON.parse(prev);
 		if (seen(n) < seen(p)) return `fewer seen movies than committed (${seen(n)} < ${seen(p)})`;
 	}
 	return null;
@@ -165,8 +204,8 @@ export function checkAmc(next, prev) {
 
 /** Checks one amc-films.json against the committed one: films are never
  *  deleted, so every committed key is still there. */
-export function checkAmcFilms(next, prev) {
-	let n;
+export function checkAmcFilms(next: string, prev: string | null): string | null {
+	let n: Record<string, unknown> | null;
 	try {
 		n = JSON.parse(next);
 	} catch {
@@ -184,11 +223,11 @@ export function checkAmcFilms(next, prev) {
 
 /** amc's snapshot, { amc, films }, as its two files' texts: amc.json and
  *  amc-films.json as the data Worker's snapshot writes them. */
-export const amcFiles = (snapshot) => [pretty(snapshot.amc), pretty(snapshot.films)];
+export const amcFiles = (snapshot: { amc: unknown; films: unknown }): string[] => [pretty(snapshot.amc), pretty(snapshot.films)];
 
 /** The latest Wednesday or Thursday 13:47 UTC at or before `now`: the last
  *  time the Worker's Volo cron ("47 13 * * 3,4") was due. */
-export function lastVoloRun(now) {
+export function lastVoloRun(now: number): number {
 	for (let day = 0; day < 8; day++) {
 		const d = new Date(now - day * 24 * HOUR);
 		d.setUTCHours(13, 47, 0, 0);
@@ -198,7 +237,7 @@ export function lastVoloRun(now) {
 }
 
 /** A post or demo slug for every .md/.mdx file in src/content/<dir>. */
-async function slugs(dir) {
+async function slugs(dir: string): Promise<string[]> {
 	const files = await readdir(fileURLToPath(new URL(`../../src/content/${dir}`, import.meta.url)), { withFileTypes: true });
 	return files.filter((f) => f.isFile() && /\.(md|mdx)$/.test(f.name)).map((f) => f.name.replace(/\.(md|mdx)$/, ""));
 }
@@ -206,7 +245,7 @@ async function slugs(dir) {
 /** pageviews' snapshot → its file: the Worker keeps every path; the site
  *  publishes only real posts and demos (data/src/pageviews/site.ts forSite).
  *  `content` defaults to src/content's slugs; tests pass their own. */
-export async function pageviewsText(text, content) {
+export async function pageviewsText(text: string, content?: { posts: string[]; demos: string[] }): Promise<string> {
 	const { forSite } = await import("../../data/src/pageviews/site.ts");
 	const { posts, demos } = content ?? { posts: await slugs("txt"), demos: await slugs("demos") };
 	return pretty(forSite(JSON.parse(text), { posts, demos }));
@@ -222,7 +261,7 @@ export async function pageviewsText(text, content) {
  * its snapshot is days old and fine; it must be from the latest due run (an
  * hour's slack), so a failed run still shows.
  */
-export const PULLS = {
+export const PULLS: Record<string, Pull> = {
 	bike: { file: "src/data/bike-stats.csv", check: checkBike },
 	github: { file: "src/data/github.json", check: checkGithub, transform: async (text) => pretty(JSON.parse(text)) },
 	// Always 8 weeks; `days` is not grow-only (it runs from the first week's
@@ -240,7 +279,7 @@ export const PULLS = {
 };
 
 /** Why a snapshot built at `builtAt` (ISO) is too old at `now`, or null. */
-export function staleness(builtAt, now = Date.now(), maxAgeMs = MAX_AGE_MS) {
+export function staleness(builtAt: string | null | undefined, now = Date.now(), maxAgeMs = MAX_AGE_MS): string | null {
 	const t = Date.parse(builtAt ?? "");
 	if (Number.isNaN(t)) return "no x-built-at header";
 	const age = now - t;

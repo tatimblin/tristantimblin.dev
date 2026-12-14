@@ -1,10 +1,10 @@
-// @ts-check
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import mdx from '@astrojs/mdx';
 import { unified } from '@astrojs/markdown-remark';
 import { LANG_ALIAS, rehypePostSections, remarkPostCode, shikiPostCode } from './src/lib/mdx/post-sections.ts';
 import { contentDates } from './src/lib/content-dates.ts';
+import type { Plugin } from 'vite';
 
 // Each post's and demo's last change, for its sitemap entry's lastmod.
 const lastmod = contentDates();
@@ -15,8 +15,7 @@ const lastmod = contentDates();
 // so a network panel, a budget or a test can tell which card loaded what.
 // It renames the chunk and leaves the file name to Astro's own function.
 const WIDGET_CLIENT = /\/src\/widgets\/([^/]+)\/client\.ts$/;
-/** @type {import('vite').Plugin} */
-const widgetChunkNames = {
+const widgetChunkNames: Plugin = {
 	name: 'widget-chunk-names',
 	apply: 'build',
 	applyToEnvironment: (environment) => environment.name === 'client',
