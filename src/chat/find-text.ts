@@ -1,6 +1,6 @@
 // Finding a quote's words on the post's page, for the sheet (article.ts) to
 // highlight: the same comparison the quote tool made against the post's
-// text (worker/src/sources/posts.ts forQuote: curly marks straight, dashes
+// text (worker/src/sources/posts-quote.ts forQuote: curly marks straight, dashes
 // plain, case and runs of whitespace ignored), over the page's text nodes.
 //
 // The page's text comes as segments (a text node each) and the block each

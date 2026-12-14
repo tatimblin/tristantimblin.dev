@@ -16,7 +16,8 @@ import { z } from "zod";
 import { defineCapability, things } from "../core/capability";
 import { longDate, shortDate } from "@whois/chat-protocol/format";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
-import { postsIndex, postUrl, queryTerms, searchPosts, stem, SITE_ORIGIN, words, type Hit, type PostKind, type SearchResult } from "../sources/posts";
+import { postsIndex, postUrl, queryTerms, stem, SITE_ORIGIN, words, type PostKind } from "../sources/posts";
+import { searchPosts, type Hit, type SearchResult } from "../sources/posts-search";
 import { list } from "@whois/chat-protocol/cards";
 
 /** The longest query the tool searches with. */

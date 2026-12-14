@@ -10,7 +10,9 @@ import { fileURLToPath } from "node:url";
 import { memoryLoader, type DataService, type Load } from "../src/core/source";
 import { monthEnd } from "@whois/domain/time";
 import { rideLog, rides, type RideRow, type RidesResult } from "../src/sources/bike";
-import { postsIndex, readWriting, searchPosts, type PostEntry, type SearchArgs, type SearchResult, type WritingResult } from "../src/sources/posts";
+import { postsIndex, type PostEntry } from "../src/sources/posts";
+import { searchPosts, type SearchArgs, type SearchResult } from "../src/sources/posts-search";
+import { readWriting, type WritingResult } from "../src/sources/posts-writing";
 import { recentMonths } from "@whois/chat-protocol/format";
 import { WEEKS_AGO } from "../src/capabilities/rides";
 

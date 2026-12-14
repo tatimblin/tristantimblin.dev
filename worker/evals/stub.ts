@@ -38,7 +38,8 @@ import { dataLoader, makeData, monthCovers, type Data } from "./data";
 import { dayRange, longDate, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { GOLDEN } from "./golden";
 import { bestLine, writingText } from "../src/capabilities/writing";
-import { sentencesOf, type WritingResult } from "../src/sources/posts";
+import { sentencesOf } from "../src/sources/posts-search";
+import type { WritingResult } from "../src/sources/posts-writing";
 import { DEFAULT_DATA } from "./run";
 import { dataStub, stubLive } from "../test-support/data-stub";
 
