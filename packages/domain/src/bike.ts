@@ -18,10 +18,16 @@ export const BikeMonth = z.union([
 		miles: z.number().min(0),
 		hours: z.number().min(0),
 		/** The first day the figure covers, when it isn't the 1st: the log
-		 *  began that month, or a missed night folds days before the 1st in. */
+		 *  began that month, or the totals moved across a gap into it. */
 		from: IsoDay.optional(),
-		/** The latest day read, on the latest month only (it's so far). */
+		/** The last day the figure covers, when it isn't the month's last:
+		 *  the latest day read, or the totals moved across a gap after it. */
 		to: IsoDay.optional(),
+		/** The figure is the month (so far, for the latest): no gap on either
+		 *  edge, as the data Worker decides it (data/src/bike/tools.ts).
+		 *  Optional while a data Worker that doesn't send it may still answer:
+		 *  then /ask takes a month with no `from` as exact. */
+		exact: z.boolean().optional(),
 	}),
 ]);
 export type BikeMonth = z.infer<typeof BikeMonth>;

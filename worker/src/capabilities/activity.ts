@@ -257,6 +257,12 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 
 // BIKE -------------------------------------------------------------------------
 
+/** Whether a month's figure is the month (so far, for the latest), as the
+ *  data Worker decides it. An older data Worker sends no `exact`: then a
+ *  figure that starts on the 1st counts. (Drop the fallback once both
+ *  Workers run the version that sends it.) */
+const isExact = (mo: { exact?: boolean; from?: string }) => mo.exact ?? mo.from === undefined;
+
 async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Counted> {
 	const key = period === "last_month" ? prevMonth(ctx.today.slice(0, 7)) : ctx.today.slice(0, 7);
 	const b = await ctx.load(bikeMonths, { months: 3 });
@@ -274,10 +280,8 @@ async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Count
 	const through = mo.to ?? to;
 	// Only the current month can be "so far".
 	const partial = period === "this_month" && through < to;
-	// `from` set: the figure starts on another day (the log began then, or
-	// had no row on the month before's last day), so it isn't the month.
 	const from = mo.from ?? `${key}-01`;
-	const exact = mo.from === undefined;
+	const exact = isExact(mo);
 	const label = period === "this_month" ? "this month" : "last month";
 	const lead = !exact
 		? `From ${shortDate(from)} to ${shortDate(through)},`
@@ -287,7 +291,7 @@ async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Count
 	// Like for like: a whole, exact month against the exact month before.
 	const prev = b.series[i - 1];
 	const compare =
-		!partial && exact && prev?.known && prev.from === undefined
+		!partial && exact && prev?.known && isExact(prev)
 			? { label: monthLabel(prev.month), value: prev.rides, display: count(prev.rides), delta: mo.rides - prev.rides }
 			: undefined;
 	return {
@@ -313,7 +317,7 @@ async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Count
 			...(exact
 				? []
 				: [
-						`The figure is NOT exactly ${monthLabel(key)}: it covers ${from} through ${through}, because the log has no row on the day before ${from}. Say those dates, never call it the month's total, and never compare it with another month.`,
+						`The figure is NOT exactly ${monthLabel(key)}: it covers ${from} through ${through}, because the log has no row on the day ${mo.from ? `before ${from}` : `after ${through}`}. Say those dates, never call it the month's total, and never compare it with another month.`,
 					]),
 		].join(" "),
 	};
