@@ -1,9 +1,9 @@
 // The snapshot, GET /v1/snapshot/pageviews: every page, unfiltered. The
 // Worker has no checkout, so it can't know which pages are posts; the pull
-// narrows it to src/data/pageviews.json with forSite (site.ts).
+// narrows it to src/data/pageviews.json with forSite (@whois/domain/pageviews).
 
 import type { DB } from "../db";
-import { byKey, type Day, type PathDay, type Snapshot } from "./site";
+import { byKey, type Day, type PathDay, type Snapshot } from "@whois/domain/pageviews";
 
 export async function snapshot(db: DB): Promise<Snapshot> {
 	const state = await db.prepare("SELECT key, value FROM pageviews_state").all<{ key: string; value: string }>();

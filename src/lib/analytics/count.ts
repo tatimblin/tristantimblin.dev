@@ -10,14 +10,15 @@
  * calls `goatcounter.count()` on every `astro:page-load`, which fires on the
  * first load AND after each ClientRouter soft navigation. The path is the
  * page's build-time `<meta name="hit-path">` (Layout, normalised with
- * ./path), never `location`, so a query string or a typo'd URL cannot mint a
+ * normalisePath), never `location`, so a query string or a typo'd URL cannot mint a
  * new row. count.js arrives `async`; a page load that fires before it has is
  * queued and sent on its `load`.
  *
  * Opting out still works: count.js reads `#toggle-goatcounter` itself when the
  * page loads with that hash, and every count() checks the flag it stores.
  */
-import { normalisePath, shouldCount } from "./path";
+import { normalisePath } from "@whois/domain/pageviews";
+import { shouldCount } from "./path";
 
 export const GOATCOUNTER_ENDPOINT = "https://tristantimblin.goatcounter.com/count";
 

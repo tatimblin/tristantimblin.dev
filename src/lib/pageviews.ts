@@ -7,7 +7,7 @@
  * `reads` is all time, `recent` the last 30 days.
  */
 import data from "../data/pageviews.json";
-import { normalisePath } from "./analytics/path";
+import { normalisePath } from "@whois/domain/pageviews";
 
 export interface PathStats {
 	reads: number;

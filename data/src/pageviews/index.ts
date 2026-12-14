@@ -1,6 +1,6 @@
 // GoatCounter's daily visitors (api.ts, collect.ts), every page, in D1. The
 // snapshot is read.ts; the site's file is it narrowed to the posts and demos
-// by the nightly pull (site.ts). The tools are tools.ts.
+// by the nightly pull (@whois/domain/pageviews forSite). The tools are tools.ts.
 
 import { requireSecret, type Source } from "../source";
 import { collect } from "./collect";

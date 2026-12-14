@@ -16,7 +16,7 @@ import "@whois/design-system/styles.css";
 import SiteFooter from "../components/SiteFooter.astro";
 import Seo from "../components/Seo.astro";
 import { MEDIA_BASE } from "../lib/media";
-import { normalisePath } from "../lib/analytics/path";
+import { normalisePath } from "@whois/domain/pageviews";
 
 type Props = ComponentProps<typeof Seo> & {
 	/** The site footer; a full-screen page (a demo) leaves it out. */

@@ -79,7 +79,7 @@ they publish only what the site already does.
   `GOATCOUNTER_CODE`). Daily visitors for every path, from GoatCounter's
   API (`api.ts`); each run replaces a trailing 45 days (`collect.ts`). The
   snapshot (`read.ts`) is unfiltered; the nightly pull keeps only real posts
-  and demos with `forSite(snapshot, { posts, demos })` (`src/pageviews/site.ts`).
+  and demos with `forSite(snapshot, { posts, demos })` (`@whois/domain/pageviews`).
   The committed history imports once with `importSQL` (`src/pageviews/import.ts`).
   Tools (`tools.ts`; no clock: every window ends on the last day collected,
   `through`): `top({ window, kind, limit })` and `trend({ days, by })` answer

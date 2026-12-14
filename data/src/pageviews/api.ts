@@ -7,7 +7,7 @@
 // page's "reads" is the sum of its daily visitors. Auth is a Bearer key with read-stats.
 
 import { addDays } from "@whois/domain/time";
-import { normalisePath } from "../../../src/lib/analytics/path";
+import { normalisePath } from "@whois/domain/pageviews";
 
 /** One request every 300 ms stays under the 4-a-second limit. */
 export const SPACING_MS = 300;
@@ -84,7 +84,7 @@ export function addTotals(acc: Map<string, number>, stats: Stat[]) {
 }
 
 /** "date\tpath" → visitors, for every page (no events), paths normalised.
- *  No known-page filter: that's site.ts. */
+ *  No known-page filter: that's @whois/domain/pageviews forSite. */
 export function addHits(acc: Map<string, number>, hits: Hit[]) {
 	for (const hit of hits) {
 		if (hit.event) continue;
