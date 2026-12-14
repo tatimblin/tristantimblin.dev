@@ -33,7 +33,7 @@ CREATE INDEX hevy_sets_template ON hevy_sets (exercise_template_id);
 
 -- The exercise templates the workouts use. secondary_muscle_groups is a JSON
 -- array. A template Hevy no longer has (a deleted custom exercise) is
--- removed, and its sets count for nothing, as in tools/hevy/lib.mjs.
+-- removed, and its sets count for nothing, as in src/hevy/rules.ts.
 CREATE TABLE hevy_templates (
 	id TEXT PRIMARY KEY,
 	title TEXT,
