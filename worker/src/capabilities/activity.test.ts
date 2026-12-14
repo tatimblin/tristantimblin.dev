@@ -3,13 +3,13 @@ import { REGISTRY } from ".";
 import { ungrounded } from "../ai/shared";
 import { memoryLoader } from "../core/source";
 import { pacificToday } from "../core/format";
-import { dataStub } from "../tools/data-stub";
+import { testLoader } from "../tools/data-stub";
 
 /** Runs activity on the stand-in Data Worker, as of `today`. */
 async function run(input: Record<string, unknown>, today = "2026-12-12") {
 	const call = REGISTRY.call("activity", input, today);
 	if (!call) throw new Error(`doesn't parse: ${JSON.stringify(input)}`);
-	return REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: dataStub(today) }), today });
+	return REGISTRY.run(call, { load: testLoader({ today }), today });
 }
 
 /** The words are grounded in the facts and the card's own text. */
@@ -88,7 +88,7 @@ describe("activity: code", () => {
 	test("last week, whole: active days, the difference of two sums", async () => {
 		const calls: { source: string; tool: string; input: Record<string, unknown> }[] = [];
 		const call = REGISTRY.call("activity", { source: "code", measure: "days", period: "last_week" }, "2026-12-12")!;
-		const o = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: dataStub("2026-12-12", calls) }), today: "2026-12-12" });
+		const o = await REGISTRY.run(call, { load: testLoader({ today: "2026-12-12", calls }), today: "2026-12-12" });
 		expect(o.text).toBe("Last week (Nov 30 – Dec 6), I was active on 5 days.");
 		expect(o.widgets[0]!.data).toMatchObject({ title: "GitHub · last week", value: 5, window: { partial: false, through: "2026-12-06" } });
 		expect(calls.map((c) => c.input.days)).toEqual([1, 13, 6]);
@@ -161,7 +161,7 @@ describe("activity: bike", () => {
 	test("last month read short of its end (a late log) is still last month, not so far", async () => {
 		// Wednesday Dec 2, 2026, with the log's last row on Nov 28.
 		const call = REGISTRY.call("activity", { source: "bike", measure: "rides", period: "last_month" }, "2026-12-02")!;
-		const o = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: dataStub("2026-11-28") }), today: "2026-12-02" });
+		const o = await REGISTRY.run(call, { load: testLoader({ today: "2026-11-28" }), today: "2026-12-02" });
 		expect(o.text).toStartWith("In November 2026, I took ");
 		expect(o.text).not.toContain("so far");
 		expect(o.widgets[0]!.data).toMatchObject({ window: { partial: false, through: "2026-11-28" } });
@@ -197,13 +197,25 @@ describe("activity: bike", () => {
 	});
 	test("a week of riding is refused, pointing at rides", async () => {
 		const call = REGISTRY.call("activity", { source: "bike", measure: "rides", period: "this_week" }, "2026-12-12")!;
-		const o = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: dataStub("2026-12-12") }), today: "2026-12-12" });
+		const o = await REGISTRY.run(call, { load: testLoader({ today: "2026-12-12" }), today: "2026-12-12" });
 		expect(o.ok).toBe(false);
 		expect(o.refused).toBe("bike answers this_month, last_month for now, not this_week. For rides in a week, call rides instead.");
 	});
+	test("empty logs: no card, and why", async () => {
+		const ask = async (source: string, measure: string, period: string, empty: string) =>
+			REGISTRY.run(REGISTRY.call("activity", { source, measure, period }, "2026-12-12")!, { load: testLoader({ today: "2026-12-12", empty: [empty] }), today: "2026-12-12" });
+		const code = await ask("code", "contributions", "this_week", "github.contributions");
+		expect(code.text).toBe("My GitHub log is empty right now.");
+		expect(code.widgets).toEqual([]);
+		const bike = await ask("bike", "rides", "this_month", "bike.months");
+		expect(bike.text).toBe("My ride log has nothing for December 2026.");
+		const gym = await ask("gym", "days", "last_week", "hevy.weeks");
+		expect(gym.text).toBe("My gym log has nothing for the week of Nov 30.");
+		expect(JSON.parse(gym.content).data).toMatchObject({ card: null, note: expect.stringContaining("No card") });
+	});
 	test("gym days aren't a bike measure", async () => {
 		const call = REGISTRY.call("activity", { source: "bike", measure: "days", period: "this_month" }, "2026-12-12")!;
-		const o = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: dataStub("2026-12-12") }), today: "2026-12-12" });
+		const o = await REGISTRY.run(call, { load: testLoader({ today: "2026-12-12" }), today: "2026-12-12" });
 		expect(o.ok).toBe(false);
 	});
 });

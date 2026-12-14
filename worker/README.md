@@ -10,7 +10,11 @@ Tristan's drawings, slapped on the widget its `target` names), from the shared c
 Five capabilities so far, each one file in `src/capabilities/` (its tool,
 template sentence, widget, suggestions and sticker), listed in
 `src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
-the tool definitions, dispatch, suggestions and the opening's links from them:
+the tool definitions, dispatch, suggestions, the opening's links and the
+system prompt's routing (each capability's `route` sentence, in registry
+order) from them. One that reads the Data Worker is worker-only: no link in
+the opening and no suggestion needed.
+
 
 - **rides**: Bay Wheels totals from the site's `src/data/bike-stats.csv`,
   which the Worker reads from the site (see "How data reaches the Worker").

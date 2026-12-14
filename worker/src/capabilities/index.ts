@@ -1,5 +1,6 @@
 // Every capability the uploaded Tristan has, in the order the opening names
-// them. Adding one is a file in this folder and a line here.
+// them and the system prompt gives their routes. Adding one is a file in
+// this folder and a line here.
 
 import { defineRegistry } from "../core/capability";
 import { activity } from "./activity";
@@ -11,4 +12,4 @@ import { profile } from "./profile";
 import { quote } from "./quote";
 import { writing } from "./writing";
 
-export const REGISTRY = defineRegistry([bikeRides, nowPlaying, profile, posts, writing, quote, activity, movies]);
+export const REGISTRY = defineRegistry([bikeRides, nowPlaying, profile, activity, movies, posts, writing, quote]);

@@ -74,6 +74,9 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	hint: string;
 	/** For the model: when to call it, what it returns, the data's range. */
 	description: string;
+	/** The system prompt's sentence on which questions go to it, joined in
+	 *  the registry's order (ai/claude.ts system). */
+	route?: string;
 	/** A strict zod object, or one built from today's date (a closed list of
 	 *  recent months). Presentation fields are enums with defaults. */
 	input: I | ((today: string) => I);
@@ -158,6 +161,16 @@ export type Next<I extends Input = Input> = string | { label: string; input: z.i
 export const MAX_FOLLOWUPS = 3;
 /** The longest follow-up label. */
 export const MAX_FOLLOWUP_LABEL = 60;
+
+/** A result with nothing to report: the sentence that says so, what a
+ *  reply may state, and a note for the model. */
+export type None = { none: string; facts: (string | number)[]; note: string };
+export const none = (text: string, note: string, facts: (string | number)[] = []): None => ({ none: text, facts, note });
+
+/** True when a capability reads the Data Worker: only the Worker can run
+ *  it (the page's in-browser fallback has no binding), so it is no topic
+ *  of the opening, help or the prompt, and needs no suggestion. */
+const workerOnly = (c: Capability) => c.sources.some((s) => s.kind === "rpc");
 
 /** Types a capability from its input schema and its `run`. */
 export const defineCapability = <I extends Input, R>(c: Capability<I, R>): Capability<I, R> => c;
@@ -263,15 +276,15 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	const caps = new Map<string, Capability>();
 	for (const c of list) {
 		if (caps.has(c.name) || c.name === ABOUT_TOOL.name || c.name === DECLINE_TOOL.name) throw new Error(`duplicate tool ${c.name}`);
-		if (!c.suggestions.length && !c.partOf) throw new Error(`${c.name} has no suggestions`);
 		caps.set(c.name, c);
 	}
 	const capabilities = [...caps.values()];
 	for (const c of capabilities)
 		if (c.partOf && (!caps.has(c.partOf) || caps.get(c.partOf)!.partOf)) throw new Error(`${c.name}: partOf ${c.partOf} isn't a topic`);
 	/** The capabilities that are topics of their own: what the opening,
-	 *  help and the prompt name. */
-	const topical = capabilities.filter((c) => !c.partOf);
+	 *  help and the prompt name. Each needs a suggestion: the opening's link. */
+	const topical = capabilities.filter((c) => !c.partOf && !workerOnly(c));
+	for (const c of topical) if (!c.suggestions.length) throw new Error(`${c.name} has no suggestions`);
 
 	// Sources by name: one definition per name, shared by whoever reads it.
 	const sources = new Map<string, Source<unknown>>();
@@ -486,7 +499,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 
 	return {
 		capabilities,
-		/** The capabilities that are topics of their own (not `partOf`). */
+		/** The capabilities that are topics of their own (not `partOf`, not worker-only). */
 		topical,
 		/** Every source a capability reads, by name. */
 		sources,
@@ -526,6 +539,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		checksQuotes: (name: string) => caps.get(name)?.quotes === true,
 		/** The capability topics, for a system prompt. */
 		topics: () => topical.map((c) => c.topic),
+		/** Each capability's `route`, in order, for a system prompt. */
+		routes: () => capabilities.flatMap((c) => (c.route ? [c.route] : [])),
 		/** The drawings capabilities stick on their widgets. */
 		stickers: new Set(capabilities.flatMap((c) => (c.sticker ? [c.sticker] : []))),
 	};

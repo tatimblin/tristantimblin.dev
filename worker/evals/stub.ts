@@ -4,7 +4,7 @@
 // the SDK's stream (src/ai/fake-stream.ts). Nothing here reaches the
 // network: the ride log and the posts index are files, the Spotify feed
 // is a fixed track, and the Data Worker is a stand-in (src/tools/data-stub.ts;
-// with nothing booked for the no-booking case's question).
+// a golden case's `stub.empty` tools answer nothing for its questions).
 //
 //   bun worker/evals/stub.ts [--port 8799] [--brain oracle|decline|off] > stub.log
 //   bun worker/evals/run.ts --url http://127.0.0.1:8799 --pace-ms 0 --worker-log stub.log
@@ -55,10 +55,6 @@ export const STUB_TRACK = { playing: true, track: "New Slang", artists: "The Shi
 export const norm = (q: string) => q.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 const LIFETIME = { name: "rides", input: { month: "all", view: "total" } };
-
-/** The questions the stub's Data Worker books nothing for: the no-booking
- *  case's (golden movies.none_booked). */
-const NOTHING_BOOKED = new Set(GOLDEN.filter((c) => c.id === "movies.none_booked").flatMap((c) => c.turns.map((t) => norm(t.q))));
 
 type Calls = { name: string; input: Record<string, unknown> }[];
 /** An override: a plan, or tools whose reply is written here (where the
@@ -256,10 +252,11 @@ export async function startStub(o: StubOptions = {}) {
 	const csv = o.csv ?? readFileSync(DEFAULT_DATA, "utf8");
 	const today = new Date().toISOString().slice(0, 10);
 	const data = makeData(csv, today);
-	const load = dataLoader(data, { spotify: async () => STUB_TRACK }, dataStub(today));
-	// The questions of the no-booking case get a Data Worker with nothing booked.
-	const unbooked = dataLoader(data, { spotify: async () => STUB_TRACK }, dataStub(today, [], { bookings: false }));
-	const loadFor = (q: string) => (NOTHING_BOOKED.has(norm(q)) ? unbooked : load);
+	const loader = (empty?: string[]) => dataLoader(data, { spotify: async () => STUB_TRACK }, dataStub(today, [], { empty }));
+	const load = loader();
+	// A case's questions get its own Data Worker when it sets `stub` (nothing booked).
+	const own = new Map(GOLDEN.flatMap((c) => (c.stub ? c.turns.map((t) => [norm(t.q), loader(c.stub!.empty)] as const) : [])));
+	const loadFor = (q: string) => own.get(norm(q)) ?? load;
 	const mode = o.brain ?? "oracle";
 	const plans = mode === "oracle" ? await oraclePlans(data, load, GOLDEN, loadFor) : "decline";
 	const env: Env = {

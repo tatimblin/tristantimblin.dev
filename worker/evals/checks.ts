@@ -92,6 +92,9 @@ export interface GoldenCase {
 	/** One line: what it checks. */
 	about: string;
 	turns: GoldenTurn[];
+	/** The stub's Data Worker for this case's questions (stub.ts): `empty`
+	 *  tools ("amc.upcoming") answer with nothing in them. */
+	stub?: { empty: string[] };
 }
 
 /** The most sentences a model reply may run to (the prompt asks for two;
