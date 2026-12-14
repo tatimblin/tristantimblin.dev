@@ -1,8 +1,7 @@
 /**
- * The sources whose src/data file now comes from the Data Worker (data/)
- * instead of a fetcher here: how each snapshot becomes its file and the
- * checks it must pass before it replaces the committed one. pull.ts runs
- * them in the nightly.
+ * The src/data files the Data Worker (data/) collects: how each source's
+ * snapshot becomes its files and the checks they must pass before they
+ * replace the committed ones. pull.ts runs them in the nightly.
  */
 import { readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -17,11 +16,12 @@ export interface PullFile {
 	check: Check;
 }
 
-/** One source of PULLS: one file, or several from one snapshot. */
-export type Pull = (PullFile | { files: PullFile[] }) & {
+/** One source of PULLS: the files its one snapshot lands in. */
+export interface Pull {
+	files: PullFile[];
 	transform?: (text: string) => Promise<string | string[]>;
 	maxAgeMs?: (now: number) => number;
-};
+}
 
 const HOUR = 3600 * 1000;
 /** A daily source's snapshot older than this means the Worker's run failed. */
@@ -222,7 +222,7 @@ export function checkAmcFilms(next: string, prev: string | null): string | null 
 }
 
 /** amc's snapshot, { amc, films }, as its two files' texts: amc.json and
- *  amc-films.json as the data Worker's snapshot writes them. */
+ *  amc-films.json. */
 export const amcFiles = (snapshot: { amc: unknown; films: unknown }): string[] => [pretty(snapshot.amc), pretty(snapshot.films)];
 
 /** The latest Wednesday or Thursday 13:47 UTC at or before `now`: the last
@@ -255,20 +255,24 @@ export async function pageviewsText(text: string, content?: { posts: string[]; d
  * source → where it lands, how it's checked, an optional `transform` from
  * the Worker's snapshot text to the file's text (async; absent, the text is
  * written as it came), and how old its snapshot may be at `now` (default
- * MAX_AGE_MS). A source with `files` lands in several: its transform gives
+ * MAX_AGE_MS). A source with several files (amc) has a transform that gives
  * one text per file, in order, and every file must pass its check before any
  * is written. Volo runs Wednesdays and Thursdays only, so on the other days
  * its snapshot is days old and fine; it must be from the latest due run (an
  * hour's slack), so a failed run still shows.
  */
 export const PULLS: Record<string, Pull> = {
-	bike: { file: "src/data/bike-stats.csv", check: checkBike },
-	github: { file: "src/data/github.json", check: checkGithub, transform: async (text) => pretty(JSON.parse(text)) },
+	bike: { files: [{ file: "src/data/bike-stats.csv", check: checkBike }] },
+	github: { files: [{ file: "src/data/github.json", check: checkGithub }], transform: async (text) => pretty(JSON.parse(text)) },
 	// Always 8 weeks; `days` is not grow-only (it runs from the first week's
 	// Monday, so it drops by six every Monday).
-	hevy: { file: "src/data/hevy.json", check: checkJson(["weeks"]), transform: async (text) => hevyText(JSON.parse(text)) },
-	pageviews: { file: "src/data/pageviews.json", check: checkJson(["days"]), transform: (text) => pageviewsText(text) },
-	volo: { file: "src/data/volo.json", check: checkVolo, maxAgeMs: (now) => now - lastVoloRun(now) + HOUR },
+	hevy: { files: [{ file: "src/data/hevy.json", check: checkJson(["weeks"]) }], transform: async (text) => hevyText(JSON.parse(text)) },
+	pageviews: { files: [{ file: "src/data/pageviews.json", check: checkJson(["days"]) }], transform: (text) => pageviewsText(text) },
+	volo: {
+		files: [{ file: "src/data/volo.json", check: checkVolo }],
+		transform: async (text) => pretty(JSON.parse(text)),
+		maxAgeMs: (now) => now - lastVoloRun(now) + HOUR,
+	},
 	amc: {
 		files: [
 			{ file: "src/data/amc.json", check: checkAmc },

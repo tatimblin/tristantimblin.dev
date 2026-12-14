@@ -30,10 +30,11 @@ describe("staleness", () => {
 const file = (name) => readFileSync(new URL(`../../src/data/${name}`, import.meta.url), "utf8");
 
 describe("the JSON files round-trip through their formatters", () => {
-	test("hevy keeps its one-line rows; github and pageviews are tab-indented", () => {
+	test("hevy keeps its one-line rows; github, pageviews and volo are tab-indented", () => {
 		expect(hevyText(JSON.parse(file("hevy.json")))).toBe(file("hevy.json"));
 		expect(pretty(JSON.parse(file("github.json")))).toBe(file("github.json"));
 		expect(pretty(JSON.parse(file("pageviews.json")))).toBe(file("pageviews.json"));
+		expect(pretty(JSON.parse(file("volo.json")))).toBe(file("volo.json"));
 	});
 });
 
@@ -185,7 +186,7 @@ describe("checkGithub", () => {
 	test("passes the fixture, and the committed file against itself", () => {
 		expect(check(() => {})).toBeNull();
 		expect(checkGithub(file("github.json"), file("github.json"))).toBeNull();
-		expect(PULLS.github.check).toBe(checkGithub);
+		expect(PULLS.github.files[0].check).toBe(checkGithub);
 	});
 
 	test("keeps checkJson's rules", () => {
@@ -212,7 +213,7 @@ describe("PULLS", () => {
 	const entries = Object.entries(PULLS);
 	test("every file of every entry has a check, and a transform is a function or absent", () => {
 		for (const [, e] of entries) {
-			for (const f of e.files ?? [e]) expect([f.file, typeof f.check]).toEqual([expect.stringMatching(/^src\/data\//), "function"]);
+			for (const f of e.files) expect([f.file, typeof f.check]).toEqual([expect.stringMatching(/^src\/data\//), "function"]);
 			expect(["undefined", "function"]).toContain(typeof e.transform);
 		}
 	});
@@ -225,7 +226,7 @@ describe("PULLS", () => {
 		);
 		expect(await PULLS.amc.transform('{"amc":{"x":1},"films":{"y":2}}')).toEqual(['{\n\t"x": 1\n}\n', '{\n\t"y": 2\n}\n']);
 		expect(PULLS.bike.transform).toBeUndefined();
-		expect(PULLS.volo.transform).toBeUndefined();
+		expect(await PULLS.volo.transform('{"a":[1]}')).toBe('{\n\t"a": [\n\t\t1\n\t]\n}\n');
 	});
 
 	test("pageviews keeps only post and demo pages", async () => {
@@ -249,7 +250,8 @@ describe("PULLS", () => {
 
 	test("hevy refuses lost weeks, but not the days that drop each Monday", () => {
 		const f = (weeks, days) => JSON.stringify({ username: "u", profileUrl: "p", weeks: Array(weeks).fill({}), days: Array(days).fill({}) });
-		expect(PULLS.hevy.check(f(8, 50), f(8, 56))).toBeNull();
-		expect(PULLS.hevy.check(f(7, 56), f(8, 56))).toMatch(/weeks shrank/);
+		const check = PULLS.hevy.files[0].check;
+		expect(check(f(8, 50), f(8, 56))).toBeNull();
+		expect(check(f(7, 56), f(8, 56))).toMatch(/weeks shrank/);
 	});
 });

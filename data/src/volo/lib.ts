@@ -403,7 +403,3 @@ export function parseSeasons(registrants: Registrant[] | null | undefined): Pars
 	}
 	return parsed;
 }
-
-/** src/data/volo.json, byte for byte, as the nightly commits it. */
-export const voloFile = ({ updated, username, seasons }: { updated: string | null; username: string | null; seasons: Season[] }) =>
-	`${JSON.stringify({ updated, username, seasons }, null, "\t")}\n`;

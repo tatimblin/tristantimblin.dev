@@ -1,6 +1,6 @@
 // Volo (collect.ts): every season and game the account has played, through
 // the player dashboard's rotating refresh token, kept in the TOKENS KV
-// namespace. The snapshot is the site's volo.json (read.ts), byte for byte.
+// namespace. The snapshot is the site's volo.json (read.ts).
 //
 // Wednesdays and Thursdays only, as the nightly ran it: every game so far is
 // on a Tuesday evening Pacific, so Wednesday has the night's scores and
@@ -22,8 +22,6 @@ export const volo: Source = {
 		return { rows: r.seasons + r.games, note: `${r.seasons} seasons, ${r.games} games, ${r.results} with a result${r.rotated ? "" : ", token not rotated"}` };
 	},
 	snapshot,
-	// The file itself, tab-indented as it's committed: JSON all the same.
-	snapshotType: "application/json; charset=utf-8",
 	tools: {
 		seasons: (db) => voloSeasons(db),
 		recent: (db, i, ctx) => voloRecent(db, { limit: i.limit }, ctx),
