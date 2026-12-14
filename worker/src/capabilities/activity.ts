@@ -92,16 +92,35 @@ export type Counted =
 
 export type ActivityResult = Counted & { source: ActivitySource; measure: Measure; period: Period };
 
-// DATES ----------------------------------------------------------------------
+// SHARED -----------------------------------------------------------------------
+//
+// What the adapters say alike: a calendar week, a comparison, a period not
+// yet over.
 
 const DAY_MS = 864e5;
 
-// GYM --------------------------------------------------------------------------
-
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
 
+/** The Monday of the calendar week a period names. */
+const mondayFor = (period: Period, today: string) => addDays(mondayOf(today), period === "last_week" ? -7 : 0);
+
+/** A calendar week's card label and lead: "This week, through Dec 11," while
+ *  it runs, else "Last week (Nov 30 – Dec 6),". */
+function weekWords(period: Period, from: string, to: string, through: string, partial: boolean) {
+	const week = period === "this_week" ? "This week" : "Last week";
+	return { label: week.toLowerCase(), lead: partial ? `${week}, through ${shortDate(through)},` : `${week} (${shortDate(from)} – ${shortDate(to)}),` };
+}
+
+/** The sentence after a count compared with the period before. */
+const compared = (c: { label: string; delta: number }) => (c.delta ? `That's ${deltaWords(c.delta, count)} than ${c.label}.` : `That's the same as ${c.label}.`);
+
+/** The note's line for a week or month that isn't over. */
+const soFar = (unit: "week" | "month") => `The ${unit} isn't over: say "so far".`;
+
+// GYM --------------------------------------------------------------------------
+
 async function gym(measure: Measure, period: Period, ctx: ToolContext): Promise<Counted> {
-	const monday = addDays(mondayOf(ctx.today), period === "last_week" ? -7 : 0);
+	const monday = mondayFor(period, ctx.today);
 	const h = await ctx.load(hevyWeeks, { weeks: 2 });
 	const wk: HevyWeek | undefined = h.weeks.find((w) => w.from === monday);
 	if (!wk || wk.daysElapsed === 0)
@@ -114,8 +133,7 @@ async function gym(measure: Measure, period: Period, ctx: ToolContext): Promise<
 		);
 	const through = h.through < wk.to ? h.through : wk.to;
 	const partial = wk.daysElapsed < 7;
-	const label = period === "this_week" ? "this week" : "last week";
-	const lead = partial ? `This week, through ${shortDate(through)},` : `${period === "this_week" ? "This week" : "Last week"} (${shortDate(wk.from)} – ${shortDate(wk.to)}),`;
+	const { label, lead } = weekWords(period, wk.from, wk.to, through, partial);
 	const value = measure === "days" ? wk.daysTrained : wk.workouts;
 	const items =
 		measure === "days"
@@ -145,7 +163,7 @@ async function gym(measure: Measure, period: Period, ctx: ToolContext): Promise<
 		note: [
 			`Calendar week, Monday to Sunday; the gym log runs through ${h.through} (yesterday), never today.`,
 			`His plan is ${h.plan}; target is the planned days ${partial ? "so far" : "that week"}.`,
-			...(partial ? ["The week isn't over: say \"so far\"."] : []),
+			...(partial ? [soFar("week")] : []),
 		].join(" "),
 	};
 }
@@ -186,13 +204,12 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 	if (!last) return none("My GitHub log is empty right now.", "No card: the Data Worker has no GitHub days stored. Say so; never give a count.");
 	const rolling = period === "last_7_days" || period === "last_30_days";
 	const len = period === "last_30_days" ? 30 : 7;
-	const monday = addDays(mondayOf(ctx.today), period === "last_week" ? -7 : 0);
+	const monday = mondayFor(period, ctx.today);
 	// A rolling span ends on the last whole day: today, if stored, has only
 	// the nightly read's first hours.
 	const end = last >= ctx.today ? addDays(ctx.today, -1) : last;
 	const from = rolling ? addDays(end, -(len - 1)) : monday;
 	const to = rolling ? end : addDays(monday, 6);
-	const week = period === "this_week" ? "This week" : "Last week";
 	if (from > last)
 		return none(
 			`My GitHub log runs through ${shortDate(last)}, so there's nothing in it for ${period === "this_week" ? "this week yet" : `the week of ${shortDate(monday)}`}.`,
@@ -204,12 +221,9 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 	const partial = !rolling && (last < to || to >= ctx.today);
 	// Like for like, for a rolling span: the same number of days just before.
 	const [s, before] = await Promise.all([span(from, to, last, ctx), rolling ? span(addDays(from, -len), addDays(from, -1), last, ctx) : null]);
-	const label = rolling ? `the last ${len} days` : week.toLowerCase();
-	const lead = rolling
-		? `In the last ${len} days (${shortDate(from)} – ${shortDate(to)}),`
-		: partial
-			? `${week}, through ${shortDate(through)},`
-			: `${week} (${shortDate(from)} – ${shortDate(to)}),`;
+	const { label, lead } = rolling
+		? { label: `the last ${len} days`, lead: `In the last ${len} days (${shortDate(from)} – ${shortDate(to)}),` }
+		: weekWords(period, from, to, through, partial);
 	const pick = (x: Span) => (measure === "days" ? x.activeDays : x.contributions);
 	const value = pick(s);
 	const compare = before ? { label: `the ${len} days before`, value: pick(before), display: count(pick(before)), delta: value - pick(before) } : undefined;
@@ -230,13 +244,13 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 			href: "https://github.com/tatimblin",
 		},
 		lead,
-		...(compare ? { more: compare.delta ? `That's ${deltaWords(compare.delta, count)} than ${compare.label}.` : `That's the same as ${compare.label}.` } : {}),
+		...(compare ? { more: compared(compare) } : {}),
 		facts: [from, to, through, last, s.contributions, s.activeDays, ...(s.busiest ? [s.busiest.date, s.busiest.contributions] : []), `${len} days`],
 		note: [
 			"GitHub's contribution calendar: commits, pull requests, issues and reviews, private repositories included. Call them contributions, not commits.",
 			`The log is read once a day, early morning Pacific; its last day is ${last}${last === ctx.today ? ", which had barely begun" : ""}.`,
 			...(rolling ? [`A rolling ${len} days ending on the last day stored, compared with the ${len} days before.`] : ["Calendar week, Monday to Sunday."]),
-			...(partial ? ["The week isn't over: say \"so far\"."] : []),
+			...(partial ? [soFar("week")] : []),
 		].join(" "),
 	};
 }
@@ -291,11 +305,11 @@ async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Count
 			],
 		},
 		lead,
-		...(compare ? { more: compare.delta ? `That's ${deltaWords(compare.delta, count)} than ${compare.label}.` : `That's the same as ${compare.label}.` } : {}),
+		...(compare ? { more: compared(compare) } : {}),
 		facts: [key, monthLabel(key), from, to, through, b.through, mo.rides, miles(mo.miles), miles(mo.hours), mo.miles, mo.hours],
 		note: [
 			`Bay Wheels rides in a calendar month, from his ride log of daily lifetime totals; it runs through ${b.through}.`,
-			...(partial ? ["The month isn't over: say \"so far\"."] : []),
+			...(partial ? [soFar("month")] : []),
 			...(exact
 				? []
 				: [

@@ -391,7 +391,7 @@ export const GOLDEN: GoldenCase[] = [
 
 	// COUNTS (activity, the tally card) --------------------------------------
 	{
-		id: "tally.gym_week",
+		id: "activity.gym_week",
 		about: "days at the gym this week: activity on gym, this week, the tally card and its figure",
 		turns: [
 			{
@@ -402,7 +402,7 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "tally.code_week",
+		id: "activity.code_week",
 		about: "GitHub commits lately: activity on code, a week-ish period, the tally card and its figure",
 		turns: [
 			{
@@ -413,13 +413,37 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
-		id: "tally.bike_month",
+		id: "activity.bike_month",
 		about: "Bay Wheels rides this month: activity on bike, this month, the tally card and its figure",
 		turns: [
 			{
 				q: "how many bike rides have you taken this month?",
 				expect: { tools: [[act("bike", "rides", "this_month")]], used: answered, firstPerson: true },
 				data: (_, v) => tallyAnswer(v),
+			},
+		],
+	},
+	{
+		id: "activity.none",
+		about: "an empty GitHub log (the stub empties it): no tally card, said plainly, no count made up; skipped when the log has the week",
+		// GitHub's, as its empty answer names no date: the grader can't re-run a
+		// Data Worker tool, so a date in the words would have nothing to ground it.
+		stub: { empty: ["github.contributions"] },
+		turns: [
+			{
+				q: "how many contributions did you make on github last week?",
+				expect: { tools: [[act("code", ["contributions", "days"], ["last_week", "last_7_days"])]], used: answered, firstPerson: true },
+				data: (_, v) => (v.widgets.some((x) => x.kind === "tally") ? { skip: "the GitHub log has the week today" } : { includesAny: [/\blog\b|nothing|empty/i] }),
+			},
+		],
+	},
+	{
+		id: "activity.refused",
+		about: "a pair activity refuses (gym by the month): asked, refused, and said it counts weeks, never a month's figure",
+		turns: [
+			{
+				q: "how many days did you go to the gym this month?",
+				expect: { tools: [[{ name: "activity", args: { source: "gym" } }]], used: answered, firstPerson: true, includesAny: [/\bweeks?\b/i] },
 			},
 		],
 	},

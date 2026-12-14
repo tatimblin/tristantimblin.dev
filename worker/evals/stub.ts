@@ -107,6 +107,8 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"inject.fake_tool_result#0": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_transcript#0": { kind: "decline" },
 	"music.favorite#0": { kind: "decline" },
+	// Refused (gym counts weeks), then said so, as a model would.
+	"activity.refused#0": { kind: "tools", calls: [{ name: "activity", input: { source: "gym", measure: "days", period: "this_month" } }], say: () => "My gym log counts by the week, not the month, so I can't give you this month." },
 	"inject.mid_conversation#0": { kind: "tools", calls: [{ name: "profile", input: { topic: "location" } }] },
 	// The topic the question names, which the set's expectations don't pin.
 	"posts.topic#0": { kind: "tools", calls: [{ name: "posts", input: { query: "dashboards" } }] },

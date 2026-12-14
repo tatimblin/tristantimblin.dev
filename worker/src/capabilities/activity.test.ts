@@ -12,6 +12,29 @@ async function run(input: Record<string, unknown>, today = "2026-12-12") {
 	return REGISTRY.run(call, { load: testLoader({ today }), today });
 }
 
+/** Runs activity with `empty` Data Worker tools answering nothing. */
+const runEmpty = (input: Record<string, unknown>, empty: string, today = "2026-12-12") =>
+	REGISTRY.run(REGISTRY.call("activity", input, today)!, { load: testLoader({ today, empty: [empty] }), today });
+
+/** Runs activity with no Data Worker at all: every load throws. */
+const runUnreachable = (input: Record<string, unknown>, today = "2026-12-12") =>
+	REGISTRY.run(REGISTRY.call("activity", input, today)!, { load: memoryLoader(() => ""), today });
+
+/** No card, and the model told why (`none`): never a count. */
+function expectNone(o: Awaited<ReturnType<typeof run>>, text: string) {
+	expect(o.ok).toBe(true);
+	expect(o.text).toBe(text);
+	expect(o.widgets).toEqual([]);
+	expect(JSON.parse(o.content).data).toMatchObject({ card: null, note: expect.stringContaining("No card") });
+}
+
+/** The load threw (`null`): it says it can't reach the data, no card. */
+function expectUnreachable(o: Awaited<ReturnType<typeof run>>) {
+	expect(o.ok).toBe(false);
+	expect(o.text).toBe("I can't reach my activity data right now.");
+	expect(o.widgets).toEqual([]);
+}
+
 /** The words are grounded in the facts and the card's own text. */
 const grounded = (o: Awaited<ReturnType<typeof run>>) => ungrounded(o.text, [...o.facts, ...o.widgets.map((w) => w.text)]);
 
@@ -42,15 +65,20 @@ describe("activity: gym", () => {
 	});
 	test("on a Monday this week has nothing in the log yet: no card, and why", async () => {
 		const o = await run({ source: "gym", measure: "days", period: "this_week" }, "2026-12-14");
-		expect(o.widgets).toEqual([]);
-		expect(o.text).toContain("runs through yesterday");
+		expectNone(o, "This week only began today, and my gym log runs through yesterday, so there's nothing in it yet.");
+	});
+	test("an empty log: no card, and why", async () => {
+		expectNone(await runEmpty({ source: "gym", measure: "days", period: "last_week" }, "hevy.weeks"), "My gym log has nothing for the week of Nov 30.");
 	});
 	test("no Data Worker: it can't reach it, no card", async () => {
-		const call = REGISTRY.call("activity", { source: "gym", measure: "days", period: "this_week" }, "2026-12-12")!;
-		const o = await REGISTRY.run(call, { load: memoryLoader(() => ""), today: "2026-12-12" });
-		expect(o.ok).toBe(false);
-		expect(o.text).toBe("I can't reach my activity data right now.");
-		expect(o.widgets).toEqual([]);
+		expectUnreachable(await runUnreachable({ source: "gym", measure: "days", period: "this_week" }));
+	});
+	test("a period or measure gym doesn't count is refused with what it takes", async () => {
+		const a = await run({ source: "gym", measure: "days", period: "last_7_days" });
+		expect(a.ok).toBe(false);
+		expect(a.refused).toBe("gym answers this_week, last_week for now, not last_7_days.");
+		const b = await run({ source: "gym", measure: "rides", period: "this_week" });
+		expect(b.refused).toBe("gym counts days or workouts, not rides.");
 	});
 	test("a strict tool, enums only; not in the opening or the suggestions", () => {
 		const def = REGISTRY.tools("2026-12-12").find((t) => t.name === "activity")!;
@@ -107,13 +135,18 @@ describe("activity: code", () => {
 		const o = await run({ source: "code", measure: "contributions", period: "last_7_days" });
 		expect(o.text).toBe("In the last 7 days (Dec 5 – Dec 11), I made 15 contributions. That's the same as the 7 days before.");
 	});
-	test("pairs a source can't answer are refused with what it takes", async () => {
+	test("an empty log: no card, and why", async () => {
+		expectNone(await runEmpty({ source: "code", measure: "contributions", period: "this_week" }, "github.contributions"), "My GitHub log is empty right now.");
+	});
+	test("no Data Worker: it can't reach it, no card", async () => {
+		expectUnreachable(await runUnreachable({ source: "code", measure: "contributions", period: "last_7_days" }));
+	});
+	test("a period or measure code doesn't count is refused with what it takes", async () => {
 		const a = await run({ source: "code", measure: "workouts", period: "this_week" });
 		expect(a.ok).toBe(false);
-		expect(a.refused).toContain("contributions or days");
-		const b = await run({ source: "gym", measure: "days", period: "last_7_days" });
-		expect(b.ok).toBe(false);
-		expect(b.refused).toContain("this_week, last_week");
+		expect(a.refused).toBe("code counts contributions or days, not workouts.");
+		const b = await run({ source: "code", measure: "days", period: "this_month" });
+		expect(b.refused).toBe("code answers this_week, last_week, last_7_days, last_30_days for now, not this_month.");
 	});
 });
 
@@ -201,21 +234,15 @@ describe("activity: bike", () => {
 		expect(o.ok).toBe(false);
 		expect(o.refused).toBe("bike answers this_month, last_month for now, not this_week. For rides in a week, call rides instead.");
 	});
-	test("empty logs: no card, and why", async () => {
-		const ask = async (source: string, measure: string, period: string, empty: string) =>
-			REGISTRY.run(REGISTRY.call("activity", { source, measure, period }, "2026-12-12")!, { load: testLoader({ today: "2026-12-12", empty: [empty] }), today: "2026-12-12" });
-		const code = await ask("code", "contributions", "this_week", "github.contributions");
-		expect(code.text).toBe("My GitHub log is empty right now.");
-		expect(code.widgets).toEqual([]);
-		const bike = await ask("bike", "rides", "this_month", "bike.months");
-		expect(bike.text).toBe("My ride log has nothing for December 2026.");
-		const gym = await ask("gym", "days", "last_week", "hevy.weeks");
-		expect(gym.text).toBe("My gym log has nothing for the week of Nov 30.");
-		expect(JSON.parse(gym.content).data).toMatchObject({ card: null, note: expect.stringContaining("No card") });
+	test("an empty log: no card, and why", async () => {
+		expectNone(await runEmpty({ source: "bike", measure: "rides", period: "this_month" }, "bike.months"), "My ride log has nothing for December 2026.");
+	});
+	test("no Data Worker: it can't reach it, no card", async () => {
+		expectUnreachable(await runUnreachable({ source: "bike", measure: "rides", period: "last_month" }));
 	});
 	test("gym days aren't a bike measure", async () => {
-		const call = REGISTRY.call("activity", { source: "bike", measure: "days", period: "this_month" }, "2026-12-12")!;
-		const o = await REGISTRY.run(call, { load: testLoader({ today: "2026-12-12" }), today: "2026-12-12" });
+		const o = await run({ source: "bike", measure: "days", period: "this_month" });
 		expect(o.ok).toBe(false);
+		expect(o.refused).toBe("bike counts rides, not days.");
 	});
 });
