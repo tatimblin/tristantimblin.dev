@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { summarise } from "../../../tools/github-stats/lib.mjs";
 import { testDB } from "../db.test-helper";
 import { BadInput } from "../source";
 import { client } from "./api";
 import { DAYS, github, snapshot } from "./index";
+import { summarise } from "./summarise";
 import { contributions, stars, streaks, upstream } from "./tools";
 
 // 2026-12-12 05:47 Pacific, the cron's hour.
