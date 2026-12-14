@@ -3,7 +3,7 @@
  * everything that turns Hevy API responses into src/data/hevy.json, kept free
  * of network calls so it can be unit tested (lib.test.mjs).
  */
-import { addDays } from "../lib/ledger.mjs";
+import { addDays } from "@whois/domain/time";
 
 export { addDays };
 

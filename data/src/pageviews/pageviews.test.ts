@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import committed from "../../../src/data/pageviews.json";
-import { mergeWindow } from "../../../tools/lib/ledger.mjs";
-import * as lib from "../../../tools/pageviews/lib.mjs";
 import { testDB } from "../db.test-helper";
 import { BadInput } from "../source";
 import { collect } from "./collect";
-import { client, type Get } from "./goatcounter";
+import { client, dateRange, hitsPage, requestChunks, retryDelay, type Get } from "./goatcounter";
 import { importSQL } from "./import";
-import { forSite, snapshot, type Ledger } from "./site";
+import { forSite, knownPaths, snapshot, type Ledger } from "./site";
 import { pageReads, topPages, visitorTrend } from "./tools";
 
 // 2026-12-12 14:00 UTC: the window ends 2026-12-11.
@@ -50,26 +48,17 @@ function fakeFetch(site: Site, log: string[] = []) {
 
 const fakeGet = (site: Site): Get => client("tristantimblin", "key", fakeFetch(site), async () => {});
 
-/** What tools/pageviews/lib.mjs makes of the same GoatCounter. */
-function viaLib(site: Site, now: number, existing: Ledger | null, slugs = SLUGS) {
-	const { since, until } = lib.planWindow({ now: new Date(now * 1000), ledger: existing });
-	const known = lib.knownPaths(slugs);
-	const totals = new Map();
-	const perPath = new Map();
-	for (const chunk of lib.requestChunks(since, until, new Date(now * 1000).toISOString().slice(0, 10))) {
-		lib.addTotals(totals, lib.totalStats(respond(site, "/stats/total", lib.totalQuery(chunk))));
-		const seen: number[] = [];
-		for (;;) {
-			const { hits, more } = lib.hitsPage(respond(site, "/stats/hits", lib.hitsQuery(chunk, seen)));
-			lib.addHits(perPath, hits, known);
-			seen.push(...hits.map((h: { path_id: number }) => h.path_id));
-			if (!more || !hits.length) break;
-		}
-	}
-	const days = lib.trimLeadingZeros(mergeWindow(existing?.days ?? [], lib.buildDays(totals, since, until), since));
-	const pathDays = mergeWindow(existing?.pathDays ?? [], lib.buildPathDays(perPath, since, until), since, (r: { date: string; path: string }) => `${r.date}\t${r.path}`);
-	return { updated: until, source: "goatcounter", code: "tristantimblin", metric: "visitors", days, pathDays, paths: lib.summarise(pathDays, until) };
-}
+/** The site's file for a run through `until`: days from the first counted
+ *  one, zero-filled, and the given path rows and totals. */
+const ledger = (until: string, counted: Record<string, number>, pathDays: Ledger["pathDays"], paths: Ledger["paths"]): Ledger => ({
+	updated: until,
+	source: "goatcounter",
+	code: "tristantimblin",
+	metric: "visitors",
+	days: dateRange(Object.keys(counted)[0]!, until).map((date) => ({ date, visitors: counted[date] ?? 0 })),
+	pathDays,
+	paths,
+});
 
 const SITE: Site = {
 	totals: { "2026-06-30": 3, "2026-07-29": 0, "2026-07-30": 10, "2026-08-02": 0, "2026-08-03": 20, "2026-11-20": 7, "2026-12-11": 9, "2026-12-12": 4 },
@@ -92,14 +81,26 @@ describe("collect", () => {
 		const snap = await snapshot(db);
 		// Every page is kept, normalised, without events or junk.
 		expect([...new Set(snap.pathDays.map((p) => p.path))].sort()).toEqual(["/", "/demo/sutro/", "/txt/an-old-draft/", "/txt/mega-desk/"]);
-		expect(forSite(snap, SLUGS)).toEqual(viaLib(SITE, NOW, null) as Ledger);
-		expect(forSite(snap, SLUGS).paths).toEqual({ "/demo/sutro/": { reads: 5, recent: 0 }, "/txt/mega-desk/": { reads: 10, recent: 6 } });
+		// Days from the first counted one (07-30; 06-30 is before the window),
+		// only the site's pages, the two spellings of mega-desk summed.
+		expect(forSite(snap, SLUGS)).toEqual(
+			ledger(
+				"2026-12-11",
+				{ "2026-07-30": 10, "2026-08-03": 20, "2026-11-20": 7, "2026-12-11": 9 },
+				[
+					{ date: "2026-07-30", path: "/txt/mega-desk/", visitors: 4 },
+					{ date: "2026-08-03", path: "/demo/sutro/", visitors: 5 },
+					{ date: "2026-11-20", path: "/txt/mega-desk/", visitors: 3 },
+					{ date: "2026-12-11", path: "/txt/mega-desk/", visitors: 3 },
+				],
+				{ "/demo/sutro/": { reads: 5, recent: 0 }, "/txt/mega-desk/": { reads: 10, recent: 6 } },
+			),
+		);
 	});
 
 	test("a nightly run replaces its 45 days, down as well as up, and keeps older rows", async () => {
 		const db = testDB();
 		await collect(db, fakeGet(SITE), "tristantimblin", NOW);
-		const before = viaLib(SITE, NOW, null) as Ledger;
 		// GoatCounter revises: a day goes down, a page drops out of the window,
 		// and the old August rows are no longer served at all.
 		const later: Site = {
@@ -113,12 +114,21 @@ describe("collect", () => {
 		const r = await collect(db, fakeGet(later), "tristantimblin", next);
 		expect(r).toMatchObject({ since: "2026-10-29", until: "2026-12-12", reason: "nightly" });
 		const out = forSite(await snapshot(db), SLUGS);
-		expect(out).toEqual(viaLib(later, next, before) as Ledger);
-		expect(out.days.find((d) => d.date === "2026-11-20")?.visitors).toBe(5);
-		expect(out.days.find((d) => d.date === "2026-08-03")?.visitors).toBe(20);
-		expect(out.pathDays.filter((p) => p.date === "2026-11-20")).toEqual([]);
-		expect(out.paths["/demo/sutro/"]).toEqual({ reads: 6, recent: 1 });
-		expect(out.pathDays.filter((p) => p.date === "2026-12-11")).toEqual([{ date: "2026-12-11", path: "/txt/mega-desk/", visitors: 2 }]);
+		// 11-20 went down to 5 and lost its page row; August is kept.
+		expect(out).toEqual(
+			ledger(
+				"2026-12-12",
+				{ "2026-07-30": 10, "2026-08-03": 20, "2026-11-20": 5, "2026-12-11": 9, "2026-12-12": 6 },
+				[
+					{ date: "2026-07-30", path: "/txt/mega-desk/", visitors: 4 },
+					{ date: "2026-08-03", path: "/demo/sutro/", visitors: 5 },
+					{ date: "2026-12-11", path: "/txt/mega-desk/", visitors: 2 },
+					{ date: "2026-12-12", path: "/demo/sutro/", visitors: 1 },
+					{ date: "2026-12-12", path: "/txt/mega-desk/", visitors: 3 },
+				],
+				{ "/demo/sutro/": { reads: 6, recent: 1 }, "/txt/mega-desk/": { reads: 9, recent: 5 } },
+			),
+		);
 		// Running it twice is the same as once.
 		await collect(db, fakeGet(later), "tristantimblin", next);
 		expect(forSite(await snapshot(db), SLUGS)).toEqual(out);
@@ -165,6 +175,35 @@ describe("collect", () => {
 		await expect(collect(testDB(), client("x", "k", unauthorised, async () => {}), "x", NOW)).rejects.toThrow(/401 \(bad API key\)/);
 		const drift = (async () => Response.json({ total: 3 })) as unknown as typeof fetch;
 		await expect(collect(testDB(), client("x", "k", drift, async () => {}), "x", NOW)).rejects.toThrow(/has the API changed/);
+	});
+});
+
+describe("goatcounter", () => {
+	test("requests pad a UTC day each side, never past today, in 30-day chunks that neither gap nor overlap", () => {
+		expect(requestChunks("2026-10-10", "2026-10-20", "2026-10-21")).toEqual([{ start: "2026-10-09T00:00:00Z", end: "2026-10-21T23:59:59Z" }]);
+		const chunks = requestChunks("2026-07-01", "2026-10-20", "2026-10-21");
+		expect(chunks.length).toBe(4);
+		expect(chunks[0]!.start).toBe("2026-06-30T00:00:00Z");
+		expect(chunks.at(-1)!.end).toBe("2026-10-21T23:59:59Z");
+		for (let i = 1; i < chunks.length; i++) expect(Date.parse(chunks[i]!.start) - Date.parse(chunks[i - 1]!.end)).toBe(1000);
+	});
+
+	test("retries 404s, 5xx and network errors three times; waits out a 429; fails at once on other 4xx", () => {
+		expect([0, 1, 2, 3].map((attempt) => retryDelay(404, attempt))).toEqual([2_000, 5_000, 15_000, null]);
+		expect(retryDelay(502, 0)).toBe(2_000);
+		expect(retryDelay(0, 1)).toBe(5_000);
+		expect(retryDelay(429, 0, "2")).toBe(2_100);
+		expect(retryDelay(429, 0)).toBe(1_100);
+		expect(retryDelay(429, 3, "2")).toBeNull();
+		for (const status of [400, 401, 403]) expect(retryDelay(status, 0)).toBeNull();
+	});
+
+	test("a hit without path_id is drift", () => {
+		expect(() => hitsPage({ hits: [{ path: "/" }] })).toThrow(/path_id/);
+	});
+
+	test("known paths come from the slugs, normalised", () => {
+		expect([...knownPaths({ posts: ["Mega-Desk"], demos: ["sutro"] })]).toEqual(["/txt/mega-desk/", "/demo/sutro/"]);
 	});
 });
 

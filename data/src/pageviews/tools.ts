@@ -4,7 +4,7 @@
 
 import type { DB } from "../db";
 import { BadInput, enumOf, wholeNumber } from "../source";
-import { addDays } from "./goatcounter";
+import { addDays } from "@whois/domain/time";
 
 const WINDOWS = { "7d": 7, "30d": 30, "90d": 90, "365d": 365, all: 0 } as const;
 type Window = keyof typeof WINDOWS;
