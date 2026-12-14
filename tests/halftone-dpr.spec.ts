@@ -33,22 +33,31 @@ for (const vp of VIEWPORTS) {
 		await page.setViewportSize({ width: vp.width, height: vp.height });
 		await page.goto("/");
 		await lockupReady(page);
-		await page.waitForTimeout(1500);
-
-		const grids = await page.evaluate((variants) =>
-			Array.from(document.querySelectorAll<HTMLElement>("dotted-grid")).map((el) => {
-				const canvas = el.querySelector("canvas");
-				return {
-					variant: variants.find((v) => el.closest(v)),
-					ratio: canvas && el.clientWidth > 0 ? canvas.width / el.clientWidth : null,
-				};
-			}),
-			vp.variants,
-		);
+		const read = () =>
+			page.evaluate((variants) =>
+				Array.from(document.querySelectorAll<HTMLElement>("dotted-grid")).map((el) => {
+					const canvas = el.querySelector("canvas");
+					return {
+						variant: variants.find((v) => el.closest(v)),
+						ratio: canvas && el.clientWidth > 0 ? canvas.width / el.clientWidth : null,
+						// Set after its first draw, so its buffer is sized by then.
+						drawn: el.dataset.ready === "true",
+					};
+				}),
+				vp.variants,
+			);
 
 		expect(await page.evaluate(() => window.devicePixelRatio), "meaningless at DPR 1").toBeGreaterThan(1);
-		// Exactly the grids this breakpoint shows exist, and they are laid out.
-		expect(grids.map((g) => g.variant).sort()).toEqual([...vp.variants].sort());
+		// Exactly the grids this breakpoint shows exist, and they have drawn (the
+		// deferred ones are created after the lockup; tests/deferred.spec.ts
+		// checks that no others follow).
+		await expect
+			.poll(async () => {
+				const all = await read();
+				return all.every((g) => g.drawn) ? all.map((g) => g.variant).sort() : null;
+			})
+			.toEqual([...vp.variants].sort());
+		const grids = await read();
 		for (const grid of grids) {
 			expect(grid.ratio, `${grid.variant} has no drawing buffer`).not.toBeNull();
 			if (vp.capped) {

@@ -205,7 +205,6 @@ test("the can terminal streams on arrival, unprompted", async ({ page }) => {
 
 	// Is the bus live? A terminal that printed a header and died reads the same.
 	const before = await rows.innerText();
-	await page.waitForTimeout(1500);
 	await expect
 		.poll(async () => (await rows.innerText()) !== before, {
 			message: "the CAN stream stopped after its first frames",

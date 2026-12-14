@@ -344,7 +344,7 @@ describe("tools", () => {
 		const worker = new Data({} as never, { DB: db } as Env);
 		const res = await worker.fetch(new Request("https://d/v1/bike/longest"));
 		expect(await res.json()).toMatchObject({ available: false });
-		expect(await worker.call("bike", "totals")).toMatchObject({ rides: 1135 });
+		expect(await worker.call("bike", "totals")).toEqual(await bikeTotals(db));
 		expect((await worker.fetch(new Request("https://d/v1/bike/months?months=nope"))).status).toBe(400);
 	});
 });
