@@ -22,16 +22,10 @@ import Anchor from "@whois/design-system/Anchor";
 import IconButton from "@whois/design-system/IconButton";
 import calendarGlyph from "./icons/calendar.svg?raw";
 import dramaGlyph from "./icons/drama.svg?raw";
-import { getFilms, type Film } from "./amc";
+import { getFilms } from "./amc";
 import { dateWords } from "./arc";
 
-interface Props {
-	/** The films, for the dev fixture page (src/pages/dev/[fixture].astro);
-	 *  the real ones by default. */
-	films?: Film[];
-}
-
-const { films = getFilms() } = Astro.props;
+const films = getFilms();
 
 // The caption before the script: the latest film seen.
 const latest = films.findLast((f) => !f.u) ?? films[0];

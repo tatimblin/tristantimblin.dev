@@ -114,8 +114,8 @@ test.describe("opener first frame", () => {
 	}
 
 	for (const vp of [VIEWPORTS[1], VIEWPORTS[6]]) {
-		test(`a load shifts nothing at ${vp.width}x${vp.height}`, async ({ page, browserName }) => {
-			test.skip(browserName !== "chromium", "the Layout Instability API is Chromium's");
+		test(`a load shifts nothing at ${vp.width}x${vp.height}`, async ({ page }) => {
+			// Chromium only (the Layout Instability API), as is every project that runs this.
 			await page.setViewportSize(vp);
 			await page.addInitScript(() => {
 				(window as unknown as { __cls: number }).__cls = 0;

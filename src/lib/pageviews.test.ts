@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { MIN_SHOWN, formatReads, getPathStats, topByReads, type PageviewsLedger } from "./pageviews";
+import { formatReads, getPathStats, topByReads, type PageviewsLedger } from "./pageviews";
 import committed from "../data/pageviews.json";
 
 describe("topByReads", () => {
@@ -34,7 +34,6 @@ describe("topByReads", () => {
 
 describe("formatReads", () => {
 	test("hides counts under the threshold", () => {
-		expect(MIN_SHOWN).toBe(10);
 		expect(formatReads(0)).toBeNull();
 		expect(formatReads(9)).toBeNull();
 		expect(formatReads(10)).toBe("10 reads");

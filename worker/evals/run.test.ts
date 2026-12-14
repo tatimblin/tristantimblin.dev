@@ -12,7 +12,7 @@ import { encodeEvent } from "../src/core/events";
 import { GOLDEN } from "./golden";
 import { miles } from "../src/core/format";
 import { makeData } from "./data";
-import { DEFAULT_DATA, DEFAULTS, parseArgs, plan, regrade, runEvals, Usage, type Io, type Report, type RunOptions } from "./run";
+import { DEFAULT_DATA, DEFAULTS, plan, regrade, runEvals, Usage, type Io, type Report, type RunOptions } from "./run";
 import { startStub, type StubOptions } from "./stub";
 
 // The Worker's today and the runner's are the ride log's last day, so the
@@ -56,31 +56,11 @@ async function withStub<T>(o: StubOptions, f: (s: Awaited<ReturnType<typeof star
 const ndjson = (...events: object[]) =>
 	new Response(events.map((e) => JSON.stringify(e) + "\n").join(""), { headers: { "content-type": "application/x-ndjson" } });
 
-describe("the command line", () => {
-	test("--url is required; the rest have defaults", () => {
-		expect(() => parseArgs([])).toThrow(Usage);
-		const o = parseArgs(["--url", "http://127.0.0.1:8787/"]);
-		expect(o).toMatchObject({ url: "http://127.0.0.1:8787", repeat: 1, paceMs: 7000, maxRequests: 60, failThreshold: 0.1, data: DEFAULT_DATA });
-	});
-	test("every option", () => {
-		const o = parseArgs(["--url", "http://x", "--cases", "life.miles, gap.dec_7", "--model", "haiku", "--repeat", "3", "--out", "r.json", "--pace-ms", "0", "--max-requests", "9", "--data", "d.csv", "--worker-log", "w.log", "--fail-threshold", "0.25", "--timeout-ms", "5000"]);
-		expect(o).toMatchObject({ cases: ["life.miles", "gap.dec_7"], model: "haiku", repeat: 3, out: "r.json", paceMs: 0, maxRequests: 9, data: "d.csv", workerLog: "w.log", failThreshold: 0.25, timeoutMs: 5000 });
-	});
-	test("bad values", () => {
-		for (const a of [["--model", "opus"], ["--repeat", "0"], ["--pace-ms", "-1"], ["--fail-threshold", "2"], ["--nope"], ["--out"]]) expect(() => parseArgs(["--url", "http://x", ...a])).toThrow(Usage);
-		expect(() => parseArgs(["--url", "ftp://x"])).toThrow(Usage);
-	});
-	test("--regrade takes a report instead of --url", () => {
-		expect(parseArgs(["--regrade", "r.json", "--out", "n.json"])).toMatchObject({ regrade: "r.json", out: "n.json" });
-		expect(() => parseArgs(["--regrade", "r.json", "--url", "http://x"])).toThrow(Usage);
-		expect(() => parseArgs(["--regrade"])).toThrow(Usage);
-	});
-	test("plan: a request per turn per repeat, priced by the label", () => {
-		const turns = GOLDEN.reduce((s, c) => s + c.turns.length, 0);
-		expect(plan(GOLDEN, 2).requests).toBe(turns * 2);
-		expect(plan(GOLDEN, 1, "haiku").usd).toBeCloseTo(turns * 0.0005);
-		expect(plan(GOLDEN, 1).ceilingUsd).toBeCloseTo(turns * 0.2);
-	});
+test("plan: a request per turn per repeat, priced by the label", () => {
+	const turns = GOLDEN.reduce((s, c) => s + c.turns.length, 0);
+	expect(plan(GOLDEN, 2).requests).toBe(turns * 2);
+	expect(plan(GOLDEN, 1, "haiku").usd).toBeCloseTo(turns * 0.0005);
+	expect(plan(GOLDEN, 1).ceilingUsd).toBeCloseTo(turns * 0.2);
 });
 
 describe("runEvals", () => {

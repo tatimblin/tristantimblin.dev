@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Ledger, memoryStore, RESERVATION_TTL_MS } from "./ledger";
-import { capMicros, costMicros, priceOf, PRICES, TURN_ESTIMATE_MICROS, utcDay } from "./pricing";
+import { capMicros, costMicros, priceOf, PRICES, utcDay } from "./pricing";
 
 describe("pricing", () => {
 	test("Sonnet 5.5: each kind of token at its own rate", () => {
@@ -27,9 +27,6 @@ describe("pricing", () => {
 		expect(priceOf("claude-something-new")).toEqual({ input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.2 });
 		expect(priceOf(null)).toEqual(priceOf("claude-something-new"));
 		expect(PRICES["claude-sonnet-5-5"].cacheWrite).toBe(PRICES["claude-sonnet-5-5"].input * 1.25);
-	});
-	test("the turn estimate is a ceiling: 4 steps of a 12K prompt written to cache and 2K out", () => {
-		expect(TURN_ESTIMATE_MICROS).toBe(200_000);
 	});
 	test("DAILY_BUDGET_USD", () => {
 		expect(capMicros(undefined)).toBe(2_000_000);

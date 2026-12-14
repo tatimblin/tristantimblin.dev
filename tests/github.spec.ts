@@ -19,11 +19,6 @@ import { centre, R, spiral, VIEW_W } from "../src/widgets/github/shared";
 
 const card = (page: Page) => page.locator('[data-widget="github"]');
 
-// WebKit runs the whole page (its WebGL halftones, every card) several times
-// slower, and with ten workers sharing a machine a desktop page alone can take
-// 20s to mount this card: more time there, not less checking.
-test.beforeEach(({ browserName }) => test.slow(browserName === "webkit", "WebKit loads the page slowly under parallel workers"));
-
 /** GitHub itself, for the links a test opens: answered locally. */
 const stubGithub = (page: Page) =>
 	page.context().route("https://github.com/**", (route) => route.fulfill({ body: "stub", contentType: "text/plain" }));
@@ -180,7 +175,6 @@ test.describe("desktop", () => {
 
 	test("upstream days are links to their PRs, in a new tab, named in full; then the label is the one other tab stop", async ({
 		page,
-		browserName,
 	}) => {
 		const el = await open(page);
 		const links = await el.locator("a[data-i]").evaluateAll((as) =>
@@ -198,9 +192,7 @@ test.describe("desktop", () => {
 			expect(l.name).toMatch(/^[\w.-]+\/[\w.-]+ pull request #\d+, opened [A-Z][a-z]{2} \d+/);
 		}
 		// From the handle, Tab walks the PR days (newest first), then the label,
-		// then leaves the card. (WebKit leaves links out of the tab order unless
-		// the visitor opts in.)
-		test.skip(browserName === "webkit", "Safari tabs to links only with Option-Tab");
+		// then leaves the card.
 		await el.locator('a[href^="https://github.com/"]:not([data-i])').first().focus();
 		const order: (string | null)[] = [];
 		for (let k = 0; k <= links.length + 1; k++) {
@@ -554,16 +546,11 @@ test.describe("clear of the label", () => {
 test.describe("during the entrance", () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
 
-	test("the PR links stay in the tab order, and focusing one ends it", async ({ page, browserName }) => {
+	test("the PR links stay in the tab order, and focusing one ends it", async ({ page }) => {
 		await stubGithub(page);
 		const el = await armed(page);
-		// WebKit leaves links out of the tab order unless the visitor opts in, so
-		// there the link is focused directly.
-		if (browserName === "webkit") await el.locator("a[data-i]").first().focus();
-		else {
-			await el.locator('a[href^="https://github.com/"]:not([data-i])').first().focus();
-			await page.keyboard.press("Tab");
-		}
+		await el.locator('a[href^="https://github.com/"]:not([data-i])').first().focus();
+		await page.keyboard.press("Tab");
 		const focused = await page.evaluate(() => document.activeElement?.closest("a[data-i]") !== null);
 		expect(focused).toBe(true);
 		await expect(el).not.toHaveClass(/is-replaying/);
@@ -687,18 +674,15 @@ test.describe("touch", () => {
 		await expect(label(el)).toHaveAttribute("href", project![1]);
 	});
 
-	test("Enter on a PR link opens it, with the card partly scrolled off the top", async ({ page, browserName }) => {
+	test("Enter on a PR link opens it, with the card partly scrolled off the top", async ({ page }) => {
 		const el = await open(page);
 		const pr = el.locator("a[data-i]").first();
 		const href = (await pr.getAttribute("href"))!;
-		// From the handle (focused without scrolling, WebKit straight onto the
-		// PR: it tabs to links only with Option-Tab) …
-		if (browserName === "webkit") await pr.evaluate((a) => (a as SVGAElement).focus({ preventScroll: true }));
-		else
-			await el
-				.locator('a[href^="https://github.com/"]:not([data-i])')
-				.first()
-				.evaluate((a) => (a as HTMLElement).focus({ preventScroll: true }));
+		// From the handle (focused without scrolling) …
+		await el
+			.locator('a[href^="https://github.com/"]:not([data-i])')
+			.first()
+			.evaluate((a) => (a as HTMLElement).focus({ preventScroll: true }));
 		// … with the card's top third above the viewport (the comb under the
 		// viewport's corner, where a keyboard's click "happens"), the PR day
 		// still on screen …
@@ -709,7 +693,7 @@ test.describe("touch", () => {
 		});
 		await expect.poll(async () => (await el.locator("[data-gh-layer]").boundingBox())!.y).toBeLessThan(0);
 		// … Tab onto it, and Enter.
-		if (browserName !== "webkit") await page.keyboard.press("Tab");
+		await page.keyboard.press("Tab");
 		await expect(pr).toBeFocused();
 		const [popup] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Enter")]);
 		expect(popup.url()).toBe(href);

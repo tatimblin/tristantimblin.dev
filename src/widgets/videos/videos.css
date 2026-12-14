@@ -98,7 +98,7 @@
    as it settles into its cell, with no velocity jump at the dock. On the
    screen it sinks at most 0.19 of its travel and comes back up into place: the
    opener is a full screen, and a steeper start (2×) read as a drop over it.
-   Gated as stories-heading's are (theme/stories-heading/src/styles.css):
+   Gated as stories-heading's are (src/components/StoriesHeading.css):
    reduced motion and an engine without scroll timelines never apply it, so the
    card sits docked in its cell with its chrome on. Never remove the @supports
    wrapper: without it such an engine would run this on the document timeline

@@ -130,7 +130,7 @@ content — keep it that way; it is what makes the containment safe.
 - **Animate `transform` and `opacity` only.** Anything else re-lays out or
   repaints every frame. A scroll-linked effect is a CSS scroll-driven
   animation behind `@supports (animation-timeline: scroll())`, and an engine
-  without it gets a static, complete page (`theme/stories-heading`,
+  without it gets a static, complete page (`src/components/StoriesHeading.css`,
   `src/widgets/videos`).
 - **Read, then write.** Measure in a `read` frame or a ResizeObserver, write
   in a `write` frame; never interleave.

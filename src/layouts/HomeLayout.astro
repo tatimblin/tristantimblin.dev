@@ -33,7 +33,8 @@ import { media } from "../lib/media";
 // The cards' entrance: the motion (the scheduling is src/lib/reveal.ts, the
 // arming the script in the head below).
 import "../styles/reveal.css";
-import "@whois/stories-heading/styles.css";
+// The lockup's CSS: here, not in StoriesHeading.astro, to keep it after reveal.css.
+import "../components/StoriesHeading.css";
 import "@whois/wobble-text/styles.css";
 import "@tristimb/dotted-grid/styles.css";
 import "@tristimb/video-carousel/styles.css";
@@ -263,7 +264,7 @@ const props = Astro.props;
 		);
 		/* HELD NEAR THE MIDDLE: its rest top less the rise. It drifts up from the
 		   first pixel of scroll and reaches this line at --sh-pinned-at
-		   (stories-heading/styles.css), and THE WIPE starts there... */
+		   (StoriesHeading.css), and THE WIPE starts there... */
 		--sh-top: calc(var(--home-word-top) - var(--sh-pin-at));
 		/* ...and finishes while the word is still held: within the range less the
 		   drift's slow start, a step short of the row. */

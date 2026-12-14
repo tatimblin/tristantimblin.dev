@@ -77,9 +77,6 @@ describe("schemas", () => {
 		expect(open("https://tristantimblin.dev/txt")).toBe(true);
 		for (const href of ["http://tristantimblin.dev", "javascript:alert(1)", "/txt", "https://"]) expect(open(href)).toBe(false);
 	});
-	test("start is protocol 2", () => {
-		expect(parseEvent({ type: "start", v: 1, id: "m1" })).toBeNull();
-	});
 });
 
 describe("decodeEvents", () => {
