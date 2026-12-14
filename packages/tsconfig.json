@@ -1,0 +1,23 @@
+{
+	// `bunx tsc -p packages`: the shared packages on their own, strict, so a
+	// type error in one fails `bun run typecheck` even where no deployable
+	// happens to import it. Against the Workers runtime's globals (they bundle
+	// in the Workers; the browser has the same web APIs), so no DOM creeps in.
+	// Tests run on Bun and are left out, as in worker/ and data/.
+	"compilerOptions": {
+		"target": "es2024",
+		"module": "es2022",
+		"moduleResolution": "bundler",
+		"lib": ["es2024"],
+		"types": ["../worker/worker-configuration.d.ts"],
+		"strict": true,
+		"noEmit": true,
+		"skipLibCheck": true,
+		"resolveJsonModule": true,
+		"allowImportingTsExtensions": true,
+		"isolatedModules": true,
+		"verbatimModuleSyntax": true
+	},
+	"include": ["*/src"],
+	"exclude": ["**/*.test.ts"]
+}

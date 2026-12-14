@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { CARDS } from "@whois/chat-protocol/cards";
+import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 import { test, expect, type Page } from "./fixtures/test";
 
 /**
@@ -101,46 +103,18 @@ const LIST_STREAM = [
 
 /** A film seen, as the movies tool draws it: its poster on TMDB's image CDN
  *  (answered by tests/fixtures/test.ts with a stub poster, never TMDB). */
-const FILM = {
-	name: "amc",
-	title: "You Can See Everything",
-	when: "seen",
-	date: "2026-11-21",
-	day: "Saturday",
-	genre: "Drama",
-	poster: "https://image.tmdb.org/t/p/w185/stub-poster.jpg",
-	href: "https://www.imdb.com/title/tt45368240/",
-};
+const FILM = FIXTURES["film@1"].full;
 /** Kinds drawn as skeleton cards (src/chat/cards/skeleton.ts): each as
- *  one widget event, its title, and a field of its data the dump shows. */
-const SKELETONS: { kind: string; v: number; data: Record<string, unknown>; text: string; field: string; value: string }[] = [
-	{
-		kind: "tally",
-		v: 1,
-		data: {
-			name: "hevy",
-			title: "gym · this week",
-			metric: "days trained",
-			value: 3,
-			display: "3",
-			unit: { one: "day trained", other: "days trained" },
-			window: { label: "this week", from: "2026-12-07", to: "2026-12-13", through: "2026-12-11", rolling: false, partial: true },
-			exact: true,
-			target: { label: "planned so far", value: 4 },
-		},
-		text: "gym · this week: 3 days trained (Dec 7 – Dec 13, through Dec 11). planned so far: 4",
-		field: "display",
-		value: "3",
-	},
-	{
-		kind: "film",
-		v: 1,
-		data: FILM,
-		text: "You Can See Everything: seen Saturday, November 21, 2026 (Drama)",
-		field: "date",
-		value: "2026-11-21",
-	},
-];
+ *  one widget event of its full fixture, and a field of its data the dump
+ *  shows. */
+const SKELETONS = [
+	{ key: "tally@1", field: "display", value: "3" },
+	{ key: "film@1", field: "date", value: "2026-11-21" },
+].map(({ key, ...rest }) => {
+	const [kind, v] = key.split("@");
+	const data = FIXTURES[key as "tally@1" | "film@1"].full;
+	return { kind: kind!, v: Number(v), data, text: CARDS.get(key)!.text(data as never), ...rest };
+});
 
 test.describe("/chat", () => {
 	test("opens with the heading, the suggestions and the prompt line", async ({ page }) => {
@@ -662,7 +636,7 @@ test.describe("/chat", () => {
 		await stubWorker(page, [
 			{ type: "start", v: 2, id: "m1" },
 			{ type: "tool", id: "c1", name: "movies", args: { when: "recent" }, state: "done" },
-			{ type: "widget", id: "w1", tool: "c1", kind: "film", v: 1, status: "ready", data: FILM, text: "You Can See Everything: seen Saturday, November 21, 2026 (Drama)" },
+			{ type: "widget", id: "w1", tool: "c1", kind: "film", v: 1, status: "ready", data: FILM, text: CARDS.get("film@1")!.text(FILM) },
 			{ type: "widget", id: "w2", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, title: "No Poster", poster: undefined }, text: "No Poster: seen Saturday, November 21, 2026 (Drama)" },
 			{ type: "widget", id: "w3", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, title: "Plain HTTP", poster: "http://image.tmdb.org/t/p/w185/x.jpg" }, text: "Plain HTTP: seen" },
 			{ type: "done" },

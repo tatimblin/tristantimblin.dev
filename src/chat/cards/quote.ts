@@ -2,10 +2,10 @@
 // the post here, as a sheet over the chat.
 
 import { anchor, blockquote, body, mono } from "@whois/design-system/dom";
-import type { QuoteLineData } from "@whois/chat-protocol/cards/quote";
+import { quoteLine } from "@whois/chat-protocol/cards/quote";
 import { safeHref } from "../format";
 import { articlePath } from "../sheet";
-import { widgetCard } from "./card";
+import { renderer, widgetCard } from "./card";
 
 /** quote@2 as DOM: one DS Blockquote, its words as Body (the Blockquote's
  *  larger body size), and where they're from as the footer: the post's
@@ -14,8 +14,8 @@ import { widgetCard } from "./card";
  *  ClientRouter takes a plain click and slides the sheet up, while a middle
  *  click, a new tab or no JS land on the same page whole. Where there's no
  *  sheet to read it in (a slug that isn't one), the post's canonical page. */
-export function renderQuoteLine(d: QuoteLineData): HTMLElement {
+export const quoteCard = renderer(quoteLine, (d) => {
 	const href = articlePath(d) ?? safeHref(d.href);
 	const from = `${d.post} · ${d.date}`;
 	return widgetCard(d.title, blockquote({}, body({}, d.text), mono({ as: "footer" }, href ? anchor({ href }, from) : from)));
-}
+});

@@ -13,7 +13,7 @@
     "check": "astro check",
     "test": "playwright test",
     "test:unit": "bun test ./src ./theme ./packages ./tools ./worker ./data",
-    "typecheck": "tsc -p worker && tsc -p data",
+    "typecheck": "tsc -p worker && tsc -p data && tsc -p packages",
     "media:push": "bun tools/media/push.ts"
   },
   "dependencies": {

@@ -110,8 +110,8 @@ jobs:
         run: bun run check
 
       # The two Workers, each against its own runtime types (worker/ and data/
-      # tsconfig.json).
-      - name: Type-check the Workers
+      # tsconfig.json), and the shared packages (packages/tsconfig.json).
+      - name: Type-check the Workers and packages
         run: bun run typecheck
 
       - name: Install Playwright browsers
