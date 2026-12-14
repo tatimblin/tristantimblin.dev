@@ -1,12 +1,24 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import committed from "../../../src/data/pageviews.json";
 import { testDB } from "../db.test-helper";
-import { BadInput } from "../source";
+import { BadInput, type Env } from "../source";
 import { collect } from "./collect";
-import { client, dateRange, hitsPage, requestChunks, retryDelay, type Get } from "./goatcounter";
+import { client, dateRange, hitsPage, requestChunks, retryDelay, type Get } from "./api";
 import { importSQL } from "./import";
-import { forSite, knownPaths, snapshot, type Ledger } from "./site";
-import { pageReads, topPages, visitorTrend } from "./tools";
+import { snapshot } from "./read";
+import { forSite, knownPaths, type Ledger } from "./site";
+import { pageviewsPage, pageviewsTop, pageviewsTrend } from "./tools";
+
+// The Worker entry imports cloudflare:workers, which bun doesn't have.
+mock.module("cloudflare:workers", () => ({
+	WorkerEntrypoint: class {
+		env: unknown;
+		constructor(_ctx: unknown, env: unknown) {
+			this.env = env;
+		}
+	},
+}));
+const { default: Data } = await import("../index");
 
 // 2026-12-12 14:00 UTC: the window ends 2026-12-11.
 const NOW = Date.parse("2026-12-12T14:00:00Z") / 1000;
@@ -178,7 +190,7 @@ describe("collect", () => {
 	});
 });
 
-describe("goatcounter", () => {
+describe("api", () => {
 	test("requests pad a UTC day each side, never past today, in 30-day chunks that neither gap nor overlap", () => {
 		expect(requestChunks("2026-10-10", "2026-10-20", "2026-10-21")).toEqual([{ start: "2026-10-09T00:00:00Z", end: "2026-10-21T23:59:59Z" }]);
 		const chunks = requestChunks("2026-07-01", "2026-10-20", "2026-10-21");
@@ -241,72 +253,94 @@ describe("import", () => {
 	});
 });
 
-describe("tools", () => {
-	async function seeded() {
-		const db = testDB();
-		await collect(db, fakeGet(SITE), "tristantimblin", NOW);
-		return db;
-	}
+/** A DB after a first run on SITE. */
+async function seeded() {
+	const db = testDB();
+	await collect(db, fakeGet(SITE), "tristantimblin", NOW);
+	return db;
+}
 
+describe("tools", () => {
 	test("top pages over a window: posts and demos only, GET strings accepted", async () => {
 		const db = await seeded();
-		expect(await topPages(db, {})).toEqual({
+		expect(await pageviewsTop(db, {})).toEqual({
 			window: "30d",
 			kind: "all",
+			from: "2026-11-12",
 			through: "2026-12-11",
 			pages: [
 				{ path: "/txt/mega-desk/", reads: 6 },
 				{ path: "/txt/an-old-draft/", reads: 1 },
 			],
 		});
-		expect((await topPages(db, { window: "all", kind: "demo", limit: "1" })).pages).toEqual([{ path: "/demo/sutro/", reads: 5 }]);
-		expect((await topPages(db, { window: "all", limit: "50" })).pages).toHaveLength(3);
+		// All time runs from the first page row.
+		expect(await pageviewsTop(db, { window: "all", kind: "demo", limit: "1" })).toMatchObject({ from: "2026-07-30", pages: [{ path: "/demo/sutro/", reads: 5 }] });
+		expect((await pageviewsTop(db, { window: "all", limit: "50" })).pages).toHaveLength(3);
 	});
 
 	test("visitor trend by day and by week", async () => {
 		const db = await seeded();
-		const day = await visitorTrend(db, { days: "30" });
-		expect(day).toMatchObject({ by: "day", through: "2026-12-11", total: 16 });
+		const day = await pageviewsTrend(db, { days: "30" });
+		expect(day).toMatchObject({ by: "day", from: "2026-11-12", through: "2026-12-11", total: 16 });
 		expect(day.series).toHaveLength(30);
-		const week = await visitorTrend(db, { days: "14", by: "week" });
+		const week = await pageviewsTrend(db, { days: "14", by: "week" });
 		expect(week.series).toEqual([
 			{ week: "2026-11-28", visitors: 0 },
 			{ week: "2026-12-05", visitors: 9 },
 		]);
-		expect((await visitorTrend(db, { days: "9999" })).days).toBe(365);
+		expect((await pageviewsTrend(db, { days: "9999" })).days).toBe(365);
 	});
 
-	test("one page by path or slug", async () => {
+	test("one page by path or slug; a miss names the pages it might mean", async () => {
 		const db = await seeded();
-		const page = await pageReads(db, { path: "mega-desk" });
-		expect(page).toEqual({
+		expect(await pageviewsPage(db, { path: "mega-desk" })).toEqual({
 			path: "/txt/mega-desk/",
 			found: true,
 			through: "2026-12-11",
 			reads: 10,
 			recent: 6,
-			firstRead: "2026-07-30",
-			lastRead: "2026-12-11",
-			byMonth: [
+			first: "2026-07-30",
+			last: "2026-12-11",
+			months: [
 				{ month: "2026-07", reads: 4 },
 				{ month: "2026-11", reads: 3 },
 				{ month: "2026-12", reads: 3 },
 			],
 		});
-		expect((await pageReads(db, { path: "sutro" })).path).toBe("/demo/sutro/");
-		expect(await pageReads(db, { path: "/txt/nope" })).toMatchObject({ path: "/txt/nope/", found: false });
+		expect((await pageviewsPage(db, { path: "sutro" })).path).toBe("/demo/sutro/");
+		expect(await pageviewsPage(db, { path: "/txt/nope" })).toEqual({ path: "/txt/nope/", found: false, through: "2026-12-11", candidates: [] });
+		expect(await pageviewsPage(db, { path: "desk" })).toEqual({ path: "/txt/desk/", found: false, through: "2026-12-11", candidates: ["/txt/mega-desk/"] });
 	});
 
 	test("bad input is BadInput", async () => {
 		const db = testDB();
-		await expect(topPages(db, { window: "1y" })).rejects.toBeInstanceOf(BadInput);
-		await expect(topPages(db, { kind: "home" })).rejects.toBeInstanceOf(BadInput);
-		await expect(topPages(db, { limit: "0" })).rejects.toBeInstanceOf(BadInput);
-		await expect(visitorTrend(db, { days: "abc" })).rejects.toBeInstanceOf(BadInput);
-		await expect(visitorTrend(db, { by: "month" })).rejects.toBeInstanceOf(BadInput);
-		await expect(pageReads(db, { path: "" })).rejects.toBeInstanceOf(BadInput);
-		await expect(pageReads(db, { path: "/" })).rejects.toBeInstanceOf(BadInput);
-		await expect(pageReads(db, { path: "/wp-admin/x" })).rejects.toBeInstanceOf(BadInput);
-		expect(await topPages(db, {})).toMatchObject({ through: null, pages: [] });
+		await expect(pageviewsTop(db, { window: "1y" })).rejects.toBeInstanceOf(BadInput);
+		await expect(pageviewsTop(db, { kind: "home" })).rejects.toBeInstanceOf(BadInput);
+		for (const limit of ["0", "-1", "1.5", "lots"]) await expect(pageviewsTop(db, { limit })).rejects.toBeInstanceOf(BadInput);
+		await expect(pageviewsTrend(db, { days: "abc" })).rejects.toBeInstanceOf(BadInput);
+		await expect(pageviewsTrend(db, { by: "month" })).rejects.toBeInstanceOf(BadInput);
+		await expect(pageviewsPage(db, { path: "" })).rejects.toBeInstanceOf(BadInput);
+		await expect(pageviewsPage(db, { path: "/" })).rejects.toBeInstanceOf(BadInput);
+		await expect(pageviewsPage(db, { path: "/wp-admin/x" })).rejects.toBeInstanceOf(BadInput);
+	});
+
+	test("an empty DB answers with the same keys, through null", async () => {
+		const [full, empty] = [await seeded(), testDB()];
+		const keys = (o: object) => Object.keys(o).sort();
+		expect(keys(await pageviewsTop(empty, {}))).toEqual(keys(await pageviewsTop(full, {})));
+		expect(keys(await pageviewsTrend(empty, {}))).toEqual(keys(await pageviewsTrend(full, {})));
+		expect(await pageviewsTop(empty, {})).toEqual({ window: "30d", kind: "all", from: null, through: null, pages: [] });
+		expect(await pageviewsTrend(empty, {})).toEqual({ days: 30, by: "day", from: null, through: null, total: 0, series: [] });
+		expect(await pageviewsPage(empty, { path: "mega-desk" })).toEqual({ path: "/txt/mega-desk/", found: false, through: null, candidates: [] });
+	});
+});
+
+describe("the Worker", () => {
+	test("the tools are reachable by name over GET and RPC", async () => {
+		const worker = new Data({} as never, { DB: await seeded() } as Env);
+		expect(await (await worker.fetch(new Request("https://d/v1/pageviews/page?path=sutro"))).json()).toMatchObject({ path: "/demo/sutro/", found: true });
+		expect(await worker.call("pageviews", "top", { kind: "txt" })).toMatchObject({ through: "2026-12-11", pages: [{ path: "/txt/mega-desk/" }, { path: "/txt/an-old-draft/" }] });
+		expect(await worker.call("pageviews", "trend", { days: 7 })).toMatchObject({ from: "2026-12-05", total: 9 });
+		expect((await worker.fetch(new Request("https://d/v1/pageviews/top?window=1y"))).status).toBe(400);
 	});
 });

@@ -69,11 +69,17 @@ they publish only what the site already does.
   both-shapes step), `streaks()` (`from`/`through`, `active`, `current`,
   `longest`), `stars({ limit })` and `upstream({ limit })` (`pulls`).
 - **pageviews** (`src/pageviews/`, secret `GOATCOUNTER_TOKEN`, var
-  `GOATCOUNTER_CODE`). Daily visitors for every path. The snapshot is
-  unfiltered; the site build keeps only real posts and demos with
-  `forSite(snapshot, { posts, demos })` (`src/pageviews/site.ts`). The
-  committed history imports once with `importSQL` (`src/pageviews/import.ts`).
-  Tools: `top`, `trend`, `page`.
+  `GOATCOUNTER_CODE`). Daily visitors for every path, from GoatCounter's
+  API (`api.ts`); each run replaces a trailing 45 days (`collect.ts`). The
+  snapshot (`read.ts`) is unfiltered; the nightly pull keeps only real posts
+  and demos with `forSite(snapshot, { posts, demos })` (`src/pageviews/site.ts`).
+  The committed history imports once with `importSQL` (`src/pageviews/import.ts`).
+  Tools (`tools.ts`; no clock: every window ends on the last day collected,
+  `through`): `top({ window, kind, limit })` and `trend({ days, by })` answer
+  `from`/`through`, and `page({ path })` (a slug or a path) answers reads,
+  `first`, `last` and `months`; a miss is `found: false` with `candidates`.
+  An empty DB answers the same keys, `through` null. /ask reads none of
+  them, so they have no domain schema.
 - **bike** (`src/bike/`, KV namespace `TOKENS`, secrets `LYFT_CLIENT_BASIC`
   and `LYFT_DEVICE_HEADERS`). Bay Wheels' lifetime totals, the way the Lyft
   app reads them (`src/bike/api.ts`): the refresh token in KV
