@@ -174,7 +174,7 @@ describe("privacy", () => {
 	test("no tool names a private repository", async () => {
 		const db = testDB();
 		await runOnce(db);
-		const out = JSON.stringify(await Promise.all(Object.values(github.tools).map((t) => t(db, { days: "730", limit: "50" }, { DB: db }))));
+		const out = JSON.stringify(await Promise.all(Object.values(github.tools).map((t) => t(db, { days: "730", limit: "50" }, { now: NOW }, { DB: db }))));
 		for (const secret of ["secret-engine", "R_secret", "corp/hidden", "private-thing"]) expect(out).not.toContain(secret);
 	});
 });

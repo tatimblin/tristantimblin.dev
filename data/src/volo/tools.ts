@@ -7,16 +7,11 @@
 
 import { localDate } from "@whois/domain/time";
 import type { DB } from "../db";
-import { wholeNumber } from "../source";
+import { type Ctx, wholeNumber } from "../source";
 import { GAME_COLUMNS, toGame, type GameRow } from "./read";
 
 /** The game's day where it was played, as the widget shows it. */
 const localDay = (iso: string, timeZone: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone });
-
-/** The tools' clock, in seconds, as `collect` and `snapshot` take it. */
-export interface Ctx {
-	now: number;
-}
 
 /** The Pacific day Volo was last read, or null before the first run. */
 async function through(db: DB) {

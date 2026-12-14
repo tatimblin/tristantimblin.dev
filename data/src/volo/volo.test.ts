@@ -423,10 +423,9 @@ describe("privacy", () => {
 	test("public outputs carry no place, league name, link, id or token", async () => {
 		const db = testDB();
 		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1")), NOW);
-		setSystemTime(new Date("2026-12-16T12:00:00Z"));
 		const out = JSON.stringify([
 			await snapshot(db),
-			...(await Promise.all(Object.values(volo.tools).map((t) => t(db, {}, { DB: db })))),
+			...(await Promise.all(Object.values(volo.tools).map((t) => t(db, {}, { now: Date.parse("2026-12-16T12:00:00Z") / 1000 }, { DB: db })))),
 			await voloRecent(db, { limit: 20 }, { now: NOW }),
 		]);
 		expect(out).toContain("Alphas");

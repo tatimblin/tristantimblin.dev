@@ -2,7 +2,7 @@
 // Spotify scrobbler when SCROBBLER is bound (scrobbler.ts), else from
 // ListenBrainz; removing the binding is the rollback.
 
-import { requireSecret, type Env, type Source } from "../source";
+import { requireSecret, type Ctx, type Env, type Source } from "../source";
 import { collect } from "./collect";
 import { client } from "./listenbrainz";
 import { scrobblerClient, type Scrobbler } from "./scrobbler";
@@ -10,8 +10,8 @@ import { musicArtist, musicDay, musicHabits, musicRecent, musicStatus, musicTop,
 
 const scrobbler = (env: Env) => (env.SCROBBLER as Scrobbler | undefined) ?? null;
 
-/** The tools' clock (now, read once per call) and the scrobbler. */
-const ctx = (env: Env) => ({ now: Math.floor(Date.now() / 1000), scrobbler: scrobbler(env) });
+/** The tools' context plus the scrobbler. */
+const withScrobbler = (ctx: Ctx, env: Env) => ({ ...ctx, scrobbler: scrobbler(env) });
 
 export const music: Source = {
 	name: "music",
@@ -24,12 +24,12 @@ export const music: Source = {
 		return { rows: r.listens, note: `${s ? "scrobbler" : "listenbrainz"}: ${r.status}, ${r.state.counted} counted` };
 	},
 	tools: {
-		recent: (db, i, env) => musicRecent(db, { window: i.window }, ctx(env)),
+		recent: (db, i, ctx, env) => musicRecent(db, { window: i.window }, withScrobbler(ctx, env)),
 		top: (db, i) => musicTop(db, { kind: i.kind, period: i.period, limit: i.limit }),
 		artist: (db, i) => musicArtist(db, { name: i.name }),
 		trends: (db, i) => musicTrends(db, { months: i.months }),
 		habits: (db) => musicHabits(db),
-		day: (db, i, env) => musicDay(db, { date: i.date }, ctx(env)),
-		status: (db, _i, env) => musicStatus(db, ctx(env)),
+		day: (db, i, ctx, env) => musicDay(db, { date: i.date }, withScrobbler(ctx, env)),
+		status: (db, _i, ctx, env) => musicStatus(db, withScrobbler(ctx, env)),
 	},
 };

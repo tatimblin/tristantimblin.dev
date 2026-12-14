@@ -13,7 +13,7 @@
 //                                 as the last run stored it
 
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { BadInput, type Env, type Input, type Source } from "./source";
+import { BadInput, type Ctx, type Env, type Input, type Source } from "./source";
 import { SOURCES } from "./sources";
 
 const byName = new Map(SOURCES.map((s) => [s.name, s]));
@@ -24,6 +24,9 @@ function toolOf(source: string, tool: string) {
 	const s = byName.get(source);
 	return s && Object.hasOwn(s.tools, tool) ? s.tools[tool] : undefined;
 }
+
+/** A tool's context: now, read once per call. */
+const ctx = (): Ctx => ({ now: Math.floor(Date.now() / 1000) });
 
 async function sha256(text: string) {
 	const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -84,7 +87,7 @@ export default class Data extends WorkerEntrypoint<Env> {
 		const tool = m ? toolOf(m[1]!, m[2]!) : undefined;
 		if (!tool) return Response.json({ error: "not found", tools: SOURCES.map((s) => `${s.name}: ${Object.keys(s.tools).join(", ")}`) }, { status: 404 });
 		try {
-			const body = await tool(this.env.DB, Object.fromEntries(url.searchParams), this.env);
+			const body = await tool(this.env.DB, Object.fromEntries(url.searchParams), ctx(), this.env);
 			return Response.json(body, { headers: { "cache-control": "public, max-age=300" } });
 		} catch (e) {
 			if (e instanceof BadInput) return Response.json({ error: e.message }, { status: 400 });
@@ -96,6 +99,6 @@ export default class Data extends WorkerEntrypoint<Env> {
 	call(source: string, tool: string, input: Input = {}) {
 		const t = toolOf(source, tool);
 		if (!t) throw new BadInput(`no tool ${source}.${tool}`);
-		return t(this.env.DB, input, this.env);
+		return t(this.env.DB, input, ctx(), this.env);
 	}
 }

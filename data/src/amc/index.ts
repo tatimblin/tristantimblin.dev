@@ -11,9 +11,6 @@ import { collect } from "./collect";
 import { snapshot } from "./read";
 import { amcCounts, amcFilm, amcRecent, amcUpcoming } from "./tools";
 
-/** A tool's clock: now, read once per call. */
-const ctx = () => ({ now: Math.floor(Date.now() / 1000) });
-
 export const amc: Source = {
 	name: "amc",
 	cron: "47 13 * * *",
@@ -30,9 +27,9 @@ export const amc: Source = {
 	},
 	snapshot: (db) => snapshot(db),
 	tools: {
-		recent: (db, i) => amcRecent(db, i, ctx()),
-		counts: (db, i) => amcCounts(db, i, ctx()),
-		film: (db, i) => amcFilm(db, i, ctx()),
-		upcoming: (db, i) => amcUpcoming(db, i, ctx()),
+		recent: (db, i, ctx) => amcRecent(db, i, ctx),
+		counts: (db, i, ctx) => amcCounts(db, i, ctx),
+		film: (db, i, ctx) => amcFilm(db, i, ctx),
+		upcoming: (db, i, ctx) => amcUpcoming(db, i, ctx),
 	},
 };

@@ -15,6 +15,13 @@ export type Input = Record<string, unknown>;
 
 export class BadInput extends Error {}
 
+/** What every tool is given besides its input: the clock, in seconds, read
+ *  once per call. A source that needs more (music's scrobbler) extends it in
+ *  its own index.ts. */
+export interface Ctx {
+	now: number;
+}
+
 export interface Source {
 	/** The URL segment, the runs table's `source` and the snapshot's key. */
 	name: string;
@@ -30,7 +37,7 @@ export interface Source {
 	snapshotType?: string;
 	/** Narrow, capped reads for the chat and MCP. Public too. `env` is for
 	 *  tools that read another Worker (music's day of plays). */
-	tools: Record<string, (db: DB, input: Input, env: Env) => Promise<unknown>>;
+	tools: Record<string, (db: DB, input: Input, ctx: Ctx, env: Env) => Promise<unknown>>;
 }
 
 /** A whole-number input (a string over GET). Missing or "" is `dflt`; below

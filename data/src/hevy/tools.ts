@@ -6,14 +6,9 @@
 import { addDays, mondayOf } from "@whois/domain/time";
 import { dayEfforts, exerciseBests, lastDay, localDate, muscleHeat, PLANNED_DAYS, WEEK_DAYS } from "./rules";
 import type { DB } from "../db";
-import { wholeNumber } from "../source";
+import { type Ctx, wholeNumber } from "../source";
 import { dayOf } from "./collect";
 import { loadHistory, loadTemplates, loadWorkouts } from "./read";
-
-/** The tools' clock, in seconds, as `collect` and `snapshot` take it. */
-export interface Ctx {
-	now: number;
-}
 
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
