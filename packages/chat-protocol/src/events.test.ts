@@ -17,7 +17,7 @@ const decode = async (...chunks: string[]) => {
 	return out;
 };
 
-const STAT: StatData = { name: "biking", title: "bay wheels · lifetime", value: 552.3, display: "552.3", unit: "mi", caption: "125 rides" };
+const STAT: StatData = { name: "bike", title: "bay wheels · lifetime", value: 552.3, display: "552.3", unit: "mi", caption: "125 rides" };
 
 /** One of every event type, as the core could send it. */
 const EVERY: AskEvent[] = [

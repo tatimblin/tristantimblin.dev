@@ -2,9 +2,9 @@
 // the `rideLog` dataset in src/sources/bike.ts): lifetime totals, a month, the last 7 days,
 // the best days.
 
-import { monthEnd, prevMonth } from "@whois/domain/time";
+import { addDays, monthEnd, prevMonth } from "@whois/domain/time";
 import { z } from "zod";
-import { defineCapability } from "../core/capability";
+import { defineCapability, none, type None } from "../core/capability";
 import { count, dayRange, longDate, miles, monthLabel, monthsSince, recentMonths, shortDate } from "@whois/chat-protocol/format";
 import { entryDays, MAX_BEST_SPAN, rideLog, rides, weekSpans, weekTotals, type BestDays, type Entry, type MonthRides, type RidesResult, type WeekDay } from "../sources/bike";
 import { list, stat } from "@whois/chat-protocol/cards";
@@ -62,9 +62,6 @@ export const rideMonths = (today: string) => monthsSince(today, EARLIEST_MONTH);
 
 /** A week entry's day, or the days it covers: "Dec 8", "Dec 7–8". */
 const dayLabel = (d: { date: string; from?: string }) => (d.from ? dayRange(d.from, d.date) : shortDate(d.date));
-
-/** "2026-12-08" → "2026-12-07": the last day a span's missing nights cover. */
-const dayBefore = (date: string) => new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10);
 
 /** Days in a span, both ends counted. */
 const spanDays = entryDays;
@@ -142,7 +139,7 @@ export function weekText(r: RidesResult): string {
 	// A night the log missed isn't a day off: say which, and which figure covers it.
 	const spans = weekSpans(r.week).filter((d) => d.from);
 	const missing = spans.map((d) => {
-		const before = dayBefore(d.date);
+		const before = addDays(d.date, -1);
 		return d.from === before ? shortDate(before) : dayRange(d.from!, before);
 	});
 	const gap = spans.length
@@ -220,7 +217,7 @@ function bestWidget(r: RidesResult, b: BestDays) {
 				"daily totals, not single rides",
 			].join("; ");
 	return list.make({
-		name: "biking",
+		name: "bike",
 		title,
 		items: b.days.map((e) => ({
 			label: dayLabel(e),
@@ -237,8 +234,7 @@ const mileage = (n: number) => ({ value: Math.round(n * 10) / 10, display: miles
 /** The template sentence, following the input like the card does: by_day
  *  is the last 7 days (whatever the month), a month is that month, and "all"
  *  is the lifetime totals with the last 7 days after them. */
-export function ridesText(r: RidesResult | null, input: { month?: string; view?: string } = {}): string {
-	if (!r) return "My ride log is empty right now, so I can't tell you about my riding.";
+export function ridesText(r: RidesResult, input: { month?: string; view?: string } = {}): string {
 	if (r.best) return bestText(r, r.best);
 	if (input.view === "by_day") return weekText(r);
 	const week = weekTotals(r.week).miles;
@@ -289,11 +285,11 @@ export const bikeRides = defineCapability({
 	// weeks_ago moves the 7 days only for the by_day view: the totals always
 	// give the last 7.
 	// best ranks days since the log began ("all") or in the month, instead of the month's figure.
-	run: async ({ month, view, weeks_ago }, ctx) =>
+	run: async ({ month, view, weeks_ago }, ctx): Promise<RidesResult | None> =>
 		rides(
 			await ctx.load(rideLog),
 			view === "best" ? { best: month } : { ...(month === "all" ? {} : { month }), ...(view === "by_day" && weeks_ago ? { weeksAgo: weeks_ago } : {}) },
-		),
+		) ?? none("My ride log is empty right now, so I can't tell you about my riding.", "No card: the ride log has no rows. Say so; never give a figure."),
 	// The week's totals are worked out here, so the model reads the same
 	// numbers the card and the template show instead of adding them up. The
 	// week is as the card shows it: a night the log missed folds into the
@@ -301,6 +297,7 @@ export const bikeRides = defineCapability({
 	// unknown, not days off.
 	toModel: (r) => {
 		if (!r) return null;
+		if ("none" in r) return { note: r.note };
 		if (r.best) return bestModel(r, r.best);
 		const { miles: weekMiles, rides: weekRides, days, off, noRecord, best } = weekTotals(r.week);
 		const strip = ({ known, ...d }: WeekDay) => (known ? d : { date: d.date, noRecord: true });
@@ -381,6 +378,7 @@ export const bikeRides = defineCapability({
 	// so "the last 7 days" passes without making 7 a figure).
 	facts: (r) => {
 		if (!r) return [];
+		if ("none" in r) return r.facts;
 		const t = weekTotals(r.week);
 		return [
 			r.since,
@@ -392,7 +390,7 @@ export const bikeRides = defineCapability({
 			r.sinceLog.miles,
 			r.sinceLog.rides,
 			// A day with no record gives its date only: its 0 isn't a figure.
-			...r.week.flatMap((d) => (d.known ? [d.date, d.miles, d.rides, ...(d.from ? [d.from, dayBefore(d.date), `${spanDays(d)} days`] : [])] : [d.date])),
+			...r.week.flatMap((d) => (d.known ? [d.date, d.miles, d.rides, ...(d.from ? [d.from, addDays(d.date, -1), `${spanDays(d)} days`] : [])] : [d.date])),
 			`${r.week.length} days`,
 			t.miles,
 			t.rides,
@@ -416,16 +414,16 @@ export const bikeRides = defineCapability({
 				: []),
 		];
 	},
-	toText: (r, input) => ridesText(r, input),
+	toText: (r, input) => (!r ? "I can't reach my ride log right now." : "none" in r ? r.none : ridesText(r, input)),
 	// "total": the miles as a stat, rides and speed (or the month's rides)
 	// under it. "by_day": the last 7 days as a list, whatever the month.
 	toWidget: (r, { view }) => {
-		if (!r) return null;
+		if (!r || "none" in r) return null;
 		if (r.best) return bestWidget(r, r.best);
 		const week = weekTotals(r.week).miles;
 		if (view === "by_day")
 			return list.make({
-				name: "biking",
+				name: "bike",
 				title: r.weeksAgo ? `bay wheels · ${dayRange(r.week[0]!.date, r.week.at(-1)!.date)}` : "bay wheels · last 7 days",
 				// A night the log missed folds into the next entry ("Dec 7–8"),
 				// never a "·": that's a day off.
@@ -442,7 +440,7 @@ export const bikeRides = defineCapability({
 		// the lifetime under it.
 		if (r.month && !m)
 			return stat.make({
-				name: "biking",
+				name: "bike",
 				title: `bay wheels · since ${shortDate(r.since)}, ${r.since.slice(0, 4)}`,
 				...mileage(r.sinceLog.miles),
 				unit: "mi",
@@ -451,7 +449,7 @@ export const bikeRides = defineCapability({
 			});
 		if (m)
 			return stat.make({
-				name: "biking",
+				name: "bike",
 				title: `bay wheels · ${monthLabel(m.key)}`,
 				...mileage(m.miles),
 				unit: "mi",
@@ -459,7 +457,7 @@ export const bikeRides = defineCapability({
 				...(m.exact ? {} : { caption: monthCaption(r, m) }),
 			});
 		return stat.make({
-			name: "biking",
+			name: "bike",
 			title: "bay wheels · lifetime",
 			...mileage(r.miles),
 			unit: "mi",
@@ -472,29 +470,30 @@ export const bikeRides = defineCapability({
 	},
 	sticker: "wheel",
 	suggestions: [
-		{ id: "bike.lifetime", label: "how far have you biked?", input: {} },
-		{ id: "bike.last_month", label: "how much did you ride last month?", input: (today) => ({ month: lastMonth(today) }) },
+		{ id: "rides.lifetime", label: "how far have you biked?", input: {} },
+		{ id: "rides.last_month", label: "how much did you ride last month?", input: (today) => ({ month: lastMonth(today) }) },
 	],
-	next: ["bike.last_month", "music.now"],
+	next: ["rides.last_month", "music.now"],
 	// "how much did you ride in October 2026?" and "… 2 weeks ago?": free,
 	// like a suggestion, while the month or week is one the tool takes.
 	templates: [
-		{ id: "bike.month", parse: (q) => ((m) => (m ? { month: m } : null))(parseMonthQuestion(q)) },
-		{ id: "bike.best", parse: (q) => ((m) => (m ? { view: "best" as const, month: m } : null))(parseBestQuestion(q)) },
-		{ id: "bike.week", parse: (q) => ((n) => (n === null ? null : { view: "by_day" as const, weeks_ago: n as (typeof WEEKS_AGO)[number] }))(parseWeekQuestion(q)) },
+		{ id: "rides.month", parse: (q) => ((m) => (m ? { month: m } : null))(parseMonthQuestion(q)) },
+		{ id: "rides.best", parse: (q) => ((m) => (m ? { view: "best" as const, month: m } : null))(parseBestQuestion(q)) },
+		{ id: "rides.week", parse: (q) => ((n) => (n === null ? null : { view: "by_day" as const, weeks_ago: n as (typeof WEEKS_AGO)[number] }))(parseWeekQuestion(q)) },
 	],
 	// After a month: the month before (when the log reaches it), this week,
 	// the lifetime. After 7 days: the 7 before them (while the log reaches
 	// them), last month, the lifetime. After the lifetime: this week, last
 	// month, music.
-	followups: ({ month, view, weeks_ago }, r, today) => {
+	followups: ({ month, view, weeks_ago }, res, today) => {
+		const r = res && !("none" in res) ? res : null;
 		const logMonth = r?.since.slice(0, 7);
 		// After the best days: the month's total, the month before's best
 		// (while the log reaches it), the best ever. After the best ever:
 		// last month's best, this week, the lifetime.
 		if (view === "best") {
 			const best = (key: string) => ({ label: bestQuestion(key), input: { view: "best" as const, month: key } });
-			if (month === "all") return [...(logMonth && lastMonth(today) >= logMonth ? [best(lastMonth(today))] : []), { label: weekQuestion(0), input: { view: "by_day" as const, weeks_ago: 0 as const } }, "bike.lifetime"];
+			if (month === "all") return [...(logMonth && lastMonth(today) >= logMonth ? [best(lastMonth(today))] : []), { label: weekQuestion(0), input: { view: "by_day" as const, weeks_ago: 0 as const } }, "rides.lifetime"];
 			const before = prevMonth(month);
 			return [
 				...(r?.best?.known ? [{ label: monthQuestion(month), input: { month } }] : []),
@@ -505,17 +504,17 @@ export const bikeRides = defineCapability({
 		if (view === "by_day") {
 			const older = weeks_ago + 1;
 			const reaches = r && WEEKS_AGO.includes(older as (typeof WEEKS_AGO)[number]) && r.week[0]!.date > r.since;
-			return [...(reaches ? [{ label: weekQuestion(older), input: { view: "by_day" as const, weeks_ago: older as (typeof WEEKS_AGO)[number] } }] : []), "bike.last_month", "bike.lifetime"];
+			return [...(reaches ? [{ label: weekQuestion(older), input: { view: "by_day" as const, weeks_ago: older as (typeof WEEKS_AGO)[number] } }] : []), "rides.last_month", "rides.lifetime"];
 		}
 		if (month !== "all") {
 			const before = prevMonth(month);
 			return [
 				...(logMonth && before >= logMonth ? [{ label: monthQuestion(before), input: { month: before } }] : []),
-				...(month === lastMonth(today) ? [] : ["bike.last_month"]),
+				...(month === lastMonth(today) ? [] : ["rides.last_month"]),
 				{ label: weekQuestion(0), input: { view: "by_day" as const, weeks_ago: 0 as const } },
-				"bike.lifetime",
+				"rides.lifetime",
 			];
 		}
-		return [{ label: weekQuestion(0), input: { view: "by_day" as const, weeks_ago: 0 as const } }, "bike.last_month", "music.now"];
+		return [{ label: weekQuestion(0), input: { view: "by_day" as const, weeks_ago: 0 as const } }, "rides.last_month", "music.now"];
 	},
 });

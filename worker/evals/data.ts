@@ -12,7 +12,7 @@ import { monthEnd } from "@whois/domain/time";
 import { rideLog, rides, type RideRow, type RidesResult } from "../src/sources/bike";
 import { postsIndex, readWriting, searchPosts, type PostEntry, type SearchArgs, type SearchResult, type WritingResult } from "../src/sources/posts";
 import { recentMonths } from "@whois/chat-protocol/format";
-import { WEEKS_AGO } from "../src/capabilities/bike-rides";
+import { WEEKS_AGO } from "../src/capabilities/rides";
 
 type RidesArgs = NonNullable<Parameters<typeof rides>[1]>;
 

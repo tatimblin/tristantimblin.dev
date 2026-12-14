@@ -39,7 +39,7 @@ export const AskAction = z.object({ type: z.literal("ask"), prompt: z.string().m
 export const Action = z.discriminatedUnion("type", [AskAction]);
 export type Action = z.infer<typeof Action>;
 
-/** An id: short, from `ids()` or a registry (`bike.lifetime`). */
+/** An id: short, from `ids()` or a registry (`rides.lifetime`). */
 const Id = z.string().min(1).max(64);
 
 /** A labelled action: a suggestion's button. */
@@ -103,7 +103,7 @@ export const HeadingEvent = z.object({ type: z.literal("heading"), id: Id, runs:
 export const DoodleEvent = z.object({ type: z.literal("doodle"), id: Id, target: Id, sticker: z.string().regex(/^[a-z][a-z0-9-]*$/) });
 
 /** Questions (or links) to offer next. `id` per item is stable (a registry
- *  id like `bike.lifetime`); a repeated event id replaces the set. */
+ *  id like `rides.lifetime`); a repeated event id replaces the set. */
 export const SuggestEvent = z.object({
 	type: z.literal("suggest"),
 	id: Id,

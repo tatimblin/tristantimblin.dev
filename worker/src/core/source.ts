@@ -25,8 +25,6 @@
 //   Only the Worker has the binding: the page's fallback and a loader
 //   without `rpc` throw, so the capability answers "I can't reach that".
 
-import { z } from "zod";
-
 interface SourceBase {
 	/** Unique across the registry. A dataset's is its file in src/data. */
 	name: string;
@@ -85,9 +83,9 @@ export const defineLive = <T>(l: Omit<Live<T>, "kind">): Live<T> => ({ kind: "li
 /** A Data Worker tool as a source, named "data:<source>.<tool>". */
 export const defineRpc = <T>(r: Omit<Rpc<T>, "kind" | "name">): Rpc<T> => ({ kind: "rpc", name: `data:${r.source}.${r.tool}`, ...r });
 
-/** A day as the Data Worker writes it ("2026-12-09"), for the sources'
- *  answer schemas (sources/<source>.ts). */
-export const IsoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** A day as the Data Worker writes it, for the sources' answer schemas
+ *  (sources/<source>.ts); its one home is @whois/domain. */
+export { IsoDay } from "@whois/domain/schema";
 /** Data Worker answers are reused for five minutes: the jobs behind them
  *  run hourly (music) or daily (hevy, github). */
 export const RPC_TTL = 300;

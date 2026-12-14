@@ -156,8 +156,13 @@ export function dataStub(today: string, calls: { source: string; tool: string; i
 	};
 }
 
-/** A capability test's loader: no datasets, the live sources' stand-ins,
- *  and the stand-in Data Worker as of `today`, with `empty` tools (or
- *  "spotify") answering nothing; `calls` records each call. */
-export const testLoader = (o: { today: string; empty?: readonly string[]; calls?: { source: string; tool: string; input: Record<string, unknown> }[] }): Load =>
-	memoryLoader(() => "", { live: stubLive(o.empty), rpc: dataStub(o.today, o.calls, { empty: o.empty }) });
+/** A capability test's loader: the live sources' stand-ins, and the
+ *  stand-in Data Worker as of `today`, with `empty` tools (or "spotify")
+ *  answering nothing; `calls` records each call. A dataset reads as `text`
+ *  gives it, or as nothing (so its parse throws). */
+export const testLoader = (o: {
+	today: string;
+	empty?: readonly string[];
+	calls?: { source: string; tool: string; input: Record<string, unknown> }[];
+	text?: (name: string) => string;
+}): Load => memoryLoader(o.text ?? (() => ""), { live: stubLive(o.empty), rpc: dataStub(o.today, o.calls, { empty: o.empty }) });

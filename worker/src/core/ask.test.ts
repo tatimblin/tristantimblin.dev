@@ -59,11 +59,11 @@ const SUGGEST = {
 	type: "suggest",
 	id: "s1",
 	items: [
-		{ id: "bike.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } },
+		{ id: "rides.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } },
 		{ id: "music.now", label: "what are you listening to?", action: { type: "ask", prompt: "what are you listening to?" } },
 		{ id: "profile.work", label: "what do you do?", action: { type: "ask", prompt: "what do you do?" } },
 		{ id: "posts.latest", label: "what have you written lately?", action: { type: "ask", prompt: "what have you written lately?" } },
-		{ id: "bike.last_month", label: "how much did you ride last month?", action: { type: "ask", prompt: "how much did you ride last month?" } },
+		{ id: "rides.last_month", label: "how much did you ride last month?", action: { type: "ask", prompt: "how much did you ride last month?" } },
 		{ id: "help", label: "help", action: { type: "ask", prompt: "help" } },
 	],
 };
@@ -88,7 +88,7 @@ describe("ask", () => {
 			kind: "stat",
 			v: 1,
 			status: "ready",
-			data: { name: "biking", value: 552.3, display: "552.3", unit: "mi", title: "bay wheels · lifetime" },
+			data: { name: "bike", value: 552.3, display: "552.3", unit: "mi", title: "bay wheels · lifetime" },
 		});
 		expect((ev[3] as { text: string }).text).toBe(
 			"bay wheels · lifetime: 552.3 mi (12.3 mi in the last 7 days). rides: 125, average: 9.1 mph",
@@ -109,7 +109,7 @@ describe("ask", () => {
 		);
 		expect(widgetOf(ev)).toMatchObject({
 			kind: "stat",
-			data: { name: "biking", title: "bay wheels · November 2026", display: "40.0", unit: "mi", items: [{ label: "rides", value: "20" }] },
+			data: { name: "bike", title: "bay wheels · November 2026", display: "40.0", unit: "mi", items: [{ label: "rides", value: "20" }] },
 		});
 		// The month's rides only: the last 7 days belong to the lifetime view.
 		expect((widgetOf(ev) as { data: { items?: unknown[] } }).data.items).toHaveLength(1);
@@ -146,7 +146,7 @@ describe("ask", () => {
 		const broken = memoryLoader(() => { throw new Error("x"); }, { live: { spotify: async () => null } });
 		const ev = await all(ask("how far have you biked", broken, TODAY));
 		expect(ev[2]).toMatchObject({ type: "tool", id: "c1", state: "error" });
-		expect(wordsOf(ev)).toStartWith("My ride log is empty");
+		expect(wordsOf(ev)).toBe("I can't reach my ride log right now.");
 	});
 	test("help, and a model's help or shrug, open with a heading linking what I know", async () => {
 		const cases: [string, Model | undefined][] = [

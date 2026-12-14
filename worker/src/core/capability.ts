@@ -57,7 +57,7 @@ export class ToolRefusal extends Error {}
 export type Input = z.ZodObject<z.ZodRawShape>;
 
 /** A question offered as a button. Clicking it runs `input` on its
- *  capability with no model. `id` is stable (`bike.lifetime`): labels may
+ *  capability with no model. `id` is stable (`rides.lifetime`): labels may
  *  change, ids don't. */
 export interface Suggestion<I extends Input = Input> {
 	id: string;

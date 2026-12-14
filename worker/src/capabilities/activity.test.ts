@@ -166,7 +166,7 @@ describe("activity: bike", () => {
 		const w = o.widgets[0]!;
 		expect(w.kind).toBe("tally");
 		expect(w.data).toMatchObject({
-			name: "biking",
+			name: "bike",
 			title: "bike · this month",
 			metric: "rides",
 			value: 5,

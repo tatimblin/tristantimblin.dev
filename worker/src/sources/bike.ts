@@ -1,4 +1,5 @@
-// The biking capability: Tristan's Bay Wheels rides, from the CSV the
+// The bike source, read by the rides capability (capabilities/rides.ts):
+// Tristan's Bay Wheels rides, from the CSV the
 // nightly workflow appends to (src/data/bike-stats.csv). Every row there is
 // a LIFETIME total as of that day, so riding between two days is the
 // difference between their rows (the same reading as the homepage card's,

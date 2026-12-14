@@ -18,7 +18,7 @@ export interface Fixture<T> {
 export const FIXTURES = {
 	"stat@1": {
 		full: {
-			name: "biking",
+			name: "bike",
 			title: "bay wheels · lifetime",
 			value: 552.3,
 			display: "552.3",
@@ -33,7 +33,7 @@ export const FIXTURES = {
 	} satisfies Fixture<StatData>,
 	"list@1": {
 		full: {
-			name: "biking",
+			name: "bike",
 			title: "bay wheels · last 7 days",
 			items: [
 				{ label: "Dec 6", value: "·" },

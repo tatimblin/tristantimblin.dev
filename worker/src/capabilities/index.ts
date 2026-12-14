@@ -4,7 +4,7 @@
 
 import { defineRegistry } from "../core/capability";
 import { activity } from "./activity";
-import { bikeRides } from "./bike-rides";
+import { bikeRides } from "./rides";
 import { movies } from "./movies";
 import { nowPlaying } from "./now-playing";
 import { posts } from "./posts";

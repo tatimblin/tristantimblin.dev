@@ -184,6 +184,6 @@ export const profile = defineCapability({
 	// The other topics, then a data card.
 	followups: ({ topic }) => [
 		...PROFILE_TOPICS.filter((t) => t !== topic && t !== "chat").map((t) => ({ label: TOPIC_QUESTIONS[t], input: { topic: t } })),
-		"bike.lifetime",
+		"rides.lifetime",
 	],
 });

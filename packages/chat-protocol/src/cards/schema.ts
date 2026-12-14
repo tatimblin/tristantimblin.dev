@@ -5,7 +5,7 @@ import { z } from "zod";
 
 export { HttpsUrl } from "../url";
 
-/** A styling hook: which source drew it (`biking`, `music`). Not content. */
+/** A styling hook: which source drew it (`bike`, `music`). Not content. */
 export const WidgetName = z.string().regex(/^[a-z][a-z0-9-]*$/);
 
 /** A day, "2026-11-21". */

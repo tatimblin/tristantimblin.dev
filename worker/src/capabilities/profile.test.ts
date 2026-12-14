@@ -66,11 +66,11 @@ describe("profile", () => {
 describe("templates", () => {
 	test("a month or a week in a question runs rides for free while the tool takes it", () => {
 		expect(REGISTRY.suggestion("how much did you ride in October 2026?", TODAY)).toEqual({
-			id: "bike.month",
+			id: "rides.month",
 			calls: [{ name: "rides", input: { month: "2026-10", view: "total", weeks_ago: 0 } }],
 		});
 		expect(REGISTRY.suggestion("How much did you ride 3 weeks ago", TODAY)).toEqual({
-			id: "bike.week",
+			id: "rides.week",
 			calls: [{ name: "rides", input: { month: "all", view: "by_day", weeks_ago: 3 } }],
 		});
 		expect(REGISTRY.suggestion("how much did you ride a week ago?", TODAY)).toMatchObject({ calls: [{ input: { weeks_ago: 1 } }] });

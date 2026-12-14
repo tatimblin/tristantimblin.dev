@@ -220,7 +220,7 @@ export const posts = defineCapability({
 		const asked = new Set(queryTerms(query));
 		const tag = r?.hits[0]?.entry.tags.find((t) => !queryTerms(t.replace(/-/g, " ")).every((s) => asked.has(s)) && parseTagQuestion(tagQuestion(t)));
 		const byTag = tag ? [{ label: tagQuestion(tag), input: { query: parseTagQuestion(tagQuestion(tag))! } }] : [];
-		if (kind === "demo" || r?.kind === "demo") return ["posts.latest", ...byTag, "bike.lifetime"];
+		if (kind === "demo" || r?.kind === "demo") return ["posts.latest", ...byTag, "rides.lifetime"];
 		// The newest post shown: what it's about, read for free.
 		const latest = r && !r.terms.length && r.hits[0]?.entry.kind === "txt" ? [{ label: LATEST_ABOUT, tool: "writing", input: LATEST_ABOUT_INPUT }] : [];
 		return [...latest, ...byTag, "posts.latest", { label: DEMO_QUESTION, input: DEMO_INPUT }];
