@@ -43,9 +43,9 @@
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
 
-# The /ask Worker's datasets (src/pages/chat-data/[name].json.ts): data, not pages,
-# so out of search. No Cache-Control: Pages revalidates them, and the Worker
-# keeps its own copy for an hour (worker/src/load.ts).
+# The /ask Worker's posts index (src/pages/chat-data/posts.json.ts): data, not
+# a page, so out of search. No Cache-Control: Pages revalidates it, and the
+# Worker keeps its own copy for an hour (worker/src/load.ts).
 /chat-data/*
   X-Robots-Tag: noindex
 

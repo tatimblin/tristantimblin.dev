@@ -1,7 +1,7 @@
-// Baywheels stats — read at build time (frontmatter runs in Node) from the CSV
-// that the nightly workflow appends to (it writes to this file's path — keep
-// them in sync). BikeStats.astro consumes the normalized
-// shape returned by getBikeStats().
+// Baywheels stats — read at build time (frontmatter runs in Node) from
+// src/data/bike-stats.csv, which the nightly's tools/data/pull.ts writes from
+// the Data Worker's snapshot. BikeStats.astro consumes the normalized shape
+// returned by getBikeStats().
 //
 // CSV schema: `date,rides,distance,duration`
 //   date     — YYYY-MM-DD

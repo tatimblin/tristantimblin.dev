@@ -7,16 +7,15 @@ name: Deploy site to Cloudflare Pages
 #                         spec, perf budgets, then build + smoke + deploy.
 #                         only content/data changed: build + smoke + deploy, no suite.
 #   workflow_dispatch   → as a master push with code changes.
-# The /ask Worker (worker/) deploys after the site, from master pushes that
-# touch worker/** or what it bundles (packages/**, src/data/posts.json,
-# src/data/bike-stats.csv), and manual runs, only while the repository variable
-# ASK_WORKER_DEPLOY is 'true': see the deploy-worker job. Other data changes
-# never need it: the Worker reads the datasets the site publishes
-# (worker/README.md).
+# The /ask Worker (worker/) deploys after the site and the data Worker, from
+# master pushes that touch worker/** or what it bundles (packages/**,
+# src/data/posts.json), and manual runs, only while the repository variable
+# ASK_WORKER_DEPLOY is 'true': see the deploy-worker job. A new post changes
+# src/data/posts.json, which the build regenerates: build-deploy.yml fails a
+# push whose committed copy is stale, so the Worker never bundles an old index.
 # The data Worker (data/) deploys from master pushes that touch data/** or what
-# it bundles (packages/domain/**, tools/**, src/lib/analytics/**, src/widgets/amc/**),
-# and manual runs, only while the repository variable DATA_WORKER_DEPLOY is
-# 'true': see the deploy-data job.
+# it bundles (packages/domain/**), and manual runs, only while the repository
+# variable DATA_WORKER_DEPLOY is 'true': see the deploy-data job.
 # The nightly data refresh (nightly.yml) pushes with GITHUB_TOKEN, which does NOT
 # trigger this workflow; it calls build-deploy.yml itself.
 on:
@@ -71,10 +70,10 @@ jobs:
               - '!src/data/**'
               - '!**/*.md'
             worker:
-              - '{worker/**,packages/**,src/data/posts.json,src/data/bike-stats.csv}'
+              - '{worker/**,packages/**,src/data/posts.json}'
               - '!**/*.md'
             data:
-              - '{data/**,packages/domain/**,tools/**,src/lib/analytics/**,src/widgets/amc/**}'
+              - '{data/**,packages/domain/**}'
               - '!**/*.md'
 
   # Layout invariants that only a real engine can confirm — chiefly the homepage's
@@ -97,6 +96,14 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
+
+      # Bun's package cache, so an install mostly links instead of downloading.
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -159,8 +166,9 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       ERGONOMIST_DISPATCH_TOKEN: ${{ secrets.ERGONOMIST_DISPATCH_TOKEN }}
 
-  # The /ask Worker (worker/wrangler.jsonc), after the site: the site publishes
-  # the posts index a new Worker may read (/chat-data/), so it goes first. Inert
+  # The /ask Worker (worker/wrangler.jsonc), after the site and the data Worker:
+  # the site publishes the posts index a new Worker may read (/chat-data/), and
+  # a new capability may call a data tool that ships in the same push. Inert
   # until the repository variable ASK_WORKER_DEPLOY is set to 'true' (Settings
   # → Secrets and variables → Actions → Variables). It deploys with the site's
   # Cloudflare credentials, so CLOUDFLARE_API_TOKEN needs the Workers Scripts:
@@ -168,13 +176,14 @@ jobs:
   # (ANTHROPIC_API_KEY) is set once with `wrangler secret put` and survives
   # deploys; nothing here sends it.
   deploy-worker:
-    needs: [changes, test, deploy]
+    needs: [changes, test, deploy, deploy-data]
     if: >-
       !cancelled()
       && vars.ASK_WORKER_DEPLOY == 'true'
       && github.event_name != 'pull_request'
       && github.ref == 'refs/heads/master'
       && needs.deploy.result == 'success'
+      && (needs.deploy-data.result == 'success' || needs.deploy-data.result == 'skipped')
       && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.worker == 'true')
     runs-on: ubuntu-latest
     permissions:
