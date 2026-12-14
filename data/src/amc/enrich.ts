@@ -6,7 +6,7 @@
  * (./collect.ts). For every film in the history that the cache
  * doesn't know yet, it asks Wikidata (keyless SPARQL: a title search,
  * narrowed to films with an IMDb id released within a year either side of
- * the screening) for the IMDb id and genre labels, and buckets them with genreBucket (@whois/domain/amc). A SEEN film
+ * the screening) for the IMDb id and genre labels, and buckets them with genreBucket (@whois/domain/amc-rules). A SEEN film
  * Wikidata can't place is cached as Other with no IMDb id, and the widget
  * links it to an IMDb search; a BOOKED film it can't place, or a request that
  * FAILS, caches nothing, so tomorrow's run tries again.
@@ -19,8 +19,8 @@
  * A failed request is only reported (in `failed`): the widget renders
  * uncached films as Other, and the next run fills them in.
  */
-import { filmKey, genreBucket } from "@whois/domain/amc";
-import type { Fetch } from "./cinemoo";
+import { filmKey, genreBucket } from "@whois/domain/amc-rules";
+import type { Fetch } from "./api";
 import type { Films } from "./rows";
 
 const SPARQL = "https://query.wikidata.org/sparql";

@@ -1,7 +1,7 @@
 /**
  * Booked AMC tickets for tests and local dev: the real data has none yet, and
  * none is ever faked into src/data. Dated from `today`, so a booking is
- * always 22 and 28 days out. Shaped as data/src/amc/cinemoo.ts writes amc.json,
+ * always 22 and 28 days out. Shaped as data/src/amc/api.ts writes amc.json,
  * with the cache entries data/src/amc/enrich.ts would add.
  *
  * Used by src/widgets/amc/amc.test.ts and tests/amc.spec.ts (which swaps it

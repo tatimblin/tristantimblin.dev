@@ -1,5 +1,6 @@
 // The Data Worker's amc tools as RPC sources (core/source.ts), with a zod
-// schema for what each answers: the Data Worker is its own deploy, so its
+// schema for what each answers (@whois/domain/amc, which the Data Worker's
+// contract test holds its answers to): the Data Worker is its own deploy, so its
 // shapes are checked at the edge, and a field it drops fails the call (the
 // capability says it can't reach it) rather than a card.
 //
@@ -12,23 +13,9 @@
 //     imdb: "tt…" | null, poster: "https://…" | null }
 // (recent's films carry theatre too, which no card shows: it's dropped).
 
-import { z } from "zod";
+import { AmcFilm, AmcRecent, AmcUpcoming } from "@whois/domain/amc";
 import { isHttpsUrl } from "@whois/chat-protocol/url";
-import { defineRpc, IsoDay, RPC_TTL } from "../core/source";
-
-const AmcFilm = z.object({
-	name: z.string().min(1),
-	date: IsoDay,
-	day: z.string().min(1),
-	genre: z.string().nullish(),
-	imdb: z.string().nullish(),
-	/** A full https URL (hand poster, else TMDB's, else AMC's), or null. */
-	poster: z.string().nullish(),
-});
-type AmcFilm = z.infer<typeof AmcFilm>;
-
-export const AmcRecent = z.object({ total: z.number().int().min(0), films: z.array(AmcFilm) });
-export const AmcUpcoming = z.object({ films: z.array(AmcFilm) });
+import { defineRpc, RPC_TTL } from "../core/source";
 
 /** One film as its card shows it: the film's name, when, and its links. */
 export interface FilmCard {

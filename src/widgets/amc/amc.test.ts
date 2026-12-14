@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildFilms, getFilms, imdbHref, isoDate, posterUrl, tmdbPosterUrl, type CacheEntry } from "./amc";
-import { asGenre, filmKey, genreBucket, GENRES } from "@whois/domain/amc";
+import { asGenre, filmKey, genreBucket, GENRES } from "@whois/domain/amc-rules";
 import cache from "../../data/amc-films.json";
 import amc from "../../data/amc.json";
 import { upcomingCache, upcomingMovies } from "../../../tests/fixtures/amc";

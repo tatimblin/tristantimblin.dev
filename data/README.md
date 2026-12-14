@@ -82,11 +82,11 @@ they publish only what the site already does.
   (`www.cinemoo.app/api/mcp`, Streamable HTTP): an OAuth refresh grant
   (public client, no secret) trades the refresh token in KV
   (`cinemoo_refresh_token`) for an hour's access token, then `list_visits`
-  (excluded visits included) pages to the end (`src/amc/cinemoo.ts`).
+  (excluded visits included) pages to the end (`src/amc/api.ts`).
   **The refresh token rotates on every use**, as Bay Wheels' does: the new
   one is in KV before anything is written to D1, a failed KV write fails
   the run, and nothing else may spend it. Visits become `amc.json`'s movies
-  by `visitOrders` (`src/amc/cinemoo.ts`) (no excluded, refunded,
+  by `visitOrders` (`src/amc/api.ts`) (no excluded, refunded,
   cancelled or unconfirmed visits; theatre wall-clock time; `upcoming` for
   a booking), and each run replaces `amc_orders`,
   keeping the visit whole in `raw` (PRIVATE: seats, prices, ids). Then
@@ -99,7 +99,17 @@ they publish only what the site already does.
   snapshot is `{ amc, films }`: today's `amc.json` and `amc-films.json`,
   which the nightly pulls into both files (`tools/data/pull.ts`). The
   committed files import once with `importSQL` (`src/amc/import.ts`).
-  Tools: `recent` (with each film's poster, picked as the homepage card picks it: `filmPoster` in `packages/domain/src/amc.ts`), `counts`, `film`, and `upcoming` (films booked for today or later by date, with genre, IMDb id and poster; no theatre, time, seats or ids).
+  Tools (`src/amc/tools.ts`): `recent` (with each film's poster, picked
+  as the homepage card picks it: `filmPoster` in
+  `packages/domain/src/amc-rules.ts`), `counts` (`by` genre, theatre, month or
+  year, optionally `from`/`through` inclusive dates), `film` (by name; a
+  miss is `found: false` with `candidates`), and `upcoming` (films booked
+  for today or later by date, with genre, IMDb id and poster; no theatre,
+  time, seats or ids). Each answer's schema is in
+  `packages/domain/src/amc.ts`: the /ask Worker parses `recent` and
+  `upcoming` with it, and `src/amc/amc.test.ts` holds every tool's real
+  answer, an empty DB's included, to it. (The pure rules are in
+  `amc-rules.ts`, apart, so the homepage card doesn't bundle zod.)
 
   Seeding the token (once, or after the chain breaks: the run's error says
   so). Sign in to Cinemoo's MCP with any OAuth client (client

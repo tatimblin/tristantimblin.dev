@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseShowtime, visitOrders } from "./cinemoo";
+import { parseShowtime, visitOrders } from "./api";
 
 describe("parseShowtime", () => {
 	test("ISO stamp keeps the printed wall-clock time", () => {
