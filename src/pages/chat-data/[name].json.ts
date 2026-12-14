@@ -18,10 +18,11 @@
  */
 import type { APIRoute, GetStaticPaths } from "astro";
 import { getCollection } from "astro:content";
-import { byDateDesc, demoHref, isoDate, padNo, postHref, postPlaces } from "../../lib/blog";
+import { byDateDesc, isoDate } from "../../lib/blog";
+import { sitePlaces } from "../../lib/chat-posts";
 import { REGISTRY } from "../../../worker/src/capabilities";
 import { contentType } from "../../../worker/src/core/source";
-import type { PostEntry } from "../../../worker/src/sources/posts";
+import type { PostEntry, PostKind } from "../../../worker/src/sources/posts";
 
 const EXT = ".json";
 // Read at build only: an endpoint's imports never reach a page's bundle.
@@ -31,12 +32,11 @@ const DATA = import.meta.glob<string>("../../data/*.json", { query: "?raw", impo
 async function published() {
 	const txt = byDateDesc(await getCollection("txt", (e) => !e.data.draft));
 	const demos = byDateDesc(await getCollection("demos", (e) => !e.data.draft));
-	const tp = postPlaces(txt);
-	const dp = postPlaces(demos);
-	return [
-		...txt.map((e) => ({ kind: "txt", slug: e.id, title: e.data.title, date: isoDate(e.data.date), url: postHref(e.id), number: `txt / ${padNo(tp.get(e.id)!.no)}` })),
-		...demos.map((e) => ({ kind: "demo", slug: e.id, title: e.data.title, date: isoDate(e.data.date), url: demoHref(e.id), number: `demo / ${padNo(dp.get(e.id)!.no)}` })),
-	];
+	const site = (kind: PostKind, newestFirst: typeof txt | typeof demos) => {
+		const places = sitePlaces(kind, newestFirst);
+		return newestFirst.map((e, i) => ({ kind, slug: e.id, title: e.data.title, date: isoDate(e.data.date), ...places[i]! }));
+	};
+	return [...site("txt", txt), ...site("demo", demos)];
 }
 
 function checkPosts(index: PostEntry[], site: Awaited<ReturnType<typeof published>>) {

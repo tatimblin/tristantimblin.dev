@@ -29,7 +29,7 @@ import { join } from "node:path";
 import { parseFrontmatter } from "@astrojs/markdown-remark";
 import GithubSlugger from "github-slugger";
 import { PostsIndex, type Passage, type PostEntry, type PostKind } from "../../worker/src/sources/posts";
-import { demoHref, padNo, postHref } from "./blog";
+import { demoHref, padNo, postHref, postPlaces } from "./blog";
 
 /** One content file, as read. */
 export interface RawEntry {
@@ -251,8 +251,21 @@ export function passagesOf(blocks: Block[]): Passage[] {
 	return out;
 }
 
+/** Each entry's site-relative url and the number the site prints for it
+ *  (`txt / 007`, `demo / 001`), from its place among the published entries
+ *  of its kind, newest first (blog.ts postPlaces: the oldest is 001). The
+ *  one place both the index and the build's check of it against the site's
+ *  collections (src/pages/chat-data/[name].json.ts) get them. */
+export function sitePlaces(kind: PostKind, newestFirst: { id: string }[]): { url: string; number: string }[] {
+	const places = postPlaces(newestFirst);
+	return newestFirst.map(({ id }) => ({
+		url: kind === "txt" ? postHref(id) : demoHref(id),
+		number: `${kind} / ${padNo(places.get(id)!.no)}`,
+	}));
+}
+
 /** The index: published entries only, each kind numbered on its own the
- *  way the site numbers it (the oldest is 001), newest first. */
+ *  way the site numbers it, newest first. */
 export function buildPostsIndex(raw: RawEntry[]): PostEntry[] {
 	const out: PostEntry[] = [];
 	for (const kind of ["txt", "demo"] as const) {
@@ -262,6 +275,7 @@ export function buildPostsIndex(raw: RawEntry[]): PostEntry[] {
 			// Newest first, as getPosts/getDemos order them; the number counts up
 			// from the oldest.
 			.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+		const places = sitePlaces(kind, live.map(({ r }) => ({ id: r.slug })));
 		live.forEach(({ r, date }, i) => {
 			const { headings, blocks } = plainText(r.body);
 			const description = String(kind === "txt" ? (r.data.excerpt ?? "") : (r.data.description ?? ""));
@@ -272,8 +286,7 @@ export function buildPostsIndex(raw: RawEntry[]): PostEntry[] {
 				description,
 				date,
 				tags: Array.isArray(r.data.tags) ? r.data.tags.map(String) : [],
-				url: kind === "txt" ? postHref(r.slug) : demoHref(r.slug),
-				number: `${kind} / ${padNo(live.length - i)}`,
+				...places[i]!,
 				headings: headings.map((h) => h.text),
 				passages: passagesOf(blocks),
 			});
