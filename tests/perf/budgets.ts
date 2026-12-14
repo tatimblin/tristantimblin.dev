@@ -85,6 +85,12 @@ export const WIDGET_GZIP = {
 /** A new widget's chunk, until it is given its own line above. */
 export const WIDGET_GZIP_DEFAULT = 4000;
 
+/** /chat's scripts, gzipped, in bytes: every chunk its page can load (its
+ *  scripts and what they import, dynamic imports included), ~15% over what
+ *  it is. 2026-12-13: 35,619 (6 files), from 78,470 (8) before the page
+ *  stopped bundling its own engine (the registry, the datasets, the core). */
+export const CHAT_JS_GZIP = 41000;
+
 /** CDP LayoutCount / RecalcStyleCount: 1.5x the most seen across runs.
  *  `load`: navigation to ENGINE_WINDOW_MS. `scroll`: one scripted pass (30
  *  wheel ticks on desktop, 4 touch flings on a phone, then 800ms). */

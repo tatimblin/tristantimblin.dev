@@ -5,12 +5,16 @@
 // ChatLayout; the client is src/chat/client.ts.
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import ChatLayout from "../layouts/ChatLayout.astro";
+import { REGISTRY } from "../../worker/src/capabilities";
 import { opening } from "../../worker/src/core/ask";
 
 // The opening (heading, words, first suggestions), built here from the same
 // registry the Worker answers from, so the first paint asks nothing. `<` is
-// escaped so no string can close the script.
+// escaped so no string can close the script. Its data-stickers are the
+// drawings a sticker may use. Both at build time: the page's script imports
+// nothing from the Worker.
 const OPENING = JSON.stringify(await Array.fromAsync(opening())).replace(/</g, "\\u003c");
+const STICKERS = JSON.stringify([...REGISTRY.stickers]);
 ---
 
 <ChatLayout
@@ -43,7 +47,7 @@ const OPENING = JSON.stringify(await Array.fromAsync(opening())).replace(/</g, "
 			/>
 		</form>
 	</div>
-	<script type="application/json" id="chat-opening" set:html={OPENING} />
+	<script type="application/json" id="chat-opening" data-stickers={STICKERS} set:html={OPENING} />
 	<nav id="chat-suggest" class="chat-suggest" aria-label="Suggested questions"></nav>
 	<script>
 		// Starts the chat on every arrival, and keeps it while a post is read

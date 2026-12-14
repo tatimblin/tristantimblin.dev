@@ -43,7 +43,7 @@
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
 
-# The /ask Worker's datasets (src/pages/chat-data/[name].csv.ts): data, not pages,
+# The /ask Worker's datasets (src/pages/chat-data/[name].json.ts): data, not pages,
 # so out of search. No Cache-Control: Pages revalidates them, and the Worker
 # keeps its own copy for an hour (worker/src/load.ts).
 /chat-data/*

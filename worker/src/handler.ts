@@ -2,8 +2,6 @@
 // src/load.ts) so tests can hand it any data.
 //
 //   POST /ask  {"q": "and the week before?", "state": {…}}   a conversation
-//   GET  /ask?q=how+far+have+you+biked                       one question
-//   GET  /opening
 //   GET  /budget   (with the BUDGET_READ_TOKEN)   {"spentUsd": 0.42, "capUsd": 2}
 //
 // Each answer is a stream of events (NDJSON), one object per line, as
@@ -15,7 +13,7 @@
 // verify (forged, changed, expired, another version) starts the
 // conversation over, with a note saying so; with no signing key (a deploy
 // without CHAT_SIGNING_KEY) every question stands alone and no state goes
-// out. GET stays single-turn, for older pages.
+// out.
 //
 // The visitor leaving (the request's signal, or the response stream
 // cancelled) stops the answer, and with it the model's stream.
@@ -30,7 +28,7 @@
 // conversation's `cid` (random, signed into its state) and the `turn`
 // (1 for the first). Never an IP, a user agent or the question.
 
-import { ask, isSuggestion, opening, type AskOptions, type Load } from "./core/ask";
+import { ask, isSuggestion, type AskOptions, type Load } from "./core/ask";
 import { encodeEvent, MAX_QUESTION, type AskEvent } from "@whois/chat-protocol/events";
 import type { DataService } from "./core/source";
 import { importKey, newCid, randomKey, sign, verify } from "./core/transcript";
@@ -290,21 +288,15 @@ export async function handle(req: Request, env: Env, { load, connect = anthropic
 		? { "access-control-allow-origin": origin, vary: "origin", "access-control-allow-headers": "content-type" }
 		: {};
 	if (req.method === "OPTIONS")
-		return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET, POST", "access-control-max-age": "86400" } });
-	const post = req.method === "POST" && url.pathname === "/ask";
-	if (req.method !== "GET" && !post) return new Response("Method not allowed", { status: 405, headers: cors });
-	if (url.pathname === "/opening") return stream(opening(), cors);
+		return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "POST", "access-control-max-age": "86400" } });
 	if (url.pathname !== "/ask") return new Response("Not found", { status: 404, headers: cors });
+	if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: cors });
 
-	let q = url.searchParams.get("q") ?? "";
-	let state: unknown;
-	if (post) {
-		const text = await readBody(req);
-		if (text === "too big") return new Response(`Requests are capped at ${MAX_BODY} bytes`, { status: 413, headers: cors });
-		const body = parseBody(text);
-		if (!body) return new Response('Expected JSON: {"q": "...", "state"?: {...}}', { status: 400, headers: cors });
-		({ q, state } = body);
-	}
+	const text = await readBody(req);
+	if (text === "too big") return new Response(`Requests are capped at ${MAX_BODY} bytes`, { status: 413, headers: cors });
+	const body = parseBody(text);
+	if (!body) return new Response('Expected JSON: {"q": "...", "state"?: {...}}', { status: 400, headers: cors });
+	const { q, state } = body;
 	if (q.length > MAX_QUESTION) return new Response(`Questions are capped at ${MAX_QUESTION} characters`, { status: 413, headers: cors });
 
 	// The visitor leaving, by either road, stops the answer.
@@ -313,8 +305,8 @@ export async function handle(req: Request, env: Env, { load, connect = anthropic
 	if (req.signal?.aborted) gone();
 	else req.signal?.addEventListener("abort", gone, { once: true });
 
-	// A conversation: only by POST, and only with a key to sign it.
-	const key = post ? signingKey(env, log) : null;
+	// A conversation: only with a key to sign it.
+	const key = signingKey(env, log);
 	// The conversation: its id and the turns before this one (a new one
 	// unless a state verifies).
 	let cid = newCid();

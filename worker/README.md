@@ -79,22 +79,23 @@ A capability lists the sources it reads (`sources`) and loads one with
 `ctx.load(source)` (`src/core/source.ts`); each surface supplies the loader.
 Two kinds:
 
-- **Datasets**, files in the site's `src/data`, named by file name
-  (`bike-stats.csv`, the `rideLog` dataset in `src/sources/bike.ts`). Every
-  site build publishes each dataset a capability lists at
-  `/chat-data/<name>` (`src/pages/chat-data/[name].csv.ts` and
-  `[name].json.ts`, parsed first, so a malformed file fails the build; the
-  posts index is also checked against the site's own collections), and the nightly data refresh rebuilds
-  the site. The Worker (`src/load.ts`) reads `SITE_URL/chat-data/<name>`
-  and keeps it for the dataset's TTL (an hour for the ride log) in the
-  isolate's memory and the Cache API (which does nothing on `*.workers.dev`,
-  so there memory carries it). If the site doesn't answer, answers with an
-  error, or sends something that doesn't parse, the Worker uses the copy
-  bundled into it at deploy (`src/snapshots.ts`) and tries the site again a
-  minute later. Each load logs which copy it used:
-  `{"event":"chat_data","name":"bike-stats.csv","from":"site"}` (or
-  `"cache"`, or `"snapshot"` with a `reason`). So the Worker is as fresh as
-  the site, and a data change never needs a Worker deploy.
+- **Datasets**, files in the site's `src/data`, named by file name. One the
+  Data Worker builds (`bike-stats.csv`, the `rideLog` dataset in
+  `src/sources/bike.ts`, its `data: "bike"`) is read from the Data Worker's
+  snapshot over the DATA binding. Any other (`posts.json`) the site publishes
+  on every build at `/chat-data/<name>` (`src/pages/chat-data/[name].json.ts`,
+  parsed first, so a malformed file fails the build; the posts index is also
+  checked against the site's own collections), and the nightly data refresh
+  rebuilds the site. The Worker (`src/load.ts`) reads `SITE_URL/chat-data/<name>`
+  and keeps it for the dataset's TTL (an hour) in the isolate's memory and
+  the Cache API (which does nothing on `*.workers.dev`, so there memory
+  carries it). If the Data Worker or the site doesn't answer, answers with
+  an error, or sends something that doesn't parse, the Worker uses the copy
+  bundled into it at deploy (`src/snapshots.ts`) and tries again a minute
+  later. Each load logs which copy it used:
+  `{"event":"chat_data","name":"posts.json","from":"site"}` (or `"data"`,
+  `"cache"`, or `"snapshot"` with a `reason`). So a data change never needs
+  a Worker deploy.
 - **Live sources**, read on demand (the Spotify feed, `spotify` in
   `src/sources/music.ts`), a result reused for its TTL (20 seconds).
 
@@ -104,14 +105,14 @@ Two kinds:
 `wrangler dev --env local`, falling back to the bundled copies when that isn't running. Empty
 means bundled copies only.
 
-The `/chat` page's in-browser fallback (`src/chat/local.ts` at the
-repo root) runs the same capabilities on the copies of `src/data` bundled
-into the page, each its own lazy chunk.
+The `/chat` page runs no capability itself: every answer comes from this
+Worker. Its opening (heading, words, first suggestions) is built into the
+page at build time from the same registry (`src/pages/chat.astro`).
 
 A new dataset is a `defineDataset` beside its tool, listed in its
 capability's `sources`, and a line in `src/snapshots.ts` (a test checks every
-dataset has one). The site publishes it and the page bundles it with no
-further change.
+dataset has one). One the site serves must be JSON, which the site then
+publishes with no further change.
 
 Widgets (cards) come in kinds, each one module in
 `packages/chat-protocol/src/cards/` (`stat`, `list`, `quote@2`, `tally`,
@@ -208,7 +209,6 @@ earlier "Tristan" turns of their own in front of the model
   every question stands alone and no state is sent. To keep conversations
   across local restarts, add a line to `worker/.dev.vars`:
   `CHAT_SIGNING_KEY=<any long random string>`.
-- `GET /ask?q=` stays single-turn, for older pages.
 - The visitor leaving stops the answer: the page aborts its fetch on
   navigation, and in the Worker both the request's `signal` (on by default
   from compatibility date 2026-11-17) and the response stream's cancel abort
@@ -298,11 +298,11 @@ Every line a turn logs carries the conversation's `cid` and the `turn`
 number (1 for its first), right after `event`: `chat_data`, `chat_state`,
 `claude_usage`, `claude_reply` and `budget`. So `grep <cid>` gives one
 conversation, start to end. No line ever holds an IP, a user agent, the
-question or the reply. (A GET, or a deploy without `CHAT_SIGNING_KEY`, has
+question or the reply. (A deploy without `CHAT_SIGNING_KEY` has
 no conversation: each question gets a fresh `cid` and `turn` 1.)
 
 Deployed, they're kept in Workers Logs, with invocation logs off (those
-would store the URL, a GET's `?q=`, and headers).
+would store the URL and headers).
 
 ## Token usage
 
@@ -349,13 +349,13 @@ bun run dev -- --host 127.0.0.1                 # http://127.0.0.1:4321
 # the Worker, in another terminal
 cd worker
 bunx wrangler@4 dev --env local --ip 127.0.0.1  # the local site's data, no model
-curl 'http://127.0.0.1:8787/ask?q=how+far+have+you+biked%3F'
-curl -I http://127.0.0.1:4321/chat-data/bike-stats.csv   # what it reads: 200
+curl http://127.0.0.1:8787/ask -d '{"q":"how far have you biked?"}'
+curl -I http://127.0.0.1:4321/chat-data/posts.json   # what it reads: 200
 ```
 
 Its log says where each dataset came from: `"from":"site"` when it reached
-the local site, `"from":"snapshot"` (with a `reason`) when it fell back to
-its bundled copy. Neither `--env local` nor plain `bunx wrangler@4 dev`
+the local site, `"from":"data"` for the Data Worker's, `"from":"snapshot"`
+(with a `reason`) when it fell back to its bundled copy. Neither `--env local` nor plain `bunx wrangler@4 dev`
 (production's data) needs a Cloudflare login. Then point the page at it,
 restarting the site with:
 
@@ -363,9 +363,8 @@ restarting the site with:
 PUBLIC_ASK_URL=http://127.0.0.1:8787 bun run dev -- --host 127.0.0.1   # open http://127.0.0.1:4321/chat/
 ```
 
-Without `PUBLIC_ASK_URL` (or if the Worker can't be reached) the page runs the
-same core in the browser: suggestions answer, typed questions say the AI isn't
-on.
+Without `PUBLIC_ASK_URL` (or if the Worker can't be reached) every question
+is told the server couldn't be reached.
 
 ## Try the model locally
 
@@ -425,8 +424,8 @@ bunx wrangler@4 dev --env local --ip 127.0.0.1 \
    Worker changes only when deployed by hand (step 1). Data never needs a
    Worker deploy.
 
-Until steps 1 to 5 are done, `/chat` answers suggestions in the browser, and
-typed questions say the AI isn't on yet.
+Until steps 1 to 5 are done, `/chat` answers nothing but its opening: every
+question is told the server couldn't be reached.
 
 ## Evals
 
@@ -440,9 +439,7 @@ variable `CHAT_EVALS` is `true`.
 
 ## Endpoints
 
-- `GET /opening`: the opening line and suggestions.
 - `POST /ask`, JSON `{q, state?}`: the answer stream, continuing a
   conversation (see "Conversations").
-- `GET /ask?q=…`: the answer stream, one question on its own.
 - `GET /budget` with `authorization: Bearer <BUDGET_READ_TOKEN>`: today's
   `{spentUsd, capUsd}`; a 404 otherwise.

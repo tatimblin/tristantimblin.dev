@@ -5,16 +5,14 @@
 //
 // Two kinds:
 // - A DATASET is a file in the site's src/data, named by its file name
-//   (`bike-stats.csv`). The site publishes it at /chat-data/<name>
-//   (src/pages/chat-data/[name].csv.ts) on every build, the nightly's included.
-//   The Worker reads it from there (src/load.ts), cached for `ttlSeconds`,
-//   and falls back to the copy bundled into it (src/snapshots.ts) when the
-//   site doesn't answer or the file doesn't parse. The page's in-browser
-//   fallback reads its own bundled copy (src/chat/local.ts).
-//   A dataset the Data Worker builds (its `data`: bike-stats.csv is the
-//   "bike" snapshot of bike_daily) is read from the Data Worker first, over
-//   the DATA binding's fetch, so it's as fresh as D1; the site's copy and
-//   the bundled one are fallbacks when it can't be reached.
+//   (`posts.json`). One the Data Worker builds (its `data`: bike-stats.csv
+//   is the "bike" snapshot of bike_daily) is read from the Data Worker, over
+//   the DATA binding's fetch, so it's as fresh as D1. Any other the site
+//   publishes at /chat-data/<name> (src/pages/chat-data/[name].json.ts) on
+//   every build, the nightly's included, and the Worker reads it from there,
+//   cached for `ttlSeconds`. Either way the Worker falls back to the copy
+//   bundled into it (src/snapshots.ts) when its source doesn't answer or the
+//   file doesn't parse (src/load.ts).
 // - A LIVE source is read on demand (the Spotify feed); a surface may read
 //   it its own way (the page uses EventSource).
 // - An RPC source is one tool of the Data Worker (data/, `tristantimblin-data`),
@@ -22,8 +20,8 @@
 //   `call(source, tool, input)`. Its input varies by call, so `load` takes
 //   it as a second argument; its output is checked by `parse` (the Data
 //   Worker is another deploy: a changed shape fails here, not in a card).
-//   Only the Worker has the binding: the page's fallback and a loader
-//   without `rpc` throw, so the capability answers "I can't reach that".
+//   Only the Worker has the binding: a loader without `rpc` throws, so the
+//   capability answers "I can't reach that".
 
 interface SourceBase {
 	/** Unique across the registry. A dataset's is its file in src/data. */
