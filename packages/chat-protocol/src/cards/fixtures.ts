@@ -77,7 +77,7 @@ export const FIXTURES = {
 			unit: { one: "day trained", other: "days trained" },
 			window: { label: "this week", from: "2026-12-07", to: "2026-12-13", through: "2026-12-11", rolling: false, partial: true },
 			exact: true,
-			target: { label: "planned so far", value: 4 },
+			target: { label: "planned so far", value: 4, display: "4" },
 			items: [
 				{ label: "workouts", value: "3" },
 				{ label: "work sets", value: "52" },

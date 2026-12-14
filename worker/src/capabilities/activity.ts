@@ -136,7 +136,7 @@ async function gym(measure: Measure, period: Period, ctx: ToolContext): Promise<
 			unit: measure === "days" ? { one: "day trained", other: "days trained" } : { one: "workout", other: "workouts" },
 			window: { label, from: wk.from, to: wk.to, through, rolling: false, partial },
 			exact: true,
-			...(measure === "days" ? { target: { label: partial ? "planned so far" : "planned", value: wk.plannedDays } } : {}),
+			...(measure === "days" ? { target: { label: partial ? "planned so far" : "planned", value: wk.plannedDays, display: count(wk.plannedDays) } } : {}),
 			items,
 		},
 		lead,
@@ -358,7 +358,7 @@ export const activity = defineCapability({
 			c.window.from,
 			c.window.to,
 			c.window.through,
-			...(c.target ? [c.target.value] : []),
+			...(c.target ? [c.target.value, c.target.display] : []),
 			...(c.compare ? [c.compare.value, c.compare.display, Math.abs(c.compare.delta)] : []),
 			...(c.items ?? []).map((i) => i.value),
 		];
