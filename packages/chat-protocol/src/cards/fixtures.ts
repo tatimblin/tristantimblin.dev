@@ -97,7 +97,8 @@ export const FIXTURES = {
 	"film@1": {
 		full: {
 			name: "amc",
-			title: "You Can See Everything",
+			title: "AMC · seen",
+			film: "You Can See Everything",
 			when: "seen",
 			date: "2026-11-21",
 			day: "Saturday",
@@ -106,7 +107,8 @@ export const FIXTURES = {
 			href: "https://www.imdb.com/title/tt45368240/",
 		},
 		minimal: {
-			title: "A film whose name runs on long enough to be cut at forty columns: Part Two",
+			title: "AMC · next",
+			film: "A film whose name runs on long enough to be cut at forty columns: Part Two",
 			when: "upcoming",
 			date: "2026-12-18",
 			day: "Friday",

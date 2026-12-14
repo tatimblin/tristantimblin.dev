@@ -637,14 +637,17 @@ test.describe("/chat", () => {
 			{ type: "start", v: 2, id: "m1" },
 			{ type: "tool", id: "c1", name: "movies", args: { when: "recent" }, state: "done" },
 			{ type: "widget", id: "w1", tool: "c1", kind: "film", v: 1, status: "ready", data: FILM, text: CARDS.get("film@1")!.text(FILM) },
-			{ type: "widget", id: "w2", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, title: "No Poster", poster: undefined }, text: "No Poster: seen Saturday, November 21, 2026 (Drama)" },
-			{ type: "widget", id: "w3", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, title: "Plain HTTP", poster: "http://image.tmdb.org/t/p/w185/x.jpg" }, text: "Plain HTTP: seen" },
+			{ type: "widget", id: "w2", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, film: "No Poster", poster: undefined }, text: "No Poster: seen Saturday, November 21, 2026 (Drama)" },
+			{ type: "widget", id: "w3", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, film: "Plain HTTP", poster: "http://image.tmdb.org/t/p/w185/x.jpg" }, text: "Plain HTTP: seen" },
 			{ type: "done" },
 		]);
 		await open(page, { worker: true });
 		await askTyped(page, "what have you seen recently?");
-		const card = widget(page, "You Can See Everything");
+		// Each card's header is "AMC · seen": find them by widget id.
+		const slot = (id: string) => log(page).locator(`[data-id="${id}"]`).getByRole("figure");
+		const card = slot("w1");
 		await expect(card).toBeVisible({ timeout: 15_000 });
+		await expect(card).toHaveAccessibleName(FILM.title);
 		const img = card.getByRole("img", { name: "You Can See Everything" });
 		await expect(img).toHaveAttribute("src", FILM.poster);
 		await expect(img).toHaveAttribute("loading", "lazy");
@@ -658,10 +661,10 @@ test.describe("/chat", () => {
 		const label = (await card.getByText("film@1", { exact: true }).boundingBox())!;
 		expect(box.y + box.height).toBeLessThanOrEqual(label.y);
 		// No https poster, no image: the data alone.
-		await expect(widget(page, "No Poster")).toBeVisible();
-		await expect(widget(page, "No Poster").getByRole("img")).toHaveCount(0);
+		await expect(slot("w2")).toBeVisible();
+		await expect(slot("w2").getByRole("img")).toHaveCount(0);
 		// A poster that isn't https fails the kind's schema: the widget's text instead.
-		await expect(widget(page, "Plain HTTP")).toHaveCount(0);
+		await expect(slot("w3")).toHaveCount(0);
 		await expect(log(page).getByText("Plain HTTP: seen")).toBeVisible();
 	});
 

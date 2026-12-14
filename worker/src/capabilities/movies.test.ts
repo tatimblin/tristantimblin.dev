@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
 import { memoryLoader } from "../core/source";
-import { filmCard } from "../sources/amc";
+import { filmCard } from "./movies";
 import { testLoader } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
@@ -31,7 +31,8 @@ describe("movies", () => {
 			v: 1,
 			data: {
 				name: "amc",
-				title: "Avatar: Fire and Ash",
+				title: "AMC · next",
+				film: "Avatar: Fire and Ash",
 				when: "upcoming",
 				date: "2026-12-18",
 				day: "Friday",
@@ -47,13 +48,13 @@ describe("movies", () => {
 		const o = await run({ when: "recent" });
 		expect(o.calls).toEqual([{ source: "amc", tool: "recent", input: { limit: 3 } }]);
 		expect(o.text).toBe("Lately I've seen Hamnet on Tuesday, Dec 8, Wake Up Dead Man on Tuesday, Dec 1 and A Film Nobody Indexed on Tuesday, Nov 17.");
-		expect(o.widgets.map((w) => [w.kind, (w.data as { title: string }).title, (w.data as { when: string }).when])).toEqual([
-			["film", "Hamnet", "seen"],
-			["film", "Wake Up Dead Man", "seen"],
-			["film", "A Film Nobody Indexed", "seen"],
+		expect(o.widgets.map((w) => [w.kind, (w.data as { title: string }).title, (w.data as { film: string }).film, (w.data as { when: string }).when])).toEqual([
+			["film", "AMC · seen", "Hamnet", "seen"],
+			["film", "AMC · seen", "Wake Up Dead Man", "seen"],
+			["film", "AMC · seen", "A Film Nobody Indexed", "seen"],
 		]);
 		// No poster, no IMDb id, the "Other" bucket: none of them on the card.
-		expect(o.widgets[2]!.data).toEqual({ name: "amc", title: "A Film Nobody Indexed", when: "seen", date: "2026-11-17", day: "Tuesday" });
+		expect(o.widgets[2]!.data).toEqual({ name: "amc", title: "AMC · seen", film: "A Film Nobody Indexed", when: "seen", date: "2026-11-17", day: "Tuesday" });
 		expect(JSON.stringify([o.content, o.widgets])).not.toContain("Metreon");
 		expect(grounded(o)).toEqual([]);
 	});
@@ -70,6 +71,13 @@ describe("movies", () => {
 		expect(o.widgets).toEqual([]);
 		expect(o.text).toBe("I don't have any movies booked right now.");
 		expect(JSON.parse(o.content).data.note).toContain("Nothing booked");
+	});
+	test("nothing seen yet: no card, an honest sentence", async () => {
+		const o = await run({ when: "recent" }, ["amc.recent"]);
+		expect(o.ok).toBe(true);
+		expect(o.widgets).toEqual([]);
+		expect(o.text).toBe("My movie log has nothing in it yet.");
+		expect(JSON.parse(o.content).data).toEqual({ when: "recent", films: [], note: "Nothing seen yet: say so plainly, never guess a film." });
 	});
 	test("no Data Worker: it can't reach it, no card", async () => {
 		const call = REGISTRY.call("movies", { when: "next" }, TODAY)!;

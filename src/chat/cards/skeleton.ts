@@ -28,11 +28,14 @@ function dump(v: unknown): Child {
  *  card's height is known before the image loads. */
 const MEDIA_WIDTH = 128;
 
-/** The kind's media as an <img>, when the data has an https one there. */
-function media(card: DefinedCard, data: Record<string, unknown>, alt: string): HTMLElement | null {
+/** The kind's media as an <img>, when the data has an https one there,
+ *  named by its `alt` field (film@1's film), else by the card's label. */
+function media(card: DefinedCard, data: Record<string, unknown>, label: string): HTMLElement | null {
 	const src = card.media && data[card.media.field];
 	const href = typeof src === "string" ? safeHref(src) : undefined;
 	if (!href || !card.media) return null;
+	const named = card.media.alt && data[card.media.alt];
+	const alt = typeof named === "string" && named ? named : label;
 	const height = Math.round(MEDIA_WIDTH / card.media.ratio);
 	return h("img", { class: "chat-skeleton-poster", src: href, alt, loading: "lazy", decoding: "async", width: MEDIA_WIDTH, height, style: `aspect-ratio: ${MEDIA_WIDTH} / ${height}` });
 }
