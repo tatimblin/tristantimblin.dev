@@ -6,7 +6,7 @@
 
 import { bundled } from "../lib/chat-data";
 import { memoryLoader, type Load } from "../../worker/src/core/source";
-import { parseNowPlaying, spotify, SPOTIFY_SSE_URL, type NowPlaying } from "../../worker/src/tools/music";
+import { parseNowPlaying, spotify, SPOTIFY_SSE_URL, type NowPlaying } from "../../worker/src/sources/music";
 
 /** The first message with a track from the feed, via EventSource (which the
  *  feed already allows from this site); null after `timeoutMs`. */

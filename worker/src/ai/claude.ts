@@ -13,7 +13,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { REGISTRY } from "../capabilities";
 import { things, type Registry } from "../core/capability";
 import { BUNDLED_INDEX } from "../capabilities/writing";
-import { contentsList } from "../tools/posts";
+import { contentsList } from "../sources/posts";
 
 /** The model that answers, unless CLAUDE_MODEL picks another (below). */
 export const MODEL = "claude-sonnet-5-5";

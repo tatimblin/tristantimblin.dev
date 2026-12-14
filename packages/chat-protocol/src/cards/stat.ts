@@ -9,8 +9,8 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import { z } from "zod";
-import { HttpsUrl } from "../core/url";
-import { defineWidget } from "./define";
+import { HttpsUrl } from "../url";
+import { defineCard } from "./define";
 
 /** A styling hook: which source drew it (`biking`, `music`). Not content. */
 export const WidgetName = z.string().regex(/^[a-z][a-z0-9-]*$/);
@@ -35,7 +35,7 @@ export type StatData = z.infer<typeof StatData>;
 /** "552.3 mi", the headline with its unit. */
 export const statValue = (d: Pick<StatData, "value" | "unit">) => (d.unit ? `${d.value} ${d.unit}` : d.value);
 
-export const stat = defineWidget({
+export const stat = defineCard({
 	kind: "stat",
 	v: 1,
 	schema: StatData,

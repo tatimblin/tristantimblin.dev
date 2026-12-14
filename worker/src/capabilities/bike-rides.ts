@@ -1,13 +1,13 @@
 // Tristan's Bay Wheels rides, from his ride log (src/data/bike-stats.csv,
-// the `rideLog` dataset in src/tools/biking.ts): lifetime totals, a month, the last 7 days,
+// the `rideLog` dataset in src/sources/bike.ts): lifetime totals, a month, the last 7 days,
 // the best days.
 
 import { monthEnd, prevMonth } from "@whois/domain/time";
 import { z } from "zod";
 import { defineCapability } from "../core/capability";
-import { count, dayRange, longDate, miles, monthLabel, monthsSince, recentMonths, shortDate } from "../core/format";
-import { entryDays, MAX_BEST_SPAN, rideLog, rides, weekSpans, weekTotals, type BestDays, type Entry, type MonthRides, type RidesResult, type WeekDay } from "../tools/biking";
-import { list, stat } from "../widgets";
+import { count, dayRange, longDate, miles, monthLabel, monthsSince, recentMonths, shortDate } from "@whois/chat-protocol/format";
+import { entryDays, MAX_BEST_SPAN, rideLog, rides, weekSpans, weekTotals, type BestDays, type Entry, type MonthRides, type RidesResult, type WeekDay } from "../sources/bike";
+import { list, stat } from "@whois/chat-protocol/cards";
 
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 

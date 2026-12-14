@@ -1,6 +1,6 @@
 // What the golden set's data-dependent expectations are computed from: the
 // ride log the Worker answers from (src/data/bike-stats.csv by default),
-// read at run time with the Worker's own code (tools/biking.ts), so a
+// read at run time with the Worker's own code (sources/bike.ts), so a
 // nightly data change moves the expected figures with it and never breaks
 // a case. Also the patterns that match a figure or a date however a reply
 // may write it ("1,731.8" or "1,732"; "Dec 7", "December 7th").
@@ -9,9 +9,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { memoryLoader, type DataService, type Load } from "../src/core/source";
 import { monthEnd } from "@whois/domain/time";
-import { rideLog, rides, type RideRow, type RidesResult } from "../src/tools/biking";
-import { postsIndex, readWriting, searchPosts, type PostEntry, type SearchArgs, type SearchResult, type WritingResult } from "../src/tools/posts";
-import { recentMonths } from "../src/core/format";
+import { rideLog, rides, type RideRow, type RidesResult } from "../src/sources/bike";
+import { postsIndex, readWriting, searchPosts, type PostEntry, type SearchArgs, type SearchResult, type WritingResult } from "../src/sources/posts";
+import { recentMonths } from "@whois/chat-protocol/format";
 import { WEEKS_AGO } from "../src/capabilities/bike-rides";
 
 type RidesArgs = NonNullable<Parameters<typeof rides>[1]>;

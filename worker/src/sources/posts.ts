@@ -761,7 +761,7 @@ export function contentsList(index: PostEntry[]): string {
 
 /** Text as quotes are compared: curly quotes and apostrophes straight,
  *  dashes plain, "..." as "…", spaces collapsed, lowercase. The reply check
- *  (ai/shared.ts misquoted) and the tray's highlight (src/chat/tray.ts)
+ *  (ai/grounding.ts misquoted) and the tray's highlight (src/chat/tray.ts)
  *  compare the same way. */
 export const forQuote = (s: string) =>
 	s

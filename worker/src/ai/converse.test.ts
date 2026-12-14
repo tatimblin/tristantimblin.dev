@@ -2,14 +2,14 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import type Anthropic from "@anthropic-ai/sdk";
 import { ask, NO_ANSWER } from "../core/ask";
-import { checkEvent, type AskEvent } from "../core/events";
+import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader, type Load } from "../core/source";
 import { REGISTRY } from "../capabilities";
 import { claudeModel, MAX_ROUNDS, type ConverseOptions } from "./converse";
 import { request } from "./claude";
-import { fenced } from "./shared";
-import type { Transcript, TranscriptTurn } from "../core/transcript";
-import { fakeStream, text, use, type Step } from "./fake-stream";
+import { fenced } from "./grounding";
+import type { Transcript, TranscriptTurn } from "@whois/chat-protocol/transcript";
+import { fakeStream, text, use, type Step } from "../../test-support/fake-stream";
 import { profileText } from "../capabilities/profile";
 
 const TODAY = "2026-12-12";

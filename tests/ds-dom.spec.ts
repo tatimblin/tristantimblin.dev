@@ -5,7 +5,7 @@ import { test, expect } from "./fixtures/test";
  * components they copy. The /design-system catalogue's "Chat widgets"
  * section draws each chat widget twice from the same data: at build time
  * from the components, and in the browser by the chat's renderers
- * (src/chat/widgets) through the twins. Here each pair must be the same
+ * (src/chat/cards) through the twins. Here each pair must be the same
  * tree: the same elements, classes (Astro's scoping ones aside),
  * attributes and text. Ids and what points at them are left out: the
  * runtime numbers its own.

@@ -2,11 +2,11 @@
 // week, GitHub contributions, Bay Wheels rides this month, and (as the
 // sources join) plays. One tool for
 // every count, `activity({ source, measure, period })`, drawn as one generic
-// card, tally@1 (widgets/tally.ts). The model picks only closed enums; the
+// card, tally@1 (@whois/chat-protocol/cards/tally.ts). The model picks only closed enums; the
 // server works out the period and says what the source really covered.
 //
 // Each source is an adapter below: it reads its data (the Data Worker over
-// RPC, tools/data.ts) and returns a `Counted`: the card's data, the lead of
+// RPC, sources/<source>.ts) and returns a `Counted`: the card's data, the lead of
 // the template sentence, the facts a reply may state, and a note for the
 // model. A pair the source can't answer (gym commits, gym this month before
 // the Data Worker has per-day data) is refused with the reason, so the model
@@ -18,10 +18,12 @@
 import { z } from "zod";
 import { defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
 import { addDays, mondayOf, monthEnd, prevMonth } from "@whois/domain/time";
-import { count, miles, monthLabel, shortDate } from "../core/format";
-import { bikeMonths, githubContributions, hevyWeeks, type HevyWeek } from "../tools/data";
-import { tally } from "../widgets";
-import { deltaWords, type TallyData } from "../widgets/tally";
+import { count, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
+import { bikeMonths } from "../sources/bike";
+import { githubContributions } from "../sources/github";
+import { hevyWeeks, type HevyWeek } from "../sources/hevy";
+import { tally } from "@whois/chat-protocol/cards";
+import { deltaWords, type TallyData } from "@whois/chat-protocol/cards/tally";
 
 export const SOURCES = ["gym", "code", "bike"] as const;
 export type ActivitySource = (typeof SOURCES)[number];

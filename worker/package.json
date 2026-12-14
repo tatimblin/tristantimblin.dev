@@ -8,6 +8,7 @@
 	},
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.20.0",
+		"@whois/chat-protocol": "workspace:*",
 		"@whois/domain": "workspace:*",
 		"zod": "^4.3.6"
 	}

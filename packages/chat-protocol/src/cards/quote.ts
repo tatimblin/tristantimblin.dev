@@ -12,8 +12,8 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import { z } from "zod";
-import { HttpsUrl } from "../core/url";
-import { defineWidget } from "./define";
+import { HttpsUrl } from "../url";
+import { defineCard } from "./define";
 import { WidgetName } from "./stat";
 
 /** A post's slug, as the site's urls carry it. */
@@ -40,7 +40,7 @@ export const QuoteLineData = z.object({
 });
 export type QuoteLineData = z.infer<typeof QuoteLineData>;
 
-export const quoteLine = defineWidget({
+export const quoteLine = defineCard({
 	kind: "quote",
 	v: 2,
 	schema: QuoteLineData,

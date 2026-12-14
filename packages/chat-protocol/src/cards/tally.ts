@@ -5,7 +5,7 @@
 // `activity` tool draws for every source.
 //
 // The count is kept twice: `value`, a number the page can draw from, and
-// `display`, the same figure formatted (core/format.ts), which the text,
+// `display`, the same figure formatted (format.ts), which the text,
 // the model and the number check all read, so they agree word for word.
 //
 // The window is what the source covered, not what was asked: a week of
@@ -23,9 +23,9 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import { z } from "zod";
-import { shortDate } from "../core/format";
-import { HttpsUrl } from "../core/url";
-import { defineWidget } from "./define";
+import { shortDate } from "../format";
+import { HttpsUrl } from "../url";
+import { defineCard } from "./define";
 import { StatFigure, WidgetName } from "./stat";
 
 export const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -94,7 +94,7 @@ export function windowLine(d: Pick<TallyData, "window" | "exact">): string {
 export const deltaWords = (delta: number, display = (n: number) => String(n)) =>
 	delta === 0 ? "the same" : `${display(Math.abs(delta))} ${delta > 0 ? "more" : "fewer"}`;
 
-export const tally = defineWidget({
+export const tally = defineCard({
 	kind: "tally",
 	v: 1,
 	schema: TallyData,

@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import type Anthropic from "@anthropic-ai/sdk";
 import { REGISTRY } from "../capabilities";
 import { ask } from "../core/ask";
-import type { AskEvent } from "../core/events";
+import type { AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader, type Load } from "../core/source";
 import { MODEL, system, tools } from "./claude";
 import { claudeModel } from "./converse";
-import { fakeStream, text, use, type Step } from "./fake-stream";
+import { fakeStream, text, use, type Step } from "../../test-support/fake-stream";
 
 const SYSTEM = system();
 

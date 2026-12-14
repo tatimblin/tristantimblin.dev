@@ -4,7 +4,7 @@
 // keeps what it was sent, how far it got and whether it was stopped.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import type { MessageStream, StreamMessage } from "./claude";
+import type { MessageStream, StreamMessage } from "../src/ai/claude";
 
 type Block = Anthropic.Beta.BetaTextBlock | Anthropic.Beta.BetaToolUseBlock;
 

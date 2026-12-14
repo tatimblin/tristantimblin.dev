@@ -25,8 +25,8 @@
 
 import { REGISTRY } from "../../worker/src/capabilities";
 import { ask, opening } from "../../worker/src/core/ask";
-import { decodeEvents, type Action, type AskEvent, type SuggestEvent } from "../../worker/src/core/events";
-import { SignedState } from "../../worker/src/core/transcript";
+import { decodeEvents, type Action, type AskEvent, type SuggestEvent } from "@whois/chat-protocol/events";
+import { SignedState } from "@whois/chat-protocol/transcript";
 import { actionControl } from "./dom";
 import { promptLine } from "./input";
 import { localLoad } from "./local";

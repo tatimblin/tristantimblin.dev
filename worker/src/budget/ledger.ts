@@ -1,6 +1,6 @@
 // The daily budget's bookkeeping, apart from the Durable Object that keeps
 // it (budget/do.ts), so it can be tested without a Workers runtime. The
-// Durable Object gives it a SQLite store; tests give it memoryStore().
+// Durable Object gives it a SQLite store; tests give it memoryStore() (test-support/memory-store.ts).
 //
 // A turn RESERVES its ceiling (pricing.ts TURN_ESTIMATE_MICROS) before the
 // model runs, and SETTLES with what it really cost once it ends. A reserve
@@ -133,22 +133,4 @@ export class Ledger {
 		const { reserved, remaining } = this.remaining(day);
 		return { day, capMicros: this.cap, spentMicros: this.store.spent(day), reservedMicros: reserved, remainingMicros: Math.max(0, remaining) };
 	}
-}
-
-/** A store in memory, for tests. */
-export function memoryStore(): Store & { days: Map<string, number> } {
-	const days = new Map<string, number>();
-	const open = new Map<string, Reservation>();
-	return {
-		days,
-		spent: (day) => days.get(day) ?? 0,
-		addSpent: (day, micros) => void days.set(day, (days.get(day) ?? 0) + micros),
-		get: (id) => open.get(id) ?? null,
-		put: (r) => void open.set(r.id, { ...r }),
-		remove: (id) => void open.delete(id),
-		all: () => [...open.values()],
-		prune: (day) => {
-			for (const d of days.keys()) if (d < day) days.delete(d);
-		},
-	};
 }

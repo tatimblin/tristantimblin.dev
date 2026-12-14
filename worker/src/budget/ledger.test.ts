@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { Ledger, memoryStore, RESERVATION_TTL_MS } from "./ledger";
+import { Ledger, RESERVATION_TTL_MS } from "./ledger";
+import { memoryStore } from "../../test-support/memory-store";
 import { capMicros, costMicros, priceOf, PRICES, utcDay } from "./pricing";
 
 describe("pricing", () => {

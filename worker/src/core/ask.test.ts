@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { REGISTRY } from "../capabilities";
 import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
 import { memoryLoader, type Load } from "./source";
-import type { NowPlaying } from "../tools/music";
-import { checkEvent, headingText, type AskEvent, type HeadingEvent } from "./events";
+import type { NowPlaying } from "../sources/music";
+import { checkEvent, decodeEvents, encodeEvent, headingText, type AskEvent, type HeadingEvent } from "@whois/chat-protocol/events";
 import { SNAPSHOTS } from "../snapshots";
 
 /** The suggested questions, as offered under an answer, help last. */
@@ -268,4 +268,12 @@ describe("a limit", () => {
 		expect(ev.map((e) => e.type)).toContain("widget");
 		expect(ev.some((e) => e.type === "limit")).toBe(false);
 	});
+});
+
+test("the opening's events round-trip through encode and decode", async () => {
+	const ev: AskEvent[] = [];
+	for await (const e of opening()) ev.push(e);
+	const decoded: AskEvent[] = [];
+	for await (const e of decodeEvents(new Response(ev.map(encodeEvent).join("")).body!)) decoded.push(e);
+	expect(decoded).toEqual(ev);
 });

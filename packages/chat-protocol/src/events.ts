@@ -15,7 +15,7 @@
 // - A repeated id updates what that id drew, never draws it twice: `text`
 //   appends its delta, `tool` updates the tool line (running → done), and
 //   `widget`, `heading`, `suggest` and `doodle` replace it. An id belongs to
-//   the type that used it first. (`core/blocks.ts` is these rules
+//   the type that used it first. (`blocks.ts` is these rules
 //   as code, for any surface.)
 // - Forward compatible: a client skips a line that isn't JSON, has a `type`
 //   it doesn't know, or doesn't fit its schema, and draws the rest. A widget
@@ -23,11 +23,15 @@
 // - Actions (heading links, suggestions) are one: `ask` a prompt.
 
 import { z } from "zod";
-import { widgetKind } from "../widgets";
+import { cardKind } from "./cards";
 import { cleanEvent } from "./sanitize";
 import { SignedState } from "./transcript";
 
 // ACTIONS -------------------------------------------------------------------
+
+/** The longest question, in characters: the page's input stops there and
+ *  the Worker refuses a longer one. */
+export const MAX_QUESTION = 200;
 
 /** Ask the core a question, as if typed: its answer prints below. A union
  *  of one, so a new kind of action is a new member, not a new shape. */
@@ -70,7 +74,7 @@ export const ToolEvent = z.object({
 });
 
 /** A widget: data drawn as a kind of box. `kind` and `v` pick the renderer
- *  and the schema `data` must fit (src/widgets/). `text` is REQUIRED: it's
+ *  and the schema `data` must fit (cards/). `text` is REQUIRED: it's
  *  the plain-text fallback for SSH without the kind, screen readers, a kind
  *  the client doesn't know, and what a model sees. `tool` is the id of the
  *  tool event that made it. A repeated id replaces it. */
@@ -114,7 +118,7 @@ export const LimitEvent = z.object({ type: z.literal("limit"), reason: z.enum(["
  *  it's about (a widget, a tool). */
 export const ErrorEvent = z.object({ type: z.literal("error"), id: Id.optional(), text: z.string() });
 
-/** The conversation so far, signed by the Worker (core/transcript.ts): the
+/** The conversation so far, signed by the Worker (worker/src/core/transcript.ts): the
  *  last event before `done` of an answer that continues a conversation. The
  *  page keeps the newest and sends it back with the next question; it never
  *  reads inside it. A client that doesn't know it skips it (and stays
@@ -158,7 +162,7 @@ export type NoteEvent = z.infer<typeof NoteEvent>;
 
 // WIDGET KINDS --------------------------------------------------------------
 // Each kind (`stat@1`, `list@1`, `quote@2`, ...) is a module in
-// src/widgets/, with its data schema and its plain text; `widgetKind` finds
+// cards/, with its data schema and its plain text; `cardKind` finds
 // one by kind and v.
 
 // HELPERS -------------------------------------------------------------------
@@ -179,7 +183,7 @@ export function ids() {
 	};
 }
 
-/** The server's check: the event cleaned (core/sanitize.ts: no escapes,
+/** The server's check: the event cleaned (sanitize.ts: no escapes,
  *  controls or bidi tricks in any string, so every surface gets clean
  *  events) and then as its schema reads it, or a throw. A bad event is the
  *  core's bug, never the visitor's, so tests fail loudly. A widget's `data`
@@ -188,7 +192,7 @@ export function ids() {
 export function checkEvent(e: AskEvent): AskEvent {
 	const out = AskEvent.parse(cleanEvent(e));
 	if (out.type === "widget") {
-		const kind = widgetKind(out.kind, out.v);
+		const kind = cardKind(out.kind, out.v);
 		if (!kind) throw new Error(`unknown widget kind ${out.kind}@${out.v}`);
 		if (out.data !== undefined) out.data = kind.schema.parse(out.data);
 		else if (out.status === "ready") throw new Error(`widget ${out.id} is ready with no data`);
@@ -207,7 +211,7 @@ export function parseEvent(raw: unknown): AskEvent | null {
 /** A widget's data as its kind reads it, or null when the kind is unknown or
  *  the data doesn't fit (the client then shows `text`). */
 export function widgetData<T = unknown>(w: WidgetEvent): T | null {
-	const kind = widgetKind(w.kind, w.v);
+	const kind = cardKind(w.kind, w.v);
 	if (!kind) return null;
 	const r = kind.schema.safeParse(w.data);
 	return r.success ? (r.data as T) : null;

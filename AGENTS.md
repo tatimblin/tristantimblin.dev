@@ -24,6 +24,11 @@ Guidance for AI agents working in this repo.
   exports): what the site, the /ask Worker and the data Worker share.
   `@whois/domain/time` is the one home for dates: `TIME_ZONE` (Pacific),
   `localDate`, `addDays`, `mondayOf`, `monthEnd`, `prevMonth`.
+- **`packages/chat-protocol`** — `@whois/chat-protocol`: the /chat wire
+  protocol the page (`src/chat`) and the /ask Worker (`worker/`) share: the
+  event schemas, the blocks reducer, sanitizing, `HttpsUrl`, `MAX_QUESTION`,
+  the transcript's schema and the card kinds (`cards/`, `defineCard`,
+  `CARDS`). The page imports these from the package, never from `worker/src`.
 - **The halftone elements live in their own repo**,
   [tatimblin/dotgrid](https://github.com/tatimblin/dotgrid):
   `@tristimb/dotted-grid` (`<dotted-grid>`) and `@tristimb/video-carousel`

@@ -1,0 +1,26 @@
+// Every card kind the core can emit, by `kind@v` (on the wire, a `widget`
+// event). Adding a kind is a module in this folder and a line here;
+// events.ts checks each widget event's data against this registry, and the
+// page draws what it knows of it.
+
+import type { DefinedCard } from "./define";
+import { film } from "./film";
+import { list } from "./list";
+import { quoteLine } from "./quote";
+import { stat } from "./stat";
+import { tally } from "./tally";
+
+export { film, list, quoteLine, stat, tally };
+export type { DefinedCard, Widget } from "./define";
+
+export const CARDS: ReadonlyMap<string, DefinedCard> = (() => {
+	const m = new Map<string, DefinedCard>();
+	for (const w of [stat, list, quoteLine, tally, film] as DefinedCard[]) {
+		if (m.has(w.key)) throw new Error(`duplicate widget ${w.key}`);
+		m.set(w.key, w);
+	}
+	return m;
+})();
+
+/** The kind for `kind@v`, or undefined for one this core doesn't know. */
+export const cardKind = (kind: string, v: number) => CARDS.get(`${kind}@${v}`);

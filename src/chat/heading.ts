@@ -2,7 +2,7 @@
 // action as phrases with a dotted underline (a <button> that asks, or a link
 // that opens). Text only, never HTML.
 
-import type { HeadingEvent } from "../../worker/src/core/events";
+import type { HeadingEvent } from "@whois/chat-protocol/events";
 import { actionControl, el, type Act } from "./dom";
 
 export function renderHeading(h: HeadingEvent, act: Act): HTMLElement {

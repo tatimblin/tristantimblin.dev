@@ -11,6 +11,7 @@
         "@tristimb/fleet-demo": "https://github.com/tatimblin/vscode-fleet/releases/download/v0.1.0/tristimb-fleet-demo-0.1.0.tgz",
         "@tristimb/spotify-stream-player": "https://github.com/tatimblin/spotify-stream-player/releases/download/0.6.0/tristimb-spotify-stream-player-0.6.0.tgz",
         "@tristimb/video-carousel": "https://github.com/tatimblin/dotgrid/releases/download/v0.1.5/tristimb-video-carousel-0.1.5.tgz",
+        "@whois/chat-protocol": "workspace:*",
         "@whois/design-system": "workspace:*",
         "@whois/domain": "workspace:*",
         "@whois/wobble-text": "workspace:*",
@@ -39,6 +40,14 @@
         "@whois/domain": "workspace:*",
       },
     },
+    "packages/chat-protocol": {
+      "name": "@whois/chat-protocol",
+      "version": "0.0.1",
+      "dependencies": {
+        "@whois/domain": "workspace:*",
+        "zod": "^4.3.6",
+      },
+    },
     "packages/domain": {
       "name": "@whois/domain",
       "version": "0.0.1",
@@ -58,6 +67,7 @@
       "name": "tristantimblin-ask",
       "dependencies": {
         "@anthropic-ai/sdk": "^1.20.0",
+        "@whois/chat-protocol": "workspace:*",
         "@whois/domain": "workspace:*",
         "zod": "^4.3.6",
       },
@@ -439,6 +449,8 @@
     "@vscode/emmet-helper": ["@vscode/emmet-helper@2.11.0", "", { "dependencies": { "emmet": "^2.4.3", "jsonc-parser": "^2.3.0", "vscode-languageserver-textdocument": "^1.0.1", "vscode-languageserver-types": "^3.15.1", "vscode-uri": "^3.0.8" } }, "sha512-QLxjQR3imPZPQltfbWRnHU6JecWTF1QSWhx3GAKQpslx7y3Dp6sIIXhKjiUJ/BR9FX8PVthjr9PD6pNwOJfAzw=="],
 
     "@vscode/l10n": ["@vscode/l10n@0.0.18", "", {}, "sha512-KYSIHVmslkaCDyw013pphY+d7x1qV8IZupYfeIfzNA+nsaWHbn5uPuQRvdRFsa9zFzGeudPuoGoZ1Op4jrJXIQ=="],
+
+    "@whois/chat-protocol": ["@whois/chat-protocol@workspace:packages/chat-protocol"],
 
     "@whois/design-system": ["@whois/design-system@workspace:theme/design-system"],
 

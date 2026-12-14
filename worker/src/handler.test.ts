@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { decodeEvents, type AskEvent } from "./core/events";
+import { decodeEvents, type AskEvent } from "@whois/chat-protocol/events";
 import { NO_ANSWER, NOT_ON } from "./core/ask";
 import { allowedOrigin, FRESH_START, handle, MAX_BODY, MAX_CONVERSATION_TURNS, options, signingKey, SLOW_DOWN, stream, TOO_LONG, type Connect, type Env } from "./handler";
-import { Ledger, memoryStore } from "./budget/ledger";
+import { Ledger } from "./budget/ledger";
+import { memoryStore } from "../test-support/memory-store";
 import { SPENT, UNREACHABLE, type BudgetNamespace } from "./budget/gate";
 import { memoryLoader } from "./core/source";
-import { importKey, MAX_AGE_MS, sign, type SignedState } from "./core/transcript";
-import { fakeStream, text, use } from "./ai/fake-stream";
+import { importKey, MAX_AGE_MS, sign } from "./core/transcript";
+import type { SignedState } from "@whois/chat-protocol/transcript";
+import { fakeStream, text, use } from "../test-support/fake-stream";
 
 const src = memoryLoader(() => "date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n", {
 	live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }) },
@@ -19,7 +21,7 @@ const events = async (res: Response) => {
 
 describe("handle", () => {
 	test("GET /ask streams NDJSON", async () => {
-		const res = await handle(new Request("https://w/ask?q=how+far+have+you+biked"), {}, src);
+		const res = await handle(new Request("https://w/ask?q=how+far+have+you+biked"), {}, { load: src });
 		expect(res.headers.get("content-type")).toStartWith("application/x-ndjson");
 		const ev = await events(res);
 		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "done"]);
@@ -27,7 +29,7 @@ describe("handle", () => {
 	test("a bad event never goes out: the answer ends with an error instead", async () => {
 		// A track that isn't a string makes a widget that fails its schema.
 		const bad = memoryLoader(() => "", { live: { spotify: async () => ({ playing: true, track: 5 }) } });
-		const ev = await events(await handle(new Request("https://w/ask?q=what+are+you+listening+to"), {}, bad));
+		const ev = await events(await handle(new Request("https://w/ask?q=what+are+you+listening+to"), {}, { load: bad }));
 		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "error", "done"]);
 	});
 	test("a core that throws before start still sends start, then the error", async () => {
@@ -46,17 +48,17 @@ describe("handle", () => {
 		]);
 	});
 	test("a typed question with the AI off says so", async () => {
-		const ev = await events(await handle(new Request("https://w/ask?q=did+you+ride+today"), {}, src));
+		const ev = await events(await handle(new Request("https://w/ask?q=did+you+ride+today"), {}, { load: src }));
 		expect(ev[1]).toEqual({ type: "text", id: "t1", delta: NOT_ON });
 	});
 	test("bad requests", async () => {
-		expect((await handle(new Request("https://w/opening", { method: "POST", body: "{}" }), {}, src)).status).toBe(405);
-		expect((await handle(new Request("https://w/ask", { method: "POST", body: "{}" }), {}, src)).status).toBe(400);
-		expect((await handle(new Request("https://w/ask", { method: "POST", body: "not json" }), {}, src)).status).toBe(400);
-		expect((await handle(new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q: "x".repeat(201) }) }), {}, src)).status).toBe(413);
-		expect((await handle(new Request("https://w/ask?q=" + "x".repeat(201)), {}, src)).status).toBe(413);
-		expect((await handle(new Request("https://w/ask", { method: "DELETE" }), {}, src)).status).toBe(405);
-		expect((await handle(new Request("https://w/elsewhere"), {}, src)).status).toBe(404);
+		expect((await handle(new Request("https://w/opening", { method: "POST", body: "{}" }), {}, { load: src })).status).toBe(405);
+		expect((await handle(new Request("https://w/ask", { method: "POST", body: "{}" }), {}, { load: src })).status).toBe(400);
+		expect((await handle(new Request("https://w/ask", { method: "POST", body: "not json" }), {}, { load: src })).status).toBe(400);
+		expect((await handle(new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q: "x".repeat(201) }) }), {}, { load: src })).status).toBe(413);
+		expect((await handle(new Request("https://w/ask?q=" + "x".repeat(201)), {}, { load: src })).status).toBe(413);
+		expect((await handle(new Request("https://w/ask", { method: "DELETE" }), {}, { load: src })).status).toBe(405);
+		expect((await handle(new Request("https://w/elsewhere"), {}, { load: src })).status).toBe(404);
 	});
 	test("OPTIONS: the preflight for a JSON POST", async () => {
 		const res = await handle(
@@ -65,23 +67,23 @@ describe("handle", () => {
 				headers: { origin: "https://tristantimblin.dev", "access-control-request-method": "POST", "access-control-request-headers": "content-type" },
 			}),
 			{},
-			src,
+			{ load: src },
 		);
 		expect(res.status).toBe(204);
 		expect(res.headers.get("access-control-allow-origin")).toBe("https://tristantimblin.dev");
 		expect(res.headers.get("access-control-allow-methods")).toBe("GET, POST");
 		expect(res.headers.get("access-control-allow-headers")).toBe("content-type");
 		expect(res.headers.get("access-control-max-age")).toBe("86400");
-		const evil = await handle(new Request("https://w/ask", { method: "OPTIONS", headers: { origin: "https://evil.example" } }), {}, src);
+		const evil = await handle(new Request("https://w/ask", { method: "OPTIONS", headers: { origin: "https://evil.example" } }), {}, { load: src });
 		expect(evil.headers.get("access-control-allow-origin")).toBeNull();
 	});
 	test("GET /opening", async () => {
-		expect((await events(await handle(new Request("https://w/opening"), {}, src))).map((e) => e.type)).toEqual([
+		expect((await events(await handle(new Request("https://w/opening"), {}, { load: src }))).map((e) => e.type)).toEqual([
 			"start", "heading", "text", "suggest", "done",
 		]);
 	});
 	test("CORS for the site, its previews and localhost only", async () => {
-		const res = await handle(new Request("https://w/ask?q=help", { headers: { origin: "https://tristantimblin.dev" } }), {}, src);
+		const res = await handle(new Request("https://w/ask?q=help", { headers: { origin: "https://tristantimblin.dev" } }), {}, { load: src });
 		expect(res.headers.get("access-control-allow-origin")).toBe("https://tristantimblin.dev");
 		expect(allowedOrigin("https://abc123.tristantimblin.pages.dev")).toBe("https://abc123.tristantimblin.pages.dev");
 		expect(allowedOrigin("http://localhost:4321")).toBe("http://localhost:4321");
@@ -148,9 +150,11 @@ describe("the model switch (CLAUDE_MODEL)", () => {
 			await handle(
 				new Request("https://w/ask?q=hello"),
 				{ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", BUDGET: fakeBudget().ns, ...env },
-				src,
-				() => fake.stream,
-				(l) => lines.push(l),
+				{
+					load: src,
+					connect: () => fake.stream,
+					log: (l) => lines.push(l),
+				},
 			),
 		);
 		return { sent: fake.sent[0]!, logged: lines.map((l) => JSON.parse(l)).filter((l) => l.event === "claude_model") };
@@ -202,7 +206,7 @@ describe("the per-visitor limit", () => {
 		};
 	};
 	const askAs = async (env: Env, q: string, ip = "203.0.113.7") =>
-		(await events(await handle(new Request(`https://w/ask?q=${encodeURIComponent(q)}`, { headers: { "cf-connecting-ip": ip } }), env, src, offline)))[1];
+		(await events(await handle(new Request(`https://w/ask?q=${encodeURIComponent(q)}`, { headers: { "cf-connecting-ip": ip } }), env, { load: src, connect: offline })))[1];
 	const said = (text: string) => ({ type: "text", id: "t1", delta: text });
 	const slow = { type: "limit", reason: "rate", text: SLOW_DOWN };
 
@@ -234,9 +238,11 @@ describe("POST /ask: a conversation", () => {
 		handle(
 			new Request("https://w/ask", { method: "POST", headers: { "content-type": "application/json", origin: "https://tristantimblin.dev" }, body: typeof body === "string" ? body : JSON.stringify(body), ...init }),
 			env,
-			src,
-			connect,
-			quiet,
+			{
+				load: src,
+				connect,
+				log: quiet,
+			},
 		);
 	const stateOf = (ev: AskEvent[]) => (ev.find((e) => e.type === "state") as { state: SignedState } | undefined)?.state;
 
@@ -294,7 +300,7 @@ describe("POST /ask: a conversation", () => {
 		expect(stateOf(ev)!.transcript).toHaveLength(2);
 	});
 	test("GET stays single-turn: no state", async () => {
-		const ev = await events(await handle(new Request("https://w/ask?q=how+far+have+you+biked"), KEYED, src, offline, quiet));
+		const ev = await events(await handle(new Request("https://w/ask?q=how+far+have+you+biked"), KEYED, { load: src, connect: offline, log: quiet }));
 		expect(ev.some((e) => e.type === "state")).toBe(false);
 	});
 	test("an oversized body is refused with 413, by its length or as it's read", async () => {
@@ -323,7 +329,7 @@ describe("the visitor leaving stops the model", () => {
 	const hanging = () => fakeStream({ content: [text("I've ridden")], hangAfter: 2 });
 	test("the response stream cancelled (the client hung up)", async () => {
 		const fake = hanging();
-		const res = await handle(new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q: "how far?" }) }), ON, src, () => fake.stream, () => {});
+		const res = await handle(new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q: "how far?" }) }), ON, { load: src, connect: () => fake.stream, log: () => {} });
 		const reader = res.body!.getReader();
 		await reader.read();
 		while (!fake.sent.length) await new Promise((r) => setTimeout(r, 1));
@@ -336,7 +342,7 @@ describe("the visitor leaving stops the model", () => {
 		const fake = hanging();
 		const ctl = new AbortController();
 		const req = new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q: "how far?" }), signal: ctl.signal });
-		const res = await handle(req, ON, src, () => fake.stream, () => {});
+		const res = await handle(req, ON, { load: src, connect: () => fake.stream, log: () => {} });
 		const reader = res.body!.getReader();
 		await reader.read();
 		const pending = reader.read();
@@ -352,7 +358,7 @@ describe("the daily budget", () => {
 	const KEY = "test signing key, long enough";
 	const ON = (budget?: BudgetNamespace): Env => ({ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", CHAT_SIGNING_KEY: KEY, ...(budget ? { BUDGET: budget } : {}) });
 	const post = (env: Env, body: unknown, connect: Connect, log: (l: string) => void = () => {}, waitUntil?: (p: Promise<unknown>) => void) =>
-		handle(new Request("https://w/ask", { method: "POST", headers: { "cf-connecting-ip": "203.0.113.7", "user-agent": "Secret/1.0" }, body: JSON.stringify(body) }), env, src, connect, log, waitUntil);
+		handle(new Request("https://w/ask", { method: "POST", headers: { "cf-connecting-ip": "203.0.113.7", "user-agent": "Secret/1.0" }, body: JSON.stringify(body) }), env, { load: src, connect, log, waitUntil });
 	/** A fake connect; made() counts the model requests it got. */
 	const counting = (steps: Parameters<typeof fakeStream>) => {
 		const fake = fakeStream(...steps);
@@ -485,7 +491,7 @@ describe("the daily budget", () => {
 				}) as typeof inner;
 			},
 		};
-		const res = await handle(new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q: "how far have you biked?" }) }), { CHAT_SIGNING_KEY: KEY }, load, offline, (l) => lines.push(l));
+		const res = await handle(new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q: "how far have you biked?" }) }), { CHAT_SIGNING_KEY: KEY }, { load, connect: offline, log: (l) => lines.push(l) });
 		await events(res);
 		const data = lines.map((l) => JSON.parse(l)).filter((l) => l.event === "chat_data");
 		expect(data.length).toBeGreaterThan(0);
@@ -496,7 +502,7 @@ describe("the daily budget", () => {
 		b.ledger.reserve("x", 200_000);
 		b.ledger.settle("x", 420_000);
 		const env: Env = { BUDGET: b.ns, BUDGET_READ_TOKEN: "read-token-123" };
-		const get = (e: Env, auth?: string) => handle(new Request("https://w/budget", auth ? { headers: { authorization: auth } } : {}), e, src);
+		const get = (e: Env, auth?: string) => handle(new Request("https://w/budget", auth ? { headers: { authorization: auth } } : {}), e, { load: src });
 		const ok = await get(env, "Bearer read-token-123");
 		expect(ok.status).toBe(200);
 		expect(await ok.json()).toEqual({ spentUsd: 0.42, capUsd: 2 });

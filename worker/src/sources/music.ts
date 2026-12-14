@@ -4,7 +4,7 @@
 // message is a JSON snapshot of the player. The tool takes the first one and
 // hangs up.
 
-import { cleanLine } from "../core/sanitize";
+import { cleanLine } from "@whois/chat-protocol/sanitize";
 import { defineLive } from "../core/source";
 
 export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/";
@@ -23,7 +23,7 @@ export interface NowPlaying {
 
 /** One feed message into NowPlaying; null when it carries no track (or
  *  none left once cleaned: names come from Spotify, so they're one-line text
- *  without escapes or bidi tricks, core/sanitize.ts). The field names are
+ *  without escapes or bidi tricks, @whois/chat-protocol/sanitize). The field names are
  *  the ones @tristimb/spotify-stream-player reads. */
 export function parseNowPlaying(data: string): NowPlaying | null {
 	let m: Record<string, unknown>;

@@ -7,11 +7,11 @@
 // A reply after this tool is held to it more tightly than after the data
 // tools: besides the number check, every name in it (a capitalised word that
 // isn't an ordinary sentence opener, a URL, a domain) must appear in the
-// facts (ai/shared.ts unknownNames).
+// facts (ai/grounding.ts unknownNames).
 
 import { z } from "zod";
 import { defineCapability } from "../core/capability";
-import { list } from "../widgets";
+import { list } from "@whois/chat-protocol/cards";
 
 export interface ProfileLink {
 	label: string;

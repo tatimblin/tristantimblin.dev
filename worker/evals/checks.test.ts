@@ -3,7 +3,7 @@
 // answer and fails on a bad one.
 
 import { describe, expect, test } from "bun:test";
-import type { AskEvent } from "../src/core/events";
+import type { AskEvent } from "@whois/chat-protocol/events";
 import { NOT_ON } from "../src/core/ask";
 import { FIRST_PERSON, grade, groundsFor, merge, observe, rerun, sentenceCount, usedOf, type CheckResult, type Expect } from "./checks";
 import { allOf, anyOf, date, makeData, monthCovers, num, range, spanEnd } from "./data";

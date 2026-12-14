@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { REGISTRY } from ".";
 import { ask } from "../core/ask";
-import { checkEvent, type AskEvent } from "../core/events";
+import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader } from "../core/source";
-import type { PostEntry } from "../tools/posts";
-import { unknownNames } from "../ai/shared";
+import type { PostEntry } from "../sources/posts";
+import { unknownNames } from "../ai/grounding";
 import { readPosts } from "./quote";
 import { bestLine, writingText } from "./writing";
-import { readWriting, type WritingResult } from "../tools/posts";
+import { readWriting, type WritingResult } from "../sources/posts";
 
 const TODAY = "2026-12-12";
 const INDEX = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");

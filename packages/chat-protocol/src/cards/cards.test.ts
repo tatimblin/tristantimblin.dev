@@ -3,10 +3,10 @@
 // The older kinds' tests are in widgets.test.ts.
 
 import { describe, expect, test } from "bun:test";
-import { checkEvent, type WidgetEvent } from "../core/events";
-import type { DefinedWidget } from "./define";
+import { checkEvent, type WidgetEvent } from "../events";
+import type { DefinedCard } from "./define";
 import type { FilmData } from "./film";
-import { film, tally } from "./index";
+import { film, tally } from ".";
 import type { TallyData } from "./tally";
 
 export const GYM_WEEK: TallyData = {
@@ -56,9 +56,9 @@ export const FILM_BOOKED: FilmData = {
 };
 
 /** Every case, by kind. */
-export const CASES: [DefinedWidget, unknown[]][] = [
-	[tally as DefinedWidget, [GYM_WEEK, RIDES_MONTH]],
-	[film as DefinedWidget, [FILM_SEEN, FILM_BOOKED]],
+export const CASES: [DefinedCard, unknown[]][] = [
+	[tally as DefinedCard, [GYM_WEEK, RIDES_MONTH]],
+	[film as DefinedCard, [FILM_SEEN, FILM_BOOKED]],
 ];
 
 for (const [kind, data] of CASES)

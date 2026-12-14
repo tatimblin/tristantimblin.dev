@@ -25,7 +25,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseEvent, type AskEvent } from "../src/core/events";
+import { parseEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { NOT_ON } from "../src/core/ask";
 import { REGISTRY } from "../src/capabilities";
 import { FRESH_START } from "../src/handler";

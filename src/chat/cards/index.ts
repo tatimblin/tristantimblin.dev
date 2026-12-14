@@ -4,10 +4,10 @@
 // A kind missing here, or data that doesn't fit, shows the widget's `text`
 // instead (protocol v2's fallback).
 
-import { widgetData, type WidgetEvent } from "../../../worker/src/core/events";
-import type { ListData } from "../../../worker/src/widgets/list";
-import type { QuoteLineData } from "../../../worker/src/widgets/quote";
-import type { StatData } from "../../../worker/src/widgets/stat";
+import { widgetData, type WidgetEvent } from "@whois/chat-protocol/events";
+import type { ListData } from "@whois/chat-protocol/cards/list";
+import type { QuoteLineData } from "@whois/chat-protocol/cards/quote";
+import type { StatData } from "@whois/chat-protocol/cards/stat";
 import { el } from "../dom";
 import { renderList } from "./list";
 import { renderQuoteLine } from "./quote";

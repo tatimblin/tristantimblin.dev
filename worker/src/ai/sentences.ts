@@ -1,5 +1,5 @@
 // Splits a model's streaming words into sentences, so each can be checked
-// (ai/shared.ts) before it's shown: words go in as they stream, whole
+// (ai/grounding.ts) before it's shown: words go in as they stream, whole
 // sentences come out. A sentence ends at ".", "!" or "?" (and any closing
 // quote or bracket) followed by a space, or at a line break; the last one
 // ends when the words do. A full stop inside a number ("1,727.6") or after

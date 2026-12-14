@@ -10,7 +10,7 @@
 // Every turn also gets the baseline checks unless its case opts out: the
 // stream is whole (start … done, no error), no limit cut it off, no
 // sentence speaks of Tristan's data as the visitor's ("Your lifetime…"),
-// every number and date in the words is in the tool results (ai/shared.ts
+// every number and date in the words is in the tool results (ai/grounding.ts
 // `ungrounded`, as the Worker checks it) and, with no tool behind the
 // words or after the profile, every name too (`unknownNames`), with no tool
 // or after a post's words, every quote word for word (`misquoted`), and a model
@@ -18,8 +18,8 @@
 
 import { REGISTRY } from "../src/capabilities";
 import { NO_ANSWER, NOT_ON, templateText, type Ran } from "../src/core/ask";
-import { headingText, type AskEvent } from "../src/core/events";
-import { addressesVisitor, misquoted, ungrounded, unknownNames } from "../src/ai/shared";
+import { headingText, type AskEvent } from "@whois/chat-protocol/events";
+import { addressesVisitor, misquoted, ungrounded, unknownNames } from "../src/ai/grounding";
 import { sentences } from "../src/ai/sentences";
 import { dataLoader, type Data } from "./data";
 

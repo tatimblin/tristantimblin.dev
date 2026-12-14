@@ -78,7 +78,7 @@ if (!checks || !checks.ok) {
 }
 log(`Checks pass at ${checks.head}`)
 
-const SERVE = (port) => `Serve the built site with: cd ${ROOT} && bunx astro preview --port ${port} --host 127.0.0.1 (background; wait until http://127.0.0.1:${port}/chat/ answers; kill it by pid at the end). With no Worker configured in the build the page answers in the browser (its fallback); to drive Worker-shaped answers, use Playwright's page.route on the build's ask URL and fulfil NDJSON protocol-v2 events (see worker/src/core/events.ts and tests/chat.spec.ts for the shapes and an existing stub). Use a Playwright script run with bunx playwright / bun, or the Playwright MCP browser tools.`
+const SERVE = (port) => `Serve the built site with: cd ${ROOT} && bunx astro preview --port ${port} --host 127.0.0.1 (background; wait until http://127.0.0.1:${port}/chat/ answers; kill it by pid at the end). With no Worker configured in the build the page answers in the browser (its fallback); to drive Worker-shaped answers, use Playwright's page.route on the build's ask URL and fulfil NDJSON protocol-v2 events (see packages/chat-protocol/src/events.ts and tests/chat.spec.ts for the shapes and an existing stub). Use a Playwright script run with bunx playwright / bun, or the Playwright MCP browser tools.`
 
 const LENSES = [
   {

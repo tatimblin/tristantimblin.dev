@@ -16,7 +16,7 @@ import { bundled } from "../../lib/chat-data";
 import { byDateDesc, demoHref, isoDate, padNo, postHref, postPlaces } from "../../lib/blog";
 import { REGISTRY } from "../../../worker/src/capabilities";
 import { contentType } from "../../../worker/src/core/source";
-import type { PostEntry } from "../../../worker/src/tools/posts";
+import type { PostEntry } from "../../../worker/src/sources/posts";
 
 const EXT = ".json";
 

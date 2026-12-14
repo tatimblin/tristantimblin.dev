@@ -1,7 +1,7 @@
 // The guards around the model's words (converse.ts): the question's fence, the
 // reply's length cap and the number check.
 
-import { forQuote } from "../tools/posts";
+import { forQuote } from "../sources/posts";
 
 /** Longest reply we'll show; anything longer goes back to the templates. */
 export const MAX_REPLY = 600;

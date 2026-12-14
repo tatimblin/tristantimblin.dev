@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { REGISTRY } from ".";
-import { ungrounded } from "../ai/shared";
+import { ungrounded } from "../ai/grounding";
 import { memoryLoader } from "../core/source";
 import { localDate } from "@whois/domain/time";
-import { testLoader } from "../tools/data-stub";
+import { testLoader } from "../../test-support/data-stub";
 
 /** Runs activity on the stand-in Data Worker, as of `today`. */
 async function run(input: Record<string, unknown>, today = "2026-12-12") {

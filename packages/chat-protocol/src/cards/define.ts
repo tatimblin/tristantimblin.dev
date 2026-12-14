@@ -1,4 +1,4 @@
-// A widget kind is one module: a zod schema for its data and a plain-text
+// A card kind (a `widget` event on the wire) is one module: a zod schema for its data and a plain-text
 // fallback. Tools build widgets from data with `make`; the model never
 // writes them, it reads their `text`. DOM renderers
 // live on the web side, so this stays DOM-free and bundles in the Worker.
@@ -20,14 +20,14 @@ export interface Widget {
 	text: string;
 }
 
-export interface WidgetKind<S extends z.ZodType = z.ZodType> {
+export interface CardKind<S extends z.ZodType = z.ZodType> {
 	kind: string;
 	v: number;
 	schema: S;
 	text(data: z.output<S>): string;
 }
 
-export type DefinedWidget<S extends z.ZodType = z.ZodType> = WidgetKind<S> & {
+export type DefinedCard<S extends z.ZodType = z.ZodType> = CardKind<S> & {
 	/** `kind@v`, the registry's key. */
 	key: string;
 	/** A widget of this kind with its text written. Its data is checked
@@ -36,7 +36,7 @@ export type DefinedWidget<S extends z.ZodType = z.ZodType> = WidgetKind<S> & {
 	make(data: z.output<S>): Widget;
 };
 
-export function defineWidget<S extends z.ZodType>(w: WidgetKind<S>): DefinedWidget<S> {
+export function defineCard<S extends z.ZodType>(w: CardKind<S>): DefinedCard<S> {
 	if (!/^[a-z][a-z0-9-]*$/.test(w.kind) || !Number.isInteger(w.v) || w.v < 1) throw new Error(`bad widget kind ${w.kind}@${w.v}`);
 	return {
 		...w,

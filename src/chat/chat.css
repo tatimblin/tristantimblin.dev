@@ -305,7 +305,7 @@
 
 /* The widgets: the design system's Card (a <figure>, its title the
    header), Figure, Stats, Readout and Chip, built at runtime by the
-   package's twins of those components (src/chat/widgets/). Here they're
+   package's twins of those components (src/chat/cards/). Here they're
    set in the terminal's face: the label and figure voices' families
    retuned to the code face in this scope (the tokens are there for it),
    and the figure a step down, so a headline reads as a line of output

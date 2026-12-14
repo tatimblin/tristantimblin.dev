@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { opening } from "./ask";
-import { stat, type StatData } from "../widgets/stat";
+import { stat, type StatData } from "./cards/stat";
 import { checkEvent, decodeEvents, encodeEvent, ids, parseEvent, widgetData, type AskEvent } from "./events";
 
 /** A stream that sends these chunks, as a body would arrive. */
@@ -49,11 +48,6 @@ describe("schemas", () => {
 		const wire = EVERY.map(encodeEvent).join("");
 		expect(wire.split("\n").filter(Boolean)).toHaveLength(EVERY.length);
 		expect(await decode(wire)).toEqual(EVERY);
-	});
-	test("the core's events round-trip", async () => {
-		const ev: AskEvent[] = [];
-		for await (const e of opening()) ev.push(e);
-		expect(await decode(ev.map(encodeEvent).join(""))).toEqual(ev);
 	});
 	test("every event but done, limit and error has an id", () => {
 		for (const e of EVERY) {

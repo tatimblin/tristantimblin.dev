@@ -18,8 +18,8 @@
 // dropped.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Transcript } from "../core/transcript";
-import { fenced } from "./shared";
+import type { Transcript } from "@whois/chat-protocol/transcript";
+import { fenced } from "./grounding";
 
 /** What an empty answer goes back as: the API refuses empty text. */
 const NOTHING = "(no answer)";

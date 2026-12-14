@@ -1,7 +1,7 @@
 // The transcript's DOM helpers. Everything from an event goes in as text
 // (textContent, text nodes), never as HTML.
 
-import type { Action } from "../../worker/src/core/events";
+import type { Action } from "@whois/chat-protocol/events";
 
 /** What an action does when clicked: asks its question.
  *  `clicked` is the control, when a pointer (mouse, pen, a tap) pressed it,

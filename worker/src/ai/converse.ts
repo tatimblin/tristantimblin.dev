@@ -9,7 +9,7 @@
 //     widget as soon as its result is in, before the model writes. The
 //     results go back as one user message, and the next step starts.
 //   - Its words stream in, and are shown a sentence at a time, each only
-//     once it passes the number and date check (ai/shared.ts) against the
+//     once it passes the number and date check (ai/grounding.ts) against the
 //     facts of every tool called so far, the earlier turns' tool results
 //     (a follow-up may restate an earlier figure) and the date. The first
 //     sentence that fails stops the stream: it and everything after it are
@@ -53,13 +53,13 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { REGISTRY } from "../capabilities";
 import { followups, help, lateWidget, NO_ANSWER, record, runTools, shrug, closing, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
 import { DECLINE_TOOL, DeclineInput } from "../core/capability";
-import type { AskEvent } from "../core/events";
-import { cleanText } from "../core/sanitize";
+import type { AskEvent } from "@whois/chat-protocol/events";
+import { cleanText } from "@whois/chat-protocol/sanitize";
 import { costMicros } from "../budget/pricing";
 import { MODEL, request, type Log, type MessageStream, type ModelId, type StreamMessage } from "./claude";
 import { historyMessages, historySources } from "./history";
 import { sentences } from "./sentences";
-import { addressesVisitor, fenced, MAX_REPLY, misquoted, ungrounded, unknownNames } from "./shared";
+import { addressesVisitor, fenced, MAX_REPLY, misquoted, ungrounded, unknownNames } from "./grounding";
 
 /** What the model reads back for a decline, in the transcript. */
 const DECLINED = "Declined: the visitor was shown the fixed answer listing what I know.";

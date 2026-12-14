@@ -2,7 +2,7 @@
 // as a row of Stat pairs, then the caption.
 
 import { stats } from "@whois/design-system/dom";
-import type { StatData } from "../../../worker/src/widgets/stat";
+import type { StatData } from "@whois/chat-protocol/cards/stat";
 import { caption, headline, widgetCard } from "./card";
 
 export function renderStat(d: StatData): HTMLElement {
