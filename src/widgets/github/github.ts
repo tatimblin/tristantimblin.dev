@@ -1,7 +1,7 @@
 // GitHub stats: read at build time (frontmatter runs in Node) from
 // github.json, which the nightly workflow regenerates
-// (tools/github-stats/fetch.mjs writes to this file's path, and its lib.mjs
-// decides what may be published), and shaped for Github.astro by
+// (pulled from the data Worker; tools/github-stats/lib.mjs decides what may
+// be published), and shaped for Github.astro by
 // cardModel(): two years of days as a hex spiral round today, each day in its
 // leading language's colour (./palette.ts), the upstream PR days as links,
 // the stars, each day's project (./client.ts names it), and the entrance's

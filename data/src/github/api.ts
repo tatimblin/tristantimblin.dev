@@ -1,6 +1,5 @@
-// GitHub's GraphQL API, as tools/github-stats/fetch.mjs reads it: the
-// viewer's two years of calendar and commit days, the past year's pull
-// requests and their own public repositories' stars. Returns the pieces
+// GitHub's GraphQL API: the viewer's two years of calendar and commit days,
+// the past year's pull requests and their own public repositories' stars. Returns the pieces
 // summarise() takes, every page gathered; deciding what is published is
 // lib.mjs's job, and storing it index.ts's.
 
@@ -65,7 +64,7 @@ export interface Gathered {
 	requests: number;
 }
 
-// fetch.mjs's query. `$after` pages every repository's contributions at
+// The calendar query. `$after` pages every repository's contributions at
 // once (the cursors are offsets); `window` is none for the past year or a
 // from/to pair for the one before.
 const QUERY = (window: string) => `
@@ -95,7 +94,7 @@ query ($after: String) {
   }
 }`;
 
-// The viewer's own public, non-fork repositories. fetch.mjs reads only the
+// The viewer's own public, non-fork repositories. The card reads only the
 // counts; the names are public too, and the stars tool lists them.
 const STARS = `
 query ($after: String) {
@@ -171,7 +170,7 @@ export function client(token: string, fetcher: typeof fetch = fetch) {
 	return {
 		async gather(): Promise<Gathered> {
 			const viewer = await query(null);
-			// Stale-auth guard (fetch.mjs's): a broken token reads as an empty
+			// Stale-auth guard: a broken token reads as an empty
 			// calendar, which would wipe the card.
 			const weeks = viewer?.contributionsCollection?.contributionCalendar?.weeks ?? [];
 			if (!weeks.some((w) => w.contributionDays?.some((d) => d.contributionCount > 0)))

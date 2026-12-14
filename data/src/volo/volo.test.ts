@@ -195,7 +195,7 @@ const deps = (log: Log, kv: Tokens, up?: Upstream, seen?: { url: string; init: R
 const counts = (db: ReturnType<typeof testDB>) =>
 	db.sqlite.query("SELECT (SELECT count(*) FROM volo_seasons) AS seasons, (SELECT count(*) FROM volo_games) AS games, (SELECT count(*) FROM volo_state) AS state").get();
 
-/** What tools/volo/fetch.mjs writes for the same answer. */
+/** The file tools/volo/lib.mjs makes from the same answer. */
 const expected = (regs = registrants(), updated = new Date(NOW * 1000).toISOString()) => voloFile({ updated, username: "tristimb", seasons: seasonsOf(regs) });
 
 describe("collect", () => {
@@ -208,7 +208,7 @@ describe("collect", () => {
 		expect(log).toEqual(["volo refresh refresh-1", `kv.put ${REFRESH_KEY}=refresh-2`, "volo seasons", "d1.batch"]);
 		expect(kv.store.get(REFRESH_KEY)).toBe("refresh-2");
 		expect(r).toEqual({ seasons: 2, games: 8, results: 6, rotated: true });
-		// The requests as fetch.mjs sent them: a browser UA, PLAYER role only with a token.
+		// The requests Volo accepts: a browser UA, PLAYER role only with a token.
 		const [refreshReq, seasonsReq] = seen;
 		expect(refreshReq!.init.headers).toMatchObject({ "user-agent": expect.stringContaining("Mozilla/5.0") });
 		expect(refreshReq!.init.headers).not.toHaveProperty("authorization");
@@ -219,7 +219,7 @@ describe("collect", () => {
 		expect(all).not.toMatch(/refresh-\d|access-x/);
 	});
 
-	test("the snapshot is exactly what tools/volo/fetch.mjs writes for the same answer", async () => {
+	test("the snapshot is exactly the file lib.mjs makes for the same answer", async () => {
 		const db = testDB();
 		await collect(db, deps([], fakeKV([])), NOW);
 		const snap = await snapshot(db);

@@ -1,6 +1,6 @@
 /**
  * What the GitHub card publishes, decided from the GraphQL payload (pure: no
- * network, no clock; fetch.mjs does both and hands the pieces in here).
+ * network, no clock; data/src/github/ does both and hands the pieces in here).
  *
  * github.json is committed to a PUBLIC repo and inlined into the page, and
  * many of the viewer's repositories are private, so this is the one place
@@ -202,7 +202,7 @@ export const totalStars = (repos) =>
  * every window's commit days (any repository listed more than once is
  * fine: its days add up per window, and windows do not overlap); `prRepos`
  * the past year's PRs only, so "upstream" stays this year's; `starRepos`
- * the viewer's own public, non-fork repositories (fetch.mjs).
+ * the viewer's own public, non-fork repositories.
  */
 export function summarise({ viewer, earlierWeeks = [], commitRepos, prRepos, starRepos = [], updated, dayCount }) {
 	const calendar = viewer?.contributionsCollection?.contributionCalendar ?? null;

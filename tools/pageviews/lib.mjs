@@ -1,6 +1,6 @@
 /**
- * The pure half of tools/pageviews/fetch.mjs: the window, the query strings,
- * and the shaping of GoatCounter's responses into the committed ledger.
+ * The pure half of the data Worker's pageviews source (data/src/pageviews/):
+ * the window, the query strings, and the shaping of GoatCounter's responses into the committed ledger.
  * Everything here is exercised by lib.test.mjs against fixtures built from
  * GoatCounter's OpenAPI spec (https://www.goatcounter.com/api.json).
  *

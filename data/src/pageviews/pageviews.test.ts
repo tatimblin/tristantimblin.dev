@@ -50,7 +50,7 @@ function fakeFetch(site: Site, log: string[] = []) {
 
 const fakeGet = (site: Site): Get => client("tristantimblin", "key", fakeFetch(site), async () => {});
 
-/** What tools/pageviews/fetch.mjs writes for the same GoatCounter, from its lib. */
+/** What tools/pageviews/lib.mjs makes of the same GoatCounter. */
 function viaLib(site: Site, now: number, existing: Ledger | null, slugs = SLUGS) {
 	const { since, until } = lib.planWindow({ now: new Date(now * 1000), ledger: existing });
 	const known = lib.knownPaths(slugs);
@@ -85,7 +85,7 @@ const SITE: Site = {
 };
 
 describe("collect", () => {
-	test("a first run backfills from 2026-07-01, and the snapshot narrowed to the site is fetch.mjs's file", async () => {
+	test("a first run backfills from 2026-07-01, and the snapshot narrowed to the site is the lib's ledger", async () => {
 		const db = testDB();
 		const r = await collect(db, fakeGet(SITE), "tristantimblin", NOW);
 		expect(r).toMatchObject({ since: "2026-07-01", until: "2026-12-11", reason: "backfill" });

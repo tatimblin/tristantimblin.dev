@@ -6,9 +6,8 @@
 //   film up again.
 // - The rotated refresh token is in KV before any of this run's data is
 //   written (cinemoo.ts); a failed KV write fails the run with nothing written.
-// - Visits become amc.json's movies by tools/amc/cinemoo.mjs's rules (the CSV
-//   export's, unchanged): excluded, refunded, cancelled and unconfirmed
-//   visits dropped, wall-clock theatre time, `upcoming` for a booking. Each
+// - Visits become amc.json's movies by tools/amc/cinemoo.mjs's rules:
+//   excluded, refunded, cancelled and unconfirmed visits dropped, wall-clock theatre time, `upcoming` for a booking. Each
 //   movie keeps the AMC id and poster D1 has for its name. The visit is kept
 //   whole in amc_orders.raw, PRIVATE (seats, prices, ids).
 // - A run replaces the whole history (the visits are the whole history), and

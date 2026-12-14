@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 /**
  * AMC A-List posters from TMDB — each film's TMDB id and poster path, cached
  * in src/data/amc-films.json (the cache tools/amc/enrich.mjs keeps) as
@@ -6,7 +5,8 @@
  * from TMDB's image CDN (src/widgets/amc/amc.ts, tmdbPosterUrl); no image is
  * downloaded or committed. AMC's own poster stays the fallback.
  *
- * Runs in the data Worker right after enrich (or by hand). For every cached film:
+ * The data Worker runs posters() right after enrich (data/src/amc/collect.ts),
+ * with TMDB_TOKEN as its secret. For every cached film:
  *   - with an IMDb id: GET /3/find/{imdb_id}?external_source=imdb_id, the
  *     first movie result;
  *   - with a hand-set tmdb_id and no poster: GET /3/movie/{tmdb_id};
@@ -27,19 +27,10 @@
  *
  * TMDB_TOKEN is either a v4 API Read Access Token (a JWT, sent as a Bearer
  * header) or a v3 API key (32 hex, sent as ?api_key=); its shape decides.
- * Never logged: errors name the path, not the URL. Without a token it warns
- * and exits 0.
- *
- * Reads and writes D1, or the files with --json, or both with --json --d1
- * (store.mjs), as enrich.mjs does: only changed films are written to D1.
- *
- * The data Worker runs posters() after each collect (data/src/amc/collect.ts),
- * with TMDB_TOKEN as its secret; store.mjs (node:fs) loads in main() only, so
- * the Worker can bundle this file.
+ * Never logged: errors name the path, not the URL.
  */
 import { filmKey } from "../../src/widgets/amc/genres.ts";
 import { screeningYear, searchTitle } from "./enrich.mjs";
-import { changedFilms } from "./rows.mjs";
 
 export const API = "https://api.themoviedb.org/3";
 /** A film TMDB had nothing for is asked again after this many days. */
@@ -208,50 +199,4 @@ export function cinemooPosters(cache, visits) {
 		found.push(`${entry.title ?? key} → ${path} (Cinemoo)`);
 	}
 	return { cache: out, changed: found.length > 0, found };
-}
-
-async function main() {
-	const token = process.env.TMDB_TOKEN;
-	if (!token?.trim()) {
-		console.log("::warning::AMC posters: TMDB_TOKEN is not set — skipping.");
-		return;
-	}
-	const client = tmdbClient(token);
-	// One request at a time, a little apart: well under TMDB's rate limit.
-	const get = async (path, params) => {
-		await new Promise((r) => setTimeout(r, 60));
-		return client(path, params);
-	};
-	const today = new Date().toISOString().slice(0, 10);
-	const { openStores } = await import("./store.mjs");
-	const result = await postersStores(openStores(), get, today);
-
-	for (const f of result.found) console.log(`Poster: ${f}`);
-	for (const m of result.missed) console.log(`No TMDB poster: ${m} — asked again in ${RECHECK_DAYS} days.`);
-	for (const f of result.failed) console.log(`::warning::AMC posters: ${f} — will retry next run.`);
-	const all = Object.values(result.cache);
-	console.log(`TMDB posters: ${all.filter((e) => e?.tmdb_poster).length} of ${all.length} films.`);
-}
-
-/** posters() from the read store, its changes written to every store.
- *  Exported for the tests. */
-export async function postersStores(stores, get, today) {
-	const { movies } = await stores.read.readAmc();
-	const cache = await stores.read.readFilms();
-	const result = await posters(movies, cache, get, today);
-	if (result.changed) {
-		const changed = changedFilms(cache, result.cache);
-		for (const store of stores.write) {
-			await store.writeFilms(result.cache, changed);
-			console.log(`Wrote ${Object.keys(changed).length} films to ${store.name}`);
-		}
-	}
-	return result;
-}
-
-if (import.meta.main) {
-	main().catch((err) => {
-		console.log(`::warning::AMC posters failed: ${err?.message ?? err}`);
-		process.exitCode = 1;
-	});
 }

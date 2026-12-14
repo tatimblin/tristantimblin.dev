@@ -1,5 +1,5 @@
-// Hevy stats — read at build time from hevy.json (tools/hevy/fetch.mjs writes
-// it nightly; tools/hevy/lib.mjs summarise() decides what is published) and
+// Hevy stats — read at build time from hevy.json (the nightly workflow pulls
+// it from the data Worker; tools/hevy/lib.mjs summarise() decides what is published) and
 // shaped for Hevy.astro: the eight calendar weeks as a chart (each week's
 // height its effort, its colour its consistency, the week in progress with a
 // faint projection of its whole), each week's Figure, and which layers of the

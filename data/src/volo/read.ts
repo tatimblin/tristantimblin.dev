@@ -1,5 +1,5 @@
-// The snapshot: src/data/volo.json, byte for byte as tools/volo/fetch.mjs
-// wrote it (tab-indented, a trailing newline), from volo_seasons and
+// The snapshot: src/data/volo.json, byte for byte as tools/volo/lib.mjs
+// voloFile makes it (tab-indented, a trailing newline), from volo_seasons and
 // volo_games. Returned as text so the nightly's pull writes the same bytes
 // and its `-I updated` diff still sees a run that changed nothing.
 

@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, mock, test } from "bun:test";
 import committedAmc from "../../../src/data/amc.json";
 import committedFilms from "../../../src/data/amc-films.json";
-import { toMovies } from "../../../tools/amc/cinemoo.mjs";
 import { amcFiles, checkAmc, checkAmcFilms } from "../../../tools/data/lib.mjs";
 import type { DB, Statement } from "../db";
 import { testDB } from "../db.test-helper";
@@ -55,7 +54,7 @@ describe("import and snapshot", () => {
 		expect(() => fileRows({}, {})).toThrow("no movies");
 	});
 
-	test("the snapshot never carries an order's CSV row", async () => {
+	test("the snapshot never carries an order's raw visit", async () => {
 		const db = imported();
 		db.sqlite.exec(`UPDATE amc_orders SET raw = '{"seats":"SEAT-ZZ9","valueCents":"987654","orderNumber":"ORD-XYZ-555"}'`);
 		const json = JSON.stringify(await snapshot(db));
@@ -381,7 +380,7 @@ describe("collect: the visits", () => {
 		}
 	});
 
-	test("the skip rules are the CSV's: excluded, cancelled, refunded, unconfirmed and undated visits dropped", async () => {
+	test("the skip rules: excluded, cancelled, refunded, unconfirmed and undated visits dropped", async () => {
 		const visits = [
 			visit("Ferrari", "2024-01-10", "19:45:00", "AMC Kabuki 8"),
 			visit("Ferrari", "2024-01-10", "19:45:00", "AMC Kabuki 8", { excluded: true, excludedReason: "another ticket for this showing" }),
@@ -403,16 +402,6 @@ describe("collect: the visits", () => {
 			["Booked Ahead", "2026-12-23", "7:00pm", "AMC Metreon 16", true],
 		]);
 		expect(r).toMatchObject({ visits: 9, movies: 3, upcoming: 1 });
-	});
-
-	test("visits map exactly as the CSV export's rows did", () => {
-		const header = ["showLocalDate", "showLocalTime", "movieTitle", "titleRaw", "format", "theatreName", "auditorium", "seats", "rating", "valueCents", "valueSource", "excluded", "status", "source", "notes"];
-		const csv = [header, ...committedAmc.movies.map((m) => [m.iso, m.start!.slice(11), m.name, m.name.toUpperCase(), "IMAX", m.theatre, "7", "F12", "", "1999", "price", "false", "ok", "email", ""])];
-		csv.push(["2023-12-25", "", "Your AMC Order Number 781465127 from 12/25/2023", "", "", "", "", "", "", "", "", "false", "needs_review", "email", ""]);
-		csv.push(["2025-03-05", "12:00", "Some Film", "", "", "AMC Metreon 16", "", "", "", "", "", "true", "ok", "email", ""]);
-		const known = new Map(committedAmc.movies.map((m) => [m.name.toLowerCase(), m]));
-		const fromCsv = toMovies(csv, known, new Date(RUN * 1000));
-		expect(fromCsv).toEqual(committedAmc.movies);
 	});
 });
 

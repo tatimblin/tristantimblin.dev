@@ -28,8 +28,8 @@
 	"triggers": { "crons": ["7 * * * *", "47 13 * * *", "47 13 * * 3,4"] },
 	// Rotating credentials, bound only here: the Lyft refresh token
 	// (lyft_refresh_token), seeded once by bike-handoff.yml, the Volo one
-	// (volo_refresh_token), by volo-handoff.yml, and the Cinemoo one
-	// (cinemoo_refresh_token), by hand (README.md).
+	// (volo_refresh_token) and the Cinemoo one (cinemoo_refresh_token), by
+	// hand (README.md).
 	"kv_namespaces": [{ "binding": "TOKENS", "id": "b58b5007b95b4a1f9c9acb81a78b11bb" }],
 	"vars": {
 		// listenbrainz.org/user/tristimb. The optional LISTENBRAINZ_TOKEN

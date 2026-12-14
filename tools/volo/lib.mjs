@@ -1,11 +1,30 @@
 /**
  * Volo's queries and the rules that turn their answer into src/data/volo.json,
- * shared by the Data Worker (data/src/volo/), which collects Volo now, and
- * fetch.mjs, the manual run. Pure: no node: imports, nothing read or written,
- * so a Worker can import it.
+ * for the Data Worker (data/src/volo/), which collects Volo on Cloudflare.
+ * Pure: no node: imports, nothing read or written, so a Worker can import it.
  *
- * Read fetch.mjs's header first: only this account's own data and none of the
- * roster, no location of any kind, and an empty score is not a tie.
+ * Volo publishes no API. The player dashboard runs on an ordinary Hasura
+ * endpoint with introspection left on, which is what this queries. That is the
+ * risk: it is undocumented and unversioned, so a field can vanish between runs.
+ * When it does, the fix is to re-introspect rather than to guess — the
+ * volo-sports skill's `volo.py introspect --refresh --type games` does it.
+ *
+ * ONLY THIS ACCOUNT'S OWN DATA, AND NONE OF THE ROSTER. The query (SEASONS)
+ * reaches for leagues, teams, scores and fixtures. It deliberately does not
+ * touch registrant names, emails, phone numbers or RSVPs: those belong to
+ * teammates who did not ask to be published on someone else's home page.
+ * Opponent TEAM names are league-public and are the only other-party data
+ * stored. Read-only: the schema exposes mutations that RSVP, register and pay,
+ * and nothing here fires them.
+ *
+ * NOR ANY LOCATION. The file carries no venue, city, league name or deep link.
+ * It is public and shipped to every visitor, and it already lists kick-off
+ * times — adding a place would publish a recurring answer to where its owner
+ * physically is on a given evening. See toSeason().
+ *
+ * AN EMPTY SCORE IS NOT A TIE. A game with no game_scores rows has no recorded
+ * result — not yet played, not yet scored, or postponed. Those are written with
+ * null scores and render as upcoming fixtures, never as 0–0.
  */
 
 export const ENDPOINT = "https://www.volosports.com/hapi/v1/graphql";
@@ -287,5 +306,5 @@ export function parseSeasons(registrants) {
 /** src/data/volo.json's seasons, sorted and guarded (parseSeasons). */
 export const seasonsOf = (registrants) => parseSeasons(registrants).map((p) => p.season);
 
-/** src/data/volo.json, byte for byte, as fetch.mjs has always written it. */
+/** src/data/volo.json, byte for byte, as the nightly commits it. */
 export const voloFile = ({ updated, username, seasons }) => `${JSON.stringify({ updated, username, seasons }, null, "\t")}\n`;

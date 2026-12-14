@@ -1,7 +1,7 @@
 import { calendarDays, dayLanguages, dayProjects, localDate, projectTable, summarise, totalStars, upstreamPRs } from "./lib.mjs";
 
 /* Fixtures in the shapes of GitHub's GraphQL viewer.contributionsCollection,
-   with every page of contributions gathered onto `nodes` (fetch.mjs gather). */
+   with every page of contributions gathered onto `nodes` (data/src/github/api.ts gather). */
 const ME = "me-the-viewer";
 const commit = (occurredAt, commitCount) => ({ occurredAt, commitCount });
 const repo = (id, name, isPrivate, lang) => ({

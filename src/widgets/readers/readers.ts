@@ -1,6 +1,6 @@
 // Readers — read at build time (frontmatter runs in Node) from pageviews.json,
-// the GoatCounter ledger the nightly workflow refreshes (tools/pageviews/fetch.mjs
-// writes it; .github/workflows/nightly.yml runs it). Readers.astro consumes the
+// the GoatCounter ledger the nightly workflow pulls from the data Worker
+// (.github/workflows/nightly.yml). Readers.astro consumes the
 // normalized shape and the plot geometry returned from here.
 //
 // Vite inlines the JSON at build time, so the data is bundled with the page — no

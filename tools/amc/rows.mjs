@@ -1,15 +1,14 @@
 /**
  * amc.json's movies and amc-films.json's entries as D1 rows and back
  * (data/migrations/0006_amc.sql), and the SQL that reads and writes them.
- * Shared by the manual scripts (over the REST API, tools/data/d1.mjs) and the
- * data Worker's snapshot (over its binding), so both agree on the shapes.
+ * Used by the data Worker's collect, import and snapshot (data/src/amc/).
  *
  * Statements are { sql, params }, every param a string: rows go in as one
  * JSON array per statement (json_each), which keeps clear of D1's 100 bound
- * parameters and of the REST API's string-only params.
+ * parameters.
  */
 
-/** Rows per JSON parameter. A row with its raw CSV is well under 1 KB. */
+/** Rows per JSON parameter. A row with its raw visit is well under 1 KB. */
 export const CHUNK = 100;
 
 const chunks = (rows, size = CHUNK) => {
@@ -27,7 +26,7 @@ export const SELECT_FILMS = `SELECT ${FILM_COLS.join(", ")} FROM amc_films`;
 
 const fromJson = (cols) => cols.map((c) => `json_extract(value, '$.${c}')`).join(", ");
 
-/** One amc.json movie (and its CSV row, private) as an amc_orders row. */
+/** One amc.json movie (and its Cinemoo visit, private) as an amc_orders row. */
 export function orderRow(movie, seq, raw = null) {
 	return {
 		seq,
@@ -107,7 +106,7 @@ export const amcFromRows = (rows, updated) => ({ updated: updated ?? null, movie
 
 /**
  * The statements that replace the whole history with `movies` (raws[i] the
- * CSV row of movies[i]): one batch, so a run lands all at once or not at all.
+ * Cinemoo visit of movies[i]): one batch, so a run lands all at once or not at all.
  */
 export function replaceOrders(movies, raws = [], updated) {
 	const rows = movies.map((m, i) => orderRow(m, i, raws[i]));
@@ -123,7 +122,7 @@ export function replaceOrders(movies, raws = [], updated) {
 
 /**
  * The statements that write these films, keyed as in amc-films.json: added,
- * or replaced whole (the scripts hand back each entry with every field it
+ * or replaced whole (enrich and posters hand back each entry with every field it
  * keeps). Films never deleted.
  */
 export function upsertFilms(entries) {

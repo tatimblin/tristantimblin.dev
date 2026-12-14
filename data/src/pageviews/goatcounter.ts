@@ -1,5 +1,5 @@
-// GoatCounter's API, ported from tools/pageviews (fetch.mjs + lib.mjs), whose
-// comments explain each rule. Ported rather than imported: lib.mjs pulls in
+// GoatCounter's API, ported from tools/pageviews/lib.mjs, whose comments
+// explain each rule. Ported rather than imported: lib.mjs pulls in
 // tools/lib/ledger.mjs, which reads files with node:fs.
 //
 //   GET /api/v0/stats/total?start=&end=   → { stats: [{ day, daily }] }

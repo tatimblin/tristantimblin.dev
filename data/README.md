@@ -82,9 +82,9 @@ they publish only what the site already does.
   **The refresh token rotates on every use**, as Bay Wheels' does: the new
   one is in KV before anything is written to D1, a failed KV write fails
   the run, and nothing else may spend it. Visits become `amc.json`'s movies
-  by `tools/amc/cinemoo.mjs` `visitOrders` (the CSV export's rules: no
-  excluded, refunded, cancelled or unconfirmed visits; theatre wall-clock
-  time; `upcoming` for a booking), and each run replaces `amc_orders`,
+  by `tools/amc/cinemoo.mjs` `visitOrders` (no excluded, refunded,
+  cancelled or unconfirmed visits; theatre wall-clock time; `upcoming` for
+  a booking), and each run replaces `amc_orders`,
   keeping the visit whole in `raw` (PRIVATE: seats, prices, ids). Then
   `amc_films`, hand-editable and never deleted from, gains each new film's
   IMDb id and genre from Wikidata (`tools/amc/enrich.mjs`) and its poster
@@ -122,18 +122,24 @@ they publish only what the site already does.
   access token, then one Seasons query (PLAYER role) answers with the whole
   history. **The refresh token rotates on every use**, as Bay Wheels' does:
   the new one is in KV before anything is written to D1, a failed KV write
-  fails the run, and nothing else may spend it (moved here from the nightly
-  by `.github/workflows/volo-handoff.yml`; `tools/volo/fetch.mjs` takes an
-  access token only). Its own cron, `47 13 * * 3,4`: games are Tuesday
+  fails the run, and nothing else may spend it: Volo is collected only here,
+  on Cloudflare. Its own cron, `47 13 * * 3,4`: games are Tuesday
   nights, and two runs a week spend the token two times, not seven.
-  `tools/volo/lib.mjs` (shared with fetch.mjs) builds the seasons, and each
+  `tools/volo/lib.mjs` builds the seasons, and each
   run replaces `volo_seasons` and `volo_games`; it fails rather than write
   with no registrations, not one recorded result, or fewer seasons or
   results than D1 holds. The snapshot is `src/data/volo.json` byte for
   byte. A game with no recorded result is null, never 0–0. `raw` keeps the
   league's name and deep link (they name the place), so nothing public
   reads it. No import: every run rewrites the whole history. Tools:
-  `seasons`, `recent`, `next`.
+  `seasons`, `recent`, `next`. To re-seed a stranded token, log in with the
+  volo-sports skill, save its refresh token to a private file, and:
+
+  ```sh
+  umask 077  # before saving the token to /tmp/volo-refresh
+  cd data && bunx wrangler@4 kv key put volo_refresh_token --path /tmp/volo-refresh --binding TOKENS --remote
+  rm /tmp/volo-refresh
+  ```
 
 ## Run and deploy
 

@@ -15,7 +15,7 @@ import { contributions, stars, streaks, upstream } from "./tools";
 // lib.mjs's JSDoc-less defaults type its input too narrowly for TS.
 const summarise = summariseJS as unknown as (input: Record<string, unknown>) => ReturnType<typeof summariseJS>;
 
-/** Days the card draws (fetch.mjs DAYS). */
+/** Days the card draws. */
 export const DAYS = 733;
 
 const at = (iso: string) => Math.floor(Date.parse(iso) / 1000);
