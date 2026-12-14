@@ -26,14 +26,16 @@ export interface Source {
 	/** The URL segment, the runs table's `source` and the snapshot's key. */
 	name: string;
 	/** The cron in wrangler.jsonc that runs `collect`. */
-	cron?: string;
+	cron: string;
 	/** Fetches from the outside world and writes D1. Returns rows written. */
-	collect?(env: Env, now: number): Promise<{ rows: number; note?: string }>;
-	/** The widget JSON the site builds from, read from D1. Public: aggregates
-	 *  only, nothing the site doesn't already publish. A string is the file
-	 *  itself (bike's CSV), stored and served as is, as `snapshotType`. */
+	collect(env: Env, now: number): Promise<{ rows: number; note?: string }>;
+	/** The widget data the site builds from, read from D1: JSON, which the
+	 *  nightly formats into its file (tools/data/lib.ts PULLS). Public:
+	 *  aggregates only, nothing the site doesn't already publish. A string is
+	 *  a file that isn't JSON (bike's CSV), stored and served as is, as
+	 *  `snapshotType`. */
 	snapshot?(db: DB, now: number): Promise<unknown>;
-	/** The snapshot's content type, for one that isn't JSON. */
+	/** The content type of a snapshot that isn't JSON. */
 	snapshotType?: string;
 	/** Narrow, capped reads for the chat and MCP. Public too. `env` is for
 	 *  tools that read another Worker (music's day of plays). */
