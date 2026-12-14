@@ -11,10 +11,8 @@
 
 import { z } from "zod";
 import { longDate } from "../format";
-import { HttpsUrl } from "../url";
 import { defineCard } from "./define";
-import { WidgetName } from "./stat";
-import { IsoDate } from "./tally";
+import { HttpsUrl, IsoDate, WidgetName } from "./schema";
 
 export const FilmData = z.object({
 	name: WidgetName.optional(),

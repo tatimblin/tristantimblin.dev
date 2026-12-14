@@ -12,9 +12,8 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import { z } from "zod";
-import { HttpsUrl } from "../url";
 import { defineCard } from "./define";
-import { WidgetName } from "./stat";
+import { HttpsUrl, WidgetName } from "./schema";
 
 /** A post's slug, as the site's urls carry it. */
 export const Slug = z.string().regex(/^[a-z0-9-]+$/);

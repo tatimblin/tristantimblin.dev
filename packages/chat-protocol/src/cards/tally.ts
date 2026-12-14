@@ -24,11 +24,8 @@
 
 import { z } from "zod";
 import { shortDate } from "../format";
-import { HttpsUrl } from "../url";
 import { defineCard } from "./define";
-import { StatFigure, WidgetName } from "./stat";
-
-export const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+import { HttpsUrl, IsoDate, StatFigure, WidgetName } from "./schema";
 
 /** The span a figure covers. */
 export const Window = z.object({

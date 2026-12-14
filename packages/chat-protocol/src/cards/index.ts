@@ -1,5 +1,6 @@
 // Every card kind the core can emit, by `kind@v` (on the wire, a `widget`
-// event). Adding a kind is a module in this folder and a line here;
+// event). Adding a kind is a module in this folder, a line here and its
+// fixtures (fixtures.ts);
 // events.ts checks each widget event's data against this registry, and the
 // page draws what it knows of it.
 

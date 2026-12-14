@@ -14,7 +14,7 @@ name: Deploy site to Cloudflare Pages
 # never need it: the Worker reads the datasets the site publishes
 # (worker/README.md).
 # The data Worker (data/) deploys from master pushes that touch data/** or what
-# it bundles (packages/**, tools/**, src/lib/analytics/**, src/widgets/amc/**),
+# it bundles (packages/domain/**, tools/**, src/lib/analytics/**, src/widgets/amc/**),
 # and manual runs, only while the repository variable DATA_WORKER_DEPLOY is
 # 'true': see the deploy-data job.
 # The nightly data refresh (nightly.yml) pushes with GITHUB_TOKEN, which does NOT
@@ -74,7 +74,7 @@ jobs:
               - '{worker/**,packages/**,src/data/posts.json,src/data/bike-stats.csv}'
               - '!**/*.md'
             data:
-              - '{data/**,packages/**,tools/**,src/lib/analytics/**,src/widgets/amc/**}'
+              - '{data/**,packages/domain/**,tools/**,src/lib/analytics/**,src/widgets/amc/**}'
               - '!**/*.md'
 
   # Layout invariants that only a real engine can confirm — chiefly the homepage's
