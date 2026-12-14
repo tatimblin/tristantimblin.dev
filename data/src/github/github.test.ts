@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { testDB } from "../db.test-helper";
 import { BadInput } from "../source";
+import { GithubContributions, GithubStars, GithubStreaks, GithubUpstream } from "@whois/domain/github";
 import { client } from "./api";
-import { DAYS, github, snapshot } from "./index";
+import { github } from "./index";
+import { DAYS, snapshot } from "./read";
 import { summarise } from "./summarise";
 import { contributions, stars, streaks, upstream } from "./tools";
 
@@ -110,7 +112,7 @@ async function runOnce(db: ReturnType<typeof testDB>, opts: Parameters<typeof fa
 	return { ...r, calls: gh.calls };
 }
 
-describe("collect and snapshot", () => {
+describe("collect", () => {
 	test("the snapshot is summarise() of what the API gave", async () => {
 		const g = await client("t", fakeGitHub().fetcher).gather();
 		const expected = summarise({ ...g, updated: "2026-12-12", dayCount: DAYS });
@@ -133,16 +135,6 @@ describe("collect and snapshot", () => {
 		expect(calls[0]!.headers.get("authorization")).toBe("bearer t");
 		// The past year, its second page, the year before, two pages of stars.
 		expect(calls.map((c) => (c.query.includes("repositories(") ? "stars" : c.query.includes("(from:") ? "before" : "year"))).toEqual(["year", "before", "year", "stars", "stars"]);
-	});
-
-	test("never stores a private repository's name, nor its pull requests", async () => {
-		const db = testDB();
-		await runOnce(db);
-		const dump = JSON.stringify(
-			["github_days", "github_repos", "github_commits", "github_prs", "github_stars", "github_state"].map((t) => db.sqlite.query(`SELECT * FROM ${t}`).all()),
-		);
-		for (const secret of ["secret-engine", "R_secret", "corp/hidden", "private-thing"]) expect(dump).not.toContain(secret);
-		expect(db.sqlite.query("SELECT count(*) AS n FROM github_repos WHERE private = 1 AND name IS NULL AND url IS NULL").get()).toEqual({ n: 2 });
 	});
 
 	test("a rerun replaces the window: idempotent, and dropped commits go", async () => {
@@ -168,6 +160,25 @@ describe("collect and snapshot", () => {
 	});
 });
 
+describe("privacy", () => {
+	test("never stores a private repository's name, nor its pull requests", async () => {
+		const db = testDB();
+		await runOnce(db);
+		const dump = JSON.stringify(
+			["github_days", "github_repos", "github_commits", "github_prs", "github_stars", "github_state"].map((t) => db.sqlite.query(`SELECT * FROM ${t}`).all()),
+		);
+		for (const secret of ["secret-engine", "R_secret", "corp/hidden", "private-thing"]) expect(dump).not.toContain(secret);
+		expect(db.sqlite.query("SELECT count(*) AS n FROM github_repos WHERE private = 1 AND name IS NULL AND url IS NULL").get()).toEqual({ n: 2 });
+	});
+
+	test("no tool names a private repository", async () => {
+		const db = testDB();
+		await runOnce(db);
+		const out = JSON.stringify(await Promise.all(Object.values(github.tools).map((t) => t(db, { days: "730", limit: "50" }, { DB: db }))));
+		for (const secret of ["secret-engine", "R_secret", "corp/hidden", "private-thing"]) expect(out).not.toContain(secret);
+	});
+});
+
 describe("tools", () => {
 	test("contributions over a window", async () => {
 		const db = testDB();
@@ -188,18 +199,20 @@ describe("tools", () => {
 	test("streaks", async () => {
 		const db = testDB();
 		await runOnce(db);
-		const r = (await streaks(db)) as { current: { days: number; to?: string }; longest: { days: number } };
+		const r = GithubStreaks.parse(await streaks(db));
+		expect(r.from).toBe("2024-12-08");
+		expect(r.through).toBe("2026-12-12");
 		// Today has none yet; the run through yesterday still counts.
-		expect(r.current.to).toBe("2026-12-11");
+		expect(r.current).toMatchObject({ through: "2026-12-11" });
 		expect(r.current.days).toBeGreaterThan(0);
-		expect(r.longest.days).toBe(5);
+		expect(r.longest?.days).toBe(5);
 	});
 
 	test("stars and upstream", async () => {
 		const db = testDB();
 		await runOnce(db);
 		expect(await stars(db, { limit: "1" })).toEqual({ stars: 38, repos: 2, top: [{ name: `${ME}/public-site`, url: `https://github.com/${ME}/public-site`, language: "TypeScript", stars: 30 }] });
-		expect(await upstream(db, {})).toEqual({ pullRequests: [{ date: "2026-06-03", repo: "oss/lib", number: 77, url: "https://github.com/oss/lib/pull/77" }] });
+		expect(await upstream(db, {})).toEqual({ pulls: [{ date: "2026-06-03", repo: "oss/lib", number: 77, url: "https://github.com/oss/lib/pull/77" }] });
 	});
 
 	test("bad inputs", async () => {
@@ -210,6 +223,28 @@ describe("tools", () => {
 		// Too many is clamped, not refused; "" is the default.
 		expect(await contributions(db, { days: "731" })).toEqual({ days: 730, contributions: 0 });
 		expect(await contributions(db, { days: "" })).toEqual({ days: 30, contributions: 0 });
-		expect(await streaks(db)).toEqual({ days: 0 });
+	});
+
+	test("nothing stored: the same keys, through null", async () => {
+		const db = testDB();
+		expect(await streaks(db)).toEqual({ from: null, through: null, active: 0, contributions: 0, current: { days: 0 }, longest: null });
+		expect(await stars(db, {})).toEqual({ stars: 0, repos: 0, top: [] });
+		expect(await upstream(db, {})).toEqual({ pulls: [] });
+		// contributions keeps the short empty answer /ask reads: a deferred shape change.
+		expect(await contributions(db, {})).toEqual({ days: 30, contributions: 0 });
+	});
+});
+
+describe("contract", () => {
+	test("every answer, full and empty, parses with its @whois/domain/github schema", async () => {
+		const full = testDB();
+		await runOnce(full);
+		for (const db of [full, testDB()]) {
+			GithubContributions.parse(await contributions(db, { days: "730" }));
+			GithubContributions.parse(await contributions(db, { days: "1" }));
+			GithubStreaks.parse(await streaks(db));
+			GithubStars.parse(await stars(db, { limit: "20" }));
+			GithubUpstream.parse(await upstream(db, {}));
+		}
 	});
 });
