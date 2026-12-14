@@ -1,13 +1,17 @@
 // Cinemoo's MCP server (www.cinemoo.app/api/mcp), the way the Worker reads
 // the A-List history: an OAuth 2.1 refresh grant (a public client, no secret)
 // trades the refresh token in KV for an hour's access token, then
-// list_visits pages through every visit, excluded ones included (the rules
-// that drop them are tools/amc/cinemoo.mjs's).
+// list_visits pages through every visit, excluded ones included; visitOrders
+// (below) drops the ones that don't count and maps the rest to amc.json's
+// movies. AMC's own API refuses every client but the AMC app (a Cloudflare
+// WAF), so the history comes from Cinemoo, which reads the AMC ticket emails
+// Gmail forwards to it.
 //
 // THE REFRESH TOKEN ROTATES ON EVERY USE: ../tokens.ts stores the new one
 // before anything else happens. Never log a token or a response that carries one.
 
 import { rotate, type Tokens } from "../tokens";
+import type { Movie } from "./rows";
 
 /** The KV key the refresh token lives under, in the TOKENS namespace. */
 export const REFRESH_KEY = "cinemoo_refresh_token";
@@ -156,4 +160,101 @@ export async function listVisits(mcp: Awaited<ReturnType<typeof mcpClient>>): Pr
 		if (!r.visits.length || page >= 50) throw new Error(`list_visits kept paging (${visits.length} visits, total ${String(r.total)}).`);
 	}
 	return visits;
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const p2 = (n: number) => String(n).padStart(2, "0");
+
+export interface Showtime {
+	iso: string;
+	date: string;
+	day: string;
+	time: string | null;
+	start: string | null;
+}
+
+/** Wall-clock parts of a showtime: "2024-01-10T19:45", "2024-01-10 7:45 PM",
+ *  "1/10/2024" + "7:45 PM", …  Parsed as local theatre time, never shifted
+ *  through a timezone (a trailing Z/offset is ignored on purpose: the widget
+ *  shows the time printed on the ticket). */
+export function parseShowtime(dateStr: string | null | undefined, timeStr: string | null = ""): Showtime | null {
+	const s = `${dateStr ?? ""} ${timeStr ?? ""}`.trim();
+	let y = 0;
+	let mo = 0;
+	let d = 0;
+	let m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+	if (m) [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+	else if ((m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/))) {
+		[mo, d, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+		if (y < 100) y += 2000;
+	} else if ((m = s.match(/([A-Za-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})/))) {
+		const name = m[1]!.slice(0, 3).toLowerCase();
+		mo = MONTHS.findIndex((n) => n.toLowerCase().startsWith(name)) + 1;
+		[d, y] = [Number(m[2]), Number(m[3])];
+	}
+	if (!m || !(y > 1900 && mo >= 1 && mo <= 12 && d >= 1)) return null;
+	const iso = `${y}-${p2(mo)}-${p2(d)}`;
+	const out: Showtime = {
+		iso,
+		date: `${MONTHS[mo - 1]} ${d}, ${y}`,
+		day: DAYS[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()]!,
+		time: null,
+		start: null,
+	};
+	// The time: after the date in an ISO stamp, or anywhere in the rest.
+	const rest = s.replace(m[0], " ");
+	const t = rest.match(/(?:T|\s|^)(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\s*([AaPp])?\.?[Mm]?\.?/);
+	if (t) {
+		let h = Number(t[1]);
+		const ap = t[3]?.toLowerCase();
+		if (ap === "p" && h < 12) h += 12;
+		if (ap === "a" && h === 12) h = 0;
+		out.start = `${iso}T${p2(h)}:${t[2]}`;
+		out.time = `${h % 12 || 12}:${t[2]}${h < 12 ? "am" : "pm"}`;
+	}
+	return out;
+}
+
+/** A movie amc.json already has, by lowercased name: its AMC id and poster carry over. */
+export type Known = Map<string, Pick<Movie, "id" | "poster">>;
+
+/** Which visits count, each as amc.json's movie with the visit itself (what
+ *  D1 keeps privately: seats, price, ids), oldest first. A visit's time is
+ *  "19:45:00"; needsReview marks an import Cinemoo wants confirmed. `now`'s
+ *  date is read in the runner's zone (UTC on the Worker) to mark a booking
+ *  `upcoming`. */
+export function visitOrders(visits: Visit[], known: Known = new Map(), now = new Date()): { movie: Movie; raw: Visit }[] {
+	const today = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`;
+	const orders: { movie: Movie; raw: Visit }[] = [];
+	for (const v of visits) {
+		const name = typeof v?.title === "string" ? v.title.trim() : "";
+		if (!name) continue;
+		// An import Cinemoo flagged "please check" carries the email subject
+		// as its title until it is confirmed in the app; it is not a film yet.
+		if (/order number/i.test(name)) continue;
+		if (v.needsReview === true) continue;
+		if (/refund|cancel|review|check|fail|unread|pending/i.test(v.status ?? "")) continue;
+		if (v.excluded === true) continue;
+		const when = parseShowtime(v.date, v.time ?? "");
+		if (!when) continue;
+		const prior = known.get(name.toLowerCase());
+		orders.push({
+			movie: {
+				id: prior?.id ?? null,
+				name,
+				poster: prior?.poster ?? null,
+				theatre: String(v.theatre ?? "").trim() || null,
+				date: when.date,
+				time: when.time,
+				day: when.day,
+				iso: when.iso,
+				start: when.start,
+				...(when.iso > today ? { upcoming: true as const } : {}),
+			},
+			raw: v,
+		});
+	}
+	const at = (m: Movie) => String(m.start ?? m.iso);
+	return orders.sort((a, b) => at(a.movie).localeCompare(at(b.movie)));
 }

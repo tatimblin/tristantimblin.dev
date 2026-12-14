@@ -5,7 +5,7 @@
 // Every length here is in the mock's units: the design was drawn on a 210px
 // 1×1 (/tmp/amc-mock v5 B1), and ./fan.ts scales them all by the card's own
 // size (`u`), so the card is the same drawing at any cell size.
-import { GENRES, type Genre } from "./genres";
+import { GENRES, type Genre } from "@whois/domain/amc";
 import { MONTHS } from "../../lib/format";
 
 export interface FilmLike {

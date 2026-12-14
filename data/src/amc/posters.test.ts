@@ -1,6 +1,6 @@
 // The TMDB poster step on a mocked fetch. Nothing here talks to TMDB.
 import { describe, expect, test } from "bun:test";
-import { cinemooPosters, pickMovie, posters, RECHECK_DAYS, resolvePoster, tmdbClient, tokenAuth } from "./posters.mjs";
+import { cinemooPosters, pickMovie, posters, RECHECK_DAYS, resolvePoster, tmdbClient, tokenAuth } from "./posters";
 
 const V3 = "0123456789abcdef0123456789abcdef";
 const V4 = "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJ4In0.c2lnbmF0dXJl";

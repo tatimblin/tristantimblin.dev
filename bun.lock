@@ -35,6 +35,9 @@
     },
     "data": {
       "name": "tristantimblin-data",
+      "dependencies": {
+        "@whois/domain": "workspace:*",
+      },
     },
     "packages/domain": {
       "name": "@whois/domain",

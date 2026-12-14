@@ -120,7 +120,7 @@ describe("amc", () => {
 	const amc = () => JSON.parse(amcText);
 	const films = () => JSON.parse(filmsText);
 
-	test("one snapshot, two files, as cinemoo.mjs and enrich.mjs wrote them", () => {
+	test("one snapshot, two files, as the data Worker's snapshot writes them", () => {
 		expect(amcFiles({ amc: amc(), films: films() })).toEqual([amcText, filmsText]);
 		expect(PULLS.amc.files.map((f) => f.file)).toEqual(["src/data/amc.json", "src/data/amc-films.json"]);
 		expect(PULLS.amc.maxAgeMs).toBeUndefined();

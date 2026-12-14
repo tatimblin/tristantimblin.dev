@@ -1,14 +1,13 @@
 // AMC A-List films — read at build time from amc.json (the tickets, written by
-// tools/amc/cinemoo.mjs) joined with amc-films.json (each film's IMDb id and
-// genre bucket, written by tools/amc/enrich.mjs and hand-editable). Amc.astro
+// data/src/amc/cinemoo.ts) joined with amc-films.json (each film's IMDb id and
+// genre bucket, written by data/src/amc/enrich.ts and hand-editable). Amc.astro
 // hands the result to the client as JSON; ./arc.ts lays it out.
 import amc from "../../data/amc.json";
 import cache from "../../data/amc-films.json";
-import { asGenre, filmKey, type Genre } from "./genres";
+import { asGenre, filmKey, filmPoster, type Genre } from "@whois/domain/amc";
 import { MONTHS } from "../../lib/format";
-import { filmPoster } from "./poster";
 
-export { POSTER_WIDTH, posterUrl, TMDB_IMAGES, TMDB_SIZE, tmdbPosterUrl } from "./poster";
+export { POSTER_WIDTH, posterUrl, TMDB_IMAGES, TMDB_SIZE, tmdbPosterUrl } from "@whois/domain/amc";
 
 /** One film as the client sees it: short keys, since all of them ship in the
  *  page. */
@@ -43,7 +42,7 @@ export interface CacheEntry {
 	primary_genre?: string;
 	amc_id?: string | null;
 	poster?: string | null;
-	/** TMDB's movie id and poster path ("/abc.jpg"), from tools/amc/posters.mjs. */
+	/** TMDB's movie id and poster path ("/abc.jpg"), from data/src/amc/posters.ts. */
 	tmdb_id?: number | null;
 	tmdb_poster?: string | null;
 	/** When TMDB last had no poster for it (YYYY-MM-DD). */

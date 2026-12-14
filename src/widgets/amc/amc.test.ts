@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildFilms, getFilms, imdbHref, isoDate, posterUrl, tmdbPosterUrl, type CacheEntry } from "./amc";
-import { asGenre, filmKey, genreBucket, GENRES } from "./genres";
+import { asGenre, filmKey, genreBucket, GENRES } from "@whois/domain/amc";
 import cache from "../../data/amc-films.json";
 import amc from "../../data/amc.json";
 import { upcomingCache, upcomingMovies } from "../../../tests/fixtures/amc";
@@ -54,7 +54,7 @@ describe("the cache", () => {
 	test("covers every film in amc.json, each in a known bucket", () => {
 		const c = cache as Record<string, CacheEntry>;
 		// A booked film Wikidata can't place yet is retried, not cached
-		// (tools/amc/enrich.mjs), so only films already seen must be covered.
+		// (data/src/amc/enrich.ts), so only films already seen must be covered.
 		for (const m of amc.movies) if (!("upcoming" in m && m.upcoming)) expect(c[filmKey(m.name)]).toBeDefined();
 		for (const e of Object.values(c)) expect(GENRES).toContain(e.primary_genre as (typeof GENRES)[number]);
 	});
