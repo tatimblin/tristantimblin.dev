@@ -43,9 +43,9 @@ export async function run(env: Env, s: Source, now = Math.floor(Date.now() / 100
 			.bind(Math.floor(Date.now() / 1000), ok ? 1 : 0, rows, error, meta.last_row_id)
 			.run();
 	try {
-		const r = await s.collect!(env, now);
+		const r = await s.collect(env, now);
 		if (s.snapshot) {
-			// A string is the file itself (snapshotType); the column is still `json`.
+			// A string is a non-JSON file (snapshotType); the column is still `json`.
 			const out = await s.snapshot(db, now);
 			const json = typeof out === "string" ? out : JSON.stringify(out);
 			await db
@@ -64,7 +64,7 @@ export async function run(env: Env, s: Source, now = Math.floor(Date.now() / 100
 
 export default class Data extends WorkerEntrypoint<Env> {
 	async scheduled(controller: { cron: string }) {
-		const due = SOURCES.filter((s) => s.collect && s.cron === controller.cron);
+		const due = SOURCES.filter((s) => s.cron === controller.cron);
 		const failed: string[] = [];
 		for (const s of due) await run(this.env, s).catch(() => failed.push(s.name));
 		if (failed.length) throw new Error(`failed: ${failed.join(", ")}`);

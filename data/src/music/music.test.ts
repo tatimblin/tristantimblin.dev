@@ -152,7 +152,7 @@ describe("collect", () => {
 		const real = globalThis.fetch;
 		globalThis.fetch = fetched as unknown as typeof fetch;
 		try {
-			await expect(music.collect!({ DB: testDB() }, NOW)).rejects.toThrow("LISTENBRAINZ_USER is not set.");
+			await expect(music.collect({ DB: testDB() }, NOW)).rejects.toThrow("LISTENBRAINZ_USER is not set.");
 			expect(fetched).not.toHaveBeenCalled();
 		} finally {
 			globalThis.fetch = real;

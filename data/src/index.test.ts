@@ -49,7 +49,7 @@ describe("registration", () => {
 	test("the crons in wrangler.jsonc are exactly the sources' crons", () => {
 		const wrangler = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
 		const crons: string[] = JSON.parse(wrangler.match(/"crons":\s*(\[[^\]]*\])/)![1]!);
-		expect(new Set(crons)).toEqual(new Set(SOURCES.flatMap((s) => (s.cron ? [s.cron] : []))));
+		expect(new Set(crons)).toEqual(new Set(SOURCES.map((s) => s.cron)));
 	});
 
 	test("every source with a snapshot is pulled by the nightly", () => {
