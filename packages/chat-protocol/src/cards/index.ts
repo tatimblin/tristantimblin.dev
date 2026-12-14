@@ -10,13 +10,14 @@ import { list } from "./list";
 import { quote } from "./quote";
 import { stat } from "./stat";
 import { tally } from "./tally";
+import { theme } from "./theme";
 
-export { film, list, quote, stat, tally };
+export { film, list, quote, stat, tally, theme };
 export type { DefinedCard, Widget } from "./define";
 
 export const CARDS: ReadonlyMap<string, DefinedCard> = (() => {
 	const m = new Map<string, DefinedCard>();
-	for (const w of [stat, list, quote, tally, film] as DefinedCard[]) {
+	for (const w of [stat, list, quote, tally, film, theme] as DefinedCard[]) {
 		if (m.has(w.key)) throw new Error(`duplicate widget ${w.key}`);
 		m.set(w.key, w);
 	}

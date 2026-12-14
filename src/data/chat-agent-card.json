@@ -1,0 +1,133 @@
+{
+	"protocolVersion": "0.3.0",
+	"name": "Uploaded Tristan",
+	"description": "An uploaded copy of Tristan Timblin, a software engineer in San Francisco: it answers from what his site publishes (his bike rides, what he's listening to, who he is, how often he does things, the movies he sees and what he's written) and can change the colours of the page it shares with a visitor. Each conversation is a session (its contextId): every reply carries the session's link, and a change made in it shows on every page open on that link, for a day after its last change.",
+	"preferredTransport": "JSONRPC",
+	"version": "1.0.0",
+	"provider": {
+		"organization": "Tristan Timblin",
+		"url": "https://tristantimblin.dev/"
+	},
+	"documentationUrl": "https://tristantimblin.dev/chat/",
+	"capabilities": {
+		"streaming": false,
+		"pushNotifications": false,
+		"stateTransitionHistory": false
+	},
+	"defaultInputModes": [
+		"text/plain"
+	],
+	"defaultOutputModes": [
+		"text/plain",
+		"application/json"
+	],
+	"skills": [
+		{
+			"id": "rides",
+			"name": "his bike rides",
+			"description": "Tristan's Bay Wheels bike riding, from his ride log. With month \"all\": lifetime miles, rides and average speed (for his whole Bay Wheels account, including riding from before the log), plus the last 7 days. With a month: that month's miles and rides, and the days the figure really covers. The daily log starts in late 2025 (logStart); sinceLogStart is the riding since then, which is less than the lifetime total. Pick view \"by_day\" when the question is about recent days, a week or a day-by-day breakdown; view \"best\" for the furthest, longest or biggest day (\"when did you ride the furthest?\", \"best day in October\"), the top days by miles since the log began (month \"all\") or in a month; otherwise \"total\". With by_day, weeks_ago picks the 7 days (\"the week before\" is one more than the week already shown). The log keeps daily totals, not single rides, so it can't tell the longest single ride. The days are the log's, which ends on asOf, usually yesterday.",
+			"tags": [
+				"read-only",
+				"rides"
+			],
+			"examples": [
+				"how far have you biked?",
+				"how much did you ride last month?"
+			]
+		},
+		{
+			"id": "now_playing",
+			"name": "what he's listening to",
+			"description": "What Tristan is playing on Spotify right now, or the last thing he played.",
+			"tags": [
+				"read-only",
+				"now_playing"
+			],
+			"examples": [
+				"what are you listening to?"
+			]
+		},
+		{
+			"id": "profile",
+			"name": "who he is",
+			"description": "Public facts about Tristan himself, as his site publishes them: topic \"overview\" (name, role, city), \"work\" (his role; where he works now isn't uploaded), \"location\" (the city he lives in), \"links\" (his site, posts, GitHub, LinkedIn, Bluesky) or \"chat\" (what this chat is). Nothing else about him is known: for anything these don't cover, call decline.",
+			"tags": [
+				"read-only",
+				"profile"
+			],
+			"examples": [
+				"what do you do?"
+			]
+		},
+		{
+			"id": "activity",
+			"name": "how often he does things",
+			"description": "How many times Tristan did something over a period, as a count card. source \"gym\" (his Hevy workout log, Monday-to-Sunday weeks through yesterday; his plan is Tuesday to Saturday): measure \"days\" (days trained) or \"workouts\"; period \"this_week\" or \"last_week\". source \"code\" (his GitHub contribution calendar: commits, pull requests, issues, reviews): measure \"contributions\" or \"days\" (days with any); any week period, \"last_7_days\" and \"last_30_days\" being rolling. source \"bike\" (his Bay Wheels ride log): measure \"rides\", period \"this_month\" or \"last_month\" (calendar months). A pair the source can't answer is refused with the reason.",
+			"tags": [
+				"read-only",
+				"activity"
+			],
+			"examples": [
+				"how many days did you train this week?"
+			]
+		},
+		{
+			"id": "movies",
+			"name": "the movies he sees",
+			"description": "The movies Tristan sees with his AMC A-List, one card a film with its poster. when \"next\": what he's booked to see, soonest first (nothing booked is an empty answer: say so). when \"recent\": the films he's seen, newest first. limit: how many films, 1 to 3.",
+			"tags": [
+				"read-only",
+				"movies"
+			],
+			"examples": [
+				"what movie are you seeing next?"
+			]
+		},
+		{
+			"id": "posts",
+			"name": "what he's written",
+			"description": "Searches Tristan's own posts (written pieces at /txt) and demos (interactive experiments at /demo) on his site. Call it for \"what have you written about…\", \"do you have a post on…\", \"any demos?\", \"show me a demo\", \"your latest post\" or \"what did you write recently?\". Returns each match's slug, title, kind, number (\"txt / 005\"), date, one-line description and the passage of it that matched best, word for word: say nothing about a post beyond them, and for more of what one says (\"what's it about?\", \"how does it work?\") call writing with its slug in posts. No matches means nothing he's written is about that: say so, and don't offer unrelated posts.",
+			"tags": [
+				"read-only",
+				"posts"
+			],
+			"examples": [
+				"what have you written lately?"
+			]
+		},
+		{
+			"id": "writing",
+			"name": "what he's written",
+			"description": "Reads Tristan's posts for a question, and returns two pools to pick a line from: articles (the posts most about it, each whole, its best lines marked) and lines (the passages that mention it most across every post, with whether that post is about it or mentions it in passing). Call it for his view on a topic he's written about (\"what do you think about internal tools?\"), for what a post says (\"what's it about?\", \"how does it work?\": pass the post on screen), and to find something he said (\"did you ever mention Tailscale?\", \"quote what you said about the window control\"). Then call quote to show the line.",
+			"tags": [
+				"read-only",
+				"posts"
+			],
+			"examples": []
+		},
+		{
+			"id": "quote",
+			"name": "what he's written",
+			"description": "Shows lines from Tristan's posts as cards, after writing read them: each card is the post's own words with a link to read it there. Pass each line's post slug and its exact words (one unbroken run of at least five words, no ellipsis inside, never someone else's words the post quotes). A line that isn't the post's own words comes back as an error with the reason: fix it and call again. For another line of a post read in an earlier turn (kept abbreviated), call writing with it again first.",
+			"tags": [
+				"read-only",
+				"posts"
+			],
+			"examples": []
+		},
+		{
+			"id": "set_theme",
+			"name": "the page's colours",
+			"description": "Changes this chat page's colours to a preset: paper (the default), night, sky or matcha. The change goes to the conversation's session, so anyone with its link sees it, and it lasts 24 hours after the last change. paper resets it. Draws a small card with the preset.",
+			"tags": [
+				"session",
+				"theme",
+				"write"
+			],
+			"examples": [
+				"set the theme to night",
+				"reset the theme"
+			]
+		}
+	]
+}

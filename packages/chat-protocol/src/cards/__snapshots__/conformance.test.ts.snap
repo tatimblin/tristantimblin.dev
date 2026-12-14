@@ -19,3 +19,7 @@ exports[`tally@1 text: written, deterministic, pinned 2`] = `"bay wheels · Nove
 exports[`film@1 text: written, deterministic, pinned 1`] = `"You Can See Everything: seen Saturday, November 21, 2026 (Drama)"`;
 
 exports[`film@1 text: written, deterministic, pinned 2`] = `"A film whose name runs on long enough to be cut at forty columns: Part Two: booked for Friday, December 18, 2026"`;
+
+exports[`theme@1 text: written, deterministic, pinned 1`] = `"theme: night (shared on this link for 24 hours)"`;
+
+exports[`theme@1 text: written, deterministic, pinned 2`] = `"theme: paper"`;

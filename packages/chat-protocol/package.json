@@ -10,6 +10,7 @@
     "./events": "./src/events.ts",
     "./format": "./src/format.ts",
     "./sanitize": "./src/sanitize.ts",
+    "./session": "./src/session.ts",
     "./transcript": "./src/transcript.ts",
     "./url": "./src/url.ts"
   },

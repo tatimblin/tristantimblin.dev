@@ -20,6 +20,8 @@ import { turnRecord } from "./transcript";
 import type { Transcript, TranscriptRound, TranscriptTurn } from "@whois/chat-protocol/transcript";
 
 import type { Load } from "./source";
+import type { SessionPort } from "../session/port";
+import type { SessionView } from "@whois/chat-protocol/session";
 
 export type { Outcome, ToolCall } from "./capability";
 export type { Load } from "./source";
@@ -41,6 +43,15 @@ export interface Turn {
 	rounds: TranscriptRound[];
 	/** Fires when the visitor has gone: stop the model. */
 	signal?: AbortSignal;
+	/** Opens the request's session for a tool that changes it. */
+	session?: () => SessionPort;
+}
+
+/** The session a request runs in (session/port.ts sessionFor): opened by
+ *  the first tool that needs it; `used` says which one, after. */
+export interface AskSession {
+	open?: () => SessionPort;
+	used(): { id: string; view: SessionView } | null;
 }
 
 /** Answers a typed question: every event after `start`, ending with `done`
@@ -73,6 +84,9 @@ export interface AskOptions {
 	note?: string;
 	/** Fires when the visitor has gone. */
 	signal?: AbortSignal;
+	/** The request's session: tools that change something change it there,
+	 *  and an answer that used it says so (a `session` event before `done`). */
+	session?: AskSession;
 }
 
 /** Why a typed question gets no model, and what the visitor reads. */
@@ -189,7 +203,7 @@ export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGe
 	// Each call sees the calls before this round (quote checks against what
 	// writing read) and the conversation so far.
 	const turn = { ran: ran.map((r) => ({ name: r.call.name, ok: r.ok, result: r.result })), history: t.history };
-	const pending = calls.map((call) => t.registry.run(call, { load: t.load, today: t.today, turn }));
+	const pending = calls.map((call) => t.registry.run(call, { load: t.load, today: t.today, turn, ...(t.session ? { session: t.session } : {}) }));
 	// Nothing may reject unawaited if the visitor leaves early.
 	for (const p of pending) p.catch(() => {});
 	for (const line of lines) yield { ...line, state: "running" };
@@ -254,11 +268,14 @@ export async function* ask(question: string, load: Load, opts: AskOptions = {}):
 	const q = cleanLine(question.slice(0, MAX_QUESTION), { collapse: true });
 	const today = opts.today ?? localDate();
 	const t: Turn = { load, today, registry: reg, id: ids(), stuck: false, history: opts.history ?? [], rounds: [], signal: opts.signal };
+	if (opts.session?.open) t.session = opts.session.open;
 	yield start(t.id);
 	if (opts.note) yield { type: "note", id: t.id("n"), text: opts.note };
 	const words = shown();
 	for await (const e of answer(q, t, opts)) {
 		if (e.type === "done") {
+			const used = opts.session?.used();
+			if (used) yield { type: "session", id: t.id("k"), session: used.id, expiresAt: used.view.expiresAt };
 			if (opts.onTurn) yield* await opts.onTurn(q ? turnRecord(q, t.rounds, words.text()) : null);
 			return yield e;
 		}

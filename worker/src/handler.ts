@@ -1,7 +1,11 @@
 // The /ask Worker's request handling, apart from its loader (src/index.ts,
 // src/load.ts) so tests can hand it any data.
 //
-//   POST /ask  {"q": "and the week before?", "state": {…}}   a conversation
+//   POST /ask  {"q": "and the week before?", "state": {…}, "session"?: "<id>"}   a conversation
+//   GET  /session/<id>        {"type": "view", "view": {"theme": "night"}, "expiresAt": …}, or 404
+//   GET  /session/<id>/live   a WebSocket: that view now, then after every change
+//   POST /a2a                 an agent, over A2A (a2a.ts)
+//   GET  /.well-known/agent-card.json   the agent card (agent-card.ts)
 //   GET  /budget   (with the BUDGET_READ_TOKEN)   {"spentUsd": 0.42, "capUsd": 2}
 //
 // Each answer is a stream of events (NDJSON), one object per line, as
@@ -14,6 +18,13 @@
 // conversation over, with a note saying so; with no signing key (a deploy
 // without CHAT_SIGNING_KEY) every question stands alone and no state goes
 // out.
+//
+// A SESSION (session/, @whois/chat-protocol/session) is what a
+// conversation shares with whoever holds its link: the page's view (its
+// theme), changed by tools with an `effect`. POST /ask may name one; a
+// tool that changes something opens it (a new one if none was named), and
+// the answer ends with a `session` event naming it. An agent's A2A
+// contextId is its session's id. Each expires a day after its last change.
 //
 // The visitor leaving (the request's signal, or the response stream
 // cancelled) stops the answer, and with it the model's stream.
@@ -37,6 +48,9 @@ import type { Transcript, TranscriptTurn } from "@whois/chat-protocol/transcript
 import { anthropicStream, chooseModel, isLocalSite, type Log, type StreamMessage } from "./ai/claude";
 import { claudeModel } from "./ai/converse";
 import { budgeted, BUDGET_INSTANCE, type BudgetNamespace } from "./budget/gate";
+import { sessionFor, sessionId, type SessionNamespace } from "./session/port";
+import { a2a } from "./a2a";
+import { agentCard } from "./agent-card";
 
 /** The part of the Workers rate limit binding this file uses. */
 export interface RateLimit {
@@ -78,6 +92,10 @@ export interface Env {
 	/** "true" lets CLAUDE_MODEL apply away from local dev. Unset in
 	 *  wrangler.jsonc on purpose. */
 	ALLOW_CLAUDE_MODEL?: string;
+	/** The sessions' Durable Object (wrangler.jsonc). Without it there are
+	 *  no sessions: a tool that changes something changes only the page
+	 *  that asked, and an agent's turns stand alone. */
+	SESSION?: SessionNamespace;
 }
 
 /** A loader made per request, so its log lines carry the conversation
@@ -233,7 +251,7 @@ async function limited(env: Env, req: Request, q: string, log: Log): Promise<boo
 }
 
 /** A POST body, read up to MAX_BODY bytes: its text, or "too big". */
-async function readBody(req: Request): Promise<string | "too big"> {
+export async function readBody(req: Request): Promise<string | "too big"> {
 	const declared = Number(req.headers.get("content-length"));
 	if (Number.isFinite(declared) && declared > MAX_BODY) return "too big";
 	if (!req.body) return "";
@@ -259,14 +277,15 @@ async function readBody(req: Request): Promise<string | "too big"> {
 	return new TextDecoder().decode(all);
 }
 
-/** A POST /ask body: the question, and the state the last answer ended with. */
-function parseBody(text: string): { q: string; state?: unknown } | null {
+/** A POST /ask body: the question, the state the last answer ended with,
+ *  and the session it runs in. */
+function parseBody(text: string): { q: string; state?: unknown; session?: unknown } | null {
 	try {
 		const b = JSON.parse(text) as unknown;
 		if (!b || typeof b !== "object" || Array.isArray(b)) return null;
-		const { q, state } = b as { q?: unknown; state?: unknown };
+		const { q, state, session } = b as { q?: unknown; state?: unknown; session?: unknown };
 		if (typeof q !== "string") return null;
-		return { q, ...(state != null ? { state } : {}) };
+		return { q, ...(state != null ? { state } : {}), ...(session != null ? { session } : {}) };
 	} catch {
 		return null;
 	}
@@ -282,31 +301,73 @@ export interface Deps {
 	waitUntil?: (p: Promise<unknown>) => void;
 }
 
-export async function handle(req: Request, env: Env, { load, connect = anthropicStream, log = console.log, waitUntil }: Deps): Promise<Response> {
+export async function handle(req: Request, env: Env, deps: Deps): Promise<Response> {
 	const url = new URL(req.url);
 	if (req.method === "GET" && url.pathname === "/budget") return budgetStatus(req, env);
+	if (req.method === "GET" && url.pathname === "/.well-known/agent-card.json")
+		return Response.json(agentCard(url.origin, env.SITE_URL), { headers: { "access-control-allow-origin": "*", "cache-control": "public, max-age=3600" } });
+	if (url.pathname === "/a2a") return a2a(req, env, deps);
 	const origin = allowedOrigin(req.headers.get("origin"));
 	const cors: Record<string, string> = origin
 		? { "access-control-allow-origin": origin, vary: "origin", "access-control-allow-headers": "content-type" }
 		: {};
 	if (req.method === "OPTIONS")
-		return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "POST", "access-control-max-age": "86400" } });
+		return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET, POST", "access-control-max-age": "86400" } });
+	const sess = /^\/session\/([^/]+)(\/live)?$/.exec(url.pathname);
+	if (sess) return session(req, env, sess[1]!, !!sess[2], origin, cors);
 	if (url.pathname !== "/ask") return new Response("Not found", { status: 404, headers: cors });
 	if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: cors });
 
 	const text = await readBody(req);
 	if (text === "too big") return new Response(`Requests are capped at ${MAX_BODY} bytes`, { status: 413, headers: cors });
 	const body = parseBody(text);
-	if (!body) return new Response('Expected JSON: {"q": "...", "state"?: {...}}', { status: 400, headers: cors });
-	const { q, state } = body;
-	if (q.length > MAX_QUESTION) return new Response(`Questions are capped at ${MAX_QUESTION} characters`, { status: 413, headers: cors });
+	if (!body) return new Response('Expected JSON: {"q": "...", "state"?: {...}, "session"?: "..."}', { status: 400, headers: cors });
+	if (body.q.length > MAX_QUESTION) return new Response(`Questions are capped at ${MAX_QUESTION} characters`, { status: 413, headers: cors });
 
 	// The visitor leaving, by either road, stops the answer.
 	const leave = new AbortController();
 	const gone = () => leave.abort();
 	if (req.signal?.aborted) gone();
 	else req.signal?.addEventListener("abort", gone, { once: true });
+	const { events } = await converse(req, env, deps, { ...body, signal: leave.signal });
+	return stream(events, cors, gone);
+}
 
+/** GET /session/<id>: its view and expiry (a 404 once it has expired, or
+ *  for an id that isn't one). /live: a WebSocket to the session's Durable
+ *  Object, for a page on an allowed origin only. */
+async function session(req: Request, env: Env, raw: string, live: boolean, origin: string | null, cors: Record<string, string>): Promise<Response> {
+	const headers = { ...cors, "cache-control": "no-store" };
+	const id = sessionId(raw);
+	if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers });
+	if (!id || !env.SESSION) return new Response("Not found", { status: 404, headers });
+	try {
+		const stub = env.SESSION.getByName(id);
+		if (live) {
+			if (!origin) return new Response("Forbidden", { status: 403 });
+			return await stub.fetch(req);
+		}
+		const v = await stub.read();
+		return v ? Response.json(v, { headers }) : new Response("Not found", { status: 404, headers });
+	} catch {
+		return new Response("Session unreachable", { status: 503, headers });
+	}
+}
+
+/** One question in a conversation, as /ask and /a2a both ask it. */
+export interface Asked {
+	q: string;
+	/** The signed state the conversation's last answer ended with. */
+	state?: unknown;
+	/** The session it runs in, by id (a new one, if a tool needs it). */
+	session?: unknown;
+	signal: AbortSignal;
+}
+
+/** Answers one question: the state checked, the model behind its limits
+ *  and the day's budget, the session opened when a tool needs it. The
+ *  events, ready to stream or collect. */
+export async function converse(req: Request, env: Env, { load, connect = anthropicStream, log = console.log, waitUntil }: Deps, { q, state, session, signal }: Asked) {
 	// A conversation: only with a key to sign it.
 	const key = signingKey(env, log);
 	// The conversation: its id and the turns before this one (a new one
@@ -323,7 +384,7 @@ export async function handle(req: Request, env: Env, { load, connect = anthropic
 	const turnLog = tagged(log, { cid, turn: turns + 1 });
 	// What the model spends this turn, for the budget's settle.
 	let spent = 0;
-	const opts: AskOptions = { ...options(env, connect, turnLog, (m) => (spent += m)), signal: leave.signal };
+	const opts: AskOptions = { ...options(env, connect, turnLog, (m) => (spent += m)), signal, session: sessionFor(env.SESSION, session) };
 	if (key) {
 		if (refused) {
 			turnLog(JSON.stringify({ event: "chat_state", refused }));
@@ -348,5 +409,5 @@ export async function handle(req: Request, env: Env, { load, connect = anthropic
 	if (opts.model)
 		opts.model = budgeted(opts.model, { budget: env.BUDGET, id: `${cid}:${turns + 1}:${newCid()}`, spent: () => spent, log: turnLog, waitUntil });
 	const loader = typeof load === "function" ? load : load.forLog(turnLog);
-	return stream(ask(q, loader, opts), cors, gone);
+	return { events: ask(q, loader, opts) };
 }

@@ -8,6 +8,8 @@ import { workerLoader } from "./load";
 
 /** The daily budget's Durable Object class (wrangler.jsonc). */
 export { Budget } from "./budget/do";
+/** The sessions' Durable Object class (wrangler.jsonc). */
+export { Session } from "./session/do";
 
 /** Values loaded in this isolate, shared across its requests. */
 const memo = new Map<string, { until: number; value: unknown }>();

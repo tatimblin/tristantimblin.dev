@@ -32,6 +32,7 @@ import { cleanDeep, cleanLine, cleanText } from "@whois/chat-protocol/sanitize";
 import { canonical } from "./transcript";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import type { Load, RpcInput, Source } from "./source";
+import type { SessionPort } from "../session/port";
 
 export type { Widget } from "@whois/chat-protocol/cards";
 
@@ -45,6 +46,12 @@ export interface ToolContext {
 	 *  A tool that checks its input against what was read (quote, against
 	 *  the posts writing returned) reads it; absent, it checks less. */
 	turn?: TurnContext;
+	/** The session the request runs in (session/port.ts), opened when
+	 *  called: a new one if the request named none. Only a capability with
+	 *  an `effect` calls it. Absent where there are no sessions (tests, a
+	 *  Worker without the binding): the tool then changes only the page
+	 *  that asked. */
+	session?: () => SessionPort;
 }
 
 /** What a call can see of the turn it's in. */
@@ -100,6 +107,12 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  opening, help or the prompt's topics on its own, and needs no
 	 *  suggestion. */
 	partOf?: string;
+	/** What the tool changes, for one that does something rather than tell
+	 *  something: "view", the session's view (@whois/chat-protocol/session),
+	 *  which every page on its link shows. Not a topic: it isn't named in
+	 *  the opening, help or the prompt's topics, and needs no suggestion.
+	 *  Its route says when to call it. */
+	effect?: "view";
 	/** "third-party" when results carry strings Tristan didn't write (song
 	 *  titles): `run`'s result is cleaned (@whois/chat-protocol/sanitize) before anything
 	 *  is derived from it, and the prompt treats it as data. */
@@ -277,8 +290,10 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	for (const c of capabilities)
 		if (c.partOf && (!caps.has(c.partOf) || caps.get(c.partOf)!.partOf)) throw new Error(`${c.name}: partOf ${c.partOf} isn't a topic`);
 	/** The capabilities that are topics of their own: what the opening,
-	 *  help and the prompt name. Each needs a suggestion: the opening's link. */
-	const topical = capabilities.filter((c) => !c.partOf);
+	 *  help and the prompt name. Each needs a suggestion: the opening's link.
+	 *  A tool with an `effect` changes things rather than tells them: not a
+	 *  topic. */
+	const topical = capabilities.filter((c) => !c.partOf && !c.effect);
 	for (const c of topical) if (!c.suggestions.length) throw new Error(`${c.name} has no suggestions`);
 
 	// Sources by name: one definition per name, shared by whoever reads it.
@@ -495,7 +510,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 
 	return {
 		capabilities,
-		/** The capabilities that are topics of their own (not `partOf`). */
+		/** The capabilities that are topics of their own (not `partOf`, no
+		 *  `effect`). */
 		topical,
 		/** Every source a capability reads, by name. */
 		sources,

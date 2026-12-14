@@ -9,6 +9,7 @@ import type { ListData } from "./list";
 import type { QuoteLineData } from "./quote";
 import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
+import type { ThemeData } from "./theme";
 
 interface Fixture<T> {
 	full: T;
@@ -114,4 +115,8 @@ export const FIXTURES = {
 			day: "Friday",
 		},
 	} satisfies Fixture<FilmData>,
+	"theme@1": {
+		full: { preset: "night", shared: true, expiresAt: 1797292800000 },
+		minimal: { preset: "paper" },
+	} satisfies Fixture<z.input<typeof ThemeData>>,
 } satisfies Record<string, Fixture<unknown>>;

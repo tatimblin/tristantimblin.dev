@@ -42,6 +42,7 @@ import { sentencesOf } from "../src/sources/posts-search";
 import type { WritingResult } from "../src/sources/posts-writing";
 import { DEFAULT_DATA } from "./run";
 import { stubLive } from "../test-support/data-stub";
+import { memorySessions } from "../test-support/memory-session";
 
 /** What the brain does with one question. */
 type Plan =
@@ -277,6 +278,9 @@ export async function startStub(o: StubOptions = {}) {
 		ANTHROPIC_API_KEY: "sk-stub",
 		CHAT_SIGNING_KEY: "eval-stub-signing-key-not-a-secret",
 		BUDGET: memoryBudget(),
+		// Sessions in memory: GET /session/<id> answers, the live socket
+		// doesn't (a 404: the page then just doesn't hear later changes).
+		SESSION: memorySessions().ns,
 	};
 	const log = o.log ?? ((line: string) => console.log(line));
 	const requests: { q: string; state: unknown }[] = [];
