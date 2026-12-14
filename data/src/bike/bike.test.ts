@@ -208,9 +208,9 @@ describe("collect", () => {
 		const log: Log = [];
 		const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 		const env = { DB: testDB(), TOKENS: kv } as Env;
-		await expect(bike.collect!(env, NOW)).rejects.toThrow(/LYFT_CLIENT_BASIC/);
-		await expect(bike.collect!({ ...env, LYFT_CLIENT_BASIC: "b", LYFT_DEVICE_HEADERS: "{nope" }, NOW)).rejects.toThrow(/not JSON/);
-		await expect(bike.collect!({ DB: testDB(), LYFT_CLIENT_BASIC: "b" } as Env, NOW)).rejects.toThrow(/TOKENS/);
+		await expect(bike.collect(env, NOW)).rejects.toThrow(/LYFT_CLIENT_BASIC/);
+		await expect(bike.collect({ ...env, LYFT_CLIENT_BASIC: "b", LYFT_DEVICE_HEADERS: "{nope" }, NOW)).rejects.toThrow(/not JSON/);
+		await expect(bike.collect({ DB: testDB(), LYFT_CLIENT_BASIC: "b" } as Env, NOW)).rejects.toThrow(/TOKENS/);
 		await expect(collect(testDB(), deps(log, fakeKV(REFRESH_KEY, null, log)), NOW)).rejects.toThrow(/No lyft_refresh_token/);
 		expect(log).toEqual([]);
 	});
@@ -251,13 +251,14 @@ describe("import and snapshot", () => {
 	});
 });
 
-describe("tools", () => {
-	async function imported() {
-		const db = testDB();
-		db.sqlite.exec(importSQL(CSV));
-		return db;
-	}
+/** A DB holding the committed CSV. */
+async function imported() {
+	const db = testDB();
+	db.sqlite.exec(importSQL(CSV));
+	return db;
+}
 
+describe("tools", () => {
 	test("totals: the latest day's lifetime figures", async () => {
 		expect(await bikeTotals(testDB())).toEqual({ through: null, rides: 0, miles: 0, hours: 0, mph: 0, logStart: null, sinceLogStart: { rides: 0, miles: 0 } });
 		// The log's first and latest rows as of 2026-12-13, frozen: the nightly
@@ -350,7 +351,9 @@ describe("tools", () => {
 		expect(await bikeBest(db, { month: "2026-11" })).toMatchObject({ scope: "2026-11", known: false, days: [] });
 		for (const month of ["2026-1", "october", 7]) await expect(bikeBest(db, { month })).rejects.toBeInstanceOf(BadInput);
 	});
+});
 
+describe("the Worker", () => {
 	test("the tools are reachable by name over GET and RPC", async () => {
 		const db = await imported();
 		const worker = new Data({} as never, { DB: db } as Env);

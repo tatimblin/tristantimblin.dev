@@ -22,17 +22,29 @@ file). Files, in `src/<s>/` unless named:
    shrink the history (fewer rows than D1 holds), writes in one
    `db.batch`, and returns counts.
 4. `read.ts`: `snapshot(db, now)`, if the site builds from it: the file the
-   nightly pulls, as data (JSON, or the file's text with `snapshotType`).
+   nightly pulls, as data. JSON is formatted into the file by its `PULLS`
+   transform; only a file that isn't JSON is its text, with `snapshotType`
+   (bike's CSV).
 5. `tools.ts`: `<s><Tool>(db, input, ctx)`, under "Tool rules" below.
 6. `index.ts`: only the `Source` object (`src/source.ts`): `name`, `cron`,
    `collect(env, now)` (checks secrets with `requireSecret`, builds the
    deps, returns `{ rows, note }`), `snapshot`, and `tools`, each
-   `(db, i, ctx) => <s><Tool>(db, i, ctx)`.
+   `(db, i, ctx) => <s><Tool>(db, { days: i.days }, ctx)`, passing each
+   input by name.
 7. `<s>.test.ts` (bun:sqlite, `src/db.test-helper.ts` `testDB()`, and
-   `fakeKV` for tokens), in the blocks every source has: `collect` (writes,
-   the refusals, a re-run), `tools` (full and empty DB), `privacy` (nothing
-   PRIVATE in a snapshot or a tool's answer), `the Worker` (the tools by
-   name over GET and RPC), and `contract` when /ask reads a tool.
+   `fakeKV` for tokens), in these blocks: `collect` (writes, the refusals,
+   a re-run), `tools` (full and empty DB) and `the Worker` (the tools by
+   name over GET and RPC, so `index.ts` passes each input); `privacy`
+   (nothing PRIVATE in a snapshot or a tool's answer) when it has a PRIVATE
+   table or column; and `contract` when /ask reads a tool.
+
+Anything else in the folder is a module named for what it holds, tested
+beside it: a client besides `api.ts` (music's `listenbrainz.ts` and
+`scrobbler.ts`), a one-time import of committed history (`import.ts`), or
+pure rules, with no D1 or network, that `collect`, `read` and `tools` share
+(github's `summarise.ts`, hevy's `rules.ts`, volo's `lib.ts`, amc's
+`rows.ts`, music's `aggregate.ts`). Rules the site or /ask needs too go in
+`packages/domain/src/<s>-rules.ts` (amc, bike).
 
 Then register it:
 
@@ -40,8 +52,10 @@ Then register it:
 - its cron in `wrangler.jsonc` `triggers.crons`, plus any binding or var
   (secrets: `bunx wrangler@4 secret put`), then `bunx wrangler@4.173.1
   types` for `worker-configuration.d.ts`;
-- with a snapshot: a `PULLS` entry in `tools/data/lib.ts` with a `check`
-  (and a `transform` if the file isn't the snapshot as is), and its file in
+- with a snapshot: a `PULLS` entry in `tools/data/lib.ts`, its `files`
+  each with a `check`, and a `transform` from the snapshot to the file's
+  text (`pretty` for tab-indented JSON; none for a `snapshotType` file,
+  written as it came), and its file in
   `.github/workflows/nightly.yml` (the `DATA_*` env and the `git add`);
 - a section in this README.
 
@@ -59,13 +73,14 @@ schema and /ask together.
 
 ### Tool rules
 
-- Keys are one lowercase word (`through`, not `last_day`).
+- Keys are short camelCase (`through`, `logStart`, `daysTrained`; not
+  `last_day`).
 - Inputs go through `wholeNumber` and `enumOf` (`src/source.ts`), which
   throw `BadInput` (a 400 over GET).
 - The clock is `ctx.now` (seconds), never `new Date()`; a tool with no clock
   ends its windows on the last day collected.
-- Ranges are `from`/`through`, inclusive ISO days (Pacific: `localDate` and
-  `addDays` from `@whois/domain/time`).
+- Ranges are `from`/`through` (never `to`), inclusive ISO days (Pacific:
+  `localDate` and `addDays` from `@whois/domain/time`).
 - An empty DB answers the same keys, `through` null.
 - A lookup that misses is `found: false` with `candidates`.
 - A `status` tool is optional (hevy and music have one).
@@ -140,8 +155,9 @@ counted; an empty DB answers the same keys with `through` null.
 
 Each has a `snapshot` at `GET /v1/snapshot/<name>` in the shape of today's
 `src/data` file, rebuilt after every run: JSON, or the file itself when the
-source names a `snapshotType` (bike's CSV). Snapshots and tools are public, so
-they publish only what the site already does.
+source names a `snapshotType` (bike's CSV); the nightly formats the JSON.
+Snapshots and tools are public, so they publish only what the site already
+does.
 
 - **hevy** (`src/hevy/`, secret `HEVY_API_KEY`, GET only: the key can
   write). Private tables keep every workout and every set
@@ -249,9 +265,10 @@ they publish only what the site already does.
   `src/volo/lib.ts` builds the seasons, and each
   run replaces `volo_seasons` and `volo_games`; it fails rather than write
   with no registrations, not one recorded result, or fewer seasons or
-  results than D1 holds. The snapshot is `src/data/volo.json` byte for
-  byte. A game with no recorded result is null, never 0–0. `raw` keeps the
-  league's name and deep link (they name the place), so nothing public
+  results than D1 holds. The snapshot is `src/data/volo.json`'s data,
+  which the nightly's pull writes tab-indented, byte for byte as
+  committed. A game with no recorded result is null, never 0–0. `raw`
+  keeps the league's name and deep link (they name the place), so nothing public
   reads it. No import: every run rewrites the whole history. Tools:
   `seasons`, `recent` (`limit`, 1 to 20) and `next` (the next fixture, or
   `game: null`); each answers `through`, the Pacific day of the last run,
