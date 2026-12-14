@@ -48,7 +48,7 @@ const OPENING = [
 	{ type: "done" },
 ];
 
-const STAT = { name: "biking", title: "bay wheels · lifetime", value: "40", unit: "mi", items: [{ label: "rides", value: "12" }] };
+const STAT = { name: "biking", title: "bay wheels · lifetime", value: 40, display: "40", unit: "mi", items: [{ label: "rides", value: "12" }] };
 
 /** An answer that streams: a repeated text id, a tool going running → done,
  *  a widget, a sticker on it, and lines the page must ignore (an unknown
@@ -880,7 +880,7 @@ test.describe("/chat", () => {
 			title: "txt / 011 · How it's built",
 			text: LINE,
 			post: "Introducing sub-human: subagents, for humans",
-			date: "Oct 13, 2026",
+			date: "2026-10-13",
 			slug: "subhumans",
 			anchor: "how-its-built",
 			href: "https://tristantimblin.dev/txt/subhumans/#how-its-built",

@@ -195,7 +195,7 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 		toModel: (n) => ({ n }),
 		facts: (n) => (n === null ? [] : [n]),
 		toText: (n, { size }) => `I've had ${n} ${size}s today.`,
-		toWidget: (n) => (n === null ? null : stat.make({ name: "coffee", title: "coffee · today", value: String(n) })),
+		toWidget: (n) => (n === null ? null : stat.make({ name: "coffee", title: "coffee · today", value: n, display: String(n) })),
 		sticker: "mug",
 		suggestions: [{ id: "coffee.today", label: "how much coffee?", input: {} }],
 		next: ["coffee.today"],

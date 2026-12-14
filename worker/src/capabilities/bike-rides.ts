@@ -231,6 +231,9 @@ function bestWidget(r: RidesResult, b: BestDays) {
 	});
 }
 
+/** A stat's headline miles: the figure at the precision it's said in, and as said. */
+const mileage = (n: number) => ({ value: Math.round(n * 10) / 10, display: miles(n) });
+
 /** The template sentence, following the input like the card does: by_day
  *  is the last 7 days (whatever the month), a month is that month, and "all"
  *  is the lifetime totals with the last 7 days after them. */
@@ -441,7 +444,7 @@ export const bikeRides = defineCapability({
 			return stat.make({
 				name: "biking",
 				title: `bay wheels · since ${shortDate(r.since)}, ${r.since.slice(0, 4)}`,
-				value: miles(r.sinceLog.miles),
+				...mileage(r.sinceLog.miles),
 				unit: "mi",
 				items: [{ label: "rides", value: count(r.sinceLog.rides) }],
 				caption: `lifetime ${miles(r.miles)} mi over ${count(r.rides)} rides`,
@@ -450,7 +453,7 @@ export const bikeRides = defineCapability({
 			return stat.make({
 				name: "biking",
 				title: `bay wheels · ${monthLabel(m.key)}`,
-				value: miles(m.miles),
+				...mileage(m.miles),
 				unit: "mi",
 				items: [{ label: "rides", value: count(m.rides) }],
 				...(m.exact ? {} : { caption: monthCaption(r, m) }),
@@ -458,7 +461,7 @@ export const bikeRides = defineCapability({
 		return stat.make({
 			name: "biking",
 			title: "bay wheels · lifetime",
-			value: miles(r.miles),
+			...mileage(r.miles),
 			unit: "mi",
 			items: [
 				{ label: "rides", value: count(r.rides) },

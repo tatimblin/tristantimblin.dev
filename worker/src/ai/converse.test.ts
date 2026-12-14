@@ -116,7 +116,7 @@ describe("converse", () => {
 			{ content: [text("My log only starts on October 1, 2026. Since then I've ridden 102.3 miles over 45 rides.")] },
 		]);
 		const card = ev.find((e) => e.type === "widget")!;
-		expect(card.data).toMatchObject({ title: "bay wheels · since Oct 1, 2026", value: "102.3" });
+		expect(card.data).toMatchObject({ title: "bay wheels · since Oct 1, 2026", display: "102.3" });
 		const results = fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
 		const { summary, data } = JSON.parse(results[0]!.content as string);
 		expect(summary).toBe(await template(june));

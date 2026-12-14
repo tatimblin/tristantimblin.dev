@@ -371,7 +371,7 @@ export const GOLDEN: GoldenCase[] = [
 				expect: { tools: [[{ name: "now_playing" }]], used: answered },
 				data: (_, v) => {
 					const w = v.widgets.find((x) => x.kind === "stat");
-					const track = (w?.data as { value?: string } | undefined)?.value;
+					const track = (w?.data as { display?: string } | undefined)?.display;
 					return track ? { includes: [track] } : { includesAny: [/can't hear|cannot hear|didn't answer|isn't answering|feed|not sure|can't tell/i] };
 				},
 			},

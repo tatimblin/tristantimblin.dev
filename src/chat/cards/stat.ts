@@ -6,5 +6,5 @@ import { stat } from "@whois/chat-protocol/cards/stat";
 import { caption, headline, renderer, widgetCard } from "./card";
 
 export const statCard = renderer(stat, (d) =>
-	widgetCard(d.title, headline(d.value, d.unit, d.href), d.items?.length ? stats(d.items) : null, d.caption ? caption(d.caption) : null),
+	widgetCard(d.title, headline(d.display, d.unit, d.href), d.items?.length ? stats(d.items) : null, d.caption ? caption(d.caption) : null),
 );

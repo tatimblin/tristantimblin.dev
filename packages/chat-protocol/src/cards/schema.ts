@@ -30,3 +30,9 @@ export const Window = z.object({
 	partial: z.boolean(),
 });
 export type Window = z.infer<typeof Window>;
+
+/** A post's slug, as the site's urls carry it. */
+export const Slug = z.string().regex(/^[a-z0-9-]+$/);
+
+/** A heading's id on the page. */
+export const Anchor = z.string().regex(/^[\p{L}\p{N}_-]+$/u);

@@ -11,7 +11,7 @@ import type { TallyData } from "./tally";
 const SONG: StatData = {
 	name: "music",
 	title: "spotify · now playing",
-	value: "New Slang",
+	display: "New Slang",
 	caption: "The Shins · Oh, Inverted World",
 	href: "https://open.spotify.com/track/abc",
 };
@@ -44,7 +44,8 @@ describe("stat@1", () => {
 	test("rejects what it can't draw", () => {
 		expect(ok(SONG)).toBe(true);
 		expect(ok({ ...SONG, href: "http://open.spotify.com/x" })).toBe(false);
-		expect(ok({ ...SONG, value: 5 })).toBe(false);
+		expect(ok({ ...SONG, display: 5 })).toBe(false);
+		expect(ok({ ...SONG, value: "5" })).toBe(false);
 		expect(ok({ ...SONG, items: Array(5).fill({ label: "a", value: "b" }) })).toBe(false);
 	});
 });

@@ -12,13 +12,9 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import { z } from "zod";
+import { mediumDate } from "../format";
 import { defineCard } from "./define";
-import { HttpsUrl, WidgetName } from "./schema";
-
-/** A post's slug, as the site's urls carry it. */
-export const Slug = z.string().regex(/^[a-z0-9-]+$/);
-/** A heading's id on the page. */
-export const Anchor = z.string().regex(/^[\p{L}\p{N}_-]+$/u);
+import { Anchor, HttpsUrl, IsoDate, Slug, WidgetName } from "./schema";
 
 export const QuoteLineData = z.object({
 	name: WidgetName.optional(),
@@ -26,10 +22,10 @@ export const QuoteLineData = z.object({
 	title: z.string().min(1),
 	/** The quoted words, as the post has them. */
 	text: z.string().min(1),
-	/** Where they're from: the post's title, and its date as said
-	 *  ("Feb 2, 2026"). */
+	/** Where they're from: the post's title, and its date ("2026-02-02",
+	 *  said "Feb 2, 2026"). */
 	post: z.string().min(1),
-	date: z.string().min(1),
+	date: IsoDate,
 	/** The post, for the tray (`/txt/<slug>/`), and the section's id. */
 	slug: Slug,
 	anchor: Anchor.optional(),
@@ -44,5 +40,5 @@ export const quoteLine = defineCard({
 	v: 2,
 	schema: QuoteLineData,
 	// "“words” — Title, Feb 2, 2026 (https://…#section)"
-	text: (d) => `“${d.text}” — ${d.post}, ${d.date} (${d.href})`,
+	text: (d) => `“${d.text}” — ${d.post}, ${mediumDate(d.date)} (${d.href})`,
 });

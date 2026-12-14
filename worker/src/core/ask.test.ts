@@ -88,7 +88,7 @@ describe("ask", () => {
 			kind: "stat",
 			v: 1,
 			status: "ready",
-			data: { name: "biking", value: "552.3", unit: "mi", title: "bay wheels · lifetime" },
+			data: { name: "biking", value: 552.3, display: "552.3", unit: "mi", title: "bay wheels · lifetime" },
 		});
 		expect((ev[3] as { text: string }).text).toBe(
 			"bay wheels · lifetime: 552.3 mi (12.3 mi in the last 7 days). rides: 125, average: 9.1 mph",
@@ -109,7 +109,7 @@ describe("ask", () => {
 		);
 		expect(widgetOf(ev)).toMatchObject({
 			kind: "stat",
-			data: { name: "biking", title: "bay wheels · November 2026", value: "40.0", unit: "mi", items: [{ label: "rides", value: "20" }] },
+			data: { name: "biking", title: "bay wheels · November 2026", display: "40.0", unit: "mi", items: [{ label: "rides", value: "20" }] },
 		});
 		// The month's rides only: the last 7 days belong to the lifetime view.
 		expect((widgetOf(ev) as { data: { items?: unknown[] } }).data.items).toHaveLength(1);
@@ -123,7 +123,7 @@ describe("ask", () => {
 		let ev = await all(ask("what are you listening to?", src(np), TODAY));
 		expect(wordsOf(ev)).toBe("Right now I'm listening to New Slang by The Shins.");
 		expect(widgetOf(ev)).toMatchObject({
-			data: { name: "music", value: "New Slang", title: "spotify · now playing", href: "https://open.spotify.com/track/x" },
+			data: { name: "music", display: "New Slang", title: "spotify · now playing", href: "https://open.spotify.com/track/x" },
 			text: "spotify · now playing: New Slang (The Shins)",
 		});
 		ev = await all(ask("what are you listening to?", src({ ...np, playing: false }), TODAY));

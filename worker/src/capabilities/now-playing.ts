@@ -32,7 +32,7 @@ export const nowPlaying = defineCapability({
 			? stat.make({
 					name: "music",
 					title: np.playing ? "spotify · now playing" : "spotify · last played",
-					value: np.track,
+					display: np.track,
 					...(np.artists || np.album ? { caption: [np.artists, np.album].filter(Boolean).join(" · ") } : {}),
 					...(isHttpsUrl(np.url) ? { href: np.url } : {}),
 				})
