@@ -4,7 +4,6 @@
     "": {
       "name": "tristantimblin.dev",
       "dependencies": {
-        "@anthropic-ai/sdk": "^1.20.0",
         "@astrojs/mdx": "^7.0.5",
         "@astrojs/rss": "^4.0.19",
         "@astrojs/sitemap": "^3.7.3",
@@ -34,6 +33,9 @@
         "vfile": "^6.0.3",
       },
     },
+    "data": {
+      "name": "tristantimblin-data",
+    },
     "packages/domain": {
       "name": "@whois/domain",
       "version": "0.0.1",
@@ -47,6 +49,14 @@
       "version": "0.0.1",
       "dependencies": {
         "@whois/design-system": "workspace:*",
+      },
+    },
+    "worker": {
+      "name": "tristantimblin-ask",
+      "dependencies": {
+        "@anthropic-ai/sdk": "^1.20.0",
+        "@whois/domain": "workspace:*",
+        "zod": "^4.3.6",
       },
     },
   },
@@ -982,6 +992,10 @@
     "tinyglobby": ["tinyglobby@0.2.17", "", { "dependencies": { "fdir": "^6.5.0", "picomatch": "^4.0.4" } }, "sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g=="],
 
     "trim-lines": ["trim-lines@3.0.1", "", {}, "sha512-kRj8B+YHZCc9kQYdWfJB2/oUl9rA99qbowYYBtr4ui4mZyAQ2JpvVBd/6U2YloATfqBhBTSMhTpgBHtU0Mf3Rg=="],
+
+    "tristantimblin-ask": ["tristantimblin-ask@workspace:worker"],
+
+    "tristantimblin-data": ["tristantimblin-data@workspace:data"],
 
     "trough": ["trough@2.2.0", "", {}, "sha512-tmMpK00BjZiUyVyvrBK7knerNgmgvcV/KLVyuma/SC+TQN167GrMRciANTz09+k3zW8L8t60jWO1GpfkZdjTaw=="],
 

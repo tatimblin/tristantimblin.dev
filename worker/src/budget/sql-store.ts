@@ -6,9 +6,9 @@
 
 import type { Reservation, Store } from "./ledger";
 
-/** The part of `ctx.storage.sql` used here. */
+/** The part of `ctx.storage.sql` used here (its rows hold SqlStorageValue). */
 export interface Sql {
-	exec<T = Record<string, unknown>>(query: string, ...bindings: unknown[]): { toArray(): T[] };
+	exec<T extends Record<string, ArrayBuffer | string | number | null>>(query: string, ...bindings: unknown[]): { toArray(): T[] };
 }
 
 export function migrate(sql: Sql) {

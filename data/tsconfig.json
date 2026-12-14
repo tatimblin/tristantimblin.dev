@@ -1,0 +1,25 @@
+{
+	// `bunx tsc -p <this folder>`: the Worker's own code, against the Workers
+	// runtime (worker-configuration.d.ts, from `bunx wrangler@4.173.1 types`;
+	// rerun it after a wrangler.jsonc change). Tests and helpers run on Bun,
+	// not the Worker, so they're left out.
+	"compilerOptions": {
+		"target": "es2024",
+		"module": "es2022",
+		"moduleResolution": "bundler",
+		"lib": ["es2024"],
+		"types": ["./worker-configuration.d.ts"],
+		"strict": true,
+		// The tools/*.mjs the data sources still import (until the TypeScript port).
+		"allowJs": true,
+		"checkJs": false,
+		"noEmit": true,
+		"skipLibCheck": true,
+		"resolveJsonModule": true,
+		"allowImportingTsExtensions": true,
+		"isolatedModules": true,
+		"verbatimModuleSyntax": true
+	},
+	"include": ["worker-configuration.d.ts", "src"],
+	"exclude": ["src/**/*.test.ts", "src/**/*.test-helper.ts"]
+}
