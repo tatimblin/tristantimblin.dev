@@ -1,12 +1,12 @@
-// GoatCounter's API, ported from tools/pageviews/lib.mjs, whose comments
-// explain each rule. Ported rather than imported: lib.mjs pulls in
-// tools/lib/ledger.mjs, which reads files with node:fs.
+// GoatCounter's API.
 //
 //   GET /api/v0/stats/total?start=&end=   → { stats: [{ day, daily }] }
 //   GET /api/v0/stats/hits?start=&end=&limit=100[&exclude_paths=1,2]
 //                                         → { more, hits: [{ path_id, path, event, stats: [{ day, daily }] }] }
-// `daily` is visitors that day. Auth is a Bearer key with read-stats.
+// `daily` is visitors that day: GoatCounter keeps no raw pageview count, so a
+// page's "reads" is the sum of its daily visitors. Auth is a Bearer key with read-stats.
 
+import { addDays } from "@whois/domain/time";
 import { normalisePath } from "../../../src/lib/analytics/path";
 
 /** One request every 300 ms stays under the 4-a-second limit. */
@@ -19,9 +19,6 @@ const HITS_LIMIT = 100;
 export const DEFAULT_CODE = "tristantimblin";
 
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
-/** `day` (YYYY-MM-DD) shifted by `n` days. */
-export const addDays = (day: string, n: number) => isoDay(Date.parse(`${day}T00:00:00Z`) + n * 86400_000);
 
 /** The UTC date `n` days before `now` (seconds). */
 export const daysAgo = (n: number, now: number) => addDays(isoDay(now * 1000), -n);
@@ -87,7 +84,7 @@ export function addTotals(acc: Map<string, number>, stats: Stat[]) {
 }
 
 /** "date\tpath" → visitors, for every page (no events), paths normalised.
- *  Unlike lib.mjs's addHits there's no known-page filter: that's site.ts. */
+ *  No known-page filter: that's site.ts. */
 export function addHits(acc: Map<string, number>, hits: Hit[]) {
 	for (const hit of hits) {
 		if (hit.event) continue;
@@ -107,7 +104,7 @@ export type Get = (path: string, query: string) => Promise<unknown>;
 
 /** Hosted GoatCounter now and then answers a valid, authorised request with
  *  its HTML "Not found" page, so a 404 is retried like a 5xx or a dropped
- *  connection (tools/pageviews/lib.mjs retryDelay, #134). 401/403 and other
+ *  connection (#134). 401/403 and other
  *  4xx are real and fail at once. */
 const RETRY_DELAYS_MS = [2_000, 5_000, 15_000];
 

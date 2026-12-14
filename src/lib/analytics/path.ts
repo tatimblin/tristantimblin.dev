@@ -1,7 +1,7 @@
 /**
  * The one shape a counted path takes: what the page sends to GoatCounter
  * (Layout's `<meta name="hit-path">`), what the nightly fetch keys its ledger
- * on (tools/pageviews), and what the pages look counts up by
+ * on (data/src/pageviews), and what the pages look counts up by
  * (src/lib/pageviews.ts). One function so the three can never disagree.
  *
  *   - a leading and a trailing slash (the site serves every page as a

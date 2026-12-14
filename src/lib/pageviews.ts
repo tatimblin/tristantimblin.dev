@@ -1,9 +1,9 @@
 /**
- * Page-view counts for the pages, from the committed ledger the nightly
- * GoatCounter fetch writes (src/data/pageviews.json, tools/pageviews). Read at
- * build time only: no page fetches analytics at runtime.
+ * Page-view counts for the pages, from the committed ledger the nightly pull
+ * writes (src/data/pageviews.json, from data/src/pageviews). Read at build
+ * time only: no page fetches analytics at runtime.
  *
- * Every figure is GoatCounter visitors summed by day (see tools/pageviews/lib.mjs):
+ * Every figure is GoatCounter visitors summed by day (see data/src/pageviews):
  * `reads` is all time, `recent` the last 30 days.
  */
 import data from "../data/pageviews.json";

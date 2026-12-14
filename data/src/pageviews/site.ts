@@ -8,6 +8,7 @@
 //
 // Pure, with no Worker imports, so the build can import it as is.
 
+import { addDays } from "@whois/domain/time";
 import { normalisePath } from "../../../src/lib/analytics/path";
 import type { DB } from "../db";
 
@@ -40,8 +41,8 @@ export interface Ledger extends Snapshot {
 /** "reads" in a page's `recent` figure. */
 const RECENT_DAYS = 30;
 
-// The orders the committed ledger keeps (ledger.mjs mergeWindow, lib.mjs
-// summarise), so the file diffs cleanly against the committed one.
+// The committed ledger's orders (pathDays by date then path, `paths` by
+// path), so the file diffs cleanly against the committed one.
 const byKey = (a: PathDay, b: PathDay) => `${a.date}\t${a.path}`.localeCompare(`${b.date}\t${b.path}`);
 
 export async function snapshot(db: DB): Promise<Snapshot> {
@@ -75,7 +76,7 @@ export function forSite(snap: Snapshot, slugs: { posts?: string[]; demos?: strin
 	const pathDays = snap.pathDays.filter((r) => known.has(r.path)).sort(byKey);
 	const paths: Ledger["paths"] = {};
 	const until = snap.updated ?? "";
-	const from = until && new Date(Date.parse(`${until}T00:00:00Z`) - (RECENT_DAYS - 1) * 86400_000).toISOString().slice(0, 10);
+	const from = until && addDays(until, -(RECENT_DAYS - 1));
 	for (const r of [...pathDays].sort((a, b) => a.path.localeCompare(b.path))) {
 		const p = (paths[r.path] ??= { reads: 0, recent: 0 });
 		p.reads += r.visitors;

@@ -9,7 +9,8 @@
 //   broken key or beacon and fails the run rather than writing zeros.
 
 import { chunks, type DB } from "../db";
-import { addDays, daysAgo, read, type Get } from "./goatcounter";
+import { addDays } from "@whois/domain/time";
+import { daysAgo, read, type Get } from "./goatcounter";
 
 export const REFRESH_DAYS = 45;
 export const BACKFILL_FROM = "2026-07-01";
