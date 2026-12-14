@@ -2,9 +2,8 @@
 //
 // The /ask Worker turns a question into a stream of these events, one JSON
 // object per line (NDJSON). The website's transcript (src/chat/client.ts)
-// draws them; a later SSH server draws the same stream as ANSI, and an MCP
-// server can expose the same tools. So nothing here knows about pixels, rows
-// or colours. The schemas below are the protocol: every type is inferred from
+// draws them, and an MCP server can expose the same tools. So nothing here
+// knows about pixels, rows or colours. The schemas below are the protocol: every type is inferred from
 // them, the Worker checks each event against them before sending it, and a
 // client parses each line with them and drops what doesn't fit.
 //
@@ -217,7 +216,7 @@ export const PROTOCOL = 2;
 
 // WIDGET KINDS --------------------------------------------------------------
 // Each kind (`box@1`, `stat@1`, `list@1`, `quote@1`) is a module in src/widgets/, with
-// its data schema, its plain text and its ANSI renderer; `widgetKind` finds
+// its data schema and its plain text; `widgetKind` finds
 // one by kind and v.
 
 // HELPERS -------------------------------------------------------------------

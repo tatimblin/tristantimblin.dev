@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { NowPlaying } from "../tools/music";
 import { parseNowPlaying } from "../tools/music";
-import { stat } from "../widgets";
-import type { AnsiContext } from "../widgets";
 import { ask, type Model } from "./ask";
 import { claudeModel } from "../ai/converse";
 import { fakeStream, text, use } from "../ai/fake-stream";
@@ -191,16 +189,6 @@ describe("end to end: a hostile track name", () => {
 		expect(lines.map((l) => JSON.parse(l)).find((l) => l.event === "claude_reply")).toMatchObject({ used: "model", sentences: 1 });
 		for (const s of strings(ev.map((e) => JSON.parse(encodeEvent(e))))) expect(s).not.toMatch(UNSAFE);
 		expect(ev.find((e) => e.type === "text")).toMatchObject({ delta: "I'm on evil 54 Track." });
-	});
-
-	test("the widget's ANSI holds only the renderer's own escapes", () => {
-		const ctx: AnsiContext = { width: 80, color: "truecolor", unicode: true, osc8: true };
-		// Raw, uncleaned data straight into the renderer: its own guard.
-		const data = { name: "music", title: "spotify\x1b[2J", value: HOSTILE.track, caption: HOSTILE.artists, href: HOSTILE.url };
-		const lines = stat.ansi(stat.schema.parse(data), ctx);
-		const OWN = /\x1b\[[0-9;]*m|\x1b\]8;;(?:https:\/\/open\.spotify\.com\/track\/1)?\x1b\\/g;
-		for (const line of lines) expect(line.replace(OWN, "")).not.toMatch(UNSAFE);
-		expect(lines.join("\n")).toContain("evil 54 Track");
 	});
 
 	test("the feed's parser cleans names, and a name of only escapes is no track", () => {
