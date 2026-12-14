@@ -19,8 +19,8 @@ export const pageviews: Source = {
 	},
 	snapshot: (db) => snapshot(db),
 	tools: {
-		top: (db, i) => pageviewsTop(db, i),
-		trend: (db, i) => pageviewsTrend(db, i),
-		page: (db, i) => pageviewsPage(db, i),
+		top: (db, i) => pageviewsTop(db, { window: i.window, kind: i.kind, limit: i.limit }),
+		trend: (db, i) => pageviewsTrend(db, { days: i.days, by: i.by }),
+		page: (db, i) => pageviewsPage(db, { path: i.path }),
 	},
 };

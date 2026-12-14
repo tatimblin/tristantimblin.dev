@@ -109,7 +109,7 @@ describe("tools", () => {
 		]);
 		const now = { now: Date.parse("2026-12-01T20:00:00Z") / 1000 };
 		expect((await amcRecent(db, {}, now)).films.map((f) => f.name)).toEqual(["Stale Flag", "Dune: Part Two", "Dune: Part Two", "Ferrari"]);
-		expect((await amcUpcoming(db, {}, now)).films.map((f) => f.name)).toEqual(["Tonight", "Booked Ahead"]);
+		expect((await amcUpcoming(db, now)).films.map((f) => f.name)).toEqual(["Tonight", "Booked Ahead"]);
 		expect((await amcFilm(db, { name: "stale flag" }, now)).found).toBe(true);
 	});
 
@@ -118,7 +118,7 @@ describe("tools", () => {
 	test("posters: hand, then TMDB, then AMC", async () => {
 		const db = small();
 		const tools = Object.fromEntries(
-			[...(await amcRecent(db, { limit: 25 }, { now: NOW })).films, ...(await amcUpcoming(db, {}, { now: NOW })).films].map((f) => [f.name, f.poster]),
+			[...(await amcRecent(db, { limit: 25 }, { now: NOW })).films, ...(await amcUpcoming(db, { now: NOW })).films].map((f) => [f.name, f.poster]),
 		);
 		expect(tools["Ferrari"]).toBe("https://amc-theatres-res.cloudinary.com/image/upload/c_fill,ar_2:3,w_240/v1/amc-cdn/ferrari.jpg");
 		expect(tools["Dune: Part Two"]).toBe("https://image.tmdb.org/t/p/w185/dune2.jpg");
@@ -129,15 +129,15 @@ describe("tools", () => {
 		const db = small([{ id: null, name: "Tonight", poster: null, theatre: "AMC Metreon 16", date: "December 12, 2026", time: "9:00pm", day: "Saturday", iso: "2026-12-12", start: "2026-12-12T21:00" }]);
 		// 2026-12-12 at 10pm Pacific is already the 13th in UTC: tonight's showing still counts as today.
 		const tonight = Date.parse("2026-12-13T06:00:00Z") / 1000;
-		expect(await amcUpcoming(db, {}, { now: tonight })).toEqual({
+		expect(await amcUpcoming(db, { now: tonight })).toEqual({
 			films: [
 				{ name: "Tonight", date: "2026-12-12", day: "Saturday", genre: "Other", imdb: null, poster: null },
 				{ name: "Booked Ahead", date: "2027-01-01", day: "Friday", genre: "Drama", imdb: "tt0000001", poster: "https://example.com/hand.jpg" },
 			],
 		});
-		const json = JSON.stringify(await amcUpcoming(db, {}, { now: tonight }));
+		const json = JSON.stringify(await amcUpcoming(db, { now: tonight }));
 		for (const secret of ["AMC Kabuki", "AMC Metreon", "7:00pm", "9:00pm", "SEAT-ZZ9", "987654", "AMCID-77"]) expect(json).not.toContain(secret);
-		expect((await amcUpcoming(db, {}, { now: Date.parse("2027-01-02T20:00:00Z") / 1000 })).films).toEqual([]);
+		expect((await amcUpcoming(db, { now: Date.parse("2027-01-02T20:00:00Z") / 1000 })).films).toEqual([]);
 	});
 
 	test("counts by genre, theatre, month and year, from and through inclusive dates", async () => {
@@ -178,7 +178,7 @@ describe("tools", () => {
 		const db = testDB();
 		const ctx = { now: NOW };
 		expect(await amcRecent(db, {}, ctx)).toEqual({ total: 0, films: [] });
-		expect(await amcUpcoming(db, {}, ctx)).toEqual({ films: [] });
+		expect(await amcUpcoming(db, ctx)).toEqual({ films: [] });
 		expect(await amcCounts(db, {}, ctx)).toEqual({ by: "genre", from: null, through: null, total: 0, counts: [] });
 		expect(await amcFilm(db, { name: "Dune" }, ctx)).toEqual({ name: "Dune", found: false, candidates: [] });
 	});

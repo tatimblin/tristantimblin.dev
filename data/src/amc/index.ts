@@ -27,9 +27,9 @@ export const amc: Source = {
 	},
 	snapshot: (db) => snapshot(db),
 	tools: {
-		recent: (db, i, ctx) => amcRecent(db, i, ctx),
-		counts: (db, i, ctx) => amcCounts(db, i, ctx),
-		film: (db, i, ctx) => amcFilm(db, i, ctx),
-		upcoming: (db, i, ctx) => amcUpcoming(db, i, ctx),
+		recent: (db, i, ctx) => amcRecent(db, { limit: i.limit }, ctx),
+		counts: (db, i, ctx) => amcCounts(db, { by: i.by, from: i.from, through: i.through }, ctx),
+		film: (db, i, ctx) => amcFilm(db, { name: i.name }, ctx),
+		upcoming: (db, _i, ctx) => amcUpcoming(db, ctx),
 	},
 };

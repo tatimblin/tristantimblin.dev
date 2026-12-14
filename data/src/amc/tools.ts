@@ -61,7 +61,7 @@ export async function amcRecent(db: DB, input: { limit?: unknown }, ctx: Ctx) {
 
 /** Films booked for today or later, soonest first: no theatre, time, seats
  *  or ids. */
-export async function amcUpcoming(db: DB, _input: unknown, ctx: Ctx) {
+export async function amcUpcoming(db: DB, ctx: Ctx) {
 	const booked = await showings(db, "iso >= ?1", ctx.now);
 	return { films: booked.map(({ name, date, day, genre, imdb, poster }) => ({ name, date, day, genre, imdb, poster })) };
 }
