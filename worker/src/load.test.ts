@@ -68,12 +68,12 @@ describe("datasets", () => {
 
 	test("an expired entry is dropped on lookup, even when the re-read fails", async () => {
 		let up = true;
-		const s = setup(() => (up ? new Response(FRESH) : new Response("nope", { status: 500 })));
-		await s.load(siteLog);
+		const s = setup(() => (up ? new Response(INDEX) : new Response("nope", { status: 500 })));
+		await s.load(postsIndex);
 		expect(s.o.memo!.size).toBe(1);
-		s.tick(rideLog.ttlSeconds + 1);
+		s.tick(postsIndex.ttlSeconds + 1);
 		up = false;
-		await expect(s.load(siteLog)).rejects.toThrow();
+		await expect(s.load(postsIndex)).rejects.toThrow();
 		expect(s.o.memo!.size).toBe(0);
 	});
 
