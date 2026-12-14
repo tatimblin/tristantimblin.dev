@@ -2,6 +2,7 @@
 // (textContent, text nodes), never as HTML.
 
 import type { Action } from "@whois/chat-protocol/events";
+import { visuallyHidden } from "@whois/design-system/dom";
 
 /** What an action does when clicked: asks its question.
  *  `clicked` is the control, when a pointer (mouse, pen, a tap) pressed it,
@@ -20,9 +21,9 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, 
 	return n;
 }
 
-/** Text only a screen reader hears (the design system's visually hidden
- *  class, as the page's own label uses). */
-export const hiddenText = (text: string, tag: "span" | "p" = "span") => el(tag, "ds-visually-hidden", text);
+/** Text only a screen reader hears: the design system's VisuallyHidden, as
+ *  the page's own label uses. */
+export const hiddenText = (text: string, tag: "span" | "p" = "span") => visuallyHidden({ as: tag }, text);
 
 /** What a screen reader would hear of `node`: its text, less anything
  *  hidden from it (aria-hidden, hidden) or only there for it
