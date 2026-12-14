@@ -9,9 +9,8 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import { z } from "zod";
-import { HttpsUrl } from "../url";
 import { defineCard } from "./define";
-import { WidgetName } from "./stat";
+import { HttpsUrl, WidgetName } from "./schema";
 
 /** The most rows a list carries; a longer one is a tool's job to page. */
 export const MAX_LIST = 20;

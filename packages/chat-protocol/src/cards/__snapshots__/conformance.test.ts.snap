@@ -1,0 +1,21 @@
+// Bun Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`stat@1 text: written, deterministic, pinned 1`] = `"bay wheels · lifetime: 552.3 mi (12.3 mi in the last 7 days). rides: 125, average: 9.1 mph"`;
+
+exports[`stat@1 text: written, deterministic, pinned 2`] = `"spotify · now playing: New Slang"`;
+
+exports[`list@1 text: written, deterministic, pinned 1`] = `"bay wheels · last 7 days: Dec 6: ·, Dec 7: 1.2 mi, Dec 8: ·, Dec 9: 4.0 mi (2 rides), Dec 10: ·, Dec 11: 7.1 mi (3 rides, the long way round the park), Dec 12: ·. 12.3 mi in all"`;
+
+exports[`list@1 text: written, deterministic, pinned 2`] = `"commits: none"`;
+
+exports[`quote@2 text: written, deterministic, pinned 1`] = `"“Hacked-together tools have a knack for enduring, and a dashboard nobody owns is the one everybody opens.” — No Honey, We Have a Dashboard at Home, May 22, 2023 (https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench)"`;
+
+exports[`quote@2 text: written, deterministic, pinned 2`] = `"“Hacked-together tools have a knack for enduring.” — No Honey, We Have a Dashboard at Home, May 22, 2023 (https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/)"`;
+
+exports[`tally@1 text: written, deterministic, pinned 1`] = `"gym · this week: 3 days trained (Dec 7 – Dec 13, through Dec 11). planned so far: 4. workouts: 3, work sets: 52, planned days hit: 3"`;
+
+exports[`tally@1 text: written, deterministic, pinned 2`] = `"bay wheels · November 2026: 1 ride (Nov 1 – Nov 30)"`;
+
+exports[`film@1 text: written, deterministic, pinned 1`] = `"You Can See Everything: seen Saturday, November 21, 2026 (Drama)"`;
+
+exports[`film@1 text: written, deterministic, pinned 2`] = `"A film whose name runs on long enough to be cut at forty columns: Part Two: booked for Friday, December 18, 2026"`;

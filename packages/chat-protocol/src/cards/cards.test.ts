@@ -1,31 +1,22 @@
-// The kinds the newer tools draw (tally@1, film@1): their text and what
-// their schemas refuse.
-// The older kinds' tests are in widgets.test.ts.
+// What one kind does that the others don't: the text it writes for the
+// cases its fixtures don't reach, and the limits its own schema sets. The
+// rules every kind keeps are in conformance.test.ts.
 
 import { describe, expect, test } from "bun:test";
-import { checkEvent, type WidgetEvent } from "../events";
-import type { DefinedCard } from "./define";
-import type { FilmData } from "./film";
-import { film, tally } from ".";
+import { CARDS, cardKind, film, list, quoteLine, stat, tally } from ".";
+import { FIXTURES } from "./fixtures";
+import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
 
-export const GYM_WEEK: TallyData = {
-	name: "hevy",
-	title: "gym · this week",
-	metric: "days trained",
-	value: 3,
-	display: "3",
-	unit: { one: "day trained", other: "days trained" },
-	window: { label: "this week", from: "2026-12-07", to: "2026-12-13", through: "2026-12-11", rolling: false, partial: true },
-	exact: true,
-	target: { label: "planned so far", value: 4 },
-	items: [
-		{ label: "workouts", value: "3" },
-		{ label: "work sets", value: "52" },
-		{ label: "planned days hit", value: "3" },
-	],
+const SONG: StatData = {
+	name: "music",
+	title: "spotify · now playing",
+	value: "New Slang",
+	caption: "The Shins · Oh, Inverted World",
+	href: "https://open.spotify.com/track/abc",
 };
-export const RIDES_MONTH: TallyData = {
+const GYM_WEEK = tally.schema.parse(FIXTURES["tally@1"].full);
+const RIDES_MONTH: TallyData = {
 	name: "biking",
 	title: "bay wheels · November 2026, a title long enough to be cut at forty columns",
 	metric: "rides",
@@ -38,47 +29,59 @@ export const RIDES_MONTH: TallyData = {
 	caption: "covers Nov 1 – Nov 29: gaps in my log",
 };
 
-export const FILM_SEEN: FilmData = {
-	name: "amc",
-	title: "You Can See Everything",
-	when: "seen",
-	date: "2026-11-21",
-	day: "Saturday",
-	genre: "Drama",
-	poster: "https://image.tmdb.org/t/p/w185/Ap8QwmKfSjYbWC4XIP8w9pdn72O.jpg",
-	href: "https://www.imdb.com/title/tt45368240/",
-};
-export const FILM_BOOKED: FilmData = {
-	title: "A film whose name runs on long enough to be cut at forty columns: Part Two",
-	when: "upcoming",
-	date: "2026-12-18",
-	day: "Friday",
-};
+test("the registry: every kind by kind@v", () => {
+	expect([...CARDS.keys()]).toEqual(["stat@1", "list@1", "quote@2", "tally@1", "film@1"]);
+	expect(cardKind("stat", 1)).toBe(stat);
+	expect(cardKind("quote", 1)).toBeUndefined();
+	expect(cardKind("stat", 2)).toBeUndefined();
+});
 
-/** Every case, by kind. */
-export const CASES: [DefinedCard, unknown[]][] = [
-	[tally as DefinedCard, [GYM_WEEK, RIDES_MONTH]],
-	[film as DefinedCard, [FILM_SEEN, FILM_BOOKED]],
-];
-
-for (const [kind, data] of CASES)
-	describe(`${kind.key}`, () => {
-		test("make writes its text; checkEvent reads it", () => {
-			for (const d of data) {
-				const w = kind.make(d);
-				expect(w.text).toBe(kind.text(d));
-				const e: WidgetEvent = { type: "widget", id: "w1", status: "ready", ...w };
-				expect(checkEvent(e)).toEqual(e);
-			}
-		});
+describe("stat@1", () => {
+	const ok = (d: unknown) => stat.schema.safeParse(d).success;
+	test("text: the caption without figures", () => {
+		expect(stat.text(SONG)).toBe("spotify · now playing: New Slang (The Shins · Oh, Inverted World)");
 	});
+	test("rejects what it can't draw", () => {
+		expect(ok(SONG)).toBe(true);
+		expect(ok({ ...SONG, href: "http://open.spotify.com/x" })).toBe(false);
+		expect(ok({ ...SONG, value: 5 })).toBe(false);
+		expect(ok({ ...SONG, items: Array(5).fill({ label: "a", value: "b" }) })).toBe(false);
+	});
+});
+
+describe("list@1", () => {
+	const ok = (d: unknown) => list.schema.safeParse(d).success;
+	test("text: rows with only a label", () => {
+		const posts = {
+			title: "recent posts",
+			items: [
+				{ label: "No honey, we have a dashboard at home", href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/" },
+				{ label: "A halftone for the hero", href: "https://tristantimblin.dev/txt/halftone/" },
+			],
+		};
+		expect(list.text(posts)).toBe("recent posts: No honey, we have a dashboard at home, A halftone for the hero");
+	});
+	test("rejects what it can't draw", () => {
+		expect(ok({ title: "t", items: Array(21).fill({ label: "a" }) })).toBe(false);
+		expect(ok({ title: "t", items: [{ value: "1" }] })).toBe(false);
+		expect(ok({ title: "t", items: [{ label: "a", href: "http://x.y" }] })).toBe(false);
+	});
+});
+
+describe("quote@2", () => {
+	const ok = (d: unknown) => quoteLine.schema.safeParse(d).success;
+	const LINE = FIXTURES["quote@2"].full;
+	test("rejects a slug or anchor that isn't one", () => {
+		expect(ok({ ...LINE, slug: "../etc" })).toBe(false);
+		expect(ok({ ...LINE, anchor: "a b" })).toBe(false);
+	});
+});
 
 describe("tally@1", () => {
-	test("text: one plain line with the window, the target, the comparison", () => {
-		expect(tally.text(GYM_WEEK)).toBe(
-			"gym · this week: 3 days trained (Dec 7 – Dec 13, through Dec 11). planned so far: 4. workouts: 3, work sets: 52, planned days hit: 3",
+	test("text: the comparison, not exact, the caption", () => {
+		expect(tally.text(RIDES_MONTH)).toBe(
+			"bay wheels · November 2026, a title long enough to be cut at forty columns: 1 ride (Nov 1 – Nov 30, not exact). October 2026: 4 (3 fewer). covers Nov 1 – Nov 29: gaps in my log",
 		);
-		expect(tally.text(RIDES_MONTH)).toStartWith("bay wheels · November 2026, a title long enough to be cut at forty columns: 1 ride (Nov 1 – Nov 30, not exact). October 2026: 4 (3 fewer)");
 	});
 	test("rejects what it can't draw", () => {
 		for (const bad of [
@@ -93,19 +96,9 @@ describe("tally@1", () => {
 });
 
 describe("film@1", () => {
-	test("text: the film, seen or booked, the day and the genre", () => {
-		expect(film.text(FILM_SEEN)).toBe("You Can See Everything: seen Saturday, November 21, 2026 (Drama)");
-		expect(film.text(FILM_BOOKED)).toBe("A film whose name runs on long enough to be cut at forty columns: Part Two: booked for Friday, December 18, 2026");
-	});
-	test("rejects what it can't draw: a poster or link that isn't https, a date that isn't ISO, another when", () => {
-		for (const bad of [
-			{ ...FILM_SEEN, poster: "http://image.tmdb.org/t/p/w185/x.jpg" },
-			{ ...FILM_SEEN, poster: "javascript:alert(1)" },
-			{ ...FILM_SEEN, href: "http://www.imdb.com/" },
-			{ ...FILM_SEEN, date: "Nov 21" },
-			{ ...FILM_SEEN, when: "soon" },
-			{ ...FILM_SEEN, title: "" },
-		])
+	const FILM_SEEN = FIXTURES["film@1"].full;
+	test("rejects a date that isn't ISO, another when", () => {
+		for (const bad of [{ ...FILM_SEEN, date: "Nov 21" }, { ...FILM_SEEN, when: "soon" }, { ...FILM_SEEN, title: "" }])
 			expect(film.schema.safeParse(bad).success).toBe(false);
 	});
 });

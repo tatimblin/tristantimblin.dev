@@ -9,13 +9,8 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import { z } from "zod";
-import { HttpsUrl } from "../url";
 import { defineCard } from "./define";
-
-/** A styling hook: which source drew it (`biking`, `music`). Not content. */
-export const WidgetName = z.string().regex(/^[a-z][a-z0-9-]*$/);
-
-export const StatFigure = z.object({ label: z.string().min(1), value: z.string().min(1) });
+import { HttpsUrl, StatFigure, WidgetName } from "./schema";
 
 export const StatData = z.object({
 	name: WidgetName.optional(),
