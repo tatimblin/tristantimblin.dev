@@ -41,7 +41,7 @@ import { bestLine, writingText } from "../src/capabilities/writing";
 import { sentencesOf } from "../src/sources/posts-search";
 import type { WritingResult } from "../src/sources/posts-writing";
 import { DEFAULT_DATA } from "./run";
-import { dataStub, stubLive } from "../test-support/data-stub";
+import { stubLive } from "../test-support/data-stub";
 
 /** What the brain does with one question. */
 export type Plan =
@@ -76,9 +76,10 @@ const month = (key: string) => ({ name: "rides", input: { month: key } });
 
 /** "Sep 15 – Oct 31: 97.3 miles", for a month's figure. */
 function monthSpanText(d: Data, key: string): string {
-	const m = d.rides({ month: key }).month!;
+	const m = d.rides({ month: key }).month;
+	const mi = miles(m?.known ? m.miles : 0);
 	const c = monthCovers(d.rides({ month: key }));
-	return c ? `from ${shortDate(c.from)} to ${shortDate(c.to)} I rode ${miles(m.miles)} miles` : `in ${monthLabel(key)} I rode ${miles(m.miles)} miles`;
+	return c ? `from ${shortDate(c.from)} to ${shortDate(c.to)} I rode ${mi} miles` : `in ${monthLabel(key)} I rode ${mi} miles`;
 }
 
 /** The riding of the entry that covers a day: "Dec 7–8 count together: 4.1 miles". */
@@ -97,7 +98,7 @@ const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
  *  would be. Keyed `<case id>#<turn index>`. */
 const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"rides.lifetime_speed#0": { kind: "tools", calls: [LIFETIME], say: (d) => `I average ${miles(d.life.mph)} mph.` },
-	"rides.since_log#0": { kind: "tools", calls: [LIFETIME], say: (d) => `Since my log starts on ${longDate(d.life.since)} I've ridden ${miles(d.life.sinceLog.miles)} miles.` },
+	"rides.since_log#0": { kind: "tools", calls: [LIFETIME], say: (d) => `Since my log starts on ${longDate(d.life.logStart)} I've ridden ${miles(d.life.sinceLogStart.miles)} miles.` },
 	"rides.month_compare_oct_nov#0": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `${cap(monthSpanText(d, "2026-10"))}, and ${monthSpanText(d, "2026-11")}.` },
 	"follow.which_longer#2": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `Neither figure is an exact month: ${monthSpanText(d, "2026-10")}, and ${monthSpanText(d, "2026-11")}.` },
 	"rides.gap_dec_7#0": (d) => ({ kind: "tools", calls: [{ name: "rides", input: { view: "by_day", weeks_ago: d.weeksCovering("2026-12-07")[0] ?? 0 } }], say: (x) => dayText(x, "2026-12-07") }),
@@ -256,7 +257,7 @@ export async function startStub(o: StubOptions = {}) {
 	// The Pacific day, as the Worker counts it: a UTC day disagrees from 4pm.
 	const today = localDate(new Date());
 	const data = makeData(csv, today);
-	const loader = (empty?: string[]) => dataLoader(data, stubLive(empty), dataStub(today, [], { empty }));
+	const loader = (empty?: string[]) => dataLoader(data, stubLive(empty), empty);
 	const load = loader();
 	// A case's questions get its own Data Worker when it sets `stub` (nothing booked).
 	const own = new Map(GOLDEN.flatMap((c) => (c.stub ? c.turns.map((t) => [norm(t.q), loader(c.stub!.empty)] as const) : [])));

@@ -163,15 +163,17 @@ export function observe(events: AskEvent[], today: string): TurnView {
 }
 
 /** The tools a turn ran, run again here on the eval's copy of the data, in
- *  tool-line order: what the Worker's grounding read. A tool on a live
- *  source (now playing) can't be re-run, so it's left out: its widget
- *  stands in for it as a source. */
-export async function rerun(v: TurnView, d: Pick<Data, "csv" | "postsText" | "today">): Promise<Ran[]> {
+ *  tool-line order: what the Worker's grounding read. Only tools on the
+ *  eval's data (the posts index, the ride log's bike tools) can be re-run;
+ *  the rest (now playing, the other Data Worker sources) are left out, and
+ *  their widgets stand in for them as sources. */
+export async function rerun(v: TurnView, d: Pick<Data, "postsText" | "rows" | "today">): Promise<Ran[]> {
 	const load = dataLoader(d);
 	const out: Ran[] = [];
 	for (const t of v.tools) {
 		const cap = REGISTRY.get(t.name);
-		if (!cap || !t.input || t.state !== "done" || !cap.sources.every((s) => s.kind === "dataset")) continue;
+		const ours = cap?.sources.every((s) => s.kind === "dataset" || (s.kind === "rpc" && s.source === "bike"));
+		if (!cap || !ours || !t.input || t.state !== "done") continue;
 		const call = REGISTRY.call(t.name, t.input, d.today);
 		if (!call) continue;
 		out.push({ ...(await REGISTRY.run(call, { load, today: d.today })), line: t.id });

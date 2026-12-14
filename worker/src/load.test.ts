@@ -5,15 +5,13 @@ import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { defineLive, memoryLoader } from "./core/source";
 import { readFileSync } from "node:fs";
 import { workerLoader, type WorkerLoaderOptions } from "./load";
-import { rideLog } from "./sources/bike";
+import { bikeTotals } from "./sources/bike";
 import { spotify } from "./sources/music";
+import { postsIndex } from "./sources/posts";
+import { dataStub } from "../test-support/data-stub";
 
 const SITE = "https://site.test";
-const FRESH = "date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n";
 const INDEX = readFileSync(new URL("../../src/data/posts.json", import.meta.url), "utf8");
-/** The ride log as a dataset the site serves (as the posts index is): the
- *  site's path, on a file with simple rows. */
-const siteLog: typeof rideLog = { ...rideLog, data: undefined };
 
 /** A fetch that answers from `routes` (a function: thrown errors reject) and counts calls. */
 function fakeFetch(answer: (url: string) => Response | Promise<Response>) {
@@ -50,20 +48,20 @@ function setup(answer: (url: string) => Response | Promise<Response>, extra: Par
 
 describe("datasets", () => {
 	test("fresh: read from the site's published copy, logged as site", async () => {
-		const s = setup(() => new Response(FRESH, { headers: { "content-type": "text/csv" } }));
-		const rows = await s.load(siteLog);
-		expect(rows.at(-1)).toEqual({ date: "2026-12-11", rides: 11, miles: 22.5, seconds: 8000 });
-		expect(s.calls).toEqual([`${SITE}/chat-data/bike-stats.csv`]);
-		expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "site" }]);
+		const s = setup(() => new Response(INDEX, { headers: { "content-type": "application/json" } }));
+		const posts = await s.load(postsIndex);
+		expect(posts.length).toBeGreaterThan(0);
+		expect(s.calls).toEqual([`${SITE}/chat-data/posts.json`]);
+		expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "posts.json", from: "site" }]);
 	});
 
 	test("kept in memory for the TTL, then read from the site again", async () => {
-		const s = setup(() => new Response(FRESH));
-		await s.load(siteLog);
-		await s.load(siteLog);
+		const s = setup(() => new Response(INDEX));
+		await s.load(postsIndex);
+		await s.load(postsIndex);
 		expect(s.calls.length).toBe(1);
-		s.tick(rideLog.ttlSeconds + 1);
-		await s.load(siteLog);
+		s.tick(postsIndex.ttlSeconds + 1);
+		await s.load(postsIndex);
 		expect(s.calls.length).toBe(2);
 		expect(s.from()).toEqual(["site", "site"]);
 	});
@@ -86,19 +84,19 @@ describe("datasets", () => {
 				throw new Error("offline");
 			},
 			() => new Response("<!doctype html><title>404</title>"),
-			() => new Response("date,rides,distance,duration\n"),
+			() => new Response('[{"slug":1}]'),
 		]) {
 			const s = setup(answer);
-			await expect(s.load(siteLog)).rejects.toThrow();
-			await expect(s.load(siteLog)).rejects.toThrow();
+			await expect(s.load(postsIndex)).rejects.toThrow();
+			await expect(s.load(postsIndex)).rejects.toThrow();
 			expect(s.calls.length).toBe(2);
 			expect(s.lines).toEqual([]);
 		}
 	});
 
 	test("no SITE_URL: it throws, without a fetch", async () => {
-		const s = setup(() => new Response(FRESH), { siteUrl: "" });
-		await expect(s.load(siteLog)).rejects.toThrow("no SITE_URL");
+		const s = setup(() => new Response(INDEX), { siteUrl: "" });
+		await expect(s.load(postsIndex)).rejects.toThrow("no SITE_URL");
 		expect(s.calls).toEqual([]);
 	});
 });
@@ -129,10 +127,9 @@ describe("live sources", () => {
 
 describe("the datasets", () => {
 	// The site publishes one dataset, the posts index
-	// (src/pages/chat-data/posts.json.ts); every other the Data Worker builds.
-	// A new one the site serves needs its route there too.
-	test("every dataset the Data Worker doesn't build is the one the site publishes", () => {
-		expect(REGISTRY.datasets.filter((d) => !d.data).map((d) => d.name)).toEqual(["posts.json"]);
+	// (src/pages/chat-data/posts.json.ts). A new one needs its route there too.
+	test("the one dataset is the one the site publishes", () => {
+		expect(REGISTRY.datasets.map((d) => d.name)).toEqual(["posts.json"]);
 	});
 });
 
@@ -145,12 +142,11 @@ describe("capabilities answer the same on any loader", () => {
 	const np = { playing: true, track: "New Slang", artists: "The Shins" };
 	for (const q of REGISTRY.suggestions.map((s) => s.label)) {
 		test(q, async () => {
-			// The ride log from the Data Worker, the posts index from the site.
-			const text = (name: string) => (name === "bike-stats.csv" ? FRESH : INDEX);
-			const memory = memoryLoader(text, { live: { spotify: async () => np } });
+			// The Data Worker's stand-in over RPC, the posts index from the site.
+			const data = dataStub("2026-12-12");
+			const memory = memoryLoader(() => INDEX, { live: { spotify: async () => np }, rpc: data });
 			const sse = `data: ${JSON.stringify(np)}\n\n`;
-			const data = { call: async () => Promise.reject(new Error("no RPC here")), fetch: async () => new Response(FRESH) };
-			const s = setup((url) => new Response(url.startsWith(SITE) ? text(decodeURIComponent(url.slice(url.lastIndexOf("/") + 1))) : sse), { data });
+			const s = setup((url) => new Response(url.startsWith(SITE) ? INDEX : sse), { data });
 			expect(await all(ask(q, s.load, { today: "2026-12-12" }))).toEqual(await all(ask(q, memory, { today: "2026-12-12" })));
 		});
 	}
@@ -158,7 +154,7 @@ describe("capabilities answer the same on any loader", () => {
 
 describe("the registry hands run only its own sources", () => {
 	test("a source a capability doesn't list fails its run", async () => {
-		const load = memoryLoader(() => FRESH, { live: { spotify: async () => null } });
+		const load = memoryLoader(() => "", { live: { spotify: async () => null }, rpc: dataStub("2026-12-12") });
 		const ok = await REGISTRY.run({ name: "rides", input: {} }, { load, today: "2026-12-12" });
 		expect(ok.ok).toBe(true);
 		const { defineCapability, defineRegistry } = await import("./core/capability");
@@ -172,7 +168,7 @@ describe("the registry hands run only its own sources", () => {
 			trust: "own",
 			sources: [],
 			ttlSeconds: 0,
-			run: (_, ctx) => ctx.load(rideLog),
+			run: (_, ctx) => ctx.load(bikeTotals),
 			toModel: () => null,
 			facts: () => [],
 			toText: () => "",
@@ -204,38 +200,6 @@ describe("the registry hands run only its own sources", () => {
 			});
 		expect(() => defineRegistry([cap("a", spotify), cap("b", { ...spotify })])).toThrow();
 		expect(() => defineRegistry([cap("a", spotify), cap("b", spotify)])).not.toThrow();
-	});
-});
-
-describe("the ride log from the Data Worker's snapshot", () => {
-	/** A DATA binding whose fetch answers with `answer`, recording the URLs. */
-	const binding = (answer: () => Response | Promise<Response>) => {
-		const urls: string[] = [];
-		return { urls, data: { call: async () => null, fetch: async (url: string) => (urls.push(url), answer()) } };
-	};
-	test("read from the Data Worker: no site fetch, logged as data, kept for the TTL", async () => {
-		const b = binding(() => new Response(FRESH, { headers: { "content-type": "text/csv" } }));
-		const s = setup(() => new Response(FRESH), { data: b.data });
-		expect((await s.load(rideLog)).at(-1)!.date).toBe("2026-12-11");
-		await s.load(rideLog);
-		expect(b.urls).toEqual(["https://data/v1/snapshot/bike"]);
-		expect(s.calls).toEqual([]);
-		expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "data" }]);
-	});
-	test("an error status, a thrown fetch or a malformed answer throws: never the site", async () => {
-		for (const [answer, reason] of [
-			[() => new Response("no", { status: 404 }), "data HTTP 404"],
-			[() => Promise.reject(new Error("down")), "down"],
-			[() => new Response("<html>"), "bike-stats.csv: unexpected header"],
-		] as const) {
-			const s = setup(() => new Response(FRESH), { data: binding(answer).data });
-			await expect(s.load(rideLog)).rejects.toThrow(reason);
-			expect(s.calls).toEqual([]);
-			expect(s.lines).toEqual([]);
-		}
-	});
-	test("no binding: it throws", async () => {
-		await expect(setup(() => new Response(FRESH)).load(rideLog)).rejects.toThrow("no DATA binding");
 	});
 });
 

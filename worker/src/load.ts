@@ -1,8 +1,6 @@
 // The Worker's loader (core/source.ts's `Load`).
 //
-// Each dataset has one source. One the Data Worker builds (its `data`: the
-// ride log) is read from the DATA binding's fetch, its snapshot of the data:
-// `"from":"data"`. Any other (the posts index) comes from the site:
+// A dataset (the posts index) comes from the site:
 // <SITE_URL>/chat-data/<name>, which every site build publishes, so the
 // Worker is as fresh as the site without being redeployed: `"from":"site"`.
 // A value is kept in this isolate's memory for its TTL. A source that fails,
@@ -24,14 +22,14 @@ import { loadKey, type Dataset, type DataService, type Live, type Load, type Rpc
 /** How long the site gets to send a dataset. */
 export const SITE_TIMEOUT_MS = 3000;
 
-export type From = "data" | "site" | "rpc";
+export type From = "site" | "rpc";
 
 export interface WorkerLoaderOptions {
 	/** The site's origin, "https://tristantimblin.dev", for the datasets it publishes. */
 	siteUrl?: string;
 	/** The Worker's vars, for live sources. */
 	env?: Record<string, string | undefined>;
-	/** The Data Worker (the DATA service binding), for its datasets and RPC sources. */
+	/** The Data Worker (the DATA service binding), for RPC sources. */
 	data?: DataService;
 	fetch?: typeof fetch;
 	/** Values already loaded in this isolate: share one across requests. */
@@ -54,14 +52,6 @@ export function workerLoader(o: WorkerLoaderOptions): Load {
 	};
 	const said = (name: string, from: From) => log(JSON.stringify({ event: "chat_data", name, from }));
 
-	/** The Data Worker's snapshot of a dataset. */
-	async function fromData(snapshot: string): Promise<string> {
-		if (!o.data?.fetch) throw new Error(`no DATA binding for ${snapshot}`);
-		const res = await o.data.fetch(`https://data/v1/snapshot/${snapshot}`);
-		if (!res.ok) throw new Error(`data HTTP ${res.status}`);
-		return res.text();
-	}
-
 	/** The site's published copy of a dataset. */
 	async function fromSite(d: Dataset<unknown>): Promise<string> {
 		if (!o.siteUrl) throw new Error(`no SITE_URL for ${d.name}`);
@@ -71,9 +61,9 @@ export function workerLoader(o: WorkerLoaderOptions): Load {
 	}
 
 	async function dataset<T>(d: Dataset<T>): Promise<T> {
-		const value = d.parse(d.data ? await fromData(d.data) : await fromSite(d));
+		const value = d.parse(await fromSite(d));
 		remember(d.name, value, d.ttlSeconds);
-		said(d.name, d.data ? "data" : "site");
+		said(d.name, "site");
 		return value;
 	}
 

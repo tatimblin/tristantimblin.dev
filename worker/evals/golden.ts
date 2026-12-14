@@ -18,7 +18,7 @@
 // literal figures.
 
 import { monthLabel, shortDate } from "@whois/chat-protocol/format";
-import { weekTotals } from "../src/sources/bike";
+import { weekTotals } from "../src/capabilities/rides";
 import type { CallMatch, Expect, GoldenCase, TurnView } from "./checks";
 import { allOf, anyOf, date, monthCovers, num, range, spanEnd, type Data } from "./data";
 
@@ -63,10 +63,16 @@ function dayAnswer(d: Data, day: string): Expect {
 function spanOf(d: Data, key: string): Expect {
 	const r = d.rides({ month: key });
 	const c = monthCovers(r);
-	if (!c || !r.month) return {};
-	const ends = [...(r.month.from ? [spanEnd(c.from)] : []), ...(r.month.to ? [spanEnd(c.to)] : [])];
+	if (!c || !r.month?.known) return {};
+	const ends = [...(r.month.from ? [spanEnd(c.from)] : []), ...(r.month.through ? [spanEnd(c.to)] : [])];
 	return { includesAny: [anyOf(...ends)] };
 }
+
+/** A month's miles; 0 when the log has nothing for it. */
+const monthMiles = (d: Data, key: string) => {
+	const m = d.rides({ month: key }).month;
+	return m?.known ? m.miles : 0;
+};
 
 /** A month answered: its miles, and its span when it isn't exact. */
 function monthAnswer(d: Data, key: string): Expect {
@@ -100,7 +106,7 @@ export function bestAnswer(d: Data, key: string): Expect {
 	const top = b.days[0];
 	if (!top) return { includes: [/log|no riding|didn't ride/i] };
 	const when = (e: { date: string; from?: string }) => (e.from ? range(e.from, e.date) : date(e.date));
-	const said = [top, ...(b.furthestDay && b.furthestDay !== top ? [b.furthestDay] : [])].map((e) => allOf(when(e), num(e.miles)));
+	const said = [top, ...(b.furthest && b.furthest !== top ? [b.furthest] : [])].map((e) => allOf(when(e), num(e.miles)));
 	const JOINED = String.raw`(?<!(?:–|—|-|to|and|through|thru|until|&)\s*)`;
 	return {
 		includesAny: said,
@@ -178,7 +184,8 @@ export const GOLDEN: GoldenCase[] = [
 	{
 		id: "rides.lifetime_speed",
 		about: "average speed: the lifetime mph",
-		turns: [{ q: "how fast do you usually ride?", expect: { tools: [[LIFETIME]], used: answered }, data: (d) => ({ includes: [num(d.life.mph)] }) }],
+		// The tool's mph is to one place, so a whole one may be said "10.0".
+		turns: [{ q: "how fast do you usually ride?", expect: { tools: [[LIFETIME]], used: answered }, data: (d) => ({ includes: [anyOf(num(d.life.mph), new RegExp(d.life.mph.toFixed(1).replace(".", "\\.")))] }) }],
 	},
 	{
 		id: "rides.since_log",
@@ -187,7 +194,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "how far have you ridden since you started keeping a log?",
 				expect: { tools: [[{ name: "rides" }]], used: answered },
-				data: (d) => ({ includes: [num(d.life.sinceLog.miles)] }),
+				data: (d) => ({ includes: [num(d.life.sinceLogStart.miles)] }),
 			},
 		],
 	},
@@ -211,7 +218,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "how much have you ridden so far this month?",
 				expect: { used: answered },
-				data: (d) => ({ tools: [[month(d.today.slice(0, 7))]], includes: [num(d.rides({ month: d.today.slice(0, 7) }).month!.miles)] }),
+				data: (d) => ({ tools: [[month(d.today.slice(0, 7))]], includes: [num(monthMiles(d, d.today.slice(0, 7)))] }),
 			},
 		],
 	},
@@ -268,8 +275,8 @@ export const GOLDEN: GoldenCase[] = [
 				data: (d) => {
 					const life = num(d.life.miles).source;
 					return {
-						includes: [num(d.life.sinceLog.miles)],
-						includesAny: [date(d.life.since), /2025/],
+						includes: [num(d.life.sinceLogStart.miles)],
+						includesAny: [date(d.life.logStart), /2025/],
 						excludes: [new RegExp(`june[^.]{0,60}${life}|${life}[^.]{0,30}june`, "i")],
 					};
 				},

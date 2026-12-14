@@ -13,6 +13,7 @@
 // Vite inlines the CSV contents as a string at build time, so the data is
 // bundled with the page — no filesystem read at render time.
 import csv from "../../data/bike-stats.csv?raw";
+import { parseRides } from "@whois/domain/bike-rules";
 
 export interface Row {
 	date: string;
@@ -127,29 +128,11 @@ export function recentDays(rows: readonly Row[], n = RECENT_DAYS): number[] {
 	return out;
 }
 
-// Minimal CSV parse — the file is a flat numeric table with a header row, so a
-// hand-rolled split avoids pulling in a parser dependency.
-function parse(text: string): Row[] {
-	const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "");
-	return lines
-		.slice(1) // drop header
-		.map((line) => {
-			const [date, , distance, duration] = line.split(","); // rides: not shown
-			return {
-				date: date?.trim() ?? "",
-				distance: Number(distance),
-				duration: Number(duration),
-			};
-		})
-		.filter((r) => r.date !== "" && Number.isFinite(r.distance) && Number.isFinite(r.duration));
-}
-
 /** The newest reading, or null when the CSV has no rows (a fresh or
  *  truncated file must not fail the build; the widget is left out). */
 export function getBikeStats(text: string = csv): BikeStats | null {
-	// Sorted by date (YYYY-MM-DD compares as a string). The writer upserts one
-	// sorted row per date; the sort is a cheap guard against a stray reorder.
-	const rows = parse(text).sort((a, b) => a.date.localeCompare(b.date));
+	// The ride log's one reader (sorted by date, bad lines skipped); rides aren't shown.
+	const rows: Row[] = parseRides(text).map(({ date, miles, seconds }) => ({ date, distance: miles, duration: seconds }));
 	if (rows.length === 0) return null;
 	const latest = rows[rows.length - 1]!;
 	const steps = speedSteps(rows);

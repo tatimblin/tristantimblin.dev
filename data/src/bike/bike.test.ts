@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
-import { BikeMonths } from "@whois/domain/bike";
+import { BikeBest, BikeMonths, BikeTotals, BikeWeek } from "@whois/domain/bike";
 import { readFileSync } from "node:fs";
 import type { Statement } from "../db";
 import { fakeKV, testDB } from "../db.test-helper";
@@ -9,7 +9,7 @@ import { importSQL } from "./import";
 import { tokensOf, type Tokens } from "../tokens";
 import { deviceHeaders, GQL_URL, REFRESH_KEY, TOKEN_URL } from "./api";
 import { snapshot } from "./read";
-import { bikeLongest, bikeMonths, bikeTotals } from "./tools";
+import { bikeBest, bikeMonths, bikeTotals, bikeWeek } from "./tools";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
@@ -259,7 +259,7 @@ describe("tools", () => {
 	}
 
 	test("totals: the latest day's lifetime figures", async () => {
-		expect(await bikeTotals(testDB())).toEqual({ through: null, rides: 0, miles: 0, hours: 0, mph: 0, logSince: null, sinceLog: { rides: 0, miles: 0 } });
+		expect(await bikeTotals(testDB())).toEqual({ through: null, rides: 0, miles: 0, hours: 0, mph: 0, logStart: null, sinceLogStart: { rides: 0, miles: 0 } });
 		// The log's first and latest rows as of 2026-12-13, frozen: the nightly
 		// moves the committed file's.
 		const db = testDB();
@@ -270,13 +270,13 @@ describe("tools", () => {
 			miles: 1731.8,
 			hours: 173.1,
 			mph: 10,
-			logSince: "2025-11-22",
-			sinceLog: { rides: 434, miles: 794.2 },
+			logStart: "2025-11-22",
+			sinceLogStart: { rides: 434, miles: 794.2 },
 		});
 		// The committed log: its first and latest rows.
 		const rows = CSV.trim().split("\n").slice(1);
 		const [first, last] = [rows[0]!.split(","), rows.at(-1)!.split(",")];
-		expect(await bikeTotals(await imported())).toMatchObject({ through: last[0], rides: Number(last[1]), logSince: first[0] });
+		expect(await bikeTotals(await imported())).toMatchObject({ through: last[0], rides: Number(last[1]), logStart: first[0] });
 	});
 
 	test("months: the month's last row less the one before, flagged where the log doesn't cover it", async () => {
@@ -294,8 +294,8 @@ describe("tools", () => {
 				{ month: "2026-09", known: true, rides: 2, miles: 10, hours: 1, from: "2026-09-15", exact: false },
 				{ month: "2026-10", known: true, rides: 8, miles: 40, hours: 3, exact: true },
 				// No row Nov 29–30, and the totals moved by Dec 13: those days went to December.
-				{ month: "2026-11", known: true, rides: 5, miles: 20, hours: 1, to: "2026-11-28", exact: false },
-				{ month: "2026-12", known: true, rides: 2, miles: 10, hours: 1, from: "2026-11-29", to: "2026-12-13", exact: false },
+				{ month: "2026-11", known: true, rides: 5, miles: 20, hours: 1, through: "2026-11-28", exact: false },
+				{ month: "2026-12", known: true, rides: 2, miles: 10, hours: 1, from: "2026-11-29", through: "2026-12-13", exact: false },
 			],
 		});
 		// A gap the totals didn't move across is days off: the edges stay, and
@@ -305,7 +305,7 @@ describe("tools", () => {
 		expect((await bikeMonths(still, { months: 3 })).series).toEqual([
 			{ month: "2026-09", known: true, rides: 2, miles: 4, hours: 0, from: "2026-09-01", exact: false },
 			{ month: "2026-10", known: true, rides: 2, miles: 6, hours: 0, exact: true },
-			{ month: "2026-11", known: true, rides: 1, miles: 1, hours: 0, to: "2026-11-10", exact: true },
+			{ month: "2026-11", known: true, rides: 1, miles: 1, hours: 0, through: "2026-11-10", exact: true },
 		]);
 		expect((await bikeMonths(db, {})).series).toHaveLength(12);
 		expect((await bikeMonths(db, { months: 99 })).series).toHaveLength(36);
@@ -313,49 +313,69 @@ describe("tools", () => {
 		for (const months of ["0", "-1", "1.5", "lots"]) await expect(bikeMonths(db, { months })).rejects.toBeInstanceOf(BadInput);
 	});
 
-	test("longest: not available yet, then a day and a length, never a station or a time", async () => {
-		const db = await imported();
-		expect(await bikeLongest(db)).toEqual({ available: false, date: null, miles: null, minutes: null, bikeType: null, note: expect.stringMatching(/^Not available yet/) });
-		const raw = JSON.stringify({ startStation: "Home St & 1st", endStation: "Office Ave", lat: 37.77 });
-		db.sqlite
-			.query("INSERT INTO bike_rides (id, started_at, ended_at, duration, distance, bike_type, cost_cents, raw) VALUES ('a', ?1, ?2, 2700, 9.44, 'ebike', 350, ?3), ('b', ?1, ?2, 600, 2, 'classic', 0, ?3)")
-			.run(Date.parse("2026-12-01T02:30:00Z") / 1000, Date.parse("2026-12-01T03:15:00Z") / 1000, raw);
-		// 02:30 UTC on the 1st is the evening of Nov 30 in San Francisco.
-		expect(await bikeLongest(db)).toEqual({ available: true, date: "2026-11-30", miles: 9.4, minutes: 45, bikeType: "ebike", note: null });
-	});
-
-	test("public outputs carry no ride's stations, times or cost", async () => {
-		const db = await imported();
-		db.sqlite
-			.query("INSERT INTO bike_rides (id, started_at, duration, distance, cost_cents, raw) VALUES ('ride-77', 1764556200, 2700, 9.44, 98765, ?1)")
-			.run(JSON.stringify({ startStation: "Home St & 1st", endStation: "Office Ave", lat: 37.7749 }));
-		const out = JSON.stringify([
-			await snapshot(db),
-			await bikeTotals(db),
-			await bikeMonths(db, { months: 36 }),
-			await bikeLongest(db),
-			...(await Promise.all(Object.values(bike.tools).map((t) => t(db, {}, { now: NOW }, { DB: db })))),
+	test("week: seven days, a missed night folded into the next row's day", async () => {
+		const db = testDB();
+		db.sqlite.exec(importSQL("date,rides,distance,duration\n2026-12-05,10,100,0\n2026-12-06,10,100,0\n2026-12-08,12,104,0\n2026-12-11,13,106,0\n"));
+		const w = await bikeWeek(db, {});
+		expect(w).toMatchObject({ ago: 0, from: "2026-12-05", through: "2026-12-11" });
+		expect(w.days.map((d) => [d.date, d.known, d.miles, d.from ?? ""])).toEqual([
+			["2026-12-05", true, 0, ""],
+			["2026-12-06", true, 0, ""],
+			["2026-12-07", false, 0, ""],
+			["2026-12-08", true, 4, "2026-12-07"],
+			["2026-12-09", false, 0, ""],
+			["2026-12-10", false, 0, ""],
+			["2026-12-11", true, 2, "2026-12-09"],
 		]);
-		for (const secret of ["Home St", "Office Ave", "37.7749", "ride-77", "1764556200", "98765", "02:30"]) expect(out).not.toContain(secret);
+		expect((await bikeWeek(db, { ago: "1" })).through).toBe("2026-12-04");
+		expect(await bikeWeek(testDB(), {})).toEqual({ ago: 0, from: null, through: null, days: [] });
+		for (const ago of ["-1", "1.5", "lots"]) await expect(bikeWeek(db, { ago })).rejects.toBeInstanceOf(BadInput);
 	});
 
-	test("the tools are reachable by name, longest included, over GET and RPC", async () => {
+	test("best: the days with the most miles, all or a month", async () => {
+		const db = testDB();
+		db.sqlite.exec(importSQL("date,rides,distance,duration\n2026-09-30,10,100,0\n2026-10-01,12,105,0\n2026-10-03,15,112,0\n2026-10-04,16,113,0\n"));
+		expect(await bikeBest(db, {})).toEqual({
+			scope: "all",
+			known: true,
+			days: [
+				{ date: "2026-10-03", from: "2026-10-02", days: 2, miles: 7, rides: 3 },
+				{ date: "2026-10-01", days: 1, miles: 5, rides: 2 },
+				{ date: "2026-10-04", days: 1, miles: 1, rides: 1 },
+			],
+			ridden: 3,
+			furthest: { date: "2026-10-01", days: 1, miles: 5, rides: 2 },
+			unranked: 0,
+		});
+		expect(await bikeBest(db, { month: "2026-11" })).toMatchObject({ scope: "2026-11", known: false, days: [] });
+		for (const month of ["2026-1", "october", 7]) await expect(bikeBest(db, { month })).rejects.toBeInstanceOf(BadInput);
+	});
+
+	test("the tools are reachable by name over GET and RPC", async () => {
 		const db = await imported();
 		const worker = new Data({} as never, { DB: db } as Env);
-		const res = await worker.fetch(new Request("https://d/v1/bike/longest"));
-		expect(await res.json()).toMatchObject({ available: false });
+		const res = await worker.fetch(new Request("https://d/v1/bike/best?month=2026-10"));
+		expect(await res.json()).toEqual(await bikeBest(db, { month: "2026-10" }));
+		expect(await worker.call("bike", "week", { ago: 2 })).toEqual(await bikeWeek(db, { ago: 2 }));
 		expect(await worker.call("bike", "totals")).toEqual(await bikeTotals(db));
 		expect((await worker.fetch(new Request("https://d/v1/bike/months?months=nope"))).status).toBe(400);
 	});
 });
 
 describe("contract", () => {
-	test("months parses with the schema /ask reads it with (@whois/domain/bike), empty and full", async () => {
+	test("every tool parses with the schema /ask reads it with (@whois/domain/bike), empty and full", async () => {
+		const answers = async (db: ReturnType<typeof testDB>) => [
+			[BikeTotals, await bikeTotals(db)],
+			[BikeMonths, await bikeMonths(db, { months: 36 })],
+			[BikeWeek, await bikeWeek(db, { ago: 3 })],
+			[BikeBest, await bikeBest(db, {})],
+			[BikeBest, await bikeBest(db, { month: "2026-10" })],
+		] as const;
 		const db = testDB();
-		expect(BikeMonths.parse(await bikeMonths(db, {}))).toEqual(await bikeMonths(db, {}));
+		for (const [schema, answer] of await answers(db)) expect(schema.parse(answer)).toEqual(answer as never);
 		db.sqlite.exec(importSQL(CSV));
-		const full = await bikeMonths(db, { months: 36 });
-		expect(full.series.some((m) => m.known && m.to)).toBe(true);
-		expect(BikeMonths.parse(full)).toEqual(full);
+		const full = await answers(db);
+		for (const [schema, answer] of full) expect(schema.parse(answer)).toEqual(answer as never);
+		expect((await bikeMonths(db, { months: 36 })).series.some((m) => m.known && m.through)).toBe(true);
 	});
 });

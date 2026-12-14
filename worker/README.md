@@ -17,9 +17,8 @@ system prompt's routing (each capability's `route` sentence, in registry
 order) from them. Each one that isn't `partOf` another is a topic: a link
 in the opening (its first suggestion) and a line in help and the prompt.
 
-- **rides**: Bay Wheels totals, months, weeks and best days from the ride
-  log (`src/data/bike-stats.csv`, the Data Worker's bike snapshot: see "How
-  data reaches the Worker").
+- **rides**: Bay Wheels totals, months, weeks and best days, from the Data
+  Worker's bike tools (`totals`, `months`, `week`, `best`).
 - **activity**: how many times he did something over a period (the gym,
   GitHub contributions, Bay Wheels rides a month), one `tally@1` card, an
   adapter per Data Worker source.
@@ -90,12 +89,11 @@ logs every load as `{"event":"chat_data","name":…,"from":…}`. Three kinds:
   zod schema from `@whois/domain` (`defineRpc` in `src/sources/<s>.ts`). A
   call that fails or doesn't parse throws: the capability says it can't
   reach it.
-- **Datasets**: a file named by its name in the site's `src/data`, each
-  with one source. The ride log (`rideLog` in `src/sources/bike.ts`, `data:
-  "bike"`) is the Data Worker's bike snapshot; the posts index
-  (`posts.json`) is what the site publishes at `/chat-data/<name>`
-  (`src/pages/chat-data/posts.json.ts`) on every build. A source that
-  fails or sends a file that doesn't parse throws, as an RPC call does.
+- **Datasets**: a file named by its name in the site's `src/data`. The one
+  is the posts index (`posts.json`), which the site publishes at
+  `/chat-data/<name>` (`src/pages/chat-data/posts.json.ts`) on every build.
+  A site that fails or sends a file that doesn't parse throws, as an RPC
+  call does.
   (The posts index is also bundled at deploy, `BUNDLED_INDEX` in
   `src/capabilities/writing.ts`, only for the prompt's contents list.)
 - **Live**: read on demand (the Spotify feed, `spotify` in

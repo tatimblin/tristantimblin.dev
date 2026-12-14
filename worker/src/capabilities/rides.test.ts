@@ -3,9 +3,10 @@ import { readFileSync } from "node:fs";
 import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
 import { monthsSince } from "@whois/chat-protocol/format";
-import { parseRides, rides } from "../sources/bike";
-import { testLoader } from "../../test-support/data-stub";
-import { bikeRides, EARLIEST_MONTH, rideMonths, ridesText, weekText } from "./rides";
+import { parseRides } from "@whois/domain/bike-rules";
+import { memoryLoader } from "../core/source";
+import { ridesOf, testLoader } from "../../test-support/data-stub";
+import { bikeRides, EARLIEST_MONTH, rideMonths, ridesText, weekSpans, weekText, weekTotals } from "./rides";
 
 // The real log's shape around Dec 7, 2026: no snapshot that night, so Dec 8's
 // row carries both days' riding.
@@ -21,7 +22,7 @@ const CSV = `date,rides,distance,duration
 `;
 /** The repo's ride log. */
 const DEFAULT_CSV = new URL("../../../src/data/bike-stats.csv", import.meta.url);
-const r = rides(parseRides(CSV))!;
+const r = ridesOf(parseRides(CSV))!;
 const cap = bikeRides as unknown as {
 	toWidget: (r: unknown, input: { view: string }) => { data: { items: { label: string; value?: string; detail?: string }[]; caption?: string } };
 	toModel: (r: unknown) => Record<string, any>;
@@ -71,7 +72,7 @@ describe("a night the log missed", () => {
 		expect(m.note).toContain("NOT days off");
 	});
 	test("no gap, no note", () => {
-		const full = rides(parseRides(CSV.replace("2026-12-08,", "2026-12-07,1126,1714.0,618000\n2026-12-08,")))!;
+		const full = ridesOf(parseRides(CSV.replace("2026-12-08,", "2026-12-07,1126,1714.0,618000\n2026-12-08,")))!;
 		expect(full.week.every((d) => d.known && !d.from)).toBe(true);
 		expect(cap.toModel(full).note).toBeUndefined();
 		expect(weekText(full)).not.toContain("no record");
@@ -97,7 +98,7 @@ describe("the month a question can name", () => {
 		expect(REGISTRY.call("rides", { month: "2025-06" }, TODAY)).toEqual({ name: "rides", input: { month: "2025-06", view: "total", weeks_ago: 0 } });
 		expect(REGISTRY.call("rides", { month: "2024-10" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("rides", { month: "2027-01" }, TODAY)).toBeNull();
-		const june = rides(parseRides(CSV), { month: "2025-06" });
+		const june = ridesOf(parseRides(CSV), { month: "2025-06" });
 		expect(ridesText(june, { month: "2025-06" })).toStartWith("My ride log only starts on November 22, 2025, so I can't see June 2025.");
 	});
 	test("monthsSince", () => {
@@ -107,7 +108,7 @@ describe("the month a question can name", () => {
 });
 
 describe("a month the log's gaps spill over", () => {
-	const at = (month: string) => rides(parseRides(GAPS), { month })!;
+	const at = (month: string) => ridesOf(parseRides(GAPS), { month })!;
 	const oct = at("2026-10");
 	const nov = at("2026-11");
 	test("October is measured from Sep 15, and says so", () => {
@@ -136,37 +137,37 @@ describe("a month the log's gaps spill over", () => {
 		expect(ungrounded("Sep 15 – Oct 31: 97.3 miles.", src)).toEqual([]);
 	});
 	test("an exact month says just the month", () => {
-		const full = rides(parseRides(GAPS.replace("2026-11-29,", "2026-11-30,")), { month: "2026-11" })!;
+		const full = ridesOf(parseRides(GAPS.replace("2026-11-29,", "2026-11-30,")), { month: "2026-11" })!;
 		expect(full.month!.exact).toBe(true);
 		expect(ridesText(full, { month: "2026-11" })).toBe("In November 2026 I rode 54.6 miles over 29 rides.");
 		expect(cap.toWidget(full, { view: "total" }).data.caption).toBeUndefined();
 		expect(cap.toModel(full).month.covers).toEqual({ from: "2026-11-01", to: "2026-11-30" });
 	});
 	test("this month, still running, says so", () => {
-		const dec = rides(parseRides(GAPS.replace("2026-11-29,", "2026-11-30,")), { month: "2026-12" })!;
+		const dec = ridesOf(parseRides(GAPS.replace("2026-11-29,", "2026-11-30,")), { month: "2026-12" })!;
 		expect(ridesText(dec, { month: "2026-12" })).toBe("So far in December 2026, through December 12, 2026, I rode 28.6 miles over 16 rides.");
 		expect(cap.toWidget(dec, { view: "total" }).data.caption).toBe("so far, through Dec 12");
 	});
 });
 
 describe("lifetime totals and the log's own", () => {
-	const r = rides(parseRides(GAPS), { month: "2025-06" })!;
+	const r = ridesOf(parseRides(GAPS), { month: "2025-06" })!;
 	test("the model reads lifetime as the whole account and gets the riding since the log apart", () => {
-		const m = cap.toModel(rides(parseRides(GAPS))!);
+		const m = cap.toModel(ridesOf(parseRides(GAPS))!);
 		expect(m.lifetime).toMatchObject({ miles: r.miles, rides: 1135 });
 		expect(m.lifetime.about).toContain("NOT the riding since logStart");
 		expect(m.logStart).toBe("2025-11-22");
 		expect(m.sinceLogStart).toMatchObject({ from: "2025-11-22", rides: 434 });
-		expect(m.sinceLogStart.miles).toBeCloseTo(1731.804 - 937.628, 2);
+		expect(m.sinceLogStart.miles).toBe(794.2);
 		expect(m.miles).toBeUndefined();
 	});
 	test("a month the log can't see: the model reads the since-log riding first, the lifetime only after it as context", () => {
 		for (const [key, why] of [["2025-06", "before the log starts"], ["2026-03", "no record in the log"]] as const) {
-			const m = cap.toModel(rides(parseRides(GAPS), { month: key })!);
+			const m = cap.toModel(ridesOf(parseRides(GAPS), { month: key })!);
 			// sinceLogStart leads (the card's figure), the lifetime comes last.
 			expect(Object.keys(m)).toEqual(["sinceLogStart", "logStart", "asOf", "month", "note", "lifetime"]);
 			expect(m.sinceLogStart).toMatchObject({ from: "2025-11-22", to: "2026-12-12", rides: 434 });
-			expect(m.sinceLogStart.miles).toBeCloseTo(794.2, 1);
+			expect(m.sinceLogStart.miles).toBe(794.2);
 			expect(m.sinceLogStart.about).toContain("what the card shows");
 			// No figure that reads as the month's: no miles, no week.
 			expect(m.month).toEqual({ key, known: false, why });
@@ -198,14 +199,14 @@ describe("lifetime totals and the log's own", () => {
 			caption: "lifetime 1,731.8 mi over 1,135 rides",
 		});
 		// A month after the log starts with no record: the same card, and the text matches it.
-		const mar = rides(parseRides(GAPS), { month: "2026-03" })!;
+		const mar = ridesOf(parseRides(GAPS), { month: "2026-03" })!;
 		expect(mar.month!.known).toBe(false);
 		expect(cap.toWidget(mar, { view: "total" }).data).toMatchObject({ title: "bay wheels · since Nov 22, 2025", display: "794.2" });
 		expect(ridesText(mar, { month: "2026-03" })).toBe(
 			"My ride log has no record for March 2026. It starts on November 22, 2025. Since then I've ridden 794.2 miles over 434 rides. Counting my riding from before the log, my Bay Wheels lifetime total is 1,731.8 miles over 1,135 rides.",
 		);
 		// The lifetime card is unchanged for "all".
-		const all = rides(parseRides(GAPS))!;
+		const all = ridesOf(parseRides(GAPS))!;
 		expect(cap.toWidget(all, { view: "total" }).data).toMatchObject({ title: "bay wheels · lifetime" });
 	});
 	test("the description says which is which", () => {
@@ -218,9 +219,8 @@ describe("lifetime totals and the log's own", () => {
 describe("weeks_ago: an earlier week, day by day", () => {
 	const TODAY = "2026-12-12";
 	const run = async (input: Record<string, unknown>) => {
-		const { memoryLoader } = await import("../core/source");
 		const call = REGISTRY.call("rides", input, TODAY)!;
-		return REGISTRY.run(call, { load: memoryLoader(() => GAPS), today: TODAY });
+		return REGISTRY.run(call, { load: testLoader({ today: TODAY, rides: parseRides(GAPS) }), today: TODAY });
 	};
 	test("a closed list in the tool's schema, 0 by default and hidden from the tool line", () => {
 		const def = REGISTRY.tools(TODAY).find((t) => t.name === "rides")!;
@@ -234,7 +234,7 @@ describe("weeks_ago: an earlier week, day by day", () => {
 	});
 	test("weeks_ago 1 is the 7 days before the last 7: card, sentence, model data and facts agree", async () => {
 		const out = await run({ view: "by_day", weeks_ago: 1 });
-		const r = out.result as ReturnType<typeof rides> & {};
+		const r = out.result as ReturnType<typeof ridesOf> & {};
 		expect(r.week.map((d) => d.date)).toEqual(["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]);
 		expect((out.widgets[0]!.data as { title: string }).title).toBe("bay wheels · Nov 29–Dec 5");
 		expect(out.text).toStartWith("In the 7 days from Nov 29 to Dec 5 I rode ");
@@ -248,7 +248,7 @@ describe("weeks_ago: an earlier week, day by day", () => {
 		expect((out.result as { weeksAgo: number }).weeksAgo).toBe(0);
 	});
 	test("a week before the log says so", async () => {
-		const r = rides(parseRides(CSV), { weeksAgo: 12 })!;
+		const r = ridesOf(parseRides(CSV), { weeksAgo: 12 })!;
 		expect(weekText(r)).toBe("My ride log only starts on November 22, 2025, so I can't see the 7 days from Sep 13 to Sep 19.");
 	});
 });
@@ -268,9 +268,8 @@ describe("view best: the days with the most miles", () => {
 2026-10-03,123,566.5,0
 `;
 	const run = async (input: Record<string, unknown>, csv = SYN) => {
-		const { memoryLoader } = await import("../core/source");
 		const call = REGISTRY.call("rides", input, TODAY)!;
-		const out = await REGISTRY.run(call, { load: memoryLoader(() => csv), today: TODAY });
+		const out = await REGISTRY.run(call, { load: testLoader({ today: TODAY, rides: parseRides(csv) }), today: TODAY });
 		return { ...out, call, data: JSON.parse(out.content).data, list: out.widgets[0]!.data as { title: string; items: { label: string; value?: string; detail?: string }[]; caption?: string } };
 	};
 	test("in the schema, and its args stay short", () => {
@@ -358,7 +357,7 @@ describe("view best: the days with the most miles", () => {
 
 describe("on the test loader: answered, empty, unreachable, refused", () => {
 	const TODAY = "2026-12-12";
-	const run = (input: Record<string, unknown>, load = testLoader({ today: TODAY, text: () => CSV })) =>
+	const run = (input: Record<string, unknown>, load = testLoader({ today: TODAY, rides: parseRides(CSV) })) =>
 		REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load, today: TODAY });
 	test("answered: the lifetime card, sentence and facts agree", async () => {
 		const out = await run({});
@@ -368,9 +367,7 @@ describe("on the test loader: answered, empty, unreachable, refused", () => {
 		expect(ungrounded(out.text, out.facts)).toEqual([]);
 	});
 	test("empty: a log with no rows is none, said plainly, with no card", async () => {
-		// rideLog refuses an empty file (the load throws), so only a source
-		// that gives no rows gets here.
-		const out = await run({}, (async () => []) as never);
+		const out = await run({}, testLoader({ today: TODAY, empty: ["bike.totals"] }));
 		expect(out.ok).toBe(true);
 		expect(out.text).toBe("My ride log is empty right now, so I can't tell you about my riding.");
 		expect(out.widgets).toEqual([]);
@@ -378,7 +375,7 @@ describe("on the test loader: answered, empty, unreachable, refused", () => {
 		expect(JSON.parse(out.content).data).toEqual({ note: "No card: the ride log has no rows. Say so; never give a figure." });
 	});
 	test("unreachable: the load threw, so the result is null and no card", async () => {
-		const out = await run({}, testLoader({ today: TODAY }));
+		const out = await run({}, memoryLoader(() => ""));
 		expect(out.ok).toBe(false);
 		expect(out.result).toBeNull();
 		expect(out.text).toBe("I can't reach my ride log right now.");
@@ -392,4 +389,39 @@ describe("on the test loader: answered, empty, unreachable, refused", () => {
 		expect(REGISTRY.call("rides", { weeks_ago: 13 }, TODAY)).toBeNull();
 		expect(REGISTRY.call("rides", { miles: 10 }, TODAY)).toBeNull();
 	});
+});
+
+describe("weekSpans and weekTotals", () => {
+	const rows = parseRides(`date,rides,distance,duration
+2025-11-22,701,937.6,396842
+2025-12-31,740,990.0,410000
+2026-01-05,745,1000.0,412000
+2026-01-06,746,1002.5,412600
+2026-01-08,748,1010.0,414000
+`);
+	const week = ridesOf(rows)!.week;
+	test("spans fold a day with no snapshot into the day that covers it", () => {
+		expect(weekSpans(week).map((d) => [d.from ?? "", d.date])).toEqual([
+			["2026-01-01", "2026-01-05"],
+			["", "2026-01-06"],
+			["2026-01-07", "2026-01-08"],
+		]);
+	});
+	test("the week's totals (the log's change over it) and its best entry", () => {
+		expect(weekTotals(week)).toEqual({
+			miles: 20,
+			rides: 8,
+			days: 3,
+			off: 0,
+			noRecord: ["2026-01-02", "2026-01-03", "2026-01-04", "2026-01-07"],
+			best: { date: "2026-01-05", miles: 10, rides: 5, known: true, from: "2026-01-01" },
+		});
+		expect(weekTotals([{ date: "2026-01-01", miles: 0, rides: 0, known: true }])).toEqual({ miles: 0, rides: 0, days: 0, off: 1, noRecord: [], best: undefined });
+	});
+	test("a gap the totals didn't move across is days off; before the log is unknown, and nothing covers it", () => {
+		const w = ridesOf(parseRides("date,rides,distance,duration\n2026-01-01,1,10,0\n2026-01-04,1,10,0\n2026-01-05,2,12,0\n"))!.week;
+		expect(weekSpans(w)).toHaveLength(7);
+		expect(weekTotals(w)).toMatchObject({ off: 4, noRecord: ["2025-12-30", "2025-12-31"], days: 1 });
+	});
+	test("an empty log is no result", () => expect(ridesOf([])).toBeNull());
 });

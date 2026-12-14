@@ -5,13 +5,11 @@
 //
 // Two kinds:
 // - A DATASET is a file in the site's src/data, named by its file name
-//   (`posts.json`). One the Data Worker builds (its `data`: bike-stats.csv
-//   is the "bike" snapshot of bike_daily) is read from the Data Worker, over
-//   the DATA binding's fetch, so it's as fresh as D1. Any other the site
-//   publishes at /chat-data/<name> (src/pages/chat-data/posts.json.ts) on
-//   every build, the nightly's included, and the Worker reads it from there,
-//   kept for `ttlSeconds`. A source that doesn't answer, or a file that
-//   doesn't parse, throws (src/load.ts): the capability can't reach it.
+//   (`posts.json`), that the site publishes at /chat-data/<name>
+//   (src/pages/chat-data/posts.json.ts) on every build, the nightly's
+//   included; the Worker reads it from there, kept for `ttlSeconds`. A site
+//   that doesn't answer, or a file that doesn't parse, throws (src/load.ts):
+//   the capability can't reach it.
 // - A LIVE source is read on demand (the Spotify feed); a surface may read
 //   it its own way (the page uses EventSource).
 // - An RPC source is one tool of the Data Worker (data/, `tristantimblin-data`),
@@ -31,9 +29,6 @@ interface SourceBase {
 
 export interface Dataset<T> extends SourceBase {
 	kind: "dataset";
-	/** The Data Worker snapshot this file is (GET /v1/snapshot/<data>), read
-	 *  from it first in the Worker. */
-	data?: string;
 	/** The file's text into data. Throws when it's malformed (so a build
 	 *  fails, not a visitor). */
 	parse(text: string): T;
@@ -53,8 +48,6 @@ export interface Live<T> extends SourceBase {
 /** The Data Worker's RPC surface (data/src/index.ts `Data.call`). */
 export interface DataService {
 	call(source: string, tool: string, input?: Record<string, unknown>): Promise<unknown>;
-	/** The Data Worker's read-only fetch (snapshots); the binding has it, a stand-in may not. */
-	fetch?(url: string): Promise<Response>;
 }
 
 /** An input to an RPC tool: JSON, as the Data Worker reads it. */

@@ -7,7 +7,7 @@ import { tokensOf } from "../tokens";
 import { collect } from "./collect";
 import { deviceHeaders } from "./api";
 import { snapshot } from "./read";
-import { bikeLongest, bikeMonths, bikeTotals } from "./tools";
+import { bikeBest, bikeMonths, bikeTotals, bikeWeek } from "./tools";
 
 export const bike: Source = {
 	name: "bike",
@@ -28,6 +28,7 @@ export const bike: Source = {
 	tools: {
 		totals: (db) => bikeTotals(db),
 		months: (db, i) => bikeMonths(db, { months: i.months }),
-		longest: (db) => bikeLongest(db),
+		week: (db, i) => bikeWeek(db, { ago: i.ago }),
+		best: (db, i) => bikeBest(db, { month: i.month }),
 	},
 };

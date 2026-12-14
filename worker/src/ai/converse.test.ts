@@ -12,6 +12,7 @@ import { fenced } from "./grounding";
 import type { Transcript, TranscriptTurn } from "@whois/chat-protocol/transcript";
 import { fakeStream, text, use, type Step } from "../../test-support/fake-stream";
 import { profileText } from "../capabilities/profile";
+import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
 const CSV = `date,rides,distance,duration
@@ -20,7 +21,7 @@ const CSV = `date,rides,distance,duration
 2026-11-30,120,540.0,214400
 2026-12-11,125,552.3,218000
 `;
-const src = (csv = CSV): Load => memoryLoader(() => csv, { live: { spotify: async () => null } });
+const src = (csv = CSV): Load => memoryLoader(() => "", { live: { spotify: async () => null }, rpc: rideStub(csv) });
 const broken: Load = memoryLoader(() => {
 	throw new Error("x");
 }, { live: { spotify: async () => null } });
@@ -630,7 +631,7 @@ describe("posts", () => {
 		{ kind: "txt", slug: "agents", title: "Asserting on Agent Behavior", description: "A test harness for agents.", date: "2026-02-02", tags: ["ai", "testing"], url: "/txt/agents/", number: "txt / 002", headings: [], passages: [] },
 		{ kind: "txt", slug: "dash", title: "No Honey, We Have a Dashboard at Home", description: "Most dashboards are worse versions of what VS Code provides.", date: "2023-05-22", tags: ["vscode"], url: "/txt/dash/", number: "txt / 001", headings: [], passages: [] },
 	]);
-	const load = memoryLoader((name) => (name === "posts.json" ? INDEX : CSV), { live: { spotify: async () => null } });
+	const load = memoryLoader(() => INDEX, { live: { spotify: async () => null }, rpc: rideStub(CSV) });
 	const SEARCH = { query: "dashboards", kind: "any", sort: "relevance", limit: 3 };
 
 	test("a topic: the search, its card linking the post, a reply citing it, then follow-ups", async () => {
@@ -667,7 +668,7 @@ describe("posts", () => {
 describe("reading his writing", () => {
 	// The repo's own index: writing and quote name posts by the bundled slugs.
 	const INDEX = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");
-	const load = memoryLoader((name) => (name === "posts.json" ? INDEX : CSV), { live: { spotify: async () => null } });
+	const load = memoryLoader(() => INDEX, { live: { spotify: async () => null }, rpc: rideStub(CSV) });
 	const LATEST = { query: "", kind: "txt", sort: "newest", limit: 1 };
 	const HOOKS = "It runs as a Claude Code hooks module";
 	const widgetsOf = (ev: AskEvent[]) => ev.filter((e): e is Extract<AskEvent, { type: "widget" }> => e.type === "widget");

@@ -9,6 +9,7 @@ import { postsIndex } from "../sources/posts";
 import { list } from "@whois/chat-protocol/cards";
 import { unknownNames, ungrounded } from "../ai/grounding";
 import { DEMO_QUESTION, parseTagQuestion, postsText, tagQuestion } from "./posts";
+import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
 const CSV = "date,rides,distance,duration\n2026-12-11,125,552.3,218000\n";
@@ -32,9 +33,9 @@ const FIXTURE: PostEntry[] = [
 	entry({ slug: "trie", kind: "demo", number: "demo / 001", title: "Trie type-ahead", description: "Autocomplete as a trie.", date: "2023-11-04", tags: ["data-structures"] }),
 ];
 
-/** A loader by name: the ride log, and the posts index (a fixture, or the repo's). */
+/** A loader: the posts index (a fixture, or the repo's), and the bike tools on the ride log. */
 const loader = (index: PostEntry[] | string = FIXTURE) =>
-	memoryLoader((name) => (name === "posts.json" ? (typeof index === "string" ? index : JSON.stringify(index)) : CSV), { live: { spotify: async () => null } });
+	memoryLoader(() => (typeof index === "string" ? index : JSON.stringify(index)), { live: { spotify: async () => null }, rpc: rideStub(CSV) });
 const ctx = (index?: PostEntry[] | string) => ({ load: loader(index), today: TODAY });
 
 const run = async (input: Record<string, unknown>, index?: PostEntry[] | string) => REGISTRY.run(REGISTRY.call("posts", input, TODAY)!, ctx(index));
