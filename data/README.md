@@ -3,8 +3,98 @@
 Scheduled jobs that write one D1 database (`tristantimblin-data`), and the
 narrow tools that read it. It's the only Worker bound to D1: the /ask Worker
 and the MCP server call its tools over a service binding (RPC) and never see
-SQL. Music is the first source; the GitHub Actions data jobs move here one
-at a time.
+SQL. Seven sources, each a folder under `src/` listed once in
+`src/sources.ts`; `src/index.ts` derives the crons, the routes and the RPC
+from that list.
+
+## Adding a data source
+
+One source, `<s>` (one lowercase word: the same name is its folder, its
+tables' prefix, its `PULLS` key, its domain schema file and its /ask source
+file). Files, in `src/<s>/` unless named:
+
+1. `migrations/000N_<s>.sql`: its tables, each commented PUBLISHED (what a
+   snapshot or tool may show) or PRIVATE, plus `<s>_state` (key/value).
+2. `api.ts`: the outside world, given its secrets and a `fetch`. A refresh
+   token that rotates goes through `rotate()` in `src/tokens.ts` (see
+   "Rotating tokens").
+3. `collect.ts`: `collect(db, deps, now)`. It refuses an answer that would
+   shrink the history (fewer rows than D1 holds), writes in one
+   `db.batch`, and returns counts.
+4. `read.ts`: `snapshot(db, now)`, if the site builds from it: the file the
+   nightly pulls, as data (JSON, or the file's text with `snapshotType`).
+5. `tools.ts`: `<s><Tool>(db, input, ctx)`, under "Tool rules" below.
+6. `index.ts`: only the `Source` object (`src/source.ts`): `name`, `cron`,
+   `collect(env, now)` (checks secrets with `requireSecret`, builds the
+   deps, returns `{ rows, note }`), `snapshot`, and `tools`, each
+   `(db, i, ctx) => <s><Tool>(db, i, ctx)`.
+7. `<s>.test.ts` (bun:sqlite, `src/db.test-helper.ts` `testDB()`, and
+   `fakeKV` for tokens), in the blocks every source has: `collect` (writes,
+   the refusals, a re-run), `tools` (full and empty DB), `privacy` (nothing
+   PRIVATE in a snapshot or a tool's answer), `the Worker` (the tools by
+   name over GET and RPC), and `contract` when /ask reads a tool.
+
+Then register it:
+
+- a line in `SOURCES` (`src/sources.ts`);
+- its cron in `wrangler.jsonc` `triggers.crons`, plus any binding or var
+  (secrets: `bunx wrangler@4 secret put`), then `bunx wrangler@4.173.1
+  types` for `worker-configuration.d.ts`;
+- with a snapshot: a `PULLS` entry in `tools/data/lib.ts` with a `check`
+  (and a `transform` if the file isn't the snapshot as is), and its file in
+  `.github/workflows/nightly.yml` (the `DATA_*` env and the `git add`);
+- a section in this README.
+
+`src/index.test.ts` fails when a source's cron isn't in `wrangler.jsonc`
+or its snapshot has no `PULLS` entry.
+
+When /ask reads a tool: its answer's zod schema goes in
+`packages/domain/src/<s>.ts` (an export line in
+`packages/domain/package.json`), built on `IsoDay` from
+`@whois/domain/schema`, and the `contract` block runs the real tool on a
+full and an empty DB and parses each answer with it. Keep zod out of a
+module the homepage imports: pure rules it shares go in their own file
+(`amc-rules.ts`). Changing a shape /ask reads is one PR: the tool, the
+schema and /ask together.
+
+### Tool rules
+
+- Keys are one lowercase word (`through`, not `last_day`).
+- Inputs go through `wholeNumber` and `enumOf` (`src/source.ts`), which
+  throw `BadInput` (a 400 over GET).
+- The clock is `ctx.now` (seconds), never `new Date()`; a tool with no clock
+  ends its windows on the last day collected.
+- Ranges are `from`/`through`, inclusive ISO days (Pacific: `localDate` and
+  `addDays` from `@whois/domain/time`).
+- An empty DB answers the same keys, `through` null.
+- A lookup that misses is `found: false` with `candidates`.
+- A `status` tool is optional (hevy and music have one).
+- Tools are public: aggregates and what the site already shows, never a
+  PRIVATE column.
+
+## Rotating tokens
+
+bike (`lyft_refresh_token`), amc (`cinemoo_refresh_token`) and volo
+(`volo_refresh_token`) each keep a refresh token that **rotates on every
+use** in the `TOKENS` KV namespace. `src/tokens.ts` `rotate()` writes the
+new one to KV before anything is written to D1, and a failed KV write fails
+the run, so nothing else may spend the token. When a chain breaks (the
+run's error says so), get a fresh refresh token (bike: a Lyft app capture;
+amc: sign in to Cinemoo's MCP with any OAuth client, client
+`cmoo_client_-XnbuSpet5NUUsgGaFTETg`, scope `cinemoo:read`; volo: log in
+with the volo-sports skill), save it to a file only you can read, and put
+it in KV from the file, so it's never echoed or in shell history:
+
+```sh
+umask 077   # before saving the token to /tmp/refresh
+cd data && bunx wrangler@4 kv key put <key> --path /tmp/refresh --binding TOKENS --remote
+rm /tmp/refresh
+```
+
+Then don't use that token anywhere else: the next refresh, anyone's, spends
+it. (Bike's first seed came from the repo's secrets by
+`.github/workflows/bike-handoff.yml`, which can also re-seed from a fresh
+`LYFT_REFRESH_TOKEN` secret with `overwrite: yes`.)
 
 ## Music
 
@@ -137,22 +227,9 @@ they publish only what the site already does.
   answer, an empty DB's included, to it. (The pure rules are in
   `amc-rules.ts`, apart, so the homepage card doesn't bundle zod.)
 
-  Seeding the token (once, or after the chain breaks: the run's error says
-  so). Sign in to Cinemoo's MCP with any OAuth client (client
-  `cmoo_client_-XnbuSpet5NUUsgGaFTETg`, scope `cinemoo:read`), save the
-  tokens to a file only you can read (0600), and put the refresh token in
-  KV from a file, so it's never echoed or in shell history:
-
-  ```sh
-  umask 077 && jq -j .refresh_token tokens.json > /tmp/cinemoo-refresh
-  cd data && bunx wrangler@4 kv key put cinemoo_refresh_token --path /tmp/cinemoo-refresh --binding TOKENS --remote
-  rm /tmp/cinemoo-refresh
-  ```
-
-  Then don't use that token anywhere else: the next refresh, anyone's,
-  spends it. `TMDB_TOKEN` (a v4 read token or a v3 key) is a Worker secret:
-  `bunx wrangler@4 secret put TMDB_TOKEN`. Without it, posters come from
-  Cinemoo only.
+  The token: "Rotating tokens" above. `TMDB_TOKEN` (a v4 read token or a
+  v3 key) is a Worker secret: `bunx wrangler@4 secret put TMDB_TOKEN`.
+  Without it, posters come from Cinemoo only.
 
 ## Volo (Wednesdays and Thursdays, 13:47 UTC)
 
@@ -174,14 +251,7 @@ they publish only what the site already does.
   reads it. No import: every run rewrites the whole history. Tools:
   `seasons`, `recent` (`limit`, 1 to 20) and `next` (the next fixture, or
   `game: null`); each answers `through`, the Pacific day of the last run,
-  null before the first. To re-seed a stranded token, log in with the
-  volo-sports skill, save its refresh token to a private file, and:
-
-  ```sh
-  umask 077  # before saving the token to /tmp/volo-refresh
-  cd data && bunx wrangler@4 kv key put volo_refresh_token --path /tmp/volo-refresh --binding TOKENS --remote
-  rm /tmp/volo-refresh
-  ```
+  null before the first. The token: "Rotating tokens" above.
 
 ## Run and deploy
 

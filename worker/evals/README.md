@@ -3,7 +3,7 @@
 Typed questions with known good answers, asked of a running `/ask` Worker
 and graded by code. They're how a prompt, tool or model change is judged
 before it ships, and how Sonnet 5.5 and Haiku 5.5 are compared
-(`worker/docs/PLAN.md`, Phase 3 item 15).
+(first planned in `worker/docs/archive/PLAN.md`).
 
 | File | What it is |
 |---|---|
