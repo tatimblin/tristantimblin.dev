@@ -16,6 +16,9 @@ import { defineConfig, devices } from "@playwright/test";
     (with reuseExistingServer, a suite on 4321 would quietly test the dev server). */
 const PORT = Number(process.env.PW_PORT ?? 4460);
 
+/** The stub /ask Worker's port (tests/chat.spec.ts): PW_STUB_PORT, else 8797. */
+const STUB_PORT = Number(process.env.PW_STUB_PORT ?? 8797);
+
 /** PW_PREBUILT=1: dist/ is already built (CI builds once, before its test steps). */
 const BUILD = process.env.PW_PREBUILT ? "" : "bun run build && ";
 
@@ -62,11 +65,20 @@ export default defineConfig({
 		},
 	],
 
-	webServer: {
-		// The root build: it copies the prebuilt fleet demo into public/ first.
-		command: `${BUILD}bunx --bun astro preview --port ${PORT}`,
-		url: `http://localhost:${PORT}`,
-		reuseExistingServer: !process.env.CI,
-		timeout: 180_000,
-	},
+	webServer: [
+		{
+			// The root build: it copies the prebuilt fleet demo into public/ first.
+			command: `${BUILD}bunx --bun astro preview --port ${PORT}`,
+			url: `http://localhost:${PORT}`,
+			reuseExistingServer: !process.env.CI,
+			timeout: 180_000,
+		},
+		{
+			// The stub /ask Worker the chat's specs ask: the real request
+			// handling with the AI off, on the site's data (worker/evals/stub.ts).
+			command: `bun worker/evals/stub.ts --brain off --port ${STUB_PORT}`,
+			port: STUB_PORT,
+			reuseExistingServer: !process.env.CI,
+		},
+	],
 });

@@ -44,7 +44,8 @@ function elements(): ChatElements | null {
 	const input = byId<HTMLInputElement>("chat-q");
 	const suggestBar = byId("chat-suggest");
 	const status = byId("chat-status");
-	return scroller && log && form && input && suggestBar && status ? { scroller, log, form, input, suggestBar, status } : null;
+	const opening = byId("chat-opening");
+	return scroller && log && form && input && suggestBar && status && opening ? { scroller, log, form, input, suggestBar, status, opening } : null;
 }
 
 /** Once per document: the listeners outlive every swap. */
