@@ -8,8 +8,5 @@
 	"scripts": {
 		"dev": "bunx wrangler@4.173.1 dev --test-scheduled",
 		"deploy": "bunx wrangler@4.173.1 d1 migrations apply tristantimblin-data --remote && bunx wrangler@4.173.1 deploy"
-	},
-	"dependencies": {
-		"@whois/domain": "workspace:*"
 	}
 }
