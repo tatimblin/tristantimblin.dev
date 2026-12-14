@@ -42,14 +42,13 @@ describe("writing", () => {
 		expect(bestLine(forced)!.passage.quoted).toBeUndefined();
 		expect(bestLine(forced)!.sentence).not.toContain("Open SWE");
 		expect(writingText(forced)).not.toContain("Open SWE");
-		// The index as the live site served it before block quotes were
-		// marked: the quote inline, after his line introducing it. Nothing of
-		// that passage is drawn.
+		// Someone's words quoted inline, after his line introducing them:
+		// nothing of that passage is drawn.
 		const old = { ...agents, passages: [{ ...agents.passages[theirs - 1]!, text: `${agents.passages[theirs - 1]!.text}\n${agents.passages[theirs]!.text} — Brace Sproul` }] };
-		const legacy = readWriting([old], { question: "open swe agentic", posts: [old.slug] });
-		expect(legacy.articles[0]!.best).toEqual([0]);
-		expect(bestLine(legacy)).toBeNull();
-		const late = REGISTRY.get("writing")!.lateWidget!(legacy, { question: "open swe agentic", posts: [old.slug] });
+		const inline = readWriting([old], { question: "open swe agentic", posts: [old.slug] });
+		expect(inline.articles[0]!.best).toEqual([0]);
+		expect(bestLine(inline)).toBeNull();
+		const late = REGISTRY.get("writing")!.lateWidget!(inline, { question: "open swe agentic", posts: [old.slug] });
 		expect(late).toBeNull();
 		// Only a said_by line matched: no line, and the template says whose.
 		const only = readWriting(POSTS, { question: "Open SWE agentic", posts: [] });

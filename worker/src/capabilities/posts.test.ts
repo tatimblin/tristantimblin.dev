@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { REGISTRY } from ".";
 import { ask } from "../core/ask";
 import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader } from "../core/source";
-import { SNAPSHOTS } from "../snapshots";
 import { postsIndex, type PostEntry } from "../sources/posts";
 import { list } from "@whois/chat-protocol/cards";
 import { unknownNames, ungrounded } from "../ai/grounding";
@@ -184,7 +184,7 @@ describe("the card", () => {
 });
 
 describe("on the repo's index", () => {
-	const real = SNAPSHOTS["posts.json"]!;
+	const real = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");
 	const index = postsIndex.parse(real);
 	test("a topic finds its post; every link is a page the site builds", async () => {
 		const o = await run({ query: "dashboards" }, real);

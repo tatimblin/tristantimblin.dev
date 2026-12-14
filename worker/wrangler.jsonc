@@ -5,9 +5,7 @@
 	"main": "src/index.ts",
 	"compatibility_date": "2026-12-01",
 	// The Worker reads the posts index from the site, SITE_URL below, and the
-	// ride log from the Data Worker (DATA); copies ship inside it too, read as
-	// text, for when neither can be reached (src/load.ts, src/snapshots.ts).
-	"rules": [{ "type": "Text", "globs": ["**/*.csv"], "fallthrough": true }],
+	// ride log from the Data Worker (DATA) (src/load.ts).
 	// Typed questions per visitor (by IP), per Cloudflare location: 10 a
 	// minute. Suggestions don't count. namespace_id is any number unique in
 	// the account.
@@ -48,13 +46,13 @@
 		// SITE_URL or ALLOW_CLAUDE_MODEL "true" (src/ai/claude.ts chooseModel).
 		// Pass it to `wrangler dev` with --var CLAUDE_MODEL:claude-haiku-5-5.
 		// Where the site publishes the posts index: SITE_URL/chat-data/posts.json,
-		// rebuilt with every site deploy (the nightly's too), cached an hour.
-		// Plain `wrangler dev` reads production's. Empty: the bundled copy.
+		// rebuilt with every site deploy (the nightly's too), kept an hour.
+		// Plain `wrangler dev` reads production's.
 		"SITE_URL": "https://tristantimblin.dev"
 	},
 	// `wrangler dev --env local --ip 127.0.0.1`: the posts index comes from the local
-	// site (`bun run dev -- --host 127.0.0.1`, port 4321), or, when it isn't
-	// running, from the bundled copies. 127.0.0.1, not localhost: Astro's dev
+	// site (`bun run dev -- --host 127.0.0.1`, port 4321), which must be
+	// running for the posts capability to answer. 127.0.0.1, not localhost: Astro's dev
 	// server and Wrangler resolve localhost differently (::1 and 127.0.0.1).
 	// The AI stays off unless worker/.dev.vars turns it on, and there's no
 	// rate limit (bindings don't inherit into an env; the budget's Durable

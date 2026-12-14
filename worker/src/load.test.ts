@@ -3,17 +3,16 @@ import { REGISTRY } from "./capabilities";
 import { ask } from "./core/ask";
 import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { defineLive, memoryLoader } from "./core/source";
-import { datasetUrl, SNAPSHOT_RETRY, workerLoader, type WorkerLoaderOptions } from "./load";
-import { SNAPSHOTS } from "./snapshots";
+import { readFileSync } from "node:fs";
+import { workerLoader, type WorkerLoaderOptions } from "./load";
 import { rideLog } from "./sources/bike";
 import { spotify } from "./sources/music";
 
 const SITE = "https://site.test";
-const URL_ = datasetUrl(SITE, "bike-stats.csv");
 const FRESH = "date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n";
-const SNAPSHOT = "date,rides,distance,duration\n2026-11-01,5,10.0,3600\n";
+const INDEX = readFileSync(new URL("../../src/data/posts.json", import.meta.url), "utf8");
 /** The ride log as a dataset the site serves (as the posts index is): the
- *  site's tiers, on a file with simple rows. */
+ *  site's path, on a file with simple rows. */
 const siteLog: typeof rideLog = { ...rideLog, data: undefined };
 
 /** A fetch that answers from `routes` (a function: thrown errors reject) and counts calls. */
@@ -27,30 +26,14 @@ function fakeFetch(answer: (url: string) => Response | Promise<Response>) {
 	return { f, calls };
 }
 
-/** The Cache API's match and put, over a Map. */
-function fakeCache() {
-	const store = new Map<string, string>();
-	const cache = {
-		match: async (k: RequestInfo | URL) => {
-			const t = store.get(String(k));
-			return t === undefined ? undefined : new Response(t);
-		},
-		put: async (k: RequestInfo | URL, r: Response) => void store.set(String(k), await r.text()),
-	} as unknown as Cache;
-	return { cache, store };
-}
-
 function setup(answer: (url: string) => Response | Promise<Response>, extra: Partial<WorkerLoaderOptions> = {}) {
 	const { f, calls } = fakeFetch(answer);
 	const lines: string[] = [];
-	const pending: Promise<unknown>[] = [];
 	let clock = 1_000_000;
 	const o: WorkerLoaderOptions = {
 		siteUrl: SITE,
-		snapshots: { "bike-stats.csv": SNAPSHOT },
 		fetch: f,
 		log: (l) => lines.push(l),
-		waitUntil: (p) => void pending.push(p),
 		now: () => clock,
 		memo: new Map(),
 		...extra,
@@ -60,7 +43,6 @@ function setup(answer: (url: string) => Response | Promise<Response>, extra: Par
 		calls,
 		from: () => lines.map((l) => JSON.parse(l).from),
 		lines,
-		settle: () => Promise.all(pending),
 		tick: (s: number) => (clock += s * 1000),
 		o,
 	};
@@ -75,96 +57,38 @@ describe("datasets", () => {
 		expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "site" }]);
 	});
 
-	test("cached: within the TTL from memory, then from the Cache API, then the site again", async () => {
-		const { cache, store } = fakeCache();
-		const s = setup(() => new Response(FRESH), { cache });
+	test("kept in memory for the TTL, then read from the site again", async () => {
+		const s = setup(() => new Response(FRESH));
 		await s.load(siteLog);
-		await s.settle();
-		expect(store.get(URL_)).toBe(FRESH);
-		// Same isolate, inside the hour: no fetch, no log.
 		await s.load(siteLog);
 		expect(s.calls.length).toBe(1);
-		// Another isolate (an empty memo) finds it in the cache.
-		const other = workerLoader({ ...s.o, memo: new Map() });
-		expect((await other(siteLog)).at(-1)!.date).toBe("2026-12-11");
-		expect(s.calls.length).toBe(1);
-		expect(s.from()).toEqual(["site", "cache"]);
-		// Past the TTL, memory lets go (the real cache expires by max-age).
 		s.tick(rideLog.ttlSeconds + 1);
-		store.clear();
 		await s.load(siteLog);
 		expect(s.calls.length).toBe(2);
+		expect(s.from()).toEqual(["site", "site"]);
 	});
 
-	test("the copy stored in the cache carries the TTL", async () => {
-		const puts: Response[] = [];
-		const cache = { match: async () => undefined, put: async (_: unknown, r: Response) => void puts.push(r) } as unknown as Cache;
-		const s = setup(() => new Response(FRESH, { headers: { "content-type": "text/csv" } }), { cache });
-		await s.load(siteLog);
-		await s.settle();
-		expect(puts[0]!.headers.get("cache-control")).toBe("max-age=3600");
-		expect(puts[0]!.headers.get("content-type")).toBe("text/csv");
-	});
-
-	test("failed: an error status or a thrown fetch falls back to the snapshot", async () => {
+	test("an error status, a thrown fetch or a malformed file throws, and nothing is kept", async () => {
 		for (const answer of [
 			() => new Response("nope", { status: 404 }),
 			() => {
 				throw new Error("offline");
 			},
+			() => new Response("<!doctype html><title>404</title>"),
+			() => new Response("date,rides,distance,duration\n"),
 		]) {
 			const s = setup(answer);
-			const rows = await s.load(siteLog);
-			expect(rows).toEqual([{ date: "2026-11-01", rides: 5, miles: 10, seconds: 3600 }]);
-			expect(s.from()).toEqual(["snapshot"]);
-		}
-		const s = setup(() => new Response(FRESH, { status: 500 }));
-		await s.load(siteLog);
-		expect(JSON.parse(s.lines[0]!)).toEqual({ event: "chat_data", name: "bike-stats.csv", from: "snapshot", reason: "HTTP 500" });
-	});
-
-	test("malformed: a page instead of the CSV, or a CSV with no rows, falls back to the snapshot", async () => {
-		for (const body of ["<!doctype html><title>404</title>", "date,rides,distance,duration\n", "", "a,b\n1,2\n"]) {
-			const { cache, store } = fakeCache();
-			const s = setup(() => new Response(body), { cache });
-			expect((await s.load(siteLog))[0]!.date).toBe("2026-11-01");
-			await s.settle();
-			expect(s.from()).toEqual(["snapshot"]);
-			// A bad copy is never cached.
-			expect(store.size).toBe(0);
+			await expect(s.load(siteLog)).rejects.toThrow();
+			await expect(s.load(siteLog)).rejects.toThrow();
+			expect(s.calls.length).toBe(2);
+			expect(s.lines).toEqual([]);
 		}
 	});
 
-	test("a bad copy in the cache is skipped for the site's", async () => {
-		const { cache, store } = fakeCache();
-		store.set(URL_, "garbage");
-		const s = setup(() => new Response(FRESH), { cache });
-		expect((await s.load(siteLog)).at(-1)!.date).toBe("2026-12-11");
-		expect(s.from()).toEqual(["site"]);
-	});
-
-	test("after a fallback the site is tried again within a minute, not an hour", async () => {
-		let up = false;
-		const s = setup(() => (up ? new Response(FRESH) : new Response("", { status: 503 })));
-		await s.load(siteLog);
-		up = true;
-		await s.load(siteLog);
-		expect(s.calls.length).toBe(1);
-		s.tick(SNAPSHOT_RETRY + 1);
-		expect((await s.load(siteLog)).at(-1)!.date).toBe("2026-12-11");
-		expect(s.from()).toEqual(["snapshot", "site"]);
-	});
-
-	test("no SITE_URL: the snapshot, without a fetch", async () => {
+	test("no SITE_URL: it throws, without a fetch", async () => {
 		const s = setup(() => new Response(FRESH), { siteUrl: "" });
-		expect((await s.load(siteLog))[0]!.date).toBe("2026-11-01");
+		await expect(s.load(siteLog)).rejects.toThrow("no SITE_URL");
 		expect(s.calls).toEqual([]);
-		expect(JSON.parse(s.lines[0]!).reason).toBe("no SITE_URL");
-	});
-
-	test("no snapshot and no site: the load throws, so the tool says its log is empty", async () => {
-		const s = setup(() => new Response("", { status: 404 }), { snapshots: {} });
-		await expect(s.load(siteLog)).rejects.toThrow();
 	});
 });
 
@@ -192,19 +116,13 @@ describe("live sources", () => {
 	});
 });
 
-describe("the bundled snapshots", () => {
-	test("every dataset a capability lists has one", () => {
+describe("the datasets", () => {
+	test("the capabilities list the ride log and the posts index", () => {
 		expect(REGISTRY.datasets.map((d) => d.name)).toEqual(["bike-stats.csv", "posts.json"]);
-		for (const d of REGISTRY.datasets) expect(Object.keys(SNAPSHOTS)).toContain(d.name);
-	});
-	// Bun reads a .csv import as its path (wrangler's Text rule bundles its
-	// text), so only the JSON one can be parsed here.
-	test("the posts index parses", () => {
-		expect(REGISTRY.datasets.find((d) => d.name === "posts.json")!.parse(SNAPSHOTS["posts.json"]!).length).toBeGreaterThan(0);
 	});
 	// The site publishes only JSON (src/pages/chat-data/[name].json.ts), so a
-	// dataset the Data Worker doesn't build must be JSON, or the Worker never
-	// reads it fresh.
+	// dataset the Data Worker doesn't build must be JSON, or the Worker can't
+	// read it.
 	test("every dataset the site serves has its route", () => {
 		for (const d of REGISTRY.datasets) if (!d.data) expect(d.name).toEndWith(".json");
 	});
@@ -219,8 +137,8 @@ describe("capabilities answer the same on any loader", () => {
 	const np = { playing: true, track: "New Slang", artists: "The Shins" };
 	for (const q of REGISTRY.suggestions.map((s) => s.label)) {
 		test(q, async () => {
-			// The ride log fresh (from the Data Worker), the other datasets as bundled.
-			const text = (name: string) => (name === "bike-stats.csv" ? FRESH : SNAPSHOTS[name]!);
+			// The ride log from the Data Worker, the posts index from the site.
+			const text = (name: string) => (name === "bike-stats.csv" ? FRESH : INDEX);
 			const memory = memoryLoader(text, { live: { spotify: async () => np } });
 			const sse = `data: ${JSON.stringify(np)}\n\n`;
 			const data = { call: async () => Promise.reject(new Error("no RPC here")), fetch: async () => new Response(FRESH) };
@@ -287,26 +205,29 @@ describe("the ride log from the Data Worker's snapshot", () => {
 		const urls: string[] = [];
 		return { urls, data: { call: async () => null, fetch: async (url: string) => (urls.push(url), answer()) } };
 	};
-	test("read from the Data Worker first: no site fetch, logged as data, kept for the TTL", async () => {
+	test("read from the Data Worker: no site fetch, logged as data, kept for the TTL", async () => {
 		const b = binding(() => new Response(FRESH, { headers: { "content-type": "text/csv" } }));
-		const s = setup(() => new Response(SNAPSHOT), { data: b.data });
+		const s = setup(() => new Response(FRESH), { data: b.data });
 		expect((await s.load(rideLog)).at(-1)!.date).toBe("2026-12-11");
 		await s.load(rideLog);
 		expect(b.urls).toEqual(["https://data/v1/snapshot/bike"]);
 		expect(s.calls).toEqual([]);
 		expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "data" }]);
 	});
-	test("an error status, a thrown fetch or a malformed answer falls back to the snapshot, with the reason: never the site", async () => {
+	test("an error status, a thrown fetch or a malformed answer throws: never the site", async () => {
 		for (const [answer, reason] of [
 			[() => new Response("no", { status: 404 }), "data HTTP 404"],
 			[() => Promise.reject(new Error("down")), "down"],
 			[() => new Response("<html>"), "bike-stats.csv: unexpected header"],
 		] as const) {
 			const s = setup(() => new Response(FRESH), { data: binding(answer).data });
-			expect((await s.load(rideLog)).at(-1)!.date).toBe("2026-11-01");
+			await expect(s.load(rideLog)).rejects.toThrow(reason);
 			expect(s.calls).toEqual([]);
-			expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "snapshot", reason }]);
+			expect(s.lines).toEqual([]);
 		}
+	});
+	test("no binding: it throws", async () => {
+		await expect(setup(() => new Response(FRESH)).load(rideLog)).rejects.toThrow("no DATA binding");
 	});
 });
 

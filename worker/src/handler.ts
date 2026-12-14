@@ -56,7 +56,7 @@ export interface Env {
 	 *  those capabilities say they can't reach it. */
 	DATA?: DataService;
 	/** Where the site publishes the chat's datasets (/chat-data/<name>).
-	 *  Empty: the Worker answers from its bundled copies. A local SITE_URL
+	 *  Empty: those capabilities say they can't reach them. A local SITE_URL
 	 *  (localhost, 127.0.0.1) also marks local dev, for the signing key. */
 	SITE_URL?: string;
 	/** Signs conversation transcripts, a Worker secret: `wrangler secret

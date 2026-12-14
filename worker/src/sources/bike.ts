@@ -130,10 +130,9 @@ export function parseRides(text: string): RideRow[] {
 }
 
 /** The ride log as a source: the Data Worker's "bike" snapshot (bike_daily,
- *  the rows the activity card's bike.months reads), the site's nightly copy
- *  when it can't be reached. It changes daily, so an hour's reuse is plenty.
- *  Malformed (another header, or no rows that read) throws, and the loader
- *  falls back to the next copy. */
+ *  the rows the activity card's bike.months reads). It changes daily, so an
+ *  hour's reuse is plenty. Malformed (another header, or no rows that read)
+ *  throws, and the capability says it can't reach the log. */
 export const rideLog = defineDataset<RideRow[]>({
 	name: "bike-stats.csv",
 	data: "bike",
