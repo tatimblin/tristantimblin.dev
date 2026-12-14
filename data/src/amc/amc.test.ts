@@ -101,6 +101,18 @@ describe("tools", () => {
 		});
 	});
 
+	test("seen and booked by the date alone: a stale flag can't drop a film, and today's showing is booked, not seen", async () => {
+		const db = small([
+			// Flagged by a collect before its date, and none since.
+			{ id: null, name: "Stale Flag", poster: null, theatre: "AMC Kabuki 8", date: "November 20, 2026", time: "7:00pm", day: "Friday", iso: "2026-11-20", start: "2026-11-20T19:00", upcoming: true },
+			{ id: null, name: "Tonight", poster: null, theatre: "AMC Metreon 16", date: "December 1, 2026", time: "9:00pm", day: "Tuesday", iso: "2026-12-01", start: "2026-12-01T21:00" },
+		]);
+		const now = { now: Date.parse("2026-12-01T20:00:00Z") / 1000 };
+		expect((await amcRecent(db, {}, now)).films.map((f) => f.name)).toEqual(["Stale Flag", "Dune: Part Two", "Dune: Part Two", "Ferrari"]);
+		expect((await amcUpcoming(db, {}, now)).films.map((f) => f.name)).toEqual(["Tonight", "Booked Ahead"]);
+		expect((await amcFilm(db, { name: "stale flag" }, now)).found).toBe(true);
+	});
+
 	// The homepage card picks its posters with the same rule
 	// (@whois/domain/amc-rules filmPoster).
 	test("posters: hand, then TMDB, then AMC", async () => {

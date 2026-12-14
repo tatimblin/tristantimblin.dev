@@ -92,8 +92,12 @@ export function workerLoader(o: WorkerLoaderOptions): Load {
 	}
 
 	return (async <T>(s: Source<T>, input?: RpcInput): Promise<T> => {
-		const m = memo.get(loadKey(s, input));
+		const key = loadKey(s, input);
+		const m = memo.get(key);
 		if (m && m.until > now()) return m.value as T;
+		// The memo is isolate-wide and keyed by model-chosen inputs: an expired
+		// entry goes, so it holds only what's live.
+		if (m) memo.delete(key);
 		return s.kind === "dataset" ? dataset(s) : s.kind === "rpc" ? rpc(s, input ?? {}) : live(s);
 	}) as Load;
 }

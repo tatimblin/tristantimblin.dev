@@ -15,8 +15,10 @@
 //   conversation's thinking blocks is allowed; editing a turn that keeps
 //   them isn't), and this turn's own go back within the turn, as they came.
 //
-// BOUNDS: the last MAX_TURNS turns, and at most MAX_BYTES serialized; the
-// oldest whole turns go first.
+// BOUNDS: whatever the protocol's Transcript schema allows (MAX_TURNS turns,
+// calls and results per round, a result's length, ...), and at most
+// MAX_BYTES serialized; the oldest whole turns go first. Signing parses with
+// the same schema verify() does, so a signed state always verifies.
 //
 // THE CONVERSATION: `cid`, a random id made on its first turn and kept for
 // every turn after (the logs carry it, never an IP), and `turns`, how many
@@ -37,10 +39,9 @@
 import { cleanDeep, cleanLine } from "@whois/chat-protocol/sanitize";
 import {
 	MAX_ANSWER,
-	MAX_TURNS,
 	SignedState,
 	TRANSCRIPT_VERSION,
-	type Transcript,
+	Transcript,
 	type TranscriptRound,
 	type TranscriptTurn,
 } from "@whois/chat-protocol/transcript";
@@ -68,11 +69,11 @@ export function canonical(value: unknown): string {
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 /** The transcript as it's kept: every string cleaned (once, idempotent),
- *  the newest MAX_TURNS turns, then the oldest dropped until it fits in
+ *  then the oldest turns dropped until it passes the schema and fits in
  *  MAX_BYTES. */
-export function bound(transcript: Transcript, maxTurns = MAX_TURNS, maxBytes = MAX_BYTES): Transcript {
-	let out = cleanDeep(transcript, cleanLine).slice(-maxTurns);
-	while (out.length && bytes(JSON.stringify(out)) > maxBytes) out = out.slice(1);
+export function bound(transcript: Transcript, maxBytes = MAX_BYTES): Transcript {
+	let out = cleanDeep(transcript, cleanLine);
+	while (out.length && (!Transcript.safeParse(out).success || bytes(JSON.stringify(out)) > maxBytes)) out = out.slice(1);
 	return out;
 }
 
