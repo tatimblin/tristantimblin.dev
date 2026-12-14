@@ -34,7 +34,7 @@ the opening and no suggestion needed.
   profile's) and quote nothing else (`quotes`).
 - **writing**: the second tool of the posts topic (`partOf: "posts"`: not
   named in the opening or help on its own). It reads his posts for a
-  question and returns two pools (`sources/posts.ts` readWriting): `articles`,
+  question and returns two pools (`sources/posts-writing.ts` readWriting): `articles`,
   the posts most ABOUT it (each post scored whole: title, tags,
   description and headings weighted by how rare the word is, a phrase
   bonus, then BM25 over the prose with coverage and spread; a lone strong

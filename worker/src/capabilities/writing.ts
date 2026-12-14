@@ -2,7 +2,7 @@
 // posts say. The second tool of the posts topic (`partOf`): `posts` lists
 // posts, this reads them, and `quote` (quote.ts) shows a line of one.
 //
-// One call returns two pools (sources/posts.ts readWriting), and the model
+// One call returns two pools (sources/posts-writing.ts readWriting), and the model
 // picks from them:
 //   - `articles`: the posts most ABOUT the question (ranked as whole
 //     articles: title, tags, description and headings first, then how much
@@ -33,20 +33,10 @@ import { z } from "zod";
 import bundled from "../../../src/data/posts.json";
 import { defineCapability } from "../core/capability";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
-import {
-	articleText,
-	bestSentence,
-	matchQuote,
-	passageUrl,
-	PostsIndex,
-	postsIndex,
-	postUrl,
-	readWriting,
-	sentencesOf,
-	type Passage,
-	type PostEntry,
-	type WritingResult,
-} from "../sources/posts";
+import { passageUrl, PostsIndex, postsIndex, postUrl, type Passage, type PostEntry } from "../sources/posts";
+import { bestSentence, sentencesOf } from "../sources/posts-search";
+import { articleText, readWriting, type WritingResult } from "../sources/posts-writing";
+import { matchQuote } from "../sources/posts-quote";
 import { list, quoteLine } from "@whois/chat-protocol/cards";
 import { DEMO_INPUT, DEMO_QUESTION, LATEST_ABOUT_INPUT, POSTS_HOME } from "./posts";
 

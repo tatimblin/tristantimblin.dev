@@ -4,7 +4,7 @@
 // card (quote@2) with the post's own words and a button that opens the
 // post at that line.
 //
-// Each quote is checked against THAT post's text (sources/posts.ts
+// Each quote is checked against THAT post's text (sources/posts-quote.ts
 // matchQuote): one unbroken run of the author's own words (no ellipsis
 // inside, at least five words), snapped out to whole sentences, returned as
 // the post has them, with the section to link. A quote of someone else's
@@ -22,7 +22,9 @@
 
 import { z } from "zod";
 import { defineCapability, ToolRefusal, type TurnContext } from "../core/capability";
-import { postsIndex, postUrl, matchQuote, type Passage, type PostEntry, type WritingResult } from "../sources/posts";
+import { postsIndex, postUrl, type Passage, type PostEntry } from "../sources/posts";
+import type { WritingResult } from "../sources/posts-writing";
+import { matchQuote } from "../sources/posts-quote";
 import { POSTS_HOME } from "./posts";
 import { INTRO, quoteCard, sectionOf, TXT_SLUGS } from "./writing";
 
