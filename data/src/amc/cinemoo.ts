@@ -2,7 +2,7 @@
 // the A-List history: an OAuth 2.1 refresh grant (a public client, no secret)
 // trades the refresh token in KV for an hour's access token, then
 // list_visits pages through every visit, excluded ones included (the rules
-// that drop them are tools/amc/cinemoo.mjs's, shared with the CSV path).
+// that drop them are tools/amc/cinemoo.mjs's).
 //
 // THE REFRESH TOKEN ROTATES ON EVERY USE: the old one dies the moment a new
 // one is issued. So the new one is written to KV before anything else

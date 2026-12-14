@@ -1,7 +1,7 @@
 /**
- * Pure helpers for tools/hevy/fetch.mjs — everything that turns Hevy API
- * responses into src/data/hevy.json, kept free of network calls so it can be
- * unit tested (lib.test.mjs).
+ * Pure helpers for the data Worker's Hevy source (data/src/hevy/) —
+ * everything that turns Hevy API responses into src/data/hevy.json, kept free
+ * of network calls so it can be unit tested (lib.test.mjs).
  */
 import { addDays } from "../lib/ledger.mjs";
 

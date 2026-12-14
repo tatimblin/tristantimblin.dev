@@ -32,7 +32,7 @@ export interface Snapshot {
 	pathDays: PathDay[];
 }
 
-/** src/data/pageviews.json, as tools/pageviews/fetch.mjs writes it. */
+/** src/data/pageviews.json, the committed ledger. */
 export interface Ledger extends Snapshot {
 	paths: Record<string, { reads: number; recent: number }>;
 }
@@ -40,7 +40,7 @@ export interface Ledger extends Snapshot {
 /** "reads" in a page's `recent` figure. */
 const RECENT_DAYS = 30;
 
-// The orders fetch.mjs leaves things in (ledger.mjs mergeWindow, lib.mjs
+// The orders the committed ledger keeps (ledger.mjs mergeWindow, lib.mjs
 // summarise), so the file diffs cleanly against the committed one.
 const byKey = (a: PathDay, b: PathDay) => `${a.date}\t${a.path}`.localeCompare(`${b.date}\t${b.path}`);
 

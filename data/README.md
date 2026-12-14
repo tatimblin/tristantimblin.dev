@@ -82,9 +82,9 @@ they publish only what the site already does.
   **The refresh token rotates on every use**, as Bay Wheels' does: the new
   one is in KV before anything is written to D1, a failed KV write fails
   the run, and nothing else may spend it. Visits become `amc.json`'s movies
-  by `tools/amc/cinemoo.mjs` `visitOrders` (the CSV export's rules: no
-  excluded, refunded, cancelled or unconfirmed visits; theatre wall-clock
-  time; `upcoming` for a booking), and each run replaces `amc_orders`,
+  by `tools/amc/cinemoo.mjs` `visitOrders` (no excluded, refunded,
+  cancelled or unconfirmed visits; theatre wall-clock time; `upcoming` for
+  a booking), and each run replaces `amc_orders`,
   keeping the visit whole in `raw` (PRIVATE: seats, prices, ids). Then
   `amc_films`, hand-editable and never deleted from, gains each new film's
   IMDb id and genre from Wikidata (`tools/amc/enrich.mjs`) and its poster

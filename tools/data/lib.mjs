@@ -97,11 +97,11 @@ export function checkGithub(next, prev) {
 	return null;
 }
 
-/** The file text the fetchers wrote: tab-indented JSON and a final newline. */
+/** The committed files' text: tab-indented JSON and a final newline. */
 export const pretty = (value) => `${JSON.stringify(value, null, "\t")}\n`;
 
-/** Hevy's file keeps one line per week and per day (tools/hevy/fetch.mjs),
- *  so a nightly diff reads day by day. */
+/** Hevy's file keeps one line per week and per day, so a nightly diff reads
+ *  day by day. */
 export function hevyText(summary) {
 	const rows = (xs) => `[\n${xs.map((x) => `\t\t${JSON.stringify(x)}`).join(",\n")}\n\t]`;
 	const json = JSON.stringify({ ...summary, weeks: "@weeks", days: "@days" }, null, "\t")

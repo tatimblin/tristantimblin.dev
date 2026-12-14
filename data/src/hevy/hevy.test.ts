@@ -82,7 +82,7 @@ function fakeHevy(workouts: HevyWorkout[], opts: { count?: number; throttle?: nu
 	return Object.assign(h, { client: () => client("key", f, async () => {}) });
 }
 
-/** What tools/hevy/fetch.mjs makes of the same Hevy: the window's workouts,
+/** What tools/hevy/lib.mjs makes of the same Hevy: the window's workouts,
  *  their templates, and every set as /exercise_history would answer it. */
 function expected(workouts: HevyWorkout[], today = TODAY) {
 	const since = windowStart(today);

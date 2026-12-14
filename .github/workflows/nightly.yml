@@ -1,10 +1,8 @@
 name: Nightly data refresh
 
-# Replaces the per-widget crons (github-stats, readers, volo-seasons); readers
-# is now GoatCounter's pageviews fetch, and Bay Wheels, Volo and the AMC
-# A-List are the Data Worker's (data/src/bike/, data/src/volo/, data/src/amc/). Every fetcher runs as its own
-# step and may fail without stopping the others; whatever changed lands as ONE
-# commit, followed by ONE deploy with no Playwright suite.
+# Pulls the Data Worker's snapshots (data/src/: Bay Wheels, GitHub, Hevy,
+# pageviews, Volo and the AMC A-List) into src/data; whatever changed lands as
+# ONE commit, followed by ONE deploy with no Playwright suite.
 #
 # Why the commit does not trigger deploy.yml: the repo is checked out with the
 # default GITHUB_TOKEN, and pushes made with GITHUB_TOKEN do not start other
@@ -13,8 +11,7 @@ name: Nightly data refresh
 on:
   schedule:
     # Daily at 14:00 UTC (~7 AM Pacific), after the Data Worker's 13:47 UTC
-    # runs, whose snapshots it pulls. The fetchers here only care about
-    # running daily.
+    # runs, whose snapshots it pulls.
     - cron: "0 14 * * *"
   workflow_dispatch:
 
@@ -22,7 +19,7 @@ concurrency:
   group: nightly-data
   cancel-in-progress: false
 
-# The files the fetchers write.
+# The files the pull writes.
 env:
   DATA_BIKE: src/data/bike-stats.csv
   DATA_GITHUB: src/data/github.json
@@ -60,21 +57,18 @@ jobs:
       # are pulled into src/data and committed with the rest. A stale or
       # failed snapshot leaves the committed file alone and fails this step.
       # Bay Wheels, Volo and AMC (Cinemoo) live there because the Worker owns
-      # their rotating refresh tokens; nothing here may spend them, and Volo
-      # has no fetcher outside Cloudflare. AMC's one
-      # snapshot lands in two files, amc.json and amc-films.json. GitHub, Hevy and
-      # pageviews moved there too (their old fetchers are tools/*/fetch.mjs,
-      # kept for manual runs). Volo runs on Wednesdays and Thursdays only, so
-      # on the other days its snapshot is the last Thursday's (tools/data/lib.mjs
-      # allows for it).
+      # their rotating refresh tokens; nothing here may spend them. AMC's one
+      # snapshot lands in two files, amc.json and amc-films.json. Volo runs on
+      # Wednesdays and Thursdays only, so on the other days its snapshot is
+      # the last Thursday's (tools/data/lib.mjs allows for it).
       - name: "Data Worker: pull snapshots"
         id: pull
         continue-on-error: true
         run: bun tools/data/pull.mjs bike github hevy pageviews volo amc
 
       # ── One commit ─────────────────────────────────────────────────────────
-      # Every fetcher writes its file only after its guard passes, so a failed
-      # one leaves nothing behind to discard.
+      # The pull writes a file only after its check passes, so a failed
+      # snapshot leaves nothing behind to discard.
       - name: Commit and push if changed
         id: commit
         run: |
@@ -98,9 +92,9 @@ jobs:
           echo "committed=true" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # The fetchers are continue-on-error so one broken credential doesn't block
-      # the others' data; this turns any such failure back into a red run.
-      - name: Fail if any fetcher failed
+      # The pull is continue-on-error so one stale snapshot doesn't block the
+      # others' data; this turns such a failure back into a red run.
+      - name: Fail if the pull failed
         if: contains(steps.*.outcome, 'failure')
         run: exit 1
 

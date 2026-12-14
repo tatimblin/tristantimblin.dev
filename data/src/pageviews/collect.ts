@@ -1,7 +1,7 @@
 // The daily GoatCounter run: re-read a trailing window and replace it in D1.
 //
 // - The window is yesterday back 45 days, or from 2026-07-01 while D1 has no
-//   days yet (the backfill fetch.mjs does on an empty ledger).
+//   days yet (the backfill for an empty ledger).
 // - Rows inside the window come from the fresh read only, so a day can go
 //   back down and a page can drop out; older rows stay (the API may not keep
 //   them). One batch: the window moves all at once or not at all.

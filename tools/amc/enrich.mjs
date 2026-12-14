@@ -1,13 +1,12 @@
-#!/usr/bin/env bun
 /**
  * AMC A-List film metadata — each film's IMDb id and genre bucket, cached in
  * src/data/amc-films.json (committed), keyed by filmKey(name).
  *
- * Runs in the data Worker after each collect (or by hand). For every film in
- * src/data/amc.json that the cache doesn't know yet, it asks Wikidata (keyless
- * SPARQL: a title search, narrowed to films with an IMDb id released within a
- * year either side of the screening) for the IMDb id and genre labels, and
- * buckets them with genreBucket (src/widgets/amc/genres.ts). A SEEN film
+ * The data Worker runs enrich() and lookup() after each collect
+ * (data/src/amc/collect.ts). For every film in the history that the cache
+ * doesn't know yet, it asks Wikidata (keyless SPARQL: a title search,
+ * narrowed to films with an IMDb id released within a year either side of
+ * the screening) for the IMDb id and genre labels, and buckets them with genreBucket (src/widgets/amc/genres.ts). A SEEN film
  * Wikidata can't place is cached as Other with no IMDb id, and the widget
  * links it to an IMDb search; a BOOKED film it can't place, or a request that
  * FAILS, caches nothing, so tomorrow's run tries again.
@@ -17,20 +16,10 @@
  * gains the AMC movie id when it has none. `poster` on an entry overrides
  * AMC's poster URL.
  *
- * Reads and writes D1 (amc_orders, amc_films; store.mjs), or with --json the
- * two files, or with --json --d1 both. Only the films that changed are
- * written to D1, so a hand edit made there meanwhile isn't overwritten.
- *
- * Exits 0 even when Wikidata is down: the widget renders uncached films as
- * Other, and the next run fills them in.
- *
- * The data Worker runs enrich() and lookup() after each collect
- * (data/src/amc/collect.ts); store.mjs (node:fs) loads in main() only, so
- * the Worker can bundle this file.
+ * A failed request is only reported (in `failed`): the widget renders
+ * uncached films as Other, and the next run fills them in.
  */
 import { filmKey, genreBucket } from "../../src/widgets/amc/genres.ts";
-import { D1Error } from "../data/d1.mjs";
-import { changedFilms } from "./rows.mjs";
 
 const SPARQL = "https://query.wikidata.org/sparql";
 const UA = "tristantimblin.dev-amc-enrich/1.0 (https://tristantimblin.dev; nightly widget data)";
@@ -158,42 +147,4 @@ export async function enrich(movies, cache, lookupFn) {
 	}
 	const sorted = Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 	return { cache: sorted, changed, added, failed, pending };
-}
-
-/** enrich() from the read store, its changes written to every store.
- *  Exported for the tests. */
-export async function enrichStores(stores, lookupFn) {
-	const { movies } = await stores.read.readAmc();
-	const cache = await stores.read.readFilms();
-	const result = await enrich(movies, cache, lookupFn);
-	if (result.changed) {
-		const changed = changedFilms(cache, result.cache);
-		for (const store of stores.write) {
-			await store.writeFilms(result.cache, changed);
-			console.log(`Wrote ${Object.keys(changed).length} of ${Object.keys(result.cache).length} films to ${store.name}`);
-		}
-	}
-	return result;
-}
-
-async function main() {
-	const { openStores } = await import("./store.mjs");
-	const pause = () => new Promise((r) => setTimeout(r, 500));
-	const result = await enrichStores(openStores(), async (m) => {
-		await pause(); // gentle on the public endpoint
-		return lookup(m);
-	});
-
-	for (const a of result.added) console.log(`Added ${a}`);
-	for (const f of result.failed) console.log(`::warning::AMC enrich: ${f} — will retry next run.`);
-	for (const p of result.pending) console.log(`AMC enrich: ${p} is booked and not on Wikidata yet — will retry next run.`);
-	if (!result.changed) console.log("Every film is cached — nothing to do.");
-}
-
-if (import.meta.main) {
-	main().catch((err) => {
-		console.log(`::warning::AMC enrich failed: ${err?.stack ?? err}`);
-		// Wikidata being down is a warning; D1 refusing the write is a failure.
-		if (err instanceof D1Error) process.exitCode = 1;
-	});
 }
