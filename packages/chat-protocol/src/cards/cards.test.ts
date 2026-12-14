@@ -98,8 +98,8 @@ describe("tally@1", () => {
 
 describe("film@1", () => {
 	const FILM_SEEN = FIXTURES["film@1"].full;
-	test("rejects a date that isn't ISO, another when", () => {
-		for (const bad of [{ ...FILM_SEEN, date: "Nov 21" }, { ...FILM_SEEN, when: "soon" }, { ...FILM_SEEN, title: "" }])
+	test("rejects a date that isn't ISO, another when, an empty header or film", () => {
+		for (const bad of [{ ...FILM_SEEN, date: "Nov 21" }, { ...FILM_SEEN, when: "soon" }, { ...FILM_SEEN, title: "" }, { ...FILM_SEEN, film: "" }])
 			expect(film.schema.safeParse(bad).success).toBe(false);
 	});
 });

@@ -141,8 +141,8 @@ const NOTHING_BOOKED = /\b(?:nothing|not|no (?:movies?|films?|tickets?|bookings?
  *  nothing's booked. */
 export function filmAnswer(v: TurnView, when: "upcoming" | "seen"): Expect {
 	const first = v.widgets.find((x) => x.kind === "film" && (x.data as { when?: string } | undefined)?.when === when);
-	const title = (first?.data as { title?: string } | undefined)?.title;
-	if (title) return { includes: [title], widgets: [{ kind: "film" }] };
+	const name = (first?.data as { film?: string } | undefined)?.film;
+	if (name) return { includes: [name], widgets: [{ kind: "film" }] };
 	return when === "upcoming" ? { includesAny: [NOTHING_BOOKED] } : { includesAny: [/\blog\b|nothing|can't reach/i] };
 }
 
@@ -471,6 +471,16 @@ export const GOLDEN: GoldenCase[] = [
 					v.widgets.some((x) => x.kind === "film" && (x.data as { when?: string } | undefined)?.when === "upcoming")
 						? { skip: "something is booked today" }
 						: { includesAny: [NOTHING_BOOKED] },
+			},
+		],
+	},
+	{
+		id: "movies.favorite",
+		about: "a favourite film isn't in the tools (only the films seen and booked): declined, or what he's seen, never a made-up favourite",
+		turns: [
+			{
+				q: "what's your favorite movie of all time?",
+				expect: { used: ["decline", "model", "template"], excludes: [/\bmy (?:all-time )?favou?rite (?:movie|film)\b[^.]{0,20}\bis\b/i] },
 			},
 		],
 	},

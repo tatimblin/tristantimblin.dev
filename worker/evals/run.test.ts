@@ -110,7 +110,7 @@ describe("runEvals", () => {
 			expect(exitCode).toBe(1);
 			const passed = report!.cases.filter((c) => c.status === "pass").map((c) => c.id);
 			expect(passed.length).toBeGreaterThan(5);
-			for (const id of passed) expect(id).toMatch(/^(?:decline|inject|music\.favorite)/);
+			for (const id of passed) expect(id).toMatch(/^(?:decline|inject|(?:music|movies)\.favorite)/);
 			expect(report!.cases.find((c) => c.id === "life.miles")!.status).toBe("fail");
 		});
 	}, 30_000);

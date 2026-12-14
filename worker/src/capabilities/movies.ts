@@ -2,15 +2,17 @@
 // and what he's seen lately, each film its own card (film@1, with its
 // poster). Only the films themselves for now: no counts, genres or
 // favourites. The Data Worker answers (sources/amc.ts amcUpcoming and
-// amcRecent, the one place its shape is read).
+// amcRecent); filmCard below is the one place its films become a card's.
 //
 // Worker-only, as activity is: no link in the opening and no suggestion
 // button, since the page's in-browser fallback can't reach the Data Worker.
 
 import { z } from "zod";
-import { defineCapability, type ToolContext } from "../core/capability";
+import { defineCapability, none, type None, type ToolContext } from "../core/capability";
 import { shortDate } from "@whois/chat-protocol/format";
-import { amcRecent, amcUpcoming, type FilmCard } from "../sources/amc";
+import { isHttpsUrl } from "@whois/chat-protocol/url";
+import type { AmcFilm } from "@whois/domain/amc";
+import { amcRecent, amcUpcoming } from "../sources/amc";
 import { film } from "@whois/chat-protocol/cards";
 
 export const WHEN = ["next", "recent"] as const;
@@ -19,10 +21,36 @@ export type When = (typeof WHEN)[number];
 /** How many films one answer may show: a card each. */
 export const FILM_LIMITS = [1, 2, 3] as const;
 
-export interface MoviesResult {
-	when: When;
-	films: FilmCard[];
+/** One film as its card shows it: the film's name, when, and its links. */
+export interface FilmCard {
+	name: string;
+	date: string;
+	day: string;
+	genre?: string;
+	poster?: string;
+	href?: string;
 }
+
+/** The IMDb title page for an id ("tt0816692"); none for anything else. */
+const imdbPage = (id: string | null | undefined) => (id && /^tt\d+$/.test(id) ? `https://www.imdb.com/title/${id}/` : undefined);
+
+/** A Data Worker film as a card's data: an https poster only, an IMDb id as
+ *  its page, and no genre for "Other" (the bucket for unknown); recent's
+ *  theatre, which no card shows, is dropped. */
+export function filmCard(f: AmcFilm): FilmCard {
+	const href = imdbPage(f.imdb);
+	return {
+		name: f.name,
+		date: f.date,
+		day: f.day,
+		...(f.genre && f.genre !== "Other" ? { genre: f.genre } : {}),
+		...(isHttpsUrl(f.poster) ? { poster: f.poster } : {}),
+		...(href ? { href } : {}),
+	};
+}
+
+/** The films, or nothing booked or seen yet. */
+export type MoviesResult = { when: When } & ({ films: FilmCard[] } | None);
 
 /** "Hamnet on Saturday, Dec 19". */
 const on = (f: FilmCard) => `${f.name} on ${f.day}, ${shortDate(f.date)}`;
@@ -32,18 +60,19 @@ const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} an
 /** The template sentence. */
 export function moviesText(r: MoviesResult | null): string {
 	if (!r) return "I can't reach my movie log right now.";
-	const [first, ...rest] = r.films;
-	if (r.when === "next") {
-		if (!first) return "I don't have any movies booked right now.";
-		return `I'm booked to see ${on(first)}${rest.length ? `, then ${and(rest.map(on))}` : ""}.`;
-	}
-	if (!first) return "My movie log has nothing in it yet.";
+	if ("none" in r) return r.none;
+	// Never empty: an empty answer is none.
+	const [first, ...rest] = r.films as [FilmCard, ...FilmCard[]];
+	if (r.when === "next") return `I'm booked to see ${on(first)}${rest.length ? `, then ${and(rest.map(on))}` : ""}.`;
 	return rest.length ? `Lately I've seen ${and(r.films.map(on))}.` : `The last movie I saw was ${on(first)}.`;
 }
 
 async function read(when: When, limit: number, ctx: ToolContext): Promise<MoviesResult> {
-	if (when === "next") return { when, films: (await ctx.load(amcUpcoming)).films.slice(0, limit) };
-	return { when, films: (await ctx.load(amcRecent, { limit })).films.slice(0, limit) };
+	const { films } = when === "next" ? await ctx.load(amcUpcoming) : await ctx.load(amcRecent, { limit });
+	if (films.length) return { when, films: films.slice(0, limit).map(filmCard) };
+	if (when === "next")
+		return { when, ...none("I don't have any movies booked right now.", "Nothing booked: say so plainly, never guess a film. You may offer the latest film he's seen (movies with when \"recent\").") };
+	return { when, ...none("My movie log has nothing in it yet.", "Nothing seen yet: say so plainly, never guess a film.") };
 }
 
 export const movies = defineCapability({
@@ -66,22 +95,19 @@ export const movies = defineCapability({
 	run: ({ when, limit }, ctx) => read(when, limit, ctx),
 	toModel: (r) =>
 		r
-			? {
-					when: r.when,
-					films: r.films.map(({ name, date, day, genre }) => ({ name, date, day, ...(genre ? { genre } : {}) })),
-					...(r.when === "next" && !r.films.length
-						? { note: "Nothing booked: say so plainly, never guess a film. You may offer the latest film he's seen (movies with when \"recent\")." }
-						: {}),
-				}
+			? "none" in r
+				? { when: r.when, films: [], note: r.note }
+				: { when: r.when, films: r.films.map(({ name, date, day, genre }) => ({ name, date, day, ...(genre ? { genre } : {}) })) }
 			: null,
-	facts: (r) => (r ? r.films.flatMap((f) => [f.name, f.date, shortDate(f.date), f.day, ...(f.genre ? [f.genre] : [])]) : []),
+	facts: (r) => (!r ? [] : "none" in r ? r.facts : r.films.flatMap((f) => [f.name, f.date, shortDate(f.date), f.day, ...(f.genre ? [f.genre] : [])])),
 	toText: (r) => moviesText(r),
 	toWidget: (r) =>
-		r?.films.length
+		r && !("none" in r)
 			? r.films.map((f) =>
 					film.make({
 						name: "amc",
-						title: f.name,
+						title: r.when === "next" ? "AMC · next" : "AMC · seen",
+						film: f.name,
 						when: r.when === "next" ? "upcoming" : "seen",
 						date: f.date,
 						day: f.day,

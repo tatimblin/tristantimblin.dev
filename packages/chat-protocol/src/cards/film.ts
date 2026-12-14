@@ -3,7 +3,7 @@
 // lately?" draws up to three. The poster is the point of the card on the
 // page; its text is the words.
 //
-//   ╭┄ amc · seen ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+//   ╭┄ AMC · seen ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
 //   ┆ You Can See Everything         ┆   (linked to IMDb)
 //   ┆ Saturday, November 21, 2026    ┆
 //   ┆ Drama                          ┆
@@ -16,8 +16,10 @@ import { HttpsUrl, IsoDate, WidgetName } from "./schema";
 
 export const FilmData = z.object({
 	name: WidgetName.optional(),
-	/** The film's name. */
+	/** The header: "AMC · next", "AMC · seen". */
 	title: z.string().min(1),
+	/** The film's name. */
+	film: z.string().min(1),
 	/** Seen already, or booked ahead. */
 	when: z.enum(["seen", "upcoming"]),
 	/** The showing's day: "2026-11-21", "Saturday". */
@@ -40,5 +42,5 @@ export const film = defineCard({
 	schema: FilmData,
 	media: { field: "poster", ratio: 2 / 3 },
 	// "You Can See Everything: seen Saturday, November 21, 2026 (Drama)"
-	text: (d) => `${d.title}: ${d.when === "seen" ? "seen" : "booked for"} ${filmDay(d)}${d.genre ? ` (${d.genre})` : ""}`,
+	text: (d) => `${d.film}: ${d.when === "seen" ? "seen" : "booked for"} ${filmDay(d)}${d.genre ? ` (${d.genre})` : ""}`,
 });
