@@ -86,6 +86,8 @@ function bikeMonths(today: string, n: number) {
 			hours: Math.round(rides * 2.5) / 10,
 			...(month === LOG_SINCE.slice(0, 7) ? { from: LOG_SINCE } : {}),
 			...(month === today.slice(0, 7) ? { to: today } : {}),
+			// No gaps: only the month the log began in isn't the month.
+			exact: month !== LOG_SINCE.slice(0, 7),
 		};
 	});
 	return { months: Math.min(n, 36), through: today, series };

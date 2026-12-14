@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { monthEnd } from "@whois/domain/time";
 import { bestDays, entries, monthRides, parseRides, rides, weekSpans, weekTotals } from "./bike";
+import { testDB } from "../../../data/src/db.test-helper";
+import { importSQL } from "../../../data/src/bike/import";
+import { bikeMonths } from "../../../data/src/bike/tools";
 
 const CSV = `date,rides,distance,duration
 2025-11-22,701,937.6,396842
@@ -73,6 +76,25 @@ describe("monthRides", () => {
 		expect(nov).toMatchObject({ to: "2026-11-29", exact: false, rides: 29 });
 		expect(nov.from).toBeUndefined();
 		expect(nov.miles).toBeCloseTo(1703.197 - 1648.613, 2);
+	});
+	// One month rule: the data Worker's bike.months decides `from`, `to` and
+	// `exact`, and monthRides, over the same log, has to agree with it. The one
+	// difference is said: rides calls the month in progress not exact (it
+	// captions it "so far"), bike.months exact so far.
+	test("the real log: every month matches bike.months (data/src/bike/tools.ts)", async () => {
+		const csv = readFileSync(new URL("../../../src/data/bike-stats.csv", import.meta.url), "utf8");
+		const db = testDB();
+		db.sqlite.exec(importSQL(csv));
+		const { through, series } = await bikeMonths(db, { months: 36 });
+		const real = parseRides(csv);
+		expect(series.find((b) => b.month === "2026-10")).toMatchObject({ from: "2026-09-15", exact: false });
+		for (const b of series) {
+			const m = monthRides(real, b.month);
+			expect(m.known).toBe(b.known);
+			if (!b.known) continue;
+			expect({ from: m.from, to: m.to }).toEqual({ from: b.from, to: b.to });
+			expect(m.exact || (!m.from && m.to === through)).toBe(b.exact);
+		}
 	});
 });
 

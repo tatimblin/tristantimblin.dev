@@ -221,6 +221,19 @@ describe("activity: bike", () => {
 		expect(d).not.toHaveProperty("compare");
 		expect(grounded(o)).toEqual([]);
 	});
+	test("the data Worker's exact is the word: a month cut short by a gap after it isn't the month", async () => {
+		// Like the real November 2026: no log row on its last days, and the totals moved after.
+		const o = await lastMonth([{ month: "2026-09", known: true, rides: 8, miles: 15.8, hours: 1.1, to: "2026-09-14", exact: false }, { month: "2026-10", known: true, rides: 29, miles: 54.6, hours: 4.1, to: "2026-10-29", exact: false }, nov]);
+		expect(o.text).toBe("From Oct 1 to Oct 29, I took 29 Bay Wheels rides. That figure isn't exact: my log has gaps around it.");
+		expect(o.widgets[0]!.data).toMatchObject({ exact: false, window: { from: "2026-10-01", to: "2026-10-31", through: "2026-10-29" } });
+		expect(o.widgets[0]!.data).not.toHaveProperty("compare");
+		expect(o.content).toContain("no row on the day after 2026-10-29");
+		expect(grounded(o)).toEqual([]);
+	});
+	test("an exact month after an exact one is compared with it", async () => {
+		const o = await lastMonth([{ month: "2026-09", known: true, rides: 20, miles: 50, hours: 5, exact: true }, { month: "2026-10", known: true, rides: 13, miles: 32.5, hours: 3.3, exact: true }, nov]);
+		expect(o.widgets[0]!.data).toMatchObject({ exact: true, compare: { label: "September 2026", value: 20 } });
+	});
 	test("an exact month after an inexact one isn't compared with it", async () => {
 		const o = await lastMonth([{ month: "2026-09", known: true, rides: 20, miles: 50, hours: 5, from: "2026-09-10" }, { month: "2026-10", known: true, rides: 13, miles: 32.5, hours: 3.3 }, nov]);
 		expect(o.text).toBe("In October 2026, I took 13 Bay Wheels rides.");

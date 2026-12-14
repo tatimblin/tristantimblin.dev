@@ -283,12 +283,22 @@ describe("tools", () => {
 			through: "2026-12-13",
 			series: [
 				{ month: "2026-08", known: false },
-				{ month: "2026-09", known: true, rides: 2, miles: 10, hours: 1, from: "2026-09-15" },
-				{ month: "2026-10", known: true, rides: 8, miles: 40, hours: 3 },
-				{ month: "2026-11", known: true, rides: 5, miles: 20, hours: 1 },
-				{ month: "2026-12", known: true, rides: 2, miles: 10, hours: 1, from: "2026-11-29", to: "2026-12-13" },
+				{ month: "2026-09", known: true, rides: 2, miles: 10, hours: 1, from: "2026-09-15", exact: false },
+				{ month: "2026-10", known: true, rides: 8, miles: 40, hours: 3, exact: true },
+				// No row Nov 29–30, and the totals moved by Dec 13: those days went to December.
+				{ month: "2026-11", known: true, rides: 5, miles: 20, hours: 1, to: "2026-11-28", exact: false },
+				{ month: "2026-12", known: true, rides: 2, miles: 10, hours: 1, from: "2026-11-29", to: "2026-12-13", exact: false },
 			],
 		});
+		// A gap the totals didn't move across is days off: the edges stay, and
+		// the month the log is still in is exact so far.
+		const still = testDB();
+		still.sqlite.exec(importSQL("date,rides,distance,duration\n2026-09-01,1,10,0\n2026-09-28,3,14,0\n2026-10-03,3,14,0\n2026-10-30,5,20,0\n2026-11-02,5,20,0\n2026-11-10,6,21,0\n"));
+		expect((await bikeMonths(still, { months: 3 })).series).toEqual([
+			{ month: "2026-09", known: true, rides: 2, miles: 4, hours: 0, from: "2026-09-01", exact: false },
+			{ month: "2026-10", known: true, rides: 2, miles: 6, hours: 0, exact: true },
+			{ month: "2026-11", known: true, rides: 1, miles: 1, hours: 0, to: "2026-11-10", exact: true },
+		]);
 		expect((await bikeMonths(db, {})).series).toHaveLength(12);
 		expect((await bikeMonths(db, { months: 99 })).series).toHaveLength(36);
 		expect(await bikeMonths(testDB(), {})).toEqual({ months: 12, through: null, series: [] });
