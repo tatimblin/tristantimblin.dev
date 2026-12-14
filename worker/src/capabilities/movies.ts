@@ -4,9 +4,8 @@
 // favourites. The Data Worker answers (tools/data.ts amcUpcoming and
 // amcRecent, the one place its shape is read).
 //
-// Part of the "now_playing" topic for now (`partOf`), as activity is of
-// rides: it adds no link to the opening and no suggestion button, since the
-// page's in-browser fallback can't reach the Data Worker.
+// Worker-only, as activity is: no link in the opening and no suggestion
+// button, since the page's in-browser fallback can't reach the Data Worker.
 
 import { z } from "zod";
 import { defineCapability, type ToolContext } from "../core/capability";
@@ -49,9 +48,10 @@ async function read(when: When, limit: number, ctx: ToolContext): Promise<Movies
 
 export const movies = defineCapability({
 	name: "movies",
-	partOf: "now_playing",
 	topic: "the movies he sees",
 	hint: "what I'm seeing next at the movies",
+	route:
+		"Movies he's booked to see or has seen at AMC go to movies (when \"next\" for what's booked, \"recent\" for what he's seen), one card a film: with nothing booked, say so and never guess one; you may offer the latest film he's seen.",
 	description:
 		"The movies Tristan sees with his AMC A-List, one card a film with its poster. when \"next\": what he's booked to see, soonest first (nothing booked is an empty answer: say so). when \"recent\": the films he's seen, newest first. limit: how many films, 1 to 3.",
 	input: z

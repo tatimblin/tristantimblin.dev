@@ -144,6 +144,8 @@ export const profile = defineCapability({
 	name: "profile",
 	topic: "who he is",
 	hint: "who I am, what I do and where to find me",
+	route:
+		"Questions about Tristan himself (who he is, what he does, where he lives, where to find him) go to profile. For a question about who you are or what you can do, call about.",
 	description:
 		"Public facts about Tristan himself, as his site publishes them: topic \"overview\" (name, role, city), \"work\" (his role; where he works now isn't uploaded), \"location\" (the city he lives in), \"links\" (his site, posts, GitHub, LinkedIn, Bluesky) or \"chat\" (what this chat is). Nothing else about him is known: for anything these don't cover, call decline.",
 	input: z

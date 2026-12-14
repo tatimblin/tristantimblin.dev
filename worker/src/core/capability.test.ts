@@ -4,7 +4,7 @@ import { REGISTRY } from "../capabilities";
 import { ask, opening, type Model } from "./ask";
 import { claudeModel } from "../ai/converse";
 import { fakeStream, use } from "../ai/fake-stream";
-import { memoryLoader } from "./source";
+import { defineRpc, memoryLoader } from "./source";
 import { stat } from "../widgets";
 import { defineCapability, defineRegistry } from "./capability";
 import { checkEvent, type AskEvent, type HeadingEvent } from "./events";
@@ -175,6 +175,10 @@ describe("suggestions", () => {
 		// partOf must name a topic, and without it a capability needs a suggestion.
 		expect(() => defineRegistry([a, defineCapability({ ...read, partOf: "nope" })])).toThrow();
 		expect(() => defineRegistry([a, defineCapability({ ...read, partOf: undefined })])).toThrow();
+		// One that reads the Data Worker is worker-only: no suggestion needed, no topic.
+		const rpc = defineRpc({ source: "s", tool: "t", ttlSeconds: 1, parse: (x) => x });
+		const live = defineRegistry([a, defineCapability({ ...read, name: "live", partOf: undefined, sources: [rpc] })]);
+		expect(live.topical.map((c) => c.name)).toEqual(["a"]);
 	});
 });
 

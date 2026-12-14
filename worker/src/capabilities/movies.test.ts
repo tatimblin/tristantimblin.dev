@@ -3,16 +3,16 @@ import { REGISTRY } from ".";
 import { ungrounded } from "../ai/shared";
 import { memoryLoader } from "../core/source";
 import { filmCard } from "../tools/data";
-import { dataStub, type StubOptions } from "../tools/data-stub";
+import { testLoader } from "../tools/data-stub";
 
 const TODAY = "2026-12-12";
 
 /** Runs movies on the stand-in Data Worker, as of TODAY. */
-async function run(input: Record<string, unknown>, opts: StubOptions = {}) {
+async function run(input: Record<string, unknown>, empty: string[] = []) {
 	const call = REGISTRY.call("movies", input, TODAY);
 	if (!call) throw new Error(`doesn't parse: ${JSON.stringify(input)}`);
 	const calls: { source: string; tool: string; input: Record<string, unknown> }[] = [];
-	const o = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: dataStub(TODAY, calls, opts) }), today: TODAY });
+	const o = await REGISTRY.run(call, { load: testLoader({ today: TODAY, empty, calls }), today: TODAY });
 	return { ...o, calls };
 }
 
@@ -65,7 +65,7 @@ describe("movies", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("nothing booked: no card, an honest sentence, and a note to offer the latest seen", async () => {
-		const o = await run({ when: "next" }, { bookings: false });
+		const o = await run({ when: "next" }, ["amc.upcoming"]);
 		expect(o.ok).toBe(true);
 		expect(o.widgets).toEqual([]);
 		expect(o.text).toBe("I don't have any movies booked right now.");

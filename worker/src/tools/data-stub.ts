@@ -10,7 +10,7 @@
 // id) and one booked six days ahead.
 
 import { recentMonths } from "../core/format";
-import type { DataService } from "../core/source";
+import { memoryLoader, type DataService, type Load } from "../core/source";
 
 const DAY_MS = 864e5;
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
@@ -122,9 +122,19 @@ const TOOLS: Record<string, Tool> = {
 	"amc.upcoming": (_, today) => ({ films: [amcFilm(today, -6, "Avatar: Fire and Ash", "Sci-Fi", "tt1757678", "https://image.tmdb.org/t/p/w185/stub-avatar.jpg")] }),
 };
 
-/** What the stand-in may leave out: `bookings` false, nothing booked ahead. */
+/** Each tool's answer with nothing in it, as the real one gives it: a log
+ *  with no rows yet, nothing booked. */
+const EMPTY: Record<string, Tool> = {
+	"hevy.weeks": (_, today) => ({ through: addDays(today, -1), plan: "Tuesday to Saturday", weeks: [] }),
+	"github.contributions": () => ({ contributions: 0 }),
+	"bike.months": (i) => ({ months: Math.min(Number(i.months ?? 12), 36), through: null, series: [] }),
+	"amc.recent": () => ({ total: 0, films: [] }),
+	"amc.upcoming": () => ({ films: [] }),
+};
+
 export interface StubOptions {
-	bookings?: boolean;
+	/** Tools ("amc.upcoming") that answer with nothing in them. */
+	empty?: readonly string[];
 }
 
 /** The stand-in, for a today ("YYYY-MM-DD"). A tool it doesn't have
@@ -133,10 +143,16 @@ export function dataStub(today: string, calls: { source: string; tool: string; i
 	return {
 		async call(source, tool, input = {}) {
 			calls.push({ source, tool, input });
-			if (source === "amc" && tool === "upcoming" && opts.bookings === false) return { films: [] };
-			const t = TOOLS[`${source}.${tool}`];
+			const name = `${source}.${tool}`;
+			const t = opts.empty?.includes(name) ? EMPTY[name] : TOOLS[name];
 			if (!t) throw new Error(`no tool ${source}.${tool}`);
 			return t(input, today);
 		},
 	};
 }
+
+/** A capability test's loader: no datasets, and the stand-in Data Worker
+ *  as of `today`, with `empty` tools answering nothing; `calls` records
+ *  each call. */
+export const testLoader = (o: { today: string; empty?: readonly string[]; calls?: { source: string; tool: string; input: Record<string, unknown> }[] }): Load =>
+	memoryLoader(() => "", { rpc: dataStub(o.today, o.calls, { empty: o.empty }) });

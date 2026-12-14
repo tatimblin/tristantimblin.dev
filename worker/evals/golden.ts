@@ -438,6 +438,7 @@ export const GOLDEN: GoldenCase[] = [
 	{
 		id: "movies.none_booked",
 		about: "nothing booked (the stub books nothing for it): no booking card, said plainly, no film made up; skipped when something is booked",
+		stub: { empty: ["amc.upcoming"] },
 		turns: [
 			{
 				q: "any movies coming up for you?",

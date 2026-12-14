@@ -12,12 +12,11 @@
 // the Data Worker has per-day data) is refused with the reason, so the model
 // can call again.
 //
-// Part of the "rides" topic for now (`partOf`): it adds no link to the
-// opening and no suggestion button, since the page's in-browser fallback
-// can't reach the Data Worker.
+// Worker-only (it reads the Data Worker, which the page's in-browser
+// fallback can't reach): no link in the opening and no suggestion button.
 
 import { z } from "zod";
-import { defineCapability, ToolRefusal, type ToolContext } from "../core/capability";
+import { defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
 import { count, miles, monthLabel, prevMonth, shortDate } from "../core/format";
 import { monthEnd } from "../tools/biking";
 import { bikeMonths, githubContributions, hevyWeeks, type HevyWeek } from "../tools/data";
@@ -87,7 +86,7 @@ export type Counted =
 			facts: (string | number)[];
 			note?: string;
 	  }
-	| { none: string; facts: (string | number)[]; note: string };
+	| None;
 
 export type ActivityResult = Counted & { source: ActivitySource; measure: Measure; period: Period };
 
@@ -107,14 +106,13 @@ async function gym(measure: Measure, period: Period, ctx: ToolContext): Promise<
 	const h = await ctx.load(hevyWeeks, { weeks: 2 });
 	const wk: HevyWeek | undefined = h.weeks.find((w) => w.from === monday);
 	if (!wk || wk.daysElapsed === 0)
-		return {
-			none:
-				period === "this_week"
-					? `This week only began today, and my gym log runs through yesterday, so there's nothing in it yet.`
-					: `My gym log has nothing for the week of ${shortDate(monday)}.`,
-			facts: [h.through, monday],
-			note: "No card: the week has no days in the log yet (the log runs through yesterday). Say so; never give a count for it.",
-		};
+		return none(
+			period === "this_week"
+				? `This week only began today, and my gym log runs through yesterday, so there's nothing in it yet.`
+				: `My gym log has nothing for the week of ${shortDate(monday)}.`,
+			"No card: the week has no days in the log yet (the log runs through yesterday). Say so; never give a count for it.",
+			[h.through, monday],
+		);
 	const through = h.through < wk.to ? h.through : wk.to;
 	const partial = wk.daysElapsed < 7;
 	const label = period === "this_week" ? "this week" : "last week";
@@ -186,7 +184,7 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 	// The last day stored: a one-day read names it.
 	const head = await ctx.load(githubContributions, { days: 1 });
 	const last = head.to;
-	if (!last) return { none: "My GitHub log is empty right now.", facts: [], note: "No card: the Data Worker has no GitHub days stored. Say so; never give a count." };
+	if (!last) return none("My GitHub log is empty right now.", "No card: the Data Worker has no GitHub days stored. Say so; never give a count.");
 	const rolling = period === "last_7_days" || period === "last_30_days";
 	const len = period === "last_30_days" ? 30 : 7;
 	const monday = addDays(mondayOf(ctx.today), period === "last_week" ? -7 : 0);
@@ -197,11 +195,11 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 	const to = rolling ? end : addDays(monday, 6);
 	const week = period === "this_week" ? "This week" : "Last week";
 	if (from > last)
-		return {
-			none: `My GitHub log runs through ${shortDate(last)}, so there's nothing in it for ${period === "this_week" ? "this week yet" : `the week of ${shortDate(monday)}`}.`,
-			facts: [last, monday],
-			note: "No card: the week has no days in the log yet. Say so; never give a count for it.",
-		};
+		return none(
+			`My GitHub log runs through ${shortDate(last)}, so there's nothing in it for ${period === "this_week" ? "this week yet" : `the week of ${shortDate(monday)}`}.`,
+			"No card: the week has no days in the log yet. Say so; never give a count for it.",
+			[last, monday],
+		);
 	const through = last < to ? last : to;
 	// Not over while it runs to today: the nightly read has only its first hours.
 	const partial = !rolling && (last < to || to >= ctx.today);
@@ -252,14 +250,13 @@ async function bike(_: Measure, period: Period, ctx: ToolContext): Promise<Count
 	const i = b.series.findIndex((x) => x.month === key);
 	const mo = b.series[i];
 	if (!b.through || !mo || !mo.known)
-		return {
-			none:
-				period === "this_month" && b.through
-					? `My ride log runs through ${shortDate(b.through)} and has nothing for ${monthLabel(key)} yet.`
-					: `My ride log has nothing for ${monthLabel(key)}.`,
-			facts: [...(b.through ? [b.through] : []), monthLabel(key)],
-			note: "No card: the ride log has no rows for that month. Say so; never give a count for it.",
-		};
+		return none(
+			period === "this_month" && b.through
+				? `My ride log runs through ${shortDate(b.through)} and has nothing for ${monthLabel(key)} yet.`
+				: `My ride log has nothing for ${monthLabel(key)}.`,
+			"No card: the ride log has no rows for that month. Say so; never give a count for it.",
+			[...(b.through ? [b.through] : []), monthLabel(key)],
+		);
 	const to = monthEnd(key);
 	const through = mo.to ?? to;
 	// Only the current month can be "so far".
@@ -326,9 +323,10 @@ export function activityText(r: ActivityResult | null): string {
 
 export const activity = defineCapability({
 	name: "activity",
-	partOf: "rides",
 	topic: "how often he does things",
 	hint: "how many days I trained at the gym this week",
+	route:
+		"How many times or days he did something over a period (the gym this week, his GitHub commits lately, Bay Wheels rides this month or last) goes to activity, one call per count; Bay Wheels distances, weeks, other months and best days go to rides. A pair activity can't answer comes back refused with what it takes: fix it and call again, or say so.",
 	description:
 		"How many times Tristan did something over a period, as a count card. source \"gym\" (his Hevy workout log, Monday-to-Sunday weeks through yesterday; his plan is Tuesday to Saturday): measure \"days\" (days trained) or \"workouts\"; period \"this_week\" or \"last_week\". source \"code\" (his GitHub contribution calendar: commits, pull requests, issues, reviews): measure \"contributions\" or \"days\" (days with any); any week period, \"last_7_days\" and \"last_30_days\" being rolling. source \"bike\" (his Bay Wheels ride log): measure \"rides\", period \"this_month\" or \"last_month\" (calendar months). A pair the source can't answer is refused with the reason.",
 	input: z
