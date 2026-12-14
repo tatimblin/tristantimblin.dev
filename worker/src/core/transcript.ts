@@ -39,6 +39,9 @@
 import { cleanDeep, cleanLine } from "@whois/chat-protocol/sanitize";
 import {
 	MAX_ANSWER,
+	MAX_CALLS,
+	MAX_RESULT,
+	MAX_ROUNDS,
 	SignedState,
 	TRANSCRIPT_VERSION,
 	Transcript,
@@ -77,9 +80,15 @@ export function bound(transcript: Transcript, maxBytes = MAX_BYTES): Transcript 
 	return out;
 }
 
-/** A turn as it's recorded: its strings cleaned and the answer capped. */
+/** A turn as it's recorded: its strings cleaned, and capped to the schema's
+ *  limits (the answer and each result cut short, a round's most recent
+ *  calls), so a big turn never costs the conversation its earlier turns. */
 export function turnRecord(q: string, rounds: TranscriptRound[], a: string): TranscriptTurn {
-	return cleanDeep({ q: q.slice(0, 200), rounds: rounds.slice(0, 4), a: cleanLine(a, { collapse: true, max: MAX_ANSWER }) }, cleanLine);
+	const kept = rounds.slice(0, MAX_ROUNDS).map((r) => ({
+		calls: r.calls.slice(-MAX_CALLS),
+		results: r.results.slice(-MAX_CALLS).map((x) => ({ ...x, content: cleanLine(x.content, { max: MAX_RESULT }) })),
+	}));
+	return cleanDeep({ q: q.slice(0, 200), rounds: kept, a: cleanLine(a, { collapse: true, max: MAX_ANSWER }) }, cleanLine);
 }
 
 const b64url = (buf: ArrayBuffer) =>

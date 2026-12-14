@@ -10,6 +10,11 @@ export const TRANSCRIPT_VERSION = 3;
 export const MAX_TURNS = 6;
 /** The longest visible answer a turn keeps. */
 export const MAX_ANSWER = 2_000;
+/** Rounds a turn keeps, calls (and results) a round keeps, and the longest
+ *  result's content. */
+export const MAX_ROUNDS = 4;
+export const MAX_CALLS = 8;
+export const MAX_RESULT = 16_000;
 
 const Primitive = z.union([z.string().max(600), z.number(), z.boolean()]);
 /** A call's input: primitives, lists of them, and lists of small objects of
@@ -18,13 +23,13 @@ const InputObject = z.record(z.string().max(64), Primitive);
 const InputValue = z.union([Primitive, z.array(z.union([Primitive, InputObject])).max(8)]);
 
 export const TranscriptCall = z.object({ name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), input: z.record(z.string().max(64), InputValue) }).strict();
-export const TranscriptResult = z.object({ content: z.string().max(16_000), error: z.boolean().optional() }).strict();
+export const TranscriptResult = z.object({ content: z.string().max(MAX_RESULT), error: z.boolean().optional() }).strict();
 export const TranscriptRound = z
-	.object({ calls: z.array(TranscriptCall).min(1).max(8), results: z.array(TranscriptResult).max(8) })
+	.object({ calls: z.array(TranscriptCall).min(1).max(MAX_CALLS), results: z.array(TranscriptResult).max(MAX_CALLS) })
 	.strict()
 	.refine((r) => r.calls.length === r.results.length, "every call has its result");
 export const TranscriptTurn = z
-	.object({ q: z.string().min(1).max(200), rounds: z.array(TranscriptRound).max(4), a: z.string().max(MAX_ANSWER) })
+	.object({ q: z.string().min(1).max(200), rounds: z.array(TranscriptRound).max(MAX_ROUNDS), a: z.string().max(MAX_ANSWER) })
 	.strict();
 export const Transcript = z.array(TranscriptTurn).max(MAX_TURNS);
 
