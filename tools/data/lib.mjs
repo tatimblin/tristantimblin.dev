@@ -1,8 +1,11 @@
 /**
  * The sources whose src/data file now comes from the Data Worker (data/)
- * instead of a fetcher here, and the checks a pulled snapshot must pass
- * before it replaces the committed file. pull.mjs runs them in the nightly.
+ * instead of a fetcher here: how each snapshot becomes its file and the
+ * checks it must pass before it replaces the committed one. pull.mjs runs
+ * them in the nightly.
  */
+import { readdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 const HOUR = 3600 * 1000;
 /** A daily source's snapshot older than this means the Worker's run failed. */
@@ -194,10 +197,25 @@ export function lastVoloRun(now) {
 	throw new Error("unreachable");
 }
 
+/** A post or demo slug for every .md/.mdx file in src/content/<dir>. */
+async function slugs(dir) {
+	const files = await readdir(fileURLToPath(new URL(`../../src/content/${dir}`, import.meta.url)), { withFileTypes: true });
+	return files.filter((f) => f.isFile() && /\.(md|mdx)$/.test(f.name)).map((f) => f.name.replace(/\.(md|mdx)$/, ""));
+}
+
+/** pageviews' snapshot → its file: the Worker keeps every path; the site
+ *  publishes only real posts and demos (data/src/pageviews/site.ts forSite).
+ *  `content` defaults to src/content's slugs; tests pass their own. */
+export async function pageviewsText(text, content) {
+	const { forSite } = await import("../../data/src/pageviews/site.ts");
+	const { posts, demos } = content ?? { posts: await slugs("txt"), demos: await slugs("demos") };
+	return pretty(forSite(JSON.parse(text), { posts, demos }));
+}
+
 /**
  * source → where it lands, how it's checked, an optional `transform` from
- * the Worker's snapshot text to the file's text (run in the repo, so it may
- * read src/content), and how old its snapshot may be at `now` (default
+ * the Worker's snapshot text to the file's text (async; absent, the text is
+ * written as it came), and how old its snapshot may be at `now` (default
  * MAX_AGE_MS). A source with `files` lands in several: its transform gives
  * one text per file, in order, and every file must pass its check before any
  * is written. Volo runs Wednesdays and Thursdays only, so on the other days
@@ -206,18 +224,18 @@ export function lastVoloRun(now) {
  */
 export const PULLS = {
 	bike: { file: "src/data/bike-stats.csv", check: checkBike },
-	github: { file: "src/data/github.json", check: checkGithub, transform: "pretty" },
-	hevy: { file: "src/data/hevy.json", check: checkJson(), transform: "hevy" },
-	// The Worker keeps every path; the site publishes only real posts and
-	// demos (data/src/pageviews/site.ts forSite).
-	pageviews: { file: "src/data/pageviews.json", check: checkJson(["days"]), transform: "pageviews" },
+	github: { file: "src/data/github.json", check: checkGithub, transform: async (text) => pretty(JSON.parse(text)) },
+	// Always 8 weeks; `days` is not grow-only (it runs from the first week's
+	// Monday, so it drops by six every Monday).
+	hevy: { file: "src/data/hevy.json", check: checkJson(["weeks"]), transform: async (text) => hevyText(JSON.parse(text)) },
+	pageviews: { file: "src/data/pageviews.json", check: checkJson(["days"]), transform: (text) => pageviewsText(text) },
 	volo: { file: "src/data/volo.json", check: checkVolo, maxAgeMs: (now) => now - lastVoloRun(now) + HOUR },
 	amc: {
 		files: [
 			{ file: "src/data/amc.json", check: checkAmc },
 			{ file: "src/data/amc-films.json", check: checkAmcFilms },
 		],
-		transform: "amc",
+		transform: async (text) => amcFiles(JSON.parse(text)),
 	},
 };
 

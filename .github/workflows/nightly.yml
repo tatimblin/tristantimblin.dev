@@ -64,7 +64,7 @@ jobs:
       - name: "Data Worker: pull snapshots"
         id: pull
         continue-on-error: true
-        run: bun tools/data/pull.mjs bike github hevy pageviews volo amc
+        run: bun tools/data/pull.mjs
 
       # ── One commit ─────────────────────────────────────────────────────────
       # The pull writes a file only after its check passes, so a failed
