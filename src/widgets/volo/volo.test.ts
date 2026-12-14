@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
 	careerSummary,
+	currentSeasonIndex,
 	diffChart,
 	diffScale,
 	formatDiff,
@@ -61,6 +62,19 @@ describe("softballSeasons", () => {
 	test("keeps the softball seasons, in order", () => {
 		const seasons = [labelled("Summer 2021", "Volleyball"), labelled("Fall 2023"), labelled("Spring 2024")];
 		expect(softballSeasons(seasons).map((s) => s.seasonLabel)).toEqual(["Fall 2023", "Spring 2024"]);
+	});
+});
+
+describe("currentSeasonIndex", () => {
+	const starting = (startDate: string): VoloSeason => ({ ...season([]), startDate, status: "active" });
+	// Two seasons overlap (both "active"): the widget opens on the later one to have started.
+	const seasons = [starting("2026-09-01T00:00:00+00:00"), starting("2026-10-06T00:00:00+00:00"), starting("2026-11-10T00:00:00+00:00")];
+	test("the most recent season that has started", () => {
+		expect(currentSeasonIndex(seasons, new Date("2026-10-20T00:00:00Z"))).toBe(1);
+	});
+	test("before any has started, the last one; none, 0", () => {
+		expect(currentSeasonIndex(seasons, new Date("2026-08-01T00:00:00Z"))).toBe(2);
+		expect(currentSeasonIndex([], new Date("2026-08-01T00:00:00Z"))).toBe(0);
 	});
 });
 

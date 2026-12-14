@@ -13,6 +13,8 @@
 // a clearance (Github.astro, --gh-today-y). So the comb is drawn taller than
 // any body, to cover from a low today up past the top edge.
 
+import { MONTHS } from "../../lib/format";
+
 const S3 = Math.sqrt(3);
 
 /** Units across a desktop card's body (its CSS px there). */
@@ -91,8 +93,6 @@ const hexTail = (a: number, b: number, r: number) => {
 	}
 	return t;
 };
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "Dec 2", or "Dec 22, 2025" outside `today`'s year: for accessible names
  *  only (the card shows no dates). */

@@ -152,10 +152,10 @@ export function getVoloSeasons(): VoloSeason[] {
  * season. Falls back to the last entry, which is right both for a history that
  * has not begun its newest season and for an empty list.
  */
-export function currentSeasonIndex(seasons: VoloSeason[]): number {
+export function currentSeasonIndex(seasons: VoloSeason[], now = new Date()): number {
 	if (!seasons.length) return 0;
-	const now = new Date().toISOString();
-	const started = seasons.findLastIndex((s) => s.startDate <= now);
+	const at = now.toISOString();
+	const started = seasons.findLastIndex((s) => s.startDate <= at);
 	return started >= 0 ? started : seasons.length - 1;
 }
 

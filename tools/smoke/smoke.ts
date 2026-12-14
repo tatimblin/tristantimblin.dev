@@ -18,7 +18,9 @@ if (!existsSync("dist/index.html")) {
 	process.exit(1);
 }
 
-const server = spawn("bunx", ["--bun", "astro", "preview", "--port", String(PORT), "--host", "127.0.0.1"], {
+// Under Node, as playwright.config.ts runs it: Bun's node:http resets about
+// one kept-alive connection in a hundred.
+const server = spawn("bunx", ["astro", "preview", "--port", String(PORT), "--host", "127.0.0.1"], {
 	stdio: ["ignore", "ignore", "inherit"],
 });
 

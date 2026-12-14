@@ -173,6 +173,31 @@ for (let y = 0; y < height; y++) {
 		if (s >= 0.55) { hCosDeep[c] += Math.cos(h * 2 * Math.PI); hSinDeep[c] += Math.sin(h * 2 * Math.PI); }
 	}
 }
+// Grid helpers, shared by every pass below.
+// A cell's neighbours on the grid, in a fixed order (right, left, down, up):
+// some passes below spread labels in queue order, so the order is part of the
+// output.
+const neighbours4 = (c: number) => {
+	const cx = c % gw, cy = (c / gw) | 0, out: number[] = [];
+	if (cx < gw - 1) out.push(c + 1);
+	if (cx > 0) out.push(c - 1);
+	if (cy < gh - 1) out.push(c + gw);
+	if (cy > 0) out.push(c - gw);
+	return out;
+};
+// The connected cells from `start` (breadth first) that `ok` admits, marked in `seen`.
+const flood = (start: number, ok: (c: number) => boolean, seen: Uint8Array) => {
+	const region = [start];
+	seen[start] = 1;
+	for (let q = 0; q < region.length; q++)
+		for (const nc of neighbours4(region[q])) if (!seen[nc] && ok(nc)) { seen[nc] = 1; region.push(nc); }
+	return region;
+};
+// A summed hue vector as degrees, 0-360.
+const hueDeg = (sin: number, cos: number) => ((Math.atan2(sin, cos) * 180) / Math.PI + 360) % 360;
+// A cell's mean hue over all its voting pixels.
+const meanHue = (c: number) => hueDeg(hSin[c], hCos[c]);
+
 const cell = new Int8Array(gw * gh).fill(-1);
 for (let c = 0; c < gw * gh; c++) {
 	let best = -1, max = 0;
@@ -218,20 +243,9 @@ FAMILIES.forEach((pair, f) => pair.forEach((k) => (familyOf[k] = f)));
 	for (let start = 0; start < gw * gh; start++) {
 		const f = smooth[start] < 0 ? -1 : familyOf[smooth[start]];
 		if (seen[start] || f < 0) continue;
-		const region = [start];
-		seen[start] = 1;
+		const region = flood(start, (nc) => smooth[nc] >= 0 && familyOf[smooth[nc]] === f, seen);
 		let vs = 0, vc = 0;
-		for (let q = 0; q < region.length; q++) {
-			const c = region[q], cx = c % gw, cy = (c / gw) | 0;
-			vs += vSum[c]; vc += vCount[c];
-			for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-				const xx = cx + dx, yy = cy + dy;
-				if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
-				const nc = yy * gw + xx;
-				if (seen[nc] || smooth[nc] < 0 || familyOf[smooth[nc]] !== f) continue;
-				seen[nc] = 1; region.push(nc);
-			}
-		}
+		for (const c of region) { vs += vSum[c]; vc += vCount[c]; }
 		// Both members must be shown in this view; otherwise keep the one that is.
 		const side = (start % gw) < gw / 2 ? FRONT : BACK;
 		// Back delts/traps/lats differ by hue, not value (yellow delts are painted
@@ -267,26 +281,7 @@ FAMILIES.forEach((pair, f) => pair.forEach((k) => (familyOf[k] = f)));
 	const DELT_CUT = 61, DELT_MIN = 400, SEAM = 3, TRAP_LAT_CUT = 75.5;
 	// Back view only; the front has its own pass below.
 	const inFamily = (c: number) => c % gw >= gw / 2 && (smooth[c] === TRAPS || smooth[c] === LATS);
-	const hueOf = (c: number) => {
-		const deep = hCosDeep[c] || hSinDeep[c];
-		const hue = deep ? Math.atan2(hSinDeep[c], hCosDeep[c]) : Math.atan2(hSin[c], hCos[c]);
-		return ((hue * 180) / Math.PI + 360) % 360;
-	};
-	const neighbours4 = (c: number) => {
-		const cx = c % gw, cy = (c / gw) | 0, out: number[] = [];
-		if (cx > 0) out.push(c - 1);
-		if (cx < gw - 1) out.push(c + 1);
-		if (cy > 0) out.push(c - gw);
-		if (cy < gh - 1) out.push(c + gw);
-		return out;
-	};
-	const flood = (start: number, ok: (c: number) => boolean, seen: Uint8Array) => {
-		const region = [start];
-		seen[start] = 1;
-		for (let q = 0; q < region.length; q++)
-			for (const nc of neighbours4(region[q])) if (!seen[nc] && ok(nc)) { seen[nc] = 1; region.push(nc); }
-		return region;
-	};
+	const hueOf = (c: number) => (hCosDeep[c] || hSinDeep[c] ? hueDeg(hSinDeep[c], hCosDeep[c]) : meanHue(c));
 
 	// Delts: per-cell cut, a 5×5 majority, then only big patches survive (a
 	// small one is a shaded strip of trap that dipped under the cut).
@@ -325,7 +320,7 @@ FAMILIES.forEach((pair, f) => pair.forEach((k) => (familyOf[k] = f)));
 		let cs = 0, sn = 0;
 		for (const r of region) { cs += hCosDeep[r]; sn += hSinDeep[r]; }
 		if (!cs && !sn) continue;
-		const hue = ((Math.atan2(sn, cs) * 180) / Math.PI + 360) % 360;
+		const hue = hueDeg(sn, cs);
 		for (const r of region) label[r] = hue <= TRAP_LAT_CUT ? TRAPS : LATS;
 	}
 	// Seam cells (and empty patches) grow in from the labelled patches around them.
@@ -355,7 +350,7 @@ let QH_CUT = 234; // the back quads/hamstrings hue cut, set below
 	for (let c = 0; c < gw * gh; c++) {
 		if ((smooth[c] !== QUADS && smooth[c] !== HAMS) || c % gw < gw / 2) continue;
 		// Cells the majority filter filled have no hue of their own (-1).
-		cells.push([c, vCount[c] ? ((Math.atan2(hSin[c], hCos[c]) * 180) / Math.PI + 360) % 360 : -1]);
+		cells.push([c, vCount[c] ? meanHue(c) : -1]);
 	}
 	const hist = new Float64Array(361);
 	for (const [, hue] of cells) if (hue >= 200 && hue <= 280) hist[Math.round(hue)]++;
@@ -386,26 +381,19 @@ let QH_CUT = 234; // the back quads/hamstrings hue cut, set below
 	const isEdge = new Uint8Array(gw * gh);
 	const queue: number[] = [];
 	for (const [c, hue] of cells) {
-		const cx = c % gw, cy = (c / gw) | 0;
-		const deep = hCosDeep[c] || hSinDeep[c] ? ((Math.atan2(hSinDeep[c], hCosDeep[c]) * 180) / Math.PI + 360) % 360 : -1;
+		const deep = hCosDeep[c] || hSinDeep[c] ? hueDeg(hSinDeep[c], hCosDeep[c]) : -1;
 		if (deep >= 200 && deep <= 280 && Math.abs(deep - bestT) >= DEEP_MARGIN) {
 			pass[c] = deep <= bestT ? QUADS : HAMS;
 			queue.push(c);
 			continue;
 		}
-		if (hue < 0) isEdge[c] = 1;
-		for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-			const xx = cx + dx, yy = cy + dy;
-			if (xx < 0 || yy < 0 || xx >= gw || yy >= gh || !inFamily(yy * gw + xx)) { isEdge[c] = 1; break; }
-		}
+		const ns = neighbours4(c);
+		if (hue < 0 || ns.length < 4 || !ns.every(inFamily)) isEdge[c] = 1;
 		if (!isEdge[c]) queue.push(c);
 	}
 	for (let q = 0; q < queue.length; q++) {
-		const c = queue[q], cx = c % gw, cy = (c / gw) | 0;
-		for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-			const xx = cx + dx, yy = cy + dy;
-			if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
-			const nc = yy * gw + xx;
+		const c = queue[q];
+		for (const nc of neighbours4(c)) {
 			if (!isEdge[nc] || !inFamily(nc)) continue;
 			isEdge[nc] = 0; pass[nc] = pass[c]; queue.push(nc);
 		}
@@ -458,7 +446,6 @@ let QH_CUT = 234; // the back quads/hamstrings hue cut, set below
 // Front view, above UPPER_END only: the delts, the traps and lats beside
 // them, and the outlines between all of these and the pecs and biceps.
 const inFrontUpper = (c: number) => c % gw < gw / 2 && c / gw < gh * UPPER_END;
-const meanHue = (c: number) => ((Math.atan2(hSin[c], hCos[c]) * 180) / Math.PI + 360) % 360;
 {
 	const SHOULDERS = GROUPS.indexOf("shoulders"), TRAPS = GROUPS.indexOf("traps");
 	const LATS = GROUPS.indexOf("lats"), CHEST = GROUPS.indexOf("chest");
@@ -504,19 +491,12 @@ const meanHue = (c: number) => ((Math.atan2(hSin[c], hCos[c]) * 180) / Math.PI +
 	const seen = new Uint8Array(gw * gh);
 	for (let start = 0; start < gw * gh; start++) {
 		if (seen[start] || smooth[start] !== TL) continue;
-		const region = [start];
-		seen[start] = 1;
+		const region = flood(start, (nc) => smooth[nc] === TL, seen);
 		let ys = 0;
 		const border = new Uint32Array(GROUPS.length);
-		for (let q = 0; q < region.length; q++) {
-			const c = region[q], cx = c % gw, cy = (c / gw) | 0;
-			ys += cy;
-			for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-				const nc = (cy + dy) * gw + cx + dx, nk = at(cx + dx, cy + dy);
-				if (nk >= 0) border[nk]++;
-				if (nk !== TL || seen[nc]) continue;
-				seen[nc] = 1; region.push(nc);
-			}
+		for (const c of region) {
+			ys += (c / gw) | 0;
+			for (const nc of neighbours4(c)) if (smooth[nc] >= 0) border[smooth[nc]]++;
 		}
 		let pick = ys / region.length < chestY ? TRAPS : LATS;
 		if (region.length < 100) {
@@ -557,16 +537,7 @@ const meanHue = (c: number) => ((Math.atan2(hSin[c], hCos[c]) * 180) / Math.PI +
 		const keep = new Uint8Array(gw * gh), done = new Uint8Array(gw * gh);
 		for (let start = 0; start < gw * gh; start++) {
 			if (done[start] || !opened[start] || !member(smooth[start])) continue;
-			const region = [start];
-			done[start] = 1;
-			for (let q = 0; q < region.length; q++) {
-				const c = region[q], cx = c % gw, cy = (c / gw) | 0;
-				for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-					const nc = (cy + dy) * gw + cx + dx;
-					if (!member(at(cx + dx, cy + dy)) || !opened[nc] || done[nc]) continue;
-					done[nc] = 1; region.push(nc);
-				}
-			}
+			const region = flood(start, (nc) => member(smooth[nc]) && opened[nc] === 1, done);
 			if (region.length >= minSize) for (const c of region) keep[c] = 1;
 		}
 		const guard = new Uint8Array(gw * gh);
@@ -616,26 +587,18 @@ const ISLAND = 60;
 	for (let start = 0; start < gw * gh; start++) {
 		if (seen[start] || smooth[start] < 0) continue;
 		const k = smooth[start];
-		const region = [start];
+		const region = flood(start, (nc) => smooth[nc] === k, seen);
 		const border = new Uint32Array(GROUPS.length);
-		seen[start] = 1;
 		let solid = 0;
-		for (let q = 0; q < region.length; q++) {
-			const c = region[q], cx = c % gw, cy = (c / gw) | 0;
+		for (const c of region) {
+			const cx = c % gw, cy = (c / gw) | 0;
 			if (cx > 0 && cy > 0 && cx < gw - 1 && cy < gh - 1) {
 				let all = true;
 				for (let dy = -1; dy <= 1 && all; dy++)
 					for (let dx = -1; dx <= 1 && all; dx++) if (smooth[c + dy * gw + dx] !== k) all = false;
 				if (all) solid++;
 			}
-			for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-				const xx = cx + dx, yy = cy + dy;
-				if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
-				const nc = yy * gw + xx, nk = smooth[nc];
-				if (nk === k) {
-					if (!seen[nc]) { seen[nc] = 1; region.push(nc); }
-				} else if (nk >= 0) border[nk]++;
-			}
+			for (const nc of neighbours4(c)) if (smooth[nc] !== k && smooth[nc] >= 0) border[smooth[nc]]++;
 		}
 		// On the back, the brown outline drawn around delts and triceps votes
 		// obliques (similar hue). Those runs are long but only a few cells thick,
@@ -664,11 +627,11 @@ const HOLE = 150;
 		let open = false;
 		seen[start] = 1;
 		for (let q = 0; q < region.length; q++) {
-			const c = region[q], cx = c % gw, cy = (c / gw) | 0;
-			for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-				const xx = cx + dx, yy = cy + dy;
-				if (xx < gw / 2 || yy < 0 || xx >= gw || yy >= gh) { open = true; continue; }
-				const nc = yy * gw + xx;
+			// Off the grid or into the front view: not walled in.
+			const ns = neighbours4(region[q]);
+			if (ns.length < 4) open = true;
+			for (const nc of ns) {
+				if (nc % gw < gw / 2) { open = true; continue; }
 				if (smooth[nc] >= 0) walls.add(smooth[nc]);
 				else if (!seen[nc]) { seen[nc] = 1; region.push(nc); }
 			}
