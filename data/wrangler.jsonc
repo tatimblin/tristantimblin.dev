@@ -43,5 +43,8 @@
 	// The Spotify scrobbler's plays, over RPC (src/music/scrobbler.ts). Without
 	// this binding, music reads ListenBrainz instead.
 	"services": [{ "binding": "SCROBBLER", "service": "spotify-scrobbler", "entrypoint": "Scrobbler" }],
-	"observability": { "enabled": true }
+	// Workers Logs keep console output (a failed run's errors). Invocation
+	// logs stay off: they'd store every tool call's URL (/v1/music/day?date=)
+	// and the caller's headers (IP, user agent).
+	"observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }

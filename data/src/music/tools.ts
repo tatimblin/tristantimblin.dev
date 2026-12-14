@@ -156,13 +156,16 @@ export async function musicHabits(db: DB) {
 	};
 }
 
-/** Every play on one Pacific day, from the scrobbler's raw table. */
+/** Every play on one past Pacific day, from the scrobbler's raw table. Today
+ *  is refused and each time is rounded down to the hour, so the public tool
+ *  never says where he is or what he's doing right now. */
 export async function musicDay(_db: DB, input: { date?: unknown }, ctx: Ctx) {
 	const date = typeof input.date === "string" ? input.date : "";
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) throw new BadInput('date is "YYYY-MM-DD"');
+	if (date >= day(ctx.now)) throw new BadInput("date is a past day, before today (Pacific)");
 	if (!ctx.scrobbler) throw new BadInput("day needs the scrobbler");
 	const plays = await dayPlays(ctx.scrobbler, date);
-	return { date, plays: plays.length, tracks: plays.map((p) => ({ at: iso(p.at), artist: p.artist, track: p.track })) };
+	return { date, plays: plays.length, tracks: plays.map((p) => ({ at: iso(p.at - (p.at % 3600)), artist: p.artist, track: p.track })) };
 }
 
 /** How fresh the rollups are, where the plays come from, and with the
