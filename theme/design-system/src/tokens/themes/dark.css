@@ -44,12 +44,10 @@
 	--wash-3: #343941;
 
 	/* THE ACCENT, lifted for the dark page, dark ink on it. Lighter under the
-	   pointer; lit tiles a deeper, quieter blue, so a lit grid glows without
-	   shouting. */
+	   pointer. */
 	--hyperlink: #5ca5ff;
 	--on-accent: #0b1220;
 	--accent-hover: oklch(from var(--accent) calc(l + 0.06) c h);
-	--lit: oklch(from var(--accent) calc(l - 0.12) calc(c * 0.75) h);
 
 	/* SIGNAL. Lifted for the dark page; the contribution greens are GitHub's
 	   own dark-mode ramp, dim to bright; the Bay Wheels violet lightened. */

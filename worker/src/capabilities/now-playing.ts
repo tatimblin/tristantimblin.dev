@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { defineCapability } from "../core/capability";
-import { isHttpsUrl } from "../core/events";
+import { isHttpsUrl } from "../core/url";
 import { spotify, type NowPlaying } from "../tools/music";
 import { stat } from "../widgets";
 
@@ -23,7 +23,6 @@ export const nowPlaying = defineCapability({
 	// Track, artist and album names come from Spotify, not from Tristan.
 	trust: "third-party",
 	sources: [spotify],
-	ttlSeconds: 20,
 	run: (_, ctx) => ctx.load(spotify),
 	toModel: (np) => np,
 	facts: (np) => (np ? [np.track, np.artists, ...(np.album ? [np.album] : []), ...(np.url ? [np.url] : [])] : []),

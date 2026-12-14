@@ -25,8 +25,3 @@ export function showFace(stack: Element, keyOrIndex: string | number): HTMLEleme
 	for (const face of faces) face.setAttribute("aria-hidden", String(face !== next));
 	return next;
 }
-
-/** The index of the face showing, or -1. */
-export function shownFace(stack: Element): number {
-	return facesOf(stack).findIndex((face) => face.getAttribute("aria-hidden") !== "true");
-}

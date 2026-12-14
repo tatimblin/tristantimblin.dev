@@ -97,8 +97,8 @@ the trees match, so change a component's markup and its twin in the same
 commit. A twin covers only the props a runtime uses (see each file).
 
 **Client helpers** (`@whois/design-system/lib/*`, plain TS, no DOM at import):
-`breakpoints` (`WIDGET_COMPACT_MQ`, `WIDGET_WIDE_MQ`), `faces` (`showFace`,
-`shownFace`), `keys` (`stepFromKey`), `lifecycle` (`onPage`), `bar-graph`
+`breakpoints` (`WIDGET_COMPACT_MQ`, `WIDGET_WIDE_MQ`), `faces` (`showFace`),
+`keys` (`stepFromKey`), `lifecycle` (`onPage`), `bar-graph`
 (`markBar`, `barsOf`), and the widget runtime: `widgets` (`startWidgets`,
 `whenMounted`), `activity` (`activity`, `prefs`), `frame` (`onFrame`,
 `frameStats`). See *Widget grid* below, and
@@ -174,7 +174,6 @@ unless noted; the per-theme values in `themes/*.css`):
 | `--halftone-ink`, `--halftone-ink-soft` | the halftones' dot ink per theme, handed to `<dotted-grid>` / `<video-carousel>` as `--color-fg` (bridge.css). |
 | `--accent`, `--accent-hover` | the one accent (the link blue, re-tuned lighter on the dark page), and the accent under the pointer. |
 | `--on-accent` | type ON the accent — white on the light theme's blue, the dark ink on the dark theme's. |
-| `--lit` | a step/tile/key that is ON — a quieter blue off the accent. Use for binary on/off; use `--accent` for the accent itself. |
 | `--wash-1/2/3` | three solid tints (the pale blue-grey tag fill, then the panel ring's blue): unlit tile & subtle pill fill; two stronger steps. |
 | `--tone-1..5` | the rank ramp: accent, primary, secondary, tertiary, `--wash-3`. For ranked things (a share ruler). |
 | `--text-subtle` | a quiet label ink between secondary and tertiary — a tag's, a toggle's. |
@@ -506,7 +505,7 @@ the trackings `--tracking-heading`, `--tracking-caps`,
 `--card-background`, `--border-color` (site CSS may read it; the package reads
 `--hairline`), `--danger`/`--warning`/`--success`, the `--gray/blue/green/red/
 orange/pink-*` scales, `--hyperlink`, the `--token-*` code palette, and
-`--shadow-color`; plus the instrument tokens (previous section: `--lit`,
+`--shadow-color`; plus the instrument tokens (previous section:
 `--wash-*`, `--tone-*`, `--hairline*`, `--bar-width`, `--tick-pitch`,
 `--ticks-image*`, `--focus-ring*`, `--shadow-3`, the
 voices, the durations, `--ease-reveal` and the reveal's

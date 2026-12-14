@@ -34,13 +34,11 @@
 	--wash-2: color-mix(in oklab, var(--panel-outline) 70%, var(--wash-1));
 	--wash-3: var(--panel-outline);
 
-	/* THE ACCENT: the link blue, with white on it. Darker under the pointer;
-	   lit tiles a paler, quieter blue, so a lit grid is state, not a row of
-	   buttons. */
+	/* THE ACCENT: the link blue, with white on it. Darker under the
+	   pointer. */
 	--hyperlink: #0276fd;
 	--on-accent: #fff;
 	--accent-hover: oklch(from var(--accent) calc(l - 0.06) c h);
-	--lit: oklch(from var(--accent) calc(l + 0.08) calc(c * 0.55) h);
 
 	/* SIGNAL. The two colours that carry a sign — up and down, a win and a
 	   loss — GitHub's contribution greens, so a widget that mirrors a

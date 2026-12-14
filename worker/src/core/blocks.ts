@@ -4,9 +4,7 @@
 // since ids are counted per stream, feeds it each event, and draws the
 // change it returns.
 
-import { widgetKind } from "../widgets";
-import type { AskEvent, TextEvent, WidgetEvent, WidgetPatchEvent } from "./events";
-import { applyPatch } from "./patch";
+import type { AskEvent, TextEvent } from "./events";
 
 /** A text paragraph as it stands, its deltas joined. */
 export type TextBlock = TextEvent & { text: string };
@@ -16,12 +14,8 @@ export type TextBlock = TextEvent & { text: string };
  *    limit, done, and error, whose id names what it is about).
  *  - `append`: more words for the paragraph `block`; `delta` is what's new.
  *  - `replace`: a new version of a block already drawn (a tool line's state,
- *    a widget going loading → ready, a new suggestion set); `prev` is the old.
- *    A `widget-patch` comes out as this too: the widget it names, its data
- *    patched and its `text` rewritten, so a surface only ever redraws widgets.
- *  - `skip`: nothing to draw (an id reused by another type, `start`, a patch
- *    for no widget, or one that doesn't apply or leaves data its kind can't
- *    read). */
+ *    a new suggestion set); `prev` is the old.
+ *  - `skip`: nothing to draw (an id reused by another type, or `start`). */
 export type Change =
 	| { op: "add"; event: AskEvent }
 	| { op: "append"; block: TextBlock; delta: string }
@@ -39,13 +33,6 @@ export function blocks() {
 		apply(e: AskEvent): Change {
 			// Nothing to draw on its own.
 			if (e.type === "start") return { op: "skip", event: e };
-			if (e.type === "widget-patch") {
-				const prev = byId.get(e.id);
-				const next = prev?.type === "widget" ? patched(prev, e) : null;
-				if (!prev || !next) return { op: "skip", event: e };
-				byId.set(e.id, next);
-				return { op: "replace", event: next, prev };
-			}
 			// An error's id names what it's about, not the error: always new.
 			if (e.type === "error" || !("id" in e)) return { op: "add", event: e };
 			const prev = byId.get(e.id);
@@ -66,16 +53,6 @@ export function blocks() {
 			return { op: "replace", event: e, prev };
 		},
 	};
-}
-
-/** A widget with a patch applied to its data, checked against its kind and
- *  its text rewritten from the result; null when that can't be done. */
-function patched(w: WidgetEvent, p: WidgetPatchEvent): WidgetEvent | null {
-	const kind = widgetKind(w.kind, w.v);
-	if (!kind || w.data === undefined) return null;
-	const r = kind.schema.safeParse(applyPatch(w.data, p.patch));
-	if (!r.success) return null;
-	return { ...w, status: "ready", data: r.data, text: kind.text(r.data) };
 }
 
 export type Blocks = ReturnType<typeof blocks>;

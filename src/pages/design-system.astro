@@ -67,7 +67,6 @@ const instrumentTokens = [
 	["--accent", "the one accent"],
 	["--accent-hover", "the accent under the pointer"],
 	["--on-accent", "type on the accent — the ink, both themes"],
-	["--lit", "a step that is on: a quieter blue (paler on cream, deeper at night)"],
 	["--wash-1", "unlit tile · subtle pill"],
 	["--wash-2", "ink, 2nd strength"],
 	["--wash-3", "ink, 3rd strength · outline"],
@@ -510,9 +509,7 @@ const faces = [
 				The vocabulary the cards, widgets and controls are drawn in (tokens.overrides.css
 				→ INSTRUMENT UI): one blue accent used once per card; the ink at three
 				washes; a five-step rank ramp for things ordered by importance; one hairline
-				colour and its strong step; one bar width. <code>--lit</code> is what a step
-				looks like when it is on — a quieter blue than the accent, so a lit grid reads
-				as state, not a row of buttons. Declared on <code>[data-theme]</code>, so a <code>ThemePage</code> re-resolves them.
+				colour and its strong step; one bar width. Declared on <code>[data-theme]</code>, so a <code>ThemePage</code> re-resolves them.
 			</p>
 			<div class="ds-demo__swatches">
 				{instrumentTokens.map(([name, note]) => (

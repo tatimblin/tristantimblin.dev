@@ -344,7 +344,6 @@ export const activity = defineCapability({
 		.strict(),
 	trust: "own",
 	sources: [hevyWeeks, githubContributions, bikeMonths],
-	ttlSeconds: 300,
 	run: async ({ source, measure, period }, ctx) => {
 		if (!MEASURES_OF[source].includes(measure)) throw new ToolRefusal(`${source} counts ${MEASURES_OF[source].join(" or ")}, not ${measure}.`);
 		if (!PERIODS_OF[source].includes(period)) throw new ToolRefusal([`${source} answers ${PERIODS_OF[source].join(", ")} for now, not ${period}.`, ...(ELSEWHERE[source] ? [ELSEWHERE[source]] : [])].join(" "));

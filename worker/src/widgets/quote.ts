@@ -1,7 +1,7 @@
 // kind "quote" v2: ONE line quoted from one post, the card a quote (v1, a
-// few passages a card, is retired). The words, then where they're from (the post's title and date, a link to the
-// passage's section), and in the browser a button that opens the post in
-// a tray at that line (the page's `read` action, from `slug`, `anchor` and
+// few passages a card, is retired). The words, then where they're from (the
+// post's title and date, a link to the passage's section); in the browser
+// that link opens the post in a tray at that line (from `slug`, `anchor` and
 // `text`). Its header is the post's number and the section.
 //
 //   ╭┄ txt / 001 · The workbench ┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮

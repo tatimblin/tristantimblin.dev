@@ -100,8 +100,6 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	 *  the site publishes the datasets among them. */
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	sources: Source<any>[];
-	/** How long a result may be reused. Not used yet: the loop's cache. */
-	ttlSeconds: number;
 	run(input: z.output<I>, ctx: ToolContext): R | null | Promise<R | null>;
 	/** Compact JSON-able data the model reads beside the template sentence. */
 	toModel(r: R | null, input: z.output<I>): unknown;
@@ -125,9 +123,6 @@ export interface Capability<I extends Input = Input, R = unknown> {
 	 *  (converse.ts MAX_ROUNDS + 1): reading, then quoting, then a retry of
 	 *  a quote refused. */
 	extraRound?: boolean;
-	/** True for a tool the model doesn't see: it runs only as a suggestion
-	 *  or a template. */
-	hidden?: boolean;
 	/** One of Tristan's drawings (public/stickers/<name>.svg), slapped on
 	 *  this capability's widget. Only when it plainly fits. */
 	sticker?: string;
@@ -471,7 +466,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	/** The Anthropic tool definitions, sorted by name so the bytes are stable. */
 	function tools(today: string) {
 		const defs = [
-			...capabilities.filter((c) => !c.hidden).map((c) => ({ name: c.name, description: c.description, strict: true as const, input_schema: toolSchema(inputOf(c, today)) })),
+			...capabilities.map((c) => ({ name: c.name, description: c.description, strict: true as const, input_schema: toolSchema(inputOf(c, today)) })),
 			{ ...ABOUT_TOOL, strict: true as const, input_schema: toolSchema(z.object({}).strict()) },
 			{ ...DECLINE_TOOL, strict: true as const, input_schema: toolSchema(DeclineInput) },
 		];

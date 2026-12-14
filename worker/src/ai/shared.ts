@@ -119,10 +119,6 @@ export function ungrounded(text: string, sources: string[]): string[] {
 	return bad;
 }
 
-/** True when every number and date in `text` comes from the sources (see
- *  `ungrounded`). */
-export const numbersCheck = (text: string, sources: string[]): boolean => ungrounded(text, sources).length === 0;
-
 // NAMES ----------------------------------------------------------------------
 
 /** Capitalised words any sentence may use: "I", the months and days, "AI". */

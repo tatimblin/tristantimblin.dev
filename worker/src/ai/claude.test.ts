@@ -4,9 +4,11 @@ import { REGISTRY } from "../capabilities";
 import { ask } from "../core/ask";
 import type { AskEvent } from "../core/events";
 import { memoryLoader, type Load } from "../core/source";
-import { MODEL, SYSTEM, system, tools } from "./claude";
+import { MODEL, system, tools } from "./claude";
 import { claudeModel } from "./converse";
 import { fakeStream, text, use, type Step } from "./fake-stream";
+
+const SYSTEM = system();
 
 const TODAY = "2026-12-12";
 const CSV = "date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n";

@@ -80,9 +80,6 @@ export interface Limit {
 	text: string;
 }
 
-/** The suggested questions, as offered under an answer, help last. */
-export const SUGGESTIONS = REGISTRY.suggestions.map((s) => s.label);
-
 export const MAX_QUESTION = 200;
 
 export const NOT_ON = "Typed questions need the AI, and it isn't switched on yet. Try one of the suggestions.";

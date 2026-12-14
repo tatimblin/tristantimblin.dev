@@ -193,7 +193,6 @@ export const writing = defineCapability({
 	input,
 	trust: "own",
 	sources: [postsIndex],
-	ttlSeconds: 3600,
 	names: true,
 	quotes: true,
 	extraRound: true,

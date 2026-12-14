@@ -3,8 +3,8 @@
 // The /ask Worker turns a question into a stream of these events, one JSON
 // object per line (NDJSON). The website's transcript (src/chat/client.ts)
 // draws them, and an MCP server can expose the same tools. So nothing here
-// knows about pixels, rows or colours. The schemas below are the protocol: every type is inferred from
-// them, the Worker checks each event against them before sending it, and a
+// knows about pixels, rows or colours. The schemas below are the protocol:
+// every type is inferred from them, the Worker checks each event against them before sending it, and a
 // client parses each line with them and drops what doesn't fit.
 //
 // THE RULES
@@ -14,54 +14,31 @@
 //   always has the same ids. They mean nothing across streams.
 // - A repeated id updates what that id drew, never draws it twice: `text`
 //   appends its delta, `tool` updates the tool line (running → done), and
-//   `widget`, `heading`, `suggest`, `doodle` and `compose` replace it; a
-//   `widget-patch` patches the widget with its id. An id
-//   belongs to the type that used it first. (`core/blocks.ts` is these rules
+//   `widget`, `heading`, `suggest` and `doodle` replace it. An id belongs to
+//   the type that used it first. (`core/blocks.ts` is these rules
 //   as code, for any surface.)
 // - Forward compatible: a client skips a line that isn't JSON, has a `type`
 //   it doesn't know, or doesn't fit its schema, and draws the rest. A widget
 //   whose `kind@v` it can't draw shows its `text`.
-// - Actions (heading links, suggestions, widget buttons) are one union:
-//   `ask` a prompt, `open` an https link, or `read` a post at a line.
+// - Actions (heading links, suggestions) are one: `ask` a prompt.
 
 import { z } from "zod";
 import { widgetKind } from "../widgets";
 import { cleanEvent } from "./sanitize";
 import { SignedState } from "./transcript";
-import { HttpsUrl } from "./url";
-
-export { HttpsUrl, isHttpsUrl } from "./url";
 
 // ACTIONS -------------------------------------------------------------------
 
-/** Ask the core a question, as if typed: its answer prints below. */
+/** Ask the core a question, as if typed: its answer prints below. A union
+ *  of one, so a new kind of action is a new member, not a new shape. */
 export const AskAction = z.object({ type: z.literal("ask"), prompt: z.string().min(1).max(200) });
-/** Open a link in a new tab. Only absolute https links. */
-export const OpenAction = z.object({ type: z.literal("open"), href: HttpsUrl });
-/** Read a post at a line: the page moves to the post (`/txt/<slug>/`) as a
- *  sheet over the chat, at the section (`anchor`), the quoted `text`
- *  highlighted; Back returns to the chat as it was. A surface without the
- *  page opens `url`. */
-export const ReadAction = z.object({
-	type: z.literal("read"),
-	slug: z.string().regex(/^[a-z0-9-]+$/),
-	url: HttpsUrl,
-	anchor: z
-		.string()
-		.regex(/^[\p{L}\p{N}_-]+$/u)
-		.optional(),
-	text: z.string().min(1).max(1000),
-	/** The post's title, for the page while it moves there. */
-	title: z.string().min(1).max(200).optional(),
-});
-export const Action = z.discriminatedUnion("type", [AskAction, OpenAction, ReadAction]);
+export const Action = z.discriminatedUnion("type", [AskAction]);
 export type Action = z.infer<typeof Action>;
-export type ReadAction = z.infer<typeof ReadAction>;
 
 /** An id: short, from `ids()` or a registry (`bike.lifetime`). */
 const Id = z.string().min(1).max(64);
 
-/** A labelled action: a suggestion's button, or a widget's. */
+/** A labelled action: a suggestion's button. */
 export const Button = z.object({ label: z.string().min(1), action: Action });
 export type Button = z.infer<typeof Button>;
 
@@ -83,48 +60,30 @@ export const ToolArgs = z.record(z.string(), z.union([z.string(), z.number(), z.
 
 /** A tool the answer used, shown as a dim line so visitors see what ran. It
  *  comes `running` when the tool starts; the same id comes again `done` or
- *  `error` when it ends. `label` is optional human copy ("checking Spotify"). */
+ *  `error` when it ends. */
 export const ToolEvent = z.object({
 	type: z.literal("tool"),
 	id: Id,
 	name: z.string().min(1).max(64),
 	args: ToolArgs,
 	state: z.enum(["running", "done", "error"]),
-	label: z.string().optional(),
 });
 
 /** A widget: data drawn as a kind of box. `kind` and `v` pick the renderer
  *  and the schema `data` must fit (src/widgets/). `text` is REQUIRED: it's
  *  the plain-text fallback for SSH without the kind, screen readers, a kind
  *  the client doesn't know, and what a model sees. `tool` is the id of the
- *  tool event that made it. A repeated id replaces it (loading → ready). */
+ *  tool event that made it. A repeated id replaces it. */
 export const WidgetEvent = z.object({
 	type: z.literal("widget"),
 	id: Id,
 	tool: Id.optional(),
 	kind: z.string().regex(/^[a-z][a-z0-9-]*$/),
 	v: z.int().positive(),
-	status: z.enum(["loading", "ready", "error"]),
+	status: z.enum(["ready", "error"]),
 	data: z.unknown().optional(),
 	text: z.string(),
-	actions: z.array(Button).optional(),
 });
-
-/** One RFC 6902 JSON Patch operation. */
-export const PatchOp = z.discriminatedUnion("op", [
-	z.object({ op: z.literal("add"), path: z.string(), value: z.unknown() }),
-	z.object({ op: z.literal("remove"), path: z.string() }),
-	z.object({ op: z.literal("replace"), path: z.string(), value: z.unknown() }),
-	z.object({ op: z.literal("move"), path: z.string(), from: z.string() }),
-	z.object({ op: z.literal("copy"), path: z.string(), from: z.string() }),
-	z.object({ op: z.literal("test"), path: z.string(), value: z.unknown() }),
-]);
-
-/** A live change to a widget already drawn (now playing's progress), by its
- *  id: its data patched (core/patch.ts), checked against its kind, its text
- *  rewritten (core/blocks.ts). Nothing emits it yet; a patch for no widget,
- *  or one that doesn't apply, is skipped. */
-export const WidgetPatchEvent = z.object({ type: z.literal("widget-patch"), id: Id, patch: z.array(PatchOp) });
 
 /** One run of a heading: plain words, or a phrase that does something. */
 export const HeadingRun = z.object({ text: z.string(), action: Action.optional() });
@@ -145,16 +104,6 @@ export const SuggestEvent = z.object({
 	type: z.literal("suggest"),
 	id: Id,
 	items: z.array(Button.extend({ id: Id })),
-});
-
-/** Widgets already drawn, arranged together, by their ids. Reserved for
- *  Phase 4's `compose` tool: nothing emits it yet, and clients skip it. */
-export const ComposeEvent = z.object({
-	type: z.literal("compose"),
-	id: Id,
-	arrangement: z.enum(["row", "stack", "compare"]),
-	widgets: z.array(Id).min(1),
-	caption: z.string().optional(),
 });
 
 /** A refusal for being over a limit: the visitor's rate, the day's budget,
@@ -184,11 +133,9 @@ export const AskEvent = z.discriminatedUnion("type", [
 	TextEvent,
 	ToolEvent,
 	WidgetEvent,
-	WidgetPatchEvent,
 	HeadingEvent,
 	DoodleEvent,
 	SuggestEvent,
-	ComposeEvent,
 	LimitEvent,
 	ErrorEvent,
 	StateEvent,
@@ -200,23 +147,18 @@ export type StartEvent = z.infer<typeof StartEvent>;
 export type TextEvent = z.infer<typeof TextEvent>;
 export type ToolEvent = z.infer<typeof ToolEvent>;
 export type WidgetEvent = z.infer<typeof WidgetEvent>;
-export type WidgetPatchEvent = z.infer<typeof WidgetPatchEvent>;
 export type HeadingEvent = z.infer<typeof HeadingEvent>;
 export type DoodleEvent = z.infer<typeof DoodleEvent>;
 export type SuggestEvent = z.infer<typeof SuggestEvent>;
-export type ComposeEvent = z.infer<typeof ComposeEvent>;
 export type LimitEvent = z.infer<typeof LimitEvent>;
 export type ErrorEvent = z.infer<typeof ErrorEvent>;
 export type DoneEvent = z.infer<typeof DoneEvent>;
 export type StateEvent = z.infer<typeof StateEvent>;
 export type NoteEvent = z.infer<typeof NoteEvent>;
-export type EventType = AskEvent["type"];
-
-export const PROTOCOL = 2;
 
 // WIDGET KINDS --------------------------------------------------------------
-// Each kind (`stat@1`, `list@1`, `quote@2`, ...) is a module in src/widgets/, with
-// its data schema and its plain text; `widgetKind` finds
+// Each kind (`stat@1`, `list@1`, `quote@2`, ...) is a module in
+// src/widgets/, with its data schema and its plain text; `widgetKind` finds
 // one by kind and v.
 
 // HELPERS -------------------------------------------------------------------
@@ -227,7 +169,7 @@ export const headingText = (h: Pick<HeadingEvent, "runs">) => h.runs.map((r) => 
 /** Ids for one stream: `next("w")` → "w1", then "w2"; each prefix counts on
  *  its own, so ids don't shift when another kind of event is added. The
  *  prefixes in use: m (start), t (text), c (tool call), w (widget), h
- *  (heading), d (doodle), s (suggest), k (compose), x (state), n (note). */
+ *  (heading), d (doodle), s (suggest), x (state), n (note). */
 export function ids() {
 	const counts = new Map<string, number>();
 	return (prefix: string) => {

@@ -5,8 +5,7 @@
 // the core's blocks() reducer (worker/src/core/blocks.ts), so a repeated id
 // updates what it drew instead of drawing again: a text delta is appended to
 // its paragraph, a tool line goes running → done on the same node, a widget
-// (or a widget-patch, which the reducer turns into the patched widget) is
-// swapped for its new version in the same place, keeping its sticker. That's
+// is swapped for its new version in the same place, keeping its sticker. That's
 // what streaming answers rely on.
 //
 // Everything printed is text (textContent or text nodes), never HTML, and
@@ -26,7 +25,7 @@ import { renderHeading } from "./heading";
 import { renderWidget } from "./widgets";
 
 export interface TranscriptOptions {
-	/** What a heading phrase or a widget button does. */
+	/** What a heading phrase does. */
 	act: Act;
 	/** A pause between typed words; resolves at once under reduced motion. */
 	wait: (ms: number) => Promise<void>;
@@ -164,8 +163,8 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					return;
 				}
 				case "widget": {
-					const node = renderWidget(e, act);
-					if (e.status !== "loading") drawn = true;
+					const node = renderWidget(e);
+					drawn = true;
 					if (e.status === "ready") said.set(node, e.text);
 					if (!again) return add(e.id, node);
 					const old = swap(e.id, node);
@@ -216,8 +215,8 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					// An aside about the answer ("starting a new conversation").
 					return add(e.id, el("p", "chat-text chat-dim chat-note", e.text));
 				default:
-					// start, done, state (the page keeps it, client.ts), compose
-					// (reserved), and any type added later.
+					// start, done, state (the page keeps it, client.ts), and any
+					// type added later.
 					return;
 			}
 		}

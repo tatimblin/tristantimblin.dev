@@ -49,12 +49,11 @@ const OPENING = [
 const STAT = { name: "biking", title: "bay wheels · lifetime", value: "40", unit: "mi", items: [{ label: "rides", value: "12" }] };
 
 /** An answer that streams: a repeated text id, a tool going running → done,
- *  a widget going loading → ready → patched, a sticker on it, and lines the
- *  page must ignore (an unknown type, not JSON). */
+ *  a widget, a sticker on it, and lines the page must ignore (an unknown
+ *  type, not JSON). */
 const STREAM = [
 	{ type: "start", v: 2, id: "m1" },
 	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "running" },
-	{ type: "widget", id: "w1", tool: "c1", kind: "stat", v: 1, status: "loading", text: "loading" },
 	{ type: "text", id: "t1", delta: "I rode " },
 	{ type: "sparkle", id: "x1" },
 	{ type: "text", id: "t1", delta: "40 miles " },
@@ -62,7 +61,6 @@ const STREAM = [
 	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "done" },
 	{ type: "widget", id: "w1", tool: "c1", kind: "stat", v: 1, status: "ready", data: STAT, text: "bay wheels · lifetime: 40 mi" },
 	{ type: "doodle", id: "d1", target: "w1", sticker: "wheel" },
-	{ type: "widget-patch", id: "w1", patch: [{ op: "replace", path: "/value", value: "41.5" }] },
 	{ type: "done" },
 ];
 
@@ -337,23 +335,22 @@ test.describe("/chat", () => {
 		await expect(answer.locator('[data-id="c1"]')).toHaveCount(1);
 		await expect(answer.locator('[data-id="c1"]')).toHaveText("▸ rides(view: by_day)");
 		await expect(answer.locator('[data-id="c1"]')).toHaveAttribute("data-state", "done");
-		// One widget, patched, still wearing its sticker, where it first landed
-		// (before the text, as its loading placeholder was).
+		// One widget, wearing its sticker, after the text it came after.
 		const widget = answer.locator('[data-id="w1"]');
 		await expect(widget).toHaveCount(1);
 		await expect(widget.getByRole("figure", { name: "bay wheels · lifetime" })).toBeVisible();
-		await expect(widget.locator(".ds-figure")).toHaveText("41.5 mi");
+		await expect(widget.locator(".ds-figure")).toHaveText("40 mi");
 		await expect(widget.getByRole("listitem")).toHaveText(["12 rides"]);
 		await expect(widget.locator(".chat-sticker")).toHaveCount(1);
-		expect(await answer.locator(":scope > [data-id]").evaluateAll((ns) => ns.map((n) => (n as HTMLElement).dataset.id))).toEqual(["c1", "w1", "t1"]);
+		expect(await answer.locator(":scope > [data-id]").evaluateAll((ns) => ns.map((n) => (n as HTMLElement).dataset.id))).toEqual(["c1", "t1", "w1"]);
 		// Nothing for the unknown type or the bad line.
 		await expect(answer.locator('[data-id="x1"]')).toHaveCount(0);
 		await expect(answer).not.toContainText("not json");
 
 		const added = await page.evaluate(() => (window as { __added?: Record<string, number> }).__added!);
 		// The paragraph and the tool line were each added once and updated in
-		// place; the widget was swapped in its slot (loading → ready → patched).
-		expect(added).toMatchObject({ t1: 1, c1: 1, w1: 3 });
+		// place.
+		expect(added).toMatchObject({ t1: 1, c1: 1, w1: 1 });
 	});
 
 	test("when the Worker fails, the page answers on its own", async ({ page }) => {
@@ -599,9 +596,9 @@ test.describe("/chat", () => {
 		});
 		await askTyped(page, "how far have you biked?");
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
-		await expect(page.getByRole("status")).toHaveText("Tristan: bay wheels · lifetime: 41.5 mi. rides: 12. I rode 40 miles this year.");
+		await expect(page.getByRole("status")).toHaveText("Tristan: I rode 40 miles this year. bay wheels · lifetime: 40 mi.");
 		await page.waitForTimeout(300);
-		expect(await page.evaluate(() => (window as { __said?: string[] }).__said)).toEqual(["Tristan: bay wheels · lifetime: 41.5 mi. rides: 12. I rode 40 miles this year."]);
+		expect(await page.evaluate(() => (window as { __said?: string[] }).__said)).toEqual(["Tristan: I rode 40 miles this year. bay wheels · lifetime: 40 mi."]);
 	});
 
 	test("a hanging Worker: the page answers within seconds, says so once, and leaves the Worker be", async ({ page }) => {
@@ -730,7 +727,6 @@ test.describe("/chat", () => {
 				status: "ready",
 				data: linked,
 				text: "bay wheels · lifetime: 40 mi",
-				actions: [{ label: "the map", action: { type: "open", href: "https://example.com/map" } }],
 			},
 			OPENING[2],
 			{ type: "done" },
@@ -742,7 +738,6 @@ test.describe("/chat", () => {
 		const turn = turns(page).nth(1);
 		await expect(turn.getByRole("figure", { name: "bay wheels · lifetime" })).toBeVisible();
 		await expect(turn.getByRole("link", { name: "40 mi (opens in a new tab)" })).toBeVisible();
-		await expect(turn.getByRole("link", { name: "the map (opens in a new tab)" })).toBeVisible();
 		const tree = await turn.ariaSnapshot();
 		expect(tree).toContain("You asked:");
 		expect(tree).toContain("how far have you biked?");

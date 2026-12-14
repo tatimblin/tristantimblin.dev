@@ -28,8 +28,6 @@ import { ask, opening } from "../../worker/src/core/ask";
 import { decodeEvents, type Action, type AskEvent, type SuggestEvent } from "../../worker/src/core/events";
 import { SignedState } from "../../worker/src/core/transcript";
 import { actionControl } from "./dom";
-import { safeHref } from "./format";
-import { articlePath, followLink } from "./sheet";
 import { promptLine } from "./input";
 import { localLoad } from "./local";
 import { transcript, type PromptKind, type Turn } from "./transcript";
@@ -351,17 +349,9 @@ export async function start({ scroller, log, form, input, suggestBar, status }: 
 		if (!stopped) await turnFor(q, "you", 0, clicked);
 	};
 
-	/** Does what a heading phrase, a suggestion or a widget button says: asks
-	 *  its question, opens its link, or reads a post (the post as a sheet
-	 *  over the chat, sheet.ts). */
+	/** Does what a heading phrase or a suggestion says: asks its question. */
 	function act(a: Action, clicked?: HTMLElement) {
-		if (a.type === "ask") return void run(a.prompt, clicked);
-		if (a.type === "read") {
-			const path = articlePath(a);
-			return void (path ? followLink(path) : window.open(safeHref(a.url) ?? "/", "_blank", "noopener,noreferrer"));
-		}
-		const href = safeHref(a.href);
-		if (href) window.open(href, "_blank", "noopener,noreferrer");
+		void run(a.prompt, clicked);
 	}
 
 	const stop = () => {

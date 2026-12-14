@@ -2,9 +2,8 @@
 // (textContent, text nodes), never as HTML.
 
 import type { Action } from "../../worker/src/core/events";
-import { safeHref } from "./format";
 
-/** What an action does when clicked: asks its question, or opens its link.
+/** What an action does when clicked: asks its question.
  *  `clicked` is the control, when a pointer (mouse, pen, a tap) pressed it,
  *  and absent when a keyboard did. */
 export type Act = (a: Action, clicked?: HTMLElement) => void;
@@ -25,19 +24,6 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, 
  *  class, as the page's own label uses). */
 export const hiddenText = (text: string, tag: "span" | "p" = "span") => el(tag, "ds-visually-hidden", text);
 
-/** A link that opens in a new tab, saying so to a screen reader, or null
- *  for anything but https. */
-export function linkTo(href: string | undefined, cls: string, text: string): HTMLAnchorElement | null {
-	const safe = safeHref(href);
-	if (!safe) return null;
-	const a = el("a", cls, text);
-	a.href = safe;
-	a.target = "_blank";
-	a.rel = "noopener noreferrer";
-	a.append(hiddenText(" (opens in a new tab)"));
-	return a;
-}
-
 /** What a screen reader would hear of `node`: its text, less anything
  *  hidden from it (aria-hidden, hidden) or only there for it
  *  (.ds-visually-hidden), with runs of space collapsed. */
@@ -51,13 +37,11 @@ export function spokenText(node: Node): string {
 	return out.join("").replace(/\s+/g, " ").trim();
 }
 
-/** An action as its control: a <button> that asks, or a link that opens.
- *  An `open` with a link that isn't https is plain text. */
+/** An action as its control: a <button> that asks. */
 export function actionControl(label: string, action: Action, act: Act, cls: string): HTMLElement {
-	if (action.type === "open") return linkTo(action.href, cls, label) ?? el("span", "", label);
 	const b = el("button", cls, label);
 	b.type = "button";
-	if (action.type === "ask" && action.prompt !== label) b.title = action.prompt;
+	if (action.prompt !== label) b.title = action.prompt;
 	b.addEventListener("click", (e) => act(action, byPointer(e) ? b : undefined));
 	return b;
 }

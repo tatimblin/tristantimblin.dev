@@ -360,13 +360,6 @@
 	background: var(--panel-header-bg);
 }
 
-/* A widget's buttons: chips in a row that wraps, at the foot of its body. */
-.chat-page .chat-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-2);
-}
-
 /* A card wearing a sticker keeps the room it covers clear, so its words
    wrap short of it: its header's and its body's inline-end padding become
    the sticker's width inside the card plus a step. Padding on what's in

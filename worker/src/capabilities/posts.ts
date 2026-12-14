@@ -146,7 +146,6 @@ export const posts = defineCapability({
 	input,
 	trust: "own",
 	sources: [postsIndex],
-	ttlSeconds: 3600,
 	// A reply after it may name only the posts it returned, and quote only
 	// their words.
 	names: true,

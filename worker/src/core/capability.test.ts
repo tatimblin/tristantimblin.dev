@@ -140,7 +140,7 @@ describe("suggestions", () => {
 		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.label(id)).toBeString();
 	});
 	test("a registry with a next id that doesn't resolve, or a duplicate id, won't load", () => {
-		const base = { topic: "t", hint: "h", description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], ttlSeconds: 0, run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const base = { topic: "t", hint: "h", description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
 		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: [{ id: "a.x", label: "a?", input: {} }], next: ["nope"] })])).toThrow();
 		expect(() =>
 			defineRegistry([
@@ -150,7 +150,7 @@ describe("suggestions", () => {
 		).toThrow();
 	});
 	test("a second tool for a topic (partOf): no suggestion needed, not a topic of its own, a follow-up target", () => {
-		const base = { topic: "t", hint: "h", description: "d", trust: "own" as const, sources: [], ttlSeconds: 0, run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const base = { topic: "t", hint: "h", description: "d", trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
 		const read = defineCapability({
 			...base,
 			name: "read",
@@ -187,7 +187,6 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 		input: z.object({ size: z.enum(["cup", "pot"]).default("cup") }).strict(),
 		trust: "own",
 		sources: [],
-		ttlSeconds: 60,
 		run: ({ size }) => (size === "pot" ? 0.5 : 3),
 		toModel: (n) => ({ n }),
 		facts: (n) => (n === null ? [] : [n]),
