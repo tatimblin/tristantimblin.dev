@@ -6,7 +6,8 @@ import { BadInput, type Env } from "../source";
 import { tokensOf, type Tokens } from "../tokens";
 import { REFRESH_KEY } from "./api";
 import { collect, write, type Deps } from "./collect";
-import { ENDPOINT, parseSeasons, voloFile, type Season } from "./lib";
+import { PULLS } from "../../../tools/data/lib.ts";
+import { ENDPOINT, parseSeasons, type Season } from "./lib";
 import { snapshot } from "./read";
 import { voloNext, voloRecent, voloSeasons } from "./tools";
 
@@ -176,9 +177,12 @@ const deps = (log: Log, kv: Tokens, up?: Upstream, seen?: { url: string; init: R
 const counts = (db: ReturnType<typeof testDB>) =>
 	db.sqlite.query("SELECT (SELECT count(*) FROM volo_seasons) AS seasons, (SELECT count(*) FROM volo_games) AS games, (SELECT count(*) FROM volo_state) AS state").get();
 
-/** The file lib.ts makes from the same answer, straight from Volo's rows. */
-const expected = (regs = registrants(), updated = new Date(NOW * 1000).toISOString()) =>
-	voloFile({ updated, username: "tristimb", seasons: parseSeasons(regs).map((p) => p.season) });
+/** volo.json's data from the same answer, straight from Volo's rows. */
+const expected = (regs = registrants(), updated = new Date(NOW * 1000).toISOString()) => ({
+	updated,
+	username: "tristimb",
+	seasons: parseSeasons(regs).map((p) => p.season),
+});
 
 describe("collect", () => {
 	test("rotates the token into KV before any D1 write, then writes the seasons", async () => {
@@ -201,12 +205,11 @@ describe("collect", () => {
 		expect(all).not.toMatch(/refresh-\d|access-x/);
 	});
 
-	test("the snapshot is exactly the file lib.ts makes for the same answer", async () => {
+	test("the snapshot is volo.json's data for the same answer", async () => {
 		const db = testDB();
 		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1")), NOW);
-		const snap = await snapshot(db);
-		expect(snap).toBe(expected());
-		const file = JSON.parse(snap);
+		const file = await snapshot(db);
+		expect(file).toEqual(expected());
 		// Sorted by start date, the event dropped, the doubleheader in Volo's order.
 		expect(file.seasons.map((s: { id: string }) => s.id)).toEqual(["league-1", "league-2"]);
 		expect(file.seasons[0].games.map((g: { for: number }) => g.for)).toEqual([12, 3, 0, 8]);
@@ -217,7 +220,7 @@ describe("collect", () => {
 		expect(file.seasons[0].games[2]).toMatchObject({ result: "W", for: 0, against: 0, forfeit: true });
 		// Placeholders don't count; no place anywhere.
 		expect(file.seasons[0].record).toMatchObject({ rank: 2, teams: 3 });
-		expect(snap).not.toMatch(/Secret Park|secret-league|deep_link|volosports\.com\/l/);
+		expect(JSON.stringify(file)).not.toMatch(/Secret Park|secret-league|deep_link|volosports\.com\/l/);
 	});
 
 	test("a second run replaces the tables: same snapshot, new `updated`", async () => {
@@ -225,11 +228,11 @@ describe("collect", () => {
 		const kv = fakeKV(REFRESH_KEY, "refresh-1");
 		await collect(db, deps([], kv), NOW);
 		await collect(db, deps([], kv), NOW + 86400);
-		expect(await snapshot(db)).toBe(expected(registrants(), new Date((NOW + 86400) * 1000).toISOString()));
+		expect(await snapshot(db)).toEqual(expected(registrants(), new Date((NOW + 86400) * 1000).toISOString()));
 		expect(kv.store.get(REFRESH_KEY)).toBe("refresh-3");
 	});
 
-	test("run() logs the run, stores the token before the data, and stores the file as is", async () => {
+	test("run() logs the run, stores the token before the data, and stores the snapshot", async () => {
 		const log: Log = [];
 		const kv = fakeKV(REFRESH_KEY, "refresh-1", log);
 		const db = loggedDB(log);
@@ -243,10 +246,10 @@ describe("collect", () => {
 		// The runs row (bookkeeping) is the only write before the token is stored.
 		expect(log).toEqual(["d1.run", "volo refresh refresh-1", `kv.put ${REFRESH_KEY}=refresh-2`, "volo seasons", "d1.batch", "d1.run", "d1.run"]);
 		expect(db.sqlite.query("SELECT source, ok, rows FROM runs").all()).toEqual([{ source: "volo", ok: 1, rows: 10 }]);
-		expect(db.sqlite.query("SELECT json FROM snapshots WHERE source = 'volo'").get()).toEqual({ json: expected() });
+		expect(db.sqlite.query("SELECT json FROM snapshots WHERE source = 'volo'").get()).toEqual({ json: JSON.stringify(expected()) });
 		const res = await new Data({} as never, { DB: db } as Env).fetch(new Request("https://d/v1/snapshot/volo"));
 		expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
-		expect(await res.text()).toBe(expected());
+		expect(await res.json()).toEqual(expected());
 	});
 
 	test("a KV write that keeps failing aborts the run with nothing written", async () => {
@@ -319,13 +322,13 @@ describe("collect", () => {
 		const twice = registrants();
 		twice.push(twice[0]!);
 		await expect(collect(db, deps([], kv, { registrants: twice }), NOW + 60)).rejects.toThrow(/repeated Volo id \(league-2\)/);
-		expect(await snapshot(db)).toBe(before);
+		expect(await snapshot(db)).toEqual(before);
 	});
 
 	test("checks the binding before spending the token", async () => {
 		expect(() => tokensOf({}, "Volo")).toThrow(/TOKENS/);
 		expect(() => tokensOf({ TOKENS: "a string" }, "Volo")).toThrow(/TOKENS/);
-		await expect(volo.collect!({ DB: testDB() } as Env, NOW)).rejects.toThrow(/TOKENS/);
+		await expect(volo.collect({ DB: testDB() } as Env, NOW)).rejects.toThrow(/TOKENS/);
 		const log: Log = [];
 		await expect(collect(testDB(), deps(log, fakeKV(REFRESH_KEY, null, log)), NOW)).rejects.toThrow(/No volo_refresh_token/);
 		expect(log).toEqual([]);
@@ -333,13 +336,13 @@ describe("collect", () => {
 });
 
 describe("the committed file", () => {
-	test("its seasons round-trip through the tables byte for byte", async () => {
+	test("its seasons round-trip through the tables and the nightly's transform byte for byte", async () => {
 		const committed = readFileSync(new URL("../../../src/data/volo.json", import.meta.url), "utf8");
 		const file = JSON.parse(committed) as { updated: string; username: string; seasons: Season[] };
 		const db = testDB();
 		const parsed = file.seasons.map((season) => ({ season, teamId: "t", games: season.games.map((_, i) => ({ _id: `${season.id}/${i}` })) }));
 		await write(db, parsed, () => "{}", [["updated", file.updated], ["username", file.username]]);
-		expect(await snapshot(db)).toBe(committed);
+		expect(await PULLS.volo!.transform!(JSON.stringify(await snapshot(db)))).toBe(committed);
 	});
 });
 

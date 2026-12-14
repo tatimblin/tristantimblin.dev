@@ -1,10 +1,9 @@
-// The snapshot: src/data/volo.json, byte for byte as lib.ts's
-// voloFile makes it (tab-indented, a trailing newline), from volo_seasons and
-// volo_games. Returned as text so the nightly's pull writes the same bytes
-// and its `-I updated` diff still sees a run that changed nothing.
+// The snapshot: src/data/volo.json's data, from volo_seasons and volo_games.
+// The nightly's pull formats it (tools/data/lib.ts PULLS) into the committed
+// bytes, so its `-I updated` diff still sees a run that changed nothing.
 
 import type { DB } from "../db";
-import { voloFile, type Game, type Season } from "./lib";
+import type { Game, Season } from "./lib";
 
 interface SeasonRow {
 	id: string;
@@ -94,9 +93,9 @@ export async function seasons(db: DB): Promise<Season[]> {
 	}));
 }
 
-export async function snapshot(db: DB): Promise<string> {
+export async function snapshot(db: DB) {
 	const state = new Map(
 		(await db.prepare("SELECT key, value FROM volo_state").all<{ key: string; value: string }>()).results.map((r) => [r.key, r.value]),
 	);
-	return voloFile({ updated: state.get("updated") ?? null, username: state.get("username") ?? null, seasons: await seasons(db) });
+	return { updated: state.get("updated") ?? null, username: state.get("username") ?? null, seasons: await seasons(db) };
 }

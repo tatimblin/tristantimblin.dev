@@ -32,9 +32,7 @@ const names = args.length ? args : Object.keys(PULLS);
 
 let failed = false;
 for (const name of names) {
-	const pull = PULLS[name];
-	const { transform, maxAgeMs } = pull;
-	const files = "files" in pull ? pull.files : [{ file: pull.file, check: pull.check }];
+	const { files, transform, maxAgeMs } = PULLS[name];
 	const where = files.map((f) => f.file).join(" and ");
 	try {
 		const res = await fetch(`${BASE}/v1/snapshot/${name}`);
