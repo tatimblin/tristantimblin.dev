@@ -10,7 +10,7 @@
 
 import { chunks, type DB } from "../db";
 import { addDays } from "@whois/domain/time";
-import { daysAgo, read, type Get } from "./goatcounter";
+import { daysAgo, read, type Get } from "./api";
 
 export const REFRESH_DAYS = 45;
 export const BACKFILL_FROM = "2026-07-01";
@@ -22,7 +22,7 @@ export async function planWindow(db: DB, now: number) {
 	return { since, until, reason: any ? "nightly" : "backfill" };
 }
 
-export async function collect(db: DB, get: Get, code: string, now = Math.floor(Date.now() / 1000)) {
+export async function collect(db: DB, get: Get, code: string, now: number) {
 	const { since, until, reason } = await planWindow(db, now);
 	const fresh = await read(get, since, until, daysAgo(0, now));
 

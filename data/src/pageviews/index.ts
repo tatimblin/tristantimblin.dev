@@ -1,11 +1,12 @@
-// GoatCounter's daily visitors (collect.ts), every page, in D1. The site's
-// file is the snapshot narrowed to its posts and demos at build time (site.ts).
+// GoatCounter's daily visitors (api.ts, collect.ts), every page, in D1. The
+// snapshot is read.ts; the site's file is it narrowed to the posts and demos
+// by the nightly pull (site.ts). The tools are tools.ts.
 
 import { requireSecret, type Source } from "../source";
 import { collect } from "./collect";
-import { client, DEFAULT_CODE } from "./goatcounter";
-import { snapshot } from "./site";
-import { pageReads, topPages, visitorTrend } from "./tools";
+import { client, DEFAULT_CODE } from "./api";
+import { snapshot } from "./read";
+import { pageviewsPage, pageviewsTop, pageviewsTrend } from "./tools";
 
 export const pageviews: Source = {
 	name: "pageviews",
@@ -18,8 +19,8 @@ export const pageviews: Source = {
 	},
 	snapshot: (db) => snapshot(db),
 	tools: {
-		top: (db, i) => topPages(db, i),
-		trend: (db, i) => visitorTrend(db, i),
-		page: (db, i) => pageReads(db, i),
+		top: (db, i) => pageviewsTop(db, i),
+		trend: (db, i) => pageviewsTrend(db, i),
+		page: (db, i) => pageviewsPage(db, i),
 	},
 };

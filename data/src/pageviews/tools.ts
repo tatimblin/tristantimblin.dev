@@ -1,6 +1,7 @@
 // The pageviews tools: narrow, capped reads of GoatCounter's daily visitors,
 // for the chat and the MCP server. Only posts and demos, at the granularity
-// the site already publishes (pageviews.json carries per-page days).
+// the site already publishes (pageviews.json carries per-page days). No
+// clock: every window ends on the last day collected (`through`).
 
 import type { DB } from "../db";
 import { BadInput, enumOf, wholeNumber } from "../source";
@@ -17,39 +18,42 @@ async function updated(db: DB) {
 }
 
 /** The first day of a window ending `until`, or "" for all time. */
-const from = (until: string, w: Window) => (WINDOWS[w] ? addDays(until, -(WINDOWS[w] - 1)) : "");
+const start = (until: string, w: Window) => (WINDOWS[w] ? addDays(until, -(WINDOWS[w] - 1)) : "");
 
-/** The most-read posts and demos over a window: visitors summed by day. */
-export async function topPages(db: DB, input: { window?: unknown; kind?: unknown; limit?: unknown }) {
+/** The most-read posts and demos over a window (`from`/`through`, inclusive;
+ *  all time starts on the first page row): visitors summed by day. */
+export async function pageviewsTop(db: DB, input: { window?: unknown; kind?: unknown; limit?: unknown }) {
 	const window = enumOf(input.window, "window", Object.keys(WINDOWS) as Window[], "30d");
 	const kind = enumOf(input.kind, "kind", Object.keys(KINDS) as (keyof typeof KINDS)[], "all");
 	const limit = wholeNumber(input.limit, "limit", { max: 10, dflt: 5 });
 	const until = await updated(db);
-	if (!until) return { window, kind, through: null, pages: [] };
+	if (!until) return { window, kind, from: null, through: null, pages: [] };
 	const globs = KINDS[kind];
+	const from = start(until, window) || ((await db.prepare("SELECT min(date) AS d FROM pageviews_paths").first<{ d: string | null }>())?.d ?? until);
 	const { results } = await db
 		.prepare(
 			`SELECT path, SUM(visitors) AS reads FROM pageviews_paths
 			 WHERE date >= ?1 AND date <= ?2 AND (path GLOB ?3 OR path GLOB ?4)
 			 GROUP BY path ORDER BY reads DESC, path LIMIT ?5`,
 		)
-		.bind(from(until, window), until, globs[0], globs.at(-1), limit)
+		.bind(from, until, globs[0], globs.at(-1), limit)
 		.all<{ path: string; reads: number }>();
-	return { window, kind, through: until, pages: results };
+	return { window, kind, from, through: until, pages: results };
 }
 
-/** Site-wide visitors per day, or per week, over the last N days. */
-export async function visitorTrend(db: DB, input: { days?: unknown; by?: unknown }) {
+/** Site-wide visitors per day, or per week, over the last N days collected. */
+export async function pageviewsTrend(db: DB, input: { days?: unknown; by?: unknown }) {
 	const days = wholeNumber(input.days, "days", { max: 365, dflt: 30 });
 	const by = enumOf(input.by, "by", ["day", "week"], days > 90 ? "week" : "day");
 	const until = await updated(db);
-	if (!until) return { days, by, through: null, total: 0, series: [] };
+	if (!until) return { days, by, from: null, through: null, total: 0, series: [] };
+	const from = addDays(until, -(days - 1));
 	const { results } = await db
 		.prepare("SELECT date, visitors FROM pageviews_days WHERE date >= ?1 AND date <= ?2 ORDER BY date")
-		.bind(addDays(until, -(days - 1)), until)
+		.bind(from, until)
 		.all<{ date: string; visitors: number }>();
 	const total = results.reduce((s, r) => s + r.visitors, 0);
-	if (by === "day") return { days, by, through: until, total, series: results };
+	if (by === "day") return { days, by, from, through: until, total, series: results };
 	// Weeks counted back from the last day, each labelled by its first.
 	const weeks = new Map<string, number>();
 	for (const r of results) {
@@ -57,11 +61,13 @@ export async function visitorTrend(db: DB, input: { days?: unknown; by?: unknown
 		const start = addDays(until, -(back * 7 + 6));
 		weeks.set(start, (weeks.get(start) ?? 0) + r.visitors);
 	}
-	return { days, by, through: until, total, series: [...weeks].map(([week, visitors]) => ({ week, visitors })) };
+	return { days, by, from, through: until, total, series: [...weeks].map(([week, visitors]) => ({ week, visitors })) };
 }
 
-/** One post or demo: all-time and last-30-days reads, first day read, by month. */
-export async function pageReads(db: DB, input: { path?: unknown }) {
+/** One post or demo: all-time and last-30-days reads, first and last day
+ *  read, reads by month. A miss is found: false with the counted posts and
+ *  demos whose path holds the slug. */
+export async function pageviewsPage(db: DB, input: { path?: unknown }) {
 	const raw = typeof input.path === "string" ? input.path.trim().toLowerCase() : "";
 	if (!raw || raw.length > 200) throw new BadInput('path is a post or demo, like "/txt/mega-desk/" or "mega-desk"');
 	// A bare slug is tried as a post, then as a demo.
@@ -76,13 +82,21 @@ export async function pageReads(db: DB, input: { path?: unknown }) {
 		if (!all?.reads) continue;
 		const recent = await db
 			.prepare("SELECT COALESCE(SUM(visitors), 0) AS n FROM pageviews_paths WHERE path = ?1 AND date >= ?2")
-			.bind(path, until ? from(until, "30d") : "9999")
+			.bind(path, until ? start(until, "30d") : "9999")
 			.first<{ n: number }>();
 		const { results } = await db
 			.prepare("SELECT substr(date, 1, 7) AS month, SUM(visitors) AS reads FROM pageviews_paths WHERE path = ?1 GROUP BY month ORDER BY month")
 			.bind(path)
 			.all<{ month: string; reads: number }>();
-		return { path, found: true as const, through: until, reads: all.reads, recent: recent?.n ?? 0, firstRead: all.first, lastRead: all.last, byMonth: results };
+		return { path, found: true as const, through: until, reads: all.reads, recent: recent?.n ?? 0, first: all.first, last: all.last, months: results };
 	}
-	return { path: candidates[0], found: false as const, through: until };
+	const slug = candidates[0]!.split("/")[2]!;
+	const near = await db
+		.prepare(
+			`SELECT DISTINCT path FROM pageviews_paths
+			 WHERE (path GLOB '/txt/*' OR path GLOB '/demo/*') AND instr(path, ?1) > 0 ORDER BY path LIMIT 10`,
+		)
+		.bind(slug)
+		.all<{ path: string }>();
+	return { path: candidates[0], found: false as const, through: until, candidates: near.results.map((r) => r.path) };
 }
