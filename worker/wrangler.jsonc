@@ -25,6 +25,9 @@
 	// `wrangler login`). Its tools are read-only.
 	"services": [{ "binding": "DATA", "service": "tristantimblin-data" }],
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Budget"] }],
+	// Workers Logs. Invocation logs stay off: they store the URL (?q= is the
+	// question) and headers (IP, user agent).
+	"observability": { "enabled": true, "logs": { "invocation_logs": false } },
 	"vars": {
 		// "true" turns on the model: Claude Sonnet 5.5 picks the tools and
 		// writes the line (src/ai/claude.ts). It also needs the
