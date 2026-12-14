@@ -166,6 +166,35 @@ describe("activity: bike", () => {
 		expect(o.text).not.toContain("so far");
 		expect(o.widgets[0]!.data).toMatchObject({ window: { partial: false, through: "2026-11-28" } });
 	});
+	/** A Data Worker answering bike.months with `series`. */
+	const withMonths = (series: unknown[]) => ({
+		async call() {
+			return { months: 3, through: "2026-11-30", series };
+		},
+	});
+	const nov = { month: "2026-11", known: true, rides: 40, miles: 100, hours: 10 };
+	async function lastMonth(series: unknown[]) {
+		const call = REGISTRY.call("activity", { source: "bike", measure: "rides", period: "last_month" }, "2026-11-30")!;
+		// Asked on Nov 30 about "last month": October.
+		return REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: withMonths(series) }), today: "2026-11-30" });
+	}
+	test("a month whose figure starts in the month before isn't the month: its dates, not exact, no compare", async () => {
+		// The real October 2026: no log row Sep 15–30, so its 52 rides cover Sep 15 – Oct 31.
+		const o = await lastMonth([{ month: "2026-09", known: true, rides: 20, miles: 50, hours: 5 }, { month: "2026-10", known: true, rides: 52, miles: 130, hours: 13, from: "2026-09-15" }, nov]);
+		expect(o.text).toBe("From Sep 15 to Oct 31, I took 52 Bay Wheels rides. That figure isn't exact: my log has gaps around it.");
+		expect(o.text).not.toContain("October");
+		const d = o.widgets[0]!.data;
+		expect(d).toMatchObject({ value: 52, exact: false, window: { from: "2026-09-15", to: "2026-10-31", through: "2026-10-31", partial: false } });
+		expect(d).not.toHaveProperty("compare");
+		expect(grounded(o)).toEqual([]);
+	});
+	test("an exact month after an inexact one isn't compared with it", async () => {
+		const o = await lastMonth([{ month: "2026-09", known: true, rides: 20, miles: 50, hours: 5, from: "2026-09-10" }, { month: "2026-10", known: true, rides: 13, miles: 32.5, hours: 3.3 }, nov]);
+		expect(o.text).toBe("In October 2026, I took 13 Bay Wheels rides.");
+		const d = o.widgets[0]!.data;
+		expect(d).toMatchObject({ exact: true, window: { from: "2026-10-01", to: "2026-10-31" } });
+		expect(d).not.toHaveProperty("compare");
+	});
 	test("a week of riding is refused, pointing at rides", async () => {
 		const call = REGISTRY.call("activity", { source: "bike", measure: "rides", period: "this_week" }, "2026-12-12")!;
 		const o = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: dataStub("2026-12-12") }), today: "2026-12-12" });
