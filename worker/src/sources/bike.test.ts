@@ -62,9 +62,17 @@ describe("monthRides", () => {
 		expect(monthEnd("2028-02")).toBe("2028-02-29");
 		expect(monthEnd("2026-12")).toBe("2026-12-31");
 	});
-	// The real log: no snapshot Sep 15–30, 2026, and 22 rides happened in it.
+	// Rows from the real log (inline: the nightly rewrites src/data): no
+	// snapshot Sep 15–30, 2026, and 22 rides happened in it; none Nov 30.
 	test("the real log: October takes in late September, November stops on the 29th", () => {
-		const real = parseRides(readFileSync(new URL("../../../src/data/bike-stats.csv", import.meta.url), "utf8"));
+		const real = parseRides(`date,rides,distance,duration
+2026-09-14,1038,1551.353363602,571451
+2026-10-01,1060,1594.5193856009998,583360
+2026-10-31,1090,1648.6128380060002,599693
+2026-11-01,1090,1648.6128380060002,599693
+2026-11-29,1119,1703.19655213,614415
+2026-12-01,1120,1705.1563562640001,614990
+`);
 		const oct = monthRides(real, "2026-10");
 		expect(oct).toMatchObject({ from: "2026-09-15", exact: false, rides: 52 });
 		expect(oct.to).toBeUndefined();
