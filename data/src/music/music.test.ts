@@ -187,7 +187,9 @@ describe("tools", () => {
 		await expect(musicRecent(db, { window: "1y" }, CTX)).rejects.toBeInstanceOf(BadInput);
 		await expect(musicArtist(db, { name: "" })).rejects.toBeInstanceOf(BadInput);
 		for (const date of [undefined, "2026-12", "2026-13-40", 20261212]) await expect(musicDay(db, { date }, CTX)).rejects.toBeInstanceOf(BadInput);
-		await expect(musicDay(db, { date: "2026-12-12" }, CTX)).rejects.toThrow("day needs the scrobbler");
+		// Today (Pacific) and later are refused.
+		for (const date of ["2026-12-12", "2026-12-13"]) await expect(musicDay(db, { date }, CTX)).rejects.toThrow("past day");
+		await expect(musicDay(db, { date: "2026-12-11" }, CTX)).rejects.toThrow("day needs the scrobbler");
 	});
 
 	test("recent: the window runs `from` its first day `through` the newest listen's", async () => {
@@ -262,22 +264,30 @@ describe("scrobbler", () => {
 		]);
 		expect((await readState(db))?.counted).toBe(3);
 	});
-	test("a day's plays, Pacific time", async () => {
+	test("a past day's plays, Pacific time, to the hour", async () => {
 		const s = fake([
-			play("2026-12-12T07:59:00Z", "A", "before midnight"),
-			play("2026-12-12T08:01:00Z", "B", "after midnight"),
-			play("2026-12-13T07:59:00Z", "C", "last of the day"),
-			play("2026-12-13T08:01:00Z", "D", "next day"),
+			play("2026-12-11T07:59:00Z", "A", "before midnight"),
+			play("2026-12-11T08:01:00Z", "B", "after midnight"),
+			play("2026-12-12T07:59:00Z", "C", "last of the day"),
+			play("2026-12-12T08:01:00Z", "D", "next day"),
 		], 1);
-		expect((await dayPlays(s, "2026-12-12")).map((p) => p.track)).toEqual(["after midnight", "last of the day"]);
-		expect(await musicDay(testDB(), { date: "2026-12-12" }, { now: NOW, scrobbler: s })).toEqual({
-			date: "2026-12-12",
+		expect((await dayPlays(s, "2026-12-11")).map((p) => p.track)).toEqual(["after midnight", "last of the day"]);
+		expect(await musicDay(testDB(), { date: "2026-12-11" }, { now: NOW, scrobbler: s })).toEqual({
+			date: "2026-12-11",
 			plays: 2,
 			tracks: [
-				{ at: "2026-12-12T08:01:00.000Z", artist: "B", track: "after midnight" },
-				{ at: "2026-12-13T07:59:00.000Z", artist: "C", track: "last of the day" },
+				{ at: "2026-12-11T08:00:00.000Z", artist: "B", track: "after midnight" },
+				{ at: "2026-12-12T07:00:00.000Z", artist: "C", track: "last of the day" },
 			],
 		});
+	});
+	test("a DST day runs midnight to midnight: 25 hours when the clocks fall back", async () => {
+		const s = fake([
+			play("2026-11-01T07:01:00Z", "A", "first (00:01 PDT)"),
+			play("2026-11-02T07:30:00Z", "B", "last (23:30 PST)"),
+			play("2026-11-02T08:01:00Z", "C", "next day"),
+		], 1);
+		expect((await dayPlays(s, "2026-11-01")).map((p) => p.track)).toEqual(["first (00:01 PDT)", "last (23:30 PST)"]);
 	});
 	test("status names the scrobbler and only its health", async () => {
 		const s = { ...fake([]), status: async () => ({ needs_reconnect: true, reconnect_by: "2027-01-01", gaps_30d: 2, refresh_token: "secret" }) };

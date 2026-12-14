@@ -133,7 +133,7 @@ counted; an empty DB answers the same keys with `through` null.
 | `artist` | `name` | plays, rank, first and last heard, peak month, by year; a miss is `found: false` with `candidates` |
 | `trends` | `months` 1 to 24 | plays, artists and new artists per month |
 | `habits` | | busiest hour and day (null with no plays), share by time of day |
-| `day` | `date` (`YYYY-MM-DD`, Pacific) | every play that day, from the scrobbler (BadInput without it) |
+| `day` | `date` (`YYYY-MM-DD`, Pacific, before today) | every play that day, each time rounded down to the hour, from the scrobbler (BadInput without it, or for today or later) |
 | `status` | | listens counted, newest listen, last run, the source and the scrobbler's health |
 
 ## Daily sources (13:47 UTC)
@@ -274,6 +274,11 @@ default): the `deploy-data` job in `.github/workflows/deploy.yml` runs on
 master pushes that touch `data/` or what it bundles, and on manual runs,
 applying the remote migrations, then deploying, with the site's Cloudflare
 credentials (the token needs D1: Edit and Workers Scripts: Edit).
+
+Workers Logs keep the console (a run's errors) but not invocation logs
+(`wrangler.jsonc` `observability`): those would store each request's URL,
+tool inputs included, and the caller's IP and user agent, as the /ask
+Worker's are kept out too.
 
 Type-check it with `bunx tsc -p data` (CI runs `bun run typecheck`, both
 Workers). Its runtime and `Env` types are `worker-configuration.d.ts`,

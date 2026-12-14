@@ -7,6 +7,7 @@
 // the track ended. Pages can overlap by a second, so plays in the cursor's
 // own second are dropped: they were counted last time.
 
+import { addDays } from "@whois/domain/time";
 import { TIME_ZONE } from "./aggregate";
 import { PAGE, type Client, type Listen, type Page } from "./listenbrainz";
 
@@ -56,7 +57,8 @@ function pacificMidnight(date: string): number {
 /** Every play on one day (Pacific time), oldest first, capped. */
 export async function dayPlays(s: Scrobbler, date: string, cap = 400): Promise<Listen[]> {
 	const start = pacificMidnight(date);
-	const end = start + 86400;
+	// The next midnight, not start + 24h: DST days run 23 or 25 hours.
+	const end = pacificMidnight(addDays(date, 1));
 	const out: Listen[] = [];
 	let after = start - 1;
 	while (out.length < cap) {
