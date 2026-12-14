@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import type { WidgetContext, WidgetModule, WidgetRegistry } from "./widgets";
 
 /* A page just big enough for the runtime: cards with dataset/style/events, a
@@ -31,6 +31,17 @@ class Card extends EventTarget {
 
 const ios: Array<{ cb: (e: { target: unknown; isIntersecting: boolean }[]) => void; targets: Set<unknown> }> = [];
 let cards: Card[] = [];
+
+/* The globals below stand in for a page; put back what was there (Bun has its
+   own navigator) and drop the rest, so later files see a clean global scope. */
+const FAKED = ["document", "window", "navigator", "matchMedia", "IntersectionObserver"] as const;
+const before = Object.fromEntries(FAKED.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+afterAll(() => {
+	for (const k of FAKED) {
+		delete (globalThis as Record<string, unknown>)[k];
+		if (before[k]) Object.defineProperty(globalThis, k, before[k]);
+	}
+});
 
 beforeAll(() => {
 	const doc = new EventTarget() as EventTarget & Record<string, unknown>;
