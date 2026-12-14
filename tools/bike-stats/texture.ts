@@ -5,11 +5,11 @@
 // backdrop vanishes either way (BikeStats.astro). The card shows it faint,
 // a texture, so it is small: 480px covers a desktop card's share at 1.5x.
 //
-//   node tools/bike-stats/texture.mjs [src] [out]
+//   bun tools/bike-stats/texture.ts [src] [out]
 import sharp from "sharp";
 import { fileURLToPath } from "node:url";
 
-const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const [src = here("./lyft-ebike-tilt.webp"), out = here("../../public/bike-stats/bike.webp")] = process.argv.slice(2);
 
 /** The backdrop is #f7f7f7: this lifts it (and nothing darker much) to white. */

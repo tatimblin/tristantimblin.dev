@@ -4,7 +4,7 @@
  * src/lib/WIDGETS.md).
  *
  * Every src/widgets/<name>/client.ts is a lazy entry, its own chunk
- * (widget-<name>, named by the plugin in astro.config.mjs), loaded only when
+ * (widget-<name>, named by the plugin in astro.config.ts), loaded only when
  * a <Widget name="<name>"> on the page comes due. Importing this module starts
  * the runtime: it binds on every page load, so a page without widgets costs
  * one querySelectorAll.

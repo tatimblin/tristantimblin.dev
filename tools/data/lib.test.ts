@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { amcFiles, checkAmc, checkAmcFilms, checkBike, checkGithub, checkJson, checkVolo, hevyText, lastVoloRun, MAX_AGE_MS, pageviewsText, pretty, PULLS, staleness } from "./lib.mjs";
+import { amcFiles, checkAmc, checkAmcFilms, checkBike, checkGithub, checkJson, checkVolo, hevyText, lastVoloRun, MAX_AGE_MS, pageviewsText, pretty, PULLS, staleness } from "./lib.ts";
 
 const committed = readFileSync(new URL("../../src/data/bike-stats.csv", import.meta.url), "utf8");
 const voloText = readFileSync(new URL("../../src/data/volo.json", import.meta.url), "utf8");

@@ -21,13 +21,13 @@
  * THE SOURCE STAYS OUT OF GIT: it lives in media-src/hevy-figure/ (gitignored)
  * and only these web-size derivatives are committed.
  *
- *   bun tools/hevy/figure/build.mjs
+ *   bun tools/hevy/figure/build.ts
  */
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
-const root = (p) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
+const root = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 const SOURCE = root("media-src/hevy-figure/source.png");
 const OUT = root("public/hevy");
 
@@ -39,7 +39,8 @@ const FIGURE_BOTTOM = 0.655; // the figures end above the legend
 const GRID = 6; // source px per label cell
 
 // Legend swatches, sampled from the source, under Hevy's group names.
-const LEGEND = {
+type RGB = [number, number, number];
+const LEGEND: Record<string, RGB> = {
 	biceps: [0, 128, 0],
 	triceps: [0, 62, 45],
 	shoulders: [255, 255, 0],
@@ -82,7 +83,7 @@ const BODY_V = 0.86; // where painted groups land in the base: the body's own li
 // lifted to a soft grey so the figure stays faint, like the blue on it.
 const BLACK_FLOOR = 0.38;
 
-function rgbToHsv(r, g, b) {
+function rgbToHsv(r: number, g: number, b: number): RGB {
 	const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
 	let h = 0;
 	if (d) {
@@ -93,23 +94,23 @@ function rgbToHsv(r, g, b) {
 	return [h / 6, max ? d / max : 0, max / 255];
 }
 
-function hsvToRgb(h, s, v) {
+function hsvToRgb(h: number, s: number, v: number): RGB {
 	const i = Math.floor(h * 6), f = h * 6 - i;
 	const p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
-	const [r, g, b] = [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i % 6];
+	const [r, g, b] = ([[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]] as RGB[])[i % 6];
 	return [r * 255, g * 255, b * 255];
 }
 
-const smoothstep = (a, b, x) => {
+const smoothstep = (a: number, b: number, x: number) => {
 	const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 	return t * t * (3 - 2 * t);
 };
 
 // Nearest swatch on hue (as a vector, so red wraps) plus value.
-const feature = (h, v) => [Math.cos(h * 2 * Math.PI) * 2, Math.sin(h * 2 * Math.PI) * 2, v * 0.9];
+const feature = (h: number, v: number) => [Math.cos(h * 2 * Math.PI) * 2, Math.sin(h * 2 * Math.PI) * 2, v * 0.9];
 const LEGEND_HSV = GROUPS.map((g) => rgbToHsv(...LEGEND[g]));
 const LEGEND_F = LEGEND_HSV.map(([h, , v]) => feature(h, v));
-function nearest(h, v, allowed) {
+function nearest(h: number, v: number, allowed: Set<string>): number {
 	const f = feature(h, v);
 	let best = -1, bestD = Infinity;
 	for (let k = 0; k < GROUPS.length; k++) {
@@ -265,21 +266,21 @@ FAMILIES.forEach((pair, f) => pair.forEach((k) => (familyOf[k] = f)));
 	const SHOULDERS = GROUPS.indexOf("shoulders"), TRAPS = GROUPS.indexOf("traps"), LATS = GROUPS.indexOf("lats");
 	const DELT_CUT = 61, DELT_MIN = 400, SEAM = 3, TRAP_LAT_CUT = 75.5;
 	// Back view only; the front has its own pass below.
-	const inFamily = (c) => c % gw >= gw / 2 && (smooth[c] === TRAPS || smooth[c] === LATS);
-	const hueOf = (c) => {
+	const inFamily = (c: number) => c % gw >= gw / 2 && (smooth[c] === TRAPS || smooth[c] === LATS);
+	const hueOf = (c: number) => {
 		const deep = hCosDeep[c] || hSinDeep[c];
 		const hue = deep ? Math.atan2(hSinDeep[c], hCosDeep[c]) : Math.atan2(hSin[c], hCos[c]);
 		return ((hue * 180) / Math.PI + 360) % 360;
 	};
-	const neighbours4 = (c) => {
-		const cx = c % gw, cy = (c / gw) | 0, out = [];
+	const neighbours4 = (c: number) => {
+		const cx = c % gw, cy = (c / gw) | 0, out: number[] = [];
 		if (cx > 0) out.push(c - 1);
 		if (cx < gw - 1) out.push(c + 1);
 		if (cy > 0) out.push(c - gw);
 		if (cy < gh - 1) out.push(c + gw);
 		return out;
 	};
-	const flood = (start, ok, seen) => {
+	const flood = (start: number, ok: (c: number) => boolean, seen: Uint8Array) => {
 		const region = [start];
 		seen[start] = 1;
 		for (let q = 0; q < region.length; q++)
@@ -315,7 +316,7 @@ FAMILIES.forEach((pair, f) => pair.forEach((k) => (familyOf[k] = f)));
 	}
 
 	// Seam-bounded patches, each labelled whole by its pixel-weighted mean hue.
-	const open = (c) => inFamily(c) && !isDelt[c] && seam[c] < SEAM;
+	const open = (c: number) => inFamily(c) && !isDelt[c] && seam[c] < SEAM;
 	const label = new Int8Array(gw * gh).fill(-1);
 	const seenP = new Uint8Array(gw * gh);
 	for (const c of cells) {
@@ -350,7 +351,7 @@ let QH_CUT = 234; // the back quads/hamstrings hue cut, set below
 // their mean hue, at Otsu's threshold.
 {
 	const QUADS = GROUPS.indexOf("quadriceps"), HAMS = GROUPS.indexOf("hamstrings");
-	const cells = [];
+	const cells: [number, number][] = [];
 	for (let c = 0; c < gw * gh; c++) {
 		if ((smooth[c] !== QUADS && smooth[c] !== HAMS) || c % gw < gw / 2) continue;
 		// Cells the majority filter filled have no hue of their own (-1).
@@ -381,9 +382,9 @@ let QH_CUT = 234; // the back quads/hamstrings hue cut, set below
 	// sit on one side of the cut (DEEP_MARGIN degrees) keeps that label; the
 	// outline only greys and darkens its pixels, it does not deepen them.
 	const DEEP_MARGIN = 3;
-	const inFamily = (c) => smooth[c] === QUADS || smooth[c] === HAMS;
+	const inFamily = (c: number) => smooth[c] === QUADS || smooth[c] === HAMS;
 	const isEdge = new Uint8Array(gw * gh);
-	const queue = [];
+	const queue: number[] = [];
 	for (const [c, hue] of cells) {
 		const cx = c % gw, cy = (c / gw) | 0;
 		const deep = hCosDeep[c] || hSinDeep[c] ? ((Math.atan2(hSinDeep[c], hCosDeep[c]) * 180) / Math.PI + 360) % 360 : -1;
@@ -445,10 +446,10 @@ let QH_CUT = 234; // the back quads/hamstrings hue cut, set below
 				const xx = cx + dx, yy = cy + dy;
 				if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
 				const k = pass[yy * gw + xx];
-				if (counts.has(k)) counts.set(k, counts.get(k) + 1);
+				if (counts.has(k)) counts.set(k, (counts.get(k) ?? 0) + 1);
 			}
 		let best = pass[c];
-		for (const [k, v] of counts) if (v > counts.get(best)) best = k;
+		for (const [k, v] of counts) if (v > (counts.get(best) ?? 0)) best = k;
 		smooth[c] = best;
 	}
 }
@@ -456,14 +457,14 @@ let QH_CUT = 234; // the back quads/hamstrings hue cut, set below
 // ── Front shoulder girdle ──────────────────────────────────────────────────
 // Front view, above UPPER_END only: the delts, the traps and lats beside
 // them, and the outlines between all of these and the pecs and biceps.
-const inFrontUpper = (c) => c % gw < gw / 2 && c / gw < gh * UPPER_END;
-const meanHue = (c) => ((Math.atan2(hSin[c], hCos[c]) * 180) / Math.PI + 360) % 360;
+const inFrontUpper = (c: number) => c % gw < gw / 2 && c / gw < gh * UPPER_END;
+const meanHue = (c: number) => ((Math.atan2(hSin[c], hCos[c]) * 180) / Math.PI + 360) % 360;
 {
 	const SHOULDERS = GROUPS.indexOf("shoulders"), TRAPS = GROUPS.indexOf("traps");
 	const LATS = GROUPS.indexOf("lats"), CHEST = GROUPS.indexOf("chest");
 	const ABS = GROUPS.indexOf("abdominals"), OBLIQUES = GROUPS.indexOf("obliques");
-	const isAbs = (k) => k === ABS || k === OBLIQUES;
-	const at = (cx, cy) => (cx < 0 || cy < 0 || cx >= gw || cy >= gh ? -1 : smooth[cy * gw + cx]);
+	const isAbs = (k: number) => k === ABS || k === OBLIQUES;
+	const at = (cx: number, cy: number) => (cx < 0 || cy < 0 || cx >= gw || cy >= gh ? -1 : smooth[cy * gw + cx]);
 
 	// 1. Delts vs traps/lats, by each cell's mean hue: delts are yellow (45°
 	// to 60° even in shadow), traps olive (~70°), lats lime (~80°). Value
@@ -536,7 +537,7 @@ const meanHue = (c) => ((Math.atan2(hSin[c], hCos[c]) * 180) / Math.PI + 360) % 
 	// abs' edges and seams come out exactly as before.
 	const UPPER = new Set([SHOULDERS, TRAPS, LATS, CHEST, GROUPS.indexOf("biceps")]);
 	const GUARD = 3;
-	const peel = (member, r, minSize) => {
+	const peel = (member: (k: number) => boolean, r: number, minSize: number) => {
 		const core = new Uint8Array(gw * gh);
 		for (let cy = r; cy < gh - r; cy++)
 			for (let cx = r; cx < gw / 2 - r; cx++) {
@@ -580,7 +581,7 @@ const meanHue = (c) => ((Math.atan2(hSin[c], hCos[c]) * 180) / Math.PI + 360) % 
 		}
 		// Peel the strands from the outside in, so a wide knot fills from its
 		// edges; what never touches another upper-body group stays as it was.
-		const strand = (c) => inFrontUpper(c) && member(smooth[c]) && !guard[c];
+		const strand = (c: number) => inFrontUpper(c) && member(smooth[c]) && !guard[c];
 		for (let pass = 0, changed = true; changed && pass < 12; pass++) {
 			changed = false;
 			const next = new Int8Array(smooth);
@@ -601,8 +602,8 @@ const meanHue = (c) => ((Math.atan2(hSin[c], hCos[c]) * 180) / Math.PI + 360) % 
 		}
 	};
 	peel(isAbs, 2, 400);
-	peel((k) => k === CHEST, 1, 400);
-	peel((k) => k === SHOULDERS, 1, 400);
+	peel((k: number) => k === CHEST, 1, 400);
+	peel((k: number) => k === SHOULDERS, 1, 400);
 }
 
 // Islands: a painted highlight shifts a muscle's hue toward a neighbour's
@@ -659,7 +660,7 @@ const HOLE = 150;
 	for (let start = 0; start < gw * gh; start++) {
 		if (seen[start] || smooth[start] >= 0 || start % gw < gw / 2) continue;
 		const region = [start];
-		const walls = new Set();
+		const walls = new Set<number>();
 		let open = false;
 		seen[start] = 1;
 		for (let q = 0; q < region.length; q++) {
@@ -711,10 +712,10 @@ for (let cy = 1; cy < gh - 1; cy++) {
 // flat white-blue), and the pecs a little off. On the front, every upper-body
 // group is normalised to its own measured paint instead, so its mean lands
 // on BLUE_S/BLUE_V like every other region.
-const FRONT_REF = new Map(), FRONT_PAINT = new Map();
+const FRONT_REF = new Map<number, number[]>(), FRONT_PAINT = new Map<number, number[]>();
 {
 	const UPPER = ["biceps", "shoulders", "chest", "traps", "lats"].map((g) => GROUPS.indexOf(g));
-	const mean = (k) => {
+	const mean = (k: number) => {
 		let s = 0, v = 0, n = 0;
 		for (let c = 0; c < gw * gh; c++)
 			if (inFrontUpper(c) && smooth[c] === k && interior[c]) { s += sSum[c]; v += vSum[c]; n += vCount[c]; }
@@ -728,9 +729,9 @@ const FRONT_REF = new Map(), FRONT_PAINT = new Map();
 // Everything else (abs, obliques, the lower arms) was normalised to its
 // swatch, which sat it paler and greyer than the rest; it too gets its own
 // measured interior paint, per view.
-const SIDE_REF = new Map(); // `${k}/${side}` → [s, v] means
+const SIDE_REF = new Map<string, number[]>(); // `${k}/${side}` → [s, v] means
 {
-	const acc = new Map();
+	const acc = new Map<string, RGB>();
 	for (let c = 0; c < gw * gh; c++) {
 		if (smooth[c] < 0 || !interior[c] || !vCount[c]) continue;
 		const key = `${smooth[c]}/${c % gw < gw / 2 ? "F" : "B"}`;
@@ -740,7 +741,7 @@ const SIDE_REF = new Map(); // `${k}/${side}` → [s, v] means
 	}
 	for (const [key, [s, v, n]] of acc) SIDE_REF.set(key, [s / n, v / n]);
 }
-const isInterior = (x, y) => interior[((y / GRID) | 0) * gw + ((x / GRID) | 0)] === 1;
+const isInterior = (x: number, y: number) => interior[((y / GRID) | 0) * gw + ((x / GRID) | 0)] === 1;
 // On the back, the painted outline around a muscle often lands in the
 // unlabelled cell just outside it, so the outline came out grey and blue in
 // alternating cells: a dashed rim. Those cells lend their paint to the group
@@ -760,7 +761,7 @@ for (let cy = 1; cy < gh - 1; cy++) {
 		if (BACK_UPPER.has(best)) edge[c] = best;
 	}
 }
-const groupAt = (x, y) => edge[((y / GRID) | 0) * gw + ((x / GRID) | 0)];
+const groupAt = (x: number, y: number) => edge[((y / GRID) | 0) * gw + ((x / GRID) | 0)];
 
 // Leg tone: the swatch is a poor guide to how bright the legs are actually
 // painted (hamstrings sit near v 0.44 against a 0.41 swatch, so normalising
@@ -770,9 +771,9 @@ const groupAt = (x, y) => edge[((y / GRID) | 0) * gw + ((x / GRID) | 0)];
 const QUADS_K = GROUPS.indexOf("quadriceps"), HAMS_K = GROUPS.indexOf("hamstrings");
 const LEG_GROUPS = new Set(["glutes", "quadriceps", "hamstrings", "calves"].map((g) => GROUPS.indexOf(g)));
 const LEG_V = BLUE_V, LEG_S = BLUE_S;
-const legTone = new Map(); // `${k}/${side}` → { v, s } means
+const legTone = new Map<string, { v: number; s: number }>(); // `${k}/${side}` → { v, s } means
 {
-	const acc = new Map();
+	const acc = new Map<string, { n: number; v: number; s: number }>();
 	for (let y = 0; y < height; y += 2) {
 		for (let x = 0; x < width; x += 2) {
 			const o = (y * width + x) * 4, k = groupAt(x, y);
@@ -788,11 +789,11 @@ const legTone = new Map(); // `${k}/${side}` → { v, s } means
 }
 // Brightness above the mean rolls off toward white instead of clipping, so a
 // highlight keeps its shape rather than flattening into a pale blotch.
-const shoulder = (x, t) => (x <= 1 ? t * x : t + (1 - t) * (1 - Math.exp((-(x - 1) * t) / (1 - t))));
+const shoulder = (x: number, t: number) => (x <= 1 ? t * x : t + (1 - t) * (1 - Math.exp((-(x - 1) * t) / (1 - t))));
 // Saturation below the mean falls off faster than linear, so the art's pale
 // sheen reads as crisp white highlight on the blue, as on Hevy's card.
 const SAT_GAMMA = 1.0;
-const satCurve = (x, t) => shoulder(Math.max(0.45, x < 1 ? x ** SAT_GAMMA : x), t);
+const satCurve = (x: number, t: number) => shoulder(Math.max(0.45, x < 1 ? x ** SAT_GAMMA : x), t);
 // The triceps are painted with far more sheen than any other muscle, and
 // deep navy creases: the curve above turns that sheen into flat white
 // streaks and the creases near-black. Their own curve, tuned so the layer's
@@ -800,8 +801,8 @@ const satCurve = (x, t) => shoulder(Math.max(0.45, x < 1 ? x ** SAT_GAMMA : x), 
 // sheen land between the lats' and the delts' beside them: a low saturation
 // floor (sheen stays a little blue), a value floor (no navy creases), and a
 // cap after the roll-off (no clipped highlights).
-const tricepsSat = (x, t) => shoulder(Math.max(0.45, x < 1 ? x ** 1.1 : x), t);
-const tricepsVal = (x, t) => shoulder(Math.max(0.55, x), t) * 0.95;
+const tricepsSat = (x: number, t: number) => shoulder(Math.max(0.45, x < 1 ? x ** 1.1 : x), t);
+const tricepsVal = (x: number, t: number) => shoulder(Math.max(0.55, x), t) * 0.95;
 
 // Leg edges: the interior rule is all-or-nothing per 6px cell, so along a
 // muscle's rim a light seam shows in one cell and is painted over in the
@@ -818,10 +819,10 @@ for (let cy = 1; cy < gh - 1; cy++) {
 		sameShare[c] = same / 9;
 	}
 }
-function legInterior(x, y, k) {
+function legInterior(x: number, y: number, k: number) {
 	const fx = Math.max(0, x / GRID - 0.5), fy = Math.max(0, y / GRID - 0.5);
 	const x0 = Math.min(gw - 2, fx | 0), y0 = Math.min(gh - 2, fy | 0), tx = fx - x0, ty = fy - y0;
-	const at = (cx, cy) => (smooth[cy * gw + cx] === k ? sameShare[cy * gw + cx] : 0);
+	const at = (cx: number, cy: number) => (smooth[cy * gw + cx] === k ? sameShare[cy * gw + cx] : 0);
 	const top = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
 	const bottom = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
 	return smoothstep(0.55, 0.95, top * (1 - ty) + bottom * ty);
@@ -834,9 +835,9 @@ function legInterior(x, y, k) {
 // saturation and value there instead, measured over its interior cells.
 // Its mean hue is kept too, to tell the muscle's paint from its outline.
 const BACK_TONE = BACK_UPPER;
-const backTone = new Map();
+const backTone = new Map<number, RGB>();
 {
-	const sHist = new Map(), vHist = new Map(), hVec = new Map();
+	const sHist = new Map<number, Uint32Array>(), vHist = new Map<number, Uint32Array>(), hVec = new Map<number, [number, number]>();
 	for (const k of BACK_TONE) { sHist.set(k, new Uint32Array(101)); vHist.set(k, new Uint32Array(101)); }
 	for (let y = 0; y < height; y++) {
 		for (let x = Math.ceil(width / 2); x < width; x++) {
@@ -847,19 +848,20 @@ const backTone = new Map();
 			if (s < 0.3) continue;
 			const [hc, hs] = hVec.get(k) ?? [0, 0];
 			hVec.set(k, [hc + Math.cos(h * 2 * Math.PI), hs + Math.sin(h * 2 * Math.PI)]);
-			sHist.get(k)[Math.round(s * 100)]++;
-			vHist.get(k)[Math.round(v * 100)]++;
+			sHist.get(k)![Math.round(s * 100)]++;
+			vHist.get(k)![Math.round(v * 100)]++;
 		}
 	}
-	const median = (hist) => {
+	const median = (hist: Uint32Array) => {
 		const total = hist.reduce((a, b) => a + b, 0);
 		for (let i = 0, acc = 0; i <= 100; i++) if ((acc += hist[i]) * 2 >= total) return i / 100;
 		return 1;
 	};
 	for (const k of BACK_TONE) {
-		if (!hVec.has(k)) continue;
-		const [hc, hs] = hVec.get(k);
-		backTone.set(k, [median(sHist.get(k)), median(vHist.get(k)), (Math.atan2(hs, hc) / (2 * Math.PI) + 1) % 1]);
+		const vec = hVec.get(k);
+		if (!vec) continue;
+		const [hc, hs] = vec;
+		backTone.set(k, [median(sHist.get(k)!), median(vHist.get(k)!), (Math.atan2(hs, hc) / (2 * Math.PI) + 1) % 1]);
 	}
 }
 // The art separates muscles of one group (biceps from brachialis, the delt
@@ -882,7 +884,7 @@ for (let y = 0; y < height; y++) {
 		sInt[j] = sInt[j - iw] + rs;
 	}
 }
-const localMean = (I, x, y) => {
+const localMean = (I: Float64Array, x: number, y: number) => {
 	const x0 = Math.max(0, x - SEAM_WINDOW), x1 = Math.min(halfW, x + SEAM_WINDOW + 1);
 	const y0 = Math.max(0, y - SEAM_WINDOW), y1 = Math.min(height, y + SEAM_WINDOW + 1);
 	return (I[y1 * iw + x1] - I[y0 * iw + x1] - I[y1 * iw + x0] + I[y0 * iw + x0]) / ((x1 - x0) * (y1 - y0));
@@ -956,7 +958,7 @@ for (let y = 0; y < height; y++) {
 		if (upper && FRONT_REF.has(k) && w === 1) {
 			const ls = localMean(sInt, x, y);
 			const fill = ls > 0.25 ? smoothstep(0.2, 0.75, (ls - s) / ls) : 0;
-			const [ps, pv] = FRONT_PAINT.get(k);
+			const [ps, pv] = FRONT_PAINT.get(k)!;
 			s += (ps - s) * fill;
 			v += (Math.min(v, pv * 1.25) - v) * fill;
 		}
@@ -969,7 +971,7 @@ for (let y = 0; y < height; y++) {
 		// as is, a muscle's outline came out as a light rim, a halo on the dark
 		// card. Its colour moves toward the group's mean paint by its share of
 		// body (1 - w); the alpha (a × w) already carries the blend.
-		const unmix = (x) => (w < 1 ? 1 + (x - 1) * w : x);
+		const unmix = (x: number) => (w < 1 ? 1 + (x - 1) * w : x);
 		const [nr, ng, nb] = leg
 			// Legs: value against the group's own mean; saturation too, with a
 			// square root so washed-out highlights stay blue instead of going pale.
@@ -987,9 +989,9 @@ for (let y = 0; y < height; y++) {
 
 // ── Write, downscaling last ────────────────────────────────────────────────
 await mkdir(OUT, { recursive: true });
-const raw = { raw: { width, height, channels: 4 } };
+const raw = { raw: { width, height, channels: 4 as const } };
 // `name` at WIDTH, `name-320` at SMALL.
-const sizes = (name) => [[WIDTH, `${OUT}/${name}.webp`], [SMALL, `${OUT}/${name}-${SMALL}.webp`]];
+const sizes = (name: string): [number, string][] => [[WIDTH, `${OUT}/${name}.webp`], [SMALL, `${OUT}/${name}-${SMALL}.webp`]];
 for (const [w, file] of sizes("base")) await sharp(base, raw).resize({ width: w }).webp({ quality: 82, alphaQuality: 90 }).toFile(file);
 // Each layer's edge is feathered at full resolution before the downscale:
 // the cut follows a 6px label grid and the painting's pale seams, so a hard
@@ -998,7 +1000,7 @@ for (const [w, file] of sizes("base")) await sharp(base, raw).resize({ width: w 
 // is rescaled) gives a smooth edge that sits just inside the seam.
 const FEATHER = 3; // source px, ~0.5 px at 640
 const EDGE_CUT = 0.35;
-async function feather(rgba) {
+async function feather(rgba: Buffer): Promise<Buffer> {
 	const alpha = Buffer.alloc(n);
 	for (let i = 0; i < n; i++) alpha[i] = rgba[i * 4 + 3];
 	// sharp hands a blurred one-channel image back as three channels: keep one.
@@ -1063,9 +1065,9 @@ async function feather(rgba) {
 // hairline of calf paint, widened by the leg-interior fill into a broad
 // pale strip over bare body, sat at 0.4.
 const SPECK_FRAC = 0.05, SPECK_REACH = 8, PAINT_MIN = 0.5;
-async function despeck(rgba, group) {
-	const solid = (i) => rgba[i * 4 + 3] >= 64;
-	const comp = new Int32Array(n).fill(-1), sizes = [], halves = [], cx = [], cy = [], paint = [];
+async function despeck(rgba: Buffer, group: string): Promise<Buffer> {
+	const solid = (i: number) => rgba[i * 4 + 3] >= 64;
+	const comp = new Int32Array(n).fill(-1), sizes: number[] = [], halves: boolean[] = [], cx: number[] = [], cy: number[] = [], paint: number[] = [];
 	const stack = new Int32Array(n);
 	for (let i = 0; i < n; i++) {
 		if (comp[i] >= 0 || !solid(i)) continue;
@@ -1105,7 +1107,7 @@ async function despeck(rgba, group) {
 // amplified: pure red, which the encoder smeared into a pink speck on the
 // rim. Before encoding, every pixel too faint to trust (alpha < 16) takes
 // the colour of the paint beside it, a few rounds of growing outward.
-function bleedOut(rgba, w, h) {
+function bleedOut(rgba: Buffer, w: number, h: number): Buffer {
 	const known = new Uint8Array(w * h);
 	for (let i = 0; i < w * h; i++) known[i] = rgba[i * 4 + 3] >= 16 ? 1 : 0;
 	for (let round = 0; round < 3; round++) {

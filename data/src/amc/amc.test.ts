@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, mock, test } from "bun:test";
 import committedAmc from "../../../src/data/amc.json";
 import committedFilms from "../../../src/data/amc-films.json";
-import { amcFiles, checkAmc, checkAmcFilms } from "../../../tools/data/lib.mjs";
+import { amcFiles, checkAmc, checkAmcFilms } from "../../../tools/data/lib.ts";
 import type { DB, Statement } from "../db";
 import { fakeKV, testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";

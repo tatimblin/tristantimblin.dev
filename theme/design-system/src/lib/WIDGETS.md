@@ -34,7 +34,7 @@ loads and mounts, and keeps it from costing anything while nobody is looking.
 
    That's all. `src/widgets/index.ts` finds every `*/client.ts` with
    `import.meta.glob`, so there is nothing to register; each is its own chunk,
-   `widget-<name>` (astro.config.mjs names them). The `name` prop must be
+   `widget-<name>` (astro.config.ts names them). The `name` prop must be
    the directory's name. A page that shows widgets imports the registry once
    in a `<script>` (`import "../widgets";`, as `src/pages/index.astro` does).
 

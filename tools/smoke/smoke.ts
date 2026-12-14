@@ -3,7 +3,7 @@
 // check a content or data push gets (the full Playwright suite runs for code
 // changes; see .github/workflows/deploy.yml). It needs no browser.
 //
-//   bun run build && bun tools/smoke/smoke.mjs
+//   bun run build && bun tools/smoke/smoke.ts
 //
 // SMOKE_PORT picks the port (default 4450; 4321 is the dev server's).
 
@@ -22,7 +22,7 @@ const server = spawn("bunx", ["--bun", "astro", "preview", "--port", String(PORT
 	stdio: ["ignore", "ignore", "inherit"],
 });
 
-const failures = [];
+const failures: string[] = [];
 
 async function waitForServer() {
 	const deadline = Date.now() + 60_000;
@@ -38,7 +38,7 @@ async function waitForServer() {
 	throw new Error(`astro preview did not answer on ${BASE} within 60s`);
 }
 
-async function check(path, expectStatus, mustContain) {
+async function check(path: string, expectStatus: number, mustContain?: string) {
 	const res = await fetch(BASE + path);
 	const body = await res.text();
 	const ok = res.status === expectStatus && (!mustContain || body.includes(mustContain));
@@ -61,7 +61,7 @@ try {
 
 	await check("/this-page-does-not-exist-smoke/", 404);
 } catch (err) {
-	failures.push(String(err?.message ?? err));
+	failures.push(err instanceof Error ? err.message : String(err));
 } finally {
 	server.kill();
 }

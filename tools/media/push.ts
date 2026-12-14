@@ -8,6 +8,7 @@
 // A changed file is a new key, so every object can be cached forever. Keys that
 // already answer on the public domain are skipped; old keys are never deleted.
 // See tools/media/README.md.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, relative, dirname, extname, basename } from "node:path";
@@ -15,11 +16,11 @@ import { join, relative, dirname, extname, basename } from "node:path";
 export const BUCKET = "tristantimblin-dev-media";
 export const BASE = "https://media.tristantimblin.dev";
 export const CACHE_CONTROL = "public, max-age=31536000, immutable";
-const ROOT = join(import.meta.dir, "..", "..");
+const ROOT = join(import.meta.dirname, "..", "..");
 const SRC = join(ROOT, "media");
 const MANIFEST = join(ROOT, "src", "data", "media.json");
 
-const TYPES = {
+const TYPES: Record<string, string> = {
 	".mp4": "video/mp4",
 	".webm": "video/webm",
 	".ogg": "audio/ogg",
@@ -31,7 +32,7 @@ const TYPES = {
 };
 
 /** "videos/fabric.mp4" + bytes -> "videos/fabric.<hash8>.mp4" */
-export function keyFor(name, bytes) {
+export function keyFor(name: string, bytes: Uint8Array): string {
 	const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 8);
 	const ext = extname(name);
 	const dir = dirname(name);
@@ -39,7 +40,7 @@ export function keyFor(name, bytes) {
 	return `${dir === "." ? "" : `${dir}/`}${stem}.${hash}${ext}`;
 }
 
-function* walk(dir) {
+function* walk(dir: string): Generator<string> {
 	for (const entry of readdirSync(dir, { withFileTypes: true })) {
 		if (entry.name.startsWith(".")) continue;
 		const path = join(dir, entry.name);
@@ -48,7 +49,7 @@ function* walk(dir) {
 	}
 }
 
-async function exists(key) {
+async function exists(key: string): Promise<boolean> {
 	try {
 		const res = await fetch(`${BASE}/${key}`, { method: "HEAD" });
 		return res.ok;
@@ -62,7 +63,7 @@ async function main() {
 	if (!existsSync(SRC)) throw new Error(`No ${relative(ROOT, SRC)}/ directory; see tools/media/README.md`);
 
 	// Merge, so a checkout holding only some sources keeps the other entries.
-	const manifest = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, "utf8")) : {};
+	const manifest: Record<string, string> = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, "utf8")) : {};
 	let uploaded = 0;
 	for (const path of walk(SRC)) {
 		const name = relative(SRC, path).split("\\").join("/");
@@ -74,12 +75,13 @@ async function main() {
 		console.log(`${dryRun ? "would upload" : "upload"} ${key}`);
 		uploaded++;
 		if (dryRun) continue;
-		const proc = Bun.spawnSync(
-			["bunx", "wrangler", "r2", "object", "put", `${BUCKET}/${key}`, "--remote",
+		const proc = spawnSync(
+			"bunx",
+			["wrangler", "r2", "object", "put", `${BUCKET}/${key}`, "--remote",
 				"--file", path, "--content-type", type, "--cache-control", CACHE_CONTROL],
-			{ cwd: ROOT, stdout: "ignore", stderr: "inherit" },
+			{ cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] },
 		);
-		if (proc.exitCode !== 0) throw new Error(`wrangler failed for ${key}`);
+		if (proc.status !== 0) throw new Error(`wrangler failed for ${key}`);
 	}
 
 	const sorted = Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)));

@@ -93,7 +93,7 @@ they publish only what the site already does.
   written, so hand edits stay. A Wikidata or TMDB failure writes nothing
   for that film and is retried tomorrow; it doesn't fail the run. The
   snapshot is `{ amc, films }`: today's `amc.json` and `amc-films.json`,
-  which the nightly pulls into both files (`tools/data/pull.mjs`). The
+  which the nightly pulls into both files (`tools/data/pull.ts`). The
   committed files import once with `importSQL` (`src/amc/import.ts`).
   Tools: `recent` (with each film's poster, picked as the homepage card picks it: `filmPoster` in `packages/domain/src/amc.ts`), `counts`, `film`, and `upcoming` (films booked for today or later by date, with genre, IMDb id and poster; no theatre, time, seats or ids).
 

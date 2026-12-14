@@ -10,9 +10,6 @@
 		"lib": ["es2024"],
 		"types": ["./worker-configuration.d.ts"],
 		"strict": true,
-		// The tools/*.mjs the data sources still import (until the TypeScript port).
-		"allowJs": true,
-		"checkJs": false,
 		"noEmit": true,
 		"skipLibCheck": true,
 		"resolveJsonModule": true,
