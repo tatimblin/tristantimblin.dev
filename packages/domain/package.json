@@ -8,6 +8,7 @@
     "./amc-rules": "./src/amc-rules.ts",
     "./bike": "./src/bike.ts",
     "./github": "./src/github.ts",
+    "./hevy": "./src/hevy.ts",
     "./time": "./src/time.ts"
   },
   "files": [

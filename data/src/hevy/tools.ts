@@ -1,25 +1,28 @@
 // The Hevy tools: narrow, capped reads for the chat and the MCP server. PUBLIC,
 // like the card: aggregates by week or by muscle group, dates only, and only
 // through yesterday (the card's last day), so nothing says he's at the gym
-// today. No sets, weights, titles, ids or times of day.
+// today. No sets, weights, titles, ids or times of day. The clock is ctx.now.
 
 import { addDays, mondayOf } from "@whois/domain/time";
 import { dayEfforts, exerciseBests, lastDay, localDate, muscleHeat, PLANNED_DAYS, WEEK_DAYS } from "./rules";
 import type { DB } from "../db";
-import { BadInput, wholeNumber } from "../source";
+import { wholeNumber } from "../source";
 import { dayOf } from "./collect";
 import { loadHistory, loadTemplates, loadWorkouts } from "./read";
 
-export { BadInput };
+/** The tools' clock, in seconds, as `collect` and `snapshot` take it. */
+export interface Ctx {
+	now: number;
+}
 
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 
 /** Calendar weeks, Monday to Sunday, oldest first: days trained, workouts,
  *  work sets, effort (the card's measure) and planned days hit. */
-export async function trainingWeeks(db: DB, input: { weeks?: unknown }, now = Math.floor(Date.now() / 1000)) {
+export async function hevyWeeks(db: DB, input: { weeks?: unknown }, ctx: Ctx) {
 	const n = wholeNumber(input.weeks, "weeks", { max: 26, dflt: 8 });
-	const last = lastDay(dayOf(now));
+	const last = lastDay(dayOf(ctx.now));
 	const first = addDays(mondayOf(last), -(n - 1) * WEEK_DAYS);
 	const workouts = (await loadWorkouts(db, first)).filter((w) => localDate(w.start_time) <= last);
 	const efforts: Record<string, number> = dayEfforts(workouts, await loadTemplates(db), exerciseBests(await loadHistory(db), workouts));
@@ -50,10 +53,12 @@ export async function trainingWeeks(db: DB, input: { weeks?: unknown }, now = Ma
 }
 
 /** Work sets per Hevy muscle group over the last `days` days: a full set to
- *  an exercise's primary group, half to each secondary (rules.ts credit). */
-export async function muscleFocus(db: DB, input: { days?: unknown }, now = Math.floor(Date.now() / 1000)) {
+ *  an exercise's primary group, half to each secondary (rules.ts credit).
+ *  Before the first sync, `from` and `through` are null. */
+export async function hevyMuscles(db: DB, input: { days?: unknown }, ctx: Ctx) {
 	const days = wholeNumber(input.days, "days", { min: 7, max: 90, dflt: 28 });
-	const last = lastDay(dayOf(now));
+	if (!(await db.prepare("SELECT 1 FROM hevy_state WHERE key = 'synced_at'").first())) return { from: null, through: null, groups: [] };
+	const last = lastDay(dayOf(ctx.now));
 	const workouts = await loadWorkouts(db, addDays(last, -(days - 1)));
 	const sets: Record<string, number> = muscleHeat(workouts, await loadTemplates(db), last, { windowDays: days, halfLife: Infinity });
 	const total = Object.values(sets).reduce((a, b) => a + b, 0);

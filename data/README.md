@@ -50,7 +50,12 @@ they publish only what the site already does.
   write). Private tables keep every workout and every set
   (`hevy_workouts`, `hevy_sets`, `hevy_templates`), for future cards; the
   snapshot runs `src/hevy/rules.ts` `summarise()` on them, aggregates
-  only. Tools: `weeks`, `muscles`, `status`.
+  only. Tools (`src/hevy/tools.ts`), through yesterday so nothing says he's
+  at the gym today: `weeks` (`weeks`, 1 to 26; its answer's schema is
+  `packages/domain/src/hevy.ts`, which /ask parses it with), `muscles`
+  (`days`, 7 to 90, a `from`/`through` range) and `status`. An empty DB
+  answers the same keys: `muscles` with `through` null, `weeks` with every
+  count 0 (its `through` stays a date until /ask's schema allows null).
 - **github** (`src/github/`, secret `GITHUB_TOKEN`). The GraphQL API
   (`api.ts`, which refuses an empty calendar: a broken token reads as one)
   gives two years of contribution days, commits by repository, the past

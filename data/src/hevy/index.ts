@@ -5,7 +5,10 @@ import { requireSecret, type Source } from "../source";
 import { client } from "./api";
 import { collect } from "./collect";
 import { snapshot } from "./read";
-import { hevyStatus, muscleFocus, trainingWeeks } from "./tools";
+import { hevyMuscles, hevyStatus, hevyWeeks } from "./tools";
+
+/** The tools' clock: now, read once per call. */
+const clock = () => ({ now: Math.floor(Date.now() / 1000) });
 
 export const hevy: Source = {
 	name: "hevy",
@@ -19,8 +22,8 @@ export const hevy: Source = {
 	},
 	snapshot,
 	tools: {
-		weeks: (db, i) => trainingWeeks(db, { weeks: i.weeks }),
-		muscles: (db, i) => muscleFocus(db, { days: i.days }),
+		weeks: (db, i) => hevyWeeks(db, { weeks: i.weeks }, clock()),
+		muscles: (db, i) => hevyMuscles(db, { days: i.days }, clock()),
 		status: (db) => hevyStatus(db),
 	},
 };
