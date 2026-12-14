@@ -6,13 +6,12 @@
 
 import { localDate } from "@whois/domain/time";
 import type { DB } from "../db";
-import { BadInput, enumOf, wholeNumber } from "../source";
+import { BadInput, type Ctx as SourceCtx, enumOf, wholeNumber } from "../source";
 import { local, norm, SEP, type Kind } from "./aggregate";
 import { dayPlays, type Scrobbler } from "./scrobbler";
 
-/** The tools' clock, in seconds, and the scrobbler when it's bound. */
-export interface Ctx {
-	now: number;
+/** The tools' context and the scrobbler, when it's bound. */
+export interface Ctx extends SourceCtx {
 	scrobbler: Scrobbler | null;
 }
 

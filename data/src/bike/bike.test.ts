@@ -326,7 +326,7 @@ describe("tools", () => {
 			await bikeTotals(db),
 			await bikeMonths(db, { months: 36 }),
 			await bikeLongest(db),
-			...(await Promise.all(Object.values(bike.tools).map((t) => t(db, {}, { DB: db })))),
+			...(await Promise.all(Object.values(bike.tools).map((t) => t(db, {}, { now: NOW }, { DB: db })))),
 		]);
 		for (const secret of ["Home St", "Office Ave", "37.7749", "ride-77", "1764556200", "98765", "02:30"]) expect(out).not.toContain(secret);
 	});

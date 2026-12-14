@@ -5,7 +5,7 @@
 import { asGenre, filmKey, filmPoster, type Genre } from "@whois/domain/amc-rules";
 import { localDate } from "@whois/domain/time";
 import type { DB } from "../db";
-import { BadInput, enumOf, wholeNumber } from "../source";
+import { BadInput, type Ctx, enumOf, wholeNumber } from "../source";
 
 interface Seen {
 	name: string;
@@ -16,11 +16,6 @@ interface Seen {
 	imdb: string | null;
 	/** A full https URL, picked as the card picks it (@whois/domain/amc-rules filmPoster). */
 	poster: string | null;
-}
-
-/** The clock: seconds since the epoch, passed in so a test can set it. */
-export interface Ctx {
-	now: number;
 }
 
 /** Today's date where the showings are: Pacific, like the tickets' dates. */

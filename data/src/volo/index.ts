@@ -13,9 +13,6 @@ import { collect } from "./collect";
 import { snapshot } from "./read";
 import { voloNext, voloRecent, voloSeasons } from "./tools";
 
-/** The tools' clock: now, read once per call. */
-const clock = () => ({ now: Math.floor(Date.now() / 1000) });
-
 export const volo: Source = {
 	name: "volo",
 	cron: "47 13 * * 3,4",
@@ -29,7 +26,7 @@ export const volo: Source = {
 	snapshotType: "application/json; charset=utf-8",
 	tools: {
 		seasons: (db) => voloSeasons(db),
-		recent: (db, i) => voloRecent(db, { limit: i.limit }, clock()),
-		next: (db) => voloNext(db, clock()),
+		recent: (db, i, ctx) => voloRecent(db, { limit: i.limit }, ctx),
+		next: (db, _i, ctx) => voloNext(db, ctx),
 	},
 };

@@ -7,9 +7,6 @@ import { collect } from "./collect";
 import { snapshot } from "./read";
 import { hevyMuscles, hevyStatus, hevyWeeks } from "./tools";
 
-/** The tools' clock: now, read once per call. */
-const clock = () => ({ now: Math.floor(Date.now() / 1000) });
-
 export const hevy: Source = {
 	name: "hevy",
 	cron: "47 13 * * *",
@@ -22,8 +19,8 @@ export const hevy: Source = {
 	},
 	snapshot,
 	tools: {
-		weeks: (db, i) => hevyWeeks(db, { weeks: i.weeks }, clock()),
-		muscles: (db, i) => hevyMuscles(db, { days: i.days }, clock()),
+		weeks: (db, i, ctx) => hevyWeeks(db, { weeks: i.weeks }, ctx),
+		muscles: (db, i, ctx) => hevyMuscles(db, { days: i.days }, ctx),
 		status: (db) => hevyStatus(db),
 	},
 };

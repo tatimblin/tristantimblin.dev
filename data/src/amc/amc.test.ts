@@ -546,7 +546,7 @@ describe("contract", () => {
 		];
 		for (const db of [imported(), testDB()])
 			for (const [tool, input] of calls) {
-				const answer = await amc.tools[tool]!(db, input, {} as Env);
+				const answer = await amc.tools[tool]!(db, input, { now: NOW }, {} as Env);
 				expect(schemas[tool].parse(answer)).toEqual(answer as never);
 			}
 	});
