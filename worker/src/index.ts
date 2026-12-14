@@ -1,6 +1,7 @@
-// The /ask Worker. Datasets (the bike log) are read from what the site
-// publishes at SITE_URL/chat-data/, cached, with the copy bundled here at
-// deploy as the fallback (src/load.ts); the Spotify feed is read live.
+// The /ask Worker. Datasets are read from the Data Worker (the ride log) or
+// from what the site publishes at SITE_URL/chat-data/ (the posts index),
+// cached, with the copy bundled here at deploy as the fallback
+// (src/load.ts); the Spotify feed is read live.
 // Routes and the event stream: src/handler.ts.
 
 import { handle, type Env } from "./handler";

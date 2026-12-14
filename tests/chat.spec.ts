@@ -339,15 +339,6 @@ test.describe("/chat", () => {
 		expect(added).toMatchObject({ t1: 1, c1: 1, w1: 1 });
 	});
 
-	test("when the Worker fails, the page answers on its own", async ({ page }) => {
-		await page.route(`${ASK}/**`, (route) => route.abort());
-		await open(page);
-		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
-		const answer = turns(page).nth(1).locator(".chat-answer");
-		await expect(answer.locator(".chat-note")).toHaveText("(I couldn't reach my server, so this page is answering on its own)");
-		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
-	});
-
 	test("reads at 390px wide with no sideways scroll", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await open(page);
@@ -560,14 +551,15 @@ test.describe("/chat", () => {
 		await shrinks(page, 1280, 420);
 	});
 
-	test("with the Worker down, a typed question is told the AI couldn't be reached", async ({ page }) => {
+	test("with the Worker down, a question is told the server couldn't be reached", async ({ page }) => {
 		await page.route(`${ASK}/**`, (route) => route.abort());
 		await open(page);
 		await askTyped(page, "who are you");
 		const answer = turns(page).nth(1).locator(".chat-answer");
-		await expect(answer).toContainText("I couldn't reach the AI just now", { timeout: 15_000 });
-		await expect(answer).toContainText("suggestions");
-		await expect(answer).not.toContainText("isn't switched on");
+		await expect(answer).toHaveText("I couldn't reach my server just now. Try again in a minute.", { timeout: 15_000 });
+		// The suggestions stay, and ask the Worker again.
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(turns(page).nth(2).locator(".chat-answer")).toHaveText("I couldn't reach my server just now. Try again in a minute.", { timeout: 15_000 });
 	});
 
 	test("the status region says each finished answer once, without its tool lines", async ({ page }) => {
@@ -587,7 +579,7 @@ test.describe("/chat", () => {
 		expect(await page.evaluate(() => (window as { __said?: string[] }).__said)).toEqual(["Tristan: I rode 40 miles this year. bay wheels · lifetime: 40 mi."]);
 	});
 
-	test("a hanging Worker: the page answers within seconds, says so once, and leaves the Worker be", async ({ page }) => {
+	test("a hanging Worker: the page gives up within seconds, says so, and tries again on the next question", async ({ page }) => {
 		const asked: string[] = [];
 		// Never answered.
 		await page.route(`${ASK}/**`, (route) => void asked.push(route.request().url()));
@@ -599,12 +591,9 @@ test.describe("/chat", () => {
 			return Date.now() - t0;
 		};
 		expect(await ask("how far have you biked?")).toBeLessThan(7_000);
-		await expect(widget(page)).toBeVisible();
-		// Left alone now: the next answer comes from the page, with no wait.
-		expect(await ask("what do you do?")).toBeLessThan(4_000);
-		expect(asked).toHaveLength(1);
-		await expect(log(page).locator(".chat-note")).toHaveCount(1);
-		await expect(log(page).locator(".chat-note")).toHaveText("(I couldn't reach my server, so this page is answering on its own)");
+		expect(await ask("what do you do?")).toBeLessThan(7_000);
+		expect(asked).toHaveLength(2);
+		await expect(log(page).locator(".chat-answer").filter({ hasText: "I couldn't reach my server just now." })).toHaveCount(2);
 	});
 
 	test("a stream that ends without done shows as broken off", async ({ page }) => {
@@ -873,11 +862,7 @@ test.describe("/chat", () => {
 		expect(await other.evaluate(() => sessionStorage.getItem("chat-state"))).toBeNull();
 	});
 
-	test("publishes the datasets the /ask Worker reads, as in src/data", async ({ request }) => {
-		const res = await request.get("/chat-data/bike-stats.csv");
-		expect(res.status()).toBe(200);
-		expect(res.headers()["content-type"]).toContain("text/csv");
-		expect(await res.text()).toBe(readFileSync("src/data/bike-stats.csv", "utf8"));
+	test("publishes the posts index the /ask Worker reads, as in src/data", async ({ request }) => {
 		const posts = await request.get("/chat-data/posts.json");
 		expect(posts.status()).toBe(200);
 		expect(posts.headers()["content-type"]).toContain("application/json");

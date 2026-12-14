@@ -390,11 +390,12 @@ export async function runEvals(o: RunOptions, io: Io = defaultIo, golden: Golden
 
 	// A free request first: is the Worker there at all?
 	try {
-		const res = await io.fetch(`${o.url}/opening`, { signal: AbortSignal.timeout(o.timeoutMs) });
+		// The preflight: answered without the model or the data.
+		const res = await io.fetch(`${o.url}/ask`, { method: "OPTIONS", signal: AbortSignal.timeout(o.timeoutMs) });
 		await res.text();
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
 	} catch (e) {
-		io.print(`The Worker at ${o.url} didn't answer /opening (${(e as Error)?.message ?? e}). Is it running?`);
+		io.print(`The Worker at ${o.url} didn't answer OPTIONS /ask (${(e as Error)?.message ?? e}). Is it running?`);
 		return { report: null, exitCode: 1 };
 	}
 

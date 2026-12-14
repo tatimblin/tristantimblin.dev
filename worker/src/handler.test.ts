@@ -13,6 +13,8 @@ import { fakeStream, text, use } from "../test-support/fake-stream";
 const src = memoryLoader(() => "date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n", {
 	live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }) },
 });
+/** A question, as the page sends it: POST /ask with JSON. */
+const post = (q: string, init: RequestInit = {}) => new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q }), ...init });
 const events = async (res: Response) => {
 	const out: AskEvent[] = [];
 	for await (const e of decodeEvents(res.body!)) out.push(e);
@@ -20,8 +22,8 @@ const events = async (res: Response) => {
 };
 
 describe("handle", () => {
-	test("GET /ask streams NDJSON", async () => {
-		const res = await handle(new Request("https://w/ask?q=how+far+have+you+biked"), {}, { load: src });
+	test("POST /ask streams NDJSON", async () => {
+		const res = await handle(post("how far have you biked"), {}, { load: src });
 		expect(res.headers.get("content-type")).toStartWith("application/x-ndjson");
 		const ev = await events(res);
 		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "done"]);
@@ -29,7 +31,7 @@ describe("handle", () => {
 	test("a bad event never goes out: the answer ends with an error instead", async () => {
 		// A track that isn't a string makes a widget that fails its schema.
 		const bad = memoryLoader(() => "", { live: { spotify: async () => ({ playing: true, track: 5 }) } });
-		const ev = await events(await handle(new Request("https://w/ask?q=what+are+you+listening+to"), {}, { load: bad }));
+		const ev = await events(await handle(post("what are you listening to"), {}, { load: bad }));
 		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "error", "done"]);
 	});
 	test("a core that throws before start still sends start, then the error", async () => {
@@ -48,15 +50,15 @@ describe("handle", () => {
 		]);
 	});
 	test("a typed question with the AI off says so", async () => {
-		const ev = await events(await handle(new Request("https://w/ask?q=did+you+ride+today"), {}, { load: src }));
+		const ev = await events(await handle(post("did you ride today"), {}, { load: src }));
 		expect(ev[1]).toEqual({ type: "text", id: "t1", delta: NOT_ON });
 	});
 	test("bad requests", async () => {
-		expect((await handle(new Request("https://w/opening", { method: "POST", body: "{}" }), {}, { load: src })).status).toBe(405);
+		expect((await handle(new Request("https://w/ask?q=hi"), {}, { load: src })).status).toBe(405);
+		expect((await handle(new Request("https://w/opening"), {}, { load: src })).status).toBe(404);
 		expect((await handle(new Request("https://w/ask", { method: "POST", body: "{}" }), {}, { load: src })).status).toBe(400);
 		expect((await handle(new Request("https://w/ask", { method: "POST", body: "not json" }), {}, { load: src })).status).toBe(400);
 		expect((await handle(new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q: "x".repeat(201) }) }), {}, { load: src })).status).toBe(413);
-		expect((await handle(new Request("https://w/ask?q=" + "x".repeat(201)), {}, { load: src })).status).toBe(413);
 		expect((await handle(new Request("https://w/ask", { method: "DELETE" }), {}, { load: src })).status).toBe(405);
 		expect((await handle(new Request("https://w/elsewhere"), {}, { load: src })).status).toBe(404);
 	});
@@ -71,19 +73,14 @@ describe("handle", () => {
 		);
 		expect(res.status).toBe(204);
 		expect(res.headers.get("access-control-allow-origin")).toBe("https://tristantimblin.dev");
-		expect(res.headers.get("access-control-allow-methods")).toBe("GET, POST");
+		expect(res.headers.get("access-control-allow-methods")).toBe("POST");
 		expect(res.headers.get("access-control-allow-headers")).toBe("content-type");
 		expect(res.headers.get("access-control-max-age")).toBe("86400");
 		const evil = await handle(new Request("https://w/ask", { method: "OPTIONS", headers: { origin: "https://evil.example" } }), {}, { load: src });
 		expect(evil.headers.get("access-control-allow-origin")).toBeNull();
 	});
-	test("GET /opening", async () => {
-		expect((await events(await handle(new Request("https://w/opening"), {}, { load: src }))).map((e) => e.type)).toEqual([
-			"start", "heading", "text", "suggest", "done",
-		]);
-	});
 	test("CORS for the site, its previews and localhost only", async () => {
-		const res = await handle(new Request("https://w/ask?q=help", { headers: { origin: "https://tristantimblin.dev" } }), {}, { load: src });
+		const res = await handle(post("help", { headers: { origin: "https://tristantimblin.dev" } }), {}, { load: src });
 		expect(res.headers.get("access-control-allow-origin")).toBe("https://tristantimblin.dev");
 		expect(allowedOrigin("https://abc123.tristantimblin.pages.dev")).toBe("https://abc123.tristantimblin.pages.dev");
 		expect(allowedOrigin("http://localhost:4321")).toBe("http://localhost:4321");
@@ -142,14 +139,15 @@ test("options: AI on with a key means Claude, connected with that key", () => {
 
 describe("the model switch (CLAUDE_MODEL)", () => {
 	// A typed question on a fake stream: the model its request named, and
-	// the log lines.
+	// the log lines. Keyed, so local dev's made-up key (tested below) isn't
+	// made here first.
 	const modelOf = async (env: Env) => {
 		const fake = fakeStream({ content: [text("Hi.")] });
 		const lines: string[] = [];
 		await events(
 			await handle(
-				new Request("https://w/ask?q=hello"),
-				{ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", BUDGET: fakeBudget().ns, ...env },
+				post("hello"),
+				{ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", CHAT_SIGNING_KEY: "k", BUDGET: fakeBudget().ns, ...env },
 				{
 					load: src,
 					connect: () => fake.stream,
@@ -206,7 +204,7 @@ describe("the per-visitor limit", () => {
 		};
 	};
 	const askAs = async (env: Env, q: string, ip = "203.0.113.7") =>
-		(await events(await handle(new Request(`https://w/ask?q=${encodeURIComponent(q)}`, { headers: { "cf-connecting-ip": ip } }), env, { load: src, connect: offline })))[1];
+		(await events(await handle(post(q, { headers: { "cf-connecting-ip": ip } }), env, { load: src, connect: offline })))[1];
 	const said = (text: string) => ({ type: "text", id: "t1", delta: text });
 	const slow = { type: "limit", reason: "rate", text: SLOW_DOWN };
 
@@ -298,10 +296,6 @@ describe("POST /ask: a conversation", () => {
 		const first = stateOf(await events(await post(dev, { q: "how far have you biked?" })))!;
 		const ev = await events(await post(dev, { q: "how much did you ride last month?", state: first }));
 		expect(stateOf(ev)!.transcript).toHaveLength(2);
-	});
-	test("GET stays single-turn: no state", async () => {
-		const ev = await events(await handle(new Request("https://w/ask?q=how+far+have+you+biked"), KEYED, { load: src, connect: offline, log: quiet }));
-		expect(ev.some((e) => e.type === "state")).toBe(false);
 	});
 	test("an oversized body is refused with 413, by its length or as it's read", async () => {
 		const big = JSON.stringify({ q: "hi", state: { pad: "x".repeat(MAX_BODY) } });

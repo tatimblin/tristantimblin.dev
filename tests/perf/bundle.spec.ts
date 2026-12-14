@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { WIDGET_GZIP, WIDGET_GZIP_DEFAULT } from "./budgets";
+import { CHAT_JS_GZIP, WIDGET_GZIP, WIDGET_GZIP_DEFAULT } from "./budgets";
 import { expect, observed, test } from "./fixtures";
 
 /**
@@ -11,7 +11,8 @@ import { expect, observed, test } from "./fixtures";
  * build the project's web server just made.
  */
 
-const ASTRO = join(import.meta.dirname, "..", "..", "dist", "_astro");
+const DIST = join(import.meta.dirname, "..", "..", "dist");
+const ASTRO = join(DIST, "_astro");
 
 test("every widget chunk is within its gzip budget", () => {
 	const chunks = readdirSync(ASTRO)
@@ -26,4 +27,25 @@ test("every widget chunk is within its gzip budget", () => {
 	for (const [name, bytes] of Object.entries(sizes)) {
 		expect(bytes, `widget-${name}, gzipped`).toBeLessThanOrEqual(WIDGET_GZIP[name] ?? WIDGET_GZIP_DEFAULT);
 	}
+});
+
+// /chat's page asks the /ask Worker for every answer, so its scripts are the
+// transcript and the cards only. Every chunk reachable from the page's
+// scripts, by static or dynamic import.
+test("/chat's scripts are within their gzip budget", () => {
+	const html = readFileSync(join(DIST, "chat", "index.html"), "utf8");
+	const todo = [...html.matchAll(/<script[^>]*src="\/_astro\/([^"]+\.js)"/g)].map((m) => m[1]!);
+	const seen = new Set<string>();
+	let bytes = 0;
+	while (todo.length) {
+		const file = todo.pop()!;
+		if (seen.has(file)) continue;
+		seen.add(file);
+		const src = readFileSync(join(ASTRO, file));
+		bytes += gzipSync(src, { level: 9 }).length;
+		for (const m of src.toString().matchAll(/(?:from|import)\s*\(?\s*["']\.\/([^"']+\.js)["']/g)) todo.push(m[1]!);
+	}
+	observed("gzip bytes of /chat's scripts", { chat: bytes }, { chat: CHAT_JS_GZIP });
+	expect(seen.size, "/chat's scripts").toBeGreaterThan(0);
+	expect(bytes, "/chat's scripts, gzipped").toBeLessThanOrEqual(CHAT_JS_GZIP);
 });

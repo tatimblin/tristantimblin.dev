@@ -160,7 +160,7 @@ jobs:
       ERGONOMIST_DISPATCH_TOKEN: ${{ secrets.ERGONOMIST_DISPATCH_TOKEN }}
 
   # The /ask Worker (worker/wrangler.jsonc), after the site: the site publishes
-  # the datasets a new Worker may read (/chat-data/), so it goes first. Inert
+  # the posts index a new Worker may read (/chat-data/), so it goes first. Inert
   # until the repository variable ASK_WORKER_DEPLOY is set to 'true' (Settings
   # → Secrets and variables → Actions → Variables). It deploys with the site's
   # Cloudflare credentials, so CLOUDFLARE_API_TOKEN needs the Workers Scripts:

@@ -4,13 +4,10 @@
 // (input.ts); the suggestions sit in a bar below. The opening's events are
 // built into the page (ChatElements.opening), so it asks nothing first.
 //
-// Answers come from the /ask Worker when PUBLIC_ASK_URL is set. Without it,
-// or when the Worker can't be reached, the same core runs in the page, which
-// answers the suggested questions and says typed ones need the AI (that it
-// isn't on, or, with a Worker set, that it couldn't be reached). A Worker
-// that doesn't start answering within FIRST_EVENT_MS, or stalls for
-// STALL_MS, is given up on, and left alone for DOWN_MS: the page answers
-// meanwhile, and says so once.
+// Every answer comes from the /ask Worker (PUBLIC_ASK_URL). One that can't
+// be reached (or isn't set), doesn't start answering within FIRST_EVENT_MS,
+// or stalls for STALL_MS, is given up on: the answer says the server
+// couldn't be reached (UNREACHABLE), and the next question tries again.
 //
 // A conversation: each question goes to the Worker by POST with the state
 // its last answer ended with (a `state` event: the transcript the Worker
@@ -19,18 +16,14 @@
 // sessionStorage (so a reload keeps the conversation, and a new tab starts
 // one), never reads inside it, and drops it when `clear` is typed at the
 // prompt, or when a Worker answer ends without one (it refused the state,
-// or it has no key and answers one question at a time). The page's own core
-// (no Worker) answers one question at a time and leaves the state alone.
+// or it has no key and answers one question at a time).
 // Leaving the page, or a request superseded, aborts its fetch; the Worker
 // then stops the model.
 
-import { REGISTRY } from "../../worker/src/capabilities";
-import { ask } from "../../worker/src/core/ask";
 import { decodeEvents, parseEvent, type Action, type AskEvent, type SuggestEvent } from "@whois/chat-protocol/events";
 import { SignedState } from "@whois/chat-protocol/transcript";
 import { actionControl } from "./dom";
 import { promptLine } from "./input";
-import { localLoad } from "./local";
 import { transcript, type PromptKind, type Turn } from "./transcript";
 
 /** The Worker's base URL: PUBLIC_ASK_URL, set at build time. Under
@@ -43,22 +36,15 @@ const askUrl = () => {
 	return url?.replace(/\/$/, "") || "";
 };
 /** How long the page waits for the Worker's first event (it sends `start`
- *  at once) before answering on its own. */
+ *  at once) before giving up. */
 const FIRST_EVENT_MS = 4_000;
 /** The longest quiet between two events: past the core's own longest wait
  *  (a model stream's 8s, worker/src/ai/converse.ts IDLE_MS). */
 const STALL_MS = 12_000;
 /** The most a whole answer may take. */
 const ANSWER_MS = 45_000;
-/** How long a Worker that failed is left alone before it's tried again. */
-const DOWN_MS = 60_000;
-/** Until when the Worker counts as down (kept across visits to /chat). */
-let downUntil = 0;
-/** What a typed question gets from the page's own core when the Worker is
- *  set but couldn't be reached. */
-export const UNREACHABLE = "I couldn't reach the AI just now, so I can only answer the suggestions. Try one of them, or ask again in a minute.";
-/** The note on the first answer the page gives in the Worker's place. */
-export const FALLBACK_NOTE = "(I couldn't reach my server, so this page is answering on its own)";
+/** What a question gets when the Worker can't be reached. */
+export const UNREACHABLE = "I couldn't reach my server just now. Try again in a minute.";
 /** Where the conversation's state is kept for the tab. */
 export const STATE_KEY = "chat-state";
 /** What typed at the prompt clears the screen and the conversation. */
@@ -102,7 +88,8 @@ export interface ChatElements {
 	suggestBar: HTMLElement;
 	/** A visually hidden status region: each finished answer, said once. */
 	status: HTMLElement;
-	/** The opening's events, as JSON, built into the page. */
+	/** The opening's events, as JSON, built into the page; its
+	 *  data-stickers, the drawings stickers may use. */
 	opening: HTMLElement;
 }
 
@@ -170,7 +157,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		wait,
 		suggest: setSuggestions,
 		changed,
-		stickers: REGISTRY.stickers,
+		stickers: new Set<string>(JSON.parse(opening.dataset.stickers ?? "[]")),
 	});
 
 	/** The Worker's events for one answer. It throws when the Worker can't
@@ -211,55 +198,39 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		}
 	};
 
-	// The fallback note goes on the first answer the page gives in the
-	// Worker's place, and no other.
-	let noted = false;
-	const noteFallback = (turn: Turn) => {
-		if (noted) return;
-		noted = true;
-		turn.note(FALLBACK_NOTE);
-	};
-
-	/** Draws one answer into `turn`: the opening (q null) from the page,
-	 *  a question from the Worker if set, else from the page's own core. If
-	 *  the Worker fails before drawing anything, the page answers instead;
-	 *  if it fails partway, the answer is left as it is with a note, so the
-	 *  visitor never sees two answers to one question. A Worker that failed
-	 *  is skipped until DOWN_MS has passed. */
+	/** Draws one answer into `turn`: the opening (q null) from the page, a
+	 *  question from the Worker. If the Worker fails before drawing anything,
+	 *  the answer says it couldn't be reached; if it fails partway, the answer
+	 *  is left as it is with a note. */
 	const answer = async (turn: Turn, q: string | null) => {
-		const local = () => (q === null ? openingEvents() : ask(q, localLoad, ASK_URL ? { unavailable: UNREACHABLE } : {}));
-		if (q !== null && ASK_URL && Date.now() < downUntil) noteFallback(turn);
-		else if (q !== null && ASK_URL) {
+		if (q === null) {
 			try {
-				let kept = false;
-				for await (const e of remote(q)) {
-					if (stopped) return;
-					if (e.type === "state") {
-						talk.set(e.state);
-						kept = true;
-						continue;
-					}
-					await turn.draw(e);
-				}
-				// An answer with no state: the Worker didn't continue the
-				// conversation, so the next question starts a new one.
-				if (!kept) talk.set(null);
-				return;
+				for (const e of openingEvents()) await turn.draw(e);
 			} catch {
-				if (stopped) return;
-				downUntil = Date.now() + DOWN_MS;
-				if (turn.drawn) return turn.note("(the answer broke off)");
-				turn.reset();
-				noteFallback(turn);
+				turn.note("(something went wrong drawing that answer)");
 			}
+			return;
 		}
 		try {
-			for await (const e of local()) {
+			if (!ASK_URL) throw new Error("no PUBLIC_ASK_URL");
+			let kept = false;
+			for await (const e of remote(q)) {
 				if (stopped) return;
+				if (e.type === "state") {
+					talk.set(e.state);
+					kept = true;
+					continue;
+				}
 				await turn.draw(e);
 			}
+			// An answer with no state: the Worker didn't continue the
+			// conversation, so the next question starts a new one.
+			if (!kept) talk.set(null);
 		} catch {
-			turn.note("(something went wrong drawing that answer)");
+			if (stopped) return;
+			if (turn.drawn) return turn.note("(the answer broke off)");
+			turn.reset();
+			await turn.draw({ type: "error", text: UNREACHABLE });
 		}
 	};
 

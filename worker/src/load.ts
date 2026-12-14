@@ -1,22 +1,21 @@
 // The Worker's loader (core/source.ts's `Load`).
 //
-// A dataset comes from the site: <SITE_URL>/chat-data/<name>, which every
-// site build publishes (the nightly's included), so the Worker is as fresh as
-// the site without being redeployed. The order:
+// A dataset the Data Worker builds (its `data`: the ride log) is read from
+// the DATA binding's fetch, its snapshot of the data: `"from":"data"`.
+// Any other (the posts index) comes from the site: <SITE_URL>/chat-data/<name>,
+// which every site build publishes, so the Worker is as fresh as the site
+// without being redeployed. The order:
 //   1. this isolate's memory, while the value is younger than its TTL;
-//   2. the Workers Cache API, under the published URL, for the TTL (a no-op
+//   2. the Data Worker, for a dataset it builds; otherwise
+//   3. the Workers Cache API, under the published URL, for the TTL (a no-op
 //      on *.workers.dev, where step 1 carries it);
-//   3. the site itself, then stored in both;
-//   4. the copy bundled into the Worker at its deploy (src/snapshots.ts),
-//      when the site doesn't answer, answers with an error, or sends a file
-//      that doesn't parse. It's kept for a minute before the site is tried
-//      again. The Worker never goes dark for want of the site.
-// Every load from 2 to 4 logs one JSON line saying which copy was used:
-//   {"event":"chat_data","name":"bike-stats.csv","from":"site"}
-//
-// A dataset the Data Worker builds (its `data`) is read from the DATA
-// binding's fetch first, before step 2: `"from":"data"`. Failing that, the
-// steps above, with the reason logged.
+//   4. the site itself, then stored in both;
+//   5. the copy bundled into the Worker at its deploy (src/snapshots.ts),
+//      when step 2 or 4 fails, answers with an error, or sends a file that
+//      doesn't parse. It's kept for a minute before trying again. The Worker
+//      never goes dark for want of the site or the Data Worker.
+// Every load from 2 to 5 logs one JSON line saying which copy was used:
+//   {"event":"chat_data","name":"posts.json","from":"site"}
 //
 // A live source (Spotify) is read with the Worker's fetch, and a result that
 // isn't null is reused from memory for its TTL.
@@ -37,7 +36,8 @@ export const SITE_TIMEOUT_MS = 3000;
 export type From = "data" | "cache" | "site" | "snapshot" | "rpc";
 
 export interface WorkerLoaderOptions {
-	/** The site's origin, "https://tristantimblin.dev". Empty: snapshots only. */
+	/** The site's origin, "https://tristantimblin.dev". Empty: snapshots
+	 *  only, for a dataset the Data Worker doesn't build. */
 	siteUrl?: string;
 	/** Each dataset's bundled text, by name. */
 	snapshots: Record<string, string>;
@@ -93,16 +93,15 @@ export function workerLoader(o: WorkerLoaderOptions): Load {
 				said(d.name, "data");
 				return r.value;
 			}
-			reason = o.siteUrl ? r.reason : `${r.reason}; no SITE_URL`;
-		}
-		if (o.siteUrl) {
+			reason = r.reason;
+		} else if (o.siteUrl) {
 			const url = datasetUrl(o.siteUrl, d.name);
 			try {
 				const hit = await o.cache?.match(url);
 				if (hit) {
 					const value = d.parse(await hit.text());
 					remember(d.name, value, d.ttlSeconds);
-					said(d.name, "cache", d.data ? reason : undefined);
+					said(d.name, "cache");
 					return value;
 				}
 			} catch {
@@ -120,7 +119,7 @@ export function workerLoader(o: WorkerLoaderOptions): Load {
 					const copy = new Response(text, { headers: { "content-type": res.headers.get("content-type") ?? "text/plain", "cache-control": `max-age=${d.ttlSeconds}` } });
 					waitUntil(o.cache.put(url, copy).catch(() => {}));
 				}
-				said(d.name, "site", d.data ? reason : undefined);
+				said(d.name, "site");
 				return value;
 			} catch (e) {
 				reason = e instanceof Error ? e.message : String(e);

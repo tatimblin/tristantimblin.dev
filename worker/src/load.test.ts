@@ -12,6 +12,9 @@ const SITE = "https://site.test";
 const URL_ = datasetUrl(SITE, "bike-stats.csv");
 const FRESH = "date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n";
 const SNAPSHOT = "date,rides,distance,duration\n2026-11-01,5,10.0,3600\n";
+/** The ride log as a dataset the site serves (as the posts index is): the
+ *  site's tiers, on a file with simple rows. */
+const siteLog: typeof rideLog = { ...rideLog, data: undefined };
 
 /** A fetch that answers from `routes` (a function: thrown errors reject) and counts calls. */
 function fakeFetch(answer: (url: string) => Response | Promise<Response>) {
@@ -66,30 +69,30 @@ function setup(answer: (url: string) => Response | Promise<Response>, extra: Par
 describe("datasets", () => {
 	test("fresh: read from the site's published copy, logged as site", async () => {
 		const s = setup(() => new Response(FRESH, { headers: { "content-type": "text/csv" } }));
-		const rows = await s.load(rideLog);
+		const rows = await s.load(siteLog);
 		expect(rows.at(-1)).toEqual({ date: "2026-12-11", rides: 11, miles: 22.5, seconds: 8000 });
 		expect(s.calls).toEqual([`${SITE}/chat-data/bike-stats.csv`]);
-		expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "site", reason: "no DATA binding" }]);
+		expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "site" }]);
 	});
 
 	test("cached: within the TTL from memory, then from the Cache API, then the site again", async () => {
 		const { cache, store } = fakeCache();
 		const s = setup(() => new Response(FRESH), { cache });
-		await s.load(rideLog);
+		await s.load(siteLog);
 		await s.settle();
 		expect(store.get(URL_)).toBe(FRESH);
 		// Same isolate, inside the hour: no fetch, no log.
-		await s.load(rideLog);
+		await s.load(siteLog);
 		expect(s.calls.length).toBe(1);
 		// Another isolate (an empty memo) finds it in the cache.
 		const other = workerLoader({ ...s.o, memo: new Map() });
-		expect((await other(rideLog)).at(-1)!.date).toBe("2026-12-11");
+		expect((await other(siteLog)).at(-1)!.date).toBe("2026-12-11");
 		expect(s.calls.length).toBe(1);
 		expect(s.from()).toEqual(["site", "cache"]);
 		// Past the TTL, memory lets go (the real cache expires by max-age).
 		s.tick(rideLog.ttlSeconds + 1);
 		store.clear();
-		await s.load(rideLog);
+		await s.load(siteLog);
 		expect(s.calls.length).toBe(2);
 	});
 
@@ -97,7 +100,7 @@ describe("datasets", () => {
 		const puts: Response[] = [];
 		const cache = { match: async () => undefined, put: async (_: unknown, r: Response) => void puts.push(r) } as unknown as Cache;
 		const s = setup(() => new Response(FRESH, { headers: { "content-type": "text/csv" } }), { cache });
-		await s.load(rideLog);
+		await s.load(siteLog);
 		await s.settle();
 		expect(puts[0]!.headers.get("cache-control")).toBe("max-age=3600");
 		expect(puts[0]!.headers.get("content-type")).toBe("text/csv");
@@ -111,12 +114,12 @@ describe("datasets", () => {
 			},
 		]) {
 			const s = setup(answer);
-			const rows = await s.load(rideLog);
+			const rows = await s.load(siteLog);
 			expect(rows).toEqual([{ date: "2026-11-01", rides: 5, miles: 10, seconds: 3600 }]);
 			expect(s.from()).toEqual(["snapshot"]);
 		}
 		const s = setup(() => new Response(FRESH, { status: 500 }));
-		await s.load(rideLog);
+		await s.load(siteLog);
 		expect(JSON.parse(s.lines[0]!)).toEqual({ event: "chat_data", name: "bike-stats.csv", from: "snapshot", reason: "HTTP 500" });
 	});
 
@@ -124,7 +127,7 @@ describe("datasets", () => {
 		for (const body of ["<!doctype html><title>404</title>", "date,rides,distance,duration\n", "", "a,b\n1,2\n"]) {
 			const { cache, store } = fakeCache();
 			const s = setup(() => new Response(body), { cache });
-			expect((await s.load(rideLog))[0]!.date).toBe("2026-11-01");
+			expect((await s.load(siteLog))[0]!.date).toBe("2026-11-01");
 			await s.settle();
 			expect(s.from()).toEqual(["snapshot"]);
 			// A bad copy is never cached.
@@ -136,32 +139,32 @@ describe("datasets", () => {
 		const { cache, store } = fakeCache();
 		store.set(URL_, "garbage");
 		const s = setup(() => new Response(FRESH), { cache });
-		expect((await s.load(rideLog)).at(-1)!.date).toBe("2026-12-11");
+		expect((await s.load(siteLog)).at(-1)!.date).toBe("2026-12-11");
 		expect(s.from()).toEqual(["site"]);
 	});
 
 	test("after a fallback the site is tried again within a minute, not an hour", async () => {
 		let up = false;
 		const s = setup(() => (up ? new Response(FRESH) : new Response("", { status: 503 })));
-		await s.load(rideLog);
+		await s.load(siteLog);
 		up = true;
-		await s.load(rideLog);
+		await s.load(siteLog);
 		expect(s.calls.length).toBe(1);
 		s.tick(SNAPSHOT_RETRY + 1);
-		expect((await s.load(rideLog)).at(-1)!.date).toBe("2026-12-11");
+		expect((await s.load(siteLog)).at(-1)!.date).toBe("2026-12-11");
 		expect(s.from()).toEqual(["snapshot", "site"]);
 	});
 
 	test("no SITE_URL: the snapshot, without a fetch", async () => {
 		const s = setup(() => new Response(FRESH), { siteUrl: "" });
-		expect((await s.load(rideLog))[0]!.date).toBe("2026-11-01");
+		expect((await s.load(siteLog))[0]!.date).toBe("2026-11-01");
 		expect(s.calls).toEqual([]);
-		expect(JSON.parse(s.lines[0]!).reason).toBe("no DATA binding; no SITE_URL");
+		expect(JSON.parse(s.lines[0]!).reason).toBe("no SITE_URL");
 	});
 
 	test("no snapshot and no site: the load throws, so the tool says its log is empty", async () => {
 		const s = setup(() => new Response("", { status: 404 }), { snapshots: {} });
-		await expect(s.load(rideLog)).rejects.toThrow();
+		await expect(s.load(siteLog)).rejects.toThrow();
 	});
 });
 
@@ -199,6 +202,12 @@ describe("the bundled snapshots", () => {
 	test("the posts index parses", () => {
 		expect(REGISTRY.datasets.find((d) => d.name === "posts.json")!.parse(SNAPSHOTS["posts.json"]!).length).toBeGreaterThan(0);
 	});
+	// The site publishes only JSON (src/pages/chat-data/[name].json.ts), so a
+	// dataset the Data Worker doesn't build must be JSON, or the Worker never
+	// reads it fresh.
+	test("every dataset the site serves has its route", () => {
+		for (const d of REGISTRY.datasets) if (!d.data) expect(d.name).toEndWith(".json");
+	});
 });
 
 describe("capabilities answer the same on any loader", () => {
@@ -210,11 +219,12 @@ describe("capabilities answer the same on any loader", () => {
 	const np = { playing: true, track: "New Slang", artists: "The Shins" };
 	for (const q of REGISTRY.suggestions.map((s) => s.label)) {
 		test(q, async () => {
-			// The ride log fresh, the other datasets as bundled.
+			// The ride log fresh (from the Data Worker), the other datasets as bundled.
 			const text = (name: string) => (name === "bike-stats.csv" ? FRESH : SNAPSHOTS[name]!);
 			const memory = memoryLoader(text, { live: { spotify: async () => np } });
 			const sse = `data: ${JSON.stringify(np)}\n\n`;
-			const s = setup((url) => new Response(url.startsWith(SITE) ? text(decodeURIComponent(url.slice(url.lastIndexOf("/") + 1))) : sse));
+			const data = { call: async () => Promise.reject(new Error("no RPC here")), fetch: async () => new Response(FRESH) };
+			const s = setup((url) => new Response(url.startsWith(SITE) ? text(decodeURIComponent(url.slice(url.lastIndexOf("/") + 1))) : sse), { data });
 			expect(await all(ask(q, s.load, { today: "2026-12-12" }))).toEqual(await all(ask(q, memory, { today: "2026-12-12" })));
 		});
 	}
@@ -286,15 +296,16 @@ describe("the ride log from the Data Worker's snapshot", () => {
 		expect(s.calls).toEqual([]);
 		expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "data" }]);
 	});
-	test("an error status, a thrown fetch or a malformed answer falls back to the site, with the reason", async () => {
+	test("an error status, a thrown fetch or a malformed answer falls back to the snapshot, with the reason: never the site", async () => {
 		for (const [answer, reason] of [
 			[() => new Response("no", { status: 404 }), "data HTTP 404"],
 			[() => Promise.reject(new Error("down")), "down"],
 			[() => new Response("<html>"), "bike-stats.csv: unexpected header"],
 		] as const) {
 			const s = setup(() => new Response(FRESH), { data: binding(answer).data });
-			expect((await s.load(rideLog)).at(-1)!.date).toBe("2026-12-11");
-			expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "site", reason }]);
+			expect((await s.load(rideLog)).at(-1)!.date).toBe("2026-11-01");
+			expect(s.calls).toEqual([]);
+			expect(s.lines.map((l) => JSON.parse(l))).toEqual([{ event: "chat_data", name: "bike-stats.csv", from: "snapshot", reason }]);
 		}
 	});
 });

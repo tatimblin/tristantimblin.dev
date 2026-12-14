@@ -1,8 +1,14 @@
 /**
- * /chat-data/<name>.json — the chat's JSON datasets, as
- * src/pages/chat-data/[name].csv.ts publishes the CSV ones (read that for
- * why the extension is in the file name): the file of that name in
- * src/data, parsed first so a malformed one fails the build.
+ * /chat-data/<name>.json — the datasets the /ask Worker reads from the site
+ * (worker/src/load.ts; the ride log comes from the Data Worker instead): the
+ * file of that name in src/data, as is, parsed first so a malformed one
+ * fails the build. Published on every build, the nightly's included, so the
+ * Worker is as fresh as the site without its own deploy. Not a page: no
+ * sitemap entry, and public/_headers marks the path noindex.
+ *
+ * The extension is in the file name, not the param, so Astro treats the
+ * route as a file: `trailingSlash: 'always'` would otherwise make the dev
+ * server answer only /chat-data/posts.json/ and 404 the real URL.
  *
  * posts.json (src/lib/chat-posts.ts) is also checked against the site's own
  * collections: every published post and demo, and nothing else, with the
@@ -12,13 +18,14 @@
  */
 import type { APIRoute, GetStaticPaths } from "astro";
 import { getCollection } from "astro:content";
-import { bundled } from "../../lib/chat-data";
 import { byDateDesc, demoHref, isoDate, padNo, postHref, postPlaces } from "../../lib/blog";
 import { REGISTRY } from "../../../worker/src/capabilities";
 import { contentType } from "../../../worker/src/core/source";
 import type { PostEntry } from "../../../worker/src/sources/posts";
 
 const EXT = ".json";
+// Read at build only: an endpoint's imports never reach a page's bundle.
+const DATA = import.meta.glob<string>("../../data/*.json", { query: "?raw", import: "default" });
 
 /** What the site says of each published post and demo, as the index has it. */
 async function published() {
@@ -46,7 +53,7 @@ export const getStaticPaths = (async () =>
 		REGISTRY.datasets
 			.filter((d) => d.name.endsWith(EXT))
 			.map(async (d) => {
-				const text = await bundled(d.name);
+				const text = await DATA[`../../data/${d.name}`]!();
 				const data = d.parse(text);
 				if (d.name === "posts.json") checkPosts(data as PostEntry[], await published());
 				return { params: { name: d.name.slice(0, -EXT.length) }, props: { text } };
