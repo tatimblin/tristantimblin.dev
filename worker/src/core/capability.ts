@@ -23,7 +23,7 @@
 import { z } from "zod";
 import type { Widget } from "../widgets";
 import type { HeadingRun, ToolEvent } from "./events";
-import { pacificToday } from "./format";
+import { localDate } from "@whois/domain/time";
 import { cleanDeep, cleanLine, cleanText } from "./sanitize";
 import { canonical, type Transcript } from "./transcript";
 import type { Dataset, Load, RpcInput, Source } from "./source";
@@ -516,7 +516,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		followups,
 		/** True for a question the terminal answers without a model: a
 		 *  suggestion, or a template's question with a slot in range. */
-		isSuggestion: (q: string, today = pacificToday()) => {
+		isSuggestion: (q: string, today = localDate()) => {
 			try {
 				return suggestion(q, today) !== null;
 			} catch {

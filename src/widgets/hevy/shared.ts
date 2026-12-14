@@ -2,6 +2,7 @@
 // need: the figure's layers, the weeks chart's geometry, the day a pointer
 // is over, and the dates as the card says them. Nothing here imports the
 // data, so the client chunk carries none of hevy.json.
+import { addDays } from "@whois/domain/time";
 import { MONTHS } from "../../lib/format";
 
 /** The figure's layers, one image each over public/hevy/base.webp. */
@@ -26,15 +27,6 @@ export type Layer = (typeof LAYERS)[number];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const utc = (date: string) => new Date(`${date}T12:00:00Z`);
-
-/** The calendar date `days` after a "YYYY-MM-DD" date. The fetcher's twin
- *  is tools/lib/ledger.mjs addDays; this one ships to the browser, and src/
- *  has no shared date helper to borrow. */
-export function addDays(date: string, days: number): string {
-	const d = utc(date);
-	d.setUTCDate(d.getUTCDate() + days);
-	return d.toISOString().slice(0, 10);
-}
 
 /** "9 Oct". */
 export const shortDate = (date: string) => `${utc(date).getUTCDate()} ${MONTHS[utc(date).getUTCMonth()]}`;

@@ -18,8 +18,8 @@ import {
 	projectedEffort,
 	type Week,
 } from "./hevy";
+import { addDays } from "@whois/domain/time";
 import {
-	addDays,
 	CHART_EMPTY,
 	CHART_FLOOR,
 	CHART_W,

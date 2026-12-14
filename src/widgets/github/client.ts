@@ -42,12 +42,12 @@
 //
 // No network, no persisted state.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
+import { addDays } from "@whois/domain/time";
 import { replay } from "./replay";
 import {
 	cellAt,
 	centre,
 	type ClientData,
-	daysBefore,
 	type Headline,
 	headline,
 	hexPath,
@@ -97,7 +97,7 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 					name: pr.getAttribute("aria-label") ?? "",
 				},
 				repo: data.repos[k - 1] ?? null,
-				when: i === 0 ? "Today" : shortDate(daysBefore(data.today, i), data.today),
+				when: i === 0 ? "Today" : shortDate(addDays(data.today, -i), data.today),
 			},
 			data,
 		);

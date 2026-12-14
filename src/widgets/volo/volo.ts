@@ -7,6 +7,7 @@
 // filesystem read or API call at render time, and no credential shipped to the
 // client. See tools/volo/lib.mjs for the shape and
 // .github/workflows/nightly.yml for the pipeline.
+import { TIME_ZONE } from "@whois/domain/time";
 import data from "../../data/volo.json";
 
 export type GameResult = "W" | "L" | "T";
@@ -111,7 +112,7 @@ function toSeason(raw: Record<string, unknown>): VoloSeason | null {
 		// Volo runs leagues in several cities and this one's history spans two, so
 		// the machine's zone is the wrong assumption — an 03:00Z game is the
 		// PREVIOUS evening in Pacific, and formatting it naively shows the wrong day.
-		timezone: str(raw.timezone, "America/Los_Angeles"),
+		timezone: str(raw.timezone, TIME_ZONE),
 		status: str(raw.status),
 		team: {
 			name: str(team.name),

@@ -8,7 +8,7 @@ name: Deploy site to Cloudflare Pages
 #                         only content/data changed: build + smoke + deploy, no suite.
 #   workflow_dispatch   → as a master push with code changes.
 # The /ask Worker (worker/) deploys after the site, from master pushes that
-# touch worker/** or a data file it bundles (src/data/posts.json,
+# touch worker/** or what it bundles (packages/**, src/data/posts.json,
 # src/data/bike-stats.csv), and manual runs, only while the repository variable
 # ASK_WORKER_DEPLOY is 'true': see the deploy-worker job. Other data changes
 # never need it: the Worker reads the datasets the site publishes
@@ -66,7 +66,7 @@ jobs:
               - '!src/data/**'
               - '!**/*.md'
             worker:
-              - '{worker/**,src/data/posts.json,src/data/bike-stats.csv}'
+              - '{worker/**,packages/**,src/data/posts.json,src/data/bike-stats.csv}'
               - '!**/*.md'
 
   # Layout invariants that only a real engine can confirm — chiefly the homepage's

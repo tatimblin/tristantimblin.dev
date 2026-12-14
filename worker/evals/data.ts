@@ -8,7 +8,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { memoryLoader, type DataService, type Load } from "../src/core/source";
-import { monthEnd, rideLog, rides, type RideRow, type RidesResult } from "../src/tools/biking";
+import { monthEnd } from "@whois/domain/time";
+import { rideLog, rides, type RideRow, type RidesResult } from "../src/tools/biking";
 import { postsIndex, readWriting, searchPosts, type PostEntry, type SearchArgs, type SearchResult, type WritingResult } from "../src/tools/posts";
 import { recentMonths } from "../src/core/format";
 import { WEEKS_AGO } from "../src/capabilities/bike-rides";

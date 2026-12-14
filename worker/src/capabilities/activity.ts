@@ -17,8 +17,8 @@
 
 import { z } from "zod";
 import { defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
-import { count, miles, monthLabel, prevMonth, shortDate } from "../core/format";
-import { monthEnd } from "../tools/biking";
+import { addDays, mondayOf, monthEnd, prevMonth } from "@whois/domain/time";
+import { count, miles, monthLabel, shortDate } from "../core/format";
 import { bikeMonths, githubContributions, hevyWeeks, type HevyWeek } from "../tools/data";
 import { tally } from "../widgets";
 import { deltaWords, type TallyData } from "../widgets/tally";
@@ -93,9 +93,6 @@ export type ActivityResult = Counted & { source: ActivitySource; measure: Measur
 // DATES ----------------------------------------------------------------------
 
 const DAY_MS = 864e5;
-const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
-/** The Monday of a date's week. */
-const mondayOf = (date: string) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 
 // GYM --------------------------------------------------------------------------
 

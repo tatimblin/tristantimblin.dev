@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { bestDays, entries, monthEnd, monthRides, parseRides, rides, weekSpans, weekTotals } from "./biking";
+import { monthEnd } from "@whois/domain/time";
+import { bestDays, entries, monthRides, parseRides, rides, weekSpans, weekTotals } from "./biking";
 
 const CSV = `date,rides,distance,duration
 2025-11-22,701,937.6,396842

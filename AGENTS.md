@@ -20,6 +20,10 @@ Guidance for AI agents working in this repo.
   consumed as `@whois/*`, source exports, no build step):
   - `@whois/design-system` — the design system (tokens + Astro/CSS components).
   - `wobble-text`, a Web Component.
+- **`packages/domain`** — `@whois/domain` (a workspace package, source
+  exports): what the site, the /ask Worker and the data Worker share.
+  `@whois/domain/time` is the one home for dates: `TIME_ZONE` (Pacific),
+  `localDate`, `addDays`, `mondayOf`, `monthEnd`, `prevMonth`.
 - **The halftone elements live in their own repo**,
   [tatimblin/dotgrid](https://github.com/tatimblin/dotgrid):
   `@tristimb/dotted-grid` (`<dotted-grid>`) and `@tristimb/video-carousel`
