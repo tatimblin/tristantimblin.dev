@@ -3,13 +3,14 @@
 -- history: each run replaces both tables. src/data/volo.json is rebuilt from
 -- them field for field (src/volo/read.ts).
 --
--- No location, and none of the roster: the query asks for neither (tools/volo/
--- fetch.mjs). `raw` keeps what the query returned for the row, for fields not
--- typed yet; it holds the league's display name and deep link (which name
--- the place and the weekday), so nothing public reads it.
+-- No location, and none of the roster: the query asks for neither
+-- (src/volo/lib.ts). `raw` keeps what the query returned for the row, for
+-- fields not typed yet; it holds the league's display name and deep link
+-- (which name the place and the weekday), so nothing public reads it.
 
--- One row a season: a league the account registered in, keyed by Volo's league
--- id. `seq` is the file's order (start date, then Volo's).
+-- PUBLISHED (volo.json), all but `raw`, which is PRIVATE. One row a season:
+-- a league the account registered in, keyed by Volo's league id. `seq`
+-- is the file's order (start date, then Volo's).
 CREATE TABLE volo_seasons (
 	id TEXT PRIMARY KEY,
 	seq INTEGER NOT NULL,
@@ -36,9 +37,10 @@ CREATE TABLE volo_seasons (
 	raw TEXT NOT NULL
 );
 
--- One row a game, keyed by Volo's game id. A game with no recorded result has
--- result, points_for and points_against NULL: unplayed, unscored or
--- postponed, and never a 0–0.
+-- PUBLISHED (volo.json), all but `raw`, which is PRIVATE. One row a game,
+-- keyed by Volo's game id. A game with no recorded result has result,
+-- points_for and points_against NULL: unplayed, unscored or postponed, and
+-- never a 0–0.
 CREATE TABLE volo_games (
 	id TEXT PRIMARY KEY,
 	season_id TEXT NOT NULL REFERENCES volo_seasons (id),

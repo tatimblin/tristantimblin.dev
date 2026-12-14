@@ -132,7 +132,9 @@ they publish only what the site already does.
   byte. A game with no recorded result is null, never 0–0. `raw` keeps the
   league's name and deep link (they name the place), so nothing public
   reads it. No import: every run rewrites the whole history. Tools:
-  `seasons`, `recent`, `next`. To re-seed a stranded token, log in with the
+  `seasons`, `recent` (`limit`, 1 to 20) and `next` (the next fixture, or
+  `game: null`); each answers `through`, the Pacific day of the last run,
+  null before the first. To re-seed a stranded token, log in with the
   volo-sports skill, save its refresh token to a private file, and:
 
   ```sh
