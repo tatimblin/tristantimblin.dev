@@ -14,7 +14,7 @@
 // of the prompt; `cache_creation_input_tokens` were written to the cache
 // (5-minute TTL: 1.25x input); `cache_read_input_tokens` were read from it.
 
-export interface Price {
+interface Price {
 	/** USD per million uncached input tokens. */
 	input: number;
 	/** USD per million output tokens (thinking included). */
@@ -69,14 +69,14 @@ export function costMicros(model: string | null | undefined, u: Usage): number {
  *  MAX_ROUNDS + 1 = 4, ai/converse.ts) taken at a large prompt, all of it
  *  written to the cache, and the whole max_tokens (2,000, ai/claude.ts)
  *  written: 4 x (12,000 x $2.50 + 2,000 x $10) / 1M = $0.20 on Sonnet 5.5. */
-export function turnEstimateMicros(model = "claude-sonnet-5-5", steps = 4, promptTokens = 12_000, maxTokens = 2_000): number {
+function turnEstimateMicros(model = "claude-sonnet-5-5", steps = 4, promptTokens = 12_000, maxTokens = 2_000): number {
 	return steps * costMicros(model, { cache_creation_input_tokens: promptTokens, output_tokens: maxTokens });
 }
 
 export const TURN_ESTIMATE_MICROS = turnEstimateMicros();
 
 /** The default daily cap, in USD, when DAILY_BUDGET_USD isn't set. */
-export const DEFAULT_DAILY_BUDGET_USD = 2;
+const DEFAULT_DAILY_BUDGET_USD = 2;
 
 /** DAILY_BUDGET_USD in micro-dollars: a number of dollars, 0 or more ("0"
  *  turns the model off); anything else (unset, junk) is the default. */

@@ -1,5 +1,5 @@
-// The music capability: what Tristan is playing on Spotify, read from the
-// same live feed the homepage's now-playing card opens
+// The Spotify live feed, for the now_playing capability: what Tristan is
+// playing, read from the same live feed the homepage's now-playing card opens
 // (src/widgets/now-playing/config.ts). The feed is server-sent events; each
 // message is a JSON snapshot of the player. The tool takes the first one and
 // hangs up.
@@ -10,7 +10,7 @@ import { defineLive } from "../core/source";
 export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/";
 /** The feed answers only this site's origin, and a server-side fetch sends
  *  none, so the Worker names it (a browser sets its own and ignores this). */
-export const FEED_ORIGIN = "https://tristantimblin.dev";
+const FEED_ORIGIN = "https://tristantimblin.dev";
 
 export interface NowPlaying {
 	/** Whether a track is playing right now. */
@@ -98,10 +98,9 @@ export async function readNowPlaying(
 	}
 }
 
-/** The feed as a source: read live, a result reused for 20 seconds.
- *  SPOTIFY_SSE_URL in the surface's vars points it elsewhere. */
+/** The feed as a source: read live, a result reused for 20 seconds. */
 export const spotify = defineLive<NowPlaying | null>({
 	name: "spotify",
 	ttlSeconds: 20,
-	read: ({ fetch, env }) => readNowPlaying(fetch, env.SPOTIFY_SSE_URL || SPOTIFY_SSE_URL),
+	read: ({ fetch }) => readNowPlaying(fetch),
 });

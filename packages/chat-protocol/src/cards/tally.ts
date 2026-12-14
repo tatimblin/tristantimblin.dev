@@ -54,13 +54,13 @@ export const TallyData = z.object({
 });
 export type TallyData = z.infer<typeof TallyData>;
 /** "day" or "days", for a value. */
-export const unitFor = (d: Pick<TallyData, "value" | "unit">) => (d.value === 1 ? d.unit.one : d.unit.other);
+const unitFor = (d: Pick<TallyData, "value" | "unit">) => (d.value === 1 ? d.unit.one : d.unit.other);
 
 /** The metric, when the unit doesn't already say it ("rides" after "rides" doesn't repeat). */
 const metricAfter = (d: Pick<TallyData, "metric" | "unit">) => (d.metric === d.unit.one || d.metric === d.unit.other ? "" : d.metric);
 
 /** "Dec 7 – Dec 13, through Dec 11" (rolling, not exact: said). */
-export function windowLine(d: Pick<TallyData, "window" | "exact">): string {
+function windowLine(d: Pick<TallyData, "window" | "exact">): string {
 	const w = d.window;
 	const span = w.from === w.to ? shortDate(w.from) : `${shortDate(w.from)} – ${shortDate(w.to)}`;
 	const parts = [span];

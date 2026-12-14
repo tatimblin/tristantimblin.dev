@@ -44,20 +44,20 @@ export function writingTerms(question: string): string[] {
 
 /** The most articles a reading returns: one, a second within
  *  SECOND_SHARE of the first, a third only within THIRD_SHARE. */
-export const MAX_ARTICLES = 3;
-export const SECOND_SHARE = 0.5;
-export const THIRD_SHARE = 0.85;
+const MAX_ARTICLES = 3;
+const SECOND_SHARE = 0.5;
+const THIRD_SHARE = 0.85;
 /** The most lines, and the share of the best line a line must score. */
-export const MAX_LINES = 3;
-export const LINE_CUT = 0.5;
+const MAX_LINES = 3;
+const LINE_CUT = 0.5;
 /** The least a line must score, rarity-weighted. */
-export const MIN_LINE = 1.5;
+const MIN_LINE = 1.5;
 /** An article's best lines marked in its text, at most. */
-export const MARKED = 3;
+const MARKED = 3;
 /** The most of an article's text a reading carries, in characters. The
  *  longest post (about 7 KB) fits whole; a longer one keeps its intro and
  *  the sections its best lines are in, in order, until this is reached. */
-export const ARTICLE_TEXT_MAX = 9_000;
+const ARTICLE_TEXT_MAX = 9_000;
 
 /** A section of a post: its heading (none for the intro), anchor and
  *  passages. */
@@ -68,7 +68,7 @@ export interface Section {
 }
 
 /** A post's passages grouped by section, in order. */
-export function sectionsOf(e: Pick<PostEntry, "passages">): Section[] {
+function sectionsOf(e: Pick<PostEntry, "passages">): Section[] {
 	const out: Section[] = [];
 	e.passages.forEach((passage, index) => {
 		const last = out.at(-1);
@@ -78,7 +78,7 @@ export function sectionsOf(e: Pick<PostEntry, "passages">): Section[] {
 	return out;
 }
 
-export interface ReadArticle {
+interface ReadArticle {
 	entry: PostEntry;
 	/** Its relevance to the question (0 for one read by name with no
 	 *  question). */
@@ -97,7 +97,7 @@ export interface ReadArticle {
 	partial: boolean;
 }
 
-export interface ReadLine {
+interface ReadLine {
 	entry: PostEntry;
 	passage: Passage;
 	index: number;
@@ -113,7 +113,7 @@ export interface ReadLine {
 	by?: string;
 }
 
-export interface WritingArgs {
+interface WritingArgs {
 	/** The visitor's question, in a few plain words; "" for what a post is
 	 *  about. */
 	question: string;

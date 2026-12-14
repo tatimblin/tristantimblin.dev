@@ -7,6 +7,7 @@
 // each day up to yesterday. cardModel() computes all of it; the page
 // renders the last day's and hands the rest to ./client.ts, which only looks
 // it up as the chart is scrubbed.
+import { listOf } from "@whois/chat-protocol/format";
 import { addDays } from "@whois/domain/time";
 import data from "../../data/hevy.json";
 import {
@@ -96,7 +97,6 @@ const GROUP_NAMES: Record<string, string> = {
 };
 const groupName = (g: string) => GROUP_NAMES[g] ?? g.replace(/_/g, " ");
 /** "a", "a and b", "a, b and c". */
-const list = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 /** The figure's regions, for the alt's "legs cooling". */
 const REGIONS: [string, string[]][] = [
@@ -125,7 +125,7 @@ export function heatAlt(heat: Record<string, number>): string {
 	const cooling = REGIONS.filter(([, gs]) => !gs.some((g) => hottest.includes(g)) && level(gs) < COOLING).map(
 		([name]) => name,
 	);
-	return `${lead}: ${list(hottest.map(groupName))} hottest${cooling.length ? `; ${list(cooling)} cooling` : ""}`;
+	return `${lead}: ${listOf(hottest.map(groupName))} hottest${cooling.length ? `; ${listOf(cooling)} cooling` : ""}`;
 }
 
 /** A week's effort against the week before: "↑12%", "↓3%", "±0%"; "–" with

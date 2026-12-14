@@ -25,7 +25,7 @@ import type { ReserveResult, SettleResult, Status } from "./ledger";
 import { TURN_ESTIMATE_MICROS } from "./pricing";
 
 /** The Budget Durable Object's RPC methods, as a stub gives them. */
-export interface BudgetStub {
+interface BudgetStub {
 	reserve(id: string, estimateMicros: number): Promise<ReserveResult>;
 	settle(id: string, actualMicros: number): Promise<SettleResult>;
 	status(): Promise<Status>;
@@ -41,7 +41,7 @@ export const BUDGET_INSTANCE = "global";
 export const SPENT = "I've used up today's thinking budget. Try a suggestion, or come back tomorrow.";
 export const UNREACHABLE = "I can't think right now. Try a suggestion, or come back in a little while.";
 
-export interface GateOptions {
+interface GateOptions {
 	/** The binding; missing means fail closed. */
 	budget: BudgetNamespace | undefined;
 	/** This turn's reservation id. */

@@ -20,7 +20,7 @@ describe("now_playing", () => {
 		expect(o.ok).toBe(true);
 		expect(o.text).toBe("Right now I'm listening to New Slang by The Shins.");
 		expect(o.widgets).toEqual([
-			{ kind: "stat", v: 1, data: { name: "music", title: "spotify · now playing", display: "New Slang", caption: "The Shins" }, text: "spotify · now playing: New Slang (The Shins)" },
+			{ kind: "stat", v: 1, data: { name: "spotify", title: "spotify · now playing", display: "New Slang", caption: "The Shins" }, text: "spotify · now playing: New Slang (The Shins)" },
 		]);
 		expect(grounded(o)).toEqual([]);
 	});
@@ -28,7 +28,7 @@ describe("now_playing", () => {
 		const o = await run(feed(async () => ({ playing: false, track: "New Slang", artists: "The Shins", album: "Oh, Inverted World", url: "https://open.spotify.com/track/x" })));
 		expect(o.text).toBe("Nothing's playing right now. The last thing I played was New Slang by The Shins.");
 		expect(o.widgets[0]!.data).toEqual({
-			name: "music",
+			name: "spotify",
 			title: "spotify · last played",
 			display: "New Slang",
 			caption: "The Shins · Oh, Inverted World",

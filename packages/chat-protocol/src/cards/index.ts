@@ -7,16 +7,16 @@
 import type { DefinedCard } from "./define";
 import { film } from "./film";
 import { list } from "./list";
-import { quoteLine } from "./quote";
+import { quote } from "./quote";
 import { stat } from "./stat";
 import { tally } from "./tally";
 
-export { film, list, quoteLine, stat, tally };
+export { film, list, quote, stat, tally };
 export type { DefinedCard, Widget } from "./define";
 
 export const CARDS: ReadonlyMap<string, DefinedCard> = (() => {
 	const m = new Map<string, DefinedCard>();
-	for (const w of [stat, list, quoteLine, tally, film] as DefinedCard[]) {
+	for (const w of [stat, list, quote, tally, film] as DefinedCard[]) {
 		if (m.has(w.key)) throw new Error(`duplicate widget ${w.key}`);
 		m.set(w.key, w);
 	}

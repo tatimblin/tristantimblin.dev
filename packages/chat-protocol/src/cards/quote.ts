@@ -35,7 +35,7 @@ export const QuoteLineData = z.object({
 });
 export type QuoteLineData = z.infer<typeof QuoteLineData>;
 
-export const quoteLine = defineCard({
+export const quote = defineCard({
 	kind: "quote",
 	v: 2,
 	schema: QuoteLineData,

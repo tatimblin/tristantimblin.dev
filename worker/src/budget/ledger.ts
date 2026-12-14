@@ -27,7 +27,7 @@ import { utcDay } from "./pricing";
 
 /** Long past the turn's 20s deadline (ai/converse.ts DEADLINE_MS). */
 export const RESERVATION_TTL_MS = 2 * 60 * 1000;
-export const KEEP_DAYS = 35;
+const KEEP_DAYS = 35;
 
 export interface Reservation {
 	id: string;

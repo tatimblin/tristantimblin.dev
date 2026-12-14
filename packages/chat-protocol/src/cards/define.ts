@@ -35,7 +35,7 @@ export interface Widget {
 	text: string;
 }
 
-export interface CardKind<S extends z.ZodType = z.ZodType> {
+interface CardKind<S extends z.ZodType = z.ZodType> {
 	kind: string;
 	v: number;
 	schema: S;

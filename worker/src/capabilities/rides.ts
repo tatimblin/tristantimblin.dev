@@ -5,7 +5,7 @@
 import { addDays, monthEnd, prevMonth } from "@whois/domain/time";
 import { z } from "zod";
 import { defineCapability, none, type None } from "../core/capability";
-import { count, dayRange, longDate, miles, monthLabel, monthsSince, recentMonths, shortDate } from "@whois/chat-protocol/format";
+import { count, dayRange, listOf, longDate, miles, monthLabel, monthsSince, recentMonths, shortDate } from "@whois/chat-protocol/format";
 import { MAX_BEST_SPAN } from "@whois/domain/bike-rules";
 import { bikeBest, bikeMonths, bikeTotals, bikeWeek, type BestDay, type BikeBest, type BikeMonth, type BikeTotals, type BikeWeek, type WeekDay } from "../sources/bike";
 import { list, stat } from "@whois/chat-protocol/cards";
@@ -13,16 +13,16 @@ import { list, stat } from "@whois/chat-protocol/cards";
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
 /** The follow-up that asks for a month: "how much did you ride in October 2026?" */
-export const monthQuestion = (key: string) => `how much did you ride in ${monthLabel(key)}?`;
+const monthQuestion = (key: string) => `how much did you ride in ${monthLabel(key)}?`;
 
 /** The follow-up that asks for 7 days: "how much did you ride this week?",
  *  "… a week ago?", "… 3 weeks ago?" (weeks_ago, by_day). */
-export const weekQuestion = (n: number) =>
+const weekQuestion = (n: number) =>
 	`how much did you ride ${n === 0 ? "this week" : n === 1 ? "a week ago" : `${n} weeks ago`}?`;
 
 /** The follow-up that asks for the best days: "what was your best day
  *  ever?", "… in October 2026?" (view best). */
-export const bestQuestion = (key: string) => `what was your best day ${key === "all" ? "ever" : `in ${monthLabel(key)}`}?`;
+const bestQuestion = (key: string) => `what was your best day ${key === "all" ? "ever" : `in ${monthLabel(key)}`}?`;
 
 /** "october", "2026" → "2026-10"; null for a word that isn't a month. */
 function monthKey(name: string, year: string): string | null {
@@ -147,7 +147,6 @@ const shortRange = (from: string, to: string) => `${shortDate(from)} – ${short
 const sinceLogText = (r: RidesResult) =>
 	`Since then I've ridden ${miles(r.sinceLogStart.miles)} miles over ${count(r.sinceLogStart.rides)} rides. Counting my riding from before the log, my Bay Wheels lifetime total is ${miles(r.miles)} miles over ${count(r.rides)} rides.`;
 
-const listOf = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 /** How far back the by_day view goes, in weeks: a closed list, so the
  *  tool's schema never changes with it. */
@@ -155,7 +154,7 @@ export const WEEKS_AGO = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
 /** The 7 days a result's week covers, as said: "the last 7 days", or "the 7
  *  days from Nov 29 to Dec 5". */
-export const weekName = (r: RidesResult) =>
+const weekName = (r: RidesResult) =>
 	r.weeksAgo ? `the 7 days from ${shortDate(r.week[0]!.date)} to ${shortDate(r.week.at(-1)!.date)}` : "the last 7 days";
 
 const input = (today: string) =>
@@ -205,7 +204,7 @@ const ridesCount = (n: number) => `${count(n)} ride${n === 1 ? "" : "s"}`;
 
 /** The best days, as said: the top entry, honest about a span (days the
  *  log missed, counted together) and that a day's total isn't one ride. */
-export function bestText(r: RidesResult, b: BikeBest): string {
+function bestText(r: RidesResult, b: BikeBest): string {
 	if (!b.known)
 		return b.scope < r.logStart
 			? `My ride log only starts on ${longDate(r.logStart)}, so I can't see ${monthLabel(b.scope)}.`
@@ -438,7 +437,6 @@ export const bikeRides = defineCapability({
 	// so "the last 7 days" passes without making 7 a figure).
 	facts: (r) => {
 		if (!r) return [];
-		if ("none" in r) return r.facts;
 		const t = weekTotals(r.week);
 		return [
 			r.logStart,
@@ -474,11 +472,11 @@ export const bikeRides = defineCapability({
 				: []),
 		];
 	},
-	toText: (r, input) => (!r ? "I can't reach my ride log right now." : "none" in r ? r.none : ridesText(r, input)),
+	toText: (r, input) => (r ? ridesText(r, input) : "I can't reach my ride log right now."),
 	// "total": the miles as a stat, rides and speed (or the month's rides)
 	// under it. "by_day": the last 7 days as a list, whatever the month.
 	toWidget: (r, { view }) => {
-		if (!r || "none" in r) return null;
+		if (!r) return null;
 		if (r.best) return bestWidget(r, r.best);
 		const week = weekTotals(r.week).miles;
 		if (view === "by_day")
@@ -545,8 +543,7 @@ export const bikeRides = defineCapability({
 	// the lifetime. After 7 days: the 7 before them (while the log reaches
 	// them), last month, the lifetime. After the lifetime: this week, last
 	// month, music.
-	followups: ({ month, view, weeks_ago }, res, today) => {
-		const r = res && !("none" in res) ? res : null;
+	followups: ({ month, view, weeks_ago }, r, today) => {
 		const logMonth = r?.logStart.slice(0, 7);
 		// After the best days: the month's total, the month before's best
 		// (while the log reaches it), the best ever. After the best ever:

@@ -32,7 +32,7 @@ export const StatData = z.object({
 export type StatData = z.infer<typeof StatData>;
 
 /** "552.3 mi", the headline with its unit. */
-export const statValue = (d: Pick<StatData, "display" | "unit">) => (d.unit ? `${d.display} ${d.unit}` : d.display);
+const statValue = (d: Pick<StatData, "display" | "unit">) => (d.unit ? `${d.display} ${d.unit}` : d.display);
 
 export const stat = defineCard({
 	kind: "stat",

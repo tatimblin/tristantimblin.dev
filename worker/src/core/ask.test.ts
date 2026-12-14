@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { REGISTRY } from "../capabilities";
-import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
+import { ask, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
 import { memoryLoader, type Load } from "./source";
 import { dataStub } from "../../test-support/data-stub";
 import { parseRides } from "@whois/domain/bike-rules";
-import type { NowPlaying } from "../sources/music";
+import type { NowPlaying } from "../sources/spotify";
 import { checkEvent, decodeEvents, encodeEvent, headingText, type AskEvent, type HeadingEvent } from "@whois/chat-protocol/events";
 
 /** The suggested questions, as offered under an answer, help last. */
@@ -129,7 +129,7 @@ describe("ask", () => {
 		let ev = await all(ask("what are you listening to?", src(np), TODAY));
 		expect(wordsOf(ev)).toBe("Right now I'm listening to New Slang by The Shins.");
 		expect(widgetOf(ev)).toMatchObject({
-			data: { name: "music", display: "New Slang", title: "spotify · now playing", href: "https://open.spotify.com/track/x" },
+			data: { name: "spotify", display: "New Slang", title: "spotify · now playing", href: "https://open.spotify.com/track/x" },
 			text: "spotify · now playing: New Slang (The Shins)",
 		});
 		ev = await all(ask("what are you listening to?", src({ ...np, playing: false }), TODAY));
@@ -233,7 +233,7 @@ describe("ask", () => {
 		};
 		for (const q of [...SUGGESTIONS, "How far have you biked", "  HELP  "]) await all(ask(q, src(), { ...TODAY, model }));
 		expect(calls).toBe(0);
-		expect(isSuggestion("how far have you biked today?")).toBe(false);
+		expect(REGISTRY.isSuggestion("how far have you biked today?")).toBe(false);
 	});
 });
 

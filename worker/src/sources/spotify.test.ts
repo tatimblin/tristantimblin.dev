@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { firstEventData, parseNowPlaying, readNowPlaying } from "./music";
+import { firstEventData, parseNowPlaying, readNowPlaying } from "./spotify";
 
 const MSG = {
 	track: "New Slang",

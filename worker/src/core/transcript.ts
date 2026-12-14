@@ -136,7 +136,7 @@ export async function sign(key: CryptoKey, transcript: Transcript, now = Date.no
 }
 
 /** Why a state was refused. */
-export type Refusal = "shape" | "version" | "expired" | "signature";
+type Refusal = "shape" | "version" | "expired" | "signature";
 
 /** The transcript a state carries, if the Worker signed it, recently, in
  *  this version; else why not. Never throws. */

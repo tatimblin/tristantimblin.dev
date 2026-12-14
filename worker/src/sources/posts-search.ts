@@ -21,33 +21,33 @@ import { DEMO_WORDS, newestFirst, queryTerms, stem, words } from "./posts";
 // (BM25's k1), and the spread counts passages, not mentions.
 
 /** Where a term was found, strongest first. */
-export const FIELDS = ["title", "tags", "description", "headings", "body"] as const;
+const FIELDS = ["title", "tags", "description", "headings", "body"] as const;
 export type Field = (typeof FIELDS)[number];
 
 /** What a term in each of an article's fields of what it is about is
  *  worth: each field counts a term once. The body is scored by BM25. */
-export const WEIGHTS: Record<Exclude<Field, "body">, number> = { title: 10, tags: 8, description: 6, headings: 5 };
+const WEIGHTS: Record<Exclude<Field, "body">, number> = { title: 10, tags: 8, description: 6, headings: 5 };
 /** What a query of two or more terms is worth when every one of them is in
  *  one of an article's phrases (its title, a tag, its description, a
  *  heading): "machine learning" in a tag is what the post is about, where
  *  "machine" and "learn" apart in the prose are a coincidence. */
-export const PHRASE_BONUS = 10;
+const PHRASE_BONUS = 10;
 /** BM25's knobs: term-frequency saturation and length normalisation. */
-export const BM25_K1 = 1.2;
-export const BM25_B = 0.75;
+const BM25_K1 = 1.2;
+const BM25_B = 0.75;
 /** What the body's BM25 (summed over the terms, scaled by the share of
  *  terms the body has) is worth against the fields above. */
-export const BODY_WEIGHT = 3;
+const BODY_WEIGHT = 3;
 /** What each passage a term is in adds, up to SPREAD_CAP passages: an
  *  article that keeps coming back to it beats one that mentions it once. */
-export const SPREAD_WEIGHT = 1;
-export const SPREAD_CAP = 4;
+const SPREAD_WEIGHT = 1;
+const SPREAD_CAP = 4;
 /** The least an article must score to be a match. Below it, nothing. */
-export const MIN_SCORE = 4;
+const MIN_SCORE = 4;
 /** A match must also score this share of the best one. */
-export const RELATIVE_CUT = 0.25;
+const RELATIVE_CUT = 0.25;
 /** The most posts a search returns. */
-export const MAX_RESULTS = 5;
+const MAX_RESULTS = 5;
 
 export type Sort = "relevance" | "newest";
 
@@ -83,7 +83,7 @@ export interface SearchResult {
 }
 
 /** The longest snippet, in characters. */
-export const SNIPPET_MAX = 180;
+const SNIPPET_MAX = 180;
 
 /** The words of an article's fields, as stems. */
 interface Doc {
@@ -164,7 +164,7 @@ export function corpus(index: PostEntry[]): Corpus {
 /** BM25's inverse document frequency: rarer across articles is worth more. */
 export const idf = (n: number, df: number) => Math.log(1 + (n - df + 0.5) / (df + 0.5));
 
-export interface ArticleScore {
+interface ArticleScore {
 	score: number;
 	/** The part of it from what the article is about (title, tags,
 	 *  description, headings). */
@@ -217,7 +217,7 @@ export function articleScore(e: PostEntry, terms: string[], c: Corpus = corpus([
 	return { score, about: Math.round(about * 100) / 100, body: Math.round(body * 100) / 100, found, spread, matched: FIELDS.filter((x) => matched.has(x)) };
 }
 
-export interface RankedArticle extends ArticleScore {
+interface RankedArticle extends ArticleScore {
 	entry: PostEntry;
 }
 
@@ -311,13 +311,13 @@ export function searchPosts(index: PostEntry[], args: SearchArgs): SearchResult 
 /** What a term is worth in a passage: in its section's heading, and per
  *  mention in its text (up to PASSAGE_TEXT_CAP), each times the term's
  *  rarity across the corpus's passages. */
-export const PASSAGE_WEIGHTS = { heading: 3, text: 1 } as const;
-export const PASSAGE_TEXT_CAP = 2;
+const PASSAGE_WEIGHTS = { heading: 3, text: 1 } as const;
+const PASSAGE_TEXT_CAP = 2;
 /** What each term past the first a passage has adds: a passage with more
  *  of the question in it beats one that repeats one word. */
-export const PASSAGE_SPREAD = 2;
+const PASSAGE_SPREAD = 2;
 
-export interface RankedPassage {
+interface RankedPassage {
 	passage: Passage;
 	/** Its place in the post, from 0. */
 	index: number;

@@ -22,8 +22,8 @@ const Primitive = z.union([z.string().max(600), z.number(), z.boolean()]);
 const InputObject = z.record(z.string().max(64), Primitive);
 const InputValue = z.union([Primitive, z.array(z.union([Primitive, InputObject])).max(8)]);
 
-export const TranscriptCall = z.object({ name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), input: z.record(z.string().max(64), InputValue) }).strict();
-export const TranscriptResult = z.object({ content: z.string().max(MAX_RESULT), error: z.boolean().optional() }).strict();
+const TranscriptCall = z.object({ name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), input: z.record(z.string().max(64), InputValue) }).strict();
+const TranscriptResult = z.object({ content: z.string().max(MAX_RESULT), error: z.boolean().optional() }).strict();
 export const TranscriptRound = z
 	.object({ calls: z.array(TranscriptCall).min(1).max(MAX_CALLS), results: z.array(TranscriptResult).max(MAX_CALLS) })
 	.strict()
@@ -46,8 +46,8 @@ export const SignedState = z
 	})
 	.strict();
 
-export type TranscriptCall = z.infer<typeof TranscriptCall>;
-export type TranscriptResult = z.infer<typeof TranscriptResult>;
+type TranscriptCall = z.infer<typeof TranscriptCall>;
+type TranscriptResult = z.infer<typeof TranscriptResult>;
 export type TranscriptRound = z.infer<typeof TranscriptRound>;
 export type TranscriptTurn = z.infer<typeof TranscriptTurn>;
 export type Transcript = z.infer<typeof Transcript>;

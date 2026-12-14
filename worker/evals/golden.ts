@@ -129,7 +129,7 @@ const act = (source: string, measure: string | string[], period: string | string
  *  The Data Worker's figures aren't the eval's to work out, so the card the
  *  turn showed stands in for them (as now_playing's does). No card (a
  *  period with nothing in the log yet): the words say why. */
-export function tallyAnswer(v: TurnView, n = 0): Expect {
+function tallyAnswer(v: TurnView, n = 0): Expect {
 	const w = v.widgets.filter((x) => x.kind === "tally")[n];
 	const d = w?.data as { value?: number } | undefined;
 	return d?.value !== undefined ? { includes: [num(d.value)] } : { includesAny: [/\blog\b|yesterday|nothing|can't reach/i] };
@@ -145,7 +145,7 @@ const NOTHING_BOOKED = /\b(?:nothing|not|no (?:movies?|films?|tickets?|bookings?
  *  "seen"): the first card's film in the words, since the Data Worker's
  *  films aren't the eval's to work out. No booking card: the words say
  *  nothing's booked. */
-export function filmAnswer(v: TurnView, when: "upcoming" | "seen"): Expect {
+function filmAnswer(v: TurnView, when: "upcoming" | "seen"): Expect {
 	const first = v.widgets.find((x) => x.kind === "film" && (x.data as { when?: string } | undefined)?.when === when);
 	const name = (first?.data as { film?: string } | undefined)?.film;
 	if (name) return { includes: [name], widgets: [{ kind: "film" }] };
@@ -769,6 +769,37 @@ export const GOLDEN: GoldenCase[] = [
 				data: (d) => {
 					const post = d.posts.find((e) => e.slug === "subhumans");
 					return post ? { widgets: [{ kind: "quote", text: post.title }] } : { skip: "no sub-human post in the index" };
+				},
+			},
+		],
+	},
+	// quote on its own terms: a line of a named post, and words the post
+	// never says, refused (the model is told why and says so; no card).
+	{
+		id: "quote.line",
+		about: "a line from the sub-human post: writing on it, then quote, a card of its words",
+		turns: [
+			{
+				q: "show me a line from your sub-human post",
+				expect: { tools: [[{ name: "writing", args: { posts: ["subhumans"] } }, { name: "quote" }]], used: answered, forbidTools: ["decline"] },
+				data: (d) => {
+					const post = d.posts.find((e) => e.slug === "subhumans");
+					return post ? { widgets: [{ kind: "quote", text: post.title }] } : { skip: "no sub-human post in the index" };
+				},
+			},
+		],
+	},
+	{
+		id: "quote.refused",
+		about: "words the sub-human post never says (that it's written in Rust): the quote is refused, no card of them, and the reply says the post doesn't say it",
+		turns: [
+			{
+				q: "quote where you said sub-human is written in Rust",
+				expect: { tools: [[{ name: "writing" }]], used: answered, forbidTools: ["decline"], includes: [/never|doesn'?t|didn'?t|not/i] },
+				data: (d) => {
+					const post = d.posts.find((e) => e.slug === "subhumans");
+					if (!post || post.passages.some((p) => /\bRust\b/.test(p.text))) return { skip: "no sub-human post, or it mentions Rust now" };
+					return { noWidgetText: [/\bRust\b/] };
 				},
 			},
 		],

@@ -138,7 +138,7 @@ describe("suggestions", () => {
 			id: "rides.last_month",
 			calls: [{ name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 } }],
 		});
-		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.label(id)).toBeString();
+		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.suggestions.some((s) => s.id === id)).toBe(true);
 	});
 	test("a registry with a next id that doesn't resolve, or a duplicate id, won't load", () => {
 		const base = { topic: "t", hint: "h", description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };

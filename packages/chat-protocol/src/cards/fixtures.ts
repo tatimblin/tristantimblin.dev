@@ -10,7 +10,7 @@ import type { QuoteLineData } from "./quote";
 import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
 
-export interface Fixture<T> {
+interface Fixture<T> {
 	full: T;
 	minimal: T;
 }

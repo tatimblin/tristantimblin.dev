@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 import { defineCapability, none, type None, type ToolContext } from "../core/capability";
-import { shortDate } from "@whois/chat-protocol/format";
+import { listOf, shortDate } from "@whois/chat-protocol/format";
 import { isHttpsUrl } from "@whois/chat-protocol/url";
 import type { AmcFilm } from "@whois/domain/amc";
 import { amcRecent, amcUpcoming } from "../sources/amc";
@@ -16,10 +16,10 @@ export const WHEN = ["next", "recent"] as const;
 export type When = (typeof WHEN)[number];
 
 /** How many films one answer may show: a card each. */
-export const FILM_LIMITS = [1, 2, 3] as const;
+const FILM_LIMITS = [1, 2, 3] as const;
 
 /** One film as its card shows it: the film's name, when, and its links. */
-export interface FilmCard {
+interface FilmCard {
 	name: string;
 	date: string;
 	day: string;
@@ -47,21 +47,17 @@ export function filmCard(f: AmcFilm): FilmCard {
 }
 
 /** The films, or nothing booked or seen yet. */
-export type MoviesResult = { when: When } & ({ films: FilmCard[] } | None);
+type MoviesResult = { when: When } & ({ films: FilmCard[] } | None);
 
 /** "Hamnet on Saturday, Dec 19". */
 const on = (f: FilmCard) => `${f.name} on ${f.day}, ${shortDate(f.date)}`;
-/** "a, b and c". */
-const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : (xs[0] ?? ""));
-
 /** The template sentence. */
-export function moviesText(r: MoviesResult | null): string {
+function moviesText(r: Exclude<MoviesResult, None> | null): string {
 	if (!r) return "I can't reach my movie log right now.";
-	if ("none" in r) return r.none;
 	// Never empty: an empty answer is none.
 	const [first, ...rest] = r.films as [FilmCard, ...FilmCard[]];
-	if (r.when === "next") return `I'm booked to see ${on(first)}${rest.length ? `, then ${and(rest.map(on))}` : ""}.`;
-	return rest.length ? `Lately I've seen ${and(r.films.map(on))}.` : `The last movie I saw was ${on(first)}.`;
+	if (r.when === "next") return `I'm booked to see ${on(first)}${rest.length ? `, then ${listOf(rest.map(on))}` : ""}.`;
+	return rest.length ? `Lately I've seen ${listOf(r.films.map(on))}.` : `The last movie I saw was ${on(first)}.`;
 }
 
 async function read(when: When, limit: number, ctx: ToolContext): Promise<MoviesResult> {
@@ -96,10 +92,10 @@ export const movies = defineCapability({
 				? { when: r.when, films: [], note: r.note }
 				: { when: r.when, films: r.films.map(({ name, date, day, genre }) => ({ name, date, day, ...(genre ? { genre } : {}) })) }
 			: null,
-	facts: (r) => (!r ? [] : "none" in r ? r.facts : r.films.flatMap((f) => [f.name, f.date, shortDate(f.date), f.day, ...(f.genre ? [f.genre] : [])])),
+	facts: (r) => (!r ? [] : r.films.flatMap((f) => [f.name, f.date, shortDate(f.date), f.day, ...(f.genre ? [f.genre] : [])])),
 	toText: (r) => moviesText(r),
 	toWidget: (r) =>
-		r && !("none" in r)
+		r
 			? r.films.map((f) =>
 					film.make({
 						name: "amc",

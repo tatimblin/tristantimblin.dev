@@ -20,7 +20,7 @@ export const forQuote = (s: string) =>
 
 /** `forQuote` of a text, with where each of its characters came from in
  *  the text, so a match maps back to the words as written. */
-export function quoteIndex(text: string): { norm: string; at: number[] } {
+function quoteIndex(text: string): { norm: string; at: number[] } {
 	let norm = "";
 	const at: number[] = [];
 	for (let i = 0; i < text.length; i++) {
@@ -49,11 +49,11 @@ export function quoteIndex(text: string): { norm: string; at: number[] } {
 /** What may wrap a quote's words without being them. */
 const QUOTE_EDGES = /^[\s"'“”‘’.…,;:!?-]+|[\s"'“”‘’.…,;:!?-]+$/g;
 /** The fewest words a quote may have. */
-export const QUOTE_MIN_WORDS = 5;
+const QUOTE_MIN_WORDS = 5;
 /** The longest a snapped quote may be; past it, the exact run is kept. */
 export const QUOTE_MAX = 420;
 
-export type QuoteMatch =
+type QuoteMatch =
 	| { ok: true; passage: Passage; index: number; text: string }
 	| { ok: false; reason: string };
 

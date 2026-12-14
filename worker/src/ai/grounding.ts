@@ -240,7 +240,7 @@ export function quotesIn(sentence: string): string[] {
 
 /** The fewest words each piece of a quote cut by an ellipsis must have: a
  *  lone word either side of "…" ("a … the") would match anywhere. */
-export const MIN_PIECE_WORDS = 2;
+const MIN_PIECE_WORDS = 2;
 
 /** True when `pieces` are all in `source`, in order, apart. */
 function inOrder(source: string, pieces: string[]): boolean {

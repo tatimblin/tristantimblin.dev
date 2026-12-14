@@ -3,7 +3,7 @@
 // rules every kind keeps are in conformance.test.ts.
 
 import { describe, expect, test } from "bun:test";
-import { CARDS, cardKind, film, list, quoteLine, stat, tally } from ".";
+import { CARDS, cardKind, film, list, quote, stat, tally } from ".";
 import { FIXTURES } from "./fixtures";
 import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
@@ -70,7 +70,7 @@ describe("list@1", () => {
 });
 
 describe("quote@2", () => {
-	const ok = (d: unknown) => quoteLine.schema.safeParse(d).success;
+	const ok = (d: unknown) => quote.schema.safeParse(d).success;
 	const LINE = FIXTURES["quote@2"].full;
 	test("rejects a slug or anchor that isn't one", () => {
 		expect(ok({ ...LINE, slug: "../etc" })).toBe(false);
