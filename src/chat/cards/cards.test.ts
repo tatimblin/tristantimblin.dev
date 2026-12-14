@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { CARDS } from "@whois/chat-protocol/cards";
 import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 import type { WidgetEvent } from "@whois/chat-protocol/events";
@@ -47,6 +47,10 @@ class FakeElement {
 
 beforeAll(() => {
 	Object.assign(globalThis, { document: { createElement: (tag: string) => new FakeElement(tag) } });
+});
+// Other files' code (prism) checks for a document: leave none behind.
+afterAll(() => {
+	delete (globalThis as { document?: unknown }).document;
 });
 
 const fixtures: Record<string, { full: unknown; minimal: unknown }> = FIXTURES;
