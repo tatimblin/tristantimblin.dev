@@ -6,6 +6,7 @@
   "exports": {
     "./amc": "./src/amc.ts",
     "./bike": "./src/bike.ts",
+    "./github": "./src/github.ts",
     "./time": "./src/time.ts"
   },
   "files": [

@@ -14,7 +14,9 @@ const login = async (db: DB) =>
 
 /** Contributions over the last `days` days (default 30, up to 730): the
  *  total, active days, the busiest day, and commits by language and by
- *  public project. */
+ *  public project. /ask reads this answer (@whois/domain/github), and the
+ *  two Workers deploy apart, so its keys (`to`, the camelCase ones, the
+ *  short empty answer) change only by a both-shapes step first. */
 export async function contributions(db: DB, input: { days?: unknown }) {
 	const n = wholeNumber(input.days, "days", { max: 730, dflt: 30 });
 	const last = await db.prepare("SELECT max(date) AS d FROM github_days").first<{ d: string | null }>();
@@ -59,26 +61,27 @@ export async function contributions(db: DB, input: { days?: unknown }) {
 }
 
 /** The current and longest runs of days with a contribution, over every
- *  day stored. Today with none yet doesn't break the current one. */
+ *  day stored (`from` to `through`). Today with none yet doesn't break the
+ *  current one. Nothing stored: the same keys, `through` null. */
 export async function streaks(db: DB) {
 	const { results } = await db.prepare("SELECT date, count FROM github_days ORDER BY date").all<{ date: string; count: number }>();
-	if (!results.length) return { days: 0 };
-	let longest = { days: 0, from: "", to: "" };
-	let run = { days: 0, from: "", to: "" };
+	if (!results.length) return { from: null, through: null, active: 0, contributions: 0, current: { days: 0 }, longest: null };
+	let longest = { days: 0, from: "", through: "" };
+	let run = { days: 0, from: "", through: "" };
 	let prev = "";
 	for (const d of results) {
 		if (d.count > 0) {
-			run = run.days && prev === dayBefore(d.date, 1) ? { ...run, days: run.days + 1, to: d.date } : { days: 1, from: d.date, to: d.date };
+			run = run.days && prev === dayBefore(d.date, 1) ? { ...run, days: run.days + 1, through: d.date } : { days: 1, from: d.date, through: d.date };
 			if (run.days > longest.days) longest = run;
 			prev = d.date;
 		}
 	}
 	const last = results.at(-1)!;
-	const live = run.days && (run.to === last.date || (run.to === dayBefore(last.date, 1) && last.count === 0));
+	const live = run.days && (run.through === last.date || (run.through === dayBefore(last.date, 1) && last.count === 0));
 	return {
-		since: results[0]!.date,
+		from: results[0]!.date,
 		through: last.date,
-		activeDays: results.filter((d) => d.count > 0).length,
+		active: results.filter((d) => d.count > 0).length,
 		contributions: results.reduce((s, d) => s + d.count, 0),
 		current: live ? run : { days: 0 },
 		longest: longest.days ? longest : null,
@@ -105,5 +108,5 @@ export async function upstream(db: DB, input: { limit?: unknown }) {
 		.prepare("SELECT repo, number, url, occurred_at FROM github_prs WHERE lower(owner) != lower(?1) ORDER BY occurred_at DESC LIMIT ?2")
 		.bind(await login(db), limit)
 		.all<{ repo: string; number: number; url: string; occurred_at: number }>();
-	return { pullRequests: results.map((r) => ({ date: localDate(new Date(r.occurred_at * 1000)), repo: r.repo, number: r.number, url: r.url })) };
+	return { pulls: results.map((r) => ({ date: localDate(new Date(r.occurred_at * 1000)), repo: r.repo, number: r.number, url: r.url })) };
 }

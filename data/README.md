@@ -51,10 +51,18 @@ they publish only what the site already does.
   (`hevy_workouts`, `hevy_sets`, `hevy_templates`), for future cards; the
   snapshot runs `src/hevy/rules.ts` `summarise()` on them, aggregates
   only. Tools: `weeks`, `muscles`, `status`.
-- **github** (`src/github/`, secret `GITHUB_TOKEN`). Contribution days,
-  repos, commits and upstream PRs; private repos are stored by hashed id,
-  never by name. Snapshot: `summarise.ts` `summarise()`.
-  Tools: `contributions`, `streaks`, `stars`, `upstream`.
+- **github** (`src/github/`, secret `GITHUB_TOKEN`). The GraphQL API
+  (`api.ts`, which refuses an empty calendar: a broken token reads as one)
+  gives two years of contribution days, commits by repository, the past
+  year's upstream PRs and his public repositories' stars; `collect.ts`
+  writes them in one batch. A private repository is stored by hashed id,
+  visibility and language only, never by name, and its PRs not at all. The
+  snapshot (`read.ts`) is `summarise.ts` `summarise()`, which holds
+  `github.json`'s privacy rules. Tools (`tools.ts`, schemas in
+  `packages/domain/src/github.ts`): `contributions({ days })` (/ask reads
+  it, so its `to` and empty `{ days, contributions: 0 }` stay until a
+  both-shapes step), `streaks()` (`from`/`through`, `active`, `current`,
+  `longest`), `stars({ limit })` and `upstream({ limit })` (`pulls`).
 - **pageviews** (`src/pageviews/`, secret `GOATCOUNTER_TOKEN`, var
   `GOATCOUNTER_CODE`). Daily visitors for every path. The snapshot is
   unfiltered; the site build keeps only real posts and demos with
