@@ -11,7 +11,7 @@ import { stat } from "./stat";
 import { tally } from "./tally";
 
 export { box, film, list, quote, quoteLine, stat, tally };
-export type { AnsiContext, DefinedWidget, Widget } from "./define";
+export type { DefinedWidget, Widget } from "./define";
 
 export const WIDGETS: ReadonlyMap<string, DefinedWidget> = (() => {
 	const m = new Map<string, DefinedWidget>();

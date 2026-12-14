@@ -10,7 +10,6 @@
 
 import { z } from "zod";
 import { HttpsUrl } from "../core/url";
-import { cells, frame, inner, pad, rowCells, truncate, type Row } from "./ansi";
 import { defineWidget } from "./define";
 
 /** A styling hook: which source drew it (`biking`, `music`). Not content. */
@@ -46,25 +45,5 @@ export const stat = defineWidget({
 		if (d.caption) s += ` (${d.caption})`;
 		if (d.items?.length) s += `. ${d.items.map((i) => `${i.label}: ${i.value}`).join(", ")}`;
 		return s;
-	},
-	ansi: (d, ctx) => {
-		const room = inner(ctx);
-		const rows: Row[] = [[{ text: d.value, tone: "bold", href: d.href }, ...(d.unit ? [{ text: ` ${d.unit}` }] : [])]];
-		if (d.items?.length) {
-			// On one line when they fit, else one a line with the labels lined up.
-			const sep = ctx.unicode ? " · " : " / ";
-			const one: Row = d.items.flatMap((it, i) => [
-				...(i ? [{ text: sep, tone: "dim" as const }] : []),
-				{ text: it.label, tone: "dim" as const },
-				{ text: ` ${it.value}` },
-			]);
-			if (rowCells(one) <= room) rows.push(one);
-			else {
-				const lw = Math.min(Math.max(...d.items.map((i) => cells(i.label))), Math.floor(room / 2));
-				for (const it of d.items) rows.push([{ text: pad(truncate(it.label, lw, ctx.unicode), lw), tone: "dim" }, { text: `  ${it.value}` }]);
-			}
-		}
-		if (d.caption) rows.push([{ text: d.caption, tone: "dim" }]);
-		return frame(d.title, rows, ctx);
 	},
 });

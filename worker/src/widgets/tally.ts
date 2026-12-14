@@ -25,7 +25,6 @@
 import { z } from "zod";
 import { shortDate } from "../core/format";
 import { HttpsUrl } from "../core/url";
-import { cells, frame, inner, pad, rowCells, truncate, type Row } from "./ansi";
 import { defineWidget } from "./define";
 import { StatFigure, WidgetName } from "./stat";
 
@@ -110,23 +109,5 @@ export const tally = defineWidget({
 		if (d.items?.length) s += `. ${d.items.map((i) => `${i.label}: ${i.value}`).join(", ")}`;
 		if (d.caption) s += `. ${d.caption}`;
 		return s;
-	},
-	ansi: (d, ctx) => {
-		const room = inner(ctx);
-		const sep = ctx.unicode ? " · " : " / ";
-		const rows: Row[] = [[{ text: d.display, tone: "bold", href: d.href }, { text: ` ${unitFor(d)}` }, ...(metricAfter(d) ? [{ text: ` ${metricAfter(d)}`, tone: "dim" as const }] : [])]];
-		rows.push([{ text: windowLine(d), tone: "dim" }]);
-		if (d.target) rows.push([{ text: d.target.label, tone: "dim" }, { text: ` ${d.target.value}` }]);
-		if (d.compare) rows.push([{ text: d.compare.label, tone: "dim" }, { text: ` ${d.compare.display}` }, { text: ` (${deltaWords(d.compare.delta)})`, tone: "dim" }]);
-		if (d.items?.length) {
-			const one: Row = d.items.flatMap((it, i) => [...(i ? [{ text: sep, tone: "dim" as const }] : []), { text: it.label, tone: "dim" as const }, { text: ` ${it.value}` }]);
-			if (rowCells(one) <= room) rows.push(one);
-			else {
-				const lw = Math.min(Math.max(...d.items.map((i) => cells(i.label))), Math.floor(room / 2));
-				for (const it of d.items) rows.push([{ text: pad(truncate(it.label, lw, ctx.unicode), lw), tone: "dim" }, { text: `  ${it.value}` }]);
-			}
-		}
-		if (d.caption) rows.push([{ text: d.caption, tone: "dim" }]);
-		return frame(d.title, rows, ctx);
 	},
 });

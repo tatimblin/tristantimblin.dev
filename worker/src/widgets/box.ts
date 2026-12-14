@@ -4,7 +4,6 @@
 
 import { z } from "zod";
 import { HttpsUrl } from "../core/url";
-import { frame, inner, rowCells, type Row } from "./ansi";
 import { defineWidget } from "./define";
 
 /** One row of a box's short list. */
@@ -34,15 +33,4 @@ export const box = defineWidget({
 	v: 1,
 	schema: BoxData,
 	text: boxText,
-	ansi: (d, ctx) => {
-		const rows: Row[] = [[{ text: d.value, tone: "bold", href: d.href }]];
-		if (d.caption) rows.push([{ text: d.caption, tone: "dim" }]);
-		if (d.items?.length) {
-			const sep = ctx.unicode ? " · " : " / ";
-			const one: Row = d.items.flatMap((it, i) => [...(i ? [{ text: sep, tone: "dim" as const }] : []), { text: `${it.label} ${it.value}` }]);
-			if (rowCells(one) <= inner(ctx)) rows.push(one);
-			else for (const it of d.items) rows.push([{ text: `${it.label} ${it.value}` }]);
-		}
-		return frame(d.title, rows, ctx);
-	},
 });

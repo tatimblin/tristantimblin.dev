@@ -5,8 +5,7 @@ import { checkEvent, type AskEvent } from "../core/events";
 import { memoryLoader } from "../core/source";
 import { SNAPSHOTS } from "../snapshots";
 import { postsIndex, type PostEntry } from "../tools/posts";
-import { list, type AnsiContext } from "../widgets";
-import { cells, plain } from "../widgets/ansi";
+import { list } from "../widgets";
 import { unknownNames, ungrounded } from "../ai/shared";
 import { DEMO_QUESTION, parseTagQuestion, postsText, tagQuestion } from "./posts";
 
@@ -177,18 +176,9 @@ describe("free questions and follow-ups", () => {
 	});
 });
 
-describe("the card in a terminal", () => {
-	const CTXS: AnsiContext[] = [40, 80].map((width) => ({ width, color: "256", unicode: true, osc8: true }));
-	test("every row a link, every line within its width", async () => {
+describe("the card", () => {
+	test("its text, one plain line", async () => {
 		const o = await run({ sort: "newest", limit: 3 });
-		const d = rows(o);
-		for (const c of CTXS) {
-			const lines = list.ansi(d, c);
-			for (const l of lines) expect(cells(plain(l))).toBeLessThanOrEqual(c.width);
-			// One OSC 8 link per row.
-			expect(lines.join("\n").match(/\u001b\]8;;https:\/\/tristantimblin\.dev\/(?:txt|demo)\/[a-z-]+\//g)).toHaveLength(d.items.length);
-			expect(lines.map(plain).join("\n")).toMatchSnapshot();
-		}
 		expect(o.widgets[0]!.text).toBe("writing · latest: Sutro: demo / 002 (Sep 2026), Asserting on Agent Behavior: txt / 002 (Feb 2026), Trie type-ahead: demo / 001 (Nov 2023)");
 	});
 });

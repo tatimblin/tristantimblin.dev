@@ -13,7 +13,6 @@
 
 import { z } from "zod";
 import { HttpsUrl } from "../core/url";
-import { frame, inner, wrap, type Row } from "./ansi";
 import { defineWidget } from "./define";
 import { WidgetName } from "./stat";
 
@@ -47,19 +46,6 @@ export const quote = defineWidget({
 	schema: QuoteData,
 	// "Title (txt / 005 · Oct 2026): “words” (How it's built); “more” (Intro)"
 	text: (d) => `${d.title}${d.meta ? ` (${d.meta})` : ""}: ${d.items.map((i) => `“${i.text}”${i.cite ? ` (${i.cite})` : ""}`).join("; ")}`,
-	ansi: (d, ctx) => {
-		const room = inner(ctx);
-		const bar = ctx.unicode ? "│ " : "| ";
-		const dash = ctx.unicode ? "— " : "- ";
-		const rows: Row[] = [];
-		if (d.meta) rows.push([{ text: d.meta, tone: d.href ? "link" : "dim", href: d.href }]);
-		d.items.forEach((it, i) => {
-			if (i > 0 || d.meta) rows.push([]);
-			for (const line of wrap(it.text, Math.max(1, room - bar.length))) rows.push([{ text: bar, tone: "dim" }, { text: line }]);
-			if (it.cite) rows.push([{ text: `  ${dash}` }, { text: it.cite, tone: it.href ? "link" : "dim", href: it.href }]);
-		});
-		return frame(d.title, rows, ctx);
-	},
 });
 
 // kind "quote" v2: ONE line quoted from one post, the card a quote. The
@@ -105,14 +91,4 @@ export const quoteLine = defineWidget({
 	schema: QuoteLineData,
 	// "“words” — Title, Feb 2, 2026 (https://…#section)"
 	text: (d) => `“${d.text}” — ${d.post}, ${d.date} (${d.href})`,
-	ansi: (d, ctx) => {
-		const room = inner(ctx);
-		const bar = ctx.unicode ? "│ " : "| ";
-		const dash = ctx.unicode ? "— " : "- ";
-		const rows: Row[] = [];
-		for (const line of wrap(d.text, Math.max(1, room - bar.length))) rows.push([{ text: bar, tone: "dim" }, { text: line }]);
-		const from = wrap(`${d.post} · ${d.date}`, Math.max(1, room - 2 - dash.length));
-		from.forEach((line, i) => rows.push([{ text: i ? `  ${" ".repeat(dash.length)}` : `  ${dash}` }, { text: line, tone: "link", href: d.href }]));
-		return frame(d.title, rows, ctx);
-	},
 });

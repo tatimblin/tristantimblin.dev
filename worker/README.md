@@ -109,8 +109,7 @@ dataset has one). The site publishes it and the page bundles it with no
 further change.
 
 Widgets come in kinds, each one module in `src/widgets/` (`stat`, `list`, and
-the old `box`): a zod schema for its data, a plain-text fallback, and a pure
-ANSI renderer that never exceeds the terminal's width.
+the old `box`): a zod schema for its data and a plain-text fallback.
 
 ## Who answers what
 

@@ -1,12 +1,10 @@
-// The kinds the newer tools draw (tally@1, film@1): their text, their ANSI
-// (every line within its width, snapshotted), and what their schemas refuse.
+// The kinds the newer tools draw (tally@1, film@1): their text and what
+// their schemas refuse.
 // The older kinds' tests are in widgets.test.ts.
 
 import { describe, expect, test } from "bun:test";
-import stringWidth from "string-width";
 import { checkEvent, type WidgetEvent } from "../core/events";
-import { plain } from "./ansi";
-import type { AnsiContext, DefinedWidget } from "./define";
+import type { DefinedWidget } from "./define";
 import type { FilmData } from "./film";
 import { film, tally } from "./index";
 import type { TallyData } from "./tally";
@@ -63,27 +61,8 @@ export const CASES: [DefinedWidget, unknown[]][] = [
 	[film as DefinedWidget, [FILM_SEEN, FILM_BOOKED]],
 ];
 
-const show = (lines: string[]) => "\n" + lines.join("\n").replaceAll("\x1b", "\\e") + "\n";
-const seen = (line: string) => stringWidth(plain(line));
-
 for (const [kind, data] of CASES)
 	describe(`${kind.key}`, () => {
-		test("ansi: every line within its width, at every width", () => {
-			for (let width = 1; width <= 130; width += width < 24 ? 1 : 7)
-				for (const color of ["none", "truecolor"] as const)
-					for (const unicode of [true, false]) {
-						const ctx: AnsiContext = { width, color, unicode, osc8: color !== "none" };
-						for (const d of data) {
-							const lines = kind.ansi(d, ctx);
-							expect(lines.length).toBeGreaterThan(0);
-							expect(lines.filter((l) => seen(l) > width)).toEqual([]);
-						}
-					}
-		});
-		test("ansi snapshot at 40 and 80 columns", () => {
-			const out = [40, 80].flatMap((width) => data.map((d) => show(kind.ansi(d, { width, color: "256", unicode: true, osc8: true }))));
-			expect(out.join("")).toMatchSnapshot();
-		});
 		test("make writes its text; checkEvent reads it", () => {
 			for (const d of data) {
 				const w = kind.make(d);
