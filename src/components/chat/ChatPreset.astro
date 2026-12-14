@@ -1,0 +1,19 @@
+---
+// The chat's look before first paint: data-preset on <html>
+// (theme/design-system/src/tokens/presets.css), from the tab's last
+// (sessionStorage "chat-preset", which src/chat/look.ts writes), else
+// paper. Inline, so it runs on a load and again after every swap onto a
+// chat page (the tray's pages too, which carry the chat behind them). The
+// client then settles it from the session (?s=), if any.
+---
+
+<script is:inline>
+	(function () {
+		var p = "paper";
+		try {
+			p = sessionStorage.getItem("chat-preset") || p;
+		} catch (e) {}
+		if (!/^(paper|night|sky|matcha)$/.test(p)) p = "paper";
+		document.documentElement.setAttribute("data-preset", p);
+	})();
+</script>

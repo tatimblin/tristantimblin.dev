@@ -14,6 +14,16 @@
 [data-theme="dark"] {
 	color-scheme: dark;
 
+	/* WHISPER — /chat's palette (presets.css), as light.css names it: dark
+	   paper, light ink; the grain is screened in, and the art isn't blended. */
+	--whisper-paper: #151411;
+	--whisper-ink: #ece5d8;
+	--whisper-soft: #9a9284;
+	--whisper-accent: #c9762a;
+	--whisper-line: #34312c;
+	--whisper-blend: screen;
+	--whisper-art-blend: normal;
+
 	/* SURFACES. */
 	--background: #151412;
 	--card-background: #1c1b18;

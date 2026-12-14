@@ -11,6 +11,18 @@
 [data-theme="light"] {
 	color-scheme: light;
 
+	/* WHISPER — /chat's palette (presets.css): paper, ink, the soft ink of
+	   its asides, the accent of its prompt, a hairline. The paper preset in
+	   this theme; the other presets are the same in both. The grain and the
+	   art are multiplied into paper. */
+	--whisper-paper: #f5f1e8;
+	--whisper-ink: #2c2722;
+	--whisper-soft: #8a8173;
+	--whisper-accent: #c9762a;
+	--whisper-line: #ddd5c6;
+	--whisper-blend: multiply;
+	--whisper-art-blend: multiply;
+
 	/* SURFACES. The page, a panel on it, the tint a panel fades into. */
 	--background: #fff8eb;
 	--card-background: #fdfdfd;

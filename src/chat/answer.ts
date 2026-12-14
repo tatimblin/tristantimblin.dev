@@ -13,12 +13,15 @@ export const UNREACHABLE = "I couldn't reach my server just now. Try again in a 
 /** Draws `events` into `turn`, keeping each `state` event in `talk`. An
  *  answer that ends with no state drops it: the Worker refused the state,
  *  or has no key and answers one question at a time. `stopped`: the page
- *  was torn down, so nothing more is drawn. */
+ *  was torn down, so nothing more is drawn. `see` is shown every other
+ *  event first (the session, the theme card: look.ts); a `session` event
+ *  isn't drawn. */
 export async function drawAnswer(
 	turn: Pick<Turn, "drawn" | "draw" | "note" | "reset">,
 	events: AsyncIterable<AskEvent>,
 	talk: Conversation,
 	stopped: () => boolean,
+	see?: (e: AskEvent) => void,
 ): Promise<void> {
 	try {
 		let kept = false;
@@ -29,6 +32,8 @@ export async function drawAnswer(
 				kept = true;
 				continue;
 			}
+			see?.(e);
+			if (e.type === "session") continue;
 			await turn.draw(e);
 		}
 		if (!kept) talk.set(null);

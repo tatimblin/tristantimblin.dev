@@ -13,9 +13,10 @@ import { listCard } from "./list";
 import { quoteCard } from "./quote";
 import { renderSkeleton } from "./skeleton";
 import { statCard } from "./stat";
+import { themeCard } from "./theme";
 
 /** The kinds with a designed card. */
-export const STYLED: ReadonlyMap<string, Render> = new Map([statCard, listCard, quoteCard]);
+export const STYLED: ReadonlyMap<string, Render> = new Map([statCard, listCard, quoteCard, themeCard]);
 
 /** `kind@v`'s renderer: its styled card, else the skeleton for a kind in
  *  CARDS; undefined for one the client doesn't know. */

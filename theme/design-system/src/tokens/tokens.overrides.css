@@ -33,6 +33,7 @@
 	 *             voice, the figures, the blog's chrome.
 	 *   display   DM Sans Medium — the big numeral (Stat's `numeral` variant).
 	 *   body      Roboto Mono — reading text (and code, --font-code below).
+	 *   terminal  Space Mono — /chat's voice.
 	 * The faces ship discrete cuts, so a role names the family AND the weight —
 	 * hence the -weight companions. Reach for the pair together; setting the
 	 * family without the weight lands on whichever cut the browser thinks is
@@ -45,6 +46,11 @@
 	--font-display: var(--font-ui);
 	--font-display-weight: var(--font-weight-500);
 	--font-body: "Roboto Mono", "Roboto Mono Fallback", ui-monospace, monospace;
+	/* The terminal: Space Mono, /chat's voice (its prompt, its answers, its
+	 * login banner). A mono drawn for display, rounder and wider than the
+	 * body's; one cut. */
+	--font-terminal: "Space Mono", "Space Mono Fallback", ui-monospace, monospace;
+	--font-terminal-weight: var(--font-weight-400);
 
 	/* The step ABOVE the generated weight scale, which stops at 600 (560): DM
 	 * Sans ships a Bold. tokens.generated.css is re-emitted from the upstream

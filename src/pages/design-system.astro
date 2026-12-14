@@ -33,6 +33,7 @@ import Readout from "@whois/design-system/Readout";
 import { NEW_TAB_CUE, NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
 import TickRuler from "@whois/design-system/TickRuler";
 // The ruled screen: the boxed chip.
+import { SHARED as THEME_SHARED } from "../chat/cards/theme";
 import Chip from "@whois/design-system/Chip";
 import Tooltip from "@whois/design-system/Tooltip";
 import BarGraph from "@whois/design-system/BarGraph";
@@ -123,6 +124,8 @@ const chatTwins = [
 	},
 	{ key: "list-empty", kind: "list@1", data: FIXTURES["list@1"].minimal },
 	{ key: "quote-line", kind: "quote@2", data: FIXTURES["quote@2"].full },
+	{ key: "theme-shared", kind: "theme@1", data: FIXTURES["theme@1"].full },
+	{ key: "theme-local", kind: "theme@1", data: FIXTURES["theme@1"].minimal },
 ];
 
 // A sixteen-step sequencer row: which steps are on.
@@ -1370,9 +1373,11 @@ assertions:
 							<Mono>{t.key} · build time</Mono>
 							<Mono>{t.key} · runtime</Mono>
 							<div data-from="astro">
-								<Card as="figure" headerAs="figcaption" title={d.title} clip={false} class="chat-widget">
+								<Card as="figure" headerAs="figcaption" title={t.kind === "theme@1" ? "theme" : d.title} clip={false} class="chat-widget">
 									<CardBody stack>
-										{t.kind === "quote@2" ? (
+										{t.kind === "theme@1" ? (
+											<Figure newTab>{d.preset}</Figure>
+										) : t.kind === "quote@2" ? (
 											<Blockquote>
 												<Body>{d.text}</Body>
 												<Mono as="footer">
@@ -1386,6 +1391,7 @@ assertions:
 										)}
 										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
 										{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
+										{t.kind === "theme@1" && d.shared && <Mono as="p" variant="text" size={1} tone="secondary">{THEME_SHARED}</Mono>}
 									</CardBody>
 								</Card>
 							</div>

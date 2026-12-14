@@ -46,7 +46,7 @@ export function promptElement(kind: PromptKind): HTMLElement {
 	const p = el("span", "chat-prompt");
 	p.setAttribute("aria-hidden", "true");
 	if (kind === "shell") p.append(el("span", "chat-dim", "$"));
-	else p.append(el("span", "chat-user", "you"), el("span", "chat-dim", "@tristan"), " ~ $");
+	else p.append(el("span", "chat-prompt__who", "guest@tristan:"), "~$");
 	return p;
 }
 

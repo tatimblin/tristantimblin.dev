@@ -1,8 +1,12 @@
-// The /chat page (src/pages/chat.astro): a transcript styled as a terminal.
-// Each question is a turn in a role="log" region (transcript.ts), answered
-// from the core's events; the prompt line under it is a real form
-// (input.ts); the suggestions sit in a bar below. The opening's events are
-// built into the page (ChatElements.opening), so it asks nothing first.
+// The /chat page (src/pages/chat.astro): a quiet terminal on paper. The
+// prompt line is a real form (input.ts) under the intro, the suggestions
+// sit under it (the opening's, built into the page, ChatElements.opening, so
+// it asks nothing first), and each question is a turn in a role="log"
+// region below them (transcript.ts), answered from the core's events.
+//
+// The look and the session it shares are look.ts: a theme card, or a
+// change heard on the session's socket, changes the preset; an answer that
+// ran in a session puts its link in the address.
 //
 // Every answer comes from the /ask Worker (ask.ts), with the conversation's
 // state (conversation.ts); one that can't be reached says so (answer.ts).
@@ -15,6 +19,9 @@ import { announcer } from "./announcer";
 import { drawAnswer } from "./answer";
 import { askUrl, asker } from "./ask";
 import { conversation } from "./conversation";
+import { applyPreset, look } from "./look";
+import { widgetData } from "@whois/chat-protocol/events";
+import type { ThemeData } from "@whois/chat-protocol/cards/theme";
 import { actionControl } from "./dom";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
@@ -46,11 +53,22 @@ export interface ChatElements {
 	/** The opening's events, as JSON, built into the page; its
 	 *  data-stickers, the drawings stickers may use. */
 	opening: HTMLElement;
+	/** The art over the intro: a click focuses the prompt line. */
+	art?: HTMLElement | null;
+	/** Where the login banner's date goes. */
+	lastLogin?: HTMLElement | null;
+}
+
+/** The banner's last login: a day and a few hours ago, as a terminal
+ *  prints it ("Sat, Dec 13, 06:00"), 24-hour, in en-US. */
+export function lastLoginText(now: Date): string {
+	const d = new Date(now.getTime() - 1.3 * 24 * 60 * 60 * 1000);
+	return d.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 /** Starts the chat in the page's elements. Returns a function that tears it
  *  down, for when the page is swapped away. */
-export async function start({ scroller, log, form, input, suggestBar, status, opening }: ChatElements): Promise<() => void> {
+export async function start({ scroller, log, form, input, suggestBar, status, opening, art, lastLogin }: ChatElements): Promise<() => void> {
 	let stopped = false;
 	const isStopped = () => stopped;
 	const abort = new AbortController();
@@ -65,6 +83,16 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const announce = announcer(status);
 	const talk = conversation();
 	const ask = asker(askUrl(), signal);
+	const looks = look(askUrl(), signal);
+	/** What an answer does besides drawing: joins the session it ran in,
+	 *  and puts on the theme its card names. */
+	const see = (e: AskEvent) => {
+		if (e.type === "session") looks.join(e.session);
+		else if (e.type === "widget" && e.kind === "theme" && e.v === 1 && e.status === "ready") {
+			const d = widgetData<ThemeData>(e);
+			if (d) applyPreset(d.preset);
+		}
+	};
 
 	const setSuggestions = (s: SuggestEvent) => {
 		// The same set again: keep the buttons, and the focus on one.
@@ -112,31 +140,22 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		}
 	};
 
-	/** One turn: the question echoed, its answer drawn (the opening, q null,
-	 *  from the page; a question from the Worker), then the question queued
-	 *  meanwhile, if any, or the prompt back. The opening isn't said aloud:
-	 *  it's the page's first content, read like the rest. `clicked` is the
-	 *  control a pointer pressed to ask it: on a mouse, the prompt line takes
-	 *  the focus back from it at the end, so the next question can be typed
-	 *  (a keyboard's activation keeps its focus where it was). */
-	const turnFor = async (q: string | null, prompt: PromptKind, typeMs = 0, clicked?: HTMLElement) => {
+	/** One turn: the question echoed, its answer drawn from the Worker, then
+	 *  the question queued meanwhile, if any, or the prompt back. `clicked`
+	 *  is the control a pointer pressed to ask it: on a mouse, the prompt
+	 *  line takes the focus back from it at the end, so the next question
+	 *  can be typed (a keyboard's activation keeps its focus where it was). */
+	const turnFor = async (q: string, prompt: PromptKind, typeMs = 0, clicked?: HTMLElement) => {
 		begin();
 		line.state("running");
 		scroll.resume();
 		try {
-			const turn = await chat.turn(q ?? "whoami", prompt, typeMs);
+			const turn = await chat.turn(q, prompt, typeMs);
 			try {
-				if (q !== null) await drawAnswer(turn, ask(q, talk.get()), talk, isStopped);
-				else {
-					try {
-						for (const e of openingEvents(opening)) await turn.draw(e);
-					} catch {
-						turn.note("(something went wrong drawing that answer)");
-					}
-				}
+				await drawAnswer(turn, ask(q, talk.get(), looks.session()), talk, isStopped, see);
 			} finally {
 				const words = turn.end();
-				if (!stopped && q !== null) announce.say(words);
+				if (!stopped) announce.say(words);
 			}
 		} finally {
 			if (!stopped) {
@@ -155,9 +174,11 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 			}
 		}
 	};
-	/** `clear`: the screen and the conversation, as a terminal's clear does. */
+	/** `clear`: the screen and the conversation, as a terminal's clear does,
+	 *  and the session: the look goes back to paper. */
 	const clear = () => {
 		talk.set(null);
+		looks.leave();
 		log.replaceChildren();
 		announce.now("Cleared. A new conversation starts with the next question.");
 		changed();
@@ -196,8 +217,9 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		log.replaceChildren();
 	};
 
-	// The opening: `$ whoami` typed, then what the core says first. Not
-	// awaited, so the page can tear it down partway.
-	void turnFor(null, "shell", 40);
+	// The opening: its suggestions in the bar; the intro is the page's.
+	for (const e of openingEvents(opening)) if (e.type === "suggest") setSuggestions(e);
+	if (lastLogin) lastLogin.textContent = lastLoginText(new Date());
+	art?.addEventListener("click", () => line.focus(), { signal });
 	return stop;
 }

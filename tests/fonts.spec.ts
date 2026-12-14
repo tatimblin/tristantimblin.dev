@@ -1,10 +1,11 @@
 import { test, expect } from "./fixtures/test";
 
 /**
- * THE TWO SELF-HOSTED FACES, AND THE ROLES THEY FILL.
+ * THE THREE SELF-HOSTED FACES, AND THE ROLES THEY FILL.
  *
  * DM Sans (400 / 500 / 700) is the interface, the headings and the hero; Roboto
- * Mono (300 / 400 / 500) is reading text and code. Each cut ships as a latin and
+ * Mono (300 / 400 / 500) is reading text and code; Space Mono (400) is the
+ * terminal, /chat's voice. Each cut ships as a latin and
  * a latin-ext woff2, @font-face'd in src/styles/fonts.css with its real weight
  * (not the 100–900 axis), so a request for a weight lands on exactly one file.
  *
@@ -45,6 +46,7 @@ const ROLES: Array<[string, string, string, number]> = [
 const CUTS: Record<string, string[]> = {
 	"DM Sans": ["400", "500", "700"],
 	"Roboto Mono": ["300", "400", "500"],
+	"Space Mono": ["400"],
 };
 const FILES = Object.entries(CUTS).flatMap(([family, weights]) =>
 	weights.flatMap((w) =>
@@ -110,10 +112,30 @@ test("body copy is set in Roboto Mono, and it is loaded", async ({ page }) => {
 	expect(body.loaded, '"Roboto Mono" is not loaded — the copy is rendering in a fallback').toBe(true);
 });
 
+test("/chat is set in Space Mono, its heading in DM Sans, and both are loaded", async ({ page }) => {
+	await page.goto("/chat/");
+	await page.waitForFunction(() => document.fonts.status === "loaded", undefined, {
+		timeout: 15_000,
+	});
+	const got = await page.evaluate(() =>
+		[".chat-about", ".chat-motd", ".chat-input", ".chat-title"].map((sel) => {
+			const el = document.querySelector<HTMLElement>(sel);
+			return el ? [getComputedStyle(el).fontFamily, Number(getComputedStyle(el).fontWeight)] : null;
+		}),
+	);
+	expect(got.map((g) => g && [unquote(g[0] as string), g[1]])).toEqual([
+		["Space Mono", 400],
+		["Space Mono", 400],
+		["Space Mono", 400],
+		["DM Sans", 500],
+	]);
+	expect(await page.evaluate(() => document.fonts.check('400 16px "Space Mono"'))).toBe(true);
+});
+
 test("each built woff2 is served", async ({ request }) => {
 	// Catches the half of the failure the page cannot see: a face declared in CSS
 	// whose file was never built or never committed.
-	expect(FILES).toHaveLength(12);
+	expect(FILES).toHaveLength(14);
 	for (const file of FILES) {
 		const res = await request.get(`/fonts/${file}`);
 		expect(res.status(), `/fonts/${file}`).toBe(200);
@@ -130,7 +152,8 @@ test("every cut is declared at its real weight, and loads", async ({ page }) => 
 	//
 	// So find each declared face and require that it reached status "loaded"
 	// rather than "error". A face is only fetched when something on the page uses
-	// it, so the ones nothing exercises (Roboto Mono 300 and 500 hold no role) are
+	// it, so the ones nothing exercises here (Roboto Mono 300 and 500 hold no role;
+	// Space Mono is /chat's) are
 	// loaded by hand — which is exactly why nothing else would notice them going
 	// missing. The weight is the declared one, not a range: a 100–900 face would
 	// answer every request with one file.
@@ -142,7 +165,7 @@ test("every cut is declared at its real weight, and loads", async ({ page }) => 
 		const out: Array<{ family: string; weight: string; status: string }> = [];
 		for (const f of Array.from(document.fonts as unknown as Set<FontFace>)) {
 			const family = f.family.replace(/^["']|["']$/g, "");
-			if (family !== "DM Sans" && family !== "Roboto Mono") continue;
+			if (!["DM Sans", "Roboto Mono", "Space Mono"].includes(family)) continue;
 			if (f.status === "unloaded") await f.load().catch(() => {});
 			out.push({ family, weight: f.weight, status: f.status });
 		}
