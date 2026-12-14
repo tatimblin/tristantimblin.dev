@@ -117,18 +117,19 @@ describe("buildFilms", () => {
 
 	test("booked films (the fixture) land after the seen ones, flagged, joined by AMC id", () => {
 		const today = new Date(2026, 9, 30);
-		const films = buildFilms([...amc.movies, ...upcomingMovies(today)], {
-			...(cache as Record<string, CacheEntry>),
-			...upcomingCache,
-		});
-		const fixture = new Set(upcomingMovies(today).map((m) => m.name));
-		const booked = films.filter((f) => f.u && fixture.has(f.n));
+		// Seen films inline, not the committed amc.json: the nightly rewrites it.
+		// One shares the first booking's day (input order breaks the tie, as in
+		// amc.json); the earlier one is listed last, so the sort does the work.
+		const films = buildFilms(
+			[{ name: "Seen Same Day", iso: "2026-11-21" }, ...upcomingMovies(today), { name: "Seen Earlier", iso: "2026-10-01" }],
+			upcomingCache,
+		);
+		const booked = films.filter((f) => f.u);
 		expect(booked.map((f) => [f.n, f.d, f.g])).toEqual([
 			["The Hunger Games: Sunrise on the Reaping", "2026-11-21", "Action"],
 			["Hexed", "2026-11-27", "Animation"],
 		]);
-		// After every seen film (a real booking in the committed data may follow).
-		expect(films.filter((f) => !f.u || fixture.has(f.n)).slice(-2)).toEqual(booked);
+		expect(films.map((f) => f.n)).toEqual(["Seen Earlier", "Seen Same Day", "The Hunger Games: Sunrise on the Reaping", "Hexed"]);
 		expect(booked[1].h).toBe("https://www.imdb.com/find/?q=Hexed");
 	});
 
