@@ -1,7 +1,7 @@
 // The enrich step's pure parts, and enrich() on a stubbed lookup. Nothing here
 // talks to Wikidata.
 import { describe, expect, test } from "bun:test";
-import { enrich, pickCandidate, screeningYear, searchTitle } from "./enrich.mjs";
+import { enrich, pickCandidate, screeningYear, searchTitle } from "./enrich";
 
 describe("enrich", () => {
 	test("search titles drop AMC's suffixes", () => {

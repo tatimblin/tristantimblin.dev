@@ -82,20 +82,20 @@ they publish only what the site already does.
   **The refresh token rotates on every use**, as Bay Wheels' does: the new
   one is in KV before anything is written to D1, a failed KV write fails
   the run, and nothing else may spend it. Visits become `amc.json`'s movies
-  by `tools/amc/cinemoo.mjs` `visitOrders` (no excluded, refunded,
+  by `visitOrders` (`src/amc/cinemoo.ts`) (no excluded, refunded,
   cancelled or unconfirmed visits; theatre wall-clock time; `upcoming` for
   a booking), and each run replaces `amc_orders`,
   keeping the visit whole in `raw` (PRIVATE: seats, prices, ids). Then
   `amc_films`, hand-editable and never deleted from, gains each new film's
-  IMDb id and genre from Wikidata (`tools/amc/enrich.mjs`) and its poster
-  from TMDB (`tools/amc/posters.mjs`; a miss is asked again weekly), else
+  IMDb id and genre from Wikidata (`src/amc/enrich.ts`) and its poster
+  from TMDB (`src/amc/posters.ts`; a miss is asked again weekly), else
   the visit's own `posterPath` (a TMDB path too); only changed films are
   written, so hand edits stay. A Wikidata or TMDB failure writes nothing
   for that film and is retried tomorrow; it doesn't fail the run. The
   snapshot is `{ amc, films }`: today's `amc.json` and `amc-films.json`,
   which the nightly pulls into both files (`tools/data/pull.mjs`). The
   committed files import once with `importSQL` (`src/amc/import.ts`).
-  Tools: `recent` (with each film's poster, picked as the homepage card picks it: `src/widgets/amc/poster.ts`), `counts`, `film`, and `upcoming` (films booked for today or later by date, with genre, IMDb id and poster; no theatre, time, seats or ids).
+  Tools: `recent` (with each film's poster, picked as the homepage card picks it: `filmPoster` in `packages/domain/src/amc.ts`), `counts`, `film`, and `upcoming` (films booked for today or later by date, with genre, IMDb id and poster; no theatre, time, seats or ids).
 
   Seeding the token (once, or after the chain breaks: the run's error says
   so). Sign in to Cinemoo's MCP with any OAuth client (client

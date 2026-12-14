@@ -2,8 +2,8 @@
 // already shows (name, date, theatre, genre, IMDb id, poster, and films
 // booked ahead by date): no prices, seats, times of a booking, order or AMC ids.
 
-import { asGenre, filmKey, type Genre } from "../../../src/widgets/amc/genres";
-import { filmPoster } from "../../../src/widgets/amc/poster";
+import { asGenre, filmKey, filmPoster, type Genre } from "@whois/domain/amc";
+import { localDate } from "@whois/domain/time";
 import type { DB } from "../db";
 import { BadInput, enumOf, wholeNumber } from "../source";
 
@@ -14,12 +14,12 @@ interface Seen {
 	theatre: string | null;
 	genre: Genre;
 	imdb: string | null;
-	/** A full https URL, picked as the card picks it (poster.ts filmPoster). */
+	/** A full https URL, picked as the card picks it (@whois/domain/amc filmPoster). */
 	poster: string | null;
 }
 
 /** Today's date where the showings are: Pacific, like the tickets' dates. */
-const today = (now: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(now * 1000));
+const today = (now: number) => localDate(new Date(now * 1000));
 
 type FilmRow = { key: string; amc_id: string | null; imdb_id: string | null; primary_genre: string | null; poster: string | null; tmdb_poster: string | null };
 type OrderRow = { name: string; theatre: string | null; iso: string; day: string; amc_id: string | null; poster: string | null };

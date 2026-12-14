@@ -7,8 +7,8 @@
 //   cd data && bunx wrangler@4 d1 execute tristantimblin-data --remote --file /tmp/amc.sql
 // (--local first to check it.) Re-running it is harmless.
 
-import { filmRow, orderRow } from "../../../tools/amc/rows.mjs";
 import { chunks } from "../db";
+import { filmRow, orderRow } from "./rows";
 
 const lit = (v: unknown) => (v === null || v === undefined ? "NULL" : typeof v === "number" ? String(v) : `'${String(v).replaceAll("'", "''")}'`);
 

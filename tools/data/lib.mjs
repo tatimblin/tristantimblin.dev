@@ -183,7 +183,7 @@ export function checkAmcFilms(next, prev) {
 }
 
 /** amc's snapshot, { amc, films }, as its two files' texts: amc.json and
- *  amc-films.json as cinemoo.mjs and enrich.mjs wrote them. */
+ *  amc-films.json as the data Worker's snapshot writes them. */
 export const amcFiles = (snapshot) => [pretty(snapshot.amc), pretty(snapshot.films)];
 
 /** The latest Wednesday or Thursday 13:47 UTC at or before `now`: the last

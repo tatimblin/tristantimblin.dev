@@ -1,12 +1,12 @@
 /**
  * AMC A-List film metadata — each film's IMDb id and genre bucket, cached in
- * src/data/amc-films.json (committed), keyed by filmKey(name).
+ * amc_films (src/data/amc-films.json), keyed by filmKey(name).
  *
  * The data Worker runs enrich() and lookup() after each collect
- * (data/src/amc/collect.ts). For every film in the history that the cache
+ * (./collect.ts). For every film in the history that the cache
  * doesn't know yet, it asks Wikidata (keyless SPARQL: a title search,
  * narrowed to films with an IMDb id released within a year either side of
- * the screening) for the IMDb id and genre labels, and buckets them with genreBucket (src/widgets/amc/genres.ts). A SEEN film
+ * the screening) for the IMDb id and genre labels, and buckets them with genreBucket (@whois/domain/amc). A SEEN film
  * Wikidata can't place is cached as Other with no IMDb id, and the widget
  * links it to an IMDb search; a BOOKED film it can't place, or a request that
  * FAILS, caches nothing, so tomorrow's run tries again.
@@ -19,28 +19,40 @@
  * A failed request is only reported (in `failed`): the widget renders
  * uncached films as Other, and the next run fills them in.
  */
-import { filmKey, genreBucket } from "../../src/widgets/amc/genres.ts";
+import { filmKey, genreBucket } from "@whois/domain/amc";
+import type { Fetch } from "./cinemoo";
+import type { Films } from "./rows";
 
 const SPARQL = "https://query.wikidata.org/sparql";
 const UA = "tristantimblin.dev-amc-enrich/1.0 (https://tristantimblin.dev; nightly widget data)";
 
 /** The film's title as Wikidata would have it: AMC's event and format
  *  suffixes and a disambiguating "(2024)" dropped. Exported for the tests. */
-export function searchTitle(name) {
+export function searchTitle(name: string): string {
 	return name
 		.replace(/\s*\((?:19|20)\d{2}\)\s*$/, "")
 		.replace(/\s*[:\-–]\s*(?:the\s+)?(?:imax|dolby|3d|prime|early access|fan event|opening night|unlimited screening|re-?release|\d+(?:st|nd|rd|th) anniversary)\b.*$/i, "")
 		.trim();
 }
 
+/** A showing, as enrich and posters read it: amc.json's movie, or as much of
+ *  one as a test needs. */
+export interface Showing {
+	id?: string | null;
+	name: string;
+	iso?: string | null;
+	date?: string | null;
+	upcoming?: boolean;
+}
+
 /** The year a showing's date string falls in ("2024-01-10" or "January 10,
  *  2024"). */
-export function screeningYear(movie) {
+export function screeningYear(movie: Pick<Showing, "iso" | "date">): number | null {
 	const m = String(movie.iso ?? movie.date ?? "").match(/\b((?:19|20)\d{2})\b/);
 	return m ? Number(m[1]) : null;
 }
 
-const query = (title) => `
+const query = (title: string) => `
 SELECT ?item ?ordinal ?imdb ?date ?genre ?type WHERE {
   SERVICE wikibase:mwapi {
     bd:serviceParam wikibase:endpoint "www.wikidata.org";
@@ -61,6 +73,15 @@ SELECT ?item ?ordinal ?imdb ?date ?genre ?type WHERE {
   OPTIONAL { ?item wdt:P31/rdfs:label ?type. FILTER(LANG(?type) = "en") }
 }`;
 
+/** One SPARQL result row: each variable's value, where bound. */
+export type Binding = Record<string, { value?: string } | undefined>;
+
+/** A film Wikidata placed: its IMDb id and genre labels. */
+export interface Candidate {
+	imdb_id: string;
+	labels: string[];
+}
+
 /**
  * The best candidate from the SPARQL rows: films whose earliest release is
  * within a year either side of the screening (a January showing of a
@@ -68,16 +89,19 @@ SELECT ?item ?ordinal ?imdb ?date ?genre ?type WHERE {
  * its instance-of labels ("animated feature film" lives there, not in genre).
  * Null when nothing fits. Exported for the tests.
  */
-export function pickCandidate(bindings, year) {
-	const items = new Map();
+export function pickCandidate(bindings: Binding[], year: number | null): Candidate | null {
+	const items = new Map<string, { ordinal: number; imdb: string; year: number; labels: Set<string> }>();
 	for (const b of bindings) {
-		const v = (k) => b[k]?.value;
+		const v = (k: string) => b[k]?.value;
 		const id = v("item");
 		if (!id || !/^tt\d+$/.test(v("imdb") ?? "")) continue;
-		const it = items.get(id) ?? { ordinal: Number(v("ordinal") ?? 99), imdb: v("imdb"), year: Infinity, labels: new Set() };
+		const it = items.get(id) ?? { ordinal: Number(v("ordinal") ?? 99), imdb: v("imdb")!, year: Infinity, labels: new Set<string>() };
 		const y = Number(String(v("date") ?? "").slice(0, 4));
 		if (y > 0) it.year = Math.min(it.year, y);
-		for (const k of ["genre", "type"]) if (v(k)) it.labels.add(v(k));
+		for (const k of ["genre", "type"]) {
+			const label = v(k);
+			if (label) it.labels.add(label);
+		}
 		items.set(id, it);
 	}
 	const fits = [...items.values()]
@@ -88,16 +112,14 @@ export function pickCandidate(bindings, year) {
 }
 
 /** Wikidata's best candidate for one showing, or null. Throws when the
- *  request fails. Exported for the data Worker.
- *  @param {any} movie
- *  @param {(url: string, init: RequestInit) => Promise<Response>} [fetchFn] */
-export async function lookup(movie, fetchFn = fetch) {
+ *  request fails. */
+export async function lookup(movie: Showing, fetchFn: Fetch = fetch): Promise<Candidate | null> {
 	const res = await fetchFn(`${SPARQL}?${new URLSearchParams({ query: query(searchTitle(movie.name)), format: "json" })}`, {
 		headers: { "user-agent": UA, accept: "application/sparql-results+json" },
 		signal: AbortSignal.timeout(60_000),
 	});
 	if (!res.ok) throw new Error(`${res.status} ${res.statusText} from Wikidata`);
-	const body = await res.json();
+	const body = (await res.json()) as { results?: { bindings?: Binding[] } } | null;
 	return pickCandidate(body?.results?.bindings ?? [], screeningYear(movie));
 }
 
@@ -107,19 +129,19 @@ export async function lookup(movie, fetchFn = fetch) {
  * mean "try again tomorrow"). Returns the cache and what changed.
  * Exported for the tests.
  */
-export async function enrich(movies, cache, lookupFn) {
+export async function enrich(movies: Showing[], cache: Films, lookupFn: (movie: Showing) => Promise<Candidate | null>) {
 	const out = { ...cache };
 	const byAmcId = new Map(Object.entries(out).filter(([, e]) => e?.amc_id).map(([k, e]) => [String(e.amc_id), k]));
-	const added = [];
-	const failed = [];
-	const pending = [];
+	const added: string[] = [];
+	const failed: string[] = [];
+	const pending: string[] = [];
 	let changed = false;
 	for (const movie of movies) {
 		if (!movie?.name) continue;
 		const key = (movie.id != null && byAmcId.get(String(movie.id))) || filmKey(movie.name);
 		if (out[key]) {
-			if (movie.id != null && out[key].amc_id == null) {
-				out[key] = { ...out[key], amc_id: String(movie.id) };
+			if (movie.id != null && out[key]!.amc_id == null) {
+				out[key] = { ...out[key]!, amc_id: String(movie.id) };
 				byAmcId.set(String(movie.id), key);
 				changed = true;
 			}
@@ -141,10 +163,10 @@ export async function enrich(movies, cache, lookupFn) {
 				...(movie.id != null ? { amc_id: String(movie.id) } : {}),
 			};
 			if (movie.id != null) byAmcId.set(String(movie.id), key);
-			added.push(`${movie.name} → ${out[key].primary_genre}${hit ? ` (${hit.imdb_id})` : " (no match)"}`);
+			added.push(`${movie.name} → ${out[key]!.primary_genre}${hit ? ` (${hit.imdb_id})` : " (no match)"}`);
 			changed = true;
 		} catch (err) {
-			failed.push(`${movie.name}: ${err?.message ?? err}`);
+			failed.push(`${movie.name}: ${(err as { message?: unknown } | null)?.message ?? err}`);
 		}
 	}
 	const sorted = Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
