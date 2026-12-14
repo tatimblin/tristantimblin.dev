@@ -1,13 +1,12 @@
--- AMC A-List history (data/README.md). Collected on the homelab runner, not
--- by this Worker: Cinemoo's Cloudflare refuses datacenter IPs, Cloudflare's
--- own included. tools/amc/*.mjs write these over D1's REST API
--- (tools/data/d1.mjs); tools/amc/rows.mjs maps rows to the JSON shapes.
+-- AMC A-List history (data/README.md), collected by this Worker from
+-- Cinemoo's MCP server (src/amc/api.ts); src/amc/rows.ts maps rows to the
+-- JSON shapes.
 
--- PRIVATE. Every showing in Cinemoo's export, oldest first: the whole
--- history, replaced in one batch each run (the export is the whole history
--- too). `raw` is the Cinemoo CSV row as {column: value}: seats, price,
--- auditorium, order numbers. It never leaves D1; the snapshot and the tools
--- read only the typed columns, which are amc.json's fields.
+-- PUBLISHED (amc.json), all but `raw`, which is PRIVATE. Every showing,
+-- oldest first: the whole history, replaced in one batch each run. `raw` is
+-- the visit whole, as Cinemoo gives it: seats, prices, ids. It never leaves
+-- D1; the snapshot and the tools read only the typed columns, which are
+-- amc.json's fields.
 CREATE TABLE amc_orders (
 	seq INTEGER PRIMARY KEY,
 	name TEXT NOT NULL,
@@ -26,8 +25,8 @@ CREATE TABLE amc_orders (
 CREATE INDEX amc_orders_iso ON amc_orders (iso);
 
 -- PUBLISHED (amc-films.json). One row per film, keyed by filmKey(name).
--- Added to and updated, never deleted, so a hand edit here stays (enrich.mjs
--- and posters.mjs only fill what's missing). A NULL column is a key the
+-- Added to and updated, never deleted, so a hand edit here stays (enrich.ts
+-- and posters.ts only fill what's missing). A NULL column is a key the
 -- entry doesn't have, except tmdb_opt_out: 1 is `"tmdb_poster": null` set by
 -- hand (no TMDB lookups). `extra` holds any other hand-set keys, as JSON.
 CREATE TABLE amc_films (
@@ -44,7 +43,7 @@ CREATE TABLE amc_films (
 	extra TEXT
 );
 
--- 'updated': when cinemoo.mjs last wrote amc_orders (ISO timestamp).
+-- 'updated': when a run last wrote amc_orders (ISO timestamp).
 CREATE TABLE amc_state (
 	key TEXT PRIMARY KEY,
 	value TEXT NOT NULL

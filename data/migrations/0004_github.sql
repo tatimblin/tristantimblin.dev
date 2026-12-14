@@ -1,16 +1,17 @@
 -- GitHub contributions, as the GraphQL API gives them, for the card's
--- snapshot (tools/github-stats/lib.mjs summarise()) and the tools. Private
--- repositories are kept only as an opaque key and a language: never a name,
--- owner or URL (data/src/github/index.ts).
+-- snapshot (src/github/summarise.ts summarise(), which holds the privacy
+-- rules) and the tools. Private repositories are kept only as an opaque key
+-- and a language: never a name, owner or URL (src/github/collect.ts).
 
--- The contribution calendar: each day's count (private ones included, as
+-- PUBLISHED (github.json). The contribution calendar: each day's count (private ones included, as
 -- the calendar shows them). Kept past the card's two years, for streaks.
 CREATE TABLE github_days (
 	date TEXT PRIMARY KEY,
 	count INTEGER NOT NULL
 );
 
--- Every repository with commit days. key is a hash of GitHub's node id;
+-- PUBLISHED (github.json) for a public repository; a private one is only
+-- its opaque key, `private` and language. Every repository with commit days. key is a hash of GitHub's node id;
 -- name and url are NULL for a private one (or one of unknown visibility).
 CREATE TABLE github_repos (
 	key TEXT PRIMARY KEY,
@@ -21,7 +22,7 @@ CREATE TABLE github_repos (
 	color TEXT
 );
 
--- Commits per repository per day (occurred_at: GitHub's local midnight,
+-- PUBLISHED (github.json), summed. Commits per repository per day (occurred_at: GitHub's local midnight,
 -- epoch seconds).
 CREATE TABLE github_commits (
 	repo TEXT NOT NULL,
@@ -30,7 +31,7 @@ CREATE TABLE github_commits (
 	PRIMARY KEY (repo, occurred_at)
 );
 
--- Pull requests to PUBLIC repositories only (the viewer's own included,
+-- PUBLISHED (github.json). Pull requests to PUBLIC repositories only (the viewer's own included,
 -- which the snapshot drops); a private one is never stored.
 CREATE TABLE github_prs (
 	url TEXT PRIMARY KEY,
@@ -40,7 +41,8 @@ CREATE TABLE github_prs (
 	occurred_at INTEGER NOT NULL
 );
 
--- The viewer's own public, non-fork repositories and their stars.
+-- PUBLISHED (github.json). The viewer's own public, non-fork repositories
+-- and their stars.
 CREATE TABLE github_stars (
 	name TEXT PRIMARY KEY,
 	url TEXT NOT NULL,
