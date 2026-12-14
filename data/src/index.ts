@@ -18,6 +18,13 @@ import { SOURCES } from "./sources";
 
 const byName = new Map(SOURCES.map((s) => [s.name, s]));
 
+/** One source's tool by name. Own keys only: `tools` is a plain object, so
+ * "constructor" or "toString" would otherwise resolve to a prototype member. */
+function toolOf(source: string, tool: string) {
+	const s = byName.get(source);
+	return s && Object.hasOwn(s.tools, tool) ? s.tools[tool] : undefined;
+}
+
 async function sha256(text: string) {
 	const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
 	return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -74,8 +81,7 @@ export default class Data extends WorkerEntrypoint<Env> {
 			});
 		}
 		const m = url.pathname.match(/^\/v1\/([a-z-]+)\/([a-z_-]+)$/);
-		const s = m ? byName.get(m[1]!) : undefined;
-		const tool = s && Object.hasOwn(s.tools, m![2]!) ? s.tools[m![2]!] : undefined;
+		const tool = m ? toolOf(m[1]!, m[2]!) : undefined;
 		if (!tool) return Response.json({ error: "not found", tools: SOURCES.map((s) => `${s.name}: ${Object.keys(s.tools).join(", ")}`) }, { status: 404 });
 		try {
 			const body = await tool(this.env.DB, Object.fromEntries(url.searchParams), this.env);
@@ -88,7 +94,7 @@ export default class Data extends WorkerEntrypoint<Env> {
 
 	/** RPC: one tool of one source. */
 	call(source: string, tool: string, input: Input = {}) {
-		const t = byName.get(source)?.tools[tool];
+		const t = toolOf(source, tool);
 		if (!t) throw new BadInput(`no tool ${source}.${tool}`);
 		return t(this.env.DB, input, this.env);
 	}
