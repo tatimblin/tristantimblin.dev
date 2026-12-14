@@ -227,9 +227,12 @@ describe("tools", () => {
 
 	test("inputs are checked", async () => {
 		const db = testDB();
-		for (const weeks of ["0", "27", "abc", "1.5", ""]) await expect(trainingWeeks(db, { weeks })).rejects.toBeInstanceOf(BadInput);
-		for (const days of ["6", "91", "x"]) await expect(muscleFocus(db, { days })).rejects.toBeInstanceOf(BadInput);
+		for (const weeks of ["0", "abc", "1.5"]) await expect(trainingWeeks(db, { weeks })).rejects.toBeInstanceOf(BadInput);
+		for (const days of ["6", "x"]) await expect(muscleFocus(db, { days })).rejects.toBeInstanceOf(BadInput);
 		expect((await trainingWeeks(db, { weeks: 26 }, NOW)).weeks).toHaveLength(26);
+		// Too many is clamped, not refused; "" is the default.
+		expect((await trainingWeeks(db, { weeks: "27" }, NOW)).weeks).toHaveLength(26);
+		expect((await trainingWeeks(db, { weeks: "" }, NOW)).weeks).toHaveLength(8);
 		expect((await muscleFocus(db, {}, NOW)).groups).toEqual([]);
 	});
 });

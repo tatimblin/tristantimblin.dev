@@ -3,7 +3,7 @@
 // bike_rides (private: stations) only a ride's day, length and bike type.
 
 import type { DB } from "../db";
-import { BadInput } from "../source";
+import { wholeNumber } from "../source";
 
 const round = (n: number, places = 1) => Math.round(n * 10 ** places) / 10 ** places;
 
@@ -44,9 +44,7 @@ const monthKey = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
  *  no row on the last day of the month before); `to`, the latest month's
  *  last day read. */
 export async function bikeMonths(db: DB, input: { months?: unknown }) {
-	const n = input.months === undefined || input.months === "" ? 12 : Number(input.months);
-	if (!Number.isInteger(n) || n < 1) throw new BadInput("months must be a positive whole number");
-	const count = Math.min(n, 36);
+	const count = wholeNumber(input.months, "months", { max: 36, dflt: 12 });
 	const rows = await days(db);
 	const last = rows.at(-1);
 	if (!last) return { months: count, through: null, series: [] };

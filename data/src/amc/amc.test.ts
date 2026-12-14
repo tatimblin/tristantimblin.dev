@@ -4,9 +4,9 @@ import committedAmc from "../../../src/data/amc.json";
 import committedFilms from "../../../src/data/amc-films.json";
 import { amcFiles, checkAmc, checkAmcFilms } from "../../../tools/data/lib.mjs";
 import type { DB, Statement } from "../db";
-import { testDB } from "../db.test-helper";
+import { fakeKV, testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
-import { CLIENT_ID, MCP_URL, REFRESH_KEY, rpcBody, TOKEN_URL, type Tokens, type Visit } from "./cinemoo";
+import { CLIENT_ID, MCP_URL, REFRESH_KEY, rpcBody, TOKEN_URL, type Visit } from "./cinemoo";
 import { collect } from "./collect";
 import { fileRows, importSQL } from "./import";
 import { snapshot } from "./read";
@@ -212,7 +212,7 @@ const committedVisits = () => committedAmc.movies.map((m) => visit(m.name, m.iso
 
 interface Fake {
 	fetch: (url: string, init: RequestInit) => Promise<Response>;
-	tokens: Tokens & { value: string | null };
+	tokens: ReturnType<typeof fakeKV>;
 	log: string[];
 	offsets: number[];
 	sessions: (string | null)[];
@@ -222,17 +222,7 @@ function fake(visits: Visit[], opts: { sse?: boolean; session?: string; pageSize
 	const log: string[] = [];
 	const offsets: number[] = [];
 	const sessions: (string | null)[] = [];
-	const tokens = {
-		value: "RT-1" as string | null,
-		async get(k: string) {
-			return k === REFRESH_KEY ? this.value : null;
-		},
-		async put(k: string, v: string) {
-			if (opts.failPut) throw new Error("KV is down");
-			log.push(`kv.put ${k}`);
-			if (k === REFRESH_KEY) this.value = v;
-		},
-	};
+	const tokens = fakeKV(REFRESH_KEY, "RT-1", log, opts.failPut ? 3 : 0);
 	const answer = (id: unknown, result: unknown, headers: Record<string, string> = {}) => {
 		const msg = JSON.stringify({ jsonrpc: "2.0", id, result });
 		return opts.sse
@@ -244,9 +234,9 @@ function fake(visits: Visit[], opts: { sse?: boolean; session?: string; pageSize
 		if (url === TOKEN_URL) {
 			log.push("token");
 			const form = new URLSearchParams(String(init.body));
-			expect(Object.fromEntries(form)).toEqual({ grant_type: "refresh_token", refresh_token: tokens.value!, client_id: CLIENT_ID, resource: MCP_URL });
-			if (opts.refuse) return Response.json({ error: "invalid_grant", error_description: `bad ${tokens.value}` }, { status: opts.refuse });
-			return Response.json({ access_token: "AT-1", token_type: "Bearer", expires_in: 3600, refresh_token: opts.noRotate ? tokens.value : "RT-2", scope: "cinemoo:read" });
+			expect(Object.fromEntries(form)).toEqual({ grant_type: "refresh_token", refresh_token: tokens.store.get(REFRESH_KEY), client_id: CLIENT_ID, resource: MCP_URL });
+			if (opts.refuse) return Response.json({ error: "invalid_grant", error_description: `bad ${tokens.store.get(REFRESH_KEY)}` }, { status: opts.refuse });
+			return Response.json({ access_token: "AT-1", token_type: "Bearer", expires_in: 3600, refresh_token: opts.noRotate ? tokens.store.get(REFRESH_KEY) : "RT-2", scope: "cinemoo:read" });
 		}
 		if (url === MCP_URL) {
 			expect(h.get("authorization")).toBe("Bearer AT-1");
@@ -302,20 +292,20 @@ describe("collect: the token", () => {
 		const f = fake(committedVisits(), { sse: true });
 		const db = loggedDB(f.log);
 		const r = await collect(db, { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, RUN);
-		expect(f.tokens.value).toBe("RT-2");
+		expect(f.tokens.store.get(REFRESH_KEY)).toBe("RT-2");
 		expect(r.rotated).toBe(true);
-		expect(f.log.indexOf("kv.put cinemoo_refresh_token")).toBe(f.log.indexOf("token") + 1);
-		expect(f.log.indexOf("kv.put cinemoo_refresh_token")).toBeLessThan(f.log.indexOf("mcp initialize"));
+		expect(f.log.indexOf("kv.put cinemoo_refresh_token=RT-2")).toBe(f.log.indexOf("token") + 1);
+		expect(f.log.indexOf("kv.put cinemoo_refresh_token=RT-2")).toBeLessThan(f.log.indexOf("mcp initialize"));
 		expect(f.log.filter((l) => l === "d1.batch")).toHaveLength(1);
-		expect(f.log.indexOf("d1.batch")).toBeGreaterThan(f.log.indexOf("kv.put cinemoo_refresh_token"));
+		expect(f.log.indexOf("d1.batch")).toBeGreaterThan(f.log.indexOf("kv.put cinemoo_refresh_token=RT-2"));
 	});
 
 	test("a failed KV write fails the run: nothing written, Cinemoo not asked for data", async () => {
 		const f = fake([visit("New Film", "2026-12-01", "19:00:00", "AMC Metreon 16")], { failPut: true });
 		const db = loggedDB(f.log);
 		await expect(collect(db, { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, RUN)).rejects.toThrow(/could NOT store the rotated refresh token/);
-		expect(f.log).toEqual(["token"]);
-		expect(f.tokens.value).toBe("RT-1");
+		expect(f.log).toEqual(["token", "kv.put failed", "kv.put failed", "kv.put failed"]);
+		expect(f.tokens.store.get(REFRESH_KEY)).toBe("RT-1");
 		expect(count(db, "amc_orders")).toBe(committedAmc.movies.length);
 	});
 
@@ -331,7 +321,7 @@ describe("collect: the token", () => {
 
 	test("no token in KV, or amc_films never imported: fails before anything is spent", async () => {
 		const f = fake(committedVisits());
-		f.tokens.value = null;
+		f.tokens.store.delete(REFRESH_KEY);
 		await expect(collect(imported(), { fetch: f.fetch, tokens: f.tokens }, RUN)).rejects.toThrow("No cinemoo_refresh_token in TOKENS");
 		const g = fake(committedVisits());
 		await expect(collect(testDB(), { fetch: g.fetch, tokens: g.tokens }, RUN)).rejects.toThrow("amc_films is empty");
@@ -342,7 +332,7 @@ describe("collect: the token", () => {
 		const f = fake(committedVisits(), { noRotate: true });
 		const r = await collect(loggedDB(f.log), { fetch: f.fetch, tokens: f.tokens, sleep: async () => {} }, RUN);
 		expect(r.rotated).toBe(false);
-		expect(f.log).not.toContain("kv.put cinemoo_refresh_token");
+		expect(f.log.filter((l) => l.startsWith("kv.put"))).toEqual([]);
 	});
 });
 

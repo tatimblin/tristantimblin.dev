@@ -204,10 +204,12 @@ describe("tools", () => {
 
 	test("bad inputs", async () => {
 		const db = testDB();
-		for (const days of ["0", "abc", "731", "1.5", -3]) await expect(contributions(db, { days })).rejects.toBeInstanceOf(BadInput);
-		await expect(stars(db, { limit: "21" })).rejects.toBeInstanceOf(BadInput);
+		for (const days of ["0", "abc", "1.5", -3]) await expect(contributions(db, { days })).rejects.toBeInstanceOf(BadInput);
 		await expect(upstream(db, { limit: "x" })).rejects.toBeInstanceOf(BadInput);
 		expect(await contributions(db, {})).toEqual({ days: 30, contributions: 0 });
+		// Too many is clamped, not refused; "" is the default.
+		expect(await contributions(db, { days: "731" })).toEqual({ days: 730, contributions: 0 });
+		expect(await contributions(db, { days: "" })).toEqual({ days: 30, contributions: 0 });
 		expect(await streaks(db)).toEqual({ days: 0 });
 	});
 });

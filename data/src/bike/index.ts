@@ -2,9 +2,10 @@
 // the Lyft app's rotating refresh token, kept in the TOKENS KV namespace.
 // The snapshot is the site's bike-stats.csv (read.ts), served as text/csv.
 
-import type { Source } from "../source";
+import { requireSecret, type Source } from "../source";
+import { tokensOf } from "../tokens";
 import { collect } from "./collect";
-import { deviceHeaders, tokensOf } from "./lyft";
+import { deviceHeaders } from "./lyft";
 import { snapshot } from "./read";
 import { bikeMonths, bikeTotals, longestRide } from "./tools";
 
@@ -13,10 +14,10 @@ export const bike: Source = {
 	cron: "47 13 * * *",
 	async collect(env, now) {
 		// Every check before the token is spent.
-		if (!env.LYFT_CLIENT_BASIC) throw new Error("LYFT_CLIENT_BASIC is not set.");
+		const basic = requireSecret(env, "LYFT_CLIENT_BASIC");
 		const headers = deviceHeaders(env.LYFT_DEVICE_HEADERS);
-		const tokens = tokensOf(env);
-		const r = await collect(env.DB, { fetch: (url, init) => fetch(url, init), tokens, basic: String(env.LYFT_CLIENT_BASIC), headers }, now);
+		const tokens = tokensOf(env, "Lyft");
+		const r = await collect(env.DB, { fetch: (url, init) => fetch(url, init), tokens, basic, headers }, now);
 		return {
 			rows: 1,
 			note: `${r.date}: ${r.rides} rides${r.rotated ? "" : ", token not rotated"}${r.degraded ? ", DEGRADED grant (check LYFT_DEVICE_HEADERS)" : ""}`,

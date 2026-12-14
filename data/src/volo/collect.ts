@@ -11,7 +11,8 @@
 
 import { chunks, type DB } from "../db";
 import { parseSeasons, SEASONS } from "../../../tools/volo/lib.mjs";
-import { authenticate, graphql, type Fetch, type Tokens } from "./api";
+import type { Tokens } from "../tokens";
+import { authenticate, graphql, type Fetch } from "./api";
 
 export interface Deps {
 	fetch: Fetch;

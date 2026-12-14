@@ -5,13 +5,7 @@
 
 import { localDate } from "../../../tools/github-stats/lib.mjs";
 import type { DB } from "../db";
-import { BadInput } from "../source";
-
-const whole = (n: unknown, name: string, max: number, dflt: number) => {
-	const v = n === undefined || n === "" ? dflt : Number(n);
-	if (!Number.isInteger(v) || v < 1 || v > max) throw new BadInput(`${name} is a whole number from 1 to ${max}`);
-	return v;
-};
+import { wholeNumber } from "../source";
 
 const dayBefore = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) - n * 864e5).toISOString().slice(0, 10);
 
@@ -22,7 +16,7 @@ const login = async (db: DB) =>
  *  total, active days, the busiest day, and commits by language and by
  *  public project. */
 export async function contributions(db: DB, input: { days?: unknown }) {
-	const n = whole(input.days, "days", 730, 30);
+	const n = wholeNumber(input.days, "days", { max: 730, dflt: 30 });
 	const last = await db.prepare("SELECT max(date) AS d FROM github_days").first<{ d: string | null }>();
 	if (!last?.d) return { days: n, contributions: 0 };
 	const from = dayBefore(last.d, n - 1);
@@ -94,7 +88,7 @@ export async function streaks(db: DB) {
 /** His own public, non-fork repositories by stars (default 5, up to 20),
  *  and the total. */
 export async function stars(db: DB, input: { limit?: unknown }) {
-	const limit = whole(input.limit, "limit", 20, 5);
+	const limit = wholeNumber(input.limit, "limit", { max: 20, dflt: 5 });
 	const total = await db.prepare("SELECT coalesce(sum(stars), 0) AS n, count(*) AS repos FROM github_stars").first<{ n: number; repos: number }>();
 	const { results } = await db
 		.prepare("SELECT name, url, lang AS language, stars FROM github_stars ORDER BY stars DESC, name LIMIT ?1")
@@ -106,7 +100,7 @@ export async function stars(db: DB, input: { limit?: unknown }) {
 /** Pull requests to other people's public repositories, newest first
  *  (default 10, up to 50). */
 export async function upstream(db: DB, input: { limit?: unknown }) {
-	const limit = whole(input.limit, "limit", 50, 10);
+	const limit = wholeNumber(input.limit, "limit", { max: 50, dflt: 10 });
 	const { results } = await db
 		.prepare("SELECT repo, number, url, occurred_at FROM github_prs WHERE lower(owner) != lower(?1) ORDER BY occurred_at DESC LIMIT ?2")
 		.bind(await login(db), limit)

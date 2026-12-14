@@ -2,32 +2,16 @@
 // ~12h access token, then the Seasons query runs with it as the PLAYER role.
 // The queries and the rules that make the file are tools/volo/lib.mjs.
 //
-// THE REFRESH TOKEN ROTATES ON EVERY USE: the old one may die the moment a
-// new one is issued. So the new one is written to KV before anything else
-// happens, and if that write fails the run fails: an access token is no use
-// once the chain is stranded. Never log a token or a response that carries one.
+// THE REFRESH TOKEN ROTATES ON EVERY USE: ../tokens.ts stores the new one
+// before anything else happens. Never log a token or a response that carries one.
 
 import { ENDPOINT, REFRESH, UA } from "../../../tools/volo/lib.mjs";
+import { rotate, type Tokens } from "../tokens";
 
 /** The KV key the refresh token lives under, in the TOKENS namespace. */
 export const REFRESH_KEY = "volo_refresh_token";
 
-/** The slice of KVNamespace this uses. */
-export interface Tokens {
-	get(key: string): Promise<string | null>;
-	put(key: string, value: string): Promise<void>;
-}
-
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
-
-/** The TOKENS binding, checked: a missing binding fails before anything is spent. */
-export function tokensOf(env: Record<string, unknown>): Tokens {
-	const kv = env.TOKENS as Partial<Tokens> | undefined;
-	if (!kv || typeof kv.get !== "function" || typeof kv.put !== "function") {
-		throw new Error("TOKENS (the KV namespace holding the Volo refresh token) is not bound.");
-	}
-	return kv as Tokens;
-}
 
 /** One GraphQL call. `secrets` are cut out of any error before it's thrown:
  *  Hasura's messages can quote a variable back. */
@@ -66,48 +50,27 @@ export interface Auth {
 	rotated: boolean;
 }
 
-/** Writes the rotated token, trying three times: by now the old one may be dead. */
-async function store(tokens: Tokens, token: string) {
-	let last: unknown;
-	for (let i = 0; i < 3; i++) {
-		try {
-			await tokens.put(REFRESH_KEY, token);
-			return;
-		} catch (e) {
-			last = e;
-		}
-	}
-	throw new Error(
-		`Got an access token but could NOT store the rotated refresh token in KV (${String(last).slice(0, 200)}). ` +
-			`The old token is spent: re-seed ${REFRESH_KEY} (volo-sports skill login, then wrangler kv key put, data/README.md).`,
-	);
-}
-
 /** webRefresh: exchange the stored refresh token, store the rotated one,
  *  return the access token and the account. */
 export async function authenticate(f: Fetch, tokens: Tokens): Promise<Auth> {
-	const refresh = await tokens.get(REFRESH_KEY);
-	if (!refresh) throw new Error(`No ${REFRESH_KEY} in TOKENS: seed it with wrangler kv key put (data/README.md).`);
-	let auth: { _id?: unknown; username?: unknown; token?: unknown; web_auth_refresh_token?: unknown } | null | undefined;
-	try {
-		({ webRefresh: auth } = await graphql<{ webRefresh: typeof auth }>(f, REFRESH, { t: refresh }, null, [refresh]));
-	} catch (e) {
-		// Volo's answer to a revoked or expired refresh token ("Session not
-		// found", or Hasura's generic action failure). Not worth a retry: it
-		// needs a human with a browser.
-		const message = String((e as Error).message);
-		if (message.includes("Session not found") || message.includes("http exception when calling webhook")) {
-			throw new Error(`Volo rejected the refresh token (${message}). Re-authenticate with the volo-sports skill and re-seed ${REFRESH_KEY}.`);
+	const { result, rotated } = await rotate(tokens, REFRESH_KEY, "from a volo-sports skill login, with wrangler kv key put (data/README.md)", async (refresh) => {
+		let auth: { _id?: unknown; username?: unknown; token?: unknown; web_auth_refresh_token?: unknown } | null | undefined;
+		try {
+			({ webRefresh: auth } = await graphql<{ webRefresh: typeof auth }>(f, REFRESH, { t: refresh }, null, [refresh]));
+		} catch (e) {
+			// Volo's answer to a revoked or expired refresh token ("Session not
+			// found", or Hasura's generic action failure). Not worth a retry: it
+			// needs a human with a browser.
+			const message = String((e as Error).message);
+			if (message.includes("Session not found") || message.includes("http exception when calling webhook")) {
+				throw new Error(`Volo rejected the refresh token (${message}). Re-authenticate with the volo-sports skill and re-seed ${REFRESH_KEY}.`);
+			}
+			throw e;
 		}
-		throw e;
-	}
-	if (!auth || typeof auth.token !== "string" || !auth.token || typeof auth._id !== "string" || !auth._id) {
-		throw new Error("webRefresh answered without an access token or a user id.");
-	}
-	// Store FIRST. Only a replacement is written: an answer without a new
-	// refresh token leaves the old one alive.
-	const next = auth.web_auth_refresh_token;
-	const rotated = typeof next === "string" && !!next && next !== refresh;
-	if (rotated) await store(tokens, next);
-	return { userId: auth._id, username: typeof auth.username === "string" ? auth.username : null, accessToken: auth.token, rotated };
+		if (!auth || typeof auth.token !== "string" || !auth.token || typeof auth._id !== "string" || !auth._id) {
+			throw new Error("webRefresh answered without an access token or a user id.");
+		}
+		return { result: { userId: auth._id, username: typeof auth.username === "string" ? auth.username : null, accessToken: auth.token }, next: auth.web_auth_refresh_token };
+	});
+	return { ...result, rotated };
 }
