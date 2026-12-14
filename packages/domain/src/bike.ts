@@ -24,10 +24,8 @@ export const BikeMonth = z.union([
 		 *  the latest day read, or the totals moved across a gap after it. */
 		to: IsoDay.optional(),
 		/** The figure is the month (so far, for the latest): no gap on either
-		 *  edge, as the data Worker decides it (data/src/bike/tools.ts).
-		 *  Optional while a data Worker that doesn't send it may still answer:
-		 *  then /ask takes a month with no `from` as exact. */
-		exact: z.boolean().optional(),
+		 *  edge, as the data Worker decides it (data/src/bike/tools.ts). */
+		exact: z.boolean(),
 	}),
 ]);
 export type BikeMonth = z.infer<typeof BikeMonth>;
