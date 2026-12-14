@@ -52,7 +52,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { REGISTRY } from "../capabilities";
 import { followups, help, lateWidget, NO_ANSWER, record, runTools, shrug, closing, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
-import { DECLINE_TOOL, DeclineInput } from "../core/capability";
+import { DECLINE_TOOL, DeclineInput, type Registry } from "../core/capability";
 import type { AskEvent } from "@whois/chat-protocol/events";
 import { cleanText } from "@whois/chat-protocol/sanitize";
 import { costMicros } from "../budget/pricing";
@@ -177,160 +177,31 @@ export const claudeModel =
 		converse(q, turn, { ...opts, stream, log });
 
 export async function* converse(q: string, t: Turn, opts: ConverseOptions): AsyncGenerator<AskEvent> {
-	const reg = t.registry ?? REGISTRY;
-	const log = opts.log ?? console.log;
-	const maxRounds = opts.maxRounds ?? MAX_ROUNDS;
-	const idleMs = opts.idleMs ?? IDLE_MS;
-	const deadline = Date.now() + (opts.deadlineMs ?? DEADLINE_MS);
-	const base = request(t.today, reg, opts.model ?? MODEL);
-	// The conversation so far (its last block marked for the cache), then
-	// the question.
-	const messages: Anthropic.Beta.BetaMessageParam[] = [...historyMessages(t.history), { role: "user", content: `Today is ${t.today}.\n\n${fenced(q)}` }];
-	const earlier = historySources(t.history);
-
-	const ran: Ran[] = [];
-	// What the reply may state: every fact of every tool so far, their
-	// template sentences, the earlier turns' tool results, and the date.
-	const sources = () => [...ran.flatMap((r) => [...r.facts, r.text]), ...earlier, t.today];
-	// The reply as shown: one paragraph, one id, a sentence per delta.
-	let textId: string | undefined;
-	let shown = "";
-	let released = 0;
-	let reason: Reason | undefined;
-	let bad: string[] | undefined;
-	let wantsHelp = false;
-	let declined: string | undefined;
-	let rounds = 0;
-	let steps = 0;
-	// This turn's tool results that carry a cache breakpoint (at most one).
-	let marked: Anthropic.Beta.BetaToolResultBlockParam[] = [];
-	const totals = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
-
-	// Sentences held back: before any tool has run this turn, a step's words
-	// wait for its end, unchecked, so words written alongside a decline (or
-	// about, or before the first tools) are never shown, and never fail the
-	// turn. They're checked when they're released.
-	let held: string[] = [];
-	/** A sentence as it would show, or why it can't. Its numbers and dates
-	 *  must come from the sources; after the profile or posts, or with no tool behind
-	 *  it, its names too (the profile's facts are text, and a reply with no
-	 *  tool has nothing but earlier results to stand on); and it speaks as
-	 *  Tristan, never of his data as the visitor's. */
-	const check = (raw: string): { sentence: string } | { reason: Reason; ungrounded?: string[] } => {
-		const s = cleanText(raw).trim();
-		if (!s) return { sentence: "" };
-		const miss = ungrounded(s, sources());
-		if (!ran.length || ran.some((r) => reg.checksNames(r.call.name))) miss.push(...unknownNames(s, [...sources(), ...ALWAYS_NAMED]));
-		// After a post's words, or with no tool behind it, a quote must be
-		// the sources' own words.
-		if (!ran.length || ran.some((r) => reg.checksQuotes(r.call.name))) miss.push(...misquoted(s, sources()).map((q) => `"${q}"`));
-		if (miss.length) return { reason: "ungrounded", ungrounded: miss };
-		if (addressesVisitor(s)) return { reason: "voice" };
-		if ((shown ? `${shown} ${s}` : s).length > MAX_REPLY) return { reason: "too_long" };
-		return { sentence: s };
-	};
-	/** Checks and shows the held sentences (and `last`, the unfinished one at
-	 *  the end of a reply), up to the first that fails. */
-	function* release(last = ""): Generator<AskEvent> {
-		const all = [...held, last];
-		held = [];
-		for (const h of all) {
-			const v = check(h);
-			if ("reason" in v) {
-				({ reason, ungrounded: bad } = v);
-				return;
-			}
-			if (v.sentence) yield say(v.sentence);
-		}
-	}
-	/** Shows a checked sentence. */
-	const say = (s: string): AskEvent => {
-		textId ??= t.id("t");
-		const delta = shown ? ` ${s}` : s;
-		shown += delta;
-		released++;
-		return { type: "text", id: textId, delta, by: "model" };
-	};
-
-	let current: MessageStream | undefined;
-	let finished = false;
+	const st = start(q, t, opts);
 	// The visitor left: stop the stream now, not at the next event.
-	const leave = () => current?.abort();
+	const leave = () => st.current?.abort();
 	t.signal?.addEventListener("abort", leave);
+	let finished = false;
 	try {
 		for (let step = 0; ; step++) {
 			if (t.signal?.aborted) {
-				reason = "left";
+				st.reason = "left";
 				break;
 			}
-			if (Date.now() >= deadline) {
-				reason = "timeout";
+			if (Date.now() >= st.deadline) {
+				st.reason = "timeout";
 				break;
 			}
-			const last = rounds >= maxRounds + (ran.some((r) => reg.extraRound(r.call.name)) ? 1 : 0);
-			steps++;
-			const m = meter();
-			let aborted = false;
-			let final: Anthropic.Beta.BetaMessage | undefined;
+			const last = st.rounds >= st.maxRounds + (st.ran.some((r) => st.reg.extraRound(r.call.name)) ? 1 : 0);
 			const buf = sentences();
-			const hold = !ran.length;
-			held = [];
-			try {
-				// The step after the last round of tools may only write.
-				const s = (current = opts.stream({ ...base, messages, ...(last ? { tool_choice: { type: "none" as const } } : {}) }));
-				const done = s.finalMessage();
-				done.catch(() => {});
-				const it = s[Symbol.asyncIterator]();
-				let stopped = false;
-				for (;;) {
-					const r = await within(it.next(), Math.min(idleMs, deadline - Date.now()), t.signal);
-					if (r.done) break;
-					m.see(r.value);
-					const e = r.value;
-					if (e.type !== "content_block_delta" || e.delta.type !== "text_delta") continue;
-					for (const sentence of buf.push(e.delta.text)) {
-						if (hold) {
-							held.push(sentence);
-							continue;
-						}
-						const v = check(sentence);
-						if ("reason" in v) {
-							({ reason, ungrounded: bad } = v);
-							stopped = true;
-							break;
-						}
-						if (v.sentence) yield say(v.sentence);
-					}
-					if (stopped) break;
-				}
-				if (stopped) {
-					aborted = true;
-					s.abort();
-					current = undefined;
-				}
-				if (!stopped) {
-					final = await within(done, Math.min(idleMs, deadline - Date.now()), t.signal);
-					current = undefined;
-				}
-			} catch (e) {
-				aborted = true;
-				current?.abort();
-				current = undefined;
-				reason = e instanceof Timeout ? "timeout" : e instanceof Left || t.signal?.aborted ? "left" : "error";
-			} finally {
-				const line = m.line(step, aborted);
-				for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] += m.usage[k] ?? 0;
-				opts.onCost?.(costMicros(line.model ?? base.model, m.usage));
-				log(JSON.stringify(line));
-			}
-
+			const final = yield* streamStep(st, step, last, buf);
 			if (!final) {
 				// Stopped short (a sentence failed, the visitor left, a timeout,
 				// an error): what was checked stays, as it would have streamed.
-				if (reason !== "left") {
-					const why = reason;
-					yield* release();
-					reason = why ?? reason;
+				if (st.reason !== "left") {
+					const why = st.reason;
+					yield* release(st);
+					st.reason = why ?? st.reason;
 				}
 				break;
 			}
@@ -340,122 +211,321 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 			if (stop === "refusal" || stop === "max_tokens") {
 				// A refusal that stands, or words (or a tool call) cut off: the
 				// unfinished sentence is dropped, and no tool runs.
-				yield* release();
-				reason = stop;
+				yield* release(st);
+				st.reason = stop;
 				break;
 			}
 			if (stop !== "tool_use" || !uses.length) {
 				// The end of the reply: anything held, then its last sentence.
-				yield* release(buf.rest());
-				if (!released) reason ??= "empty";
+				yield* release(st, buf.rest());
+				if (!st.released) st.reason ??= "empty";
 				break;
 			}
 			// Tools come next: words held before them are dropped.
-			held = [];
+			st.held = [];
 			if (last) {
-				reason = "tool_cap";
+				st.reason = "tool_cap";
 				break;
 			}
-
-			// A round of tools. Words before the calls that never finished a
-			// sentence are dropped.
-			rounds++;
-			const calls: ToolCall[] = [];
-			const answers = new Map<string, Anthropic.Beta.BetaToolResultBlockParam>();
-			const declines: Anthropic.Beta.BetaToolUseBlock[] = [];
-			for (const u of uses) {
-				const c = reg.call(u.name, u.input, t.today, u.id);
-				if (c) calls.push(c);
-				else if (u.name === "about") wantsHelp = true;
-				else if (u.name === DECLINE_TOOL.name) declines.push(u);
-				else answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: `That call didn't fit ${u.name}'s input, so it didn't run.` });
-			}
-			// "who are you": the fixed answer, with nothing more from the model.
-			if (wantsHelp && !calls.length && !declines.length) break;
-			// Nothing the tools cover: the fixed shrug, with nothing more from
-			// the model. The round is kept, so a follow-up knows it declined.
-			if (declines.length && !calls.length && !wantsHelp) {
-				const r = DeclineInput.safeParse(declines[0]!.input);
-				declined = r.success ? r.data.reason : "off_topic";
-				record(
-					t,
-					uses.map((u) => ({ name: u.name, input: u.name === DECLINE_TOOL.name && r.success ? { reason: r.data.reason } : {} })),
-					uses.map((u) => (u.name === DECLINE_TOOL.name ? { content: DECLINED } : { content: "Not run alongside decline.", error: true })),
-				);
-				break;
-			}
-			wantsHelp = false;
-			for (const u of declines)
-				answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: "decline isn't used alongside other tools, so it was ignored." });
-			const before = ran.length;
-			yield* runTools(t, calls, ran);
-			if (t.signal?.aborted) {
-				reason = "left";
-				break;
-			}
-			for (const r of ran.slice(before))
-				answers.set(r.call.id!, { type: "tool_result", tool_use_id: r.call.id!, content: r.content, ...(r.ok ? {} : { is_error: true }) });
-			const results = uses.map(
-				(u) =>
-					answers.get(u.id) ?? { type: "tool_result" as const, tool_use_id: u.id, is_error: true, content: "The help answer isn't shown alongside other tools." },
-			);
-			// The round as the transcript keeps it: every call the model made,
-			// as parsed when it fit, with the result it read.
-			// A result too big to keep (writing's posts' text) is kept as its
-			// capability's `toHistory` says.
-			const kept = new Map(ran.slice(before).map((r) => [r.call.id!, r.remembered] as const));
-			record(
-				t,
-				uses.map((u) => calls.find((c) => c.id === u.id) ?? { name: u.name, input: {} }),
-				results.map((r) => ({ content: kept.get(r.tool_use_id) ?? (typeof r.content === "string" ? r.content : ""), error: r.is_error === true })),
-			);
-			// The whole assistant turn goes back as it came, and every result in
-			// one user message.
-			messages.push({ role: "assistant", content: content as Anthropic.Beta.BetaContentBlockParam[] }, { role: "user", content: results });
-			// A big result before more steps (writing's posts, then quote, then
-			// words): a cache breakpoint on it, so the steps after read it from
-			// cache instead of paying for it again in full. One at a time: an
-			// earlier round's moves here (the lookback still reads its prefix),
-			// so system, history and this make three of the four allowed.
-			if (ran.slice(before).some((r) => reg.extraRound(r.call.name)) && results.reduce((n, r) => n + (typeof r.content === "string" ? r.content.length : 0), 0) >= CACHE_RESULTS_MIN) {
-				for (const b of marked) delete b.cache_control;
-				const b = results.at(-1) as Anthropic.Beta.BetaToolResultBlockParam;
-				b.cache_control = { type: "ephemeral" };
-				marked = [b];
-			}
+			if (!(yield* runRound(st, content, uses))) break;
 		}
 		finished = true;
 	} finally {
 		// The visitor left mid-stream: stop paying for words nobody reads.
-		current?.abort();
+		st.current?.abort();
 		t.signal?.removeEventListener("abort", leave);
-		if (!finished) reason ??= "left";
-		log(
-			JSON.stringify({
-				event: "claude_reply",
-				used: released ? "model" : declined ? "decline" : "template",
-				...(reason ? { reason } : {}),
-				...(declined ? { declined } : {}),
-				...(bad ? { ungrounded: bad } : {}),
-				sentences: released,
-				steps,
-				rounds,
-				tools: ran.length,
-				...totals,
-			}),
-		);
+		if (!finished) st.reason ??= "left";
+		st.log(replyLine(st));
 	}
+	return yield* ending(st);
+}
 
-	// After words: the follow-ups to what ran (or, with no tools behind the
-	// words, the static suggestions, which link to what I know). No late
-	// card: the model's own words stand, and when it showed no quote it
-	// chose not to (a line that isn't his, say), so none is drawn for it.
-	if (released) {
+/** One turn's state, shared by its steps. */
+interface State {
+	t: Turn;
+	reg: Registry;
+	stream: StreamMessage;
+	log: Log;
+	onCost?: (micros: number) => void;
+	maxRounds: number;
+	idleMs: number;
+	deadline: number;
+	base: ReturnType<typeof request>;
+	/** The request's messages: the conversation so far, the question, then
+	 *  this turn's rounds. */
+	messages: Anthropic.Beta.BetaMessageParam[];
+	/** The earlier turns' tool results. */
+	earlier: string[];
+	ran: Ran[];
+	// The reply as shown: one paragraph, one id, a sentence per delta.
+	textId?: string;
+	shown: string;
+	released: number;
+	// Sentences held back: before any tool has run this turn, a step's words
+	// wait for its end, unchecked, so words written alongside a decline (or
+	// about, or before the first tools) are never shown, and never fail the
+	// turn. They're checked when they're released.
+	held: string[];
+	reason?: Reason;
+	bad?: string[];
+	wantsHelp: boolean;
+	declined?: string;
+	rounds: number;
+	steps: number;
+	/** This turn's tool results that carry a cache breakpoint (at most one). */
+	marked: Anthropic.Beta.BetaToolResultBlockParam[];
+	totals: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number };
+	/** The request streaming now, if any. */
+	current?: MessageStream;
+}
+
+/** A turn's state before its first step: the request it builds on, and its
+ *  messages (the conversation so far, its last block marked for the cache,
+ *  then the question). */
+function start(q: string, t: Turn, opts: ConverseOptions): State {
+	const reg = t.registry ?? REGISTRY;
+	return {
+		t,
+		reg,
+		stream: opts.stream,
+		log: opts.log ?? console.log,
+		onCost: opts.onCost,
+		maxRounds: opts.maxRounds ?? MAX_ROUNDS,
+		idleMs: opts.idleMs ?? IDLE_MS,
+		deadline: Date.now() + (opts.deadlineMs ?? DEADLINE_MS),
+		base: request(t.today, reg, opts.model ?? MODEL),
+		messages: [...historyMessages(t.history), { role: "user", content: `Today is ${t.today}.\n\n${fenced(q)}` }],
+		earlier: historySources(t.history),
+		ran: [],
+		shown: "",
+		released: 0,
+		held: [],
+		wantsHelp: false,
+		rounds: 0,
+		steps: 0,
+		marked: [],
+		totals: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+	};
+}
+
+/** What the reply may state: every fact of every tool so far, their
+ *  template sentences, the earlier turns' tool results, and the date. */
+const sources = (st: State) => [...st.ran.flatMap((r) => [...r.facts, r.text]), ...st.earlier, st.t.today];
+
+/** A sentence as it would show, or why it can't. Its numbers and dates
+ *  must come from the sources; after the profile or posts, or with no tool behind
+ *  it, its names too (the profile's facts are text, and a reply with no
+ *  tool has nothing but earlier results to stand on); and it speaks as
+ *  Tristan, never of his data as the visitor's. */
+function check(st: State, raw: string): { sentence: string } | { reason: Reason; ungrounded?: string[] } {
+	const s = cleanText(raw).trim();
+	if (!s) return { sentence: "" };
+	const { ran, reg } = st;
+	const miss = ungrounded(s, sources(st));
+	if (!ran.length || ran.some((r) => reg.checksNames(r.call.name))) miss.push(...unknownNames(s, [...sources(st), ...ALWAYS_NAMED]));
+	// After a post's words, or with no tool behind it, a quote must be
+	// the sources' own words.
+	if (!ran.length || ran.some((r) => reg.checksQuotes(r.call.name))) miss.push(...misquoted(s, sources(st)).map((q) => `"${q}"`));
+	if (miss.length) return { reason: "ungrounded", ungrounded: miss };
+	if (addressesVisitor(s)) return { reason: "voice" };
+	if ((st.shown ? `${st.shown} ${s}` : s).length > MAX_REPLY) return { reason: "too_long" };
+	return { sentence: s };
+}
+
+/** Checks and shows the held sentences (and `last`, the unfinished one at
+ *  the end of a reply), up to the first that fails. */
+function* release(st: State, last = ""): Generator<AskEvent> {
+	const all = [...st.held, last];
+	st.held = [];
+	for (const h of all) {
+		const v = check(st, h);
+		if ("reason" in v) {
+			({ reason: st.reason, ungrounded: st.bad } = v);
+			return;
+		}
+		if (v.sentence) yield say(st, v.sentence);
+	}
+}
+
+/** Shows a checked sentence. */
+function say(st: State, s: string): AskEvent {
+	st.textId ??= st.t.id("t");
+	const delta = st.shown ? ` ${s}` : s;
+	st.shown += delta;
+	st.released++;
+	return { type: "text", id: st.textId, delta, by: "model" };
+}
+
+/** One step: one streaming request, its sentences shown (or held) as they
+ *  pass the check, and its usage logged and priced. Returns the whole
+ *  message, or nothing when it stopped short (`st.reason` says why, if
+ *  anything does). */
+async function* streamStep(st: State, step: number, last: boolean, buf: ReturnType<typeof sentences>): AsyncGenerator<AskEvent, Anthropic.Beta.BetaMessage | undefined> {
+	const { t } = st;
+	st.steps++;
+	const m = meter();
+	let aborted = false;
+	let final: Anthropic.Beta.BetaMessage | undefined;
+	const hold = !st.ran.length;
+	st.held = [];
+	try {
+		// The step after the last round of tools may only write.
+		const s = (st.current = st.stream({ ...st.base, messages: st.messages, ...(last ? { tool_choice: { type: "none" as const } } : {}) }));
+		const done = s.finalMessage();
+		done.catch(() => {});
+		const it = s[Symbol.asyncIterator]();
+		let stopped = false;
+		for (;;) {
+			const r = await within(it.next(), Math.min(st.idleMs, st.deadline - Date.now()), t.signal);
+			if (r.done) break;
+			m.see(r.value);
+			const e = r.value;
+			if (e.type !== "content_block_delta" || e.delta.type !== "text_delta") continue;
+			for (const sentence of buf.push(e.delta.text)) {
+				if (hold) {
+					st.held.push(sentence);
+					continue;
+				}
+				const v = check(st, sentence);
+				if ("reason" in v) {
+					({ reason: st.reason, ungrounded: st.bad } = v);
+					stopped = true;
+					break;
+				}
+				if (v.sentence) yield say(st, v.sentence);
+			}
+			if (stopped) break;
+		}
+		if (stopped) {
+			aborted = true;
+			s.abort();
+			st.current = undefined;
+		}
+		if (!stopped) {
+			final = await within(done, Math.min(st.idleMs, st.deadline - Date.now()), t.signal);
+			st.current = undefined;
+		}
+	} catch (e) {
+		aborted = true;
+		st.current?.abort();
+		st.current = undefined;
+		st.reason = e instanceof Timeout ? "timeout" : e instanceof Left || t.signal?.aborted ? "left" : "error";
+	} finally {
+		const line = m.line(step, aborted);
+		for (const k of Object.keys(st.totals) as (keyof State["totals"])[]) st.totals[k] += m.usage[k] ?? 0;
+		st.onCost?.(costMicros(line.model ?? st.base.model, m.usage));
+		st.log(JSON.stringify(line));
+	}
+	return final;
+}
+
+/** A round of tools: runs the model's calls, records the round, and puts
+ *  the calls and their results on the messages for the next step. Returns
+ *  whether there is a next step (not after `about` or `decline` alone, or
+ *  once the visitor has left). Words before the calls that never finished
+ *  a sentence are dropped. */
+async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], uses: Anthropic.Beta.BetaToolUseBlock[]): AsyncGenerator<AskEvent, boolean> {
+	const { t, reg, ran } = st;
+	st.rounds++;
+	const calls: ToolCall[] = [];
+	const answers = new Map<string, Anthropic.Beta.BetaToolResultBlockParam>();
+	const declines: Anthropic.Beta.BetaToolUseBlock[] = [];
+	for (const u of uses) {
+		const c = reg.call(u.name, u.input, t.today, u.id);
+		if (c) calls.push(c);
+		else if (u.name === "about") st.wantsHelp = true;
+		else if (u.name === DECLINE_TOOL.name) declines.push(u);
+		else answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: `That call didn't fit ${u.name}'s input, so it didn't run.` });
+	}
+	// "who are you": the fixed answer, with nothing more from the model.
+	if (st.wantsHelp && !calls.length && !declines.length) return false;
+	// Nothing the tools cover: the fixed shrug, with nothing more from
+	// the model. The round is kept, so a follow-up knows it declined.
+	if (declines.length && !calls.length && !st.wantsHelp) {
+		const r = DeclineInput.safeParse(declines[0]!.input);
+		st.declined = r.success ? r.data.reason : "off_topic";
+		record(
+			t,
+			uses.map((u) => ({ name: u.name, input: u.name === DECLINE_TOOL.name && r.success ? { reason: r.data.reason } : {} })),
+			uses.map((u) => (u.name === DECLINE_TOOL.name ? { content: DECLINED } : { content: "Not run alongside decline.", error: true })),
+		);
+		return false;
+	}
+	st.wantsHelp = false;
+	for (const u of declines)
+		answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: "decline isn't used alongside other tools, so it was ignored." });
+	const before = ran.length;
+	yield* runTools(t, calls, ran);
+	if (t.signal?.aborted) {
+		st.reason = "left";
+		return false;
+	}
+	for (const r of ran.slice(before))
+		answers.set(r.call.id!, { type: "tool_result", tool_use_id: r.call.id!, content: r.content, ...(r.ok ? {} : { is_error: true }) });
+	const results = uses.map(
+		(u) =>
+			answers.get(u.id) ?? { type: "tool_result" as const, tool_use_id: u.id, is_error: true, content: "The help answer isn't shown alongside other tools." },
+	);
+	// The round as the transcript keeps it: every call the model made,
+	// as parsed when it fit, with the result it read.
+	// A result too big to keep (writing's posts' text) is kept as its
+	// capability's `toHistory` says.
+	const kept = new Map(ran.slice(before).map((r) => [r.call.id!, r.remembered] as const));
+	record(
+		t,
+		uses.map((u) => calls.find((c) => c.id === u.id) ?? { name: u.name, input: {} }),
+		results.map((r) => ({ content: kept.get(r.tool_use_id) ?? (typeof r.content === "string" ? r.content : ""), error: r.is_error === true })),
+	);
+	// The whole assistant turn goes back as it came, and every result in
+	// one user message.
+	st.messages.push({ role: "assistant", content: content as Anthropic.Beta.BetaContentBlockParam[] }, { role: "user", content: results });
+	if (ran.slice(before).some((r) => reg.extraRound(r.call.name))) markCache(st, results);
+	return true;
+}
+
+/** A big result before more steps (writing's posts, then quote, then
+ *  words): a cache breakpoint on it, so the steps after read it from
+ *  cache instead of paying for it again in full. One at a time: an
+ *  earlier round's moves here (the lookback still reads its prefix),
+ *  so system, history and this make three of the four allowed. */
+function markCache(st: State, results: Anthropic.Beta.BetaToolResultBlockParam[]) {
+	if (results.reduce((n, r) => n + (typeof r.content === "string" ? r.content.length : 0), 0) < CACHE_RESULTS_MIN) return;
+	for (const b of st.marked) delete b.cache_control;
+	const b = results.at(-1)!;
+	b.cache_control = { type: "ephemeral" };
+	st.marked = [b];
+}
+
+/** The turn's `claude_reply` log line: counts and reasons, never words. */
+function replyLine(st: State): string {
+	return JSON.stringify({
+		event: "claude_reply",
+		used: st.released ? "model" : st.declined ? "decline" : "template",
+		...(st.reason ? { reason: st.reason } : {}),
+		...(st.declined ? { declined: st.declined } : {}),
+		...(st.bad ? { ungrounded: st.bad } : {}),
+		sentences: st.released,
+		steps: st.steps,
+		rounds: st.rounds,
+		tools: st.ran.length,
+		...st.totals,
+	});
+}
+
+/** How the turn ends, after the model's last step. After words: the
+ *  follow-ups to what ran (or, with no tools behind the words, the static
+ *  suggestions, which link to what I know). No late card: the model's own
+ *  words stand, and when it showed no quote it chose not to (a line that
+ *  isn't his, say), so none is drawn for it. Otherwise the fixed answers,
+ *  or the template sentences of what ran. */
+async function* ending(st: State): AsyncGenerator<AskEvent> {
+	const { t, ran } = st;
+	if (st.released) {
 		yield followups(t, ran);
 		return yield { type: "done" };
 	}
-	if (wantsHelp) return yield* help(t);
-	if (declined && !ran.length) return yield* shrug(t);
+	if (st.wantsHelp) return yield* help(t);
+	if (st.declined && !ran.length) return yield* shrug(t);
 	if (ran.some((r) => !r.refused)) {
 		// The template speaks: what it quotes, the late card shows.
 		yield* lateWidget(t, ran);
@@ -465,6 +535,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 		yield followups(t, ran);
 		return yield { type: "done" };
 	}
+	const reason = st.reason;
 	if (reason === "error" || reason === "timeout" || reason === "refusal" || reason === "max_tokens") return yield* closing(t, NO_ANSWER);
 	return yield* shrug(t);
 }
