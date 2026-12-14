@@ -3,7 +3,12 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "bunx wrangler@4 dev",
-		"deploy": "bunx wrangler@4 deploy"
+		"dev": "bunx wrangler@4.173.1 dev",
+		"deploy": "bunx wrangler@4.173.1 deploy"
+	},
+	"dependencies": {
+		"@anthropic-ai/sdk": "^1.20.0",
+		"@whois/domain": "workspace:*",
+		"zod": "^4.3.6"
 	}
 }

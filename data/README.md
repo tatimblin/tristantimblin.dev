@@ -155,3 +155,15 @@ bun run deploy                                # remote migrations, then deploy
 `LISTENBRAINZ_TOKEN` (optional, raises the rate limit) is a Worker secret,
 and in `data/.dev.vars` locally (git-ignored). Unit tests run the SQL on
 bun:sqlite: `bun test ./data`.
+
+CI deploys it too, once the repository variable `DATA_WORKER_DEPLOY` is set
+to `true` (Settings → Secrets and variables → Actions → Variables; off by
+default): the `deploy-data` job in `.github/workflows/deploy.yml` runs on
+master pushes that touch `data/` or what it bundles, and on manual runs,
+applying the remote migrations, then deploying, with the site's Cloudflare
+credentials (the token needs D1: Edit and Workers Scripts: Edit).
+
+Type-check it with `bunx tsc -p data` (CI runs `bun run typecheck`, both
+Workers). Its runtime and `Env` types are `worker-configuration.d.ts`,
+generated: rerun `bunx wrangler@4.173.1 types` here after a `wrangler.jsonc`
+change.

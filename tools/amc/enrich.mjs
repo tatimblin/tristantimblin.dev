@@ -88,7 +88,9 @@ export function pickCandidate(bindings, year) {
 }
 
 /** Wikidata's best candidate for one showing, or null. Throws when the
- *  request fails. Exported for the data Worker. */
+ *  request fails. Exported for the data Worker.
+ *  @param {any} movie
+ *  @param {(url: string, init: RequestInit) => Promise<Response>} [fetchFn] */
 export async function lookup(movie, fetchFn = fetch) {
 	const res = await fetchFn(`${SPARQL}?${new URLSearchParams({ query: query(searchTitle(movie.name)), format: "json" })}`, {
 		headers: { "user-agent": UA, accept: "application/sparql-results+json" },

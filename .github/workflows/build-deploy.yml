@@ -66,6 +66,8 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # The one wrangler every workflow and script uses.
+          wranglerVersion: "4.173.1"
           command: pages deploy dist --project-name=tristantimblin --branch=master
 
       # The Ergonomist copies the posts marked `syndicate: true` from

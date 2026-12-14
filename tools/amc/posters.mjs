@@ -46,7 +46,9 @@ export function tokenAuth(token) {
 
 /** A GET against TMDB's API, `path` from /3 on: the parsed body, null on a
  *  404, and an Error naming the path (never the URL, which may hold the key)
- *  otherwise. */
+ *  otherwise.
+ *  @param {string} token
+ *  @param {{ fetchFn?: (url: string, init: RequestInit) => Promise<Response>, sleep?: (ms: number) => Promise<void> }} [opts] */
 export function tmdbClient(token, { fetchFn = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
 	const auth = tokenAuth(token);
 	return async function get(path, params = {}) {

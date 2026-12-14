@@ -2,7 +2,7 @@
   "name": "tristantimblin.dev",
   "type": "module",
   "version": "0.0.1",
-  "workspaces": ["theme/*", "packages/*"],
+  "workspaces": ["theme/*", "packages/*", "worker", "data"],
   "scripts": {
     "dev": "bun run copy:fleet-demo && bunx astro dev",
     "build": "bun run copy:fleet-demo && bun run chat:posts && bunx --bun astro build",
@@ -13,10 +13,10 @@
     "check": "astro check",
     "test": "playwright test",
     "test:unit": "bun test ./src ./theme ./packages ./tools ./worker ./data",
+    "typecheck": "tsc -p worker && tsc -p data",
     "media:push": "bun tools/media/push.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.20.0",
     "@astrojs/mdx": "^7.0.5",
     "@astrojs/rss": "^4.0.19",
     "@astrojs/sitemap": "^3.7.3",

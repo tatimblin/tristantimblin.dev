@@ -69,7 +69,7 @@ jobs:
       - name: Refuse to overwrite a live token
         if: inputs.overwrite != 'yes'
         run: |
-          if bunx wrangler@4 kv key list --binding TOKENS --remote --prefix "$KEY" | jq -e --arg k "$KEY" 'any(.[]; .name == $k)' > /dev/null; then
+          if bunx wrangler@4.173.1 kv key list --binding TOKENS --remote --prefix "$KEY" | jq -e --arg k "$KEY" 'any(.[]; .name == $k)' > /dev/null; then
             echo "::error::$KEY is already in KV: the Worker owns the token now. Re-run with overwrite=yes only to re-seed from a fresh capture."
             exit 1
           fi
@@ -82,15 +82,15 @@ jobs:
           f="$(mktemp)"
           trap 'rm -f "$f"' EXIT
           printf '%s' "$LYFT_REFRESH_TOKEN" > "$f"
-          bunx wrangler@4 kv key put "$KEY" --path "$f" --binding TOKENS --remote
+          bunx wrangler@4.173.1 kv key put "$KEY" --path "$f" --binding TOKENS --remote
 
       - name: Set the Worker's static secrets
         env:
           LYFT_CLIENT_BASIC: ${{ secrets.LYFT_CLIENT_BASIC }}
           LYFT_DEVICE_HEADERS: ${{ secrets.LYFT_DEVICE_HEADERS }}
         run: |
-          printf '%s' "$LYFT_CLIENT_BASIC" | bunx wrangler@4 secret put LYFT_CLIENT_BASIC
-          printf '%s' "$LYFT_DEVICE_HEADERS" | bunx wrangler@4 secret put LYFT_DEVICE_HEADERS
+          printf '%s' "$LYFT_CLIENT_BASIC" | bunx wrangler@4.173.1 secret put LYFT_CLIENT_BASIC
+          printf '%s' "$LYFT_DEVICE_HEADERS" | bunx wrangler@4.173.1 secret put LYFT_DEVICE_HEADERS
 
       - name: Next
         run: |
