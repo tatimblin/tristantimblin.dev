@@ -8,7 +8,8 @@
 // lines across every post (whatever each is about) are a second pool, for
 // "where did you say X?" (posts-writing.ts reads both).
 
-import { DEMO_WORDS, newestFirst, queryTerms, stem, words, type Passage, type PostEntry, type PostKind } from "./posts";
+import type { Passage, PostEntry, PostKind } from "@whois/domain/posts";
+import { DEMO_WORDS, newestFirst, queryTerms, stem, words } from "./posts";
 
 // SEARCH ---------------------------------------------------------------------
 // ARTICLE-FIRST. A post is scored as a whole: what it is about (its title,

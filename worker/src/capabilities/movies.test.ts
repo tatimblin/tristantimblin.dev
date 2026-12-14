@@ -86,11 +86,12 @@ describe("movies", () => {
 		expect(o.text).toBe("I can't reach my movie log right now.");
 		expect(o.widgets).toEqual([]);
 	});
-	test("a strict tool, closed enums, a limit of 1 to 3; not in the opening or the suggestions", () => {
+	test("a strict tool, closed enums, a limit of 1 to 3; a topic with its suggestion", () => {
 		const def = REGISTRY.tools(TODAY).find((t) => t.name === "movies")!;
 		expect(def.input_schema).toMatchObject({ required: ["when", "limit"], additionalProperties: false });
 		for (const bad of [{ when: "soon" }, { when: "next", limit: 4 }, { when: "next", limit: 0 }, { when: "recent", theatre: "x" }]) expect(REGISTRY.call("movies", bad, TODAY)).toBeNull();
-		expect(REGISTRY.topical.map((c) => c.name)).not.toContain("movies");
+		expect(REGISTRY.topical.map((c) => c.name)).toContain("movies");
+		expect(REGISTRY.suggestion("what movie are you seeing next?", TODAY)).toEqual({ id: "movies.next", calls: [{ name: "movies", input: { when: "next", limit: 3 } }] });
 	});
 });
 

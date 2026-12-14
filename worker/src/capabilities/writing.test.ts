@@ -4,7 +4,7 @@ import { REGISTRY } from ".";
 import { ask } from "../core/ask";
 import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader } from "../core/source";
-import type { PostEntry } from "../sources/posts";
+import type { PostEntry } from "@whois/domain/posts";
 import { unknownNames } from "../ai/grounding";
 import { readPosts } from "./quote";
 import { bestLine, writingText } from "./writing";

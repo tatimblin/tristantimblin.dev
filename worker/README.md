@@ -14,8 +14,8 @@ template sentence, card, suggestions and sticker), listed in
 `src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
 the tool definitions, dispatch, suggestions, the opening's links and the
 system prompt's routing (each capability's `route` sentence, in registry
-order) from them. One that reads the Data Worker over RPC is worker-only:
-no link in the opening and no suggestion needed.
+order) from them. Each one that isn't `partOf` another is a topic: a link
+in the opening (its first suggestion) and a line in help and the prompt.
 
 - **rides**: Bay Wheels totals, months, weeks and best days from the ride
   log (`src/data/bike-stats.csv`, the Data Worker's bike snapshot: see "How
@@ -94,7 +94,7 @@ logs every load as `{"event":"chat_data","name":…,"from":…}`. Three kinds:
   with one source. The ride log (`rideLog` in `src/sources/bike.ts`, `data:
   "bike"`) is the Data Worker's bike snapshot; the posts index
   (`posts.json`) is what the site publishes at `/chat-data/<name>`
-  (`src/pages/chat-data/[name].json.ts`) on every build. A source that
+  (`src/pages/chat-data/posts.json.ts`) on every build. A source that
   fails or sends a file that doesn't parse throws, as an RPC call does.
   (The posts index is also bundled at deploy, `BUNDLED_INDEX` in
   `src/capabilities/writing.ts`, only for the prompt's contents list.)
@@ -129,22 +129,20 @@ its schema in `packages/domain/src/<s>.ts`):
    object of closed enums and ranges; `route` is the system prompt's
    sentence on which questions go to it; `sources` lists what `run` loads;
    `toWidget` builds cards with a kind's `make` (`name: "<s>"`, `title` the
-   header); `suggestions: []` for a worker-only one.
+   header); its first suggestion is the opening's link.
 4. A line in `REGISTRY` (`src/capabilities/index.ts`). Its place is the
    order of the opening and of the prompt's routes.
-5. The prompt and the tools change on purpose, so update what pins them:
-   `SYSTEM_TEXT` (its `route`) and the tool names in
-   `src/ai/claude.test.ts`, and the tool names in `src/ai/converse.test.ts`.
-   (A topical capability, one that isn't worker-only, also changes the
-   opening copy pinned in `src/core/capability.test.ts`.)
+5. The prompt and the opening change on purpose, so update what pins
+   them: `SYSTEM_TEXT` in `src/ai/claude.test.ts`, the opening copy and
+   suggestion ids in `src/core/capability.test.ts` and `src/core/ask.test.ts`,
+   and `bun run chat:opening` (the page's `src/data/chat-opening.json`).
 6. `src/capabilities/<name>.test.ts`, on `testLoader({ today, empty })`:
    the happy path, the empty one (`empty: ["<s>.<tool>"]`), unreachable (a
    `memoryLoader` with no Data Worker) and the refused inputs.
 7. Evals `<name>.*` in `evals/golden.ts`: happy, empty (`stub: { empty:
    ["<s>.<tool>"] }`) and one the tools can't answer. The stub's oracle
    answers the first two from their expectations; the refusal needs an
-   `OVERRIDES` entry in `evals/stub.ts` (`{ kind: "decline" }`) and its id
-   in the decline-brain test's pattern in `evals/run.test.ts`. `bun test
+   `OVERRIDES` entry in `evals/stub.ts` (`{ kind: "decline" }`). `bun test
    ./worker/evals` checks all three.
 
 Rules:

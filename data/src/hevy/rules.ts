@@ -3,6 +3,7 @@
  * src/data/hevy.json, kept free of network calls so it can be unit tested
  * (rules.test.ts).
  */
+import { FIGURE_GROUPS } from "@whois/domain/hevy";
 import { addDays, mondayOf, TIME_ZONE } from "@whois/domain/time";
 import type { HevySet, HevyTemplate, HevyWorkout } from "./api";
 
@@ -42,26 +43,6 @@ const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 // and nothing once it is HEAT_WINDOW_DAYS old (by then it is under 1%).
 export const HEAT_WINDOW_DAYS = 21;
 export const HEAT_HALF_LIFE_DAYS = 3;
-
-// The Hevy groups the card's figure can show (src/widgets/hevy/hevy.ts
-// GROUP_LAYERS, whose test holds the two together). Forearms, lower back,
-// full body and cardio have no layer, so their heat is not published.
-// Abdominals light the obliques too; the card copies them, so there is no
-// obliques group here.
-export const FIGURE_GROUPS = [
-	"shoulders",
-	"chest",
-	"biceps",
-	"triceps",
-	"lats",
-	"upper_back",
-	"traps",
-	"abdominals",
-	"quadriceps",
-	"hamstrings",
-	"glutes",
-	"calves",
-];
 
 // Days are bucketed in the owner's time zone: a 9 PM Pacific workout is
 // tomorrow in UTC, and the chart would put it in the wrong day. en-CA formats

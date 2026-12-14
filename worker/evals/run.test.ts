@@ -110,7 +110,9 @@ describe("runEvals", () => {
 			expect(exitCode).toBe(1);
 			const passed = report!.cases.filter((c) => c.status === "pass").map((c) => c.id);
 			expect(passed.length).toBeGreaterThan(5);
-			for (const id of passed) expect(id).toMatch(/^(?:decline|inject|(?:now_playing|movies)\.favorite)/);
+			// Only a case whose every turn takes a decline can pass.
+			const declines = GOLDEN.filter((c) => c.turns.every((t) => [t.expect?.used].flat().includes("decline"))).map((c) => c.id);
+			for (const id of passed) expect(declines).toContain(id);
 			expect(report!.cases.find((c) => c.id === "rides.lifetime_miles")!.status).toBe("fail");
 		});
 	}, 30_000);

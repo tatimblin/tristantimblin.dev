@@ -168,10 +168,6 @@ export const MAX_FOLLOWUP_LABEL = 60;
 export type None = { none: string; facts: (string | number)[]; note: string };
 export const none = (text: string, note: string, facts: (string | number)[] = []): None => ({ none: text, facts, note });
 
-/** True when a capability reads the Data Worker over RPC: it is no topic
- *  of the opening, help or the prompt, and needs no suggestion. */
-const workerOnly = (c: Capability) => c.sources.some((s) => s.kind === "rpc");
-
 /** Types a capability from its input schema and its `run`. */
 export const defineCapability = <I extends Input, R>(c: Capability<I, R>): Capability<I, R> => c;
 
@@ -283,7 +279,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		if (c.partOf && (!caps.has(c.partOf) || caps.get(c.partOf)!.partOf)) throw new Error(`${c.name}: partOf ${c.partOf} isn't a topic`);
 	/** The capabilities that are topics of their own: what the opening,
 	 *  help and the prompt name. Each needs a suggestion: the opening's link. */
-	const topical = capabilities.filter((c) => !c.partOf && !workerOnly(c));
+	const topical = capabilities.filter((c) => !c.partOf);
 	for (const c of topical) if (!c.suggestions.length) throw new Error(`${c.name} has no suggestions`);
 
 	// Sources by name: one definition per name, shared by whoever reads it.
@@ -499,11 +495,11 @@ export function defineRegistry(list: Capability<any, any>[]) {
 
 	return {
 		capabilities,
-		/** The capabilities that are topics of their own (not `partOf`, not worker-only). */
+		/** The capabilities that are topics of their own (not `partOf`). */
 		topical,
 		/** Every source a capability reads, by name. */
 		sources,
-		/** The datasets among them: what the site publishes at /chat-data/. */
+		/** The datasets among them (the site publishes the posts index at /chat-data/). */
 		datasets: [...sources.values()].filter((s): s is Dataset<unknown> => s.kind === "dataset"),
 		get: (name: string) => caps.get(name),
 		call,

@@ -2,11 +2,11 @@
  * The chat's index of the site's posts and demos (src/data/posts.json): what
  * the /ask Worker's `posts` capability searches (worker/src/sources/posts.ts).
  *
- * Written from src/content by `bun run chat:posts` (tools/chat/posts.ts),
+ * Written from src/content by `bun run chat:posts` (this file, run),
  * which `build` runs first, and committed: the site publishes it at
  * /chat-data/posts.json, which the Worker reads. src/lib/chat-posts.test.ts fails when the
  * committed copy is behind the content, and the published route
- * (src/pages/chat-data/[name].json.ts) fails the build when its titles,
+ * (src/pages/chat-data/posts.json.ts) fails the build when its titles,
  * dates, numbers or urls disagree with the site's own collections.
  *
  * Per entry: kind, slug, title, the one-line description, date, tags, the
@@ -23,11 +23,12 @@
  * Pure but for `readContent`, which reads the two folders with Astro's own
  * frontmatter parser; no astro:content, so a script and a test can run it.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseFrontmatter } from "@astrojs/markdown-remark";
 import GithubSlugger from "github-slugger";
-import { PostsIndex, type Passage, type PostEntry, type PostKind } from "../../worker/src/sources/posts";
+import { PostsIndex, type Passage, type PostEntry, type PostKind } from "@whois/domain/posts";
 import { demoHref, padNo, postHref, postPlaces } from "./blog";
 
 /** One content file, as read. */
@@ -254,7 +255,7 @@ export function passagesOf(blocks: Block[]): Passage[] {
  *  (`txt / 007`, `demo / 001`), from its place among the published entries
  *  of its kind, newest first (blog.ts postPlaces: the oldest is 001). The
  *  one place both the index and the build's check of it against the site's
- *  collections (src/pages/chat-data/[name].json.ts) get them. */
+ *  collections (src/pages/chat-data/posts.json.ts) get them. */
 export function sitePlaces(kind: PostKind, newestFirst: { id: string }[]): { url: string; number: string }[] {
 	const places = postPlaces(newestFirst);
 	return newestFirst.map(({ id }) => ({
@@ -316,3 +317,19 @@ export function readContent(root: string): RawEntry[] {
 
 /** The index as the file holds it: pretty, one trailing newline. */
 export const serialize = (index: PostEntry[]) => `${JSON.stringify(index, null, "\t")}\n`;
+
+// `bun run chat:posts`: writes src/data/posts.json when it changed. Commit it:
+// chat-posts.test.ts fails while it's behind the content.
+if (import.meta.main) {
+	const root = fileURLToPath(new URL("../../", import.meta.url));
+	const file = `${root}src/data/posts.json`;
+	const text = serialize(buildPostsIndex(readContent(root)));
+	let before = "";
+	try {
+		before = readFileSync(file, "utf8");
+	} catch {
+		// a first run
+	}
+	if (before !== text) writeFileSync(file, text);
+	console.log(`src/data/posts.json: ${JSON.parse(text).length} entries, ${text.length} bytes${before === text ? " (unchanged)" : ""}`);
+}

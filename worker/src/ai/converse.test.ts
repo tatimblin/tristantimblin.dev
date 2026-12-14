@@ -508,7 +508,7 @@ describe("profile, decline and follow-ups", () => {
 		expect(JSON.stringify(ev)).not.toContain("Drexel");
 		// The shrug's heading links every topic, the profile's too.
 		const heading = ev.find((e) => e.type === "heading") as Extract<AskEvent, { type: "heading" }>;
-		expect(heading.runs.filter((r) => r.action).map((r) => r.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "what he's written"]);
+		expect(heading.runs.filter((r) => r.action).map((r) => r.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "how often he does things", "the movies he sees", "what he's written"]);
 		expect(suggested(ev)).toEqual(STATIC);
 		expect(fake.sent).toHaveLength(1);
 		expect(reply[0]).toMatchObject({ used: "decline", declined: "not_uploaded", sentences: 0 });
@@ -589,7 +589,7 @@ describe("profile, decline and follow-ups", () => {
 		const base = request(TODAY);
 		const names = base.tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
-		expect(names).toEqual(["about", "activity", "decline", "movies", "now_playing", "posts", "profile", "quote", "rides", "writing"]);
+		expect(names).toEqual([...REGISTRY.capabilities.map((c) => c.name), "about", "decline"].sort());
 		for (const { fake } of turns)
 			for (const sent of fake.sent) {
 				expect(JSON.stringify(sent.tools)).toBe(JSON.stringify(base.tools));

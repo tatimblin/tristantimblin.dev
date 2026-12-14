@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { FIGURE_GROUPS } from "@whois/domain/hevy";
 import { addDays } from "@whois/domain/time";
 import type { HevyExercise, HevyWorkout } from "./api";
 import {
@@ -7,7 +8,6 @@ import {
 	daysBetween,
 	estimatedMax,
 	exerciseBests,
-	FIGURE_GROUPS,
 	HEAT_HALF_LIFE_DAYS,
 	HEAT_WINDOW_DAYS,
 	lastDay,

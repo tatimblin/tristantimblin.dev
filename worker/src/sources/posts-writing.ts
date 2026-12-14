@@ -5,7 +5,8 @@
 // that post is about the question or only mentions it in passing.
 
 import { articleScore, bestSentence, corpus, idf, passageScore, rankArticles, rankPassages, sentencesOf } from "./posts-search";
-import { DEMO_WORDS, newestFirst, STOP, stem, words, type Passage, type PostEntry } from "./posts";
+import type { Passage, PostEntry } from "@whois/domain/posts";
+import { DEMO_WORDS, newestFirst, STOP, stem, words } from "./posts";
 
 /** Words a question about writing uses that name no topic: asking about a
  *  post ("what's it about?", "quote something"), a view ("what do you

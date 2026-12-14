@@ -139,9 +139,9 @@ test.describe("/chat", () => {
 		await expect(turns(page).first().locator(".chat-echo")).toHaveText("You asked: $ whoami");
 		const heading = log(page).locator(".th");
 		await expect(heading).toContainText("Hi, I'm an uploaded copy of Tristan");
-		await expect(heading.getByRole("button")).toHaveText(["his bike rides", "what he's listening to", "who he is", "what he's written"]);
+		await expect(heading.getByRole("button")).toHaveText(["his bike rides", "what he's listening to", "who he is", "how often he does things", "the movies he sees", "what he's written"]);
 		const suggestions = page.getByRole("navigation", { name: "Suggested questions" }).getByRole("button");
-		await expect(suggestions).toHaveText(["how far have you biked?", "what are you listening to?", "what do you do?", "what have you written lately?", "how much did you ride last month?", "help"]);
+		await expect(suggestions).toHaveText(["how far have you biked?", "what are you listening to?", "what do you do?", "how many days did you train this week?", "what movie are you seeing next?", "what have you written lately?", "how much did you ride last month?", "help"]);
 		await expect(input(page)).toBeVisible();
 		await expect(page.locator(".chat-form .chat-prompt")).toHaveText("you@tristan ~ $");
 	});
@@ -275,7 +275,7 @@ test.describe("/chat", () => {
 		await open(page);
 		// From the top of the page, as a keyboard user arrives.
 		await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-		for (let i = 0; i < 16 && !(await input(page).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+		for (let i = 0; i < 24 && !(await input(page).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
 		await expect(input(page)).toBeFocused();
 		await page.keyboard.type("who are you");
 		await page.keyboard.press("Enter");

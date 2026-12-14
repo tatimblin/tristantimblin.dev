@@ -64,7 +64,8 @@ and `/txt` read at build time; counts under 10 are not shown.
 `/chat` (`src/pages/chat.astro`, client in `src/chat/`) is a terminal that
 asks the **/ask Worker** (`worker/`, `tristantimblin-ask`) and draws the
 NDJSON events it streams back; the page runs no capability itself, and its
-opening is built in at build time from the Worker's registry. The page finds
+opening is `src/data/chat-opening.json`, written from the Worker's registry
+(`bun run chat:opening`; a Worker test fails while it's behind). The page finds
 the Worker through `PUBLIC_ASK_URL` (a repository variable, read at build).
 - **`@whois/chat-protocol`** (`packages/chat-protocol`) is the contract
   both sides import: the event schemas (`checkEvent`), the blocks reducer,
@@ -111,10 +112,11 @@ entry in `tools/data/lib.ts`), commits and deploys the site.
 - **Deploys:** the `deploy-data` job in `deploy.yml` (remote migrations,
   then deploy) on master pushes that touch `data/`, when the variable
   `DATA_WORKER_DEPLOY` is `true`. Never by hand from an agent.
-- Share through the packages, not each other's `src`. (Today's exceptions,
-  all build- or test-time: the site build reads the Worker's registry and
-  posts index schema for `/chat`'s opening and `/chat-data`; a few tests read
-  the other side's code.)
+- Share through the packages, not each other's `src`: site → theme,
+  chat-protocol, domain; worker → chat-protocol, domain; data and tools →
+  domain. Data files (`src/data/*.json`, `.csv`) are the contract between
+  them. One test crosses: `data/src/index.test.ts` reads the nightly's
+  `PULLS` (`tools/data/lib.ts`) to check every snapshot is pulled.
 
 ## The fleet demo — a prebuilt dependency
 
