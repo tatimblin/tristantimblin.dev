@@ -25,7 +25,7 @@ describe("protocol v2's repeated ids", () => {
 		expect(b.get("c1")).toMatchObject({ state: "done" });
 	});
 	test("widget: a repeated id replaces it, loading → ready", () => {
-		const w = { type: "widget", id: "w1", kind: "box", v: 1, text: "rides" } as const;
+		const w = { type: "widget", id: "w1", kind: "stat", v: 1, text: "rides" } as const;
 		expect(ops({ ...w, status: "loading" }, { ...w, status: "ready", data: {} })).toEqual(["add", "replace"]);
 	});
 	test("suggest, heading, doodle and compose replace too", () => {
@@ -39,7 +39,7 @@ describe("protocol v2's repeated ids", () => {
 		expect(ops({ type: "text", id: "x1", delta: "a" }, { type: "heading", id: "x1", runs: [{ text: "b" }] })).toEqual(["add", "skip"]);
 	});
 	test("events with no id of their own always add; an error's id names what broke", () => {
-		const w = { type: "widget", id: "w1", kind: "box", v: 1, status: "loading", text: "" } as const;
+		const w = { type: "widget", id: "w1", kind: "stat", v: 1, status: "loading", text: "" } as const;
 		expect(
 			ops(
 				w,

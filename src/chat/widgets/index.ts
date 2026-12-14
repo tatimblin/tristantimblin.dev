@@ -7,15 +7,13 @@
 import { chip, newTabCue } from "@whois/design-system/dom";
 import { NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
 import { widgetData, type Action, type WidgetEvent } from "../../../worker/src/core/events";
-import type { BoxData } from "../../../worker/src/widgets/box";
 import type { ListData } from "../../../worker/src/widgets/list";
-import type { QuoteData, QuoteLineData } from "../../../worker/src/widgets/quote";
+import type { QuoteLineData } from "../../../worker/src/widgets/quote";
 import type { StatData } from "../../../worker/src/widgets/stat";
 import { byPointer, el, type Act } from "../dom";
 import { safeHref } from "../format";
-import { renderBox } from "./box";
 import { renderList } from "./list";
-import { renderQuote, renderQuoteLine } from "./quote";
+import { renderQuoteLine } from "./quote";
 import { renderSkeleton, SKELETON_KINDS } from "./skeleton";
 import { renderStat } from "./stat";
 
@@ -25,10 +23,8 @@ import { renderStat } from "./stat";
 type Render = (data: any, act?: Act, text?: string) => HTMLElement;
 
 export const RENDERERS: ReadonlyMap<string, Render> = new Map<string, Render>([
-	["box@1", (d: BoxData) => renderBox(d)],
 	["stat@1", (d: StatData) => renderStat(d)],
 	["list@1", (d: ListData) => renderList(d)],
-	["quote@1", (d: QuoteData) => renderQuote(d)],
 	["quote@2", (d: QuoteLineData) => renderQuoteLine(d)],
 	// Kinds whose cards aren't designed yet: their data, dumped (./skeleton.ts).
 	...SKELETON_KINDS.map((key): [string, Render] => [key, (d, _act, text) => renderSkeleton(key, d, text)]),

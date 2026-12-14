@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { opening } from "./ask";
-import { boxText, type BoxData } from "../widgets/box";
+import { stat, type StatData } from "../widgets/stat";
 import { checkEvent, decodeEvents, encodeEvent, ids, parseEvent, widgetData, type AskEvent } from "./events";
 
 /** A stream that sends these chunks, as a body would arrive. */
@@ -18,23 +18,23 @@ const decode = async (...chunks: string[]) => {
 	return out;
 };
 
-const BOX: BoxData = { name: "biking", title: "bay wheels · lifetime", value: "552.3 mi", caption: "125 rides" };
+const STAT: StatData = { name: "biking", title: "bay wheels · lifetime", value: "552.3", unit: "mi", caption: "125 rides" };
 
 /** One of every event type, as the core could send it. */
 const EVERY: AskEvent[] = [
 	{ type: "start", v: 2, id: "m1" },
 	{ type: "text", id: "t1", delta: "Hello." },
 	{ type: "tool", id: "c1", name: "rides", args: { month: "2026-11", limit: 3, all: false }, state: "running", label: "checking rides" },
-	{ type: "widget", id: "w1", tool: "c1", kind: "box", v: 1, status: "loading", text: "loading rides" },
+	{ type: "widget", id: "w1", tool: "c1", kind: "stat", v: 1, status: "loading", text: "loading rides" },
 	{
 		type: "widget",
 		id: "w1",
 		tool: "c1",
-		kind: "box",
+		kind: "stat",
 		v: 1,
 		status: "ready",
-		data: BOX,
-		text: boxText(BOX),
+		data: STAT,
+		text: stat.text(STAT),
 		actions: [{ label: "last month", action: { type: "ask", prompt: "how much did you ride last month?" } }],
 	},
 	{ type: "widget-patch", id: "w1", patch: [{ op: "replace", path: "/data/value", value: "553 mi" }] },
@@ -125,17 +125,10 @@ describe("checkEvent, the server's side", () => {
 
 test("widgetData reads a known kind's data, or null", () => {
 	const w = EVERY[4] as Extract<AskEvent, { type: "widget" }>;
-	expect(widgetData<BoxData>(w)).toEqual(BOX);
+	expect(widgetData<StatData>(w)).toEqual(STAT);
 	expect(widgetData({ ...w, data: { nope: 1 } })).toBeNull();
 	expect(widgetData({ ...w, kind: "media" })).toBeNull();
 	expect(widgetData({ ...w, v: 2 })).toBeNull();
-});
-
-test("boxText", () => {
-	expect(boxText(BOX)).toBe("bay wheels · lifetime: 552.3 mi (125 rides)");
-	expect(boxText({ ...BOX, caption: undefined, items: [{ label: "Dec 9", value: "1.2 mi" }, { label: "Dec 10", value: "·" }] })).toBe(
-		"bay wheels · lifetime: 552.3 mi. Dec 9: 1.2 mi, Dec 10: ·",
-	);
 });
 
 test("ids count per prefix, per stream", () => {
