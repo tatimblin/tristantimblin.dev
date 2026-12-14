@@ -85,8 +85,8 @@ the Worker through `PUBLIC_ASK_URL` (a repository variable, read at build).
   `CHAT_EVALS` is `true` (off for now). That job needs the
   `CLOUDFLARE_API_TOKEN` secret: its `wrangler dev` reaches the Data Worker
   over a remote `DATA` binding.
-- **Deploys:** the `deploy-worker` job in `deploy.yml`, on master pushes
-  that touch `worker/` (variable `ASK_WORKER_DEPLOY`). Never by hand from an
+- **Deploys:** the `deploy-worker` job in `deploy.yml`, on every master
+  push that deploys the site (variable `ASK_WORKER_DEPLOY`). Never by hand from an
   agent. Details: `worker/README.md`.
 
 ## The data Worker — D1
@@ -110,7 +110,7 @@ entry in `tools/data/lib.ts`), commits and deploys the site.
 - **Rotating tokens** (bike, amc, volo) live in the `TOKENS` KV namespace;
   re-seeding: `data/README.md` "Rotating tokens".
 - **Deploys:** the `deploy-data` job in `deploy.yml` (remote migrations,
-  then deploy) on master pushes that touch `data/`, when the variable
+  then deploy) on every master push that deploys the site, when the variable
   `DATA_WORKER_DEPLOY` is `true`. Never by hand from an agent.
 - Share through the packages, not each other's `src`: site → theme,
   chat-protocol, domain; worker → chat-protocol, domain; data and tools →

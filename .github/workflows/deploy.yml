@@ -7,15 +7,14 @@ name: Deploy site to Cloudflare Pages
 #                         spec, perf budgets, then build + smoke + deploy.
 #                         only content/data changed: build + smoke + deploy, no suite.
 #   workflow_dispatch   → as a master push with code changes.
-# The /ask Worker (worker/) deploys after the site and the data Worker, from
-# master pushes that touch worker/** or what it bundles (packages/**,
-# src/data/posts.json), and manual runs, only while the repository variable
-# ASK_WORKER_DEPLOY is 'true': see the deploy-worker job. A new post changes
+# Both Workers deploy on every master push and manual run that deploys the
+# site, whatever changed: the data Worker (data/) alongside the site, the /ask
+# Worker (worker/) after both. Redeploying unchanged code is a no-op, and a
+# push whose deploy failed can't leave a Worker behind for the next push to
+# miss. Each is inert until its repository variable is 'true'
+# (DATA_WORKER_DEPLOY, ASK_WORKER_DEPLOY). A new post changes
 # src/data/posts.json, which the build regenerates: build-deploy.yml fails a
 # push whose committed copy is stale, so the Worker never bundles an old index.
-# The data Worker (data/) deploys from master pushes that touch data/** or what
-# it bundles (packages/domain/**), and manual runs, only while the repository
-# variable DATA_WORKER_DEPLOY is 'true': see the deploy-data job.
 # The nightly data refresh (nightly.yml) pushes with GITHUB_TOKEN, which does NOT
 # trigger this workflow; it calls build-deploy.yml itself.
 on:
@@ -42,8 +41,6 @@ jobs:
       contents: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
-      worker: ${{ steps.filter.outputs.worker }}
-      data: ${{ steps.filter.outputs.data }}
     steps:
       - name: Checkout
         if: github.event_name == 'push'
@@ -52,9 +49,7 @@ jobs:
       # `every`: a file counts as code only if it matches ALL patterns, i.e. it is
       # not excluded by any `!` line. So `code` is true when at least one changed
       # file is outside the content/docs/data set (worker/** is code: the chat
-      # core's unit tests run). `worker` is true when the Worker's code or
-      # config changed (its README alone doesn't count), or a data file it
-      # bundles (one brace pattern: `every` ANDs the lines). (Nightly data commits never
+      # core's unit tests run). (Nightly data commits never
       # reach here: they're pushed with GITHUB_TOKEN and deployed by nightly.yml;
       # the src/data line covers hand edits to the widget data and manifests.)
       - name: Filter changed paths
@@ -68,12 +63,6 @@ jobs:
               - '**'
               - '!src/content/**'
               - '!src/data/**'
-              - '!**/*.md'
-            worker:
-              - '{worker/**,packages/**,src/data/posts.json}'
-              - '!**/*.md'
-            data:
-              - '{data/**,packages/domain/**}'
               - '!**/*.md'
 
   # Layout invariants that only a real engine can confirm — chiefly the homepage's
@@ -184,7 +173,6 @@ jobs:
       && github.ref == 'refs/heads/master'
       && needs.deploy.result == 'success'
       && (needs.deploy-data.result == 'success' || needs.deploy-data.result == 'skipped')
-      && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.worker == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -224,8 +212,8 @@ jobs:
       && vars.DATA_WORKER_DEPLOY == 'true'
       && github.event_name != 'pull_request'
       && github.ref == 'refs/heads/master'
-      && needs.test.result == 'success'
-      && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.data == 'true')
+      && needs.changes.result == 'success'
+      && (needs.test.result == 'success' || needs.test.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: read
