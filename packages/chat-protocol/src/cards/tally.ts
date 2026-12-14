@@ -25,24 +25,7 @@
 import { z } from "zod";
 import { shortDate } from "../format";
 import { defineCard } from "./define";
-import { HttpsUrl, IsoDate, StatFigure, WidgetName } from "./schema";
-
-/** The span a figure covers. */
-export const Window = z.object({
-	/** As said: "this week", "the last 7 days", "November 2026". */
-	label: z.string().min(1),
-	/** The first and last days of the span the figure is for. */
-	from: IsoDate,
-	to: IsoDate,
-	/** The last day the source has (hevy: yesterday). Before `to` when the
-	 *  period isn't over. */
-	through: IsoDate,
-	/** A rolling span (the last 7 days), not a calendar one. */
-	rolling: z.boolean(),
-	/** The period isn't over: the figure is so far. */
-	partial: z.boolean(),
-});
-export type Window = z.infer<typeof Window>;
+import { HttpsUrl, StatFigure, WidgetName, Window } from "./schema";
 
 export const TallyData = z.object({
 	name: WidgetName.optional(),
@@ -62,7 +45,7 @@ export const TallyData = z.object({
 	 *  period against a whole one. `delta` is value less compare.value. */
 	compare: z.object({ label: z.string().min(1), value: z.number().nonnegative(), display: z.string().min(1), delta: z.number() }).optional(),
 	/** A goal for the window: the gym plan's days. */
-	target: z.object({ label: z.string().min(1), value: z.number().nonnegative() }).optional(),
+	target: z.object({ label: z.string().min(1), value: z.number().nonnegative(), display: z.string().min(1) }).optional(),
 	items: z.array(StatFigure).max(4).optional(),
 	/** Per-day or per-week values, for drawing later. */
 	series: z.array(z.object({ label: z.string().min(1), value: z.number() })).max(31).optional(),
@@ -99,7 +82,7 @@ export const tally = defineCard({
 	text: (d) => {
 		let s = `${d.title}: ${d.display} ${unitFor(d)}${metricAfter(d) ? ` (${metricAfter(d)})` : ""}`;
 		s += ` (${windowLine(d)})`;
-		if (d.target) s += `. ${d.target.label}: ${d.target.value}`;
+		if (d.target) s += `. ${d.target.label}: ${d.target.display}`;
 		if (d.compare) s += `. ${d.compare.label}: ${d.compare.display} (${deltaWords(d.compare.delta)})`;
 		if (d.items?.length) s += `. ${d.items.map((i) => `${i.label}: ${i.value}`).join(", ")}`;
 		if (d.caption) s += `. ${d.caption}`;

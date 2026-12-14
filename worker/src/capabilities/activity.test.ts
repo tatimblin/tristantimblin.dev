@@ -30,7 +30,7 @@ describe("activity: gym", () => {
 			value: 3,
 			display: "3",
 			window: { from: "2026-12-07", to: "2026-12-13", through: "2026-12-11", partial: true, rolling: false },
-			target: { label: "planned so far", value: 4 },
+			target: { label: "planned so far", value: 4, display: "4" },
 		});
 		expect(grounded(o)).toEqual([]);
 	});
