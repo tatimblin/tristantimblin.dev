@@ -1,17 +1,20 @@
-import { calendarDays, dayLanguages, dayProjects, localDate, projectTable, summarise, totalStars, upstreamPRs } from "./lib.mjs";
+import { describe, expect, test } from "bun:test";
+import { localDate } from "@whois/domain/time";
+import type { CommitNode, Entry, PRNode } from "./api";
+import { calendarDays, type Day, dayLanguages, dayProjects, projectTable, summarise, totalStars, upstreamPRs } from "./summarise";
 
 /* Fixtures in the shapes of GitHub's GraphQL viewer.contributionsCollection,
    with every page of contributions gathered onto `nodes` (data/src/github/api.ts gather). */
 const ME = "me-the-viewer";
-const commit = (occurredAt, commitCount) => ({ occurredAt, commitCount });
-const repo = (id, name, isPrivate, lang) => ({
+const commit = (occurredAt: string, commitCount: number): CommitNode => ({ occurredAt, commitCount });
+const repo = (id: string, name: string, isPrivate: boolean, lang: { name: string; color: string } | null) => ({
 	id,
 	nameWithOwner: name,
 	isPrivate,
 	url: `https://github.com/${name}`,
 	primaryLanguage: lang,
 });
-const commitRepos = [
+const commitRepos: Entry<CommitNode>[] = [
 	// The viewer's own private repository: its language may be published, never its name.
 	{
 		repository: repo("R_secret", `${ME}/secret-engine`, true, { name: "Rust", color: "#DEA584" }),
@@ -24,15 +27,15 @@ const commitRepos = [
 	// No primary language: counted in the calendar, never as a language; public, so a project.
 	{ repository: repo("R_docs", "someone/docs", false, null), nodes: [commit("2026-12-03T08:00:00Z", 4)] },
 ];
-const pr = (repo, isPrivate, owner, nodes) => ({
+const pr = (repo: string, isPrivate: boolean, owner: string, nodes: PRNode[]): Entry<PRNode> => ({
 	repository: { id: `R_${repo}`, nameWithOwner: repo, isPrivate, owner: { login: owner } },
 	nodes,
 });
-const prNode = (occurredAt, repo, number) => ({
+const prNode = (occurredAt: string, repo: string, number: number): PRNode => ({
 	occurredAt,
 	pullRequest: { number, url: `https://github.com/${repo}/pull/${number}` },
 });
-const prRepos = [
+const prRepos: Entry<PRNode>[] = [
 	pr("upstream-org/engine", false, "upstream-org", [prNode("2026-12-02T15:12:21Z", "upstream-org/engine", 71)]),
 	// Opened 21:30 Pacific on the 16th: the calendar's day, not UTC's.
 	pr("someone/lib", false, "someone", [prNode("2026-09-17T04:30:42Z", "someone/lib", 9)]),
@@ -68,9 +71,9 @@ const out = summarise({ viewer, commitRepos, prRepos, starRepos, updated: "2026-
 
 describe("days", () => {
 	test("a commit day is GitHub's local midnight, a PR its opening moment, both on the Pacific calendar", () => {
-		expect(localDate("2026-12-02T08:00:00Z")).toBe("2026-12-02");
-		expect(localDate("2026-07-04T07:00:00Z")).toBe("2026-07-04");
-		expect(localDate("2026-09-17T04:30:42Z")).toBe("2026-09-16");
+		expect(localDate(new Date("2026-12-02T08:00:00Z"))).toBe("2026-12-02");
+		expect(localDate(new Date("2026-07-04T07:00:00Z"))).toBe("2026-07-04");
+		expect(localDate(new Date("2026-09-17T04:30:42Z"))).toBe("2026-09-16");
 	});
 
 	test("commits per language per day, summed across repositories, dates ascending", () => {
@@ -90,7 +93,7 @@ describe("days", () => {
 });
 
 describe("calendar", () => {
-	const raw = (days) => ({ contributionDays: days.map(([date, n]) => ({ date, contributionCount: n })) });
+	const raw = (days: Day[]) => ({ contributionDays: days.map(([date, n]) => ({ date, contributionCount: n })) });
 
 	test("two windows merge by date, the overlap once, the later window's count winning", () => {
 		const days = calendarDays(
@@ -137,12 +140,12 @@ describe("projects", () => {
 	});
 
 	test("unknown visibility counts as private", () => {
-		const unknown = [{ repository: { ...commitRepos[1].repository, isPrivate: undefined }, nodes: commitRepos[1].nodes }];
+		const unknown = [{ repository: { ...commitRepos[1]!.repository, isPrivate: undefined }, nodes: commitRepos[1]!.nodes }];
 		expect(dayProjects(unknown).get("2026-12-02")).toBeNull();
 	});
 
 	test("published as a table of the public ones and an index a day, null for private or empty", () => {
-		const days = [["2026-12-01", 4], ["2026-12-02", 6], ["2026-12-03", 8], ["2026-12-04", 0]];
+		const days: Day[] = [["2026-12-01", 4], ["2026-12-02", 6], ["2026-12-03", 8], ["2026-12-04", 0]];
 		expect(projectTable(days, projects)).toEqual({
 			repos: [{ name: `${ME}/public-site`, url: `https://github.com/${ME}/public-site`, lang: "TypeScript" }],
 			index: [null, 0, null, null],
@@ -179,7 +182,7 @@ describe("upstream", () => {
 	});
 
 	test("a repository whose visibility is unknown is treated as private", () => {
-		const unknown = [{ ...prRepos[0], repository: { ...prRepos[0].repository, isPrivate: undefined } }];
+		const unknown = [{ ...prRepos[0]!, repository: { ...prRepos[0]!.repository, isPrivate: undefined } }];
 		expect(upstreamPRs(unknown, ME)).toEqual([]);
 	});
 });

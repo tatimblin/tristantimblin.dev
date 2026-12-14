@@ -3,11 +3,11 @@
 // included), languages, and PUBLIC repositories by name; a private one is
 // never named (D1 doesn't hold its name).
 
-import { localDate } from "../../../tools/github-stats/lib.mjs";
+import { addDays, localDate } from "@whois/domain/time";
 import type { DB } from "../db";
 import { wholeNumber } from "../source";
 
-const dayBefore = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) - n * 864e5).toISOString().slice(0, 10);
+const dayBefore = (date: string, n: number) => addDays(date, -n);
 
 const login = async (db: DB) =>
 	(await db.prepare("SELECT value FROM github_state WHERE key = 'login'").first<{ value: string }>())?.value ?? "";
@@ -36,7 +36,7 @@ export async function contributions(db: DB, input: { days?: unknown }) {
 	const projects = new Map<string, { name: string; url: string | null; commits: number }>();
 	let total = 0;
 	for (const c of commits.results) {
-		if (localDate(c.occurred_at * 1000) < from) continue;
+		if (localDate(new Date(c.occurred_at * 1000)) < from) continue;
 		total += c.commits;
 		if (c.lang) langs.set(c.lang, (langs.get(c.lang) ?? 0) + c.commits);
 		if (c.name) {
@@ -105,5 +105,5 @@ export async function upstream(db: DB, input: { limit?: unknown }) {
 		.prepare("SELECT repo, number, url, occurred_at FROM github_prs WHERE lower(owner) != lower(?1) ORDER BY occurred_at DESC LIMIT ?2")
 		.bind(await login(db), limit)
 		.all<{ repo: string; number: number; url: string; occurred_at: number }>();
-	return { pullRequests: results.map((r) => ({ date: localDate(r.occurred_at * 1000), repo: r.repo, number: r.number, url: r.url })) };
+	return { pullRequests: results.map((r) => ({ date: localDate(new Date(r.occurred_at * 1000)), repo: r.repo, number: r.number, url: r.url })) };
 }

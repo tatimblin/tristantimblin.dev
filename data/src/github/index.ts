@@ -1,19 +1,16 @@
 // GitHub contributions (api.ts), stored in D1 and summarised for the card
-// by the same lib.mjs the nightly job used, so github.json keeps its shape
-// and its privacy rules (tools/github-stats/lib.mjs, lib.test.mjs).
+// by summarise.ts, which holds github.json's shape and its privacy rules
+// (summarise.test.ts).
 //
 // A private repository is stored as an opaque key, its visibility and its
 // language only: its name, owner and URL never reach D1. Its pull requests
 // aren't stored at all.
 
-import { summarise as summariseJS } from "../../../tools/github-stats/lib.mjs";
 import { chunks, type DB, type Statement } from "../db";
 import { requireSecret, type Source } from "../source";
 import { client, type CommitNode, type Entry, type Gathered, type PRNode, type Repository } from "./api";
+import { summarise } from "./summarise";
 import { contributions, stars, streaks, upstream } from "./tools";
-
-// lib.mjs's JSDoc-less defaults type its input too narrowly for TS.
-const summarise = summariseJS as unknown as (input: Record<string, unknown>) => ReturnType<typeof summariseJS>;
 
 /** Days the card draws. */
 export const DAYS = 733;

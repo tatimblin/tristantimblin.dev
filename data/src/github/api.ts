@@ -1,7 +1,7 @@
 // GitHub's GraphQL API: the viewer's two years of calendar and commit days,
 // the past year's pull requests and their own public repositories' stars. Returns the pieces
 // summarise() takes, every page gathered; deciding what is published is
-// lib.mjs's job, and storing it index.ts's.
+// summarise.ts's job, and storing it index.ts's.
 
 const API = "https://api.github.com/graphql";
 const YEAR_MS = 365 * 864e5;

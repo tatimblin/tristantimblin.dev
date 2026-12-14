@@ -53,7 +53,7 @@ they publish only what the site already does.
   only. Tools: `weeks`, `muscles`, `status`.
 - **github** (`src/github/`, secret `GITHUB_TOKEN`). Contribution days,
   repos, commits and upstream PRs; private repos are stored by hashed id,
-  never by name. Snapshot: `tools/github-stats/lib.mjs` `summarise()`.
+  never by name. Snapshot: `summarise.ts` `summarise()`.
   Tools: `contributions`, `streaks`, `stars`, `upstream`.
 - **pageviews** (`src/pageviews/`, secret `GOATCOUNTER_TOKEN`, var
   `GOATCOUNTER_CODE`). Daily visitors for every path. The snapshot is
