@@ -9,6 +9,7 @@
     "./bike": "./src/bike.ts",
     "./github": "./src/github.ts",
     "./hevy": "./src/hevy.ts",
+    "./pageviews": "./src/pageviews.ts",
     "./schema": "./src/schema.ts",
     "./time": "./src/time.ts"
   },

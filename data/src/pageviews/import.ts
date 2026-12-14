@@ -8,7 +8,7 @@
 // (--local first to check it.) Re-running it is harmless.
 
 import { chunks } from "../db";
-import type { Day, PathDay } from "./site";
+import type { Day, PathDay } from "@whois/domain/pageviews";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 

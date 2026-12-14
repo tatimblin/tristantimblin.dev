@@ -243,10 +243,10 @@ async function slugs(dir: string): Promise<string[]> {
 }
 
 /** pageviews' snapshot → its file: the Worker keeps every path; the site
- *  publishes only real posts and demos (data/src/pageviews/site.ts forSite).
+ *  publishes only real posts and demos (@whois/domain/pageviews forSite).
  *  `content` defaults to src/content's slugs; tests pass their own. */
 export async function pageviewsText(text: string, content?: { posts: string[]; demos: string[] }): Promise<string> {
-	const { forSite } = await import("../../data/src/pageviews/site.ts");
+	const { forSite } = await import("@whois/domain/pageviews");
 	const { posts, demos } = content ?? { posts: await slugs("txt"), demos: await slugs("demos") };
 	return pretty(forSite(JSON.parse(text), { posts, demos }));
 }

@@ -51,7 +51,7 @@ Pages are counted by hosted GoatCounter (`tristantimblin.goatcounter.com`):
 host only (never on localhost, a preview, or under `navigator.webdriver`) and
 counts each `astro:page-load` under the page's build-time
 `<meta name="hit-path">` (Layout's `hitPath` prop, normalised by
-`src/lib/analytics/path.ts`). The Data Worker (`data/src/pageviews/`) reads the
+`normalisePath` in `@whois/domain/pageviews`). The Data Worker (`data/src/pageviews/`) reads the
 API into D1 and the nightly pulls it into `src/data/pageviews.json`, which the readers widget, the post strip
 and `/txt` read at build time; counts under 10 are not shown.
 `tests/hit.spec.ts` covers it.

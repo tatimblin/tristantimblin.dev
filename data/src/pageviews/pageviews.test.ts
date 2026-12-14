@@ -6,7 +6,7 @@ import { collect } from "./collect";
 import { client, dateRange, hitsPage, requestChunks, retryDelay, type Get } from "./api";
 import { importSQL } from "./import";
 import { snapshot } from "./read";
-import { forSite, knownPaths, type Ledger } from "./site";
+import { forSite, knownPaths, type Ledger } from "@whois/domain/pageviews";
 import { pageviewsPage, pageviewsTop, pageviewsTrend } from "./tools";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
