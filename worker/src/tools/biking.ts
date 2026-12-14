@@ -4,6 +4,7 @@
 // difference between their rows (the same reading as the homepage card's,
 // src/widgets/bike-stats/bike-stats.ts).
 
+import { monthEnd } from "@whois/domain/time";
 import { defineDataset } from "../core/source";
 
 export interface RideRow {
@@ -145,12 +146,6 @@ export const rideLog = defineDataset<RideRow[]>({
 
 const dayNumber = (date: string) => Date.parse(date + "T00:00:00Z") / 864e5;
 const dateOf = (n: number) => new Date(n * 864e5).toISOString().slice(0, 10);
-
-/** The last day of a month: "2026-02" → "2026-02-28". */
-export const monthEnd = (key: string) => {
-	const [y, m] = key.split("-").map(Number) as [number, number];
-	return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-};
 
 const same = (a: RideRow, b: RideRow) => a.miles === b.miles && a.rides === b.rides;
 

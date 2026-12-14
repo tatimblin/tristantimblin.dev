@@ -94,10 +94,6 @@ const hexTail = (a: number, b: number, r: number) => {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** The YYYY-MM-DD `days` before `today`'s. */
-export const daysBefore = (today: string, days: number) =>
-	new Date(Date.parse(`${today}T00:00:00Z`) - days * 864e5).toISOString().slice(0, 10);
-
 /** "Dec 2", or "Dec 22, 2025" outside `today`'s year: for accessible names
  *  only (the card shows no dates). */
 export function shortDate(iso: string, today: string): string {

@@ -14,7 +14,7 @@
 import { REGISTRY } from "../capabilities";
 import { things, type Outcome, type Registry, type ToolCall, type Widget } from "./capability";
 import { headingText, ids, type AskEvent, type HeadingRun } from "./events";
-import { pacificToday } from "./format";
+import { localDate } from "@whois/domain/time";
 import { cleanLine } from "./sanitize";
 import { turnRecord, type Transcript, type TranscriptRound, type TranscriptTurn } from "./transcript";
 
@@ -258,7 +258,7 @@ export async function* ask(question: string, load: Load, opts: AskOptions = {}):
 	// One line, without escapes or invisible characters, for the model and
 	// for matching a suggestion.
 	const q = cleanLine(question.slice(0, MAX_QUESTION), { collapse: true });
-	const today = opts.today ?? pacificToday();
+	const today = opts.today ?? localDate();
 	const t: Turn = { load, today, registry: reg, id: ids(), stuck: false, history: opts.history ?? [], rounds: [], signal: opts.signal };
 	yield start(t.id);
 	if (opts.note) yield { type: "note", id: t.id("n"), text: opts.note };

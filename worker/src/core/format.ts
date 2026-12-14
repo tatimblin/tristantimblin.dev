@@ -1,5 +1,7 @@
 // Number and date formatting shared by the writer and the widgets.
 
+import { prevMonth } from "@whois/domain/time";
+
 const MONTHS = [
 	"January", "February", "March", "April", "May", "June",
 	"July", "August", "September", "October", "November", "December",
@@ -34,12 +36,6 @@ export const shortDate = (date: string) => {
 export const dayRange = (from: string, to: string) =>
 	from.slice(0, 7) === to.slice(0, 7) ? `${shortDate(from)}–${Number(to.slice(8))}` : `${shortDate(from)}–${shortDate(to)}`;
 
-/** "2026-12" → "2026-11". */
-export const prevMonth = (key: string) => {
-	const [y, m] = key.split("-").map(Number) as [number, number];
-	return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-};
-
 /** Every month from `earliest` ("2024-11") through today's, newest first:
  *  the same list all month, a new one on the 1st. */
 export function monthsSince(today: string, earliest: string): string[] {
@@ -58,6 +54,3 @@ export function recentMonths(today: string, n = 18): string[] {
 	}
 	return out;
 }
-
-/** Today in San Francisco, "YYYY-MM-DD": the sources' days are Pacific. */
-export const pacificToday = (now = new Date()) => now.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });

@@ -15,7 +15,8 @@
 // resize or a scroll, and on a tap.
 import type { WidgetContext } from "@whois/design-system/lib/widgets";
 import { stepFromKey } from "@whois/design-system/lib/keys";
-import { CHART_W, type ClientData, addDays, dayAt, dayValueText, dayX, longDate } from "./shared";
+import { addDays } from "@whois/domain/time";
+import { CHART_W, type ClientData, dayAt, dayValueText, dayX, longDate } from "./shared";
 
 /** What the card shows: a day (0 = the oldest), where along the chart the
  *  marker stands, and whether a tap or a key holds it there. */

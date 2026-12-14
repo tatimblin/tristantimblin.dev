@@ -7,9 +7,9 @@
 // each day up to yesterday. cardModel() computes all of it; the page
 // renders the last day's and hands the rest to ./client.ts, which only looks
 // it up as the chart is scrubbed.
+import { addDays } from "@whois/domain/time";
 import data from "../../data/hevy.json";
 import {
-	addDays,
 	blockPaths,
 	type ClientData,
 	dayValueText,

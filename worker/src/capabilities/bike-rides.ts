@@ -2,19 +2,14 @@
 // the `rideLog` dataset in src/tools/biking.ts): lifetime totals, a month, the last 7 days,
 // the best days.
 
+import { monthEnd, prevMonth } from "@whois/domain/time";
 import { z } from "zod";
 import { defineCapability } from "../core/capability";
 import { count, dayRange, longDate, miles, monthLabel, monthsSince, recentMonths, shortDate } from "../core/format";
-import { entryDays, MAX_BEST_SPAN, monthEnd, rideLog, rides, weekSpans, weekTotals, type BestDays, type Entry, type MonthRides, type RidesResult, type WeekDay } from "../tools/biking";
+import { entryDays, MAX_BEST_SPAN, rideLog, rides, weekSpans, weekTotals, type BestDays, type Entry, type MonthRides, type RidesResult, type WeekDay } from "../tools/biking";
 import { list, stat } from "../widgets";
 
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-
-/** "2026-11" → "2026-10". */
-const monthBefore = (key: string) => {
-	const [y, m] = key.split("-").map(Number) as [number, number];
-	return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-};
 
 /** The follow-up that asks for a month: "how much did you ride in October 2026?" */
 export const monthQuestion = (key: string) => `how much did you ride in ${monthLabel(key)}?`;
@@ -497,7 +492,7 @@ export const bikeRides = defineCapability({
 		if (view === "best") {
 			const best = (key: string) => ({ label: bestQuestion(key), input: { view: "best" as const, month: key } });
 			if (month === "all") return [...(logMonth && lastMonth(today) >= logMonth ? [best(lastMonth(today))] : []), { label: weekQuestion(0), input: { view: "by_day" as const, weeks_ago: 0 as const } }, "bike.lifetime"];
-			const before = monthBefore(month);
+			const before = prevMonth(month);
 			return [
 				...(r?.best?.known ? [{ label: monthQuestion(month), input: { month } }] : []),
 				...(logMonth && before >= logMonth ? [best(before)] : []),
@@ -510,7 +505,7 @@ export const bikeRides = defineCapability({
 			return [...(reaches ? [{ label: weekQuestion(older), input: { view: "by_day" as const, weeks_ago: older as (typeof WEEKS_AGO)[number] } }] : []), "bike.last_month", "bike.lifetime"];
 		}
 		if (month !== "all") {
-			const before = monthBefore(month);
+			const before = prevMonth(month);
 			return [
 				...(logMonth && before >= logMonth ? [{ label: monthQuestion(before), input: { month: before } }] : []),
 				...(month === lastMonth(today) ? [] : ["bike.last_month"]),

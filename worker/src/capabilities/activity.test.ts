@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { REGISTRY } from ".";
 import { ungrounded } from "../ai/shared";
 import { memoryLoader } from "../core/source";
-import { pacificToday } from "../core/format";
+import { localDate } from "@whois/domain/time";
 import { testLoader } from "../tools/data-stub";
 
 /** Runs activity on the stand-in Data Worker, as of `today`. */
@@ -119,8 +119,8 @@ describe("activity: code", () => {
 
 test("today is San Francisco's date, not UTC's", () => {
 	// 5pm Sunday in San Francisco is already Monday in UTC.
-	expect(pacificToday(new Date("2026-12-14T01:00:00Z"))).toBe("2026-12-13");
-	expect(pacificToday(new Date("2026-12-14T09:00:00Z"))).toBe("2026-12-14");
+	expect(localDate(new Date("2026-12-14T01:00:00Z"))).toBe("2026-12-13");
+	expect(localDate(new Date("2026-12-14T09:00:00Z"))).toBe("2026-12-14");
 });
 
 describe("activity: bike", () => {

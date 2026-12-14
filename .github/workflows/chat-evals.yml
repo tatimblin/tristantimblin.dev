@@ -12,16 +12,16 @@ name: Chat evals
 # monthly spend limit, so a runaway run can't touch the site's budget. The
 # Worker's signing key is made up per run and never stored.
 #
-# Runs on PRs and master pushes that touch worker/** (not on PRs from forks,
+# Runs on PRs and master pushes that touch worker/** or packages/** (not on PRs from forks,
 # which get no secrets), and by hand, where it can pick Haiku 5.5 or a few
 # cases.
 on:
   pull_request:
     branches: ["master"]
-    paths: ["worker/**"]
+    paths: ["worker/**", "packages/**"]
   push:
     branches: ["master"]
-    paths: ["worker/**"]
+    paths: ["worker/**", "packages/**"]
   workflow_dispatch:
     inputs:
       model:

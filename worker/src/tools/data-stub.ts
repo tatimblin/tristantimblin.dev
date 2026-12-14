@@ -9,13 +9,11 @@
 // on Sep 1, 2026; three films seen at AMC (the oldest with no poster or IMDb
 // id) and one booked six days ahead.
 
+import { addDays, mondayOf } from "@whois/domain/time";
 import { recentMonths } from "../core/format";
 import { memoryLoader, type DataService, type Load } from "../core/source";
 
-const DAY_MS = 864e5;
-const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
-const mondayOf = (date: string) => addDays(date, -((weekday(date) + 6) % 7));
 
 /** Days he trains in the stand-in: Tue, Wed, Thu, Sat. */
 const TRAINS = new Set([2, 3, 4, 6]);
