@@ -62,6 +62,7 @@ import Knob from "@whois/design-system/Knob";
 import ThemePage from "@whois/design-system/ThemePage";
 import { articlePath } from "../chat/sheet";
 import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
+import { mediumDate } from "@whois/chat-protocol/format";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -109,7 +110,7 @@ const chatTwins = [
 	{
 		key: "stat-playing",
 		kind: "stat@1",
-		data: { title: "spotify · now playing", value: "Everything In Its Right Place", caption: "Radiohead · Kid A", href: "https://open.spotify.com/" },
+		data: { title: "spotify · now playing", display: "Everything In Its Right Place", caption: "Radiohead · Kid A", href: "https://open.spotify.com/" },
 	},
 	{ key: "list-byDay", kind: "list@1", data: FIXTURES["list@1"].full },
 	{
@@ -1375,13 +1376,13 @@ assertions:
 											<Blockquote>
 												<Body>{d.text}</Body>
 												<Mono as="footer">
-													<Anchor href={articlePath(d) ?? d.href}>{`${d.post} · ${d.date}`}</Anchor>
+													<Anchor href={articlePath(d) ?? d.href}>{`${d.post} · ${mediumDate(d.date)}`}</Anchor>
 												</Mono>
 											</Blockquote>
 										) : t.kind === "list@1" ? (
 											<Readout items={d.items} empty="none" newTab />
 										) : (
-											<Figure unit={d.unit} href={d.href} newTab>{d.value}</Figure>
+											<Figure unit={d.unit} href={d.href} newTab>{d.display}</Figure>
 										)}
 										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
 										{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}

@@ -32,7 +32,6 @@
 import { z } from "zod";
 import bundled from "../../../src/data/posts.json";
 import { defineCapability } from "../core/capability";
-import { longDate } from "@whois/chat-protocol/format";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
 import {
 	articleText,
@@ -69,9 +68,6 @@ export const MAX_POSTS = 3;
 export const INTRO = "Intro";
 export const sectionOf = (p: Pick<Passage, "heading">) => p.heading ?? INTRO;
 
-/** A post's date as a card says it: "Feb 2, 2026". */
-export const cardDate = (date: string) => longDate(date).replace(/^([A-Z][a-z]{2})[a-z]*/, "$1");
-
 /** A quote card for one passage of a post: `text` (words of the passage),
  *  under the post's number and the section, from the post's title and date,
  *  linked to the section. */
@@ -81,7 +77,7 @@ export const quoteCard = (e: PostEntry, p: Passage, text: string) =>
 		title: `${e.number} · ${sectionOf(p)}`,
 		text,
 		post: e.title,
-		date: cardDate(e.date),
+		date: e.date,
 		slug: e.slug,
 		...(p.anchor ? { anchor: p.anchor } : {}),
 		href: passageUrl(e, p),

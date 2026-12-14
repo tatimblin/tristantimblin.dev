@@ -20,7 +20,8 @@ export const FIXTURES = {
 		full: {
 			name: "biking",
 			title: "bay wheels · lifetime",
-			value: "552.3",
+			value: 552.3,
+			display: "552.3",
 			unit: "mi",
 			items: [
 				{ label: "rides", value: "125" },
@@ -28,7 +29,7 @@ export const FIXTURES = {
 			],
 			caption: "12.3 mi in the last 7 days",
 		},
-		minimal: { title: "spotify · now playing", value: "New Slang" },
+		minimal: { title: "spotify · now playing", display: "New Slang" },
 	} satisfies Fixture<StatData>,
 	"list@1": {
 		full: {
@@ -53,7 +54,7 @@ export const FIXTURES = {
 			title: "txt / 001 · The workbench",
 			text: "Hacked-together tools have a knack for enduring, and a dashboard nobody owns is the one everybody opens.",
 			post: "No Honey, We Have a Dashboard at Home",
-			date: "May 22, 2023",
+			date: "2023-05-22",
 			slug: "no-honey-we-have-a-dashboard-at-home",
 			anchor: "the-workbench",
 			href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench",
@@ -62,7 +63,7 @@ export const FIXTURES = {
 			title: "txt / 001",
 			text: "Hacked-together tools have a knack for enduring.",
 			post: "No Honey, We Have a Dashboard at Home",
-			date: "May 22, 2023",
+			date: "2023-05-22",
 			slug: "no-honey-we-have-a-dashboard-at-home",
 			href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/",
 		},

@@ -26,6 +26,9 @@ export const longDate = (date: string) => {
 	return `${MONTHS[(m ?? 1) - 1]} ${d}, ${y}`;
 };
 
+/** "2026-02-02" → "Feb 2, 2026". */
+export const mediumDate = (date: string) => longDate(date).replace(/^([A-Z][a-z]{2})[a-z]*/, "$1");
+
 /** "2026-12-09" → "Dec 9". */
 export const shortDate = (date: string) => {
 	const [, m, d] = date.split("-").map(Number);
