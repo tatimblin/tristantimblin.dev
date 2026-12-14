@@ -1,13 +1,13 @@
 // AMC A-List films — read at build time from amc.json (the tickets, written by
-// data/src/amc/cinemoo.ts) joined with amc-films.json (each film's IMDb id and
+// data/src/amc/api.ts) joined with amc-films.json (each film's IMDb id and
 // genre bucket, written by data/src/amc/enrich.ts and hand-editable). Amc.astro
 // hands the result to the client as JSON; ./arc.ts lays it out.
 import amc from "../../data/amc.json";
 import cache from "../../data/amc-films.json";
-import { asGenre, filmKey, filmPoster, type Genre } from "@whois/domain/amc";
+import { asGenre, filmKey, filmPoster, type Genre } from "@whois/domain/amc-rules";
 import { MONTHS } from "../../lib/format";
 
-export { POSTER_WIDTH, posterUrl, TMDB_IMAGES, TMDB_SIZE, tmdbPosterUrl } from "@whois/domain/amc";
+export { POSTER_WIDTH, posterUrl, TMDB_IMAGES, TMDB_SIZE, tmdbPosterUrl } from "@whois/domain/amc-rules";
 
 /** One film as the client sees it: short keys, since all of them ship in the
  *  page. */

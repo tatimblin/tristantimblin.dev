@@ -2,7 +2,7 @@
  * AMC A-List posters from TMDB — each film's TMDB id and poster path, cached
  * in amc_films (src/data/amc-films.json, the cache ./enrich.ts keeps) as
  * `tmdb_id` and `tmdb_poster` ("/abc.jpg"). The widget hotlinks the poster
- * from TMDB's image CDN (@whois/domain/amc, tmdbPosterUrl); no image is
+ * from TMDB's image CDN (@whois/domain/amc-rules, tmdbPosterUrl); no image is
  * downloaded or committed. AMC's own poster stays the fallback.
  *
  * The data Worker runs posters() right after enrich (./collect.ts),
@@ -29,8 +29,8 @@
  * header) or a v3 API key (32 hex, sent as ?api_key=); its shape decides.
  * Never logged: errors name the path, not the URL.
  */
-import { filmKey } from "@whois/domain/amc";
-import type { Fetch, Visit } from "./cinemoo";
+import { filmKey } from "@whois/domain/amc-rules";
+import type { Fetch, Visit } from "./api";
 import { screeningYear, searchTitle, type Showing } from "./enrich";
 import type { FilmEntry, Films } from "./rows";
 

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./amc": "./src/amc.ts",
+    "./amc-rules": "./src/amc-rules.ts",
     "./bike": "./src/bike.ts",
     "./github": "./src/github.ts",
     "./time": "./src/time.ts"

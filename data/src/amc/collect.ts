@@ -5,8 +5,8 @@
 //   committed files were never imported, and carrying on would look every
 //   film up again.
 // - The rotated refresh token is in KV before any of this run's data is
-//   written (cinemoo.ts); a failed KV write fails the run with nothing written.
-// - Visits become amc.json's movies by visitOrders' rules (cinemoo.ts):
+//   written (api.ts); a failed KV write fails the run with nothing written.
+// - Visits become amc.json's movies by visitOrders' rules (api.ts):
 //   excluded, refunded, cancelled and unconfirmed visits dropped, wall-clock theatre time, `upcoming` for a booking. Each
 //   movie keeps the AMC id and poster D1 has for its name. The visit is kept
 //   whole in amc_orders.raw, PRIVATE (seats, prices, ids).
@@ -21,7 +21,7 @@
 
 import type { DB } from "../db";
 import type { Tokens } from "../tokens";
-import { authenticate, listVisits, mcpClient, visitOrders, type Fetch } from "./cinemoo";
+import { authenticate, listVisits, mcpClient, visitOrders, type Fetch } from "./api";
 import { enrich, lookup } from "./enrich";
 import { cinemooPosters, posters, tmdbClient } from "./posters";
 import { amcFromRows, changedFilms, type FilmRow, filmsFromRows, type OrderRow, replaceOrders, SELECT_FILMS, SELECT_ORDERS, SELECT_UPDATED, upsertFilms } from "./rows";
@@ -35,7 +35,7 @@ export interface Deps {
 	sleep?: (ms: number) => Promise<void>;
 }
 
-export async function collect(db: DB, deps: Deps, now = Math.floor(Date.now() / 1000)) {
+export async function collect(db: DB, deps: Deps, now: number) {
 	const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 	const [orders, state, filmRows] = await Promise.all([
 		db.prepare(SELECT_ORDERS).all<Omit<OrderRow, "raw">>(),
