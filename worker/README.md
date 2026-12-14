@@ -448,7 +448,7 @@ bunx wrangler@4 dev --env local --ip 127.0.0.1 \
 6. Let CI deploy the Worker: add a repository variable `ASK_WORKER_DEPLOY`
    set to `true`. From then on, the deploy workflow's `deploy-worker` job
    (`.github/workflows/deploy.yml`) runs `wrangler deploy` after the site
-   deploys, on master pushes that touch `worker/**` (and on manual runs). It
+   deploys, on every master push that deploys the site (and on manual runs). It
    uses the site's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
    secrets, so give that token the **Workers Scripts: Edit** permission
    alongside Pages. The `ANTHROPIC_API_KEY` secret stays on the Worker
