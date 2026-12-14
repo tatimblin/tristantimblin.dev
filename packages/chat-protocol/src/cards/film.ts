@@ -40,7 +40,7 @@ export const film = defineCard({
 	kind: "film",
 	v: 1,
 	schema: FilmData,
-	media: { field: "poster", ratio: 2 / 3 },
+	media: { field: "poster", ratio: 2 / 3, alt: "film" },
 	// "You Can See Everything: seen Saturday, November 21, 2026 (Drama)"
 	text: (d) => `${d.film}: ${d.when === "seen" ? "seen" : "booked for"} ${filmDay(d)}${d.genre ? ` (${d.genre})` : ""}`,
 });

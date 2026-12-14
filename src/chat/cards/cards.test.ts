@@ -76,12 +76,13 @@ for (const key of CARDS.keys())
 			});
 	});
 
-test("a skeleton draws its kind's declared media, sized by its ratio, and none without it", () => {
+test("a skeleton draws its kind's declared media, sized by its ratio, named by its alt field, and none without it", () => {
 	const film = FIXTURES["film@1"];
 	const img = (data: unknown) => (renderWidget(event("film@1", data)) as unknown as FakeElement).all().find((e) => e.tagName === "img");
 	const poster = img(film.full)!;
 	expect(poster.getAttribute("src")).toBe(film.full.poster);
 	expect([poster.getAttribute("width"), poster.getAttribute("height")]).toEqual(["128", "192"]);
+	expect(poster.getAttribute("alt")).toBe(film.full.film);
 	expect(img(film.minimal)).toBeUndefined();
 });
 
