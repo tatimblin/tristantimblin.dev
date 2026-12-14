@@ -1,13 +1,16 @@
 // What Tristan is playing on Spotify, from the live feed (src/sources/music.ts).
+// A feed that answers with no track is `none`; null only when it didn't
+// answer (the load threw).
 
 import { z } from "zod";
-import { defineCapability } from "../core/capability";
+import { defineCapability, none, type None } from "../core/capability";
 import { isHttpsUrl } from "@whois/chat-protocol/url";
 import { spotify, type NowPlaying } from "../sources/music";
 import { stat } from "@whois/chat-protocol/cards";
 
-export function musicText(np: NowPlaying | null): string {
+export function musicText(np: NowPlaying | None | null): string {
 	if (!np) return "I can't hear my music right now: the Spotify feed didn't answer.";
+	if ("none" in np) return np.none;
 	const by = np.artists ? ` by ${np.artists}` : "";
 	return np.playing
 		? `Right now I'm listening to ${np.track}${by}.`
@@ -23,12 +26,13 @@ export const nowPlaying = defineCapability({
 	// Track, artist and album names come from Spotify, not from Tristan.
 	trust: "third-party",
 	sources: [spotify],
-	run: (_, ctx) => ctx.load(spotify),
-	toModel: (np) => np,
-	facts: (np) => (np ? [np.track, np.artists, ...(np.album ? [np.album] : []), ...(np.url ? [np.url] : [])] : []),
+	run: async (_, ctx): Promise<NowPlaying | None> =>
+		(await ctx.load(spotify)) ?? none("Spotify isn't showing anything I've played right now.", "No card: the Spotify feed answered with no track. Say so; never name a song."),
+	toModel: (np) => (np && "none" in np ? { note: np.note } : np),
+	facts: (np) => (!np ? [] : "none" in np ? np.facts : [np.track, np.artists, ...(np.album ? [np.album] : []), ...(np.url ? [np.url] : [])]),
 	toText: (np) => musicText(np),
 	toWidget: (np) =>
-		np
+		np && !("none" in np)
 			? stat.make({
 					name: "music",
 					title: np.playing ? "spotify · now playing" : "spotify · last played",

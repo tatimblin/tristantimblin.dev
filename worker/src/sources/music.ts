@@ -64,7 +64,9 @@ export function firstEventData(text: string): string | null {
 }
 
 /** Opens the feed with fetch, reads until the first message with a track,
- *  and hangs up. Null if the feed doesn't answer within `timeoutMs`. */
+ *  and hangs up. Null when the feed answered but ended with no track;
+ *  throws when it doesn't answer (an error status, or nothing within
+ *  `timeoutMs`), so a capability can tell the two apart. */
 export async function readNowPlaying(
 	fetchImpl: typeof fetch = fetch,
 	url = SPOTIFY_SSE_URL,
@@ -74,7 +76,7 @@ export async function readNowPlaying(
 	const timer = setTimeout(() => ctrl.abort(), timeoutMs);
 	try {
 		const res = await fetchImpl(url, { headers: { accept: "text/event-stream", origin: FEED_ORIGIN }, signal: ctrl.signal });
-		if (!res.ok || !res.body) return null;
+		if (!res.ok || !res.body) throw new Error(`spotify feed HTTP ${res.status}`);
 		const reader = res.body.getReader();
 		const dec = new TextDecoder();
 		let buf = "";
@@ -90,8 +92,6 @@ export async function readNowPlaying(
 			}
 			if (done) return null;
 		}
-	} catch {
-		return null;
 	} finally {
 		clearTimeout(timer);
 		ctrl.abort();

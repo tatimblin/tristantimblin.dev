@@ -93,7 +93,7 @@ export interface GoldenCase {
 	about: string;
 	turns: GoldenTurn[];
 	/** The stub's Data Worker for this case's questions (stub.ts): `empty`
-	 *  tools ("amc.upcoming") answer with nothing in them. */
+	 *  tools ("amc.upcoming"), or "spotify", answer with nothing in them. */
 	stub?: { empty: string[] };
 }
 

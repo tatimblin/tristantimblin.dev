@@ -130,6 +130,13 @@ const EMPTY: Record<string, Tool> = {
 	"amc.upcoming": () => ({ films: [] }),
 };
 
+/** The Spotify feed's stand-in track. */
+export const STUB_TRACK = { playing: true, track: "New Slang", artists: "The Shins" };
+
+/** The live sources' stand-ins, by name: the feed plays STUB_TRACK, or
+ *  answers with no track (null) when `empty` has "spotify". */
+export const stubLive = (empty: readonly string[] = []) => ({ spotify: async () => (empty.includes("spotify") ? null : STUB_TRACK) });
+
 export interface StubOptions {
 	/** Tools ("amc.upcoming") that answer with nothing in them. */
 	empty?: readonly string[];
@@ -149,8 +156,8 @@ export function dataStub(today: string, calls: { source: string; tool: string; i
 	};
 }
 
-/** A capability test's loader: no datasets, and the stand-in Data Worker
- *  as of `today`, with `empty` tools answering nothing; `calls` records
- *  each call. */
+/** A capability test's loader: no datasets, the live sources' stand-ins,
+ *  and the stand-in Data Worker as of `today`, with `empty` tools (or
+ *  "spotify") answering nothing; `calls` records each call. */
 export const testLoader = (o: { today: string; empty?: readonly string[]; calls?: { source: string; tool: string; input: Record<string, unknown> }[] }): Load =>
-	memoryLoader(() => "", { rpc: dataStub(o.today, o.calls, { empty: o.empty }) });
+	memoryLoader(() => "", { live: stubLive(o.empty), rpc: dataStub(o.today, o.calls, { empty: o.empty }) });

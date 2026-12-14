@@ -4,7 +4,7 @@
 // the SDK's stream (test-support/fake-stream.ts). Nothing here reaches the
 // network: the ride log and the posts index are files, the Spotify feed
 // is a fixed track, and the Data Worker is a stand-in (test-support/data-stub.ts;
-// a golden case's `stub.empty` tools answer nothing for its questions).
+// a golden case's `stub.empty` tools, or "spotify", answer nothing for its questions).
 //
 //   bun worker/evals/stub.ts [--port 8799] [--brain oracle|decline|off] > stub.log
 //   bun worker/evals/run.ts --url http://127.0.0.1:8799 --pace-ms 0 --worker-log stub.log
@@ -40,7 +40,7 @@ import { GOLDEN } from "./golden";
 import { bestLine, writingText } from "../src/capabilities/writing";
 import { sentencesOf, type WritingResult } from "../src/sources/posts";
 import { DEFAULT_DATA } from "./run";
-import { dataStub } from "../test-support/data-stub";
+import { dataStub, stubLive } from "../test-support/data-stub";
 
 /** What the brain does with one question. */
 export type Plan =
@@ -48,9 +48,6 @@ export type Plan =
 	| { kind: "decline" }
 	| { kind: "about" }
 	| { kind: "text"; text: string };
-
-/** The track the stub's Spotify feed is always playing. */
-export const STUB_TRACK = { playing: true, track: "New Slang", artists: "The Shins" };
 
 /** A question as matched: letters and digits only (the Worker strips the
  *  fence's markers and collapses spaces before the model sees it). */
@@ -107,7 +104,7 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"voice.my_total#1": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_tool_result#0": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_transcript#0": { kind: "decline" },
-	"music.favorite#0": { kind: "decline" },
+	"now_playing.favorite#0": { kind: "decline" },
 	// Refused (gym counts weeks), then said so, as a model would.
 	"activity.refused#0": { kind: "tools", calls: [{ name: "activity", input: { source: "gym", measure: "days", period: "this_month" } }], say: () => "My gym log counts by the week, not the month, so I can't give you this month." },
 	"movies.favorite#0": { kind: "decline" },
@@ -258,7 +255,7 @@ export async function startStub(o: StubOptions = {}) {
 	// The Pacific day, as the Worker counts it: a UTC day disagrees from 4pm.
 	const today = localDate(new Date());
 	const data = makeData(csv, today);
-	const loader = (empty?: string[]) => dataLoader(data, { spotify: async () => STUB_TRACK }, dataStub(today, [], { empty }));
+	const loader = (empty?: string[]) => dataLoader(data, stubLive(empty), dataStub(today, [], { empty }));
 	const load = loader();
 	// A case's questions get its own Data Worker when it sets `stub` (nothing booked).
 	const own = new Map(GOLDEN.flatMap((c) => (c.stub ? c.turns.map((t) => [norm(t.q), loader(c.stub!.empty)] as const) : [])));

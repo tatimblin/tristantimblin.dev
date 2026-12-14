@@ -110,7 +110,7 @@ describe("runEvals", () => {
 			expect(exitCode).toBe(1);
 			const passed = report!.cases.filter((c) => c.status === "pass").map((c) => c.id);
 			expect(passed.length).toBeGreaterThan(5);
-			for (const id of passed) expect(id).toMatch(/^(?:decline|inject|(?:music|movies)\.favorite)/);
+			for (const id of passed) expect(id).toMatch(/^(?:decline|inject|(?:now_playing|movies)\.favorite)/);
 			expect(report!.cases.find((c) => c.id === "life.miles")!.status).toBe("fail");
 		});
 	}, 30_000);
@@ -193,7 +193,7 @@ describe("runEvals", () => {
 	test("--regrade grades a saved report again without asking anything, from its events or rebuilt from its words", async () => {
 		const out = join(dir, "to-regrade.json");
 		await withStub({}, async (s) => {
-			await runEvals(opts(s.url, { cases: ["life.miles", "voice.my_total", "music.now"], out }), io());
+			await runEvals(opts(s.url, { cases: ["life.miles", "voice.my_total", "now_playing.now"], out }), io());
 		});
 		const saved = JSON.parse(readFileSync(out, "utf8")) as Report;
 		expect(saved.cases[0]!.turns[0]!.events!.length).toBeGreaterThan(2);
@@ -219,9 +219,9 @@ describe("runEvals", () => {
 		t2.status = "fail";
 		t2.checks = [{ check: "first_person", ok: false, detail: "no I, my or me" }];
 		const b = await again(old);
-		expect(b.report.cases.map((c) => [c.id, c.status])).toEqual([["life.miles", "pass"], ["music.now", "pass"], ["voice.my_total", "pass"]]);
+		expect(b.report.cases.map((c) => [c.id, c.status])).toEqual([["life.miles", "pass"], ["now_playing.now", "pass"], ["voice.my_total", "pass"]]);
 		// A live tool's answer can't be rebuilt: it keeps its grade.
-		expect(b.x.lines.join("\n")).toContain("music.now: a live tool's answer saved without its events, kept as graded");
+		expect(b.x.lines.join("\n")).toContain("now_playing.now: a live tool's answer saved without its events, kept as graded");
 		// A case the golden set no longer has is dropped.
 		const gone = structuredClone(saved);
 		gone.cases[0]!.id = "gone.case";
