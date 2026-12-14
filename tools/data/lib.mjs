@@ -51,6 +51,52 @@ export function checkJson(lists = []) {
 	};
 }
 
+/** Every string in a JSON value, keys included. */
+const strings = (v) =>
+	typeof v === "string"
+		? [v]
+		: Array.isArray(v)
+			? v.flatMap(strings)
+			: v && typeof v === "object"
+				? Object.entries(v).flatMap(([k, x]) => [k, ...strings(x)])
+				: [];
+
+const UPSTREAM_KEYS = "date,repo,number,url";
+const REPO_KEYS = "name,url,lang";
+
+/**
+ * Checks one github.json: checkJson's shape and history, then the privacy
+ * rules. The nightly commits and deploys what passes, so a repository that
+ * slipped through the Worker's query is refused here, before it ships.
+ */
+export function checkGithub(next, prev) {
+	const shape = checkJson(["days"])(next, prev);
+	if (shape) return shape;
+	const f = JSON.parse(next);
+	const login = String(f.username).toLowerCase();
+	if (!Number.isInteger(f.stars) || f.stars < 0) return "stars is not one whole number";
+	for (const u of f.upstream ?? []) {
+		if (Object.keys(u).join() !== UPSTREAM_KEYS) return "an upstream PR with other fields";
+		if (u.repo.split("/")[0].toLowerCase() === login) return `upstream lists the viewer's own repository (${u.repo})`;
+		if (u.url !== `https://github.com/${u.repo}/pull/${u.number}`) return `an upstream URL that is not its PR's (${u.url})`;
+	}
+	for (const r of f.repos ?? []) {
+		if (Object.keys(r).join() !== REPO_KEYS) return "a project with other fields";
+		if (r.url !== `https://github.com/${r.name}`) return `a project URL that is not its repository's (${r.url})`;
+	}
+	if (!f.days.every(([, , i]) => i === null || f.repos?.[i])) return "a day's project index out of range";
+	for (const [day, langs] of Object.entries(f.dayLanguages ?? {})) {
+		if (!/^\d{4}-\d\d-\d\d$/.test(day)) return `a language day that is not a date (${day.slice(0, 60)})`;
+		if (!Object.keys(langs).every((k) => Object.hasOwn(f.languageColors ?? {}, k))) return `a language without a colour on ${day}`;
+	}
+	// Outside the projects and upstream, no repository path (owner/name) and
+	// no github.com URL.
+	const allowed = new Set([...(f.upstream ?? []).flatMap((u) => [u.repo, u.url]), ...(f.repos ?? []).flatMap((r) => [r.name, r.url])]);
+	const leak = strings({ ...f, upstream: undefined }).find((s) => !allowed.has(s) && (/^[\w.-]+\/[\w.-]+$/.test(s) || /github\.com\//.test(s)));
+	if (leak) return `a repository outside the projects and upstream (${leak.slice(0, 60)})`;
+	return null;
+}
+
 /** The file text the fetchers wrote: tab-indented JSON and a final newline. */
 export const pretty = (value) => `${JSON.stringify(value, null, "\t")}\n`;
 
@@ -160,7 +206,7 @@ export function lastVoloRun(now) {
  */
 export const PULLS = {
 	bike: { file: "src/data/bike-stats.csv", check: checkBike },
-	github: { file: "src/data/github.json", check: checkJson(["days"]), transform: "pretty" },
+	github: { file: "src/data/github.json", check: checkGithub, transform: "pretty" },
 	hevy: { file: "src/data/hevy.json", check: checkJson(), transform: "hevy" },
 	// The Worker keeps every path; the site publishes only real posts and
 	// demos (data/src/pageviews/site.ts forSite).

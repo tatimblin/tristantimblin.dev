@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { amcFiles, checkAmc, checkAmcFilms, checkBike, checkJson, checkVolo, hevyText, lastVoloRun, MAX_AGE_MS, pretty, PULLS, staleness } from "./lib.mjs";
+import { amcFiles, checkAmc, checkAmcFilms, checkBike, checkGithub, checkJson, checkVolo, hevyText, lastVoloRun, MAX_AGE_MS, pretty, PULLS, staleness } from "./lib.mjs";
 
 const committed = readFileSync(new URL("../../src/data/bike-stats.csv", import.meta.url), "utf8");
 const voloText = readFileSync(new URL("../../src/data/volo.json", import.meta.url), "utf8");
@@ -143,9 +143,10 @@ describe("amc", () => {
 		const bad = amc();
 		bad.movies[0].iso = "Dec 25";
 		expect(checkAmc(pretty(bad), amcText)).toBe("a malformed movie");
-		const lost = amc();
-		lost.movies.splice(lost.movies.findLastIndex((m) => !m.upcoming), 1); // a seen one, not a booking
-		expect(checkAmc(pretty(lost), amcText)).toMatch(/fewer seen movies than committed \(122 < 123\)/);
+		// A seen showing lost, on a fixture: the committed counts grow nightly.
+		const movie = (name, upcoming) => ({ name, iso: "2026-12-01", date: "Dec 1", day: "Mon", ...(upcoming && { upcoming }) });
+		const was = pretty({ updated: "a", movies: [movie("A"), movie("B"), movie("C", true)] });
+		expect(checkAmc(pretty({ updated: "b", movies: [movie("A"), movie("C", true)] }), was)).toBe("fewer seen movies than committed (1 < 2)");
 	});
 
 	test("checkAmcFilms: films are only ever added to", () => {
@@ -161,3 +162,48 @@ describe("amc", () => {
 	});
 });
 
+describe("checkGithub", () => {
+	const github = () => ({
+		updated: "2026-12-13",
+		username: "Me",
+		stars: 3,
+		days: [
+			["2026-12-12", 0, null],
+			["2026-12-13", 2, 0],
+		],
+		repos: [{ name: "me/site", url: "https://github.com/me/site", lang: "TypeScript" }],
+		dayLanguages: { "2026-12-13": { TypeScript: 2 } },
+		languageColors: { TypeScript: "#3178c6" },
+		upstream: [{ date: "2026-12-01", repo: "them/lib", number: 7, url: "https://github.com/them/lib/pull/7" }],
+	});
+	const check = (edit) => {
+		const g = github();
+		edit(g);
+		return checkGithub(pretty(g), pretty(github()));
+	};
+
+	test("passes the fixture, and the committed file against itself", () => {
+		expect(check(() => {})).toBeNull();
+		expect(checkGithub(file("github.json"), file("github.json"))).toBeNull();
+		expect(PULLS.github.check).toBe(checkGithub);
+	});
+
+	test("keeps checkJson's rules", () => {
+		expect(checkGithub("<!DOCTYPE html>", null)).toBe("not JSON");
+		expect(check((g) => g.days.shift())).toMatch(/days shrank/);
+	});
+
+	test("refuses each privacy leak", () => {
+		expect(check((g) => (g.stars = { "me/secret": 3 }))).toMatch(/stars/);
+		expect(check((g) => (g.upstream[0].private = false))).toMatch(/upstream PR with other fields/);
+		expect(check((g) => Object.assign(g.upstream[0], { repo: "me/secret", url: "https://github.com/me/secret/pull/7" }))).toMatch(/viewer's own/);
+		expect(check((g) => (g.upstream[0].url = "https://github.com/me/secret/pull/7"))).toMatch(/upstream URL/);
+		expect(check((g) => (g.repos[0].private = true))).toMatch(/project with other fields/);
+		expect(check((g) => (g.repos[0].url = "https://github.com/me/secret"))).toMatch(/project URL/);
+		expect(check((g) => (g.days[1][2] = 1))).toMatch(/index out of range/);
+		expect(check((g) => (g.dayLanguages["me/secret"] = {}))).toMatch(/not a date/);
+		expect(check((g) => (g.dayLanguages["2026-12-13"].Secret = 1))).toMatch(/without a colour/);
+		expect(check((g) => (g.updated = "me/secret"))).toMatch(/repository outside/);
+		expect(check((g) => (g.languageColors.TypeScript = "https://github.com/me/secret"))).toMatch(/repository outside/);
+	});
+});
