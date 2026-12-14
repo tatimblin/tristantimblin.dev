@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import committed from "../../data/hevy.json";
-import { FIGURE_GROUPS } from "../../../tools/hevy/lib.mjs";
+import { FIGURE_GROUPS } from "../../../data/src/hevy/rules";
 import {
 	cardModel,
 	consistencyColour,

@@ -3,17 +3,8 @@
 // through yesterday (the card's last day), so nothing says he's at the gym
 // today. No sets, weights, titles, ids or times of day.
 
-import {
-	addDays,
-	dayEfforts,
-	exerciseBests,
-	lastDay,
-	localDate,
-	muscleHeat,
-	PLANNED_DAYS,
-	WEEK_DAYS,
-	weekStart,
-} from "../../../tools/hevy/lib.mjs";
+import { addDays, mondayOf } from "@whois/domain/time";
+import { dayEfforts, exerciseBests, lastDay, localDate, muscleHeat, PLANNED_DAYS, WEEK_DAYS } from "./rules";
 import type { DB } from "../db";
 import { BadInput, wholeNumber } from "../source";
 import { dayOf } from "./collect";
@@ -29,9 +20,9 @@ const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 export async function trainingWeeks(db: DB, input: { weeks?: unknown }, now = Math.floor(Date.now() / 1000)) {
 	const n = wholeNumber(input.weeks, "weeks", { max: 26, dflt: 8 });
 	const last = lastDay(dayOf(now));
-	const first = addDays(weekStart(last), -(n - 1) * WEEK_DAYS);
+	const first = addDays(mondayOf(last), -(n - 1) * WEEK_DAYS);
 	const workouts = (await loadWorkouts(db, first)).filter((w) => localDate(w.start_time) <= last);
-	const efforts: Record<string, number> = dayEfforts(workouts, await loadTemplates(db), exerciseBests(await loadHistory(db), workouts)) as Record<string, number>;
+	const efforts: Record<string, number> = dayEfforts(workouts, await loadTemplates(db), exerciseBests(await loadHistory(db), workouts));
 	const byDate = new Map<string, { workouts: number; sets: number }>();
 	for (const w of workouts) {
 		const d = byDate.get(localDate(w.start_time)) ?? { workouts: 0, sets: 0 };
@@ -59,7 +50,7 @@ export async function trainingWeeks(db: DB, input: { weeks?: unknown }, now = Ma
 }
 
 /** Work sets per Hevy muscle group over the last `days` days: a full set to
- *  an exercise's primary group, half to each secondary (lib.mjs credit). */
+ *  an exercise's primary group, half to each secondary (rules.ts credit). */
 export async function muscleFocus(db: DB, input: { days?: unknown }, now = Math.floor(Date.now() / 1000)) {
 	const days = wholeNumber(input.days, "days", { min: 7, max: 90, dflt: 28 });
 	const last = lastDay(dayOf(now));

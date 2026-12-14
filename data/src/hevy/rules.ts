@@ -1,15 +1,23 @@
 /**
- * Pure helpers for the data Worker's Hevy source (data/src/hevy/) —
- * everything that turns Hevy API responses into src/data/hevy.json, kept free
- * of network calls so it can be unit tested (lib.test.mjs).
+ * Hevy's rules: everything that turns Hevy API responses into
+ * src/data/hevy.json, kept free of network calls so it can be unit tested
+ * (rules.test.ts).
  */
-import { addDays } from "@whois/domain/time";
+import { addDays, mondayOf, TIME_ZONE } from "@whois/domain/time";
+import type { HevySet, HevyTemplate, HevyWorkout } from "./api";
 
-export { addDays };
-
-// Days are bucketed in the owner's time zone: a 9 PM Pacific workout is
-// tomorrow in UTC, and the chart would put it in the wrong day.
-export const TIME_ZONE = "America/Los_Angeles";
+/** A set as a workout gives it (`type`) or as /exercise_history does (`set_type`). */
+export type AnySet = HevySet & { set_type?: string | null };
+/** A template as the rules read it: they never need its id. */
+export type Template = Omit<HevyTemplate, "id">;
+/** An exercise's all-time bests (exerciseBests). */
+export interface Best {
+	e1rm: number;
+	reps: number;
+	dur: number;
+	w: number;
+	dist: number;
+}
 
 // The card's chart: the last WEEKS calendar weeks, Monday to Sunday, the
 // newest the week of YESTERDAY (lastDay): the nightly runs early in the
@@ -27,7 +35,7 @@ export const WEEKS = 8;
 export const PLANNED_DAYS = [2, 3, 4, 5, 6];
 
 /** 0 (Sunday) – 6 (Saturday) of a "YYYY-MM-DD" date. */
-const weekday = (date) => new Date(`${date}T12:00:00Z`).getUTCDay();
+const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 
 // Muscle heat: how recently and how much each group was trained. A set counts
 // in full the day it is done and half as much every HEAT_HALF_LIFE_DAYS after,
@@ -55,8 +63,11 @@ export const FIGURE_GROUPS = [
 	"calves",
 ];
 
-// en-CA formats as YYYY-MM-DD. One formatter for every call: localDate runs
-// for every workout on every one of the chart's days.
+// Days are bucketed in the owner's time zone: a 9 PM Pacific workout is
+// tomorrow in UTC, and the chart would put it in the wrong day. en-CA formats
+// as YYYY-MM-DD. One formatter for every call (not @whois/domain's localDate,
+// which builds one per call and takes a Date): this runs for every workout on
+// every one of the chart's days.
 const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", {
 	timeZone: TIME_ZONE,
 	year: "numeric",
@@ -65,30 +76,27 @@ const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", {
 });
 
 /** "2026-12-02" for an instant, in TIME_ZONE. */
-export const localDate = (iso) => LOCAL_DATE.format(new Date(iso));
+export const localDate = (iso: string) => LOCAL_DATE.format(new Date(iso));
 
 /** Whole days from `from` to `to`, both "YYYY-MM-DD". */
-export const daysBetween = (from, to) =>
+export const daysBetween = (from: string, to: string) =>
 	Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
 
 /** The last day the chart covers: the day before the fetch. */
-export const lastDay = (today) => addDays(today, -1);
-
-/** The Monday of a date's calendar week. */
-export const weekStart = (date) => addDays(date, -((weekday(date) + 6) % 7));
+export const lastDay = (today: string) => addDays(today, -1);
 
 /** The first day the chart covers: the Monday WEEKS − 1 weeks before the
  *  week of its last day. */
-export const chartStart = (today) => addDays(weekStart(lastDay(today)), -(WEEKS - 1) * WEEK_DAYS);
+export const chartStart = (today: string) => addDays(mondayOf(lastDay(today)), -(WEEKS - 1) * WEEK_DAYS);
 
 /** The first day the fetch must reach back to: the oldest chart day's heat
  *  window (which also covers the lead-in week). */
-export const windowStart = (today) =>
+export const windowStart = (today: string) =>
 	addDays(chartStart(today), -Math.max(HEAT_WINDOW_DAYS - 1, WEEK_DAYS));
 
 /** Warm-up sets are not work: they count toward neither effort nor heat.
  *  A workout's sets say `type`, /exercise_history's `set_type`. */
-const isWorkSet = (set) => (set.type ?? set.set_type) !== "warmup";
+const isWorkSet = (set: AnySet) => (set.type ?? set.set_type) !== "warmup";
 
 /**
  * Credits an exercise's work sets to the Hevy muscle groups it works:
@@ -96,11 +104,11 @@ const isWorkSet = (set) => (set.type ?? set.set_type) !== "warmup";
  * secondary — the usual way to credit a compound lift without double counting
  * it. An unknown template, or the group "other", gets nothing.
  */
-function credit(exercise, templates, add) {
+function credit(exercise: NonNullable<HevyWorkout["exercises"]>[number], templates: Map<string, Template>, add: (group: string, sets: number) => void) {
 	const template = templates.get(exercise.exercise_template_id);
 	if (!template) return;
 	const sets = (exercise.sets ?? []).filter(isWorkSet).length;
-	const to = (group, share) => {
+	const to = (group: string | undefined, share: number) => {
 		if (group && group !== "other") add(group, sets * share);
 	};
 	to(template.primary_muscle_group, 1);
@@ -116,12 +124,12 @@ function credit(exercise, templates, add) {
  * a group that rounds to 0 is dropped.
  */
 export function muscleHeat(
-	workouts,
-	templates,
-	today,
+	workouts: HevyWorkout[],
+	templates: Map<string, Template>,
+	today: string,
 	{ windowDays = HEAT_WINDOW_DAYS, halfLife = HEAT_HALF_LIFE_DAYS } = {},
-) {
-	const heat = {};
+): Record<string, number> {
+	const heat: Record<string, number> = {};
 	for (const workout of workouts) {
 		const ago = daysBetween(localDate(workout.start_time), today);
 		if (ago < 0 || ago >= windowDays) continue;
@@ -133,7 +141,7 @@ export function muscleHeat(
 	}
 	return Object.fromEntries(
 		Object.entries(heat)
-			.map(([g, h]) => [g, Math.round(h * 100) / 100])
+			.map(([g, h]): [string, number] => [g, Math.round(h * 100) / 100])
 			.filter(([, h]) => h > 0)
 			.sort(([, a], [, b]) => b - a),
 	);
@@ -141,7 +149,7 @@ export function muscleHeat(
 
 /** Estimated one-rep max (Epley): the usual way to compare a heavy triple
  *  with a lighter set of ten. */
-export const estimatedMax = (kg, reps) => kg * (1 + reps / 30);
+export const estimatedMax = (kg: number, reps: number) => kg * (1 + reps / 30);
 
 // ── Effort ───────────────────────────────────────────────────────────────
 // A week's height on the card is its EFFORT: every work set counted as a
@@ -162,16 +170,20 @@ const MOBILITY = /stretch|hip flexor|arm swings|inchworm/i;
  * /exercise_history entries) and in `workouts` (so an exercise whose history
  * could not be read still has a best).
  */
-export function exerciseBests(history, workouts = []) {
-	const bests = new Map();
-	const take = (id, s) => {
+export function exerciseBests(history: Map<string, AnySet[]>, workouts: HevyWorkout[] = []): Map<string, Best> {
+	const bests = new Map<string, Best>();
+	const take = (id: string, s: AnySet) => {
 		if (!isWorkSet(s)) return;
 		const b = bests.get(id) ?? { e1rm: 0, reps: 0, dur: 0, w: 0, dist: 0 };
-		if (s.weight_kg > 0 && s.reps > 0) b.e1rm = Math.max(b.e1rm, estimatedMax(s.weight_kg, s.reps));
-		if (s.reps > 0) b.reps = Math.max(b.reps, s.reps);
-		if (s.duration_seconds > 0) b.dur = Math.max(b.dur, s.duration_seconds);
-		if (s.weight_kg > 0) b.w = Math.max(b.w, s.weight_kg);
-		if (s.distance_meters > 0) b.dist = Math.max(b.dist, s.distance_meters);
+		const kg = s.weight_kg ?? 0;
+		const reps = s.reps ?? 0;
+		const dur = s.duration_seconds ?? 0;
+		const dist = s.distance_meters ?? 0;
+		if (kg > 0 && reps > 0) b.e1rm = Math.max(b.e1rm, estimatedMax(kg, reps));
+		if (reps > 0) b.reps = Math.max(b.reps, reps);
+		if (dur > 0) b.dur = Math.max(b.dur, dur);
+		if (kg > 0) b.w = Math.max(b.w, kg);
+		if (dist > 0) b.dist = Math.max(b.dist, dist);
 		bests.set(id, b);
 	};
 	for (const [id, sets] of history) for (const s of sets) take(id, s);
@@ -188,27 +200,29 @@ export function exerciseBests(history, workouts = []) {
  * (×7.5 at the best), a loaded carry the same by weight and distance. Cardio,
  * stretches, warm-ups and anything unrecognised are 0.
  */
-export function setEffort(template, set, best) {
+export function setEffort(template: Template | undefined, set: AnySet, best: Best | undefined): number {
 	if (!template || !best || !isWorkSet(set)) return 0;
 	if (template.primary_muscle_group === "cardio" || MOBILITY.test(template.title ?? "")) return 0;
 	const type = template.type;
-	if (type === "weight_reps" && set.weight_kg > 0 && set.reps > 0 && best.e1rm > 0)
-		return (set.weight_kg / best.e1rm) * set.reps;
+	const kg = set.weight_kg ?? 0;
+	const reps = set.reps ?? 0;
+	const dur = set.duration_seconds ?? 0;
+	if (type === "weight_reps" && kg > 0 && reps > 0 && best.e1rm > 0) return (kg / best.e1rm) * reps;
 	if (
 		(type === "reps_only" || type === "bodyweight_reps" || type?.startsWith("bodyweight_assisted") || type === "weight_reps") &&
-		set.reps > 0
+		reps > 0
 	)
-		return set.reps / (1 + best.reps / 30);
+		return reps / (1 + best.reps / 30);
 	const hold = HOLD_REPS / (1 + HOLD_REPS / 30);
-	if (type === "duration" && set.duration_seconds > 0 && best.dur > 0) return hold * (set.duration_seconds / best.dur);
-	if (type === "short_distance_weight" && set.weight_kg > 0 && best.w > 0)
-		return hold * (set.weight_kg / best.w) * ((set.distance_meters || best.dist) / (best.dist || 1));
+	if (type === "duration" && dur > 0 && best.dur > 0) return hold * (dur / best.dur);
+	if (type === "short_distance_weight" && kg > 0 && best.w > 0)
+		return hold * (kg / best.w) * ((set.distance_meters || best.dist) / (best.dist || 1));
 	return 0;
 }
 
 /** Each date's effort (setEffort summed), for the dates with any. */
-export function dayEfforts(workouts, templates, bests) {
-	const days = {};
+export function dayEfforts(workouts: HevyWorkout[], templates: Map<string, Template>, bests: Map<string, Best>): Record<string, number> {
+	const days: Record<string, number> = {};
 	for (const w of workouts) {
 		const date = localDate(w.start_time);
 		for (const ex of w.exercises ?? []) {
@@ -223,7 +237,7 @@ export function dayEfforts(workouts, templates, bests) {
 	return days;
 }
 
-const round = (n, places) => Math.round(n * 10 ** places) / 10 ** places;
+const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
 
 /**
  * The public summary: only what the card shows, all of it aggregates. DATES
@@ -241,21 +255,30 @@ const round = (n, places) => Math.round(n * 10 ** places) / 10 ** places;
  * - `days`: for every day of the weeks up to the chart's last, oldest first
  *   (day i is weeks[0].from + i), each figure group's heat that day
  *   (muscleHeat, FIGURE_GROUPS only).
- *
- * @param {object} input
- * @param {object[]} input.workouts       covering windowStart(today)..today
- * @param {Map<string, object>} input.templates  exercise_template_id → template
- * @param {string} input.today            the fetch day, "YYYY-MM-DD" in TIME_ZONE
- *                                        (the chart ends the day before it)
- * @param {object} input.user             /v1/user/info `data`
- * @param {Map<string, object[]>} [input.history]  template id → /exercise_history
  */
-export function summarise({ workouts, templates, today, user, history = new Map() }) {
+export function summarise({
+	workouts,
+	templates,
+	today,
+	user,
+	history = new Map(),
+}: {
+	/** Covering windowStart(today)..today. */
+	workouts: HevyWorkout[];
+	/** exercise_template_id → template. */
+	templates: Map<string, Template>;
+	/** The fetch day, "YYYY-MM-DD" in TIME_ZONE (the chart ends the day before it). */
+	today: string;
+	/** /v1/user/info `data`. */
+	user: { username: string; url: string };
+	/** Template id → /exercise_history. */
+	history?: Map<string, AnySet[]>;
+}) {
 	const start = chartStart(today);
 	const last = lastDay(today);
 	const efforts = dayEfforts(workouts, templates, exerciseBests(history, workouts));
 	// Effort over a week's first `days` days.
-	const sum = (from, days) =>
+	const sum = (from: string, days: number) =>
 		Array.from({ length: days }, (_, k) => efforts[addDays(from, k)] ?? 0).reduce((a, b) => a + b, 0);
 
 	const weeks = Array.from({ length: WEEKS }, (_, i) => {
@@ -284,7 +307,7 @@ export function summarise({ workouts, templates, today, user, history = new Map(
 		};
 	});
 
-	const groups = new Set(FIGURE_GROUPS);
+	const groups = new Set<string>(FIGURE_GROUPS);
 	const days = Array.from({ length: daysBetween(start, last) + 1 }, (_, i) =>
 		Object.fromEntries(
 			Object.entries(muscleHeat(workouts, templates, addDays(start, i))).filter(([g]) => groups.has(g)),

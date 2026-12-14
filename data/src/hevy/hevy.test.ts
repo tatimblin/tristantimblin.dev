@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { addDays, localDate, summarise, windowStart } from "../../../tools/hevy/lib.mjs";
+import { addDays } from "@whois/domain/time";
+import { type AnySet, localDate, summarise, windowStart } from "./rules";
 import { testDB } from "../db.test-helper";
 import { BadInput } from "../source";
 import { client, type HevyTemplate, type HevyWorkout } from "./api";
@@ -82,11 +83,11 @@ function fakeHevy(workouts: HevyWorkout[], opts: { count?: number; throttle?: nu
 	return Object.assign(h, { client: () => client("key", f, async () => {}) });
 }
 
-/** What tools/hevy/lib.mjs makes of the same Hevy: the window's workouts,
+/** What rules.ts makes of the same Hevy: the window's workouts,
  *  their templates, and every set as /exercise_history would answer it. */
 function expected(workouts: HevyWorkout[], today = TODAY) {
 	const since = windowStart(today);
-	const hist = new Map<string, object[]>();
+	const hist = new Map<string, AnySet[]>();
 	for (const w of workouts)
 		for (const e of w.exercises ?? [])
 			for (const s of e.sets ?? []) hist.set(e.exercise_template_id, [...(hist.get(e.exercise_template_id) ?? []), { ...s, type: undefined, set_type: s.type }]);

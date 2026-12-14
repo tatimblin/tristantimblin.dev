@@ -1,7 +1,8 @@
-// D1's rows back into the shapes tools/hevy/lib.mjs takes (Hevy's own), so
+// D1's rows back into the shapes rules.ts takes (Hevy's own), so
 // the snapshot and the tools run the same pure code the nightly Action did.
 
-import { addDays, localDate, summarise, windowStart } from "../../../tools/hevy/lib.mjs";
+import { addDays } from "@whois/domain/time";
+import { localDate, summarise, windowStart } from "./rules";
 import type { DB } from "../db";
 import type { HevySet, HevyTemplate, HevyWorkout } from "./api";
 import { dayOf } from "./collect";
@@ -58,7 +59,7 @@ export async function loadTemplates(db: DB): Promise<Map<string, HevyTemplate>> 
 }
 
 /** Every work set ever, by template: what /exercise_history answered, for
- *  each exercise's all-time bests (lib.mjs exerciseBests). */
+ *  each exercise's all-time bests (rules.ts exerciseBests). */
 export async function loadHistory(db: DB): Promise<Map<string, HevySet[]>> {
 	const { results } = await db
 		.prepare(
@@ -75,7 +76,7 @@ export async function loadHistory(db: DB): Promise<Map<string, HevySet[]>> {
 	return out;
 }
 
-/** The card's JSON, src/data/hevy.json: lib.mjs summarise() over D1. */
+/** The card's JSON, src/data/hevy.json: rules.ts summarise() over D1. */
 export async function snapshot(db: DB, now: number) {
 	const today = dayOf(now);
 	const state = await db.prepare("SELECT key, value FROM hevy_state").all<{ key: string; value: string }>();

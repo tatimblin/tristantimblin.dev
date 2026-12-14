@@ -1,5 +1,8 @@
+import { describe, expect, test } from "bun:test";
+import { addDays } from "@whois/domain/time";
+import type { HevyExercise, HevyWorkout } from "./api";
 import {
-	addDays,
+	type Best,
 	chartStart,
 	daysBetween,
 	estimatedMax,
@@ -12,14 +15,14 @@ import {
 	muscleHeat,
 	setEffort,
 	summarise,
-	weekStart,
+	type Template,
 	windowStart,
-} from "./lib.mjs";
+} from "./rules";
 
 /* Fixtures in the shapes of Hevy's GET /v1/workouts, /v1/exercise_templates/{id}
    and /v1/exercise_history/{id}. */
-const set = (weight_kg, reps, type = "normal") => ({ type, weight_kg, reps });
-const workout = (id, start_time, minutes, exercises) => ({
+const set = (weight_kg: number | null, reps: number | null, type = "normal") => ({ type, weight_kg, reps });
+const workout = (id: string, start_time: string, minutes: number, exercises: HevyExercise[]): HevyWorkout & { description: string } => ({
 	id,
 	title: `Workout ${id}`,
 	description: "private note",
@@ -28,7 +31,7 @@ const workout = (id, start_time, minutes, exercises) => ({
 	exercises,
 });
 
-const templates = new Map([
+const templates = new Map<string, Template>([
 	["BENCH", { title: "Bench Press", type: "weight_reps", primary_muscle_group: "chest", secondary_muscle_groups: ["triceps", "shoulders"] }],
 	["CURL", { title: "Bicep Curl", type: "weight_reps", primary_muscle_group: "biceps", secondary_muscle_groups: [] }],
 	["MISC", { title: "Misc", type: "weight_reps", primary_muscle_group: "other", secondary_muscle_groups: [] }],
@@ -42,17 +45,6 @@ describe("dates", () => {
 		expect(localDate("2026-12-02T03:00:00Z")).toBe("2026-12-01");
 	});
 
-	test("addDays crosses months", () => {
-		expect(addDays("2026-12-01", -1)).toBe("2026-11-30");
-	});
-
-	test("weeks start on Monday", () => {
-		expect(weekStart("2026-11-30")).toBe("2026-11-30"); // Mon
-		expect(weekStart("2026-12-03")).toBe("2026-11-30"); // Thu
-		expect(weekStart("2026-12-06")).toBe("2026-11-30"); // Sun ends the week
-		expect(weekStart("2026-12-01")).toBe("2026-11-30"); // across a month
-	});
-
 	test("the chart ends the day before the fetch and starts on the Monday seven weeks before that week's; the fetch reaches 20 more", () => {
 		expect(lastDay("2026-12-04")).toBe("2026-12-03");
 		expect(chartStart("2026-12-04")).toBe("2026-10-12");
@@ -63,7 +55,7 @@ describe("dates", () => {
 });
 
 describe("effort", () => {
-	const best = (b) => ({ e1rm: 0, reps: 0, dur: 0, w: 0, dist: 0, ...b });
+	const best = (b: Partial<Best>): Best => ({ e1rm: 0, reps: 0, dur: 0, w: 0, dist: 0, ...b });
 
 	test("estimated max weighs reps", () => {
 		expect(estimatedMax(100, 0)).toBe(100);
@@ -113,8 +105,8 @@ describe("summarise", () => {
 	// itself, barely begun, is in no week.
 	const today = "2026-12-04";
 	// Noon Pacific, on a date.
-	const on = (date, exercises) => workout(`w${date}`, `${date}T20:00:00Z`, 60, exercises);
-	const bench = (...sets) => ({ exercise_template_id: "BENCH", sets });
+	const on = (date: string, exercises: HevyExercise[]) => workout(`w${date}`, `${date}T20:00:00Z`, 60, exercises);
+	const bench = (...sets: ReturnType<typeof set>[]) => ({ exercise_template_id: "BENCH", sets });
 	const history = new Map([["BENCH", [{ workout_start_time: "2025-01-01T18:00:00Z", weight_kg: 60, reps: 10, set_type: "normal" }]]]);
 	const workouts = [
 		on("2026-12-04", [bench(set(60, 10))]), // the fetch day: not yet in the chart
@@ -199,8 +191,8 @@ describe("summarise", () => {
 describe("muscle heat", () => {
 	const today = "2026-12-02";
 	// Noon Pacific, `ago` days before today.
-	const on = (ago, exercises) => workout(`w${ago}`, `${addDays(today, -ago)}T20:00:00Z`, 60, exercises);
-	const curls = (n) => ({ exercise_template_id: "CURL", sets: Array.from({ length: n }, () => set(10, 10)) });
+	const on = (ago: number, exercises: HevyExercise[]) => workout(`w${ago}`, `${addDays(today, -ago)}T20:00:00Z`, 60, exercises);
+	const curls = (n: number) => ({ exercise_template_id: "CURL", sets: Array.from({ length: n }, () => set(10, 10)) });
 
 	test("whole days between two dates", () => {
 		expect(daysBetween("2026-11-30", today)).toBe(2);
