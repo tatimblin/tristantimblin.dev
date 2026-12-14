@@ -8,11 +8,14 @@ at a time.
 
 ## Music
 
-Spotify plays reach ListenBrainz (listenbrainz.org/user/tristimb) through
-its Spotify connection. Every hour at :07 the Worker counts the new ones
+The plays come from the Spotify scrobbler (the `spotify-scrobbler` Worker,
+over the `SCROBBLER` service binding, `src/music/scrobbler.ts`) when it's
+bound, else from ListenBrainz (listenbrainz.org/user/tristimb, var
+`LISTENBRAINZ_USER`, required then; `LISTENBRAINZ_TOKEN` optional). Removing
+the binding is the rollback. Every hour at :07 the Worker counts the new ones
 (`src/music/collect.ts`).
 
-ListenBrainz keeps every play, so D1 keeps only what the chat answers from
+The source keeps every play, so D1 keeps only what the chat answers from
 (`migrations/0001_music.sql`):
 
 - `music_recent`: the last 30 days of plays.
@@ -23,21 +26,25 @@ ListenBrainz keeps every play, so D1 keeps only what the chat answers from
 - `music_months`: plays and distinct artists per month.
 - `music_hours`: plays by weekday and hour.
 
-When ListenBrainz holds more listens than were counted (history imported
+When the source holds more listens than were counted (history imported
 later), the next run clears the tables and counts everything again, up to
 60,000 listens a run. A new stat means a new table and a rebuild:
 `DELETE FROM music_state` and the next run starts over.
 
-Tools (`src/music/tools.ts`), over RPC and as `GET /v1/music/<name>`:
+Tools (`src/music/tools.ts`), over RPC (`call("music", <name>, input)`) and
+as `GET /v1/music/<name>?<input>`. /ask reads none of them yet. Every
+rollup answer carries `through`, the Pacific day of the newest listen
+counted; an empty DB answers the same keys with `through` null.
 
-| RPC | GET | Answers |
+| Tool | Input | Answers |
 |---|---|---|
-| `recentListening({ window: "7d" \| "30d" })` | `recent?window=` | plays, top artists and tracks lately |
-| `topMusic({ kind, period, limit })` | `top?kind=&period=&limit=` | top artists, tracks or albums: `all`, `2024` or `2024-03` |
-| `artistStory({ name })` | `artist?name=` | plays, rank, first and last heard, peak month, by year |
-| `listeningTrends({ months })` | `trends?months=` | plays, artists and new artists per month |
-| `listeningHabits()` | `habits` | busiest hour and day, share by time of day |
-| `musicStatus()` | `status` | listens counted, newest listen, last run |
+| `recent` | `window`: `7d` (default) or `30d` | plays, top artists and tracks, `from`/`through` |
+| `top` | `kind` (artist, track, album), `period` (`all`, `2024`, `2024-03`), `limit` 1 to 10 | top entries |
+| `artist` | `name` | plays, rank, first and last heard, peak month, by year; a miss is `found: false` with `candidates` |
+| `trends` | `months` 1 to 24 | plays, artists and new artists per month |
+| `habits` | | busiest hour and day (null with no plays), share by time of day |
+| `day` | `date` (`YYYY-MM-DD`, Pacific) | every play that day, from the scrobbler (BadInput without it) |
+| `status` | | listens counted, newest listen, last run, the source and the scrobbler's health |
 
 ## Daily sources (13:47 UTC)
 
