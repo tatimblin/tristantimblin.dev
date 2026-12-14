@@ -1,29 +1,11 @@
-// The quote cards as DOM. quote@1: the meta line (a link to the whole post,
-// in a new tab), then each quote as a DS Blockquote: its words as Body, and
-// where they're from as the attribution footer, a link to that section in a
-// new tab. quote@2: one line, its footer a link that reads the post here, as
-// a sheet over the chat.
+// The quote card (quote@2) as DOM: one line, its footer a link that reads
+// the post here, as a sheet over the chat.
 
-import { anchor, blockquote, body, mono, newTabCue } from "@whois/design-system/dom";
-import { NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
-import type { QuoteData, QuoteLineData } from "../../../worker/src/widgets/quote";
+import { anchor, blockquote, body, mono } from "@whois/design-system/dom";
+import type { QuoteLineData } from "../../../worker/src/widgets/quote";
 import { safeHref } from "../format";
 import { articlePath } from "../sheet";
-import { caption, widgetCard } from "./card";
-
-/** Words that link to a new tab when `href` is https, else just the words. */
-const linked = (text: string, href: string | undefined) => {
-	const safe = safeHref(href);
-	return safe ? anchor({ href: safe, target: "_blank", rel: NEW_TAB_REL }, text, newTabCue()) : text;
-};
-
-export function renderQuote(d: QuoteData): HTMLElement {
-	return widgetCard(
-		d.title,
-		d.meta ? caption(linked(d.meta, d.href)) : null,
-		...d.items.map((it) => blockquote({}, body({}, it.text), it.cite ? mono({ as: "footer" }, linked(it.cite, it.href)) : null)),
-	);
-}
+import { widgetCard } from "./card";
 
 /** quote@2 as DOM: one DS Blockquote, its words as Body (the Blockquote's
  *  larger body size), and where they're from as the footer: the post's

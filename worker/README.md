@@ -108,8 +108,8 @@ capability's `sources`, and a line in `src/snapshots.ts` (a test checks every
 dataset has one). The site publishes it and the page bundles it with no
 further change.
 
-Widgets come in kinds, each one module in `src/widgets/` (`stat`, `list`, and
-the old `box`): a zod schema for its data and a plain-text fallback.
+Widgets come in kinds, each one module in `src/widgets/` (`stat`, `list`,
+`quote@2`, `tally`, `film`): a zod schema for its data and a plain-text fallback.
 
 ## Who answers what
 

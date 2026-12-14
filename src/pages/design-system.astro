@@ -139,21 +139,6 @@ const chatLists = {
 	},
 	empty: { title: "an empty list", items: [] },
 } as const;
-const chatBox = { title: "bay wheels", value: "552.3 mi", caption: "lifetime", items: [{ label: "rides", value: "1,135" }] } as const;
-const chatQuote = {
-	name: "posts",
-	title: "Introducing sub-human: subagents, for humans",
-	meta: "txt / 007 · Oct 2026",
-	href: "https://tristantimblin.dev/txt/subhumans/",
-	items: [
-		{
-			text: "sub-human doesn't add a workflow of its own. It runs as a Claude Code hooks module and adds a networking layer between sessions.",
-			cite: "How it's built",
-			href: "https://tristantimblin.dev/txt/subhumans/#how-its-built",
-		},
-		{ text: "… Install the plugin from any Claude Code session.", cite: "Try it with a friend", href: "https://tristantimblin.dev/txt/subhumans/#try-it-with-a-friend" },
-	],
-} as const;
 // quote@2: one line of a post, the card a quote; its footer the real link
 // to the post's sheet over the chat, at the line (/chat/<slug>/?q=…#section).
 const chatQuoteLine = {
@@ -169,8 +154,6 @@ const chatQuoteLine = {
 const chatTwins = [
 	...Object.entries(chatStats).map(([key, data]) => ({ key: `stat-${key}`, kind: "stat@1", data })),
 	...Object.entries(chatLists).map(([key, data]) => ({ key: `list-${key}`, kind: "list@1", data })),
-	{ key: "box", kind: "box@1", data: { name: "biking", ...chatBox } },
-	{ key: "quote", kind: "quote@1", data: chatQuote },
 	{ key: "quote-line", kind: "quote@2", data: chatQuoteLine },
 ];
 
@@ -1430,30 +1413,12 @@ assertions:
 													<Anchor href={articlePath(d) ?? d.href}>{`${d.post} · ${d.date}`}</Anchor>
 												</Mono>
 											</Blockquote>
-										) : t.kind === "quote@1" ? (
-											<>
-												{d.meta && (
-													<Mono as="p" variant="text" size={1} tone="secondary">
-														<Anchor href={d.href} target="_blank" rel={NEW_TAB_REL}>{d.meta}<VisuallyHidden as="span">{NEW_TAB_CUE}</VisuallyHidden></Anchor>
-													</Mono>
-												)}
-												{d.items.map((q: { text: string; cite?: string; href?: string }) => (
-													<Blockquote>
-														<Body>{q.text}</Body>
-														{q.cite && (
-															<Mono as="footer">
-																<Anchor href={q.href} target="_blank" rel={NEW_TAB_REL}>{q.cite}<VisuallyHidden as="span">{NEW_TAB_CUE}</VisuallyHidden></Anchor>
-															</Mono>
-														)}
-													</Blockquote>
-												))}
-											</>
 										) : t.kind === "list@1" ? (
 											<Readout items={d.items} empty="none" newTab />
 										) : (
 											<Figure unit={d.unit} href={d.href} newTab>{d.value}</Figure>
 										)}
-										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
+										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
 										{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
 									</CardBody>
 								</Card>

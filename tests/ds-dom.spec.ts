@@ -17,7 +17,7 @@ test("each chat widget's runtime twin is the tree its components render", async 
 	await page.goto(PAGE);
 	const twins = page.locator("[data-twin]");
 	const n = await twins.count();
-	expect(n).toBeGreaterThanOrEqual(8);
+	expect(n).toBeGreaterThanOrEqual(7);
 	await expect(page.locator("[data-twin][data-drawn]")).toHaveCount(n);
 	const pairs = await page.evaluate(() => {
 		type Shape = string | { tag: string; attrs: string[]; kids: Shape[] };
@@ -67,16 +67,6 @@ test("a runtime widget is named by its title, as its build-time twin is", async 
 	const twin = page.locator('[data-twin="stat-lifetime"]');
 	await expect(twin.locator("[data-from=astro]").getByRole("figure", { name: "bay wheels · lifetime" })).toBeVisible();
 	await expect(twin.locator("[data-from=dom]").getByRole("figure", { name: "bay wheels · lifetime" })).toBeVisible();
-});
-
-test("a quote card's runtime twin: Blockquotes, each with its words as Body and its section a link", async ({ page }) => {
-	await page.goto(PAGE);
-	const dom = page.locator('[data-twin="quote"] [data-from=dom]');
-	const card = dom.getByRole("figure", { name: "Introducing sub-human: subagents, for humans" });
-	await expect(card).toBeVisible();
-	await expect(card.locator("blockquote.ds-blockquote")).toHaveCount(2);
-	await expect(card.locator("blockquote .ds-body").first()).toContainText("It runs as a Claude Code hooks module");
-	await expect(card.locator("blockquote footer a").first()).toHaveAttribute("href", "https://tristantimblin.dev/txt/subhumans/#how-its-built");
 });
 
 test("a one-line quote card's runtime twin: one Blockquote, its footer a real link to the post's sheet at the line", async ({ page }) => {

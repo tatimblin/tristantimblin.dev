@@ -1,55 +1,5 @@
-// kind "quote" v1: a few passages quoted from one source (a post), each
-// with where it's from (its section) and a link there; the source's title
-// in the header and one line under it (its number and date, a link to the
-// whole). The words are the point, so they wrap: the one kind whose rows
-// are prose.
-//
-//   ╭┄ Introducing sub-human: subagents, for humans ┄╮
-//   ┆ txt / 005 · Oct 2026                            ┆
-//   ┆ │ sub-human doesn't add a workflow of its own.  ┆
-//   ┆ │ It runs as a Claude Code hooks module …       ┆
-//   ┆   — How it's built                              ┆
-//   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
-
-import { z } from "zod";
-import { HttpsUrl } from "../core/url";
-import { defineWidget } from "./define";
-import { WidgetName } from "./stat";
-
-/** The most quotes a card carries. */
-export const MAX_QUOTES = 5;
-
-export const QuoteItem = z.object({
-	/** The quoted words, as written (an ellipsis where they were cut). */
-	text: z.string().min(1),
-	/** Where they're from: the section's heading ("How it's built"). */
-	cite: z.string().min(1).optional(),
-	/** That place: the post at the section's anchor. */
-	href: HttpsUrl.optional(),
-});
-
-export const QuoteData = z.object({
-	name: WidgetName.optional(),
-	/** The source's title: the post's. */
-	title: z.string().min(1),
-	/** One line under the title: "txt / 005 · Oct 2026". */
-	meta: z.string().min(1).optional(),
-	/** The whole source, linked from `meta`. */
-	href: HttpsUrl.optional(),
-	items: z.array(QuoteItem).min(1).max(MAX_QUOTES),
-});
-export type QuoteData = z.infer<typeof QuoteData>;
-
-export const quote = defineWidget({
-	kind: "quote",
-	v: 1,
-	schema: QuoteData,
-	// "Title (txt / 005 · Oct 2026): “words” (How it's built); “more” (Intro)"
-	text: (d) => `${d.title}${d.meta ? ` (${d.meta})` : ""}: ${d.items.map((i) => `“${i.text}”${i.cite ? ` (${i.cite})` : ""}`).join("; ")}`,
-});
-
-// kind "quote" v2: ONE line quoted from one post, the card a quote. The
-// words, then where they're from (the post's title and date, a link to the
+// kind "quote" v2: ONE line quoted from one post, the card a quote (v1, a
+// few passages a card, is retired). The words, then where they're from (the post's title and date, a link to the
 // passage's section), and in the browser a button that opens the post in
 // a tray at that line (the page's `read` action, from `slug`, `anchor` and
 // `text`). Its header is the post's number and the section.
@@ -60,6 +10,11 @@ export const quote = defineWidget({
 //   ┆   — No honey, we have a dashboard at     ┆
 //   ┆     home · Feb 2, 2026                   ┆
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+
+import { z } from "zod";
+import { HttpsUrl } from "../core/url";
+import { defineWidget } from "./define";
+import { WidgetName } from "./stat";
 
 /** A post's slug, as the site's urls carry it. */
 export const Slug = z.string().regex(/^[a-z0-9-]+$/);
