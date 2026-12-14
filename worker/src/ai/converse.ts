@@ -142,6 +142,7 @@ const num = (v: unknown) => (typeof v === "number" ? v : null);
 function meter() {
 	let model: string | null = null;
 	let stop: string | null = null;
+	let ended = false;
 	const usage: Record<string, number | null> = {
 		input_tokens: null,
 		cache_creation_input_tokens: null,
@@ -160,12 +161,17 @@ function meter() {
 				model = typeof e.message?.model === "string" ? e.message.model : null;
 				take(e.message?.usage);
 			} else if (e.type === "message_delta") {
+				ended = true;
 				stop = e.delta?.stop_reason ?? stop;
 				take(e.usage);
 			}
 		},
 		line: (step: number, aborted: boolean) => ({ event: "claude_usage", step, model, stop_reason: stop, aborted, ...usage }),
 		usage,
+		/** The usage to charge: the output count arrives with message_delta, at
+		 *  the end, so a step stopped before it is charged its whole max_tokens
+		 *  (the most it could have spent) rather than the ~1 token so far. */
+		charged: (maxTokens: number) => (ended ? usage : { ...usage, output_tokens: Math.max(usage.output_tokens ?? 0, maxTokens) }),
 	};
 }
 
@@ -413,7 +419,7 @@ async function* streamStep(st: State, step: number, last: boolean, buf: ReturnTy
 	} finally {
 		const line = m.line(step, aborted);
 		for (const k of Object.keys(st.totals) as (keyof State["totals"])[]) st.totals[k] += m.usage[k] ?? 0;
-		st.onCost?.(costMicros(line.model ?? st.base.model, m.usage));
+		st.onCost?.(costMicros(line.model ?? st.base.model, m.charged(st.base.max_tokens)));
 		st.log(JSON.stringify(line));
 	}
 	return final;

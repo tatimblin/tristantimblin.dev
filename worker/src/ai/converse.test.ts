@@ -6,7 +6,8 @@ import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader, type Load } from "../core/source";
 import { REGISTRY } from "../capabilities";
 import { claudeModel, MAX_ROUNDS, type ConverseOptions } from "./converse";
-import { request } from "./claude";
+import { MODEL, request } from "./claude";
+import { costMicros } from "../budget/pricing";
 import { fenced } from "./grounding";
 import type { Transcript, TranscriptTurn } from "@whois/chat-protocol/transcript";
 import { fakeStream, text, use, type Step } from "../../test-support/fake-stream";
@@ -189,6 +190,15 @@ describe("converse", () => {
 		expect(fake.served[1]).toBeLessThan(fake.total[1]!);
 		expect(reply).toEqual([expect.objectContaining({ used: "model", reason: "ungrounded", ungrounded: ["900"], sentences: 1 })]);
 		expect(reply[0]).toMatchObject({ input_tokens: 20, output_tokens: 10 });
+	});
+
+	test("a step stopped before its message_delta is charged its whole max_tokens, a finished one what it used", async () => {
+		const costs: number[] = [];
+		await run("how far?", [{ content: [use("rides", ALL)] }, { content: [text("I've ridden 552.3 miles. That's 900 more than my brother. He rides a lot. Really.")], chunk: 5 }], {
+			opts: { onCost: (c) => costs.push(c) },
+		});
+		const price = (input: number, output: number) => costMicros(MODEL, { input_tokens: input, output_tokens: output });
+		expect(costs).toEqual([price(10, 5), price(10, request(TODAY).max_tokens)]);
 	});
 
 	test("an ungrounded first sentence: the template's words instead", async () => {

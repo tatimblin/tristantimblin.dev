@@ -223,9 +223,14 @@ describe("the per-visitor limit", () => {
 		expect(await askAs({ ASK_LIMIT }, "did you ride today")).toEqual(said(NOT_ON));
 		expect(ASK_LIMIT.seen).toEqual([]);
 	});
-	test("a limiter that breaks lets the question through", async () => {
+	test("a limiter that breaks lets the question through, logged without the IP or the question", async () => {
 		const ASK_LIMIT = { limit: async () => { throw new Error("down"); } };
-		expect(await askAs({ ...ON, ASK_LIMIT }, "did you ride today")).toEqual(said(NO_ANSWER));
+		const lines: string[] = [];
+		const res = await handle(post("did you ride today", { headers: { "cf-connecting-ip": "203.0.113.7" } }), { ...ON, ASK_LIMIT }, { load: src, connect: offline, log: (l) => lines.push(l) });
+		expect((await events(res))[1]).toEqual(said(NO_ANSWER));
+		const line = lines.find((l) => l.includes('"rate_limit"'))!;
+		expect(JSON.parse(line)).toMatchObject({ event: "rate_limit", error: "unreachable" });
+		for (const secret of ["203.0.113.7", "did you ride"]) expect(line).not.toContain(secret);
 	});
 });
 
@@ -419,8 +424,9 @@ describe("the daily budget", () => {
 		while (!waits.length) await new Promise((r) => setTimeout(r, 1));
 		await Promise.all(waits);
 		expect(b.calls).toEqual(["getByName:global", "reserve", "settle"]);
-		// 500 in at $2 and the fake's 5 out at $10, read before it hung.
-		expect(b.ledger.status()).toMatchObject({ reservedMicros: 0, spentMicros: 1_050 });
+		// 500 in at $2, and no message_delta before it hung, so the whole
+		// max_tokens (2,000) out at $10.
+		expect(b.ledger.status()).toMatchObject({ reservedMicros: 0, spentMicros: 21_000 });
 	});
 	test("a conversation's turn cap: past it, typed questions get the limit line; suggestions still answer", async () => {
 		const b = fakeBudget();

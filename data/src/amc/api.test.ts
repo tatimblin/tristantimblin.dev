@@ -39,6 +39,16 @@ describe("visitOrders", () => {
 		expect(orders[2].movie.upcoming).toBe(true);
 	});
 
+	test("upcoming is after the Pacific date, whatever the runner's zone", () => {
+		// 6pm Pacific on the 12th is already the 13th in UTC.
+		const evening = new Date("2026-12-13T02:00:00Z");
+		const out = visitOrders([v("Tonight", "2026-12-12", "21:00:00"), v("Tomorrow", "2026-12-13", "19:00:00")], new Map(), evening);
+		expect(out.map((o) => [o.movie.name, o.movie.upcoming ?? false])).toEqual([
+			["Tonight", false],
+			["Tomorrow", true],
+		]);
+	});
+
 	test("drops excluded, cancelled, refunded, unconfirmed, order-number and undated visits", () => {
 		const out = visitOrders(
 			[

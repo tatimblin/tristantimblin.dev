@@ -10,6 +10,7 @@
 // THE REFRESH TOKEN ROTATES ON EVERY USE: ../tokens.ts stores the new one
 // before anything else happens. Never log a token or a response that carries one.
 
+import { localDate } from "@whois/domain/time";
 import { rotate, type Tokens } from "../tokens";
 import type { Movie } from "./rows";
 
@@ -221,11 +222,11 @@ export type Known = Map<string, Pick<Movie, "id" | "poster">>;
 
 /** Which visits count, each as amc.json's movie with the visit itself (what
  *  D1 keeps privately: seats, price, ids), oldest first. A visit's time is
- *  "19:45:00"; needsReview marks an import Cinemoo wants confirmed. `now`'s
- *  date is read in the runner's zone (UTC on the Worker) to mark a booking
- *  `upcoming`. */
+ *  "19:45:00"; needsReview marks an import Cinemoo wants confirmed. A
+ *  booking dated after `now`'s Pacific date is marked `upcoming` (for the
+ *  card and enrich; the tools read the date). */
 export function visitOrders(visits: Visit[], known: Known = new Map(), now = new Date()): { movie: Movie; raw: Visit }[] {
-	const today = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`;
+	const today = localDate(now);
 	const orders: { movie: Movie; raw: Visit }[] = [];
 	for (const v of visits) {
 		const name = typeof v?.title === "string" ? v.title.trim() : "";

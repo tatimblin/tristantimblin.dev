@@ -47,8 +47,10 @@ async function showings(db: DB, where: string, now: number): Promise<Seen[]> {
 	});
 }
 
-/** Every showing already seen, oldest first. */
-const seen = (db: DB, now: number) => showings(db, "upcoming = 0 AND iso <= ?1", now);
+/** Every showing already seen (dated before today), oldest first. Seen and
+ *  booked are read from the date alone, never the stored `upcoming` flag: that
+ *  is as of the last collect, and a late or failed one would drop a film. */
+const seen = (db: DB, now: number) => showings(db, "iso < ?1", now);
 
 /** The latest films seen, newest first. */
 export async function amcRecent(db: DB, input: { limit?: unknown }, ctx: Ctx) {

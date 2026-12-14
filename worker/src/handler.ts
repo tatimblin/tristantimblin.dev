@@ -220,12 +220,14 @@ async function budgetStatus(req: Request, env: Env): Promise<Response> {
 /** Typed questions (the ones that reach the model) are capped per visitor,
  *  keyed by IP, by the ASK_LIMIT binding: 10 a minute, set in wrangler.jsonc.
  *  Over the cap, the question gets SLOW_DOWN. Suggestions never count. */
-async function limited(env: Env, req: Request, q: string): Promise<boolean> {
+async function limited(env: Env, req: Request, q: string, log: Log): Promise<boolean> {
 	if (!env.ASK_LIMIT || !q.trim() || isSuggestion(q)) return false;
 	const key = req.headers.get("cf-connecting-ip") ?? "unknown";
 	try {
 		return !(await env.ASK_LIMIT.limit({ key })).success;
 	} catch {
+		// Fails open (the budget is the hard cap), but leaves a trace: no IP.
+		log(JSON.stringify({ event: "rate_limit", error: "unreachable" }));
 		return false;
 	}
 }
@@ -339,7 +341,7 @@ export async function handle(req: Request, env: Env, { load, connect = anthropic
 	if (opts.model && key && turns >= MAX_CONVERSATION_TURNS) {
 		delete opts.model;
 		opts.limit = { reason: "turns", text: TOO_LONG };
-	} else if (opts.model && (await limited(env, req, q))) {
+	} else if (opts.model && (await limited(env, req, q, turnLog))) {
 		delete opts.model;
 		opts.limit = { reason: "rate", text: SLOW_DOWN };
 	}

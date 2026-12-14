@@ -15,8 +15,10 @@
 //   conversation's thinking blocks is allowed; editing a turn that keeps
 //   them isn't), and this turn's own go back within the turn, as they came.
 //
-// BOUNDS: the last MAX_TURNS turns, and at most MAX_BYTES serialized; the
-// oldest whole turns go first.
+// BOUNDS: whatever the protocol's Transcript schema allows (MAX_TURNS turns,
+// calls and results per round, a result's length, ...), and at most
+// MAX_BYTES serialized; the oldest whole turns go first. Signing parses with
+// the same schema verify() does, so a signed state always verifies.
 //
 // THE CONVERSATION: `cid`, a random id made on its first turn and kept for
 // every turn after (the logs carry it, never an IP), and `turns`, how many
@@ -37,10 +39,12 @@
 import { cleanDeep, cleanLine } from "@whois/chat-protocol/sanitize";
 import {
 	MAX_ANSWER,
-	MAX_TURNS,
+	MAX_CALLS,
+	MAX_RESULT,
+	MAX_ROUNDS,
 	SignedState,
 	TRANSCRIPT_VERSION,
-	type Transcript,
+	Transcript,
 	type TranscriptRound,
 	type TranscriptTurn,
 } from "@whois/chat-protocol/transcript";
@@ -68,17 +72,23 @@ export function canonical(value: unknown): string {
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 /** The transcript as it's kept: every string cleaned (once, idempotent),
- *  the newest MAX_TURNS turns, then the oldest dropped until it fits in
+ *  then the oldest turns dropped until it passes the schema and fits in
  *  MAX_BYTES. */
-export function bound(transcript: Transcript, maxTurns = MAX_TURNS, maxBytes = MAX_BYTES): Transcript {
-	let out = cleanDeep(transcript, cleanLine).slice(-maxTurns);
-	while (out.length && bytes(JSON.stringify(out)) > maxBytes) out = out.slice(1);
+export function bound(transcript: Transcript, maxBytes = MAX_BYTES): Transcript {
+	let out = cleanDeep(transcript, cleanLine);
+	while (out.length && (!Transcript.safeParse(out).success || bytes(JSON.stringify(out)) > maxBytes)) out = out.slice(1);
 	return out;
 }
 
-/** A turn as it's recorded: its strings cleaned and the answer capped. */
+/** A turn as it's recorded: its strings cleaned, and capped to the schema's
+ *  limits (the answer and each result cut short, a round's most recent
+ *  calls), so a big turn never costs the conversation its earlier turns. */
 export function turnRecord(q: string, rounds: TranscriptRound[], a: string): TranscriptTurn {
-	return cleanDeep({ q: q.slice(0, 200), rounds: rounds.slice(0, 4), a: cleanLine(a, { collapse: true, max: MAX_ANSWER }) }, cleanLine);
+	const kept = rounds.slice(0, MAX_ROUNDS).map((r) => ({
+		calls: r.calls.slice(-MAX_CALLS),
+		results: r.results.slice(-MAX_CALLS).map((x) => ({ ...x, content: cleanLine(x.content, { max: MAX_RESULT }) })),
+	}));
+	return cleanDeep({ q: q.slice(0, 200), rounds: kept, a: cleanLine(a, { collapse: true, max: MAX_ANSWER }) }, cleanLine);
 }
 
 const b64url = (buf: ArrayBuffer) =>

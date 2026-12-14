@@ -204,7 +204,7 @@ they publish only what the site already does.
   the run, and nothing else may spend it. Visits become `amc.json`'s movies
   by `visitOrders` (`src/amc/api.ts`) (no excluded, refunded,
   cancelled or unconfirmed visits; theatre wall-clock time; `upcoming` for
-  a booking), and each run replaces `amc_orders`,
+  a booking after the Pacific date, for the card and enrich), and each run replaces `amc_orders`,
   keeping the visit whole in `raw` (PRIVATE: seats, prices, ids). Then
   `amc_films`, hand-editable and never deleted from, gains each new film's
   IMDb id and genre from Wikidata (`src/amc/enrich.ts`) and its poster
@@ -215,7 +215,9 @@ they publish only what the site already does.
   snapshot is `{ amc, films }`: today's `amc.json` and `amc-films.json`,
   which the nightly pulls into both files (`tools/data/pull.ts`). The
   committed files import once with `importSQL` (`src/amc/import.ts`).
-  Tools (`src/amc/tools.ts`): `recent` (with each film's poster, picked
+  Tools (`src/amc/tools.ts`), seen (dated before Pacific today) and booked
+  (today or later) read from the date alone, never the stored flag, so a
+  late or failed run drops no film: `recent` (with each film's poster, picked
   as the homepage card picks it: `filmPoster` in
   `packages/domain/src/amc-rules.ts`), `counts` (`by` genre, theatre, month or
   year, optionally `from`/`through` inclusive dates), `film` (by name; a

@@ -68,6 +68,17 @@ describe("datasets", () => {
 		expect(s.from()).toEqual(["site", "site"]);
 	});
 
+	test("an expired entry is dropped on lookup, even when the re-read fails", async () => {
+		let up = true;
+		const s = setup(() => (up ? new Response(FRESH) : new Response("nope", { status: 500 })));
+		await s.load(siteLog);
+		expect(s.o.memo!.size).toBe(1);
+		s.tick(rideLog.ttlSeconds + 1);
+		up = false;
+		await expect(s.load(siteLog)).rejects.toThrow();
+		expect(s.o.memo!.size).toBe(0);
+	});
+
 	test("an error status, a thrown fetch or a malformed file throws, and nothing is kept", async () => {
 		for (const answer of [
 			() => new Response("nope", { status: 404 }),

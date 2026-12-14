@@ -107,6 +107,35 @@ describe("bounds", () => {
 		const many = Array.from({ length: MAX_TURNS + 1 }, (_, i) => turn(`question ${i}`));
 		expect((await sign(await key(), many, NOW)).transcript).toHaveLength(MAX_TURNS);
 	});
+	test("over the schema's limits (calls a round, a result's length), the oldest turns go until the signed state verifies", async () => {
+		const call = { name: "rides", input: { month: "all" } };
+		const wide = (q: string): TranscriptTurn => ({ q, rounds: [{ calls: Array(9).fill(call), results: Array(9).fill({ content: "{}" }) }], a: "a" });
+		const long = turn("long", "a", "9".repeat(17_000));
+		for (const [convo, kept] of [
+			[[wide("wide"), turn("after wide")], ["after wide"]],
+			[[turn("before long"), long, turn("after long")], ["after long"]],
+			[[turn("ok"), wide("newest")], []],
+		] as const) {
+			const k = await key();
+			const state = await sign(k, [...convo], NOW, { cid: "abcdefghijklmnop", turns: 3 });
+			expect(state.transcript.map((t) => t.q)).toEqual([...kept]);
+			const back = JSON.parse(JSON.stringify(checkEvent({ type: "state", id: "x1", state }))).state;
+			expect(await verify(k, back, NOW)).toMatchObject({ ok: true });
+		}
+	});
+	test("a turn recorded over the schema's limits is capped, so the earlier turns stay", async () => {
+		const calls = Array.from({ length: 9 }, (_, i) => ({ name: "rides", input: { weeks_ago: i } }));
+		const results = calls.map((_, i) => ({ content: i === 8 ? "9".repeat(17_000) : `{"i":${i}}` }));
+		const big = turnRecord("the big one", [{ calls, results }], "a");
+		expect(big.rounds[0]!.calls.map((c) => c.input.weeks_ago)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+		expect(big.rounds[0]!.results[0]!.content).toBe('{"i":1}');
+		expect(big.rounds[0]!.results.at(-1)!.content.length).toBeLessThanOrEqual(16_000);
+		const k = await key();
+		const state = await sign(k, [turn("first"), turn("second"), big], NOW, { cid: "abcdefghijklmnop", turns: 3 });
+		expect(state.transcript.map((t) => t.q)).toEqual(["first", "second", "the big one"]);
+		const back = JSON.parse(JSON.stringify(checkEvent({ type: "state", id: "x1", state }))).state;
+		expect(await verify(k, back, NOW)).toMatchObject({ ok: true });
+	});
 	test("a turn's strings are cleaned as events are, so the event check can't change signed bytes", () => {
 		const t = turnRecord("how far‮?", [], "Line one.\nLine\ttwo \u001b[31mred");
 		expect(t).toEqual({ q: "how far?", rounds: [], a: "Line one. Line two red" });
