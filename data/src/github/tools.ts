@@ -16,7 +16,7 @@ const login = async (db: DB) =>
  *  total, active days, the busiest day, and commits by language and by
  *  public project. /ask reads this answer (@whois/domain/github). Nothing
  *  stored: the same keys, `from` and `through` null. */
-export async function contributions(db: DB, input: { days?: unknown }) {
+export async function githubContributions(db: DB, input: { days?: unknown }) {
 	const n = wholeNumber(input.days, "days", { max: 730, dflt: 30 });
 	const last = await db.prepare("SELECT max(date) AS d FROM github_days").first<{ d: string | null }>();
 	if (!last?.d) return { from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] };
@@ -62,7 +62,7 @@ export async function contributions(db: DB, input: { days?: unknown }) {
 /** The current and longest runs of days with a contribution, over every
  *  day stored (`from` to `through`). Today with none yet doesn't break the
  *  current one. Nothing stored: the same keys, `through` null. */
-export async function streaks(db: DB) {
+export async function githubStreaks(db: DB) {
 	const { results } = await db.prepare("SELECT date, count FROM github_days ORDER BY date").all<{ date: string; count: number }>();
 	if (!results.length) return { from: null, through: null, active: 0, contributions: 0, current: { days: 0 }, longest: null };
 	let longest = { days: 0, from: "", through: "" };
@@ -89,7 +89,7 @@ export async function streaks(db: DB) {
 
 /** His own public, non-fork repositories by stars (default 5, up to 20),
  *  and the total. */
-export async function stars(db: DB, input: { limit?: unknown }) {
+export async function githubStars(db: DB, input: { limit?: unknown }) {
 	const limit = wholeNumber(input.limit, "limit", { max: 20, dflt: 5 });
 	const total = await db.prepare("SELECT coalesce(sum(stars), 0) AS n, count(*) AS repos FROM github_stars").first<{ n: number; repos: number }>();
 	const { results } = await db
@@ -101,7 +101,7 @@ export async function stars(db: DB, input: { limit?: unknown }) {
 
 /** Pull requests to other people's public repositories, newest first
  *  (default 10, up to 50). */
-export async function upstream(db: DB, input: { limit?: unknown }) {
+export async function githubUpstream(db: DB, input: { limit?: unknown }) {
 	const limit = wholeNumber(input.limit, "limit", { max: 50, dflt: 10 });
 	const { results } = await db
 		.prepare("SELECT repo, number, url, occurred_at FROM github_prs WHERE lower(owner) != lower(?1) ORDER BY occurred_at DESC LIMIT ?2")
