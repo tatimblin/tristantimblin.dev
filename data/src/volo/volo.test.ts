@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
-import { ENDPOINT, seasonsOf, voloFile } from "../../../tools/volo/lib.mjs";
 import type { Statement } from "../db";
 import { fakeKV, testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
 import { tokensOf, type Tokens } from "../tokens";
 import { REFRESH_KEY } from "./api";
-import { collect, write, type Deps, type Season } from "./collect";
+import { collect, write, type Deps } from "./collect";
+import { ENDPOINT, parseSeasons, voloFile, type Season } from "./lib";
 import { snapshot } from "./read";
 import { voloNext, voloRecent, voloSeasons } from "./tools";
 
@@ -176,8 +176,9 @@ const deps = (log: Log, kv: Tokens, up?: Upstream, seen?: { url: string; init: R
 const counts = (db: ReturnType<typeof testDB>) =>
 	db.sqlite.query("SELECT (SELECT count(*) FROM volo_seasons) AS seasons, (SELECT count(*) FROM volo_games) AS games, (SELECT count(*) FROM volo_state) AS state").get();
 
-/** The file tools/volo/lib.mjs makes from the same answer. */
-const expected = (regs = registrants(), updated = new Date(NOW * 1000).toISOString()) => voloFile({ updated, username: "tristimb", seasons: seasonsOf(regs) });
+/** The file lib.ts makes from the same answer, straight from Volo's rows. */
+const expected = (regs = registrants(), updated = new Date(NOW * 1000).toISOString()) =>
+	voloFile({ updated, username: "tristimb", seasons: parseSeasons(regs).map((p) => p.season) });
 
 describe("collect", () => {
 	test("rotates the token into KV before any D1 write, then writes the seasons", async () => {
@@ -200,7 +201,7 @@ describe("collect", () => {
 		expect(all).not.toMatch(/refresh-\d|access-x/);
 	});
 
-	test("the snapshot is exactly the file lib.mjs makes for the same answer", async () => {
+	test("the snapshot is exactly the file lib.ts makes for the same answer", async () => {
 		const db = testDB();
 		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1")), NOW);
 		const snap = await snapshot(db);

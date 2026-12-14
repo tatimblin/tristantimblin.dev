@@ -125,7 +125,7 @@ they publish only what the site already does.
   fails the run, and nothing else may spend it: Volo is collected only here,
   on Cloudflare. Its own cron, `47 13 * * 3,4`: games are Tuesday
   nights, and two runs a week spend the token two times, not seven.
-  `tools/volo/lib.mjs` builds the seasons, and each
+  `src/volo/lib.ts` builds the seasons, and each
   run replaces `volo_seasons` and `volo_games`; it fails rather than write
   with no registrations, not one recorded result, or fewer seasons or
   results than D1 holds. The snapshot is `src/data/volo.json` byte for
