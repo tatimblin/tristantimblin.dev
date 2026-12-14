@@ -289,11 +289,13 @@ describe("the Worker", () => {
 
 describe("contract", () => {
 	test("weeks parses with the schema /ask reads it with (@whois/domain/hevy), empty and full", async () => {
+		// /ask reads each week's `to` as `through`, the key this tool moves to next.
+		const asRead = (a: Awaited<ReturnType<typeof hevyWeeks>>) => ({ ...a, weeks: a.weeks.map(({ to, ...w }) => ({ ...w, through: to })) });
 		const db = testDB();
-		expect(HevyWeeks.parse(await hevyWeeks(db, {}, CTX))).toEqual(await hevyWeeks(db, {}, CTX));
+		expect(HevyWeeks.parse(await hevyWeeks(db, {}, CTX))).toEqual(asRead(await hevyWeeks(db, {}, CTX)));
 		await collect(db, fakeHevy(history()).client(), NOW);
 		const full = await hevyWeeks(db, { weeks: 26 }, CTX);
 		expect(full.weeks.some((w) => w.workouts > 0)).toBe(true);
-		expect(HevyWeeks.parse(full)).toEqual(full);
+		expect(HevyWeeks.parse(full)).toEqual(asRead(full));
 	});
 });

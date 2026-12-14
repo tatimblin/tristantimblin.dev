@@ -122,6 +122,7 @@ const soFar = (unit: "week" | "month") => `The ${unit} isn't over: say "so far".
 async function gym(measure: Measure, period: Period, ctx: ToolContext): Promise<Counted> {
 	const monday = mondayFor(period, ctx.today);
 	const h = await ctx.load(hevyWeeks, { weeks: 2 });
+	if (!h.through) return none("My gym log is empty right now.", "No card: the Data Worker has no gym log stored. Say so; never give a count.");
 	const wk: HevyWeek | undefined = h.weeks.find((w) => w.from === monday);
 	if (!wk || wk.daysElapsed === 0)
 		return none(
@@ -131,9 +132,9 @@ async function gym(measure: Measure, period: Period, ctx: ToolContext): Promise<
 			"No card: the week has no days in the log yet (the log runs through yesterday). Say so; never give a count for it.",
 			[h.through, monday],
 		);
-	const through = h.through < wk.to ? h.through : wk.to;
+	const through = h.through < wk.through ? h.through : wk.through;
 	const partial = wk.daysElapsed < 7;
-	const { label, lead } = weekWords(period, wk.from, wk.to, through, partial);
+	const { label, lead } = weekWords(period, wk.from, wk.through, through, partial);
 	const value = measure === "days" ? wk.daysTrained : wk.workouts;
 	const items =
 		measure === "days"
@@ -152,14 +153,14 @@ async function gym(measure: Measure, period: Period, ctx: ToolContext): Promise<
 			value,
 			display: count(value),
 			unit: measure === "days" ? { one: "day trained", other: "days trained" } : { one: "workout", other: "workouts" },
-			window: { label, from: wk.from, to: wk.to, through, rolling: false, partial },
+			window: { label, from: wk.from, to: wk.through, through, rolling: false, partial },
 			exact: true,
 			...(measure === "days" ? { target: { label: partial ? "planned so far" : "planned", value: wk.plannedDays, display: count(wk.plannedDays) } } : {}),
 			items,
 		},
 		lead,
 		...(measure === "days" && wk.plannedDays ? { more: `I'd planned ${wk.plannedDays} ${plural(wk.plannedDays, "day", "days")}${partial ? " so far" : ""}.` } : {}),
-		facts: [wk.from, wk.to, through, h.through, wk.daysTrained, wk.workouts, wk.workSets, wk.plannedDays, wk.plannedDaysHit, wk.daysElapsed, `${wk.daysElapsed} days`, "7 days"],
+		facts: [wk.from, wk.through, through, h.through, wk.daysTrained, wk.workouts, wk.workSets, wk.plannedDays, wk.plannedDaysHit, wk.daysElapsed, `${wk.daysElapsed} days`, "7 days"],
 		note: [
 			`Calendar week, Monday to Sunday; the gym log runs through ${h.through} (yesterday), never today.`,
 			`His plan is ${h.plan}; target is the planned days ${partial ? "so far" : "that week"}.`,
@@ -177,13 +178,13 @@ async function gym(measure: Measure, period: Period, ctx: ToolContext): Promise<
 
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
-type Span = { contributions: number; activeDays: number; busiest?: { date: string; contributions: number } | null };
+type Span = { contributions: number; active: number; busiest?: { date: string; contributions: number } | null };
 
 /** The calendar from `from` through `last`, the last day stored. */
 async function since(from: string, last: string, ctx: ToolContext): Promise<Span> {
-	if (from > last) return { contributions: 0, activeDays: 0, busiest: null };
-	const c = await ctx.load(githubContributions, { days: daysBetween(from, last) + 1 });
-	return { contributions: c.contributions, activeDays: c.activeDays ?? 0, busiest: c.busiestDay ?? null };
+	if (from > last) return { contributions: 0, active: 0, busiest: null };
+	const { contributions, active, busiest } = await ctx.load(githubContributions, { days: daysBetween(from, last) + 1 });
+	return { contributions, active, busiest };
 }
 
 /** The calendar from `from` to `to`: one sum when it runs to the last day
@@ -195,12 +196,12 @@ async function span(from: string, to: string, last: string, ctx: ToolContext): P
 }
 
 /** What's in `all` but not in `after`, its tail. */
-const minus = (all: Span, after: Span): Span => ({ contributions: all.contributions - after.contributions, activeDays: all.activeDays - after.activeDays });
+const minus = (all: Span, after: Span): Span => ({ contributions: all.contributions - after.contributions, active: all.active - after.active });
 
 async function code(measure: Measure, period: Period, ctx: ToolContext): Promise<Counted> {
 	// The last day stored: a one-day read names it.
 	const head = await ctx.load(githubContributions, { days: 1 });
-	const last = head.to;
+	const last = head.through;
 	if (!last) return none("My GitHub log is empty right now.", "No card: the Data Worker has no GitHub days stored. Say so; never give a count.");
 	const rolling = period === "last_7_days" || period === "last_30_days";
 	const len = period === "last_30_days" ? 30 : 7;
@@ -224,11 +225,11 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 	const { label, lead } = rolling
 		? { label: `the last ${len} days`, lead: `In the last ${len} days (${shortDate(from)} – ${shortDate(to)}),` }
 		: weekWords(period, from, to, through, partial);
-	const pick = (x: Span) => (measure === "days" ? x.activeDays : x.contributions);
+	const pick = (x: Span) => (measure === "days" ? x.active : x.contributions);
 	const value = pick(s);
 	const compare = before ? { label: `the ${len} days before`, value: pick(before), display: count(pick(before)), delta: value - pick(before) } : undefined;
 	const items = [
-		measure === "days" ? { label: "contributions", value: count(s.contributions) } : { label: "active days", value: count(s.activeDays) },
+		measure === "days" ? { label: "contributions", value: count(s.contributions) } : { label: "active days", value: count(s.active) },
 		...(s.busiest ? [{ label: "busiest day", value: `${shortDate(s.busiest.date)} (${count(s.busiest.contributions)})` }] : []),
 	];
 	return {
@@ -245,7 +246,7 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 		},
 		lead,
 		...(compare ? { more: compared(compare) } : {}),
-		facts: [from, to, through, last, s.contributions, s.activeDays, ...(s.busiest ? [s.busiest.date, s.busiest.contributions] : []), `${len} days`],
+		facts: [from, to, through, last, s.contributions, s.active, ...(s.busiest ? [s.busiest.date, s.busiest.contributions] : []), `${len} days`],
 		note: [
 			"GitHub's contribution calendar: commits, pull requests, issues and reviews, private repositories included. Call them contributions, not commits.",
 			`The log is read once a day, early morning Pacific; its last day is ${last}${last === ctx.today ? ", which had barely begun" : ""}.`,
