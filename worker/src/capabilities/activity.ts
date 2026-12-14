@@ -11,9 +11,6 @@
 // model. A pair the source can't answer (gym commits, gym this month before
 // the Data Worker has per-day data) is refused with the reason, so the model
 // can call again.
-//
-// Worker-only (it reads the Data Worker over RPC): no link in the opening
-// and no suggestion button.
 
 import { z } from "zod";
 import { defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
@@ -378,5 +375,5 @@ export const activity = defineCapability({
 	},
 	toText: (r) => activityText(r),
 	toWidget: (r) => (r && !("none" in r) ? tally.make({ name: SOURCE_NAME[r.source], title: `${SOURCE_TITLE[r.source]} · ${r.card.window.label}`, ...r.card }) : null),
-	suggestions: [],
+	suggestions: [{ id: "activity.gym", label: "how many days did you train this week?", input: { source: "gym", measure: "days", period: "this_week" } }],
 });

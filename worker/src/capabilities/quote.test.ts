@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { REGISTRY } from ".";
 import type { TurnContext } from "../core/capability";
 import { memoryLoader } from "../core/source";
-import type { PostEntry } from "../sources/posts";
+import type { PostEntry } from "@whois/domain/posts";
 import { MAX_QUOTES, readPosts } from "./quote";
 
 const TODAY = "2026-12-12";

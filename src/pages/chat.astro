@@ -5,16 +5,14 @@
 // ChatLayout; the client is src/chat/client.ts.
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import ChatLayout from "../layouts/ChatLayout.astro";
-import { REGISTRY } from "../../worker/src/capabilities";
-import { opening } from "../../worker/src/core/ask";
+import chatOpening from "../data/chat-opening.json";
 
-// The opening (heading, words, first suggestions), built here from the same
-// registry the Worker answers from, so the first paint asks nothing. `<` is
-// escaped so no string can close the script. Its data-stickers are the
-// drawings a sticker may use. Both at build time: the page's script imports
-// nothing from the Worker.
-const OPENING = JSON.stringify(await Array.fromAsync(opening())).replace(/</g, "\\u003c");
-const STICKERS = JSON.stringify([...REGISTRY.stickers]);
+// The opening (heading, words, first suggestions), written from the
+// registry the Worker answers from (worker/src/opening.ts), so the first
+// paint asks nothing. `<` is escaped so no string can close the script. Its
+// data-stickers are the drawings a sticker may use.
+const OPENING = JSON.stringify(chatOpening.events).replace(/</g, "\\u003c");
+const STICKERS = JSON.stringify(chatOpening.stickers);
 ---
 
 <ChatLayout

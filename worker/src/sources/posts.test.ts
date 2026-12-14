@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { contentsList, passageUrl, postsIndex, postUrl, queryTerms, stem, type PostEntry } from "./posts";
+import type { PostEntry } from "@whois/domain/posts";
+import { contentsList, passageUrl, postsIndex, postUrl, queryTerms, stem } from "./posts";
 import { articleScore, corpus, rankArticles, rankPassages, searchPosts, type SearchArgs } from "./posts-search";
 import { articleText, readWriting, writingTerms } from "./posts-writing";
 import { forQuote, matchQuote, QUOTE_MAX } from "./posts-quote";

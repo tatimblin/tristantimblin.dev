@@ -1,32 +1,27 @@
 /**
- * /chat-data/<name>.json — the datasets the /ask Worker reads from the site
- * (worker/src/load.ts; the ride log comes from the Data Worker instead): the
- * file of that name in src/data, as is, parsed first so a malformed one
+ * /chat-data/posts.json — the dataset the /ask Worker reads from the site
+ * (worker/src/load.ts; every other one comes from the Data Worker): the
+ * posts index, src/data/posts.json, as is, parsed first so a malformed one
  * fails the build. Published on every build, the nightly's included, so the
  * Worker is as fresh as the site without its own deploy. Not a page: no
  * sitemap entry, and public/_headers marks the path noindex.
  *
- * The extension is in the file name, not the param, so Astro treats the
- * route as a file: `trailingSlash: 'always'` would otherwise make the dev
- * server answer only /chat-data/posts.json/ and 404 the real URL.
+ * The extension is in the file name, so Astro treats the route as a file:
+ * `trailingSlash: 'always'` would otherwise make the dev server answer only
+ * /chat-data/posts.json/ and 404 the real URL.
  *
- * posts.json (src/lib/chat-posts.ts) is also checked against the site's own
+ * The index (src/lib/chat-posts.ts) is also checked against the site's own
  * collections: every published post and demo, and nothing else, with the
  * title, date, number and url the site gives it. So a card in the chat
  * never links to a page the build doesn't make, and a stale index fails
  * the build instead of answering with last week's posts.
  */
-import type { APIRoute, GetStaticPaths } from "astro";
+import type { APIRoute } from "astro";
 import { getCollection } from "astro:content";
+import { PostsIndex, type PostEntry, type PostKind } from "@whois/domain/posts";
+import text from "../../data/posts.json?raw";
 import { byDateDesc, isoDate } from "../../lib/blog";
 import { sitePlaces } from "../../lib/chat-posts";
-import { REGISTRY } from "../../../worker/src/capabilities";
-import { contentType } from "../../../worker/src/core/source";
-import type { PostEntry, PostKind } from "../../../worker/src/sources/posts";
-
-const EXT = ".json";
-// Read at build only: an endpoint's imports never reach a page's bundle.
-const DATA = import.meta.glob<string>("../../data/*.json", { query: "?raw", import: "default" });
 
 /** What the site says of each published post and demo, as the index has it. */
 async function published() {
@@ -48,17 +43,7 @@ function checkPosts(index: PostEntry[], site: Awaited<ReturnType<typeof publishe
 		throw new Error(`src/data/posts.json disagrees with src/content: run \`bun run chat:posts\`.\n  site:  ${want.join("\n         ")}\n  index: ${have.join("\n         ")}`);
 }
 
-export const getStaticPaths = (async () =>
-	Promise.all(
-		REGISTRY.datasets
-			.filter((d) => d.name.endsWith(EXT))
-			.map(async (d) => {
-				const text = await DATA[`../../data/${d.name}`]!();
-				const data = d.parse(text);
-				if (d.name === "posts.json") checkPosts(data as PostEntry[], await published());
-				return { params: { name: d.name.slice(0, -EXT.length) }, props: { text } };
-			}),
-	)) satisfies GetStaticPaths;
-
-export const GET: APIRoute = ({ params, props }) =>
-	new Response(props.text as string, { headers: { "content-type": contentType(`${params.name}${EXT}`) } });
+export const GET: APIRoute = async () => {
+	checkPosts(PostsIndex.parse(JSON.parse(text)), await published());
+	return new Response(text, { headers: { "content-type": "application/json; charset=utf-8" } });
+};

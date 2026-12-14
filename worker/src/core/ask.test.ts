@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { REGISTRY } from "../capabilities";
 import { ask, isSuggestion, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
 import { memoryLoader, type Load } from "./source";
+import { dataStub } from "../../test-support/data-stub";
 import type { NowPlaying } from "../sources/music";
 import { checkEvent, decodeEvents, encodeEvent, headingText, type AskEvent, type HeadingEvent } from "@whois/chat-protocol/events";
 
@@ -15,7 +16,8 @@ const CSV = `date,rides,distance,duration
 2026-12-11,125,552.3,218000
 `;
 const INDEX = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");
-const src = (np: NowPlaying | null = null): Load => memoryLoader((name) => (name === "posts.json" ? INDEX : CSV), { live: { spotify: async () => np } });
+const src = (np: NowPlaying | null = null): Load =>
+	memoryLoader((name) => (name === "posts.json" ? INDEX : CSV), { live: { spotify: async () => np }, rpc: dataStub("2026-12-12") });
 /** Every event the core emits, each checked against the protocol (a bad
  *  one throws), with ids unique per stream except where the rules allow. */
 const all = async (g: AsyncGenerator<AskEvent>) => {
@@ -63,6 +65,8 @@ const SUGGEST = {
 		{ id: "rides.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } },
 		{ id: "music.now", label: "what are you listening to?", action: { type: "ask", prompt: "what are you listening to?" } },
 		{ id: "profile.work", label: "what do you do?", action: { type: "ask", prompt: "what do you do?" } },
+		{ id: "activity.gym", label: "how many days did you train this week?", action: { type: "ask", prompt: "how many days did you train this week?" } },
+		{ id: "movies.next", label: "what movie are you seeing next?", action: { type: "ask", prompt: "what movie are you seeing next?" } },
 		{ id: "posts.latest", label: "what have you written lately?", action: { type: "ask", prompt: "what have you written lately?" } },
 		{ id: "rides.last_month", label: "how much did you ride last month?", action: { type: "ask", prompt: "how much did you ride last month?" } },
 		{ id: "help", label: "help", action: { type: "ask", prompt: "help" } },
@@ -164,6 +168,8 @@ describe("ask", () => {
 				{ type: "ask", prompt: "how far have you biked?" },
 				{ type: "ask", prompt: "what are you listening to?" },
 				{ type: "ask", prompt: "what do you do?" },
+				{ type: "ask", prompt: "how many days did you train this week?" },
+				{ type: "ask", prompt: "what movie are you seeing next?" },
 				{ type: "ask", prompt: "what have you written lately?" },
 			]);
 			expect(ev[3]).toEqual(SUGGEST);
@@ -236,7 +242,7 @@ test("opening", async () => {
 	expect(ev[3]).toEqual(SUGGEST);
 	// Each clickable phrase asks a question the core answers with its widget.
 	const links = linksOf(ev[1] as HeadingEvent);
-	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "what he's written"]);
+	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "how often he does things", "the movies he sees", "what he's written"]);
 	for (const l of links) {
 		const prompt = l.action?.type === "ask" ? l.action.prompt : "";
 		const answer = await all(ask(prompt, src({ playing: true, track: "New Slang", artists: "The Shins" }), TODAY));

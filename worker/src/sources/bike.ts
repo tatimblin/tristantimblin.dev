@@ -6,7 +6,7 @@
 // src/widgets/bike-stats/bike-stats.ts).
 
 import { BikeMonths } from "@whois/domain/bike";
-import { monthEnd } from "@whois/domain/time";
+import { monthSpan } from "@whois/domain/bike-rules";
 import { defineDataset, defineRpc, RPC_TTL } from "../core/source";
 
 export interface RideRow {
@@ -148,39 +148,20 @@ export const rideLog = defineDataset<RideRow[]>({
 const dayNumber = (date: string) => Date.parse(date + "T00:00:00Z") / 864e5;
 const dateOf = (n: number) => new Date(n * 864e5).toISOString().slice(0, 10);
 
-const same = (a: RideRow, b: RideRow) => a.miles === b.miles && a.rides === b.rides;
-
-/** Riding in one month: the last row of the month less the last row before
- *  it, which covers the day after that row through the month's last row.
- *  The log can miss nights, so that span isn't always the month: across a
- *  gap the totals moved over, it starts before the 1st (`from`) or stops
- *  short of the month's end (`to`), the same way a missed night folds into
- *  the next day in the week. A gap the totals didn't move across is days
- *  off, and the month's edge stays exact. */
+/** Riding in one month: @whois/domain/bike-rules monthSpan, the rule the
+ *  Data Worker's bike.months keeps too. Exact when neither edge moved. */
 export function monthRides(rows: readonly RideRow[], key: string): MonthRides {
-	const inMonth = rows.filter((r) => r.date.startsWith(key));
-	const first = inMonth[0];
-	const last = inMonth.at(-1);
-	if (!first || !last) return { key, known: false, miles: 0, rides: 0, exact: false };
-	const before = rows.filter((r) => r.date < key).at(-1);
-	const after = rows.find((r) => r.date > last.date);
-	const base = before ?? first;
-	const firstDay = `${key}-01`;
-	const lastDay = monthEnd(key);
-	// Before the log: from its first row. Across a gap into the month the
-	// totals moved over: from the day after the row before it.
-	const start = !before ? first.date : dateOf(dayNumber(before.date) + 1) < firstDay && !same(before, first) ? dateOf(dayNumber(before.date) + 1) : firstDay;
-	// The month's last row, unless the nights after it to the next row were days off.
-	const end = last.date === lastDay || (after && same(last, after)) ? lastDay : last.date;
+	const span = monthSpan(rows, key);
+	if (!span) return { key, known: false, miles: 0, rides: 0, exact: false };
+	const { last, base, from, to } = span;
 	return {
 		key,
 		known: true,
 		miles: Math.max(0, last.miles - base.miles),
 		rides: Math.max(0, last.rides - base.rides),
-		// The log's first day is named even on a 1st: the figure is the riding after its snapshot.
-		...(start !== firstDay || !before ? { from: start } : {}),
-		...(end !== lastDay ? { to: end } : {}),
-		exact: start === firstDay && !!before && end === lastDay,
+		...(from ? { from } : {}),
+		...(to ? { to } : {}),
+		exact: !from && !to,
 	};
 }
 

@@ -80,10 +80,14 @@ describe("activity: gym", () => {
 		const b = await run({ source: "gym", measure: "rides", period: "this_week" });
 		expect(b.refused).toBe("gym counts days or workouts, not rides.");
 	});
-	test("a strict tool, enums only; not in the opening or the suggestions", () => {
+	test("a strict tool, enums only; a topic with its suggestion", () => {
 		const def = REGISTRY.tools("2026-12-12").find((t) => t.name === "activity")!;
 		expect(def.input_schema).toMatchObject({ required: ["source", "measure", "period"], additionalProperties: false });
-		expect(REGISTRY.topical.map((c) => c.name)).not.toContain("activity");
+		expect(REGISTRY.topical.map((c) => c.name)).toContain("activity");
+		expect(REGISTRY.suggestion("how many days did you train this week?", "2026-12-12")).toEqual({
+			id: "activity.gym",
+			calls: [{ name: "activity", input: { source: "gym", measure: "days", period: "this_week" } }],
+		});
 	});
 });
 

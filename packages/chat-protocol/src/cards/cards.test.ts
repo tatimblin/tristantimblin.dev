@@ -30,7 +30,7 @@ const RIDES_MONTH: TallyData = {
 };
 
 test("the registry: every kind by kind@v", () => {
-	expect([...CARDS.keys()]).toEqual(["stat@1", "list@1", "quote@2", "tally@1", "film@1"]);
+	for (const [key, card] of CARDS) expect(key).toBe(`${card.kind}@${card.v}`);
 	expect(cardKind("stat", 1)).toBe(stat);
 	expect(cardKind("quote", 1)).toBeUndefined();
 	expect(cardKind("stat", 2)).toBeUndefined();

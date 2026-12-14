@@ -8,7 +8,7 @@
 //   (`posts.json`). One the Data Worker builds (its `data`: bike-stats.csv
 //   is the "bike" snapshot of bike_daily) is read from the Data Worker, over
 //   the DATA binding's fetch, so it's as fresh as D1. Any other the site
-//   publishes at /chat-data/<name> (src/pages/chat-data/[name].json.ts) on
+//   publishes at /chat-data/<name> (src/pages/chat-data/posts.json.ts) on
 //   every build, the nightly's included, and the Worker reads it from there,
 //   kept for `ttlSeconds`. A source that doesn't answer, or a file that
 //   doesn't parse, throws (src/load.ts): the capability can't reach it.
@@ -96,13 +96,6 @@ export const loadKey = (s: { name: string; kind: string }, input?: RpcInput) =>
 				.map((k) => `${k}=${String(input[k])}`)
 				.join("&")}`
 		: s.name;
-
-/** The content type a dataset is published with, from its extension. */
-export function contentType(name: string): string {
-	if (name.endsWith(".csv")) return "text/csv; charset=utf-8";
-	if (name.endsWith(".json")) return "application/json; charset=utf-8";
-	return "text/plain; charset=utf-8";
-}
 
 /** A loader over datasets' text in hand (test fixtures, the evals).
  *  Live sources go to `live` (by name) when it has one, else their own

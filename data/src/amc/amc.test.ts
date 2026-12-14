@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, mock, test } from "bun:test";
 import committedAmc from "../../../src/data/amc.json";
 import committedFilms from "../../../src/data/amc-films.json";
-import { amcFiles, checkAmc, checkAmcFilms } from "../../../tools/data/lib.ts";
 import type { DB, Statement } from "../db";
 import { fakeKV, testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
@@ -11,7 +10,6 @@ import { collect } from "./collect";
 import { fileRows, importSQL } from "./import";
 import { snapshot } from "./read";
 import { amcCounts, amcFilm, amcRecent, amcUpcoming } from "./tools";
-import { buildFilms } from "../../../src/widgets/amc/amc";
 import { AmcCounts, AmcFilmLookup, AmcRecent, AmcUpcoming } from "@whois/domain/amc";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
@@ -103,17 +101,14 @@ describe("tools", () => {
 		});
 	});
 
-	test("posters are the homepage card's: hand, then TMDB, then AMC", async () => {
+	// The homepage card picks its posters with the same rule
+	// (@whois/domain/amc-rules filmPoster).
+	test("posters: hand, then TMDB, then AMC", async () => {
 		const db = small();
 		const tools = Object.fromEntries(
 			[...(await amcRecent(db, { limit: 25 }, { now: NOW })).films, ...(await amcUpcoming(db, {}, { now: NOW })).films].map((f) => [f.name, f.poster]),
 		);
-		const rows = db.sqlite.query("SELECT name, iso, poster FROM amc_orders").all() as { name: string; iso: string; poster: string | null }[];
-		const films = Object.fromEntries(
-			(db.sqlite.query("SELECT key, poster, tmdb_poster, amc_id FROM amc_films").all() as { key: string; poster: string | null; tmdb_poster: string | null; amc_id: string | null }[]).map((f) => [f.key, f]),
-		);
-		const card = Object.fromEntries(buildFilms(rows.map((r) => ({ id: null, ...r })) as never, films as never).map((f) => [f.n, f.p]));
-		for (const name of ["Ferrari", "Dune: Part Two", "Booked Ahead"]) expect(tools[name]).toBe(card[name]);
+		expect(tools["Ferrari"]).toBe("https://amc-theatres-res.cloudinary.com/image/upload/c_fill,ar_2:3,w_240/v1/amc-cdn/ferrari.jpg");
 		expect(tools["Dune: Part Two"]).toBe("https://image.tmdb.org/t/p/w185/dune2.jpg");
 		expect(tools["Booked Ahead"]).toBe("https://example.com/hand.jpg");
 	});
@@ -561,11 +556,12 @@ describe("the nightly's pull", () => {
 	const amcText = readFileSync(new URL("../../../src/data/amc.json", import.meta.url), "utf8");
 	const filmsText = readFileSync(new URL("../../../src/data/amc-films.json", import.meta.url), "utf8");
 
-	test("the imported D1's snapshot becomes the committed files byte for byte, and passes the checks", async () => {
-		const [a, f] = amcFiles(JSON.parse(JSON.stringify(await snapshot(imported()))));
-		expect(a).toBe(amcText);
-		expect(f).toBe(filmsText);
-		expect(checkAmc(a!, amcText)).toBeNull();
-		expect(checkAmcFilms(f!, filmsText)).toBeNull();
+	// Key order and all: the nightly writes each as pretty JSON and checks the
+	// committed files (tools/data/lib.test.ts).
+	test("the imported D1's snapshot becomes the committed files byte for byte", async () => {
+		const snap = JSON.parse(JSON.stringify(await snapshot(imported())));
+		const pretty = (v: unknown) => `${JSON.stringify(v, null, "\t")}\n`;
+		expect(pretty(snap.amc)).toBe(amcText);
+		expect(pretty(snap.films)).toBe(filmsText);
 	});
 });

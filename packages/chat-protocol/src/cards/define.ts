@@ -15,8 +15,7 @@
 // ADDING A KIND
 // 1. ./<kind>.ts: its zod schema and `defineCard({ kind, v, schema, text })`,
 //    with `media: { field, ratio }` when its skeleton should show an image.
-// 2. A line in CARDS (./index.ts), and its key in the registry test
-//    (./cards.test.ts).
+// 2. A line in CARDS (./index.ts).
 // 3. `full` and `minimal` payloads in FIXTURES (./fixtures.ts). The
 //    conformance suite (./conformance.test.ts) holds the kind to them; its
 //    first run writes the text snapshot (commit __snapshots__).

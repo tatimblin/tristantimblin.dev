@@ -117,14 +117,11 @@ describe("live sources", () => {
 });
 
 describe("the datasets", () => {
-	test("the capabilities list the ride log and the posts index", () => {
-		expect(REGISTRY.datasets.map((d) => d.name)).toEqual(["bike-stats.csv", "posts.json"]);
-	});
-	// The site publishes only JSON (src/pages/chat-data/[name].json.ts), so a
-	// dataset the Data Worker doesn't build must be JSON, or the Worker can't
-	// read it.
-	test("every dataset the site serves has its route", () => {
-		for (const d of REGISTRY.datasets) if (!d.data) expect(d.name).toEndWith(".json");
+	// The site publishes one dataset, the posts index
+	// (src/pages/chat-data/posts.json.ts); every other the Data Worker builds.
+	// A new one the site serves needs its route there too.
+	test("every dataset the Data Worker doesn't build is the one the site publishes", () => {
+		expect(REGISTRY.datasets.filter((d) => !d.data).map((d) => d.name)).toEqual(["posts.json"]);
 	});
 });
 

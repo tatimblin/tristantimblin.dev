@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { buildPostsIndex, PASSAGE_MAX, PASSAGE_MIN, passagesOf, plainText, readContent, sentencesOf, serialize, type Block, type RawEntry } from "./chat-posts";
-import { PostEntry } from "../../worker/src/sources/posts";
+import { PostEntry } from "@whois/domain/posts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 

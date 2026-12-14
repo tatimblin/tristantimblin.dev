@@ -32,3 +32,24 @@ export const HevyWeeks = z.object({
 	weeks: z.array(HevyWeek),
 });
 export type HevyWeeks = z.infer<typeof HevyWeeks>;
+
+// The Hevy groups the card's figure can show (src/widgets/hevy/hevy.ts
+// GROUP_LAYERS, whose test holds the two together); the data Worker
+// publishes heat for these only (data/src/hevy/rules.ts). Forearms, lower back,
+// full body and cardio have no layer, so their heat is not published.
+// Abdominals light the obliques too; the card copies them, so there is no
+// obliques group here.
+export const FIGURE_GROUPS = [
+	"shoulders",
+	"chest",
+	"biceps",
+	"triceps",
+	"lats",
+	"upper_back",
+	"traps",
+	"abdominals",
+	"quadriceps",
+	"hamstrings",
+	"glutes",
+	"calves",
+];

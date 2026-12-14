@@ -2,7 +2,8 @@
 // aggregates only: lifetime totals and months from bike_daily, and from
 // bike_rides (private: stations) only a ride's day, length and bike type.
 
-import { addDays, localDate, monthEnd } from "@whois/domain/time";
+import { monthSpan } from "@whois/domain/bike-rules";
+import { localDate } from "@whois/domain/time";
 import type { DB } from "../db";
 import { wholeNumber } from "../source";
 
@@ -40,19 +41,13 @@ export async function bikeTotals(db: DB) {
 
 const monthKey = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
 
-/** Riding per calendar month, the last N through the latest day read: the
- *  month's last row less the last row before it. The log can miss nights,
- *  so that isn't always the month: `from` names the first day the figure
- *  covers when it isn't the 1st (the log began that month, named even on a
- *  1st, or the totals moved across a gap into it), and `to` the last when it
- *  isn't the month's last (the latest day read, or the totals moved across a
- *  gap after it, which the next month counts). A gap the totals didn't move
- *  across is days off and leaves the edge alone. `exact`: no gap on either
- *  edge, the month (so far, for the latest) as it was. This is the one rule;
- *  /ask's rides (worker/src/sources/bike.ts, monthRides) is held to it. */
+/** Riding per calendar month, the last N through the latest day read, by
+ *  the one month rule (@whois/domain/bike-rules monthSpan, which /ask's
+ *  rides keeps too). `exact`: no gap on either edge, the month (so far, for
+ *  the latest) as it was. */
 export async function bikeMonths(db: DB, input: { months?: unknown }) {
 	const count = wholeNumber(input.months, "months", { max: 36, dflt: 12 });
-	const rows = await days(db);
+	const rows = (await days(db)).map((r) => ({ ...r, miles: r.distance }));
 	const last = rows.at(-1);
 	if (!last) return { months: count, through: null, series: [] };
 	let [y, m] = last.date.split("-").map(Number) as [number, number];
@@ -61,18 +56,10 @@ export async function bikeMonths(db: DB, input: { months?: unknown }) {
 		keys.unshift(monthKey(y, m));
 		if (--m === 0) [y, m] = [y - 1, 12];
 	}
-	const same = (a: Day, b: Day) => a.rides === b.rides && a.distance === b.distance;
 	const series = keys.map((key) => {
-		const inMonth = rows.filter((r) => r.date.startsWith(key));
-		const first = inMonth[0];
-		const end = inMonth.at(-1);
-		if (!first || !end) return { month: key, known: false as const };
-		const before = rows.filter((r) => r.date < key).at(-1);
-		const after = rows.find((r) => r.date > end.date);
-		const next = before && addDays(before.date, 1);
-		const from = !before ? first.date : next !== `${key}-01` && !same(before, first) ? next : undefined;
-		const to = end.date === monthEnd(key) || (after && same(end, after)) ? undefined : end.date;
-		const base = before ?? first;
+		const span = monthSpan(rows, key);
+		if (!span) return { month: key, known: false as const };
+		const { last: end, base, from, to } = span;
 		return {
 			month: key,
 			known: true as const,

@@ -4,7 +4,7 @@ import { REGISTRY } from "../capabilities";
 import { ask, opening, type Model } from "./ask";
 import { claudeModel } from "../ai/converse";
 import { fakeStream, use } from "../../test-support/fake-stream";
-import { defineRpc, memoryLoader } from "./source";
+import { memoryLoader } from "./source";
 import { stat } from "@whois/chat-protocol/cards";
 import { defineCapability, defineRegistry } from "./capability";
 import { checkEvent, type AskEvent, type HeadingEvent } from "@whois/chat-protocol/events";
@@ -126,7 +126,7 @@ describe("dispatch", () => {
 
 describe("suggestions", () => {
 	test("offered interleaved, help last, with stable ids", () => {
-		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["rides.lifetime", "music.now", "profile.work", "posts.latest", "rides.last_month", "help"]);
+		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["rides.lifetime", "music.now", "profile.work", "activity.gym", "movies.next", "posts.latest", "rides.last_month", "help"]);
 	});
 	test("every suggestion id resolves to a fixed step, and every next id is a suggestion", () => {
 		for (const s of REGISTRY.suggestions) {
@@ -175,10 +175,6 @@ describe("suggestions", () => {
 		// partOf must name a topic, and without it a capability needs a suggestion.
 		expect(() => defineRegistry([a, defineCapability({ ...read, partOf: "nope" })])).toThrow();
 		expect(() => defineRegistry([a, defineCapability({ ...read, partOf: undefined })])).toThrow();
-		// One that reads the Data Worker is worker-only: no suggestion needed, no topic.
-		const rpc = defineRpc({ source: "s", tool: "t", ttlSeconds: 1, parse: (x) => x });
-		const live = defineRegistry([a, defineCapability({ ...read, name: "live", partOf: undefined, sources: [rpc] })]);
-		expect(live.topical.map((c) => c.name)).toEqual(["a"]);
 	});
 });
 
@@ -220,10 +216,10 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 test("the site's opening and help copy, derived, read as before", async () => {
 	const open = await all(opening());
 	expect((open[1] as HeadingEvent).runs.map((r) => r.text).join("")).toBe(
-		"Hi, I'm an uploaded copy of Tristan. So far I know four things about him: his bike rides, what he's listening to, who he is and what he's written.",
+		"Hi, I'm an uploaded copy of Tristan. So far I know six things about him: his bike rides, what he's listening to, who he is, how often he does things, the movies he sees and what he's written.",
 	);
 	const help = await all(ask("help", src, { today: TODAY }));
 	expect(help[2]).toMatchObject({
-		delta: "Ask about my Bay Wheels rides, all time or a month like November, what I'm playing on Spotify, who I am, what I do and where to find me, or what I've written and the demos I've made. More of me is still uploading.",
+		delta: "Ask about my Bay Wheels rides, all time or a month like November, what I'm playing on Spotify, who I am, what I do and where to find me, how many days I trained at the gym this week, what I'm seeing next at the movies, or what I've written and the demos I've made. More of me is still uploading.",
 	});
 });

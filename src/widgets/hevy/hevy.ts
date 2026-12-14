@@ -25,7 +25,7 @@ export { LAYERS, type Layer };
 
 /** Hevy's muscle groups → the layers they light. Groups with no layer on the
  *  figure (forearms, lower back, full body, cardio…) are left out; so is
- *  their heat, in data/src/hevy/rules.ts (FIGURE_GROUPS, the same keys). */
+ *  their heat, in @whois/domain/hevy (FIGURE_GROUPS, the same keys). */
 export const GROUP_LAYERS: Record<string, readonly Layer[]> = {
 	shoulders: ["shoulders"],
 	chest: ["chest"],

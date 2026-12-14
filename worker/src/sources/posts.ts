@@ -1,6 +1,6 @@
 // The posts capability's data: the site's posts and demos as one small index
 // (src/data/posts.json, written from src/content by src/lib/chat-posts.ts and
-// published at /chat-data/posts.json): its schema, the tokens every search
+// published at /chat-data/posts.json; its schema is @whois/domain/posts): the tokens every search
 // over it shares, its links, and the contents list the system prompt
 // carries of every post (contentsList).
 //
@@ -9,62 +9,13 @@
 // the writing tool's reading (capabilities/writing.ts), and posts-quote.ts
 // checks a quote against a post's own words (capabilities/quote.ts).
 
-import { z } from "zod";
+import { PostsIndex, type Passage, type PostEntry } from "@whois/domain/posts";
 import { defineDataset } from "../core/source";
 
 /** The site the index's site-relative urls are on. Links in the chat always
  *  point at production, like the profile's (a local build's posts are the
  *  same posts). */
 export const SITE_ORIGIN = "https://tristantimblin.dev";
-
-export const POST_KINDS = ["txt", "demo"] as const;
-export type PostKind = (typeof POST_KINDS)[number];
-
-/** A paragraph or so of a post's prose, as the site shows it (plain text),
- *  with its section: the heading it sits under and that heading's id on the
- *  page (absent before the first heading). src/lib/chat-posts.ts cuts them. */
-export const Passage = z
-	.object({
-		heading: z.string().min(1).optional(),
-		anchor: z
-			.string()
-			.regex(/^[\p{L}\p{N}_-]+$/u)
-			.optional(),
-		text: z.string().min(1),
-		/** Someone else's words, quoted in the post (a block quote): never
-		 *  Tristan's to be quoted as his. */
-		quoted: z.literal(true).optional(),
-		/** Their attribution, as the post gives it ("Brace Sproul / LangChain"). */
-		by: z.string().min(1).optional(),
-	})
-	.strict();
-export type Passage = z.infer<typeof Passage>;
-
-/** One entry of the index, as the site publishes it. */
-export const PostEntry = z
-	.object({
-		kind: z.enum(POST_KINDS),
-		slug: z.string().regex(/^[a-z0-9-]+$/),
-		title: z.string().min(1),
-		/** A txt's excerpt, a demo's description: one line the site wrote. */
-		description: z.string(),
-		/** "YYYY-MM-DD". */
-		date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-		tags: z.array(z.string()),
-		/** Site-relative, "/txt/<slug>/" or "/demo/<slug>/". */
-		url: z.string().regex(/^\/(txt|demo)\/[a-z0-9-]+\/$/),
-		/** As the site prints it: "txt / 007", "demo / 001". */
-		number: z.string().regex(/^(txt|demo) \/ \d{3,}$/),
-		/** The post's section headings, in order. */
-		headings: z.array(z.string()),
-		/** The whole prose, in order, as passages (src/lib/chat-posts.ts). */
-		passages: z.array(Passage),
-	})
-	.strict();
-export type PostEntry = z.infer<typeof PostEntry>;
-
-/** The whole index: newest first. */
-export const PostsIndex = z.array(PostEntry);
 
 export const postsIndex = defineDataset<PostEntry[]>({
 	name: "posts.json",

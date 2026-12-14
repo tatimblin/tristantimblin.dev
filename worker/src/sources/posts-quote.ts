@@ -2,7 +2,8 @@
 // the author's text, found as written (forQuote's comparison), snapped to
 // whole sentences.
 
-import { words, type Passage, type PostEntry } from "./posts";
+import type { Passage, PostEntry } from "@whois/domain/posts";
+import { words } from "./posts";
 
 /** Text as quotes are compared: curly quotes and apostrophes straight,
  *  dashes plain, "..." as "…", spaces collapsed, lowercase. The reply check

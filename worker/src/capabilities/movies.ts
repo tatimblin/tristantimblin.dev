@@ -3,9 +3,6 @@
 // poster). Only the films themselves for now: no counts, genres or
 // favourites. The Data Worker answers (sources/amc.ts amcUpcoming and
 // amcRecent); filmCard below is the one place its films become a card's.
-//
-// Worker-only (it reads the Data Worker over RPC), as activity is: no link
-// in the opening and no suggestion button.
 
 import { z } from "zod";
 import { defineCapability, none, type None, type ToolContext } from "../core/capability";
@@ -117,5 +114,5 @@ export const movies = defineCapability({
 					}),
 				)
 			: null,
-	suggestions: [],
+	suggestions: [{ id: "movies.next", label: "what movie are you seeing next?", input: { when: "next" } }],
 });
