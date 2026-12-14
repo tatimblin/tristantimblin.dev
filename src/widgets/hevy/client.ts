@@ -26,48 +26,31 @@ interface Scrub {
 	pinned: boolean;
 }
 
-export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
-	const json = widget.querySelector<HTMLScriptElement>("[data-hv-data]");
-	const plot = widget.querySelector<HTMLElement>("[data-hv-plot]");
-	const num = widget.querySelector<HTMLElement>("[data-hv-num]");
-	const date = widget.querySelector<HTMLElement>("[data-hv-date]");
-	const weeks = [...widget.querySelectorAll<SVGGElement>("[data-hv-week]")];
-	const glow = widget.querySelector<SVGRectElement>("[data-hv-glow]");
-	// The glow is a fixed number of screen pixels wide, whatever the chart's
-	// stretch: its width in chart units follows the plot's rendered width.
-	const glowPx = Number(glow?.dataset.px ?? 5);
-	let glowW = Number(glow?.getAttribute("width") ?? 0);
-	// Sized from the ResizeObserver's own measurement, never a layout read:
-	// it fires once as observing starts, and again only when the width moves.
-	let plotW = 0;
-	const sizeGlow = (w: number) => {
-		if (!glow || !w || w === plotW) return false;
-		plotW = w;
-		glowW = (glowPx * CHART_W) / w;
-		glow.setAttribute("width", String(glowW));
-		return true;
-	};
-	const layers = [...widget.querySelectorAll<HTMLImageElement>("[data-hv-layer]")];
-	if (!json || !plot || !num || !date || !glow) return;
+/** The chart's parts the card writes to. */
+interface Parts {
+	plot: HTMLElement;
+	num: HTMLElement;
+	date: HTMLElement;
+	weeks: SVGGElement[];
+	glow: SVGRectElement;
+	layers: HTMLImageElement[];
+}
 
-	const data = JSON.parse(json.textContent ?? "{}") as ClientData;
-	const n = data.weeks.length;
-	// The last day is yesterday: the newest week is usually in progress, and
-	// its days still to come are not on the slider.
-	const last = data.days.length - 1;
-	if (!n || weeks.length !== n || last < (n - 1) * 7 || last >= n * 7) return;
-
-	// The picture becomes a slider over the days (DS BarGraph's pattern: the
-	// role arrives with the script that answers it).
+/** The picture becomes a slider over the days (DS BarGraph's pattern: the
+ *  role arrives with the script that answers it). */
+function makeSlider(plot: HTMLElement, last: number) {
 	const name = (plot.getAttribute("aria-label") ?? "").split(". ")[0]!;
 	plot.setAttribute("role", "slider");
 	plot.setAttribute("aria-label", name);
 	plot.setAttribute("aria-valuemin", "0");
 	plot.setAttribute("aria-valuemax", String(last));
 	plot.tabIndex = 0;
+}
 
-	// A layer no day in view lights yet starts hidden (so unloaded); it is
-	// un-hidden at opacity 0 once the card is reached for, so it can fade in.
+/** A layer no day in view lights yet starts hidden (so unloaded); it is
+ *  un-hidden at opacity 0 once the card is reached for, so it can fade in.
+ *  Returns the wake, for a press to call too. */
+function wakeOnIntent(widget: HTMLElement, layers: HTMLImageElement[], data: ClientData, signal: AbortSignal) {
 	let woken = false;
 	const wake = () => {
 		if (woken) return;
@@ -80,6 +63,27 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 	};
 	for (const type of ["pointerenter", "focusin", "touchstart"])
 		widget.addEventListener(type, wake, { signal, passive: true });
+	return wake;
+}
+
+/** What the card shows, written once a frame however often it changes:
+ *  `show(scrub)` picks a day (null: the last, unpicked). */
+function painter({ plot, num, date, weeks, glow, layers }: Parts, data: ClientData, last: number, frame: WidgetContext["frame"]) {
+	const n = data.weeks.length;
+	// The glow is a fixed number of screen pixels wide, whatever the chart's
+	// stretch: its width in chart units follows the plot's rendered width.
+	const glowPx = Number(glow.dataset.px ?? 5);
+	let glowW = Number(glow.getAttribute("width") ?? 0);
+	// Sized from the ResizeObserver's own measurement, never a layout read:
+	// it fires once as observing starts, and again only when the width moves.
+	let plotW = 0;
+	const sizeGlow = (w: number) => {
+		if (!w || w === plotW) return false;
+		plotW = w;
+		glowW = (glowPx * CHART_W) / w;
+		glow.setAttribute("width", String(glowW));
+		return true;
+	};
 
 	let scrub: Scrub | null = null;
 	let queued = false;
@@ -118,10 +122,21 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 			frame(write);
 		}
 	};
+	return {
+		get scrub() {
+			return scrub;
+		},
+		show,
+		/** The plot is `w` px wide: keep the glow its pixels wide. */
+		resized: (w: number) => sizeGlow(w) && show(scrub),
+	};
+}
+type Painter = ReturnType<typeof painter>;
 
-	// Pointer x → chart units. The box is read once and kept until the pointer
-	// leaves, the chart is resized or the page scrolls under it (a wheel
-	// while hovering), so a run of moves reads it once.
+/** Pointer x → chart units. The box is read once and kept until the pointer
+ *  leaves, the chart is resized or the page scrolls under it (a wheel
+ *  while hovering), so a run of moves reads it once. */
+function chartBox(plot: HTMLElement, card: Painter, signal: AbortSignal) {
 	let box: DOMRect | null = null;
 	const measure = () => (box = plot.getBoundingClientRect());
 	const forget = () => {
@@ -132,29 +147,31 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 	// A resize restretches the chart: keep the glow its pixels wide.
 	const resized = new ResizeObserver(([entry]) => {
 		forget();
-		if (entry && sizeGlow(entry.contentRect.width)) show(scrub);
+		if (entry) card.resized(entry.contentRect.width);
 	});
 	resized.observe(plot);
 	signal.addEventListener("abort", () => resized.disconnect());
+	return { measure, forget, read: () => box ?? measure() };
+}
+type ChartBox = ReturnType<typeof chartBox>;
 
-	show(null); // the slider's value: the last day
-
+/** Press and drag: the pointer is captured, so the drag keeps scrubbing
+ *  past the chart's ends and the release always arrives. */
+function bindPointer(widget: HTMLElement, plot: HTMLElement, card: Painter, box: ChartBox, wake: () => void, n: number, last: number, signal: AbortSignal) {
 	const at = (event: PointerEvent | MouseEvent): Scrub => {
-		const r = box ?? measure();
+		const r = box.read();
 		const x = Math.min(CHART_W, Math.max(0, ((event.clientX - r.left) / r.width) * CHART_W));
 		const { day } = dayAt(x, n, last);
 		// Past the last day (the week's days to come), the marker stays on it.
 		return { day, x: day === last ? Math.min(x, dayX(last, n)) : x, pinned: false };
 	};
-	// Press and drag: the pointer is captured, so the drag keeps scrubbing
-	// past the chart's ends and the release always arrives.
 	let pressed: number | null = null;
 	const release = () => {
 		if (pressed === null) return;
 		pressed = null;
-		forget();
+		box.forget();
 		plot.classList.remove("is-pressed");
-		show(null);
+		card.show(null);
 	};
 	plot.addEventListener(
 		"pointerdown",
@@ -164,15 +181,15 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 			plot.setPointerCapture(e.pointerId);
 			plot.classList.add("is-pressed");
 			wake();
-			measure();
-			show(at(e));
+			box.measure();
+			card.show(at(e));
 		},
 		{ signal },
 	);
 	plot.addEventListener(
 		"pointermove",
 		(e) => {
-			if (e.pointerId === pressed) show(at(e));
+			if (e.pointerId === pressed) card.show(at(e));
 		},
 		{ signal },
 	);
@@ -182,25 +199,55 @@ export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
 	document.addEventListener(
 		"pointerdown",
 		(e) => {
-			if (scrub?.pinned && !widget.contains(e.target as Node)) show(null);
+			if (card.scrub?.pinned && !widget.contains(e.target as Node)) card.show(null);
 		},
 		{ signal, passive: true },
 	);
+}
 
+/** The arrow keys step a day, Page Up/Down a week, Home/End the ends; Escape
+ *  or leaving the chart goes back to the last day. */
+function bindKeys(plot: HTMLElement, card: Painter, n: number, last: number, signal: AbortSignal) {
 	plot.addEventListener(
 		"keydown",
 		(e) => {
-			const now = scrub?.day ?? last;
+			const now = card.scrub?.day ?? last;
 			let day: number | null;
 			if (e.key === "PageUp") day = Math.max(0, now - 7);
 			else if (e.key === "PageDown") day = Math.min(last, now + 7);
-			else if (e.key === "Escape") return show(null);
+			else if (e.key === "Escape") return card.show(null);
 			else day = stepFromKey(e, now, last);
 			if (day === null) return;
 			e.preventDefault();
-			show({ day, x: dayX(day, n), pinned: true });
+			card.show({ day, x: dayX(day, n), pinned: true });
 		},
 		{ signal },
 	);
-	plot.addEventListener("blur", () => scrub && show(null), { signal });
+	plot.addEventListener("blur", () => card.scrub && card.show(null), { signal });
+}
+
+export function mount(widget: HTMLElement, { signal, frame }: WidgetContext) {
+	const json = widget.querySelector<HTMLScriptElement>("[data-hv-data]");
+	const plot = widget.querySelector<HTMLElement>("[data-hv-plot]");
+	const num = widget.querySelector<HTMLElement>("[data-hv-num]");
+	const date = widget.querySelector<HTMLElement>("[data-hv-date]");
+	const weeks = [...widget.querySelectorAll<SVGGElement>("[data-hv-week]")];
+	const glow = widget.querySelector<SVGRectElement>("[data-hv-glow]");
+	const layers = [...widget.querySelectorAll<HTMLImageElement>("[data-hv-layer]")];
+	if (!json || !plot || !num || !date || !glow) return;
+
+	const data = JSON.parse(json.textContent ?? "{}") as ClientData;
+	const n = data.weeks.length;
+	// The last day is yesterday: the newest week is usually in progress, and
+	// its days still to come are not on the slider.
+	const last = data.days.length - 1;
+	if (!n || weeks.length !== n || last < (n - 1) * 7 || last >= n * 7) return;
+
+	makeSlider(plot, last);
+	const wake = wakeOnIntent(widget, layers, data, signal);
+	const card = painter({ plot, num, date, weeks, glow, layers }, data, last, frame);
+	const box = chartBox(plot, card, signal);
+	card.show(null); // the slider's value: the last day
+	bindPointer(widget, plot, card, box, wake, n, last, signal);
+	bindKeys(plot, card, n, last, signal);
 }

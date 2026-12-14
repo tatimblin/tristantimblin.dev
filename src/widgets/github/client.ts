@@ -65,58 +65,73 @@ const TAU_HOME = 220;
 /** The label's rest state: no day, the stars. */
 const REST = -1;
 
-export function mount(widget: HTMLElement, ctx: WidgetContext) {
-	const { signal, frame, activity } = ctx;
-	const body = widget.querySelector<HTMLElement>(".wx-gh-body");
-	const layer = widget.querySelector<SVGSVGElement>("[data-gh-layer]");
-	const hov = widget.querySelector<SVGPathElement>("[data-gh-hov]");
-	const label = widget.querySelector<HTMLAnchorElement>("[data-gh-label]");
-	const big = widget.querySelector<HTMLElement>("[data-gh-big]");
-	const langEl = widget.querySelector<HTMLElement>("[data-gh-lang]");
-	const sw = widget.querySelector<HTMLElement>("[data-gh-sw]");
-	const live = widget.querySelector<HTMLElement>("[data-gh-live]");
-	const json = widget.querySelector<HTMLScriptElement>("[data-gh-data]");
-	if (!body || !layer || !hov || !label || !big || !langEl || !sw || !live || !json) return;
-
-	const data = JSON.parse(json.textContent ?? "{}") as ClientData;
-	const cells = spiral(data.days.length);
-	const index = new Map(cells.map(([q, r], i) => [`${q},${r}`, i]));
-	const prs = new Map([...layer.querySelectorAll<SVGAElement>("a[data-i]")].map((a) => [Number(a.dataset.i), a]));
-	let replaying = false;
-
-	// ── A day's headline ─────────────────────────────────────────────────
-	const dayOf = (i: number): Headline => {
-		if (i < 0) return headline({}, data);
-		const pr = prs.get(i);
-		const k = (data.days.charCodeAt(i) || 48) - 48;
-		return headline(
-			{
-				pr: pr && {
-					repo: pr.dataset.repo ?? "",
-					url: pr.getAttribute("href") ?? "",
-					name: pr.getAttribute("aria-label") ?? "",
-				},
-				repo: data.repos[k - 1] ?? null,
-				when: i === 0 ? "Today" : shortDate(addDays(data.today, -i), data.today),
-			},
-			data,
-		);
+/** The card's parts, or null if any is missing. */
+function parts(widget: HTMLElement) {
+	const p = {
+		body: widget.querySelector<HTMLElement>(".wx-gh-body"),
+		layer: widget.querySelector<SVGSVGElement>("[data-gh-layer]"),
+		hov: widget.querySelector<SVGPathElement>("[data-gh-hov]"),
+		label: widget.querySelector<HTMLAnchorElement>("[data-gh-label]"),
+		big: widget.querySelector<HTMLElement>("[data-gh-big]"),
+		langEl: widget.querySelector<HTMLElement>("[data-gh-lang]"),
+		sw: widget.querySelector<HTMLElement>("[data-gh-sw]"),
+		live: widget.querySelector<HTMLElement>("[data-gh-live]"),
+		json: widget.querySelector<HTMLScriptElement>("[data-gh-data]"),
 	};
+	return Object.values(p).every(Boolean) ? (p as { [K in keyof typeof p]: NonNullable<(typeof p)[K]> }) : null;
+}
+type Parts = NonNullable<ReturnType<typeof parts>>;
+type Cells = Array<[number, number]>;
+type Prs = Map<number, SVGAElement>;
 
-	// ── The label ────────────────────────────────────────────────────────
-	let focused = false; // the label has the keyboard
+/** What the label, the pointer, the keys and the drift share. */
+interface State {
+	/** The entrance is playing: the card is inert. */
+	replaying: boolean;
+	/** The label has the keyboard. */
+	focused: boolean;
+	/** The day a tap (touch or pen) selected, or REST. */
+	selected: number;
+	/** The mouse, while it is over the body. */
+	px: number | null;
+	py: number;
+}
+
+// ── A day's headline ─────────────────────────────────────────────────
+function dayOf(data: ClientData, prs: Prs, i: number): Headline {
+	if (i < 0) return headline({}, data);
+	const pr = prs.get(i);
+	const k = (data.days.charCodeAt(i) || 48) - 48;
+	return headline(
+		{
+			pr: pr && {
+				repo: pr.dataset.repo ?? "",
+				url: pr.getAttribute("href") ?? "",
+				name: pr.getAttribute("aria-label") ?? "",
+			},
+			repo: data.repos[k - 1] ?? null,
+			when: i === 0 ? "Today" : shortDate(addDays(data.today, -i), data.today),
+		},
+		data,
+	);
+}
+
+// ── The label ────────────────────────────────────────────────────────
+function labeller(els: Parts, data: ClientData, cells: Cells, prs: Prs, state: State) {
+	const { body, hov, label, big, langEl, sw } = els;
 	let shown = REST; // the day named
 	let on: SVGAElement | null = null; // a PR day's link, emphasised
 	// What the label shows now (its markup's: the stars), and where it links.
 	let look = `${label.dataset.kind}\n${big.textContent}\n${langEl.textContent}\n${sw.className}`;
 	let linked = label.getAttribute("href") ?? "";
+	const day = (i: number) => dayOf(data, prs, i);
 	/** Names day i (REST: the stars). In the replay only the text changes
 	 *  (`quiet`): its link and name are set once it has ended. */
 	const show = (i: number, quiet = false) => {
-		if (replaying && !quiet) return; // the entrance is playing: the card is inert
+		if (state.replaying && !quiet) return; // the entrance is playing: the card is inert
 		if (i === shown && !quiet) return;
 		shown = i;
-		const d = dayOf(i);
+		const d = day(i);
 		// Text and kind only where they change: a run of days on one project
 		// costs no layout.
 		const next = `${d.kind}\n${d.big}\n${d.lang}\nwx-gh-sw ${d.sw}`;
@@ -139,63 +154,81 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 		const path = i >= 0 && !on && cell ? hexPath(...centre(...cell), R_DRAWN) : "";
 		if (hov.getAttribute("d") !== path) hov.setAttribute("d", path);
 	};
-	const rest = () => show(REST);
+	return {
+		get shown() {
+			return shown;
+		},
+		/** Forgets the day named, so the next show writes it all (the replay's end). */
+		reset: () => void (shown = NaN),
+		day,
+		show,
+		rest: () => show(REST),
+		/** Names the day under the mouse, with a pointer cursor where it links. */
+		point: (i: number) => {
+			show(i);
+			body.style.cursor = i >= 0 && day(i).kind !== "stars" ? "pointer" : "";
+		},
+	};
+}
+type Label = ReturnType<typeof labeller>;
 
-	// ── Hit-testing ──────────────────────────────────────────────────────
-	// The comb's box is read once per hover or tap, and again after a scroll
-	// or resize. Its rect includes the drift's transform, so the offset
-	// applied when it was read is taken off: what is kept is the untransformed
-	// origin and the scale (CSS px per unit), whatever CSS placed it at.
+// ── Hit-testing ──────────────────────────────────────────────────────
+// The comb's box is read once per hover or tap, and again after a scroll
+// or resize. Its rect includes the drift's transform, so the offset
+// applied when it was read is taken off: what is kept is the untransformed
+// origin and the scale (CSS px per unit), whatever CSS placed it at.
+function hitTester({ layer, body }: Parts, cells: Cells, signal: AbortSignal) {
+	const index = new Map(cells.map(([q, r], i) => [`${q},${r}`, i]));
 	let box: { left: number; top: number; k: number } | null = null;
 	const forget = () => (box = null);
 	window.addEventListener("scroll", forget, { signal, passive: true });
 	window.addEventListener("resize", forget, { signal, passive: true });
-	let ox = 0; // the drift's applied offset, in px
-	let oy = 0;
+	/** The drift's applied offset, in px (the drift writes it). */
+	const offset = { x: 0, y: 0 };
 	const measure = () => {
 		if (box) return box;
 		const r = layer.getBoundingClientRect();
-		return (box = { left: r.left - ox, top: r.top - oy, k: r.width / VIEW_W });
+		return (box = { left: r.left - offset.x, top: r.top - offset.y, k: r.width / VIEW_W });
 	};
-	/** A client point → the day under it (its spiral index), or REST. */
-	const hit = (clientX: number, clientY: number) => {
-		const b = measure();
-		const [q, r] = cellAt((clientX - b.left - ox) / b.k, (clientY - b.top - oy) / b.k);
-		return index.get(`${q},${r}`) ?? REST;
+	return {
+		offset,
+		forget,
+		/** A client point → the day under it (its spiral index), or REST. */
+		hit: (clientX: number, clientY: number) => {
+			const b = measure();
+			const [q, r] = cellAt((clientX - b.left - offset.x) / b.k, (clientY - b.top - offset.y) / b.k);
+			return index.get(`${q},${r}`) ?? REST;
+		},
+		/** Whether day i's centre lies inside the card's body: the keys step
+		 *  only through the days the card shows. */
+		inView: (i: number) => {
+			const b = measure();
+			const v = body.getBoundingClientRect();
+			const [x, y] = centre(...cells[i]!);
+			const cx = b.left + offset.x + x * b.k;
+			const cy = b.top + offset.y + y * b.k;
+			return cx > v.left && cx < v.right && cy > v.top && cy < v.bottom;
+		},
 	};
-	/** Whether day i's centre lies inside the card's body: the keys step
-	 *  only through the days the card shows. */
-	const inView = (i: number) => {
-		const b = measure();
-		const v = body.getBoundingClientRect();
-		const [x, y] = centre(...cells[i]!);
-		const cx = b.left + ox + x * b.k;
-		const cy = b.top + oy + y * b.k;
-		return cx > v.left && cx < v.right && cy > v.top && cy < v.bottom;
-	};
+}
+type Hits = ReturnType<typeof hitTester>;
 
-	// ── Pointer: hover on a mouse, tap-to-select on touch ────────────────
-	let px: number | null = null; // the mouse, while it is over the body
-	let py = 0;
-	let selected = REST;
+// ── Pointer: hover on a mouse, tap-to-select on touch ────────────────
+function bindPointer(widget: HTMLElement, { body }: Parts, state: State, label: Label, hits: Hits, signal: AbortSignal) {
 	let lastType = "mouse";
-	const point = (i: number) => {
-		show(i);
-		body.style.cursor = i >= 0 && dayOf(i).kind !== "stars" ? "pointer" : "";
-	};
 	body.addEventListener(
 		"pointermove",
 		(e) => {
 			// A mouse only, and not over a touch selection (WebKit sends a
 			// mouse move to the last tap's point as the page scrolls).
-			if (e.pointerType !== "mouse" || selected >= 0) return;
-			px = e.clientX;
-			py = e.clientY;
+			if (e.pointerType !== "mouse" || state.selected >= 0) return;
+			state.px = e.clientX;
+			state.py = e.clientY;
 			if ((e.target as Element).closest("[data-gh-label]")) return; // over the label itself
 			// Not while the entrance plays: the card is still rising into place
 			// (the reveal's translate), and a box read now would be kept. Its end
 			// hit-tests afresh from here.
-			if (!replaying && !focused) point(hit(px, py));
+			if (!state.replaying && !state.focused) label.point(hits.hit(state.px, state.py));
 		},
 		{ signal, passive: true },
 	);
@@ -203,10 +236,10 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 		"pointerleave",
 		(e) => {
 			if (e.pointerType !== "mouse") return;
-			px = null;
-			forget();
+			state.px = null;
+			hits.forget();
 			body.style.cursor = "";
-			if (!replaying && !focused && selected < 0) rest();
+			if (!state.replaying && !state.focused && state.selected < 0) label.rest();
 		},
 		{ signal, passive: true },
 	);
@@ -214,9 +247,9 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 		"pointerdown",
 		(e) => {
 			lastType = e.pointerType;
-			if (selected >= 0 && !widget.contains(e.target as Node)) {
-				selected = REST;
-				rest();
+			if (state.selected >= 0 && !widget.contains(e.target as Node)) {
+				state.selected = REST;
+				label.rest();
 			}
 		},
 		{ signal, passive: true },
@@ -226,14 +259,14 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 		"click",
 		(e) => {
 			// A keyboard's click (Enter on a PR link) has no point: leave it to the link.
-			if (replaying || e.detail === 0 || lastType === "keyboard") return;
+			if (state.replaying || e.detail === 0 || lastType === "keyboard") return;
 			const t = e.target as Element;
 			if (t.closest("[data-gh-label]")) return; // the label is its own link
 			const pr = t.closest("a[data-i]");
-			forget();
-			const i = hit(e.clientX, e.clientY);
+			hits.forget();
+			const i = hits.hit(e.clientX, e.clientY);
 			if (i < 0) return;
-			const d = dayOf(i);
+			const d = label.day(i);
 			const url = d.kind === "stars" ? "" : d.url; // a day without a project opens nothing
 			if (lastType === "mouse") {
 				// A day with a project opens it (a PR day is a link already).
@@ -242,53 +275,61 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 			}
 			// Touch or pen: the first tap selects (the label becomes the link);
 			// a second tap on the same day opens it.
-			if (i === selected) {
+			if (i === state.selected) {
 				if (!pr && url) window.open(url, "_blank", "noopener");
 				return;
 			}
 			if (pr) e.preventDefault();
-			selected = i;
-			show(i);
+			state.selected = i;
+			label.show(i);
 		},
 		{ signal },
 	);
+}
 
-	// ── The keyboard: the label steps through the days ───────────────────
-	const last = cells.length - 1;
-	label.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight Escape");
+// ── The keyboard: the label steps through the days ───────────────────
+function bindKeys(els: Parts, last: number, state: State, label: Label, hits: Hits, signal: AbortSignal) {
+	const { label: anchor, layer, live } = els;
+	anchor.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight Escape");
 	const step = (from: number, by: 1 | -1) => {
-		for (let i = from + by; i >= 0 && i <= last; i += by) if (inView(i)) return i;
+		for (let i = from + by; i >= 0 && i <= last; i += by) if (hits.inView(i)) return i;
 		return by < 0 ? REST : from; // forward past today: the stars; back past the last: stay
 	};
-	label.addEventListener(
+	anchor.addEventListener(
 		"keydown",
 		(e) => {
-			if (replaying) return;
+			if (state.replaying) return;
+			const shown = label.shown;
 			const to =
 				e.key === "ArrowLeft" ? step(shown, 1) : e.key === "ArrowRight" ? (shown < 0 ? REST : step(shown, -1)) : e.key === "Escape" ? REST : null;
 			if (to === null) return;
 			e.preventDefault();
 			if (to === shown) return;
-			show(to);
-			live.textContent = dayOf(to).name;
+			label.show(to);
+			live.textContent = label.day(to).name;
 		},
 		{ signal },
 	);
-	label.tabIndex = 0;
-	label.addEventListener("focus", () => (focused = true), { signal });
-	label.addEventListener("blur", () => ((focused = false), selected < 0 && rest()), { signal });
+	anchor.tabIndex = 0;
+	anchor.addEventListener("focus", () => (state.focused = true), { signal });
+	anchor.addEventListener("blur", () => ((state.focused = false), state.selected < 0 && label.rest()), { signal });
 	// A focused PR day (Tab) names it too.
 	layer.addEventListener(
 		"focusin",
 		(e) => {
 			const a = (e.target as Element).closest<SVGAElement>("a[data-i]");
-			if (a) show(Number(a.dataset.i));
+			if (a) label.show(Number(a.dataset.i));
 		},
 		{ signal },
 	);
-	layer.addEventListener("focusout", () => !focused && selected < 0 && rest(), { signal });
+	layer.addEventListener("focusout", () => !state.focused && state.selected < 0 && label.rest(), { signal });
+}
 
-	// ── Drift ────────────────────────────────────────────────────────────
+// ── Drift ────────────────────────────────────────────────────────────
+/** Eases the comb toward the pointer; `moved` runs each frame it moves.
+ *  Returns `sync`, which starts or stops its listeners as they are wanted. */
+function drift(widget: HTMLElement, layer: SVGSVGElement, ctx: WidgetContext, state: State, offset: Hits["offset"], moved: () => void) {
+	const { signal, frame, activity } = ctx;
 	const fine = matchMedia("(hover: hover) and (pointer: fine)");
 	let cx = 0; // eased position, in [-1, 1]²
 	let cy = 0;
@@ -306,10 +347,10 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 			cx = tx;
 			cy = ty;
 		}
-		ox = cx * MAX;
-		oy = cy * MAX;
-		layer.style.transform = ox || oy ? `translate3d(${ox.toFixed(2)}px,${oy.toFixed(2)}px,0)` : "";
-		if (px !== null && !focused && selected < 0) point(hit(px, py)); // the comb moved under a still pointer
+		offset.x = cx * MAX;
+		offset.y = cy * MAX;
+		layer.style.transform = offset.x || offset.y ? `translate3d(${offset.x.toFixed(2)}px,${offset.y.toFixed(2)}px,0)` : "";
+		moved();
 		if (!done) return true;
 		queued = false;
 		if (!tx && !ty) demote = window.setTimeout(() => widget.classList.remove("is-hot"), 1000);
@@ -329,7 +370,7 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 	// allowed, and a pointer that hovers. Stopping eases home.
 	let stop: AbortController | null = null;
 	const sync = () => {
-		const want = !signal.aborted && !replaying && activity.animate && fine.matches;
+		const want = !signal.aborted && !state.replaying && activity.animate && fine.matches;
 		if (want && !stop) {
 			stop = new AbortController();
 			const o = { signal: stop.signal, passive: true };
@@ -364,31 +405,51 @@ export function mount(widget: HTMLElement, ctx: WidgetContext) {
 	};
 	activity.subscribe(sync);
 	fine.addEventListener("change", sync, { signal });
-	// ── The entrance (./replay.ts): a fortnight stepped forward to today, as
-	// the page first shows the card. Hover and drift wait for it to end.
-	replaying =
-		!!data.replay &&
-		replay(
-			widget,
-			layer,
-			data.replay,
-			ctx,
-			(k) => show(k, true), // the label names each day on its beat
-			() => {
-				replaying = false;
-				// The box read before the card landed is stale; a mouse already
-				// resting on a day is named now, without waiting for a move.
-				// Otherwise it settles on the stars, link and name and all.
-				forget();
-				shown = NaN;
-				if (px !== null) point(hit(px, py));
-				else rest();
-				sync();
-			},
-		);
 	signal.addEventListener("abort", () => {
 		stop?.abort();
 		clearTimeout(demote);
 	});
+	return sync;
+}
+
+export function mount(widget: HTMLElement, ctx: WidgetContext) {
+	const els = parts(widget);
+	if (!els) return;
+	const { signal } = ctx;
+	const data = JSON.parse(els.json.textContent ?? "{}") as ClientData;
+	const cells = spiral(data.days.length);
+	const prs: Prs = new Map([...els.layer.querySelectorAll<SVGAElement>("a[data-i]")].map((a) => [Number(a.dataset.i), a]));
+	const state: State = { replaying: false, focused: false, selected: REST, px: null, py: 0 };
+
+	const label = labeller(els, data, cells, prs, state);
+	const hits = hitTester(els, cells, signal);
+	bindPointer(widget, els, state, label, hits, signal);
+	bindKeys(els, cells.length - 1, state, label, hits, signal);
+	const sync = drift(widget, els.layer, ctx, state, hits.offset, () => {
+		if (state.px !== null && !state.focused && state.selected < 0) label.point(hits.hit(state.px, state.py));
+	});
+
+	// ── The entrance (./replay.ts): a fortnight stepped forward to today, as
+	// the page first shows the card. Hover and drift wait for it to end.
+	state.replaying =
+		!!data.replay &&
+		replay(
+			widget,
+			els.layer,
+			data.replay,
+			ctx,
+			(k) => label.show(k, true), // the label names each day on its beat
+			() => {
+				state.replaying = false;
+				// The box read before the card landed is stale; a mouse already
+				// resting on a day is named now, without waiting for a move.
+				// Otherwise it settles on the stars, link and name and all.
+				hits.forget();
+				label.reset();
+				if (state.px !== null) label.point(hits.hit(state.px, state.py));
+				else label.rest();
+				sync();
+			},
+		);
 	sync();
 }
