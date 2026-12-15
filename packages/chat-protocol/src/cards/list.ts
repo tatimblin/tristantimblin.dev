@@ -8,7 +8,7 @@
 //   ┆ 12.3 mi in all             ┆
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
-import { z } from "zod";
+import * as z from "zod/mini";
 import { defineCard } from "./define";
 import { HttpsUrl, WidgetName } from "./schema";
 
@@ -16,17 +16,17 @@ import { HttpsUrl, WidgetName } from "./schema";
 const MAX_LIST = 20;
 
 export const ListItem = z.object({
-	label: z.string().min(1),
-	value: z.string().min(1).optional(),
-	detail: z.string().min(1).optional(),
-	href: HttpsUrl.optional(),
+	label: z.string().check(z.minLength(1)),
+	value: z.optional(z.string().check(z.minLength(1))),
+	detail: z.optional(z.string().check(z.minLength(1))),
+	href: z.optional(HttpsUrl),
 });
 
 export const ListData = z.object({
-	name: WidgetName.optional(),
-	title: z.string().min(1),
-	items: z.array(ListItem).max(MAX_LIST),
-	caption: z.string().min(1).optional(),
+	name: z.optional(WidgetName),
+	title: z.string().check(z.minLength(1)),
+	items: z.array(ListItem).check(z.maxLength(MAX_LIST)),
+	caption: z.optional(z.string().check(z.minLength(1))),
 });
 export type ListData = z.infer<typeof ListData>;
 

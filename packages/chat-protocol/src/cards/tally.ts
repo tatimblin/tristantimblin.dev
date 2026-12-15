@@ -22,35 +22,35 @@
 //   ┆ workouts 3 · work sets 52      ┆
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
-import { z } from "zod";
+import * as z from "zod/mini";
 import { shortDate } from "../format";
 import { defineCard } from "./define";
 import { HttpsUrl, StatFigure, WidgetName, Window } from "./schema";
 
 export const TallyData = z.object({
-	name: WidgetName.optional(),
+	name: z.optional(WidgetName),
 	/** "gym · this week". */
-	title: z.string().min(1),
+	title: z.string().check(z.minLength(1)),
 	/** What's counted: "days trained", "rides", "commits", "plays". */
-	metric: z.string().min(1),
-	value: z.number().nonnegative(),
+	metric: z.string().check(z.minLength(1)),
+	value: z.number().check(z.nonnegative()),
 	/** `value` as said: "3", "41.2", "1,204". */
-	display: z.string().min(1),
-	unit: z.object({ one: z.string().min(1), other: z.string().min(1) }),
+	display: z.string().check(z.minLength(1)),
+	unit: z.object({ one: z.string().check(z.minLength(1)), other: z.string().check(z.minLength(1)) }),
 	window: Window,
 	/** False when the figure takes in days outside the window or misses
 	 *  some (gaps in the ride log). */
-	exact: z.boolean().default(true),
+	exact: z._default(z.boolean(), true),
 	/** The same measure over a like-for-like period before: never a partial
 	 *  period against a whole one. `delta` is value less compare.value. */
-	compare: z.object({ label: z.string().min(1), value: z.number().nonnegative(), display: z.string().min(1), delta: z.number() }).optional(),
+	compare: z.optional(z.object({ label: z.string().check(z.minLength(1)), value: z.number().check(z.nonnegative()), display: z.string().check(z.minLength(1)), delta: z.number() })),
 	/** A goal for the window: the gym plan's days. */
-	target: z.object({ label: z.string().min(1), value: z.number().nonnegative(), display: z.string().min(1) }).optional(),
-	items: z.array(StatFigure).max(4).optional(),
+	target: z.optional(z.object({ label: z.string().check(z.minLength(1)), value: z.number().check(z.nonnegative()), display: z.string().check(z.minLength(1)) })),
+	items: z.optional(z.array(StatFigure).check(z.maxLength(4))),
 	/** Per-day or per-week values, for drawing later. */
-	series: z.array(z.object({ label: z.string().min(1), value: z.number() })).max(31).optional(),
-	caption: z.string().min(1).optional(),
-	href: HttpsUrl.optional(),
+	series: z.optional(z.array(z.object({ label: z.string().check(z.minLength(1)), value: z.number() })).check(z.maxLength(31))),
+	caption: z.optional(z.string().check(z.minLength(1))),
+	href: z.optional(HttpsUrl),
 });
 export type TallyData = z.infer<typeof TallyData>;
 /** "day" or "days", for a value. */

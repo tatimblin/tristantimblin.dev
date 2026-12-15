@@ -10,7 +10,7 @@
 // messages an open page hears on the session's live socket. DOM-free and
 // Worker-safe.
 
-import { z } from "zod";
+import * as z from "zod/mini";
 
 /** The page's colour presets. `paper` is the default; "clear" and "reset"
  *  go back to it. Each is a set of tokens in the design system
@@ -28,13 +28,13 @@ export const DEFAULT_PRESET: Preset = "paper";
 export const PROMPT_STYLES = ["lean", "rainbow"] as const;
 export const PromptStyle = z.enum(PROMPT_STYLES);
 export type PromptStyle = z.infer<typeof PromptStyle>;
-export const PromptConfig = z.object({ style: PromptStyle.default("lean") });
+export const PromptConfig = z.object({ style: z._default(PromptStyle, "lean") });
 export type PromptConfig = z.infer<typeof PromptConfig>;
 export const DEFAULT_PROMPT: PromptConfig = { style: "lean" };
 
 /** What a session shows: everything a tool may change about the page. A
  *  new field gets a default, so an old view still parses. */
-export const View = z.object({ theme: Preset.default(DEFAULT_PRESET), prompt: PromptConfig.default(DEFAULT_PROMPT) });
+export const View = z.object({ theme: z._default(Preset, DEFAULT_PRESET), prompt: z._default(PromptConfig, DEFAULT_PROMPT) });
 export type View = z.infer<typeof View>;
 export const DEFAULT_VIEW: View = { theme: DEFAULT_PRESET, prompt: DEFAULT_PROMPT };
 
@@ -50,7 +50,7 @@ export const SHARED_FOR = `on this link for ${SESSION_TTL_HOURS} hours`;
 
 /** A session's id: 22 base64url characters (128 random bits), the whole of
  *  what lets someone into it. Never logged. */
-export const SessionId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+export const SessionId = z.string().check(z.regex(/^[A-Za-z0-9_-]{22}$/));
 export type SessionId = z.infer<typeof SessionId>;
 
 /** `raw` if it is a session id, else null. */
@@ -61,7 +61,7 @@ export const SESSION_PARAM = "s";
 
 /** What the live socket sends when it opens and after every change: the view, and when the session expires
  *  (ms since the epoch). */
-export const SessionView = z.object({ type: z.literal("view"), view: View, expiresAt: z.number().int().positive() });
+export const SessionView = z.object({ type: z.literal("view"), view: View, expiresAt: z.int().check(z.positive()) });
 export type SessionView = z.infer<typeof SessionView>;
 
 /** A message from the live socket, or null for one this page doesn't know. */

@@ -11,14 +11,14 @@
 // these (src/chat/client.ts).
 
 import { z } from "zod";
-import { PROMPT_STYLES, PromptStyle, SESSION_TTL_HOURS as HOURS } from "@whois/chat-protocol/session";
+import { PROMPT_STYLES, type PromptStyle, SESSION_TTL_HOURS as HOURS } from "@whois/chat-protocol/session";
 import { prompt } from "@whois/chat-protocol/cards";
 import type { PromptData } from "@whois/chat-protocol/cards/prompt";
 import { defineCapability } from "../core/capability";
 
 export const PromptInput = z
 	.object({
-		style: PromptStyle.describe("lean (the default: plain text, two lines) or rainbow (coloured segments, one line)."),
+		style: z.enum(PROMPT_STYLES).describe("lean (the default: plain text, two lines) or rainbow (coloured segments, one line)."),
 	})
 	.strict();
 

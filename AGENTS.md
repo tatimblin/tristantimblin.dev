@@ -29,6 +29,9 @@ Guidance for AI agents working in this repo.
   event schemas, the blocks reducer, sanitizing, `HttpsUrl`, `MAX_QUESTION`,
   the transcript's schema and the card kinds (`cards/`, `defineCard`,
   `CARDS`). The page imports these from the package, never from `worker/src`.
+  Its schemas are `zod/mini` (functional checks: `z.optional(x)`,
+  `.check(z.minLength(1))`), so the page bundles no full zod; the Worker's
+  own tool inputs stay on full zod (`.describe()` for the model).
 - **The halftone elements live in their own repo**,
   [tatimblin/dotgrid](https://github.com/tatimblin/dotgrid):
   `@tristimb/dotted-grid` (`<dotted-grid>`) and `@tristimb/video-carousel`

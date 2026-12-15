@@ -87,13 +87,14 @@ export const WIDGET_GZIP_DEFAULT = 4000;
 
 /** /chat's scripts, gzipped, in bytes: every chunk its page can load (its
  *  scripts and what they import, dynamic imports included), ~15% over what
- *  it is. 2026-12-16: 40,662, the emoji steps gone (42,362) and p10k
- *  down to two looks. 2026-12-15: 43,305 (7 files), after the session and set_theme
+ *  it is. 2026-12-16: 29,832, @whois/chat-protocol on zod/mini (from
+ *  40,662, after the emoji steps went, 42,362, and p10k came down to two
+ *  looks). 2026-12-15: 43,305 (7 files), after the session and set_theme
  *  (39,753), the emoji steps and one-scrollback prompt (41,379) and the
  *  p10k config (43,305). 2026-12-13: 35,619 (6 files), from 78,470 (8)
  *  before the page stopped bundling its own engine (the registry, the
  *  datasets, the core). */
-export const CHAT_JS_GZIP = 46800;
+export const CHAT_JS_GZIP = 34300;
 
 /** CDP LayoutCount / RecalcStyleCount: 1.5x the most seen across runs.
  *  `load`: navigation to ENGINE_WINDOW_MS. `scroll`: one scripted pass (30

@@ -11,14 +11,14 @@
 // command (a new conversation, the default look), never this tool.
 
 import { z } from "zod";
-import { DEFAULT_PRESET, Preset, PRESETS, SESSION_TTL_HOURS as HOURS } from "@whois/chat-protocol/session";
+import { DEFAULT_PRESET, type Preset, PRESETS, SESSION_TTL_HOURS as HOURS } from "@whois/chat-protocol/session";
 import { theme } from "@whois/chat-protocol/cards";
 import type { ThemeData } from "@whois/chat-protocol/cards/theme";
 import { defineCapability } from "../core/capability";
 
 export const ThemeInput = z
 	.object({
-		preset: Preset.describe("paper (the default: warm paper, dark ink; also what reset means), night (dark blue, warm accent), sky (pale blue) or matcha (pale green)."),
+		preset: z.enum(PRESETS).describe("paper (the default: warm paper, dark ink; also what reset means), night (dark blue, warm accent), sky (pale blue) or matcha (pale green)."),
 	})
 	.strict();
 

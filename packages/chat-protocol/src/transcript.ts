@@ -2,7 +2,7 @@
 // holds it and sends it back, the Worker signs and verifies it
 // (worker/src/core/transcript.ts, which says what a turn keeps and why).
 
-import { z } from "zod";
+import * as z from "zod/mini";
 
 /** 3: calls' input may hold lists (writing's posts, quote's quotes). */
 export const TRANSCRIPT_VERSION = 3;
@@ -16,35 +16,34 @@ export const MAX_ROUNDS = 4;
 export const MAX_CALLS = 8;
 export const MAX_RESULT = 16_000;
 
-const Primitive = z.union([z.string().max(600), z.number(), z.boolean()]);
+const Primitive = z.union([z.string().check(z.maxLength(600)), z.number(), z.boolean()]);
 /** A call's input: primitives, lists of them, and lists of small objects of
  *  them (quote's `quotes`), never deeper. */
-const InputObject = z.record(z.string().max(64), Primitive);
-const InputValue = z.union([Primitive, z.array(z.union([Primitive, InputObject])).max(8)]);
+const InputObject = z.record(z.string().check(z.maxLength(64)), Primitive);
+const InputValue = z.union([Primitive, z.array(z.union([Primitive, InputObject])).check(z.maxLength(8))]);
 
-const TranscriptCall = z.object({ name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), input: z.record(z.string().max(64), InputValue) }).strict();
-const TranscriptResult = z.object({ content: z.string().max(MAX_RESULT), error: z.boolean().optional() }).strict();
+const TranscriptCall = z.strictObject({ name: z.string().check(z.regex(/^[a-z][a-z0-9_]{0,63}$/)), input: z.record(z.string().check(z.maxLength(64)), InputValue) });
+const TranscriptResult = z.strictObject({ content: z.string().check(z.maxLength(MAX_RESULT)), error: z.optional(z.boolean()) });
 export const TranscriptRound = z
-	.object({ calls: z.array(TranscriptCall).min(1).max(MAX_CALLS), results: z.array(TranscriptResult).max(MAX_CALLS) })
-	.strict()
-	.refine((r) => r.calls.length === r.results.length, "every call has its result");
-export const TranscriptTurn = z
-	.object({ q: z.string().min(1).max(200), rounds: z.array(TranscriptRound).max(MAX_ROUNDS), a: z.string().max(MAX_ANSWER) })
-	.strict();
-export const Transcript = z.array(TranscriptTurn).max(MAX_TURNS);
+	.strictObject({ calls: z.array(TranscriptCall).check(z.minLength(1), z.maxLength(MAX_CALLS)), results: z.array(TranscriptResult).check(z.maxLength(MAX_CALLS)) })
+	.check(z.refine((r) => r.calls.length === r.results.length, "every call has its result"));
+export const TranscriptTurn = z.strictObject({
+	q: z.string().check(z.minLength(1), z.maxLength(200)),
+	rounds: z.array(TranscriptRound).check(z.maxLength(MAX_ROUNDS)),
+	a: z.string().check(z.maxLength(MAX_ANSWER)),
+});
+export const Transcript = z.array(TranscriptTurn).check(z.maxLength(MAX_TURNS));
 
 /** What the page holds and sends back: the transcript, when it was signed,
  *  and the signature (base64url, 43 characters). */
-export const SignedState = z
-	.object({
-		v: z.literal(TRANSCRIPT_VERSION),
-		issuedAt: z.int().nonnegative(),
-		cid: z.string().regex(/^[A-Za-z0-9_-]{16}$/),
-		turns: z.int().nonnegative().max(1_000_000),
-		transcript: Transcript,
-		sig: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-	})
-	.strict();
+export const SignedState = z.strictObject({
+	v: z.literal(TRANSCRIPT_VERSION),
+	issuedAt: z.int().check(z.nonnegative()),
+	cid: z.string().check(z.regex(/^[A-Za-z0-9_-]{16}$/)),
+	turns: z.int().check(z.nonnegative(), z.lte(1_000_000)),
+	transcript: Transcript,
+	sig: z.string().check(z.regex(/^[A-Za-z0-9_-]{43}$/)),
+});
 
 type TranscriptCall = z.infer<typeof TranscriptCall>;
 type TranscriptResult = z.infer<typeof TranscriptResult>;
