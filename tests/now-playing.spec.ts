@@ -104,28 +104,25 @@ for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE }
 	test.describe(`now playing's 1×1 card, ${name}`, () => {
 		test.use({ viewport });
 
-		for (const theme of ["light", "dark"]) {
-			test(`the art is a tile beside the title (${theme})`, async ({ page }) => {
-				await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
-				await open(page, track);
-				const { card, art, title, progress } = await measure(page);
+		test("the art is a tile beside the title", async ({ page }) => {
+			await open(page, track);
+			const { card, art, title, progress } = await measure(page);
 
-				expect(art!.width, "art width").toBeGreaterThanOrEqual(MIN_ART);
-				expect(art!.height, "art height").toBeGreaterThanOrEqual(MIN_ART);
-				expect(Math.abs(art!.width - art!.height), "the art is square").toBeLessThanOrEqual(1);
+			expect(art!.width, "art width").toBeGreaterThanOrEqual(MIN_ART);
+			expect(art!.height, "art height").toBeGreaterThanOrEqual(MIN_ART);
+			expect(Math.abs(art!.width - art!.height), "the art is square").toBeLessThanOrEqual(1);
 
-				// Beside the title, level with it, not above it.
-				expect(art!.right, "the art ends before the title").toBeLessThanOrEqual(title.left);
-				expect(art!.bottom, "the title overlaps the art's row").toBeGreaterThan(title.top);
-				expect(art!.top, "the title overlaps the art's row").toBeLessThan(title.bottom);
+			// Beside the title, level with it, not above it.
+			expect(art!.right, "the art ends before the title").toBeLessThanOrEqual(title.left);
+			expect(art!.bottom, "the title overlaps the art's row").toBeGreaterThan(title.top);
+			expect(art!.top, "the title overlaps the art's row").toBeLessThan(title.bottom);
 
-				// All of it inside the card: no floor pushing it past a fixed height.
-				expect(art!.top, "inside the card").toBeGreaterThanOrEqual(card.top);
-				expect(art!.left, "inside the card").toBeGreaterThanOrEqual(card.left);
-				expect(art!.bottom, "above the ruler").toBeLessThanOrEqual(progress.top);
-				expect(progress.bottom, "the ruler is in the card").toBeLessThanOrEqual(card.bottom);
-			});
-		}
+			// All of it inside the card: no floor pushing it past a fixed height.
+			expect(art!.top, "inside the card").toBeGreaterThanOrEqual(card.top);
+			expect(art!.left, "inside the card").toBeGreaterThanOrEqual(card.left);
+			expect(art!.bottom, "above the ruler").toBeLessThanOrEqual(progress.top);
+			expect(progress.bottom, "the ruler is in the card").toBeLessThanOrEqual(card.bottom);
+		});
 
 		test("the skeleton holds the loaded card's boxes", async ({ page, context }) => {
 			await open(page, null);

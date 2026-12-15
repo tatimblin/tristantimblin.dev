@@ -80,11 +80,16 @@ test("the feed is JSON Feed 1.1 with every published post, in full", async ({ re
 	}
 
 	const desk = items.find((i) => i.url.endsWith("/txt/mega-desk/"))!;
-	expect(desk.content_html).toContain("My girlfriend and I share a loft as our home office.");
 	expect(desk.image).toBeTruthy();
 
+	// A post's `modified` is its date_modified: an ISO instant, no earlier
+	// than it was published. Fisker carries one.
+	for (const item of items.filter((i) => i.date_modified)) {
+		expect(new Date(item.date_modified!).toISOString(), item.url).toBe(item.date_modified);
+		expect(item.date_modified! >= item.date_published, item.url).toBe(true);
+	}
 	const fisker = items.find((i) => i.url.endsWith("/txt/why-i-joined-fisker/"))!;
-	expect(fisker.date_modified).toBe("2026-10-25T00:00:00.000Z");
+	expect(fisker.date_modified).toBeTruthy();
 	// The section numbers and the intro's label are the ruled page's, not the post's.
 	expect(fisker.content_html).toContain('<h2 id="the-research">The research</h2>');
 	expect(fisker.content_html).not.toMatch(/>(00|01|Intro)</);

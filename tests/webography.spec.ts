@@ -11,8 +11,8 @@ import data from "../src/data/sites.json" with { type: "json" };
  *  3. The details card, the post template's own: Started May 12, 2016 (the
  *     post's `started`) and Updated Jun 1, 2026 (`modified`). The list is
  *     the whole post: no section head, spanning the row.
- *  4. The dot names the company: a bubble on hover and on keyboard focus,
- *     and the dot's accessible description either way. Both themes.
+ *  4. The dot names the company, as its accessible description (the
+ *     bubble's hover and focus: tooltip.spec.ts).
  *  5. A click on a row (not its link or dot) opens its blurb; a row with no
  *     description has nothing to open.
  *  6. A phone sets it as a ledger: the year a divider, every blurb shown,
@@ -70,39 +70,26 @@ test.describe("/txt/webography/", () => {
 		expect(Math.abs(list.width - article.width)).toBeLessThanOrEqual(1);
 	});
 
-	for (const theme of ["light", "dark"] as const) {
-		test(`${theme}: the dot names the company on hover and on focus`, async ({ page }) => {
-			await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
-			await page.goto(URL);
-			await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+	test("the dot names the company: its accessible description, in its own colour", async ({ page }) => {
+		// The bubble's hover and focus are the DS Tooltip's (tooltip.spec.ts);
+		// here, that each dot carries its company.
+		await page.goto(URL);
+		const tips = page.locator(`${ROW} .site-index__tip .ds-tooltip__trigger`);
+		await expect(tips.first()).toHaveAccessibleDescription(data.sites[0].company);
+		await expect(tips.nth(1)).toHaveAccessibleDescription(data.sites[1].company);
+		expect(await bubbleShown(page, 0)).toBe(false);
+		// A tab stop, after the row's button.
+		await page.locator(`${ROW} [data-site-toggle]`).nth(1).focus();
+		await page.keyboard.press("Tab");
+		await expect(tips.nth(1)).toBeFocused();
 
-			const tip = page.locator(`${ROW} .site-index__tip .ds-tooltip__trigger`).first();
-			await expect(tip).toHaveAccessibleDescription(data.sites[0].company);
-			expect(await bubbleShown(page, 0)).toBe(false);
-
-			await tip.hover();
-			await expect.poll(() => bubbleShown(page, 0)).toBe(true);
-			await expect(page.locator(`${ROW} [role="tooltip"]`).first()).toHaveText(data.sites[0].company);
-
-			await page.mouse.move(0, 0);
-			await expect.poll(() => bubbleShown(page, 0)).toBe(false);
-
-			// Keyboard: the dot is a tab stop (after the row's button) and shows
-			// the same bubble.
-			const second = page.locator(`${ROW} .site-index__tip .ds-tooltip__trigger`).nth(1);
-			await page.locator(`${ROW} [data-site-toggle]`).nth(1).focus();
-			await page.keyboard.press("Tab");
-			await expect(second).toBeFocused();
-			await expect.poll(() => bubbleShown(page, 1)).toBe(true);
-
-			// The dot is a colour, not the text ink.
-			const dot = await page
-				.locator(`${ROW} .site-index__dot`)
-				.first()
-				.evaluate((el) => getComputedStyle(el, "::before").backgroundColor);
-			expect(dot).not.toBe("rgba(0, 0, 0, 0)");
-		});
-	}
+		// The dot is a colour, not the text ink.
+		const dot = await page
+			.locator(`${ROW} .site-index__dot`)
+			.first()
+			.evaluate((el) => getComputedStyle(el, "::before").backgroundColor);
+		expect(dot).not.toBe("rgba(0, 0, 0, 0)");
+	});
 
 	test("a click on a row opens its blurb; the link and the dot do not", async ({ page, context }) => {
 		await page.goto(URL);

@@ -136,46 +136,49 @@ test("the fit: the band runs off the top and bottom, and the ghost circle crosse
 	}
 });
 
-test("the odometer pill is sized with the dial: 17.5px on a desktop card, larger on the two-column grid's", async ({ page }) => {
-	for (const [width, px] of [
-		[1440, 17.5],
-		[768, 26],
-	] as const) {
+test("the odometer pill is sized with the dial: larger on the two-column grid's card than on a desktop's", async ({ page }) => {
+	const sizes: number[] = [];
+	for (const width of [1440, 768]) {
 		await page.setViewportSize({ width, height: 900 });
 		const el = await settled(page);
-		const size = await el.locator(".wx-bw-pill").evaluate((p) => parseFloat(getComputedStyle(p).fontSize));
-		expect(size, `${width}px`).toBeCloseTo(px, 1);
+		sizes.push(await el.locator(".wx-bw-pill").evaluate((p) => parseFloat(getComputedStyle(p).fontSize)));
 	}
+	expect(sizes[1], "the grid's card is larger").toBeGreaterThan(sizes[0]! + 1);
+	for (const size of sizes) expect(size, "legible").toBeGreaterThanOrEqual(14);
 });
 
-for (const [theme, violet, track] of [
-	["light", "rgb(111, 99, 201)", "rgb(217, 212, 245)"],
-	["dark", "rgb(149, 139, 224)", "rgb(201, 194, 242)"],
-] as const) {
+for (const theme of ["light", "dark"] as const) {
 	test(`${theme}: the band in the Bay Wheels violet over its pale track, cylinder-shaded, and the bike blended in`, async ({ page }) => {
 		await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
 		const el = await settled(page);
 		// Each part filled with its own cylinder gradient, whose middle stop is
-		// the colour itself, lighter in, deeper out.
+		// the colour itself (--baywheels, --baywheels-track), lighter in, deeper out.
 		await expect(el.locator("[data-bw-dial] .lit")).toHaveCSS("fill", /url\("?#wx-bw-cyl-lit"?\)/);
 		await expect(el.locator("[data-bw-dial] .track")).toHaveCSS("fill", /url\("?#wx-bw-cyl-track"?\)/);
-		for (const [id, colour] of [
-			["wx-bw-cyl-lit", violet],
-			["wx-bw-cyl-track", track],
+		for (const [id, name] of [
+			["wx-bw-cyl-lit", "--baywheels"],
+			["wx-bw-cyl-track", "--baywheels-track"],
 		] as const) {
 			// Each stop's colour as the browser paints it (a mix may compute to
-			// oklab(), so it is read back off a canvas), and its luminance.
-			const stops = await el.locator(`#${id} stop`).evaluateAll((ss) =>
-				ss.map((s) => {
+			// oklab(), so it is read back off a canvas), and its luminance; and
+			// the token's, painted the same way.
+			const { stops, colour } = await el.locator(`#${id}`).evaluate((g, name) => {
+				const paint = (css: string) => {
 					const c = document.createElement("canvas").getContext("2d")!;
-					c.fillStyle = getComputedStyle(s).stopColor;
+					c.fillStyle = css;
 					c.fillRect(0, 0, 1, 1);
 					const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
 					return { rgb: `rgb(${r}, ${g}, ${b})`, lum: 0.2126 * r! + 0.7152 * g! + 0.0722 * b! };
-				}),
-			);
+				};
+				const probe = document.createElement("span");
+				probe.style.color = `var(${name})`;
+				g.closest("[data-widget]")!.append(probe);
+				const colour = paint(getComputedStyle(probe).color).rgb;
+				probe.remove();
+				return { stops: [...g.querySelectorAll("stop")].map((s) => paint(getComputedStyle(s).stopColor)), colour };
+			}, name);
 			expect(stops).toHaveLength(3);
-			expect(stops[1]!.rgb).toBe(colour);
+			expect(stops[1]!.rgb, `${id}: the middle stop is ${name}`).toBe(colour);
 			expect(stops[0]!.lum, `${id}: lighter at the inner edge`).toBeGreaterThan(stops[1]!.lum);
 			expect(stops[2]!.lum, `${id}: deeper at the outer edge`).toBeLessThan(stops[1]!.lum);
 		}

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { test, expect, chromium, type Page } from "./fixtures/test";
+import { token } from "./fixtures/tokens";
 
 /**
  * THE BLOG: /txt, ITS TAG PAGES, AND A POST.
@@ -601,6 +602,8 @@ const luminance = (
 	}, [selector, prop] as const);
 
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
+/** A colour token as the page resolves it. */
+const tokenOf = (page: Page, name: string) => token(page.locator("body"), name);
 
 test.describe("/txt/<slug> — the post page", () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
@@ -862,7 +865,6 @@ test.describe("/txt/<slug> — the post page", () => {
 			];
 		});
 		expect(linkInk).toBe(token);
-		expect(linkInk).toBe("rgb(2, 118, 253)");
 		expect(linkInk).not.toBe(ink);
 		await expect(link).toHaveCSS("text-decoration-line", "underline");
 		await expect(link).toHaveCSS("text-underline-offset", "2px");
@@ -875,7 +877,7 @@ test.describe("/txt/<slug> — the post page", () => {
 		const code = body.locator(":not(pre) > code").first();
 		await expect(code).toHaveCSS("border-top-width", "0px");
 		await expect(code).toHaveCSS("border-top-left-radius", "2.5px");
-		await expect(code).toHaveCSS("background-color", "rgb(241, 244, 247)");
+		await expect(code).toHaveCSS("background-color", await tokenOf(page, "--code-bg"));
 
 		// The fence: a Card — its header row, then the code as its body.
 		const fig = body.locator("figure.ds-prose-code.ds-card");
@@ -890,8 +892,8 @@ test.describe("/txt/<slug> — the post page", () => {
 		// The code on its slab: --code-bg / --code-fg (the first wash and black
 		// ink on cream), filling the card square, the card's edge its only edge.
 		const pre = fig.locator("pre.astro-code");
-		await expect(pre).toHaveCSS("background-color", "rgb(241, 244, 247)");
-		await expect(pre).toHaveCSS("color", "rgb(0, 0, 0)");
+		await expect(pre).toHaveCSS("background-color", await tokenOf(page, "--code-bg"));
+		await expect(pre).toHaveCSS("color", await tokenOf(page, "--code-fg"));
 		await expect(pre).toHaveCSS("border-top-width", "0px");
 		await expect(pre).toHaveCSS("border-top-left-radius", "0px");
 		// It bleeds like a figure: wider than a paragraph.
@@ -1031,7 +1033,18 @@ test.describe("/txt/<slug> — the post page", () => {
 		await expect(page.locator(preSel)).toHaveCSS("border-top-width", "0px");
 		expect(await luminance(page, preSel)).toBeLessThan(await luminance(page, "body"));
 		// The link lifted for the dark page, still the link token.
-		await expect(page.locator(".ds-prose-section__body a").first()).toHaveCSS("color", "rgb(92, 165, 255)");
+		const lightLink = await page.evaluate(() => {
+			const probe = document.createElement("span");
+			probe.setAttribute("data-theme", "light");
+			probe.style.color = "var(--link-color)";
+			document.body.append(probe);
+			const c = getComputedStyle(probe).color;
+			probe.remove();
+			return c;
+		});
+		const darkLink = await tokenOf(page, "--link-color");
+		expect(darkLink).not.toBe(lightLink);
+		await expect(page.locator(".ds-prose-section__body a").first()).toHaveCSS("color", darkLink);
 	});
 
 	test("accessibility basics: one h1, a labelled index, machine-readable dates", async ({

@@ -1,25 +1,19 @@
 import { test, expect } from "./fixtures/test";
+import { token } from "./fixtures/tokens";
 
 /**
  * THE DS TOOLTIP, on the catalogue's Tooltip section: hidden at rest, shown
  * under the pointer and on keyboard focus, and the label is the trigger's
  * accessible description either way. And Webography's --company-* dots,
- * pinned per theme to theme/design-system/src/tokens/themes/{light,dark}.css.
+ * each its own token, per theme (theme/design-system/src/tokens/themes/).
  */
 
+/** Each demo dot's label and its --company-* token. */
 const COMPANIES = {
-	light: {
-		Personal: "oklch(0.6 0.14 145)",
-		Yext: "oklch(0.54 0.15 298)",
-		Cohere: "oklch(0.62 0.15 28)",
-		"Drexel University": "oklch(0.74 0.14 88)",
-	},
-	dark: {
-		Personal: "oklch(0.7 0.14 145)",
-		Yext: "oklch(0.66 0.15 298)",
-		Cohere: "oklch(0.7 0.15 28)",
-		"Drexel University": "oklch(0.82 0.14 88)",
-	},
+	Personal: "--company-personal",
+	Yext: "--company-yext",
+	Cohere: "--company-cohere",
+	"Drexel University": "--company-drexel",
 } as const;
 
 test("shows on hover and on keyboard focus, and describes its trigger", async ({ page }) => {
@@ -53,16 +47,22 @@ test("ids are unique on the page", async ({ page }) => {
 	expect(new Set(ids).size).toBe(ids.length);
 });
 
-for (const [theme, colours] of Object.entries(COMPANIES)) {
-	test(`${theme}: the company colours`, async ({ page }) => {
-		await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
-		await page.goto("/design-system/");
-		await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-		for (const [label, colour] of Object.entries(colours)) {
+test("the company colours: each dot its own token, four distinct colours, re-resolved per theme", async ({ page }) => {
+	await page.goto("/design-system/");
+	const seen: Record<string, string[]> = {};
+	for (const theme of ["light", "dark"] as const) {
+		await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+		seen[theme] = [];
+		for (const [label, name] of Object.entries(COMPANIES)) {
 			// The bubble is hidden at rest, so out of the a11y tree: match it by text.
 			const bubble = page.locator(".ds-tooltip__bubble").getByText(label, { exact: true });
 			const dot = page.locator("[data-tooltip-demo] .ds-tooltip", { has: bubble }).locator(".ds-demo__dot");
+			const colour = await token(page.locator("body"), name, "background-color");
+			expect(colour, `${theme}: ${name} resolves`).not.toMatch(/^(|rgba\(0, 0, 0, 0\))$/);
 			await expect(dot).toHaveCSS("background-color", colour);
+			seen[theme].push(colour);
 		}
-	});
-}
+		expect(new Set(seen[theme]).size, `${theme}: four companies, four colours`).toBe(4);
+	}
+	expect(seen.dark, "the dark theme has its own").not.toEqual(seen.light);
+});
