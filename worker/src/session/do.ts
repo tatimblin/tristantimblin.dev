@@ -7,7 +7,7 @@
 // every change moves it a full TTL on.
 
 import { DurableObject } from "cloudflare:workers";
-import type { View } from "@whois/chat-protocol/session";
+import type { ViewPatch } from "@whois/chat-protocol/session";
 import { SessionState, shown, type SessionRecord } from "./core";
 
 const KEY = "session";
@@ -40,7 +40,7 @@ export class Session extends DurableObject {
 	begin() {
 		return this.rules.begin();
 	}
-	apply(patch: Partial<View>) {
+	apply(patch: ViewPatch) {
 		return this.rules.apply(patch);
 	}
 	finish(agent: unknown) {

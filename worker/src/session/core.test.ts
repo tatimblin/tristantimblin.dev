@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { parseSessionId, SESSION_TTL_MS, SessionId } from "@whois/chat-protocol/session";
+import { DEFAULT_PROMPT, DEFAULT_VIEW, parseSessionId, SESSION_TTL_MS, SessionId } from "@whois/chat-protocol/session";
 import { alive, changed, fresh, newSessionId } from "./core";
 import { sessionFor } from "./port";
 import { memorySessions } from "../../test-support/memory-session";
 
 describe("session rules", () => {
 	test("a new session is paper and lives a day", () => {
-		expect(fresh(1000)).toEqual({ view: { theme: "paper" }, expiresAt: 1000 + SESSION_TTL_MS });
+		expect(fresh(1000)).toEqual({ view: DEFAULT_VIEW, expiresAt: 1000 + SESSION_TTL_MS });
 	});
 	test("expired is gone", () => {
 		const r = fresh(0);
@@ -16,9 +16,15 @@ describe("session rules", () => {
 	});
 	test("a change merges, is checked, and pushes the expiry a full day from now", () => {
 		const r = changed(fresh(0), { theme: "night" }, 5000);
-		expect(r).toEqual({ view: { theme: "night" }, expiresAt: 5000 + SESSION_TTL_MS });
+		expect(r).toEqual({ view: { ...DEFAULT_VIEW, theme: "night" }, expiresAt: 5000 + SESSION_TTL_MS });
 		expect(() => changed(r, { theme: "neon" as never }, 6000)).toThrow();
 		expect(changed(null, { theme: "sky" }, 0).view.theme).toBe("sky");
+	});
+	test("the prompt changes setting by setting, and keeps the theme", () => {
+		const a = changed(changed(null, { theme: "night" }, 0), { prompt: { style: "rainbow" } }, 1);
+		const b = changed(a, { prompt: { accent: 76 } }, 2);
+		expect(b.view).toEqual({ theme: "night", prompt: { ...DEFAULT_PROMPT, style: "rainbow", accent: 76 } });
+		expect(() => changed(b, { prompt: { lines: 3 as never } }, 3)).toThrow();
 	});
 	test("ids are 128 random bits, base64url, and only ids pass", () => {
 		const a = newSessionId();

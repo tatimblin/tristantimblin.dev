@@ -3,7 +3,7 @@
 // change does. The contract (the view, the presets, the TTL) is
 // @whois/chat-protocol/session.
 
-import { DEFAULT_VIEW, SESSION_TTL_MS, View, type SessionView } from "@whois/chat-protocol/session";
+import { DEFAULT_VIEW, SESSION_TTL_MS, View, type SessionView, type ViewPatch } from "@whois/chat-protocol/session";
 import { b64url } from "../core/transcript";
 
 /** What a session keeps. `agent` is the conversation an agent is having in
@@ -22,12 +22,13 @@ export const fresh = (now: number): SessionRecord => ({ view: { ...DEFAULT_VIEW 
 /** The record, or null once it has expired (or never was). */
 export const alive = (r: SessionRecord | undefined | null, now: number): SessionRecord | null => (r && r.expiresAt > now ? r : null);
 
-/** A change to the view: merged over what's there (or a fresh record),
- *  checked by the view's schema, and the expiry pushed back to a full TTL
- *  from now. Throws for a patch the schema refuses. */
-export function changed(r: SessionRecord | null, patch: Partial<View>, now: number): SessionRecord {
+/** A change to the view: merged over what's there (or a fresh record), the
+ *  prompt setting by setting, checked by the view's schema, and the expiry
+ *  pushed back to a full TTL from now. Throws for a patch the schema refuses. */
+export function changed(r: SessionRecord | null, patch: ViewPatch, now: number): SessionRecord {
 	const base = r ?? fresh(now);
-	return { ...base, view: View.parse({ ...base.view, ...patch }), expiresAt: now + SESSION_TTL_MS };
+	const view = View.parse({ ...base.view, ...patch, prompt: { ...base.view.prompt, ...patch.prompt } });
+	return { ...base, view, expiresAt: now + SESSION_TTL_MS };
 }
 
 /** What a page is told: the view and when it expires. */
@@ -79,7 +80,7 @@ export class SessionState {
 
 	/** Changes the view (a new session if there was none), and tells every
 	 *  open page. */
-	async apply(patch: Partial<View>): Promise<SessionView> {
+	async apply(patch: ViewPatch): Promise<SessionView> {
 		const r = changed(await this.record(), patch, this.store.now());
 		await this.store.put(r);
 		this.store.told?.(shown(r));

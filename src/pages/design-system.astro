@@ -64,6 +64,7 @@ import { articlePath } from "../chat/sheet";
 import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 import { mediumDate } from "@whois/chat-protocol/format";
 import { SHARED_FOR } from "@whois/chat-protocol/session";
+import { promptAsList } from "../chat/cards/prompt";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -108,9 +109,10 @@ const edgeTokens = [
 // the variants they don't cover: a linked headline, linked rows.
 /** What the build-time twin draws: a kind's data, or for theme@1 the same
  *  card in stat's shape (the preset as the figure, its lifetime as the
- *  caption), so the twin template stays one shape. */
+ *  caption) and for prompt@1 in list's, so the twin template stays one shape. */
 const twinView = (t: { kind: string; data: unknown }) => {
 	const d = t.data as any;
+	if (t.kind === "prompt@1") return promptAsList(d);
 	return t.kind === "theme@1" ? { title: "theme", display: d.preset, caption: d.shared ? SHARED_FOR : undefined } : d;
 };
 const chatTwins = [
@@ -133,6 +135,8 @@ const chatTwins = [
 	{ key: "quote-line", kind: "quote@2", data: FIXTURES["quote@2"].full },
 	{ key: "theme-shared", kind: "theme@1", data: FIXTURES["theme@1"].full },
 	{ key: "theme-local", kind: "theme@1", data: FIXTURES["theme@1"].minimal },
+	{ key: "prompt-shared", kind: "prompt@1", data: FIXTURES["prompt@1"].full },
+	{ key: "prompt-local", kind: "prompt@1", data: FIXTURES["prompt@1"].minimal },
 ];
 
 // A sixteen-step sequencer row: which steps are on.
@@ -1389,12 +1393,12 @@ assertions:
 													<Anchor href={articlePath(d) ?? d.href}>{`${d.post} · ${mediumDate(d.date)}`}</Anchor>
 												</Mono>
 											</Blockquote>
-										) : t.kind === "list@1" ? (
+										) : t.kind === "list@1" || t.kind === "prompt@1" ? (
 											<Readout items={d.items} empty="none" newTab />
 										) : (
 											<Figure unit={d.unit} href={d.href} newTab>{d.display}</Figure>
 										)}
-										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
+										{d.items?.length && t.kind !== "list@1" && t.kind !== "prompt@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
 										{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
 									</CardBody>
 								</Card>

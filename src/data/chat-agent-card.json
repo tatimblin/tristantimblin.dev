@@ -127,6 +127,19 @@
 				"set the theme to night",
 				"reset the theme"
 			]
+		},
+		{
+			"id": "configure_prompt",
+			"name": "the prompt line",
+			"description": "Changes this chat page's prompt line the way a Powerlevel10k config does: style (lean or rainbow), lines (1 or 2), transient (whether answered questions keep only ❯) and accent (❯'s xterm-256 colour, or null for the theme's). Give only what changes; no arguments reads the current config. The change goes to the conversation's session, so anyone with its link sees it, for 24 hours after the last change. Draws the config as ~/.p10k.zsh.",
+			"tags": [
+				"write",
+				"session-view"
+			],
+			"examples": [
+				"typeset -g POWERLEVEL9K_PROMPT_CHAR_OK_VIINS_FOREGROUND=208",
+				"p10k configure --style rainbow --lines 1"
+			]
 		}
 	]
 }

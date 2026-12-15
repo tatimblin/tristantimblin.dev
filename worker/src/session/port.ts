@@ -7,7 +7,7 @@
 // A request that names no session (or a malformed id) gets a new one the
 // first time a tool needs it, and the answer says which (`used`).
 
-import { parseSessionId, type SessionView, type View } from "@whois/chat-protocol/session";
+import { parseSessionId, type SessionView, type ViewPatch } from "@whois/chat-protocol/session";
 import type { RequestSession } from "../core/ask";
 import { newSessionId, type SessionStart } from "./core";
 
@@ -15,7 +15,7 @@ import { newSessionId, type SessionStart } from "./core";
 export interface SessionStub {
 	read(): Promise<SessionView | null>;
 	begin(): Promise<SessionStart>;
-	apply(patch: Partial<View>): Promise<SessionView>;
+	apply(patch: ViewPatch): Promise<SessionView>;
 	finish(agent: unknown): Promise<SessionView | null>;
 	fetch(req: Request): Promise<Response>;
 }

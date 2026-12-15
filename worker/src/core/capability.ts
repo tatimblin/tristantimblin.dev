@@ -32,7 +32,7 @@ import { cleanDeep, cleanLine, cleanText } from "@whois/chat-protocol/sanitize";
 import { canonical } from "./transcript";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import type { Load, RpcInput, Source } from "./source";
-import type { SessionView, View } from "@whois/chat-protocol/session";
+import type { SessionView, ViewPatch } from "@whois/chat-protocol/session";
 import { EMOJI_ONLY, emojiForm, type EmojiKey } from "@whois/chat-protocol/voice";
 
 export type { Widget } from "@whois/chat-protocol/cards";
@@ -58,7 +58,7 @@ export interface ToolContext {
 /** A session as a tool sees it: its id, and a change to its view. */
 export interface SessionPort {
 	id: string;
-	apply(patch: Partial<View>): Promise<SessionView>;
+	apply(patch: ViewPatch): Promise<SessionView>;
 }
 
 /** What a call can see of the turn it's in. */

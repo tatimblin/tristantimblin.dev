@@ -2,25 +2,37 @@
 // The chat before first paint, on <html>: its look, data-preset
 // (theme/design-system/src/tokens/presets.css), from the tab's last
 // (sessionStorage PRESET_KEY, which src/chat/look.ts writes), else the
-// default; and the visitor's stage, data-chat-stage (src/chat/voice.ts),
+// default; its prompt line, data-p10k-* and --p10k-accent (look.ts
+// applyPrompt), from the tab's last (sessionStorage PROMPT_KEY); and the
+// visitor's stage, data-chat-stage (src/chat/voice.ts),
 // from the emoji questions they've sent (localStorage VOICE_KEY), so the
 // emoji keys and the input don't flash. Inline, so it runs on a load
 // and again after every swap onto a chat page (the tray's pages too, which
-// carry the chat behind them). The client then settles both.
-import { DEFAULT_PRESET, PRESETS } from "@whois/chat-protocol/session";
+// carry the chat behind them). The client then settles them.
+import { DEFAULT_PRESET, DEFAULT_PROMPT, PRESETS } from "@whois/chat-protocol/session";
 import { WORDS } from "@whois/chat-protocol/voice";
-import { PRESET_KEY } from "../../chat/look";
+import { PRESET_KEY, PROMPT_KEY, promptAttributes } from "../../chat/look";
 import { VOICE_KEY } from "../../chat/voice";
+
+const promptDefault = promptAttributes(DEFAULT_PROMPT);
 ---
 
-<script is:inline define:vars={{ key: PRESET_KEY, presets: PRESETS, fallback: DEFAULT_PRESET, voiceKey: VOICE_KEY, words: WORDS }}>
+<script is:inline define:vars={{ key: PRESET_KEY, presets: PRESETS, fallback: DEFAULT_PRESET, voiceKey: VOICE_KEY, words: WORDS, promptKey: PROMPT_KEY, promptDefault }}>
 	var p = fallback;
 	var n = 0;
+	var prompt = promptDefault;
 	try {
 		p = sessionStorage.getItem(key) || p;
 		n = Number(localStorage.getItem(voiceKey)) || 0;
+		prompt = JSON.parse(sessionStorage.getItem(promptKey) || "null") || prompt;
 	} catch (e) {}
 	var html = document.documentElement;
+	for (var a in promptDefault.attrs) {
+		var v = prompt.attrs && typeof prompt.attrs[a] === "string" ? prompt.attrs[a] : null;
+		if (v === null) html.removeAttribute(a);
+		else html.setAttribute(a, v);
+	}
+	if (typeof prompt.hex === "string") html.style.setProperty("--p10k-accent", prompt.hex);
 	html.setAttribute("data-preset", presets.indexOf(p) < 0 ? fallback : p);
 	html.setAttribute("data-chat-stage", n < 1 ? "tap" : n < words ? "emoji" : "type");
 </script>
