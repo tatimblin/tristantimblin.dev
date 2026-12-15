@@ -142,13 +142,13 @@ test.describe("/chat", () => {
 	test("opens with the intro, the prompt line and the suggestions, and an empty log", async ({ page }) => {
 		await open(page);
 		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tristan & other stories");
-		await expect(page.locator(".chat-about")).toHaveText("American computer programmer and human-computer interaction engineer.");
+		await expect(page.locator(".chat-about")).toContainText("Hi, I'm Tristan, an engineer at Amazon working on physical networking.");
+		await expect(page.locator(".chat-about").getByRole("link", { name: "[more]" })).toHaveAttribute("href", "/about/");
 		// The login banner: tight rows, its links, and a last login a day and a bit ago.
 		const motd = page.locator(".chat-motd");
-		await expect(motd.getByRole("link")).toHaveText(["/writing", "/projects", "github.com/tatimblin"]);
-		await expect(motd.getByRole("link", { name: "/writing" })).toHaveAttribute("href", "/txt/");
-		await expect(motd.getByRole("link", { name: "/projects" })).toHaveAttribute("href", "https://github.com/tatimblin?tab=repositories");
-		await expect(motd).toContainText(/Last login: \w{3}, \w{3} \d{1,2}, \d{2}:\d{2} from 192\.168\.1\.1/);
+		await expect(motd.getByRole("link")).toHaveText(["/txt", "github.com/tatimblin"]);
+		await expect(motd.getByRole("link", { name: "/txt" })).toHaveAttribute("href", "/txt/");
+		await expect(motd).toContainText(/Last login: \w{3}, \w{3} \d{1,2}, \d{2}:\d{2} from the Mission/);
 		expect((await motd.textContent())!.split("\n").filter((l) => !l.trim())).toEqual([]);
 		// The art is placeholder art, and a click on it focuses the prompt line.
 		// Through astro:assets: AVIF first, a WebP <img>, its 200x158 box set.
@@ -758,7 +758,7 @@ test.describe("/chat", () => {
 		expect(tree).toContain("You asked:");
 		expect(tree).toContain("how far have you biked?");
 		expect(tree).toContain("Tristan:");
-		expect(await page.getByRole("navigation", { name: "Suggested questions" }).ariaSnapshot()).not.toContain("›");
+		expect(await page.getByRole("navigation", { name: "Suggested questions" }).ariaSnapshot()).not.toContain("$");
 	});
 
 	test.describe("on a touch screen", () => {
@@ -779,19 +779,13 @@ test.describe("/chat", () => {
 			await shrinks(page, 390, 460);
 		});
 
-		test("typing (the keyboard up), the tray's peek steps aside and gives its room back; a tap opens it", async ({ page }) => {
+		test("no writing tray at the foot: the column keeps no room for one, typing or not", async ({ page }) => {
 			await open(page);
-			const peek = page.getByRole("link", { name: /^Open the writing/ });
-			await expect(peek).toBeVisible();
+			await expect(page.getByRole("link", { name: /^Open the writing/ })).toHaveCount(0);
 			const padded = () => page.locator(".chat-page").evaluate((el) => getComputedStyle(el).paddingBottom);
-			expect(await padded()).not.toBe("0px");
-			await input(page).focus();
-			await expect(peek).toBeHidden();
 			expect(await padded()).toBe("0px");
-			await input(page).blur();
-			await expect(peek).toBeVisible();
-			await peek.tap();
-			await expect(page).toHaveURL(/\/chat\/writing\/$/);
+			await input(page).focus();
+			expect(await padded()).toBe("0px");
 		});
 
 		test("a suggestion's bar redrawn: focus lands on the new bar, never the page, and the prompt line stays unfocused", async ({ page }) => {
@@ -989,7 +983,7 @@ test.describe("/chat", () => {
 			await expect(sheet(page)).toBeVisible();
 			expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept)).toBe(true);
 			await expect(page.locator("html")).toHaveAttribute("data-sheet-motion", "up");
-			// The tray's own box moves, from the peek up to the inset.
+			// The tray's own box moves, from the foot of the screen up to the inset.
 			await expect.poll(() => page.evaluate(() => (window as unknown as { __slides: string[] }).__slides)).toContain("::view-transition-group(chat-sheet) -ua-view-transition-group-anim-chat-sheet");
 			// The line, marked, in view in the sheet.
 			await expect(page.locator("html")).toHaveAttribute("data-sheet-found", "found");
@@ -1132,12 +1126,26 @@ test.describe("/chat", () => {
 			expect(await page.locator("[data-sheet-scroll]").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 		});
 	});
-	// THE WRITING TRAY (ChatLayout's peek, ChatTrayLayout, src/chat/sheet.ts,
-	// tray.ts, page.ts): docked at the foot of /chat as a peek; open, the
-	// index (/chat/writing/) and the posts picked from it swap inside it;
-	// closed, it goes back down to the peek, the chat as left.
+	// THE WRITING TRAY (ChatTrayLayout, src/chat/sheet.ts, tray.ts, page.ts):
+	// closed, nothing of it shows on /chat; open, the index (/chat/writing/)
+	// and the posts picked from it swap inside it; closed again, it goes back
+	// down off the screen, the chat as left.
 	test.describe("the writing tray", () => {
-		const peek = (page: Page) => page.getByRole("link", { name: /^Open the writing/ });
+		const peekLink = (page: Page) => page.getByRole("link", { name: /^Open the writing/ });
+		/** A link to the index, followed: the site's router takes it as it
+		 *  takes a quote card's. /chat no longer shows one of its own. */
+		const toIndex = (page: Page) =>
+			page.evaluate((href) => {
+				const a = Object.assign(document.createElement("a"), { href });
+				document.body.append(a);
+				a.click();
+				a.remove();
+			}, "/chat/writing/");
+		/** Back on the chat, the tray closed: no sheet, the prompt line there. */
+		const closed = async (page: Page) => {
+			await expect(sheet(page)).toHaveCount(0);
+			await expect(page.locator("#chat-form")).toBeVisible();
+		};
 		const sheet = (page: Page) => page.locator("[data-sheet]");
 		const rows = (page: Page) => page.locator("[data-writing-row]");
 		const motion = (page: Page) => page.locator("html");
@@ -1150,53 +1158,26 @@ test.describe("/chat", () => {
 			await expect(page.locator("html")).not.toHaveAttribute("data-astro-transition", /.*/);
 		}
 
-		/** The peek's box clears the prompt line's and the suggestions'. */
-		async function clearOfThePeek(page: Page) {
-			const p = (await peek(page).boundingBox())!;
-			const vh = page.viewportSize()!.height;
-			expect(Math.round(p.y + p.height)).toBe(vh);
-			expect(p.height).toBeLessThan(80);
-			for (const sel of ["#chat-form", "#chat-suggest"]) {
-				const b = (await page.locator(sel).boundingBox())!;
-				expect(b.y + b.height, `${sel} ends above the peek`).toBeLessThanOrEqual(p.y + 0.5);
+		test("closed, nothing of it shows on /chat, at a desktop's width or a phone's", async ({ page }) => {
+			for (const width of [1280, 390]) {
+				await page.setViewportSize({ width, height: 844 });
+				await open(page);
+				await expect(peekLink(page)).toHaveCount(0);
+				await expect(page.locator('a[href="/chat/writing/"]')).toHaveCount(0);
+				expect(await page.locator(".chat-page").evaluate((el) => getComputedStyle(el).paddingBottom)).toBe("0px");
+				// Only its origin, an unseen line at the foot that the open tray rises from.
+				const origin = page.locator("[data-tray-origin]");
+				expect(await origin.evaluate((el) => getComputedStyle(el).viewTransitionName)).toBe("chat-sheet");
+				expect((await origin.boundingBox())!.height).toBeLessThanOrEqual(1);
+				expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 			}
-			// With an answer drawn and scrolled to its foot, the transcript's
-			// last line is above it too.
-			await input(page).fill("help");
-			await input(page).press("Enter");
-			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
-			await page.locator("#chat-scroll").evaluate((el) => (el.scrollTop = el.scrollHeight));
-			const last = (await log(page).locator(".chat-turn").last().boundingBox())!;
-			expect(last.y + last.height).toBeLessThanOrEqual(p.y);
-		}
-
-		test("docked at the foot of /chat: a labelled link that covers nothing", async ({ page }) => {
-			await open(page);
-			await expect(peek(page)).toBeVisible();
-			await expect(peek(page)).toHaveAttribute("href", "/chat/writing/");
-			await expect(peek(page)).toContainText(/^writing · \d+ posts?$/);
-			const look = await peek(page).evaluate((el) => {
-				const s = getComputedStyle(el);
-				return { radius: s.borderTopLeftRadius, shadow: s.boxShadow, name: s.viewTransitionName };
-			});
-			expect(look.radius).not.toBe("0px");
-			expect(look.shadow).not.toBe("none");
-			expect(look.name).toBe("chat-sheet");
-			await clearOfThePeek(page);
 		});
 
-		test("at 390px the peek still clears the prompt line and the suggestions", async ({ page }) => {
-			await page.setViewportSize({ width: 390, height: 844 });
-			await open(page);
-			await clearOfThePeek(page);
-			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-		});
-
-		test("open → the index; pick → the post's sheet, as a quote card opens it; Back → the peek, the chat as left", async ({ page }) => {
+		test("open → the index; pick → the post's sheet, as a quote card opens it; Back → the chat as left", async ({ page }) => {
 			await open(page);
 			const before = await log(page).innerHTML();
 			await keep(page);
-			await peek(page).click();
+			await toIndex(page);
 			await expect(page).toHaveURL(/\/chat\/writing\/$/);
 			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "up");
 			await expect(sheet(page)).toBeVisible();
@@ -1227,25 +1208,24 @@ test.describe("/chat", () => {
 			await expect(page).toHaveURL(/\/chat\/$/);
 			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "down");
 			await expect(sheet(page)).toHaveCount(0);
-			await expect(peek(page)).toBeVisible();
+			await closed(page);
 			expect(await kept(page)).toBe(true);
 			expect(await log(page).innerHTML()).toBe(before);
 		});
 
-		test("a post picked from the index: × and Esc close to the peek, the chat as left", async ({ page }) => {
+		test("a post picked from the index: × and Esc close to the chat as left", async ({ page }) => {
 			await open(page);
 			await keep(page);
-			await peek(page).focus();
-			await page.keyboard.press("Enter");
+			await toIndex(page);
 			await expect(page).toHaveURL(/\/chat\/writing\/$/);
 			await rows(page).first().click();
 			await expect(page.locator(".post__prose")).toBeVisible();
 			await page.getByRole("link", { name: "Back to the chat" }).click();
 			await expect(page).toHaveURL(/\/chat\/$/);
-			await expect(peek(page)).toBeVisible();
+			await closed(page);
 			expect(await kept(page)).toBe(true);
 			await expect(suggestBar(page).getByRole("button").first()).toBeVisible();
-			await peek(page).click();
+			await toIndex(page);
 			await rows(page).first().click();
 			await expect(page.locator(".post__prose")).toBeVisible();
 			await page.keyboard.press("Escape");
@@ -1253,20 +1233,15 @@ test.describe("/chat", () => {
 			expect(await kept(page)).toBe(true);
 		});
 
-		test("Esc, the scrim and a drag down close it; a drag up on the peek opens it", async ({ page }) => {
+		test("Esc, the scrim and a drag down close it", async ({ page }) => {
 			await open(page);
-			await peek(page).click();
+			await toIndex(page);
 			await expect(sheet(page)).toBeVisible();
 			await page.keyboard.press("Escape");
 			await expect(page).toHaveURL(/\/chat\/$/);
 			await settled(page, false);
 
-			// A drag up on the peek.
-			const p = (await peek(page).boundingBox())!;
-			await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
-			await page.mouse.down();
-			await page.mouse.move(p.x + p.width / 2, p.y - 80, { steps: 5 });
-			await page.mouse.up();
+			await toIndex(page);
 			await settled(page, true);
 
 			// A tap on the scrim, above the tray.
@@ -1275,7 +1250,7 @@ test.describe("/chat", () => {
 			await settled(page, false);
 
 			// A drag down on the bar.
-			await peek(page).click();
+			await toIndex(page);
 			await settled(page, true);
 			const bar = (await page.locator("[data-sheet-bar]").boundingBox())!;
 			await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
@@ -1283,7 +1258,7 @@ test.describe("/chat", () => {
 			await page.mouse.move(bar.x + bar.width / 2, bar.y + 200, { steps: 5 });
 			await page.mouse.up();
 			await expect(page).toHaveURL(/\/chat\/$/);
-			await expect(peek(page)).toBeVisible();
+			await closed(page);
 		});
 
 		test("closes even before the arriving page's scripts have loaded (a slow network or runner)", async ({ page }) => {
@@ -1294,19 +1269,19 @@ test.describe("/chat", () => {
 				await new Promise((r) => setTimeout(r, 1500));
 				await route.continue();
 			});
-			await peek(page).click();
+			await toIndex(page);
 			await expect(sheet(page)).toBeVisible();
 			await page.keyboard.press("Escape");
 			await expect(page).toHaveURL(/\/chat\/$/, { timeout: 3000 });
 			await settled(page, false);
-			await peek(page).click();
+			await toIndex(page);
 			await settled(page, true);
 			await rows(page).first().click();
 			await expect(page.locator(".post__prose")).toBeVisible();
 			await page.getByRole("link", { name: "Back to the chat" }).click();
 			await expect(page).toHaveURL(/\/chat\/$/, { timeout: 3000 });
 			// Back, not a new entry: the history before /chat is the test's own start.
-			await expect(peek(page)).toBeVisible();
+			await closed(page);
 		});
 
 		test("loaded directly: the index over the chat's ground, canonical to /txt/, counted as /txt/; × goes to /chat", async ({ page }) => {
@@ -1317,18 +1292,15 @@ test.describe("/chat", () => {
 			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(0);
 			await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tristantimblin.dev/txt/");
 			await expect(page.locator('meta[name="hit-path"]')).toHaveAttribute("content", "/txt/");
-			// The peek's count is the index's.
-			const n = await rows(page).count();
 			await page.getByRole("link", { name: "Back to the chat" }).click();
 			await expect(page).toHaveURL(/\/chat\/$/);
-			await expect(peek(page)).toContainText(`writing · ${n} posts`);
 			await expect(suggestBar(page).getByRole("button").first()).toBeVisible({ timeout: 15_000 });
 		});
 
 		test("reduced motion: the tray opens and closes, without moving", async ({ page }) => {
 			await page.emulateMedia({ reducedMotion: "reduce" });
 			await open(page);
-			await peek(page).click();
+			await toIndex(page);
 			await expect(rows(page).first()).toBeVisible();
 			const still = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--duration-settle").trim());
 			expect(["0s", "0ms"]).toContain(still);
@@ -1336,13 +1308,13 @@ test.describe("/chat", () => {
 			await expect(page.locator(".post__prose")).toBeVisible();
 			await page.keyboard.press("Escape");
 			await expect(page).toHaveURL(/\/chat\/$/);
-			await expect(peek(page)).toBeVisible();
+			await closed(page);
 		});
 
 		test("at 390px the index reads with no sideways scroll", async ({ page }) => {
 			await page.setViewportSize({ width: 390, height: 844 });
 			await open(page);
-			await peek(page).click();
+			await toIndex(page);
 			await expect(rows(page).first()).toBeVisible();
 			expect(await page.locator("[data-sheet-scroll]").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 		});
@@ -1455,11 +1427,11 @@ test.describe("/chat", () => {
 		await expect(turns(page)).toHaveCount(0);
 	});
 
-	test("first paint: the input with its placeholder, the opening's line and five suggestions, no emoji", async ({ page }) => {
+	test("first paint: the input with its placeholder, the opening's comment and five suggestions, no emoji", async ({ page }) => {
 		await page.goto("/chat/");
 		await expect(input(page)).toBeVisible();
 		await expect(input(page)).toHaveAttribute("placeholder", "Ask about my rides, music, movies, writing…");
-		await expect(page.locator(".chat-intro-line")).toHaveText("Hi, I'm an uploaded copy of Tristan. Ask me something, or start with one of these.");
+		await expect(page.locator(".chat-intro-line")).toHaveText("# things people ask");
 		await expect(suggestBar(page).getByRole("button")).toHaveCount(5);
 		await expect(suggestBar(page)).toBeVisible();
 		await expect(page.getByRole("navigation", { name: "Ask in emoji" })).toHaveCount(0);
@@ -1471,11 +1443,11 @@ test.describe("/chat", () => {
 		await input(page).fill("how far have you biked?");
 		await input(page).press("Enter");
 		await expect(turns(page).last().locator(".chat-widget")).toBeVisible({ timeout: 15_000 });
-		// The opening's line goes once the conversation starts.
+		// The opening's comment goes once the conversation starts.
 		await expect(page.locator(".chat-intro-line")).toBeHidden();
 	});
 
-	test("the suggestions wear the accent, at 4.5:1 or more on every paper", async ({ page }) => {
+	test("the suggestions are in the ink, italic, at 4.5:1 or more on every paper", async ({ page }) => {
 		await open(page);
 		const ratios = await page.evaluate(() => {
 			const rgb = (css: string) => {
@@ -1497,6 +1469,7 @@ test.describe("/chat", () => {
 			return out;
 		});
 		for (const [at, r] of Object.entries(ratios)) expect(r, at).toBeGreaterThanOrEqual(4.5);
+		await expect(page.locator(".chat-suggestion").first()).toHaveCSS("font-style", "italic");
 	});
 
 	test("the suggestions move on: after the bike chip, mostly bike questions, never the one clicked", async ({ page }) => {

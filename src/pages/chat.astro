@@ -1,7 +1,7 @@
 ---
-// An uploaded Tristan, as a quiet terminal on paper: the art (a click
-// focuses the prompt), the name, a line about him, a login banner with the
-// ways out, then the prompt line, and the conversation under it. Notes:
+// Tristan, as a quiet terminal on paper: the art (a click focuses the
+// prompt), the name, a short bio with [more] to /about, a login banner with
+// the ways out, then the prompt line, and the conversation under it. Notes:
 // worker/README.md. The shell and the CSS are ChatLayout's (src/chat/chat.css);
 // the client is src/chat/client.ts. The look (paper, night, sky, matcha) is
 // data-preset on <html>, set by the set_theme tool through the session.
@@ -21,15 +21,13 @@ import "@whois/wobble-text/styles.css";
 // escaped so no string can close the script. Its data-stickers are the
 // drawings a sticker may use.
 const OPENING = JSON.stringify(chatOpening.events.find((e) => e.type === "suggest") ?? null).replace(/</g, "\\u003c");
-// The opening's plain line, over the first suggestions.
-const INTRO = chatOpening.events.find((e) => e.type === "text")?.delta;
 const STICKERS = JSON.stringify(chatOpening.stickers);
 
 ---
 
 <ChatLayout
 	title="Chat"
-	description="Ask an uploaded copy of Tristan about his bike rides, his music, his writing and more."
+	description="Ask Tristan about his bike rides, his music, his writing and more."
 	footer={false}
 	noindex
 >
@@ -41,12 +39,12 @@ const STICKERS = JSON.stringify(chatOpening.stickers);
 				</button>
 				<Heading as="h1" size={3} class="chat-title"><wobble-text scale="5" speed="0.3">Tristan &amp; other stories</wobble-text></Heading>
 				<p class="chat-about">
-					<wobble-text scale="1.6" speed="0.12">American computer programmer and human-computer interaction engineer.</wobble-text>
+					<wobble-text scale="1.6" speed="0.12">Hi, I'm Tristan, an engineer at Amazon working on physical networking. Before that I've built a range of interesting software products at startups and big tech. Outside work I draw and paint, and lately I've started creative writing.</wobble-text>
+					<a href="/about/" class="chat-more">[more]</a>
 				</p>
-				<pre class="chat-motd"><span class="chat-motd__ln" style="--ln: 3"> * Writing:   <a href="/txt/">/writing</a></span>
-<span class="chat-motd__ln" style="--ln: 4"> * Projects:  <a href="https://github.com/tatimblin?tab=repositories">/projects</a></span>
-<span class="chat-motd__ln" style="--ln: 5"> * Code:      <a href="https://github.com/tatimblin">github.com/tatimblin</a></span>
-<span class="chat-motd__ln chat-motd__last" style="--ln: 6">Last login: <span data-last-login></span> from 192.168.1.1</span></pre>
+				<pre class="chat-motd"><span class="chat-motd__ln" style="--ln: 3"> * Writing:   <a href="/txt/">/txt</a></span>
+<span class="chat-motd__ln" style="--ln: 4"> * Code:      <a href="https://github.com/tatimblin">github.com/tatimblin</a></span>
+<span class="chat-motd__ln chat-motd__last" style="--ln: 5">Last login: <span data-last-login></span> from the Mission</span></pre>
 			</header>
 			<!-- One scrollback, as a terminal's: the login above, then each
 			     question and its answer, then the live prompt. Not live:
@@ -88,7 +86,9 @@ const STICKERS = JSON.stringify(chatOpening.stickers);
 					<span class="chat-ghost" aria-hidden="true"></span>
 				</span>
 			</form>
-			{INTRO && <p class="chat-intro-line">{INTRO}</p>}
+			<!-- A shell comment over the first suggestions, until the
+			     conversation starts (and again after `clear`). -->
+			<p class="chat-intro-line"># things people ask</p>
 			<nav id="chat-suggest" class="chat-suggest" aria-label="Suggested questions"></nav>
 		</div>
 	</div>

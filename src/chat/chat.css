@@ -1,7 +1,7 @@
 /* THE CHAT'S STYLES: the /chat page (ChatLayout) and what its client draws
    at runtime (turns, tool lines, headings .th, widgets .chat-widget,
-   stickers), all under .chat-page; and the writing tray, docked on /chat as
-   its peek and open over the chat on its own pages (ChatTrayLayout,
+   stickers), all under .chat-page; and the writing tray, open over the chat
+   on its own pages (ChatTrayLayout,
    /chat/writing/ and /chat/<slug>/). A plain stylesheet, not a layout's
    scoped <style>, because the chat is drawn on both kinds of page (its
    live <main> is carried behind the open tray and must look the same), and
@@ -149,6 +149,16 @@
 .chat-page .chat-motd a:focus-visible {
 	text-decoration: underline;
 }
+/* The bio's way on to /about, in the ink like the banner's links. */
+.chat-page .chat-more {
+	color: var(--text-primary);
+	text-decoration: none;
+	white-space: nowrap;
+}
+.chat-page .chat-more:hover,
+.chat-page .chat-more:focus-visible {
+	text-decoration: underline;
+}
 /* The opening comes in a line at a time, top to bottom, as a terminal's
    login prints: the art, the name, the line about him, the banner's rows,
    the prompt line, the plain line and the suggestions. */
@@ -163,13 +173,13 @@
 	--ln: 2;
 }
 .chat-page .chat-form {
-	--ln: 7;
+	--ln: 6;
 }
 .chat-page .chat-intro-line {
-	--ln: 8;
+	--ln: 7;
 }
 .chat-page .chat-suggest {
-	--ln: 9;
+	--ln: 8;
 }
 .chat-page .chat-motd__last {
 	display: inline-block;
@@ -479,11 +489,18 @@
 .chat-page .chat-suggest:empty {
 	display: none;
 }
-/* The opening's plain line over the first suggestions, until the
-   conversation starts (and again after `clear`). */
+/* The opening's shell comment over the first suggestions, until the
+   conversation starts (and again after `clear`). It and the suggestions
+   sit in under the prompt, where the typed text starts (the ❯ and its
+   gap: 2ch). */
+.chat-page {
+	--chat-suggest-indent: 2ch;
+}
 .chat-page .chat-intro-line {
 	margin: var(--space-3) 0 0;
+	padding-inline-start: var(--chat-suggest-indent);
 	font-size: var(--font-size-0);
+	font-style: italic;
 	color: var(--text-secondary);
 }
 .chat-page .chat-log:not(:empty) ~ .chat-intro-line {
@@ -491,29 +508,18 @@
 }
 .chat-page .chat-suggest {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 0 var(--space-4);
+	flex-direction: column;
+	align-items: flex-start;
 	margin-block: var(--space-1) var(--space-4);
+	padding-inline-start: var(--chat-suggest-indent);
 }
-/* The suggestions in the prompt's accent, so they stand apart from the
-   answers' grey: as light a mix of the accent as keeps 12px text at 4.5:1
-   on the paper (measured per preset). On the light papers the accent alone
-   is ~3:1, so it's mixed toward the ink (70%: 4.6–4.7:1); on night, a tint
-   toward the paper (70%: 4.6:1); paper in the dark theme, nearly the
-   accent itself (95%: 4.9:1). Hover and focus take the accent whole. */
-.chat-page {
-	--chat-chip: color-mix(in oklab, var(--accent) 70%, var(--text-primary));
-}
-[data-preset="night"] .chat-page {
-	--chat-chip: color-mix(in oklab, var(--accent) 70%, var(--background));
-}
-[data-theme="dark"][data-preset="paper"] .chat-page {
-	--chat-chip: color-mix(in oklab, var(--accent) 95%, var(--background));
-}
+/* The suggestions as a shell's history: one a line, in the ink and in
+   italics, each after a plain $. No colour of their own. */
 .chat-page .chat-suggestion {
 	font: inherit;
 	font-size: var(--font-size-0);
-	color: var(--chat-chip);
+	font-style: italic;
+	color: var(--text-primary);
 	background: none;
 	border: 0;
 	padding: var(--space-1) 0;
@@ -523,14 +529,20 @@
 }
 .chat-page .chat-suggestion:hover,
 .chat-page .chat-suggestion:focus-visible {
-	color: var(--accent);
+	text-decoration: underline;
+	text-decoration-color: var(--text-secondary);
+	text-underline-offset: 0.2em;
 }
 /* The mark isn't part of the button's name (the alt text after the
    slash). */
 .chat-page .chat-suggestion::before {
-	content: "› ";
-	content: "› " / "";
-	color: var(--accent);
+	content: "$ ";
+	content: "$ " / "";
+	/* A box of its own, so a hover's underline stays off the mark. */
+	display: inline-block;
+	white-space: pre;
+	font-style: normal;
+	color: var(--text-secondary);
 }
 
 /* A heading: large text in the heading face. Its phrases ask questions
@@ -680,56 +692,19 @@
 	}
 }
 
-/* THE WRITING TRAY. Closed, it's the peek docked at the foot of /chat
-   (ChatLayout): the sheet's rounded top edge, its handle and a line of
-   label, its shadow cast up, --tray-peek tall (plus the phone's safe area);
-   the chat's column keeps that much clear at its foot, so the peek covers
-   nothing. On a touch screen, while the prompt line has the focus (the
-   on-screen keyboard is up), the peek steps aside and gives the room back.
-   Open, it's the sheet (ChatTrayLayout): from --sheet-inset to the foot of
-   the screen, over the chat it was opened from, carried over live and
-   dimmed behind a scrim (or, loaded directly, the chat's ground). */
-.chat-page--docked {
-	padding-block-end: calc(var(--tray-peek) + env(safe-area-inset-bottom));
-}
-.chat-tray-peek {
+/* THE WRITING TRAY. Closed, nothing of it shows on /chat: only its origin
+   (ChatLayout), an empty line at the foot of the screen that shares the
+   open sheet's view-transition-name, so the sheet rises from the foot and
+   goes back down to it. Open, it's the sheet (ChatTrayLayout): from
+   --sheet-inset to the foot of the screen, over the chat it was opened
+   from, carried over live and dimmed behind a scrim (or, loaded directly,
+   the chat's ground). */
+.chat-tray-origin {
 	position: fixed;
 	inset: auto 0 0;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-2);
-	block-size: calc(var(--tray-peek) + env(safe-area-inset-bottom));
-	padding-block-start: var(--space-2);
-	border-start-start-radius: var(--radius-sheet);
-	border-start-end-radius: var(--radius-sheet);
-	background: var(--background);
-	box-shadow: var(--shadow-sheet);
-	color: var(--text-secondary);
-	font-family: var(--font-ui);
-	font-size: var(--font-size-1);
-	text-decoration: none;
-	touch-action: none;
-	user-select: none;
-	cursor: grab;
+	block-size: 1px;
+	pointer-events: none;
 	view-transition-name: chat-sheet;
-	transition: color var(--duration-standard) var(--ease-standard);
-}
-.chat-tray-peek:hover,
-.chat-tray-peek:focus-visible {
-	color: var(--text-primary);
-}
-.chat-tray-peek:focus-visible {
-	outline: var(--focus-ring);
-	outline-offset: var(--focus-ring-inset);
-}
-@media (pointer: coarse) {
-	.chat-page--docked:has(.chat-input:focus) {
-		padding-block-end: 0;
-	}
-	.chat-page--docked:has(.chat-input:focus) ~ .chat-tray-peek {
-		display: none;
-	}
 }
 
 /* Behind the open tray: the chat's ground, the kept chat on it when there
@@ -803,9 +778,9 @@ html:has(.chat-sheet) {
 
 /* THE TRAY'S MOVES (src/chat/sheet.ts sets data-sheet-motion on <html>,
    on the page left and the page arriving, for these moves only). UP from
-   the peek and DOWN to it: the peek and the open sheet are one
-   view-transition-name, chat-sheet, so the browser's own move of its box
-   carries the sheet's top from the peek's line to the inset and back, each
+   the foot of the screen and DOWN to it: the tray's origin and the open
+   sheet are one view-transition-name, chat-sheet, so the browser's own move
+   of its box carries the sheet's top from the foot to the inset and back, each
    picture pinned to that top edge, at full size (no crossfade, which would
    show the chat through the sheet). Under it the page crossfades: the chat
    to the chat dimmed behind the tray, and back. Every other navigation (a

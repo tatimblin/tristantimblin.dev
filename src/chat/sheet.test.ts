@@ -34,7 +34,7 @@ describe("the sheet's paths", () => {
 		expect(sheetMove(at("/"), at("/chat/subhumans/"))).toBeNull();
 		expect(sheetMove(at("/chat/subhumans/"), at("/txt/subhumans/"))).toBeNull();
 		expect(sheetMove(at("/chat/"), at("/txt/subhumans/"))).toBeNull();
-		// The tray from its peek, and back to it.
+		// The tray up over the chat, and back down to it.
 		expect(sheetMove(at("/chat/"), at("/chat/writing/"))).toBe("up");
 		expect(sheetMove(at("/chat/writing/"), at("/chat/"))).toBe("down");
 		// Inside the open tray: a post picked from the index is a plain swap.

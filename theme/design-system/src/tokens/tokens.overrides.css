@@ -250,9 +250,6 @@
 	/* How far down the sheet stops: the chat stays in sight above it, a
 	   good gap on a desktop, less on a phone. */
 	--sheet-inset: clamp(var(--space-6), 8vh, var(--space-12));
-	/* The sheet closed: the peek of it docked at the foot of the screen,
-	   tall enough for the handle and a line of label. */
-	--tray-peek: var(--space-9);
 
 	/* The generated radius scale collapses onto the one corner: the design
 	   has a single radius, and a component that asks for a step still gets it.

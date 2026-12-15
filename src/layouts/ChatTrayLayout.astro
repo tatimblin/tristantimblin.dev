@@ -1,8 +1,8 @@
 ---
 // ChatTrayLayout — the sheet open over the chat: the writing index
 // (/chat/writing/) or a post (/chat/<slug>/, ChatArticleLayout), opened
-// from a quote card or picked from the index. Closed, the tray is the peek docked at the foot of the
-// chat (ChatLayout); open, it's a sheet a gap below the top of the screen
+// from a quote card or picked from the index. Closed, nothing of the tray
+// shows on the chat (ChatLayout); open, it's a sheet a gap below the top of the screen
 // (--sheet-inset), its top corners rounded, casting its shadow up
 // (--shadow-sheet) over what's behind it: the chat it was opened from,
 // carried over live and dimmed (`[data-sheet-backdrop]`, filled by
@@ -13,8 +13,8 @@
 //
 // Each page counts under, and is canonical to, its /txt twin (`hitPath`,
 // `canonical`), so the tray never splits a page's numbers. /chat/* is out of
-// the sitemap (astro.config) and the feeds. The moves (up from the peek,
-// down to it): src/chat/sheet.ts, src/chat/chat.css; the ways it closes:
+// the sitemap (astro.config) and the feeds. The moves (up from the foot of
+// the screen, down to it): src/chat/sheet.ts, src/chat/chat.css; the ways it closes:
 // src/chat/tray.ts.
 import type { ComponentProps } from "astro/types";
 import IconButton from "@whois/design-system/IconButton";
