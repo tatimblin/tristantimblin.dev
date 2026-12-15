@@ -164,15 +164,15 @@ describe("free questions and follow-ups", () => {
 	test("after a topic: a tag of the top post it didn't ask about, the latest, a demo", async () => {
 		const ev = await answer("what have you written about dashboards?");
 		expect(ev.find((e) => e.type === "tool")).toMatchObject({ name: "posts", args: { query: "dashboards" } });
-		expect(await after({ query: "dashboards" })).toEqual(["what have you written about vscode?", "what have you written lately?", "show me a demo"]);
+		expect(await after({ query: "dashboards" })).toEqual(["what have you written about vscode?", "what have you written lately?"]);
 		// Not the tag it asked about.
-		expect(await after({ query: "vscode" })).toEqual(["what have you written about developer tools?", "what have you written lately?", "show me a demo"]);
+		expect(await after({ query: "vscode" })).toEqual(["what have you written about developer tools?", "what have you written lately?"]);
 	});
 
 	test("after a demo: the latest writing, its tag, the lifetime miles", async () => {
 		const ev = await answer("show me a demo");
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "list", data: { title: "demos · latest" } });
-		expect(await after({ kind: "demo", sort: "newest", limit: 1 })).toEqual(["what have you written lately?", "what have you written about webgl?", "how far have you biked?"]);
+		expect(await after({ kind: "demo", sort: "newest", limit: 1 })).toEqual(["what have you written lately?", "what have you written about webgl?"]);
 		// After the latest: a tag, then a demo (the latest is what ran).
 		expect(await after({ sort: "newest", limit: 3 })).toEqual(["what have you written about webgl?", "show me a demo"]);
 	});

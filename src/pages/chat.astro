@@ -44,27 +44,55 @@ const ART = "/art/placeholder-temporary.png";
 <span class="chat-motd__ln" style="--ln: 2"> * Code:      <a href="https://github.com/tatimblin">github.com/tatimblin</a></span>
 <span class="chat-motd__ln chat-motd__last" style="--ln: 3">Last login: <span data-last-login></span> from 192.168.1.1</span></pre>
 			</header>
-			<form id="chat-form" class="chat-form" autocomplete="off">
-				<label for="chat-q" class="chat-label">
-					<span class="chat-prompt" aria-hidden="true"><span class="chat-prompt__who">guest@tristan:</span>~$</span>
-					<VisuallyHidden as="span">Ask Tristan a question</VisuallyHidden>
-				</label>
-				<input
-					id="chat-q"
-					name="q"
-					type="text"
-					class="chat-input"
-					autocapitalize="off"
-					autocorrect="off"
-					spellcheck="false"
-					enterkeyhint="send"
-				/>
-			</form>
-			<nav id="chat-suggest" class="chat-suggest" aria-label="Suggested questions"></nav>
-			<!-- Not live: answers stream in a word at a time, so each finished one
-			     is said once by the status region under it instead. -->
+			<!-- One scrollback, as a terminal's: the login above, then each
+			     question and its answer, then the live prompt. Not live:
+			     answers stream in a word at a time, so each finished one is
+			     said once by the status region under it instead. -->
 			<div id="chat-log" class="chat-log" role="log" aria-live="off" aria-busy="false" aria-label="Conversation"></div>
 			<VisuallyHidden as="div" id="chat-status" role="status" aria-live="polite" aria-atomic="true" />
+			<!-- The live prompt, two lines, as Powerlevel10k's lean prompt: who
+			     and where, then how the last answer went (src/chat/status.ts);
+			     under it the line itself. -->
+			<form id="chat-form" class="chat-form" autocomplete="off">
+				<p class="chat-status-line" aria-hidden="true">
+					<span class="chat-seg chat-seg--who">guest@tristan</span>
+					<span class="chat-seg chat-seg--dir">~/chat</span>
+					<span class="chat-seg chat-seg--session" data-seg-session hidden></span>
+					<span class="chat-seg__fill"></span>
+					<span class="chat-seg chat-seg--ok" data-seg-ok hidden></span>
+					<span class="chat-seg chat-seg--took" data-seg-took hidden></span>
+					<span class="chat-seg chat-seg--clock" data-seg-clock></span>
+				</p>
+				<label for="chat-q" class="chat-label">
+					<span class="chat-prompt" aria-hidden="true">❯</span>
+					<VisuallyHidden as="span">Ask Tristan a question</VisuallyHidden>
+				</label>
+				<!-- The emoji keys: until the emoji keyboard opens, the prompt
+				     line holds these instead of an input (src/chat/voice.ts).
+				     Each is named by the question it asks. -->
+				<nav id="chat-emoji" class="chat-emoji" aria-label="Ask in emoji">
+					{chatOpening.emoji.map((k) => (
+						<button type="button" class="chat-emoji__key" data-emoji={k.emoji} aria-label={k.label}>{k.emoji}</button>
+					))}
+				</nav>
+				<span class="chat-field">
+					<input
+						id="chat-q"
+						name="q"
+						type="text"
+						class="chat-input"
+						autocapitalize="off"
+						autocorrect="off"
+						spellcheck="false"
+						enterkeyhint="send"
+					/>
+					<!-- zsh-autosuggestions: the rest of a suggestion, dim, after
+					     what's typed (src/chat/ghost.ts). -->
+					<span class="chat-ghost" aria-hidden="true"></span>
+				</span>
+			</form>
+			<p class="chat-nudge" data-chat-nudge aria-live="polite"></p>
+			<nav id="chat-suggest" class="chat-suggest" aria-label="Suggested questions"></nav>
 		</div>
 	</div>
 	<script type="application/json" id="chat-opening" data-stickers={STICKERS} set:html={OPENING} />

@@ -135,7 +135,11 @@ const SKELETONS = [
 });
 
 test.describe("/chat", () => {
-	test.beforeEach(({ page }) => page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK));
+	test.beforeEach(async ({ page }) => {
+		await page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
+		// Typing open: the first steps (emoji only) have their own tests.
+		await page.addInitScript(() => localStorage.setItem("chat-voice", "3"));
+	});
 
 	test("opens with the intro, the prompt line and the suggestions, and an empty log", async ({ page }) => {
 		await open(page);
@@ -159,7 +163,13 @@ test.describe("/chat", () => {
 		const suggestions = suggestBar(page).getByRole("button");
 		await expect(suggestions).toHaveText(["how far have you biked?", "what are you listening to?", "what do you do?", "how many days did you train this week?", "what movie are you seeing next?", "what have you written lately?", "how much did you ride last month?", "help"]);
 		await expect(input(page)).toBeVisible();
-		await expect(page.locator(".chat-form .chat-prompt")).toHaveText("guest@tristan:~$");
+		// The live prompt, two lines as Powerlevel10k's lean prompt: who and
+		// where, the time; then ❯ and the line.
+		await expect(page.locator(".chat-form .chat-prompt")).toHaveText("❯");
+		await expect(page.locator(".chat-status-line")).toContainText(/^guest@tristan\s*~\/chat.*\d{2}:\d{2}$/);
+		// The live prompt is the scrollback's last line: under the log.
+		const [logBox, formBox] = [await log(page).boundingBox(), await page.locator("#chat-form").boundingBox()];
+		expect(formBox!.y).toBeGreaterThanOrEqual(logBox!.y + logBox!.height);
 	});
 
 	test("the profile suggestion draws a list of facts with its links", async ({ page }) => {
@@ -749,14 +759,14 @@ test.describe("/chat", () => {
 	test.describe("on a touch screen", () => {
 		test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-		test("the echoed questions and the input are 16px (no zoom on focus); the prompt stays the small accent label", async ({ page }) => {
+		test("the echoed questions and the input are 16px (no zoom on focus); the status line is the small one", async ({ page }) => {
 			await open(page);
 			await page.locator("#chat-suggest button", { hasText: "help" }).tap();
 			await expect(log(page).locator(".chat-echo")).toBeVisible({ timeout: 15_000 });
 			const sizes = await page.evaluate(() =>
-				[".chat-echo", ".chat-echo .chat-prompt", ".chat-form .chat-prompt", ".chat-input"].map((sel) => getComputedStyle(document.querySelector(sel)!).fontSize),
+				[".chat-echo", ".chat-echo .chat-prompt", ".chat-form .chat-prompt", ".chat-input", ".chat-status-line"].map((sel) => getComputedStyle(document.querySelector(sel)!).fontSize),
 			);
-			expect(sizes).toEqual(["16px", "11px", "11px", "16px"]);
+			expect(sizes).toEqual(["16px", "16px", "16px", "16px", "11px"]);
 		});
 
 		test("a visitor at the bottom stays there when the window shrinks", async ({ page }) => {
@@ -1354,8 +1364,7 @@ test.describe("/chat", () => {
 			await expect(page.locator("html")).toHaveAttribute("data-preset", "night");
 			await expect(page).toHaveURL(/\/chat\/\?s=[A-Za-z0-9_-]{22}$/);
 			// The paper itself changed, from the tokens.
-			const bg = await page.locator(".chat-page").evaluate((el) => getComputedStyle(el).backgroundColor);
-			expect(bg).toBe("rgb(16, 19, 26)");
+			await expect.poll(() => page.locator(".chat-page").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(16, 19, 26)");
 			// Someone else with the link sees it too.
 			const other = await browser.newPage();
 			await other.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
@@ -1391,6 +1400,145 @@ test.describe("/chat", () => {
 			await page.goto("/chat/?s=AAAAAAAAAAAAAAAAAAAAAA");
 			await expect(page).toHaveURL(/\/chat\/$/, { timeout: 15_000 });
 			expect(await preset(page)).toBe("paper");
+		});
+	});
+
+	test.describe("the prompt's config, as Powerlevel10k's", () => {
+		const html = (page: Page) => page.locator("html");
+
+		test("p10k configure asks here, then sends one command: rainbow, one line, orange, not transient; the link opens in it", async ({ page, browser }) => {
+			await open(page);
+			await expect(html(page)).toHaveAttribute("data-p10k-style", "lean");
+			await askTyped(page, "p10k configure");
+			await expect(page.getByRole("group", { name: "Prompt Style" })).toBeVisible();
+			for (const key of ["2", "1", "1", "n"]) {
+				await page.keyboard.press(key);
+			}
+			await expect(turns(page).nth(1).locator(".chat-echo")).toContainText("p10k configure --style rainbow --lines 1 --transient off --accent 208", { timeout: 15_000 });
+			await expect(log(page).getByRole("figure", { name: "~/.p10k.zsh" })).toBeVisible({ timeout: 15_000 });
+			await expect(html(page)).toHaveAttribute("data-p10k-style", "rainbow");
+			await expect(html(page)).toHaveAttribute("data-p10k-lines", "1");
+			await expect(html(page)).toHaveAttribute("data-p10k-transient", "off");
+			await expect(html(page)).toHaveAttribute("data-p10k-accent", "208");
+			// ❯ takes the colour, held dark enough to read on paper.
+			const lightness = await page.locator(".chat-form .chat-prompt").evaluate((el) => getComputedStyle(el).color);
+			expect(lightness).toMatch(/^oklch\(0\.55 /);
+			// One line: no status line's right side, no bracket.
+			await expect(page.locator("[data-seg-clock]")).toBeHidden();
+			// Not transient: an answered question keeps its whole prompt.
+			expect(await turns(page).first().locator(".chat-prompt").evaluate((el) => getComputedStyle(el, "::before").content)).toContain("guest@tristan");
+			await expect(page).toHaveURL(/\?s=[A-Za-z0-9_-]{22}$/);
+			const other = await browser.newPage();
+			await other.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
+			await other.goto(page.url());
+			await expect(other.locator("html")).toHaveAttribute("data-p10k-style", "rainbow", { timeout: 15_000 });
+			await other.close();
+		});
+
+		test("typeset sets one; cat ~/.p10k.zsh reads it back without asking; q quits the wizard; clear resets", async ({ page }) => {
+			await open(page);
+			const asked: string[] = [];
+			page.on("request", (r) => {
+				if (r.url() === `${ASK}/ask`) asked.push((r.postDataJSON() as { q: string }).q);
+			});
+			await askTyped(page, "typeset -g POWERLEVEL9K_PROMPT_CHAR_OK_VIINS_FOREGROUND=39");
+			await expect(html(page)).toHaveAttribute("data-p10k-accent", "39", { timeout: 15_000 });
+			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+			await askTyped(page, "cat ~/.p10k.zsh");
+			const card = turns(page).nth(1).getByRole("figure", { name: "~/.p10k.zsh" });
+			await expect(card).toContainText("POWERLEVEL9K_PROMPT_CHAR_OK_VIINS_FOREGROUND");
+			await expect(card).toContainText("39");
+			await askTyped(page, "p10k configure");
+			await expect(page.getByRole("group", { name: "Prompt Style" })).toBeVisible();
+			await page.keyboard.press("q");
+			await expect(turns(page).nth(2)).toContainText("Quit and do nothing.");
+			await expect(log(page)).toHaveAttribute("aria-busy", "false");
+			expect(asked).toHaveLength(1);
+			await askTyped(page, "clear");
+			await expect.poll(() => html(page).getAttribute("data-p10k-accent")).toBeNull();
+			await expect(html(page)).toHaveAttribute("data-p10k-style", "lean");
+		});
+	});
+
+	test("the prompt's status: ✔ and how long the last answer took; a ghost completes a suggestion; Ctrl+L clears", async ({ page }) => {
+		await open(page);
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(page.locator("[data-seg-ok]")).toHaveText("✔");
+		await expect(page.locator("[data-seg-took]")).toHaveText(/^\d+(\.\d)?s$/);
+		// The past question keeps only ❯, p10k's transient prompt.
+		await expect(turns(page).first().locator(".chat-prompt")).toHaveText("❯");
+		// zsh-autosuggestions: the rest of a suggestion, dim; → takes it.
+		await input(page).focus();
+		await page.keyboard.type("what are");
+		await expect(page.locator(".chat-ghost")).toHaveText("what are you listening to?");
+		await page.keyboard.press("ArrowRight");
+		await expect(input(page)).toHaveValue("what are you listening to?");
+		await expect(page.locator(".chat-ghost")).toHaveText("");
+		await input(page).fill("");
+		// Ctrl+L: the screen and the conversation, as `clear`.
+		await page.keyboard.press("Control+l");
+		await expect(turns(page)).toHaveCount(0);
+	});
+
+	test.describe("the first steps: emoji before words", () => {
+		// A first visit: nothing sent yet (this init script runs after the
+		// suite's, which opens typing).
+		test.beforeEach(({ page }) => page.addInitScript(() => localStorage.removeItem("chat-voice")));
+		const row = (page: Page) => page.getByRole("navigation", { name: "Ask in emoji" });
+		const lastAnswer = (page: Page) => turns(page).last().locator(".chat-answer");
+
+		test("tap, then emoji only, then words: each answer says a little more", async ({ page }) => {
+			const asked: unknown[] = [];
+			page.on("request", (r) => {
+				if (r.url() === `${ASK}/ask`) asked.push(r.postDataJSON());
+			});
+			await page.goto("/chat/");
+			// The prompt line holds the keys, not an input; no suggestions.
+			await expect(row(page).getByRole("button", { name: "how far have you biked?" })).toHaveText("🚲");
+			await expect(page.locator("#chat-form").getByRole("navigation", { name: "Ask in emoji" })).toBeVisible();
+			await expect(input(page)).toBeHidden();
+			await expect(suggestBar(page)).toBeHidden();
+			// A letter key points at the row.
+			await page.keyboard.press("h");
+			await expect(page.locator("[data-chat-nudge]")).toHaveText("🙅⌨️ 👆");
+			// Step 0: the mood alone, and no tool line.
+			await row(page).getByRole("button", { name: "how far have you biked?" }).click();
+			await expect(lastAnswer(page).locator(".chat-text")).toHaveText("🚲💨📈", { timeout: 15_000 });
+			await expect(lastAnswer(page).locator(".chat-tool")).toBeHidden();
+			await expect(log(page)).toHaveAttribute("aria-busy", "false");
+			// The input takes the keys' place, for emoji: words are answered
+			// here and never sent.
+			await expect(input(page)).toBeVisible();
+			await expect(row(page)).toBeHidden();
+			await expect(input(page)).toHaveAttribute("placeholder", /^😀⌨️/);
+			await input(page).fill("hello");
+			await input(page).press("Enter");
+			await expect(lastAnswer(page)).toHaveText("😀❓");
+			expect(asked).toHaveLength(1);
+			// Step 1: the key and a word.
+			await input(page).fill("🎧");
+			await input(page).press("Enter");
+			await expect(lastAnswer(page).locator(".chat-text")).toHaveText("🎧 now", { timeout: 15_000 });
+			await expect(log(page)).toHaveAttribute("aria-busy", "false");
+			// Step 2: the card's headline and the key.
+			await input(page).fill("🚲");
+			await input(page).press("Enter");
+			await expect(lastAnswer(page).locator(".chat-text")).toHaveText(/\S.* 🚲$/, { timeout: 15_000 });
+			await expect(log(page)).toHaveAttribute("aria-busy", "false");
+			expect(asked.map((b) => (b as { step?: number }).step)).toEqual([0, 1, 2]);
+			// Typing is open: the suggestions come, and it's kept.
+			await expect(suggestBar(page)).toBeVisible();
+			await expect(input(page)).not.toHaveAttribute("placeholder", /😀/);
+			expect(await page.evaluate(() => localStorage.getItem("chat-voice"))).toBe("3");
+		});
+
+		test("the 🎨 key asks for the next preset", async ({ page }) => {
+			await page.goto("/chat/");
+			await row(page).getByRole("button", { name: "theme night" }).click();
+			await expect(page.locator("html")).toHaveAttribute("data-preset", "night", { timeout: 15_000 });
+			await expect(lastAnswer(page).locator(".chat-text")).toHaveText("🎨✅");
+			await expect(turns(page).last().locator(".chat-question")).toHaveText("🎨🌙");
 		});
 	});
 
