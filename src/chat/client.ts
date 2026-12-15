@@ -58,9 +58,9 @@ export interface ChatElements {
 	art?: HTMLElement | null;
 	/** Where the login banner's date goes. */
 	lastLogin?: HTMLElement | null;
-	/** The emoji row: its keys ask before typing is open (voice.ts). */
+	/** The emoji keys in the prompt line: they ask until the input opens (voice.ts). */
 	emojiRow?: HTMLElement | null;
-	/** Where a letter key is nudged toward the row, while there's no input. */
+	/** Where a letter key is nudged toward the keys, while there is no input. */
 	nudge?: HTMLElement | null;
 }
 
@@ -241,7 +241,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	if (lastLogin) lastLogin.textContent = lastLoginText(new Date());
 	art?.addEventListener("click", () => (voices.stage() === "tap" ? emojiRow?.querySelector<HTMLElement>("button")?.focus() : line.focus()), { signal });
 
-	// The emoji row: a key asks its emoji (🎨 with the next preset's).
+	// The emoji keys: one asks its emoji (🎨 with the next preset's).
 	emojiRow?.addEventListener(
 		"click",
 		(e) => {
@@ -254,7 +254,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		},
 		{ signal },
 	);
-	// While there's no input, a letter key points at the row.
+	// While there is no input, a letter key points at the keys.
 	let nudged: ReturnType<typeof setTimeout> | undefined;
 	document.addEventListener(
 		"keydown",

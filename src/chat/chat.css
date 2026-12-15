@@ -729,48 +729,48 @@ html[data-sheet-motion="prev"]::view-transition-new(chat-tray-body) {
 	}
 }
 
-/* THE FIRST STEPS (src/chat/voice.ts). data-chat-stage on <html>: at
-   "tap" only the emoji row asks, at "emoji" the prompt line opens beside
-   it, and at "type" the row goes and the suggestions come. One line of
-   keys, never wrapping: a key that doesn't fit is clipped away. */
+/* THE FIRST STEPS (src/chat/voice.ts). data-chat-stage on <html>. At
+   "tap" the prompt line holds the emoji keys where its input will be: one
+   line of them after the prompt, never wrapping (a key that doesn't fit is
+   clipped away). At "emoji" the input takes their place, and at "type"
+   the suggestions come. */
 .chat-page .chat-emoji {
 	display: flex;
+	flex: 1;
 	flex-wrap: nowrap;
-	gap: var(--space-1);
+	align-self: center;
+	min-width: 0;
 	overflow: hidden;
-	margin-block: var(--space-2) var(--space-1);
 }
 .chat-page .chat-emoji__key {
 	flex: none;
-	min-width: calc(var(--font-size-5) + 2 * var(--space-3));
-	min-height: calc(var(--font-size-5) + 2 * var(--space-3));
+	min-width: calc(var(--font-size-4) + 2 * var(--space-1));
+	min-height: calc(var(--font-size-4) + 2 * var(--space-2));
 	padding: var(--space-1);
-	font-size: var(--font-size-5);
+	font-size: var(--font-size-4);
 	line-height: 1;
 	background: none;
-	border: var(--border);
-	border-color: transparent;
+	border: 0;
 	border-radius: var(--radius-box);
 	cursor: pointer;
-	transition: border-color var(--duration-standard) var(--ease-standard);
+	transition: transform var(--duration-standard) var(--ease-standard);
 }
 .chat-page .chat-emoji__key:hover {
-	border-color: var(--border-color);
+	transform: translateY(-2px);
 }
 .chat-page .chat-emoji__key:focus-visible {
 	outline: var(--focus-ring);
-	outline-offset: var(--focus-ring-offset);
+	outline-offset: calc(-1 * var(--focus-ring-offset));
 }
 .chat-page .chat-nudge {
 	margin: 0;
-	min-height: 1lh;
-	font-size: var(--font-size-5);
+	font-size: var(--font-size-4);
 }
 .chat-page .chat-nudge:empty {
-	min-height: 0;
+	display: none;
 }
-[data-chat-stage="tap"] .chat-page .chat-form,
-[data-chat-stage="type"] .chat-page :is(.chat-emoji, .chat-nudge),
+[data-chat-stage="tap"] .chat-page .chat-input,
+:is([data-chat-stage="emoji"], [data-chat-stage="type"]) .chat-page :is(.chat-emoji, .chat-nudge),
 :is([data-chat-stage="tap"], [data-chat-stage="emoji"]) .chat-page .chat-suggest {
 	display: none;
 }

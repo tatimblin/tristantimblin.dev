@@ -44,19 +44,19 @@ const ART = "/art/placeholder-temporary.png";
 <span class="chat-motd__ln" style="--ln: 2"> * Code:      <a href="https://github.com/tatimblin">github.com/tatimblin</a></span>
 <span class="chat-motd__ln chat-motd__last" style="--ln: 3">Last login: <span data-last-login></span> from 192.168.1.1</span></pre>
 			</header>
-			<!-- The emoji row: before typing is open, how the visitor asks
-			     (src/chat/voice.ts). Each key is named by the question it asks. -->
-			<nav id="chat-emoji" class="chat-emoji" aria-label="Ask in emoji">
-				{chatOpening.emoji.map((k) => (
-					<button type="button" class="chat-emoji__key" data-emoji={k.emoji} aria-label={k.label}>{k.emoji}</button>
-				))}
-			</nav>
-			<p class="chat-nudge" data-chat-nudge aria-live="polite"></p>
 			<form id="chat-form" class="chat-form" autocomplete="off">
 				<label for="chat-q" class="chat-label">
 					<span class="chat-prompt" aria-hidden="true"><span class="chat-prompt__who">guest@tristan:</span>~$</span>
 					<VisuallyHidden as="span">Ask Tristan a question</VisuallyHidden>
 				</label>
+				<!-- The emoji keys: until the emoji keyboard opens, the prompt
+				     line holds these instead of an input (src/chat/voice.ts).
+				     Each is named by the question it asks. -->
+				<nav id="chat-emoji" class="chat-emoji" aria-label="Ask in emoji">
+					{chatOpening.emoji.map((k) => (
+						<button type="button" class="chat-emoji__key" data-emoji={k.emoji} aria-label={k.label}>{k.emoji}</button>
+					))}
+				</nav>
 				<input
 					id="chat-q"
 					name="q"
@@ -68,6 +68,7 @@ const ART = "/art/placeholder-temporary.png";
 					enterkeyhint="send"
 				/>
 			</form>
+			<p class="chat-nudge" data-chat-nudge aria-live="polite"></p>
 			<nav id="chat-suggest" class="chat-suggest" aria-label="Suggested questions"></nav>
 			<!-- Not live: answers stream in a word at a time, so each finished one
 			     is said once by the status region under it instead. -->

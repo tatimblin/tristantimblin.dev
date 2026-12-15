@@ -1410,8 +1410,9 @@ test.describe("/chat", () => {
 				if (r.url() === `${ASK}/ask`) asked.push(r.postDataJSON());
 			});
 			await page.goto("/chat/");
-			// Only the row: no prompt line, no suggestions.
+			// The prompt line holds the keys, not an input; no suggestions.
 			await expect(row(page).getByRole("button", { name: "how far have you biked?" })).toHaveText("🚲");
+			await expect(page.locator("#chat-form").getByRole("navigation", { name: "Ask in emoji" })).toBeVisible();
 			await expect(input(page)).toBeHidden();
 			await expect(suggestBar(page)).toBeHidden();
 			// A letter key points at the row.
@@ -1422,8 +1423,10 @@ test.describe("/chat", () => {
 			await expect(lastAnswer(page).locator(".chat-text")).toHaveText("🚲💨📈", { timeout: 15_000 });
 			await expect(lastAnswer(page).locator(".chat-tool")).toBeHidden();
 			await expect(log(page)).toHaveAttribute("aria-busy", "false");
-			// The input opens, for emoji: words are answered here and never sent.
+			// The input takes the keys' place, for emoji: words are answered
+			// here and never sent.
 			await expect(input(page)).toBeVisible();
+			await expect(row(page)).toBeHidden();
 			await expect(input(page)).toHaveAttribute("placeholder", /^😀⌨️/);
 			await input(page).fill("hello");
 			await input(page).press("Enter");
@@ -1440,8 +1443,7 @@ test.describe("/chat", () => {
 			await expect(lastAnswer(page).locator(".chat-text")).toHaveText(/\S.* 🚲$/, { timeout: 15_000 });
 			await expect(log(page)).toHaveAttribute("aria-busy", "false");
 			expect(asked.map((b) => (b as { step?: number }).step)).toEqual([0, 1, 2]);
-			// Typing is open: the row goes, the suggestions come, and it's kept.
-			await expect(row(page)).toBeHidden();
+			// Typing is open: the suggestions come, and it's kept.
 			await expect(suggestBar(page)).toBeVisible();
 			await expect(input(page)).not.toHaveAttribute("placeholder", /😀/);
 			expect(await page.evaluate(() => localStorage.getItem("chat-voice"))).toBe("3");

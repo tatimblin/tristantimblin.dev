@@ -3,15 +3,16 @@
 // localStorage, so a visitor who has unlocked typing keeps it on their next
 // visit, and it names the stage:
 //
-//   tap    nothing sent yet: the emoji row only, no input. A letter key
-//          nudges toward the row.
-//   emoji  the input is open, for emoji: words get "😀❓" here, never sent
-//          and not counted. Its placeholder points at the emoji keyboard.
+//   tap    nothing sent yet: the prompt line holds the emoji keys where
+//          its input will be. A letter key nudges toward them.
+//   emoji  the input takes the keys' place, for emoji: words get "😀❓"
+//          here, never sent and not counted. Its placeholder points at the
+//          emoji keyboard.
 //   type   WORDS emoji questions on: everything is open.
 //
 // The stage is data-chat-stage on <html>, set before first paint by an
-// inline script (chat.astro) from the same key, so the row and the input
-// don't flash; chat.css shows each stage's controls.
+// inline script (ChatPreset.astro) from the same key, so the keys and the
+// input don't flash; chat.css shows each stage's controls.
 
 import { EMOJI_ONLY, KEYBOARD_HINT, WORDS, type Step } from "@whois/chat-protocol/voice";
 
