@@ -170,6 +170,14 @@
 	margin: 0;
 	overflow-wrap: anywhere;
 }
+/* What the visitor typed: body size, on a faint wash the width of the
+   column, as a terminal marks its input lines apart from the output. */
+.chat-page .chat-echo {
+	margin-inline: calc(-1 * var(--space-2));
+	padding: var(--space-1) var(--space-2);
+	border-radius: var(--radius-box);
+	background: var(--wash-1);
+}
 /* Everything an answer draws sits two cells in, under the question. */
 .chat-page .chat-answer {
 	padding-inline-start: var(--chat-indent);
@@ -335,7 +343,6 @@
 	overflow: hidden;
 	white-space: pre;
 	pointer-events: none;
-	font-size: var(--font-size-3);
 	color: var(--text-tertiary);
 }
 .chat-page .chat-ghost__typed {
@@ -388,7 +395,6 @@
 	background: none;
 	color: var(--text-primary);
 	font: inherit;
-	font-size: var(--font-size-3);
 	caret-color: var(--accent);
 	caret-shape: block;
 	outline: none;
@@ -514,17 +520,6 @@
 .chat-page .chat-p10k-answer {
 	margin: 0;
 	color: var(--text-secondary);
-}
-
-/* A phone zooms into an input under 16px when it's focused, so on a
-   touch screen the prompt line is 16px, and the questions echoed above
-   it (and the one queued) match it. */
-@media (pointer: coarse) {
-	.chat-page .chat-form,
-	.chat-page .chat-echo,
-	.chat-page .chat-queued {
-		font-size: var(--font-size-3);
-	}
 }
 
 /* The page's own controls take the DS focus ring (control.css's). */

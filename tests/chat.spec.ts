@@ -759,14 +759,14 @@ test.describe("/chat", () => {
 	test.describe("on a touch screen", () => {
 		test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-		test("the echoed questions and the input are 16px (no zoom on focus); the status line is the small one", async ({ page }) => {
+		test("the echoed questions and the input are body size; the status line is the small one", async ({ page }) => {
 			await open(page);
 			await page.locator("#chat-suggest button", { hasText: "help" }).tap();
 			await expect(log(page).locator(".chat-echo")).toBeVisible({ timeout: 15_000 });
 			const sizes = await page.evaluate(() =>
 				[".chat-echo", ".chat-echo .chat-prompt", ".chat-form .chat-prompt", ".chat-input", ".chat-status-line"].map((sel) => getComputedStyle(document.querySelector(sel)!).fontSize),
 			);
-			expect(sizes).toEqual(["16px", "16px", "16px", "16px", "11px"]);
+			expect(sizes).toEqual(["12px", "12px", "12px", "12px", "11px"]);
 		});
 
 		test("a visitor at the bottom stays there when the window shrinks", async ({ page }) => {
