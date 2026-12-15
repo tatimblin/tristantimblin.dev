@@ -37,9 +37,8 @@ describe("the sheet's paths", () => {
 		// The tray from its peek, and back to it.
 		expect(sheetMove(at("/chat/"), at("/chat/writing/"))).toBe("up");
 		expect(sheetMove(at("/chat/writing/"), at("/chat/"))).toBe("down");
-		// Inside the open tray: a post picked from the index, and back.
-		expect(sheetMove(at("/chat/writing/"), at("/chat/subhumans/"))).toBe("next");
-		expect(sheetMove(at("/chat/subhumans/"), at("/chat/writing/"))).toBe("prev");
+		// Inside the open tray: a post picked from the index is a plain swap.
+		expect(sheetMove(at("/chat/writing/"), at("/chat/subhumans/"))).toBeNull();
 		expect(sheetMove(at("/chat/writing/"), at("/txt/"))).toBeNull();
 	});
 });

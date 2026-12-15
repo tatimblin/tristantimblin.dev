@@ -3,8 +3,7 @@
 // (a real link to /chat/), Esc, a tap on the scrim, and a drag down on the
 // bar. A tray that came up over the chat closes back through history to it,
 // so the chat comes back as left (page.ts); one loaded directly goes to
-// /chat/ as a link. On a post, the bar's ← goes back to the index: Back
-// when the post was picked from it, else the index as a link.
+// /chat/ as a link.
 //
 // Every one of them is a listener on the document, bound once (booted by
 // /chat's own script as well as the tray's, so they're there before the
@@ -14,7 +13,7 @@
 // on screen, and an Esc or a tap in between would be lost.
 
 import { onPage } from "@whois/design-system/lib/lifecycle";
-import { backIsWriting, chatBehind, closeTray, isTray, watchSheetMoves } from "./sheet";
+import { chatBehind, closeTray, isTray, watchSheetMoves } from "./sheet";
 
 /** How far down the bar is dragged before it lets go and closes. */
 const DRAG_CLOSE = 96;
@@ -48,14 +47,10 @@ export function bootTray() {
 			if (!at || !openTray()) return;
 			if (at.closest("[data-sheet-scrim]")) return closeTray();
 			if (!plainClick(e)) return;
-			// Otherwise each link's own way: the router's move to /chat/, or on
-			// to the index.
+			// Otherwise the link's own way: the router's move to /chat/.
 			if (at.closest("[data-sheet-close]") && chatBehind()) {
 				e.preventDefault();
 				closeTray();
-			} else if (at.closest("[data-sheet-back]") && backIsWriting()) {
-				e.preventDefault();
-				history.back();
 			}
 		},
 		{ capture: true },

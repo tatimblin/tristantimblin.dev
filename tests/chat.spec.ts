@@ -1188,7 +1188,7 @@ test.describe("/chat", () => {
 			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 		});
 
-		test("open → the index; pick → the post inside the tray; Back → the index; Back → the peek, the chat as left", async ({ page }) => {
+		test("open → the index; pick → the post's sheet, as a quote card opens it; Back → the peek, the chat as left", async ({ page }) => {
 			await open(page);
 			const before = await log(page).innerHTML();
 			await keep(page);
@@ -1210,17 +1210,15 @@ test.describe("/chat", () => {
 
 			await rows(page).nth(1).click();
 			await expect(page).toHaveURL(/\/chat\/[a-z0-9-]+\/$/);
-			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "next");
+			await expect(motion(page)).not.toHaveAttribute("data-sheet-motion", /.*/);
 			await expect(sheet(page)).toHaveCount(1);
 			await expect(page.locator(".post__prose")).toBeVisible();
-			await expect(page.getByRole("link", { name: "Back to the writing" })).toBeVisible();
+			// The quote card's sheet: no way back to the index, the chat behind.
+			await expect(page.getByRole("link", { name: "Back to the writing" })).toHaveCount(0);
+			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(1);
 			expect(await kept(page)).toBe(true);
 
-			await page.goBack();
-			await expect(page).toHaveURL(/\/chat\/writing\/$/);
-			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "prev");
-			await expect(rows(page).first()).toBeVisible();
-
+			// The post replaced the index: Back is the chat.
 			await page.goBack();
 			await expect(page).toHaveURL(/\/chat\/$/);
 			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "down");
@@ -1230,7 +1228,7 @@ test.describe("/chat", () => {
 			expect(await log(page).innerHTML()).toBe(before);
 		});
 
-		test("the tray's ← goes Back to the index a post was picked from; × from any depth closes to the peek", async ({ page }) => {
+		test("a post picked from the index: × and Esc close to the peek, the chat as left", async ({ page }) => {
 			await open(page);
 			await keep(page);
 			await peek(page).focus();
@@ -1238,16 +1236,17 @@ test.describe("/chat", () => {
 			await expect(page).toHaveURL(/\/chat\/writing\/$/);
 			await rows(page).first().click();
 			await expect(page.locator(".post__prose")).toBeVisible();
-			await page.getByRole("link", { name: "Back to the writing" }).click();
-			await expect(page).toHaveURL(/\/chat\/writing\/$/);
-			// Back, not a new entry: Forward is the post again.
-			await page.goForward();
-			await expect(page.locator(".post__prose")).toBeVisible();
 			await page.getByRole("link", { name: "Back to the chat" }).click();
 			await expect(page).toHaveURL(/\/chat\/$/);
 			await expect(peek(page)).toBeVisible();
 			expect(await kept(page)).toBe(true);
 			await expect(suggestBar(page).getByRole("button").first()).toBeVisible();
+			await peek(page).click();
+			await rows(page).first().click();
+			await expect(page.locator(".post__prose")).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(page).toHaveURL(/\/chat\/$/);
+			expect(await kept(page)).toBe(true);
 		});
 
 		test("Esc, the scrim and a drag down close it; a drag up on the peek opens it", async ({ page }) => {
@@ -1320,14 +1319,6 @@ test.describe("/chat", () => {
 			await expect(page).toHaveURL(/\/chat\/$/);
 			await expect(peek(page)).toContainText(`writing · ${n} posts`);
 			await expect(suggestBar(page).getByRole("button").first()).toBeVisible({ timeout: 15_000 });
-		});
-
-		test("a post loaded directly: its ← goes on to the index, in the tray", async ({ page }) => {
-			await page.goto("/chat/subhumans/");
-			await page.getByRole("link", { name: "Back to the writing" }).click();
-			await expect(page).toHaveURL(/\/chat\/writing\/$/);
-			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "prev");
-			await expect(rows(page).first()).toBeVisible();
 		});
 
 		test("reduced motion: the tray opens and closes, without moving", async ({ page }) => {

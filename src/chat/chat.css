@@ -731,15 +731,6 @@ html:has(.chat-sheet) {
 	border-radius: var(--space-1);
 	background: var(--text-tertiary);
 }
-.chat-sheet__back {
-	grid-column: 1;
-	justify-self: start;
-	cursor: pointer;
-}
-/* The DS arrow points forward; back is the way it doesn't. */
-.chat-sheet__back svg {
-	scale: -1 1;
-}
 .chat-sheet__close {
 	grid-column: 3;
 	justify-self: end;
@@ -774,10 +765,8 @@ html:has(.chat-sheet) {
    carries the sheet's top from the peek's line to the inset and back, each
    picture pinned to that top edge, at full size (no crossfade, which would
    show the chat through the sheet). Under it the page crossfades: the chat
-   to the chat dimmed behind the tray, and back. NEXT and PREV, between the
-   index and a post inside the open tray: the tray stays put and its content
-   (named chat-tray-body for these moves only) slides out one way as the new
-   slides in. Every other navigation keeps the browser's crossfade; under
+   to the chat dimmed behind the tray, and back. Every other navigation (a
+   post picked from the index, too) keeps the browser's crossfade; under
    reduced motion nothing moves (--duration-settle is 0s, and the rule
    below). Here, not in a layout, because a move's pseudo-elements are
    styled by the page arriving: the move down arrives at /chat. */
@@ -788,48 +777,9 @@ html[data-sheet-motion]::view-transition-group(chat-sheet) {
 	animation-duration: var(--duration-settle);
 	animation-timing-function: var(--ease-standard);
 }
-html:is([data-sheet-motion="up"], [data-sheet-motion="down"])::view-transition-old(chat-sheet),
-html:is([data-sheet-motion="up"], [data-sheet-motion="down"])::view-transition-new(chat-sheet) {
+html[data-sheet-motion]::view-transition-old(chat-sheet),
+html[data-sheet-motion]::view-transition-new(chat-sheet) {
 	animation: none;
-}
-html:is([data-sheet-motion="next"], [data-sheet-motion="prev"]) .chat-sheet__scroll {
-	view-transition-name: chat-tray-body;
-}
-@keyframes tray-out-start {
-	to {
-		opacity: 0;
-		transform: translateX(-25%);
-	}
-}
-@keyframes tray-in-end {
-	from {
-		opacity: 0;
-		transform: translateX(25%);
-	}
-}
-@keyframes tray-out-end {
-	to {
-		opacity: 0;
-		transform: translateX(25%);
-	}
-}
-@keyframes tray-in-start {
-	from {
-		opacity: 0;
-		transform: translateX(-25%);
-	}
-}
-html[data-sheet-motion="next"]::view-transition-old(chat-tray-body) {
-	animation: tray-out-start var(--duration-swap) var(--ease-standard) both;
-}
-html[data-sheet-motion="next"]::view-transition-new(chat-tray-body) {
-	animation: tray-in-end var(--duration-swap) var(--ease-standard) both;
-}
-html[data-sheet-motion="prev"]::view-transition-old(chat-tray-body) {
-	animation: tray-out-end var(--duration-swap) var(--ease-standard) both;
-}
-html[data-sheet-motion="prev"]::view-transition-new(chat-tray-body) {
-	animation: tray-in-start var(--duration-swap) var(--ease-standard) both;
 }
 @media (prefers-reduced-motion: reduce) {
 	html[data-sheet-motion]::view-transition-group(*),
