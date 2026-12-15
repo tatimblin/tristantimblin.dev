@@ -45,9 +45,9 @@ type ModelLabel = keyof typeof MODEL_LABELS;
  *  (ai/claude.ts) answers for it now and then. */
 const SERVED: Record<ModelLabel, string[]> = { sonnet: ["claude-sonnet-5-5", "claude-sonnet-5"], haiku: ["claude-haiku-5-5"] };
 
-/** What one typed turn costs on average, in USD (worker/docs/archive/PLAN.md "Cost
- *  and limits"), for the estimate printed before a run. The ceiling uses
- *  the budget's per-turn reservation (budget/pricing.ts). */
+/** What one typed turn costs on average, in USD, for the estimate printed
+ *  before a run. The ceiling uses the budget's per-turn reservation
+ *  (budget/pricing.ts). */
 const TURN_USD: Record<ModelLabel, number> = { sonnet: 0.01, haiku: 0.0005 };
 
 export interface RunOptions {
