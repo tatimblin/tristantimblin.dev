@@ -33,7 +33,7 @@ export function position(d: Pick<TrackData, "playing" | "progressMs" | "duration
 }
 
 /** The bar and the times, or null when the card has no length to measure by. */
-function progress(d: TrackData, now: number): HTMLElement | null {
+export function progress(d: TrackData, now: number): HTMLElement | null {
 	if (!d.durationMs) return null;
 	const at = position(d, now) ?? 0;
 	const share = Math.min(1, at / d.durationMs);

@@ -158,7 +158,7 @@ describe("end to end: a hostile track name", () => {
 		track: `‮evil${ESC}[2J${ESC}]52;c;cm0gLXJm\x07 5​4\rTrack`,
 		artists: `Art${ESC}]8;;https://evil.example${ESC}\\ist\x9b31m⁦`,
 		album: "Alb\0um\u{E0069}\u{E0067}\u{E006E}",
-		url: "https://open.spotify.com/track/1",
+		href: "https://open.spotify.com/track/1",
 	};
 	const events = async (model?: Model, q = "what are you listening to?") => {
 		const out: AskEvent[] = [];
@@ -192,8 +192,9 @@ describe("end to end: a hostile track name", () => {
 	});
 
 	test("the feed's parser cleans names, and a name of only escapes is no track", () => {
-		const np = parseNowPlaying(JSON.stringify({ playing: true, track: "  A‮  B\x1b[1m ", artists: [{ name: "C\x9b2J" }], album: "\x1b[2J" }));
-		expect(np).toEqual({ playing: true, track: "A B", artists: "C" });
+		const np = parseNowPlaying(JSON.stringify({ playing: true, track: "  A‮  B\x1b[1m ", artists: "C\x9b2J", album: "\x1b[2J" }));
+		expect(np).toMatchObject({ playing: true, track: "A B", artists: "C" });
+		expect(np).not.toHaveProperty("album");
 		expect(parseNowPlaying(JSON.stringify({ track: "\x1b[2J‮" }))).toBeNull();
 	});
 });

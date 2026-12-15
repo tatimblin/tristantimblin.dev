@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { parse, type StreamOptions } from "@tristimb/spotify-stream-player/stream";
-import type { TrackData } from "@whois/chat-protocol/cards/track";
+import { trackFromStream, type TrackData } from "@whois/chat-protocol/cards/track";
 import { clock, drawTrack, position } from "./cards/track";
-import { feedTrack, LIVE_FOR, liveTracks, TIMEOUT_MS } from "./live-track";
+import { LIVE_FOR, liveTracks, TIMEOUT_MS } from "./live-track";
 
 /* Just enough of a document for a card: elements with attributes, classes,
    a dataset, children, a parent (for replaceWith and isConnected), and
@@ -113,18 +113,20 @@ describe("the card's clock", () => {
 	});
 });
 
-describe("feedTrack", () => {
+describe("trackFromStream", () => {
 	test("a stream state as the card's data, anchored on when it was measured", () => {
-		expect(feedTrack(state({ album: "Messy", url: "https://open.spotify.com/track/x" }, T0 + 9_000))).toEqual({ ...DIVE, album: "Messy", href: "https://open.spotify.com/track/x" });
+		expect(trackFromStream(state({ album: "Messy", url: "https://open.spotify.com/track/x" }, T0 + 9_000))).toEqual({ ...DIVE, album: "Messy", href: "https://open.spotify.com/track/x" });
 	});
 	test("paused, destroyed, cleaned, covers, refused", () => {
-		expect(feedTrack(state({ playing: false }))).toMatchObject({ playing: false, title: "spotify · last played" });
-		expect(feedTrack(state({ destroy: true }))!.playing).toBe(false);
-		expect(feedTrack(state({ track: "A‮\x1b[2J B", artists: "C‮" }))).toMatchObject({ track: "A B", artists: "C" });
-		expect(feedTrack(state({ url: "javascript:x" }))!.href).toBeUndefined();
-		expect(feedTrack(state({ track: "" }))).toBeNull();
-		expect(feedTrack(state({ cover: "https://i.scdn.co/image/a" }))!.art).toBe("https://i.scdn.co/image/a");
-		expect(feedTrack(state({ cover: "https://evil.com/a" }))!.art).toBeUndefined();
+		expect(trackFromStream(state({ playing: false }))).toMatchObject({ playing: false, title: "spotify · last played" });
+		expect(trackFromStream(state({ destroy: true }))!.playing).toBe(false);
+		expect(trackFromStream(state({ track: "A‮\x1b[2J B", artists: "C‮" }))).toMatchObject({ track: "A B", artists: "C" });
+		expect(trackFromStream(state({ url: "javascript:x" }))!.href).toBeUndefined();
+		expect(trackFromStream(state({ track: "" }))).toBeNull();
+		expect(trackFromStream(state({ cover: "https://i.scdn.co/image/a" }))!.art).toBe("https://i.scdn.co/image/a");
+		expect(trackFromStream(state({ cover: "https://evil.com/a" }))!.art).toBeUndefined();
+		// No length: no position either.
+		expect(trackFromStream(state({ duration: 0 }))).not.toHaveProperty("progressMs");
 	});
 });
 
@@ -232,6 +234,11 @@ describe("liveTracks", () => {
 		expect(p.root.children).toHaveLength(0);
 		expect(p.evicted()).toBe(1);
 		expect(p.live.current).toBeNull();
+		expect(p.live.failed()).toBe(true);
+		// Asked again: it tries the stream again.
+		p.draw(DIVE);
+		expect(p.live.failed()).toBe(false);
+		expect(p.feeds).toHaveLength(2);
 	});
 	test("…but once it has answered, a later connection has no timeout", () => {
 		const p = setup();
@@ -243,33 +250,46 @@ describe("liveTracks", () => {
 		expect(p.feeds[1]!.o.timeoutMs).toBeUndefined();
 		expect(slot.isConnected).toBe(true);
 	});
-	test("only the newest card is live: the one before freezes and its stream closes", () => {
+	test("only the newest card is live, on the same stream; the one before freezes", () => {
 		const p = setup();
 		const first = p.draw(DIVE);
 		p.advance(2_000);
 		const second = p.draw({ ...DIVE, at: p.now() });
-		expect(p.feeds[0]!.closed).toBe(true);
-		expect(p.feeds).toHaveLength(2);
-		// The old stream's timeout no longer takes anything out.
-		p.feeds[0]!.o.onTimeout!();
-		expect(first.isConnected).toBe(true);
+		expect(p.feeds).toHaveLength(1);
 		p.advance(3_000);
 		expect(p.shown(first).time).toBe("1:02 / 3:00");
 		expect(p.shown(second).time).toBe("1:03 / 3:00");
+		p.feeds[0]!.send({ track: "Man I Need" });
+		expect(p.shown(first).card.textContent).not.toContain("Man I Need");
+		expect(p.shown(second).card.textContent).toContain("Man I Need");
 		expect(p.live.current).toBe(second as unknown as HTMLElement);
 	});
-	test("cleared from the page, past LIVE_FOR, or the page gone: frozen, stream closed", () => {
+	test("a card drawn while the stream is open takes its newest reading", () => {
+		const p = setup();
+		p.live.hold(60_000);
+		p.feeds[0]!.send({ track: "Man I Need" });
+		expect(p.live.latest()).toMatchObject({ track: "Man I Need", playing: true });
+		const slot = p.draw(DIVE);
+		expect(p.shown(slot).card.textContent).toContain("Man I Need");
+	});
+	test("the stream stays open while held, and closes after", () => {
+		const p = setup();
+		p.live.hold(60_000);
+		p.live.hold(10_000);
+		expect(p.feeds).toHaveLength(1);
+		p.advance(59_000);
+		expect(p.feeds[0]!.closed).toBe(false);
+		p.advance(2_000);
+		expect(p.feeds[0]!.closed).toBe(true);
+	});
+	test("cleared from the page: frozen; past LIVE_FOR or the page gone: stream closed", () => {
 		const p = setup();
 		const slot = p.draw(DIVE);
 		slot.remove();
 		p.advance(1_000);
 		expect(p.live.current).toBeNull();
+		p.advance(LIVE_FOR);
 		expect(p.feeds[0]!.closed).toBe(true);
-		const q = setup();
-		q.draw(DIVE);
-		q.advance(LIVE_FOR + 2_000);
-		expect(q.live.current).toBeNull();
-		expect(q.feeds[0]!.closed).toBe(true);
 		const r = setup();
 		r.draw(DIVE);
 		r.ctl.abort();

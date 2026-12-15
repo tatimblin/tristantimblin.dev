@@ -31,7 +31,6 @@ import { promptLine } from "./input";
 import { transcript } from "./transcript";
 import { liveTracks } from "./live-track";
 import { unasked } from "./unasked";
-import { stream } from "@tristimb/spotify-stream-player/stream";
 import { track as trackCard } from "@whois/chat-protocol/cards/track";
 import { SPOTIFY_SSE_URL } from "../widgets/now-playing/config";
 
@@ -265,24 +264,13 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 
 	// Now playing, unasked: a turn of its own with the tool's line and card,
 	// when something plays and the visitor is quiet.
-	const url = feedUrl();
-	if (postsUnasked() && url)
+	if (postsUnasked() && feedUrl())
 		void unasked({
-			open: (o) => stream(url, o),
+			live,
 			quiet: () => !busy && input.value === "",
 			lastActive: () => lastActive,
 			shown: () => !!log.querySelector('[data-kind="track@1"]'),
 			hidden: () => document.hidden,
-			visible: (s) =>
-				new Promise<void>((resolve) => {
-					const back = () => {
-						if (document.hidden && !s.aborted) return;
-						document.removeEventListener("visibilitychange", back);
-						resolve();
-					};
-					document.addEventListener("visibilitychange", back);
-					s.addEventListener("abort", back, { once: true });
-				}),
 			signal,
 			post: (d) => {
 				if (stopped) return;

@@ -25,7 +25,7 @@ describe("now_playing", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("paused: the last track played, with its album and link", async () => {
-		const o = await run(feed(async () => ({ playing: false, track: "New Slang", artists: "The Shins", album: "Oh, Inverted World", url: "https://open.spotify.com/track/x" })));
+		const o = await run(feed(async () => ({ playing: false, track: "New Slang", artists: "The Shins", album: "Oh, Inverted World", href: "https://open.spotify.com/track/x" })));
 		expect(o.text).toBe("Nothing's playing right now. The last thing I played was New Slang by The Shins.");
 		expect(o.widgets[0]!.data).toEqual({
 			name: "spotify",
@@ -43,13 +43,11 @@ describe("now_playing", () => {
 		expect(o.widgets[0]!.data).toMatchObject({ track: "Dive", playing: true, progressMs: 61000, durationMs: 183000, at: 1797000000000 });
 		expect(JSON.parse(o.content).data).toEqual({ playing: true, track: "Dive", artists: "Olivia Dean" });
 	});
-	test("the card carries the cover off Spotify's CDN, and nothing else", async () => {
+	test("the card carries the cover, the model doesn't", async () => {
 		const art = "https://i.scdn.co/image/ab67616d00001e02cover";
 		const o = await run(feed(async () => ({ playing: true, track: "Dive", artists: "Olivia Dean", art })));
 		expect(o.widgets[0]!.data).toMatchObject({ art });
 		expect(JSON.parse(o.content).data.art).toBeUndefined();
-		const bad = await run(feed(async () => ({ playing: true, track: "Dive", artists: "Olivia Dean", art: "https://evil.com/x.png" })));
-		expect(bad.widgets[0]!.data).not.toHaveProperty("art");
 	});
 	test("the feed answers with no track: none, no card, and why", async () => {
 		const o = await run(testLoader({ today: TODAY, empty: ["spotify"] }));

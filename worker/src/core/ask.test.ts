@@ -122,7 +122,7 @@ describe("ask", () => {
 		expect(wordsOf(ev)).toStartWith("My ride log only starts on November 1, 2026, so I can't see May 2026.");
 	});
 	test("music, playing and not", async () => {
-		const np = { playing: true, track: "New Slang", artists: "The Shins", url: "https://open.spotify.com/track/x" };
+		const np = { playing: true, track: "New Slang", artists: "The Shins", href: "https://open.spotify.com/track/x" };
 		let ev = await all(ask("what are you listening to?", src(np), TODAY));
 		expect(wordsOf(ev)).toBe("Right now I'm listening to New Slang by The Shins.");
 		expect(widgetOf(ev)).toMatchObject({
@@ -134,10 +134,6 @@ describe("ask", () => {
 		expect(wordsOf(ev)).toStartWith("Nothing's playing right now.");
 		ev = await all(ask("what are you listening to?", src(null), TODAY));
 		expect(drawn(ev).map((e) => e.type)).toEqual(["tool", "text", "suggest", "done"]);
-	});
-	test("a link that isn't https never reaches a widget", async () => {
-		const ev = await all(ask("what are you listening to?", src({ playing: true, track: "x", artists: "", url: "https://" }), TODAY));
-		expect((widgetOf(ev) as { data: { href?: string } }).data.href).toBeUndefined();
 	});
 	test("no sticker when no drawing fits or nothing was drawn", async () => {
 		const np = { playing: true, track: "New Slang", artists: "The Shins" };

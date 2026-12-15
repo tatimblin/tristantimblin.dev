@@ -11,8 +11,10 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import * as z from "zod/mini";
+import { cleanLine } from "../sanitize";
 import { defineCard } from "./define";
 import { HttpsUrl, WidgetName } from "./schema";
+import { isHttpsUrl } from "../url";
 
 const Ms = z.number().check(z.int(), z.nonnegative());
 
@@ -77,4 +79,46 @@ export function albumArt(cover: unknown, covers?: unknown, min = 128): string | 
 	const pick = list.find((c) => c.width >= min) ?? list.at(-1);
 	if (pick) return pick.url;
 	return isAlbumArt(cover) ? cover : undefined;
+}
+
+/** A reading of the spotify-stream-player stream, as its package's `parse`
+ *  gives it (NowPlaying in @tristimb/spotify-stream-player/stream). */
+export interface StreamState {
+	track: string;
+	artists: string;
+	album: string;
+	url: string;
+	cover?: string;
+	covers?: unknown;
+	playing: boolean;
+	/** Milliseconds in, and the track's length (0 when unknown). */
+	progress: number;
+	duration: number;
+	/** Unix ms: when `progress` was measured. */
+	at: number;
+}
+
+/** A stream reading as the card's data, its names cleaned (they come from
+ *  Spotify: one line, no escapes or bidi tricks); null with no track. The
+ *  Worker's now_playing tool and the page's live card both read it this way. */
+export function trackFromStream(s: StreamState): TrackData | null {
+	const line = (v: string) => cleanLine(v, { collapse: true });
+	const name = line(s.track);
+	if (!name) return null;
+	const artists = line(s.artists);
+	const album = line(s.album);
+	const art = albumArt(s.cover, s.covers);
+	const d = TrackData.safeParse({
+		name: "spotify",
+		title: s.playing ? "spotify · now playing" : "spotify · last played",
+		track: name,
+		...(artists ? { artists } : {}),
+		...(album ? { album } : {}),
+		...(isHttpsUrl(s.url) ? { href: s.url } : {}),
+		...(art ? { art } : {}),
+		playing: s.playing,
+		// Where it is, only with a length to measure it by.
+		...(s.duration ? { progressMs: Math.round(Math.min(s.progress, s.duration)), durationMs: Math.round(s.duration), at: Math.round(s.at) } : {}),
+	});
+	return d.success ? d.data : null;
 }

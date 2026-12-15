@@ -4,8 +4,8 @@
 // message is a JSON snapshot of the player. The tool takes the first one and
 // hangs up. The scrobbler plays no part: it keeps the history.
 
-import { cleanLine } from "@whois/chat-protocol/sanitize";
-import { albumArt } from "@whois/chat-protocol/cards/track";
+import { parse } from "@tristimb/spotify-stream-player/stream";
+import { trackFromStream, type TrackData } from "@whois/chat-protocol/cards/track";
 import { defineLive } from "../core/source";
 
 export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/";
@@ -13,66 +13,15 @@ export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.ru
  *  none, so the Worker names it (a browser sets its own and ignores this). */
 const FEED_ORIGIN = "https://tristantimblin.dev";
 
-export interface NowPlaying {
-	/** Whether a track is playing right now. */
-	playing: boolean;
-	track: string;
-	artists: string;
-	album?: string;
-	url?: string;
-	/** The album's cover on Spotify's image CDN (albumArt). */
-	art?: string;
-	/** How far into the track, as of `at`, and its length. */
-	progressMs?: number;
-	durationMs?: number;
-	/** Unix ms: when progressMs was true. */
-	at?: number;
-}
+/** A reading, as the track@1 card's data (its name and title are the tool's
+ *  to set): the page's live card reads the stream the same way. */
+export type NowPlaying = Omit<TrackData, "name" | "title">;
 
-const line = (s: string) => cleanLine(s, { collapse: true });
-const wholeMs = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined);
-
-/** Progress, length and when, kept only when they make sense together. */
-function timing(progress: unknown, duration: unknown, at: number | undefined): Pick<NowPlaying, "progressMs" | "durationMs" | "at"> {
-	const durationMs = wholeMs(duration) || undefined;
-	let progressMs = wholeMs(progress);
-	if (progressMs !== undefined && durationMs) progressMs = Math.min(progressMs, durationMs);
-	return {
-		...(progressMs !== undefined && at ? { progressMs, at } : {}),
-		...(durationMs ? { durationMs } : {}),
-	};
-}
-
-/** One feed message into NowPlaying; null when it carries no track (or
- *  none left once cleaned: names come from Spotify, so they're one-line text
- *  without escapes or bidi tricks, @whois/chat-protocol/sanitize). The field names are
- *  the ones @tristimb/spotify-stream-player reads. */
+/** One feed message into NowPlaying, parsed as the player package parses it;
+ *  null when it carries no track (or none left once cleaned). */
 export function parseNowPlaying(data: string): NowPlaying | null {
-	let m: Record<string, unknown>;
-	try {
-		m = JSON.parse(data);
-	} catch {
-		return null;
-	}
-	const track = typeof m.track === "string" ? line(m.track) : "";
-	if (!track) return null;
-	const a = m.artists;
-	const artists = Array.isArray(a)
-		? a.map((x) => line(typeof x === "string" ? x : typeof x === "object" && x && "name" in x ? String(x.name) : "")).filter(Boolean).join(", ")
-		: typeof a === "string"
-			? line(a)
-			: "";
-	return {
-		playing: m.playing === true && m.destroy !== true,
-		track,
-		artists,
-		...(typeof m.album === "string" && line(m.album) ? { album: line(m.album) } : {}),
-		...(typeof m.url === "string" && /^https:\/\//.test(m.url) ? { url: m.url } : {}),
-		...((art) => (art ? { art } : {}))(albumArt(m.cover, m.covers)),
-		// `time` is when the server measured `progress` (Spotify's timestamp),
-		// which a replayed message keeps: the player anchors on it too.
-		...timing(m.progress, m.duration, typeof m.time === "string" ? Date.parse(m.time) || undefined : undefined),
-	};
+	const s = parse(data);
+	return s && trackFromStream(s);
 }
 
 /** The `data:` payload of the first complete event in an SSE text, if any. */

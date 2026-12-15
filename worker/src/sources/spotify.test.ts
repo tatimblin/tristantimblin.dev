@@ -12,31 +12,32 @@ const MSG = {
 };
 
 describe("parseNowPlaying", () => {
-	test("reads the player's fields", () =>
-		expect(parseNowPlaying(JSON.stringify(MSG))).toEqual({
+	test("reads the player's fields, with where it is as of the server's time", () => {
+		const at = "2026-12-15T18:00:00Z";
+		expect(parseNowPlaying(JSON.stringify({ ...MSG, time: at }))).toMatchObject({
 			playing: true,
 			track: "New Slang",
 			artists: "The Shins",
 			album: "Oh, Inverted World",
-			url: "https://open.spotify.com/track/x",
+			href: "https://open.spotify.com/track/x",
+			progressMs: 1000,
 			durationMs: 231000,
-		}));
-	test("progress counts only with the time it was measured", () => {
-		const at = "2026-12-15T18:00:00Z";
-		expect(parseNowPlaying(JSON.stringify({ ...MSG, time: at }))).toMatchObject({ progressMs: 1000, durationMs: 231000, at: Date.parse(at) });
-		expect(parseNowPlaying(JSON.stringify({ ...MSG, time: "nope" }))!.progressMs).toBeUndefined();
-		expect(parseNowPlaying(JSON.stringify({ ...MSG, time: at, progress: 999999 }))!.progressMs).toBe(231000);
+			at: Date.parse(at),
+		});
 	});
-	test("artists as a list", () =>
-		expect(parseNowPlaying(JSON.stringify({ ...MSG, artists: ["A", { name: "B" }] }))!.artists).toBe("A, B"));
 	test("a destroyed player is not playing", () =>
 		expect(parseNowPlaying(JSON.stringify({ ...MSG, destroy: true }))!.playing).toBe(false));
 	test("no track, no answer", () => {
 		expect(parseNowPlaying("{}")).toBeNull();
 		expect(parseNowPlaying("not json")).toBeNull();
 	});
-	test("drops a link that isn't https", () =>
-		expect(parseNowPlaying(JSON.stringify({ ...MSG, url: "javascript:alert(1)" }))!.url).toBeUndefined());
+	test("drops a link that isn't https, and keeps the track", () => {
+		for (const url of ["javascript:alert(1)", "https://"]) {
+			const np = parseNowPlaying(JSON.stringify({ ...MSG, url }));
+			expect(np?.track).toBe("New Slang");
+			expect(np).not.toHaveProperty("href");
+		}
+	});
 });
 
 test("firstEventData", () => {
