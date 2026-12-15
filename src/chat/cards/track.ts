@@ -1,7 +1,8 @@
 // track@1 as DOM, in the terminal's face: the album's cover as a small square
 // tile, beside it the track as the headline (linked to Spotify) and its
 // artists and album; under them how far in, drawn as a text bar the way a
-// terminal draws a download, "[=======>-------] 1:12 / 3:51" (chat.css draws
+// terminal draws a download, "[■■■■■■■■■■■■■■■] 1:12 / 3:51", filled squares
+// then faint ones (chat.css draws
 // the characters; the element is a progressbar for a screen reader). Drawn as of
 // now: a playing track's position is its progressMs moved on by the time
 // since `at`, so a card drawn a few seconds after the read is still right.

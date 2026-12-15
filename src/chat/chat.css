@@ -597,10 +597,11 @@
 }
 /* A track (cards/track.ts), in the terminal's face: the cover as a flat
    square tile beside the track and its artists, then the bar as text, the
-   way a terminal draws a download: "[=======>--------] 1:12 / 3:51". The
-   line's two halves are drawn characters clipped to --track-at: the filled
-   part keeps its ">" at its right edge (overflow runs out to the left),
-   the rest starts where it ends. Paused or last played, the fill goes dim. */
+   way a terminal draws a download: "[■■■■■■■■■■■■■■■■] 1:12 / 3:51", at the
+   size of the time beside it. The squares are drawn, not typed (Space Mono
+   has no ■, and a fallback font's would differ by device): a faint row for
+   the whole track, the accent row over it up to --track-at. Paused or last
+   played, the fill goes grey. */
 .chat-page .chat-track__head {
 	display: flex;
 	align-items: center;
@@ -631,7 +632,6 @@
 	flex: 1 1 auto;
 	min-inline-size: 12ch;
 	font-family: var(--font-terminal);
-	font-size: 0.875em;
 	line-height: 1.4;
 	white-space: nowrap;
 	color: var(--text-secondary);
@@ -643,41 +643,42 @@
 	content: "]";
 }
 .chat-page .chat-track__line {
+	/* One square and the gap after it: the faint row is the line's own
+	   background, the fill a row in the accent over it, so the two share a
+	   grid and the fill ends on the square the track is in. */
+	--track-cell: 0.72em;
+	--track-square: 0.56em;
+	--track-squares: repeating-linear-gradient(
+		to right,
+		currentColor 0 var(--track-square),
+		transparent var(--track-square) var(--track-cell)
+	);
 	position: relative;
 	flex: 1 1 auto;
 	block-size: 1.4em;
-	overflow: hidden;
-}
-.chat-page .chat-track__line::before,
-.chat-page .chat-track__line::after {
-	position: absolute;
-	inset-block: 0;
-	overflow: hidden;
-	transition: inset-inline-start 1s linear, inline-size 1s linear;
+	margin-inline: 0.2em;
+	color: color-mix(in oklab, var(--text-tertiary) 45%, transparent);
+	background: var(--track-squares) 0 50% / 100% var(--track-square) no-repeat;
 }
 .chat-page .chat-track__line::before {
-	content: "================================================================================================================================================================>";
-	display: flex;
-	justify-content: flex-end;
+	content: "";
+	position: absolute;
+	inset-block: calc((1.4em - var(--track-square)) / 2);
 	inset-inline-start: 0;
 	inline-size: calc(var(--track-at, 0) * 100%);
 	color: var(--accent);
-}
-.chat-page .chat-track__line::after {
-	content: "------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------";
-	inset-inline: calc(var(--track-at, 0) * 100%) 0;
-	color: var(--text-tertiary);
+	background: var(--track-squares);
+	transition: inline-size 1s linear;
 }
 .chat-page .chat-track:not(.is-playing) .chat-track__line::before {
-	color: var(--text-tertiary);
+	color: var(--text-secondary);
 }
 .chat-page .chat-track__time {
 	flex: none;
 	font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
-	.chat-page .chat-track__line::before,
-	.chat-page .chat-track__line::after {
+	.chat-page .chat-track__line::before {
 		transition: none;
 	}
 }
