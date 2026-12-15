@@ -23,7 +23,7 @@ for (const [device, use] of [
 			});
 			// Everything here is counted over a FIXED window, navigation to 6s, on
 			// the page's own clock, however long the page then takes to settle (a
-			// slow runner's can take longer): the copy's wobble restyles at 30fps
+			// slow runner's can take longer): the copy's wobble restyles at 20fps
 			// while it is in view (on a phone, from the first frame), and the
 			// carousel moves to its next clip, fetching the one after, when the
 			// first ends (the media stub runs 10s), so a window that ends "when

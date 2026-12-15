@@ -20,11 +20,14 @@ function smoothstep(t: number): number {
 
 /** The turbulence filter is the single most expensive thing here: every frame it
  *  animates, the browser regenerates fractal noise and re-displaces the text raster
- *  — costly on mobile GPUs. The churn (seed / baseFrequency drift) is imperceptible
- *  above ~30fps, so it is capped there and spares half the filter recomputes. The
- *  displacement ramp is driven off the same cadence and 30fps is still smooth over
- *  its 420ms entrance. */
-const CHURN_FPS = 30;
+ *  — costly on mobile GPUs. What reads as the wobble is the seed changing, at
+ *  50ms / speed (167-417ms at the site's speeds of 0.12-0.3); the baseFrequency
+ *  drift is imperceptible frame to frame. The cap only decides how evenly those
+ *  seed changes land: at 20fps a 0.3 wobble changes every 145-201ms (149-190ms at
+ *  30), indistinguishable by eye; at 15 it limps, 128 then 204. So 20, a third
+ *  fewer filter recomputes than 30. The displacement ramp is driven off the same
+ *  cadence and is still smooth over its 420ms entrance. */
+const CHURN_FPS = 20;
 
 /** An instance starts a little before it scrolls in, so its entrance ramp is
  *  already underway. */
