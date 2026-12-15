@@ -24,7 +24,8 @@ in the opening (its first suggestion) and a line in help and the prompt.
   adapter per Data Worker source.
 - **movies**: what he's booked to see or has seen at AMC, a `film@1` card a
   film, from the Data Worker's amc tools.
-- **now_playing**: one read of the spotify-stream-player feed.
+- **now_playing**: one read of the spotify-stream-player feed, a `track@1`
+  card with the track's cover and progress, which the page keeps live.
 - **profile**: the public facts the site publishes about Tristan.
 - **posts**: a search over his posts and demos, from the index the site
   publishes (`src/data/posts.json`, written from `src/content` by `bun run

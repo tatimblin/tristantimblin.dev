@@ -12,24 +12,32 @@ const MSG = {
 };
 
 describe("parseNowPlaying", () => {
-	test("reads the player's fields", () =>
-		expect(parseNowPlaying(JSON.stringify(MSG))).toEqual({
+	test("reads the player's fields, with where it is as of the server's time", () => {
+		const at = "2026-12-15T18:00:00Z";
+		expect(parseNowPlaying(JSON.stringify({ ...MSG, time: at }))).toMatchObject({
 			playing: true,
 			track: "New Slang",
 			artists: "The Shins",
 			album: "Oh, Inverted World",
-			url: "https://open.spotify.com/track/x",
-		}));
-	test("artists as a list", () =>
-		expect(parseNowPlaying(JSON.stringify({ ...MSG, artists: ["A", { name: "B" }] }))!.artists).toBe("A, B"));
+			href: "https://open.spotify.com/track/x",
+			progressMs: 1000,
+			durationMs: 231000,
+			at: Date.parse(at),
+		});
+	});
 	test("a destroyed player is not playing", () =>
 		expect(parseNowPlaying(JSON.stringify({ ...MSG, destroy: true }))!.playing).toBe(false));
 	test("no track, no answer", () => {
 		expect(parseNowPlaying("{}")).toBeNull();
 		expect(parseNowPlaying("not json")).toBeNull();
 	});
-	test("drops a link that isn't https", () =>
-		expect(parseNowPlaying(JSON.stringify({ ...MSG, url: "javascript:alert(1)" }))!.url).toBeUndefined());
+	test("drops a link that isn't https, and keeps the track", () => {
+		for (const url of ["javascript:alert(1)", "https://"]) {
+			const np = parseNowPlaying(JSON.stringify({ ...MSG, url }));
+			expect(np?.track).toBe("New Slang");
+			expect(np).not.toHaveProperty("href");
+		}
+	});
 });
 
 test("firstEventData", () => {
@@ -64,5 +72,13 @@ describe("readNowPlaying", () => {
 		const hang = ((_: string, init: RequestInit) =>
 			new Promise((_r, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))))) as unknown as typeof fetch;
 		await expect(readNowPlaying(hang, "https://x", 20)).rejects.toThrow("aborted");
+	});
+});
+
+describe("the cover", () => {
+	test("the feed's: the 300px of its covers", () => {
+		const covers = [{ url: "https://i.scdn.co/image/640", width: 640 }, { url: "https://i.scdn.co/image/300", width: 300 }];
+		expect(parseNowPlaying(JSON.stringify({ ...MSG, cover: "https://i.scdn.co/image/640", covers }))!.art).toBe("https://i.scdn.co/image/300");
+		expect(parseNowPlaying(JSON.stringify({ ...MSG, cover: "https://evil.com/x.png" }))!.art).toBeUndefined();
 	});
 });

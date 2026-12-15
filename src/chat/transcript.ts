@@ -23,6 +23,8 @@ import { el, hiddenText, spokenText, type Act } from "./dom";
 import { sentences, toolLine, typingChunks } from "./format";
 import { renderHeading } from "./heading";
 import { renderWidget } from "./cards";
+import { widgetData, type WidgetEvent } from "@whois/chat-protocol/events";
+import type { TrackData } from "@whois/chat-protocol/cards/track";
 
 export interface TranscriptOptions {
 	/** What a heading phrase does. */
@@ -35,7 +37,12 @@ export interface TranscriptOptions {
 	changed: () => void;
 	/** The drawings stickers may use, by name (public/stickers/<name>.svg). */
 	stickers: ReadonlySet<string>;
+	/** A now playing card was drawn (live-track.ts keeps the newest live). */
+	track?: (slot: HTMLElement, data: TrackData) => void;
 }
+
+/** A ready track@1 widget's data, else null. */
+const trackOf = (e: WidgetEvent) => (e.status === "ready" && e.kind === "track" && e.v === 1 ? widgetData<TrackData>(e) : null);
 
 /** The prompt an echo shows: the live prompt's ❯ alone, as
  *  Powerlevel10k's transient prompt leaves a line it has run (chat.astro
@@ -79,17 +86,21 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 	};
 
 	/** Starts a turn: the question echoed after its prompt, then an empty
-	 *  answer. */
-	function turn(question: string): Turn {
-		const section = el("section", "chat-turn");
-		const echo = el("p", "chat-echo");
-		const q = el("span", "chat-question");
-		echo.append(hiddenText("You asked: "), promptElement(), " ", q);
+	 *  answer. With no question, a turn nobody asked for (the now playing
+	 *  card the page posts by itself, unasked.ts): no echo. */
+	function turn(question?: string): Turn {
+		const section = el("section", question === undefined ? "chat-turn chat-unasked" : "chat-turn");
 		const answer = el("div", "chat-answer");
-		section.append(echo, hiddenText("Tristan:", "p"), answer);
+		if (question === undefined) section.append(hiddenText("Tristan, unasked:", "p"), answer);
+		else {
+			const echo = el("p", "chat-echo");
+			const q = el("span", "chat-question");
+			echo.append(hiddenText("You asked: "), promptElement(), " ", q);
+			section.append(echo, hiddenText("Tristan:", "p"), answer);
+			q.textContent = question;
+		}
 		log.append(section);
 		changed();
-		q.textContent = question;
 		// Asked: until end(), the answer shows it's still coming.
 		section.classList.add("is-running");
 
@@ -156,7 +167,12 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					const node = renderWidget(e);
 					drawn = true;
 					if (e.status === "ready") said.set(node, e.text);
-					if (!again) return add(e.id, node);
+					const track = opts.track && node.classList.contains("chat-slot") ? trackOf(e) : null;
+					if (!again) {
+						add(e.id, node);
+						if (track) opts.track!(node, track);
+						return;
+					}
 					const old = swap(e.id, node);
 					// Keep its stickers on the new version.
 					const host = stickerHost(node);
@@ -165,6 +181,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 						host.append(...stickers);
 						host.classList.add("has-sticker");
 					}
+					if (track) opts.track!(node, track);
 					return;
 				}
 				case "heading": {

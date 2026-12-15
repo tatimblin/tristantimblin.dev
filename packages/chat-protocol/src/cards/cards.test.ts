@@ -5,6 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { CARDS, cardKind, film, list, quote, stat, tally } from ".";
 import { FIXTURES } from "./fixtures";
+import { albumArt, isAlbumArt } from "./track";
 import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
 
@@ -101,5 +102,26 @@ describe("film@1", () => {
 	test("rejects a date that isn't ISO, another when, an empty header or film", () => {
 		for (const bad of [{ ...FILM_SEEN, date: "Nov 21" }, { ...FILM_SEEN, when: "soon" }, { ...FILM_SEEN, title: "" }, { ...FILM_SEEN, film: "" }])
 			expect(film.schema.safeParse(bad).success).toBe(false);
+	});
+});
+
+describe("track@1's cover", () => {
+	const A = "https://i.scdn.co/image/ab67616d00001e02aa";
+	test("only https on Spotify's image CDN", () => {
+		expect([A, "https://mosaic.scdn.co/640/x", "https://image-cdn-ak.spotifycdn.com/image/x"].every(isAlbumArt)).toBe(true);
+		for (const u of ["http://i.scdn.co/image/x", "https://evil.com/i.scdn.co.png", "https://i.scdn.co.evil.com/x", "https://u:p@i.scdn.co/x", "https://i.scdn.co:8443/x", "javascript:alert(1)", 7])
+			expect(isAlbumArt(u)).toBe(false);
+	});
+	test("the smallest cover 128 wide or more, else the largest, else `cover`", () => {
+		const covers = [
+			{ url: "https://i.scdn.co/image/640", width: 640 },
+			{ url: "https://i.scdn.co/image/64", width: 64 },
+			{ url: "https://i.scdn.co/image/300", width: 300 },
+			{ url: "https://evil.com/200", width: 200 },
+		];
+		expect(albumArt(A, covers)).toBe("https://i.scdn.co/image/300");
+		expect(albumArt(A, covers.slice(1, 2))).toBe("https://i.scdn.co/image/64");
+		expect(albumArt(A, "nope")).toBe(A);
+		expect(albumArt("https://evil.com/x")).toBeUndefined();
 	});
 });

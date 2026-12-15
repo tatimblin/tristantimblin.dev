@@ -27,3 +27,7 @@ exports[`theme@1 text: written, deterministic, pinned 2`] = `"theme: paper"`;
 exports[`prompt@1 text: written, deterministic, pinned 1`] = `"prompt: rainbow (shared on this link for 24 hours)"`;
 
 exports[`prompt@1 text: written, deterministic, pinned 2`] = `"prompt: lean"`;
+
+exports[`track@1 text: written, deterministic, pinned 1`] = `"spotify · now playing: New Slang (The Shins · Oh, Inverted World)"`;
+
+exports[`track@1 text: written, deterministic, pinned 2`] = `"spotify · last played: New Slang"`;

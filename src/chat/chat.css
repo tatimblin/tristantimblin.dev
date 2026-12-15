@@ -10,11 +10,9 @@
 
 .chat-page {
 	/* Bespoke: a heading's largest size (past --font-size-6, short of -7),
-	   body text's indent under the prompt (two cells, as in a shell), a
-	   widget's widest, the sticker's size, offset, paper edge and slap,
+	   a widget's widest, the sticker's size, offset, paper edge and slap,
 	   and the beat of the dots that say an answer is still coming. */
 	--chat-heading-max: 27px;
-	--chat-indent: 2ch;
 	--chat-widget-max: 60ch;
 	--sticker-width: 88px;
 	--sticker-width-narrow: 64px;
@@ -215,10 +213,8 @@
 	border-radius: var(--radius-box);
 	background: var(--wash-1);
 }
-/* Everything an answer draws sits two cells in, under the question. */
-.chat-page .chat-answer {
-	padding-inline-start: var(--chat-indent);
-}
+/* What an answer draws (its tool lines, cards and words) sits flush with
+   the question and the login banner; only the suggestions sit in. */
 .chat-page .chat-answer > * {
 	margin-block-start: var(--space-2);
 }
@@ -301,8 +297,8 @@
    lines as p10k's lean prompt draws them. The first is its status line,
    small and soft: who and where (and the session, as a branch) on the
    left, a dotted leader, then the last answer's ✔ or ✘, how long it took
-   and the time on the right. The second is ❯ and the input. A bracket joins the two at
-   the start, in the column's gutter. Focused, the line takes a wash. While
+   and the time on the right. The second is ❯ and the input. Both sit flush
+   with the column; a bracket joins them at the start, out in its gutter. Focused, the line takes a wash. While
    an answer runs, both lines are gone, as a shell's prompt is under a
    running command, but the caret stays for typing ahead; a question queued
    then waits, dim, on a "next" line over it until it runs. */
@@ -314,14 +310,14 @@
 	column-gap: 1ch;
 	margin-block-start: var(--space-4);
 	margin-inline: calc(-1 * var(--space-2));
-	padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) + 2ch);
+	padding: var(--space-1) var(--space-2);
 	border-radius: var(--radius-box);
 	transition: background-color var(--duration-standard) var(--ease-standard);
 }
 .chat-page .chat-form::before {
 	content: "";
 	position: absolute;
-	inset-inline-start: calc(var(--space-2) + 0.5ch);
+	inset-inline-start: calc(var(--space-2) - 1.5ch);
 	inset-block: calc(var(--space-1) + 0.5lh) calc(var(--space-1) + 0.5lh);
 	inline-size: 1ch;
 	border: var(--border);
@@ -491,8 +487,8 @@
 }
 /* The opening's shell comment over the first suggestions, until the
    conversation starts (and again after `clear`). It and the suggestions
-   sit in under the prompt, where the typed text starts (the ❯ and its
-   gap: 2ch). */
+   are the one thing that sits in: under the prompt, where the typed text
+   starts (the ❯ and its gap: 2ch). */
 .chat-page {
 	--chat-suggest-indent: 2ch;
 }
@@ -594,6 +590,97 @@
 	max-width: var(--chat-widget-max);
 	margin: 0;
 	overflow-wrap: anywhere;
+}
+/* A track (cards/track.ts), in the terminal's face: the cover as a flat
+   square tile beside the track and its artists, then the bar as text, the
+   way a terminal draws a download: "[■■■■■■■■■■······] 1:12 / 3:51", at the
+   size of the time beside it. The squares are drawn, not typed (Space Mono
+   has no ■, and a fallback font's would differ by device): light dots for
+   the whole track, squares in the accent over them up to --track-at.
+   Paused or last played, the fill goes grey. */
+.chat-page .chat-track__head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+.chat-page .chat-track__art {
+	flex: none;
+	inline-size: 64px;
+	block-size: 64px;
+	object-fit: cover;
+	border: 1px solid var(--border-color);
+	background: color-mix(in oklab, var(--text-primary) 8%, transparent);
+}
+.chat-page .chat-track__meta {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-inline-size: 0;
+}
+.chat-page .chat-track {
+	display: flex;
+	align-items: center;
+	gap: 1ch;
+	font-family: var(--font-terminal);
+}
+.chat-page .chat-track__bar {
+	display: flex;
+	flex: 1 1 auto;
+	min-inline-size: 12ch;
+	font-family: var(--font-terminal);
+	line-height: 1.4;
+	white-space: nowrap;
+	color: var(--text-secondary);
+}
+.chat-page .chat-track__bar::before {
+	content: "[";
+}
+.chat-page .chat-track__bar::after {
+	content: "]";
+}
+.chat-page .chat-track__line {
+	/* One square and the gap after it: the dots are the line's own
+	   background, the fill a row of squares in the accent over it, on the
+	   same grid, so the fill ends on the cell the track is in. */
+	--track-cell: 0.72em;
+	--track-square: 0.56em;
+	--track-squares: repeating-linear-gradient(
+		to right,
+		currentColor 0 var(--track-square),
+		transparent var(--track-square) var(--track-cell)
+	);
+	position: relative;
+	flex: 1 1 auto;
+	block-size: 1.4em;
+	margin-inline: 0.2em;
+	color: var(--text-tertiary);
+	/* The rest of the track: a light dot centred where each square would be. */
+	background: radial-gradient(circle, currentColor 0.09em, transparent 0.11em)
+		calc(var(--track-square) / 2 - var(--track-cell) / 2) 50% / var(--track-cell) 100% repeat-x;
+}
+.chat-page .chat-track__line::before {
+	content: "";
+	position: absolute;
+	inset-block: calc((1.4em - var(--track-square)) / 2);
+	inset-inline-start: 0;
+	inline-size: calc(var(--track-at, 0) * 100%);
+	/* Whole squares only, a square a cell, the way a terminal draws one:
+	   the fill takes the cell the track is in and never part of one (a part
+	   reads as a sliver at the playhead), up to the last cell with room for
+	   a whole square. Where round() isn't known, the line above stands. */
+	inline-size: min(
+		round(up, calc(var(--track-at, 0) * 100%), var(--track-cell)),
+		round(down, calc(100% - var(--track-square) + var(--track-cell)), var(--track-cell))
+	);
+	color: var(--accent);
+	background: var(--track-squares);
+}
+.chat-page .chat-track:not(.is-playing) .chat-track__line::before {
+	color: var(--text-secondary);
+}
+.chat-page .chat-track__time {
+	flex: none;
+	font-variant-numeric: tabular-nums;
 }
 /* A skeleton card (cards/skeleton.ts): a kind not designed yet, its
    data dumped as nested term/value lists. Plain on purpose, in the

@@ -2,9 +2,10 @@
 // playing, read from the same live feed the homepage's now-playing card opens
 // (src/widgets/now-playing/config.ts). The feed is server-sent events; each
 // message is a JSON snapshot of the player. The tool takes the first one and
-// hangs up.
+// hangs up. The scrobbler plays no part: it keeps the history.
 
-import { cleanLine } from "@whois/chat-protocol/sanitize";
+import { parse } from "@tristimb/spotify-stream-player/stream";
+import { trackFromStream, type TrackData } from "@whois/chat-protocol/cards/track";
 import { defineLive } from "../core/source";
 
 export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/";
@@ -12,42 +13,15 @@ export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.ru
  *  none, so the Worker names it (a browser sets its own and ignores this). */
 const FEED_ORIGIN = "https://tristantimblin.dev";
 
-export interface NowPlaying {
-	/** Whether a track is playing right now. */
-	playing: boolean;
-	track: string;
-	artists: string;
-	album?: string;
-	url?: string;
-}
+/** A reading, as the track@1 card's data (its name and title are the tool's
+ *  to set): the page's live card reads the stream the same way. */
+export type NowPlaying = Omit<TrackData, "name" | "title">;
 
-/** One feed message into NowPlaying; null when it carries no track (or
- *  none left once cleaned: names come from Spotify, so they're one-line text
- *  without escapes or bidi tricks, @whois/chat-protocol/sanitize). The field names are
- *  the ones @tristimb/spotify-stream-player reads. */
+/** One feed message into NowPlaying, parsed as the player package parses it;
+ *  null when it carries no track (or none left once cleaned). */
 export function parseNowPlaying(data: string): NowPlaying | null {
-	let m: Record<string, unknown>;
-	try {
-		m = JSON.parse(data);
-	} catch {
-		return null;
-	}
-	const line = (s: string) => cleanLine(s, { collapse: true });
-	const track = typeof m.track === "string" ? line(m.track) : "";
-	if (!track) return null;
-	const a = m.artists;
-	const artists = Array.isArray(a)
-		? a.map((x) => line(typeof x === "string" ? x : typeof x === "object" && x && "name" in x ? String(x.name) : "")).filter(Boolean).join(", ")
-		: typeof a === "string"
-			? line(a)
-			: "";
-	return {
-		playing: m.playing === true && m.destroy !== true,
-		track,
-		artists,
-		...(typeof m.album === "string" && line(m.album) ? { album: line(m.album) } : {}),
-		...(typeof m.url === "string" && /^https:\/\//.test(m.url) ? { url: m.url } : {}),
-	};
+	const s = parse(data);
+	return s && trackFromStream(s);
 }
 
 /** The `data:` payload of the first complete event in an SSE text, if any. */

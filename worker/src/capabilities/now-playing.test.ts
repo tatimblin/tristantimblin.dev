@@ -15,26 +15,39 @@ const feed = (np: () => Promise<unknown>) => memoryLoader(() => "", { live: { sp
 const grounded = (o: Awaited<ReturnType<typeof run>>) => ungrounded(o.text, [...o.facts, ...o.widgets.map((w) => w.text)]);
 
 describe("now_playing", () => {
-	test("playing: the track and its artist, one stat card", async () => {
+	test("playing: the track and its artist, one track card", async () => {
 		const o = await run();
 		expect(o.ok).toBe(true);
 		expect(o.text).toBe("Right now I'm listening to New Slang by The Shins.");
 		expect(o.widgets).toEqual([
-			{ kind: "stat", v: 1, data: { name: "spotify", title: "spotify · now playing", display: "New Slang", caption: "The Shins" }, text: "spotify · now playing: New Slang (The Shins)" },
+			{ kind: "track", v: 1, data: { name: "spotify", title: "spotify · now playing", track: "New Slang", artists: "The Shins", playing: true }, text: "spotify · now playing: New Slang (The Shins)" },
 		]);
 		expect(grounded(o)).toEqual([]);
 	});
 	test("paused: the last track played, with its album and link", async () => {
-		const o = await run(feed(async () => ({ playing: false, track: "New Slang", artists: "The Shins", album: "Oh, Inverted World", url: "https://open.spotify.com/track/x" })));
+		const o = await run(feed(async () => ({ playing: false, track: "New Slang", artists: "The Shins", album: "Oh, Inverted World", href: "https://open.spotify.com/track/x" })));
 		expect(o.text).toBe("Nothing's playing right now. The last thing I played was New Slang by The Shins.");
 		expect(o.widgets[0]!.data).toEqual({
 			name: "spotify",
 			title: "spotify · last played",
-			display: "New Slang",
-			caption: "The Shins · Oh, Inverted World",
+			track: "New Slang",
+			artists: "The Shins",
+			album: "Oh, Inverted World",
 			href: "https://open.spotify.com/track/x",
+			playing: false,
 		});
 		expect(grounded(o)).toEqual([]);
+	});
+	test("the card carries the progress, the model doesn't", async () => {
+		const o = await run(feed(async () => ({ playing: true, track: "Dive", artists: "Olivia Dean", progressMs: 61000, durationMs: 183000, at: 1797000000000 })));
+		expect(o.widgets[0]!.data).toMatchObject({ track: "Dive", playing: true, progressMs: 61000, durationMs: 183000, at: 1797000000000 });
+		expect(JSON.parse(o.content).data).toEqual({ playing: true, track: "Dive", artists: "Olivia Dean" });
+	});
+	test("the card carries the cover, the model doesn't", async () => {
+		const art = "https://i.scdn.co/image/ab67616d00001e02cover";
+		const o = await run(feed(async () => ({ playing: true, track: "Dive", artists: "Olivia Dean", art })));
+		expect(o.widgets[0]!.data).toMatchObject({ art });
+		expect(JSON.parse(o.content).data.art).toBeUndefined();
 	});
 	test("the feed answers with no track: none, no card, and why", async () => {
 		const o = await run(testLoader({ today: TODAY, empty: ["spotify"] }));
