@@ -177,8 +177,8 @@ test.describe("/chat", () => {
 		await expect(card).toBeVisible({ timeout: 15_000 });
 		await expect(card.getByRole("link", { name: /posts/ })).toHaveAttribute("href", "https://tristantimblin.dev/txt/");
 		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText("I'm a software engineer");
-		// A clicked suggestion keeps the bar as it was.
-		await expect(page.locator("#chat-suggest button").first()).toHaveText("how far have you biked?");
+		// A clicked suggestion moves the bar on: more about him first.
+		await expect(page.locator("#chat-suggest button").first()).toHaveText("who is tristan?");
 	});
 
 	test("the posts suggestion lists the latest posts, each linking a page the site builds", async ({ page, request }) => {
