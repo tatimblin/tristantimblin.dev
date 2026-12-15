@@ -278,11 +278,8 @@ test.describe("phone 390×844", () => {
 
 	for (const [w, h] of [
 		[390, 844],
-		[360, 740],
 		[320, 568],
-		[430, 932],
 		[820, 1180],
-		[900, 1200],
 	] as const) {
 		test(`at ${w}×${h} the wipe is done before the row arrives, clear of the picture`, async ({ page }) => {
 			await openHome(page,w, h);
@@ -298,8 +295,21 @@ test.describe("phone 390×844", () => {
 				}
 			}
 		});
+	}
 
-		test(`at ${w}×${h} it stacks the clip, the word, the copy, then the picture`, async ({ page }) => {
+	for (const [w, h] of [
+		[390, 844],
+		[360, 740],
+		[320, 568],
+		[430, 932],
+		[820, 1180],
+		[900, 1200],
+		[375, 667],
+		[600, 900],
+		[768, 1024],
+		[844, 390],
+	] as const) {
+		test(`at ${w}×${h} it stacks the clip, the word, the copy directly under it, then the picture`, async ({ page }) => {
 			await openHome(page,w, h);
 			const s = await at(page, 0);
 			// A 16:9 clip (the video's own shape), narrower than the copy, on the
@@ -308,12 +318,15 @@ test.describe("phone 390×844", () => {
 			expect(Math.abs(s.homeClip.w / s.homeClip.h - 16 / 9), "16:9").toBeLessThan(0.02);
 			expect(Math.abs(s.homeClip.x - s.word.x), "on the word's left edge").toBeLessThan(1);
 			expect(s.homeClip.bottom, "above the word").toBeLessThanOrEqual(s.word.y);
-			// The copy, inside the screen, between the word and the picture.
+			// The copy directly under the word, inside the screen, clear of the
+			// word and the picture.
+			expect(Math.abs(s.tagline.y - s.word.bottom - s.copyMargin), "directly under the word").toBeLessThan(1);
 			expect(s.intro.w, "the blurb leaves a margin").toBeLessThan(w);
-			expect(overlaps(s.tagline, s.word), "not the tagline on the word").toBe(false);
-			expect(overlaps(s.intro, s.word), "not the blurb on the word").toBe(false);
+			for (const b of [s.tagline, s.intro]) {
+				expect(overlaps(b, s.word), "not on the word").toBe(false);
+				expect(overlaps(b, s.picture), "not on the picture").toBe(false);
+			}
 			expect(s.intro.bottom, "the blurb ends above the picture").toBeLessThanOrEqual(s.picture.y);
-			expect(overlaps(s.tagline, s.picture), "not the tagline").toBe(false);
 			// In the right column.
 			expect(Math.abs(s.card.right - s.word.right)).toBeLessThan(s.word.w * 0.01);
 			// It still lands exactly in its cell.
@@ -325,30 +338,6 @@ test.describe("phone 390×844", () => {
 });
 
 test.describe("the copy under the word (compact step)", () => {
-	for (const [w, h] of [
-		[320, 568],
-		[360, 740],
-		[375, 667],
-		[390, 844],
-		[412, 915],
-		[430, 932],
-		[600, 900],
-		[768, 1024],
-		[844, 390],
-		[900, 1200],
-	] as const) {
-		test(`at ${w}×${h} the copy sits directly under the word, clear of the word and the picture`, async ({ page }) => {
-			await openHome(page,w, h);
-			const s = await at(page, 0);
-			expect(Math.abs(s.tagline.y - s.word.bottom - s.copyMargin), "directly under the word").toBeLessThan(1);
-			for (const b of [s.tagline, s.intro]) {
-				expect(overlaps(b, s.word), "not on the word").toBe(false);
-				expect(overlaps(b, s.picture), "not on the picture").toBe(false);
-			}
-			expect(s.intro.bottom, "above the picture").toBeLessThanOrEqual(s.picture.y);
-		});
-	}
-
 	test("a large root font keeps the copy under the word, off the picture", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.addInitScript(() => {

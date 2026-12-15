@@ -32,15 +32,26 @@ import { test, expect } from "./fixtures/test";
 
 const unquote = (s: string) => s.split(",")[0].trim().replace(/^["']|["']$/g, "");
 
-/** role → [selector, expected first family in the stack, weight it is used at] */
-const ROLES: Array<[string, string, string, number]> = [
-	["wordmark (hero)", ".sh__outline", "DM Sans", 500],
-	["& other stories", ".sh__tagline", "DM Sans", 500],
-	["hero lede", ".sh__sub > :last-child", "DM Sans", 500],
-	["widget UI", ".home .ds-widget-grid .ds-widget", "DM Sans", 400],
-	["widget figure", ".ds-figure__num", "DM Sans", 400],
-	["label voice", ".home .ds-widget-grid .ds-mono:not(.ds-mono--variant-title)", "DM Sans", 400],
-];
+/** page → its roles, each [name, selector, expected first family in the stack, weight it is used at] */
+const ROLES: Record<string, Array<[string, string, string, number]>> = {
+	"/": [
+		["wordmark (hero)", ".sh__outline", "DM Sans", 500],
+		["& other stories", ".sh__tagline", "DM Sans", 500],
+		["hero lede", ".sh__sub > :last-child", "DM Sans", 500],
+		["widget UI", ".home .ds-widget-grid .ds-widget", "DM Sans", 400],
+		["widget figure", ".ds-figure__num", "DM Sans", 400],
+		["label voice", ".home .ds-widget-grid .ds-mono:not(.ds-mono--variant-title)", "DM Sans", 400],
+	],
+	// The homepage holds no reading copy; /about does.
+	"/about/": [["body copy", ".about__copy p", "Roboto Mono", 400]],
+	// The terminal's voice, and its heading.
+	"/chat/": [
+		["chat about", ".chat-about", "Space Mono", 400],
+		["chat motd", ".chat-motd", "Space Mono", 400],
+		["chat input", ".chat-input", "Space Mono", 400],
+		["chat title", ".chat-title", "DM Sans", 500],
+	],
+};
 
 /** Every cut, by family: the weights fonts.css declares, each in two subsets. */
 const CUTS: Record<string, string[]> = {
@@ -54,83 +65,44 @@ const FILES = Object.entries(CUTS).flatMap(([family, weights]) =>
 	)
 );
 
-test("every role resolves to its face, and that face is loaded", async ({ page }) => {
-	await page.goto("/");
-	// The widget row is below the fold and the carousel builds its ruler on
-	// hydration, so bring them in before asking what they are set in.
-	await page.evaluate(() =>
-		document.querySelector(".ds-figure__num")?.scrollIntoView({ block: "center" })
-	);
-	await page.waitForFunction(() => document.fonts.status === "loaded", undefined, {
-		timeout: 15_000,
-	});
-
-	const result = await page.evaluate((roles) => {
-		return roles.map(([name, sel, family, weight]) => {
-			const el = document.querySelector<HTMLElement>(sel as string);
-			const cs = el ? getComputedStyle(el) : null;
-			return {
-				name,
-				found: !!el,
-				family: cs?.fontFamily ?? "",
-				weight: cs ? Number(cs.fontWeight) : null,
-				expected: family,
-				expectedWeight: weight,
-				// Did the real file land? A 404'd face reports false here while the
-				// computed family above still reads correct.
-				loaded: document.fonts.check(`${weight} 16px "${family}"`),
-			};
+for (const [path, roles] of Object.entries(ROLES)) {
+	test(`${path}: every role resolves to its face, and that face is loaded`, async ({ page }) => {
+		await page.goto(path);
+		// The widget row is below the fold and the carousel builds its ruler on
+		// hydration, so bring them in before asking what they are set in.
+		await page.evaluate(() =>
+			document.querySelector(".ds-figure__num")?.scrollIntoView({ block: "center" })
+		);
+		await page.waitForFunction(() => document.fonts.status === "loaded", undefined, {
+			timeout: 15_000,
 		});
-	}, ROLES);
 
-	for (const r of result) {
-		expect(r.found, `${r.name}: selector matched nothing — has the markup moved?`).toBe(true);
-		expect(unquote(r.family), `${r.name}: wrong face`).toBe(r.expected);
-		expect(r.weight, `${r.name}: wrong cut`).toBe(r.expectedWeight);
-		expect(r.loaded, `${r.name}: "${r.expected}" is not loaded — the page is rendering in a fallback`).toBe(true);
-	}
-});
+		const result = await page.evaluate((roles) => {
+			return roles.map(([name, sel, family, weight]) => {
+				const el = document.querySelector<HTMLElement>(sel as string);
+				const cs = el ? getComputedStyle(el) : null;
+				return {
+					name,
+					found: !!el,
+					family: cs?.fontFamily ?? "",
+					weight: cs ? Number(cs.fontWeight) : null,
+					expected: family,
+					expectedWeight: weight,
+					// Did the real file land? A 404'd face reports false here while the
+					// computed family above still reads correct.
+					loaded: document.fonts.check(`${weight} 16px "${family}"`),
+				};
+			});
+		}, roles);
 
-test("body copy is set in Roboto Mono, and it is loaded", async ({ page }) => {
-	// The homepage holds no reading copy; /about does.
-	await page.goto("/about/");
-	await page.waitForFunction(() => document.fonts.status === "loaded", undefined, {
-		timeout: 15_000,
+		for (const r of result) {
+			expect(r.found, `${r.name}: selector matched nothing — has the markup moved?`).toBe(true);
+			expect(unquote(r.family), `${r.name}: wrong face`).toBe(r.expected);
+			expect(r.weight, `${r.name}: wrong cut`).toBe(r.expectedWeight);
+			expect(r.loaded, `${r.name}: "${r.expected}" is not loaded — the page is rendering in a fallback`).toBe(true);
+		}
 	});
-	const body = await page.evaluate(() => {
-		const el = document.querySelector<HTMLElement>(".about__copy p");
-		return {
-			found: !!el,
-			family: el ? getComputedStyle(el).fontFamily : "",
-			weight: el ? Number(getComputedStyle(el).fontWeight) : null,
-			loaded: document.fonts.check('400 16px "Roboto Mono"'),
-		};
-	});
-	expect(body.found, "no body copy on /about — has the markup moved?").toBe(true);
-	expect(unquote(body.family)).toBe("Roboto Mono");
-	expect(body.weight).toBe(400);
-	expect(body.loaded, '"Roboto Mono" is not loaded — the copy is rendering in a fallback').toBe(true);
-});
-
-test("/chat is set in Space Mono, its heading in DM Sans, and both are loaded", async ({ page }) => {
-	await page.goto("/chat/");
-	await page.waitForFunction(() => document.fonts.status === "loaded", undefined, {
-		timeout: 15_000,
-	});
-	const got = await page.evaluate(() =>
-		[".chat-about", ".chat-motd", ".chat-input", ".chat-title"].map((sel) => {
-			const el = document.querySelector<HTMLElement>(sel);
-			return el ? [getComputedStyle(el).fontFamily, Number(getComputedStyle(el).fontWeight)] : null;
-		}),
-	);
-	expect(got.map((g) => g && [unquote(g[0] as string), g[1]])).toEqual([
-		["Space Mono", 400],
-		["Space Mono", 400],
-		["Space Mono", 400],
-		["DM Sans", 500],
-	]);
-	expect(await page.evaluate(() => document.fonts.check('400 16px "Space Mono"'))).toBe(true);
-});
+}
 
 test("each built woff2 is served", async ({ request }) => {
 	// Catches the half of the failure the page cannot see: a face declared in CSS
