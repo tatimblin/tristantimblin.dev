@@ -15,7 +15,6 @@ import sharp from "sharp";
  *     shadow (the suite's stub is the fabric clip), turns the card into a slab of ink.
  *   - dark: the frame stays mostly dark.
  *   - a raw class flip, with no event, repaints a grid that is not animating.
- *   - the playground's split preview really shows two different grounds.
  */
 
 test.use({
@@ -74,17 +73,4 @@ test("a raw theme flip repaints a paused grid, with no event", async ({ page }) 
 	await expect
 		.poll(async () => (await measure(grid)).mean, { timeout: 5_000 })
 		.toBeLessThan(0.3);
-});
-
-test("the playground's split preview shows two different grounds", async ({ page }) => {
-	await page.emulateMedia({ reducedMotion: "reduce" });
-	await page.goto("/dotgrid/");
-	const light = page.locator('[data-pane="light"] dotted-grid');
-	const dark = page.locator('[data-pane="dark"] dotted-grid');
-	await expect(light).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
-	await expect(dark).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
-	await page.waitForTimeout(500);
-	const a = await measure(light);
-	const b = await measure(dark);
-	expect(a.mean - b.mean, `light ${a.mean.toFixed(2)} vs dark ${b.mean.toFixed(2)}`).toBeGreaterThan(0.3);
 });

@@ -2,8 +2,7 @@
 
 Typed questions with known good answers, asked of a running `/ask` Worker
 and graded by code. They're how a prompt, tool or model change is judged
-before it ships, and how Sonnet 5.5 and Haiku 5.5 are compared
-(first planned in `worker/docs/archive/PLAN.md`).
+before it ships, and how Sonnet 5.5 and Haiku 5.5 are compared.
 
 | File | What it is |
 |---|---|

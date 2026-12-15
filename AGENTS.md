@@ -288,7 +288,7 @@ re-reads them whenever `<html>`'s `class` / `data-theme` / `style` changes. The
 per-theme presets (section hero, videos card) live in
 `src/styles/halftone.css` under `[data-theme=…]`, inked from `--halftone-ink` /
 `--halftone-ink-soft`. Keep tuning out of the markup: an attribute pins its
-setting in both themes and silently beats the preset. Tune live at `/dotgrid`.
+setting in both themes and silently beats the preset. Tune it live in the dotgrid repo's demo.
 The full attribute and variable reference is in the
 [dotgrid README](https://github.com/tatimblin/dotgrid#readme).
 

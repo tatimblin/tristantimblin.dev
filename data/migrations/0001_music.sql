@@ -1,5 +1,5 @@
--- Listening history, rolled up. The source (the Spotify scrobbler, else
--- ListenBrainz) keeps every play; this keeps what the tools answer from
+-- Listening history, rolled up. The source (the Spotify scrobbler) keeps
+-- every play; this keeps what the tools answer from
 -- (data/README.md). No snapshot: the music tables are PUBLISHED through the
 -- tools only.
 

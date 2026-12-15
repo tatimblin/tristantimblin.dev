@@ -1,11 +1,9 @@
 // Listens into the rollups the D1 tables hold (migrations/0001_music.sql).
 // Pure: the collector turns the result into upserts.
 //
-// Artists, tracks and albums are keyed by their lower-cased names, not
-// MusicBrainz ids: ListenBrainz matches a listen to MusicBrainz some of the
-// time, and keying by id would split one artist in two.
+// Artists, tracks and albums are keyed by their lower-cased names.
 
-import type { Listen } from "./listenbrainz";
+import type { Listen } from "./scrobbler";
 
 /** Pacific time: what "this month" and "at night" mean on the site. */
 export const TIME_ZONE = "America/Los_Angeles";
