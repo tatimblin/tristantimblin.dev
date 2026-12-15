@@ -21,9 +21,11 @@ import { askUrl, asker } from "./ask";
 import { conversation } from "./conversation";
 import { look } from "./look";
 import { NUDGE, placeholderAt, voice } from "./voice";
+import { statusLine } from "./status";
+import { ghost } from "./ghost";
 import { NOT_YET, WORDS } from "@whois/chat-protocol/voice";
 import { DEFAULT_PRESET, nextPreset, Preset, PRESET_EMOJI, THEME_KEY } from "@whois/chat-protocol/session";
-import { actionControl } from "./dom";
+import { actionControl, el } from "./dom";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
 import { transcript } from "./transcript";
@@ -88,7 +90,8 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const announce = announcer(status);
 	const talk = conversation();
 	const ask = asker(askUrl(), signal);
-	const looks = look(askUrl(), signal);
+	const statusBar = statusLine(form);
+	const looks = look(askUrl(), signal, (id) => statusBar.session(id));
 	const voices = voice();
 	/** Puts the page in the visitor's stage: which controls show (chat.css)
 	 *  and what the input's placeholder says. */
@@ -117,12 +120,18 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 
 	const line = promptLine(form, input, (q) => void submit(q), signal);
 	let busy = false;
+	// The ghost completes the opening's questions and the ones on offer now,
+	// once typing is open.
+	const openingLabels = (openingSuggestions(opening)?.items ?? []).map((i) => i.label);
+	const offered = () => [...suggestBar.querySelectorAll("button")].map((b) => b.textContent ?? "");
+	const ghostLine = ghost(input, form.querySelector<HTMLElement>(".chat-ghost") ?? el("span"), () => [...offered(), ...openingLabels], () => !busy && voices.stage() === "type", signal);
 
 	/** From a question's first moment (a suggestion's typing included) to
 	 *  its answer's end: suggestions are ignored and the log is busy. */
 	const begin = () => {
 		busy = true;
 		log.setAttribute("aria-busy", "true");
+		ghostLine.refresh();
 	};
 
 	/** Focus that fell to the page (a suggestion bar redrawn), or that a
@@ -161,11 +170,16 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 			const step = voices.step();
 			if (step < WORDS) turn.answer.closest<HTMLElement>(".chat-turn")!.dataset.step = String(step);
 			voices.sent(q);
+			const asked = performance.now();
+			let ok = false;
 			try {
-				await drawAnswer(turn, ask(q, talk.get(), looks.session(), step), talk, isStopped, looks.see);
+				ok = await drawAnswer(turn, ask(q, talk.get(), looks.session(), step), talk, isStopped, looks.see);
 			} finally {
 				const words = turn.end();
-				if (!stopped) announce.say(words);
+				if (!stopped) {
+					announce.say(words);
+					statusBar.ended(ok, performance.now() - asked);
+				}
 			}
 		} finally {
 			if (!stopped) {
@@ -181,6 +195,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 					busy = false;
 					changed();
 					refocus(clicked);
+					ghostLine.refresh();
 				}
 			}
 		}
@@ -251,6 +266,16 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 			const emoji = key.dataset.emoji!;
 			const preset = Preset.safeParse(document.documentElement.dataset.preset);
 			void turnFor(emoji === THEME_KEY ? emoji + PRESET_EMOJI[nextPreset(preset.success ? preset.data : DEFAULT_PRESET)] : emoji, key);
+		},
+		{ signal },
+	);
+	// Ctrl+L clears the screen, as in a shell.
+	document.addEventListener(
+		"keydown",
+		(e) => {
+			if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "l" || busy) return;
+			e.preventDefault();
+			clear();
 		},
 		{ signal },
 	);

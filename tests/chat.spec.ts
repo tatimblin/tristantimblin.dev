@@ -163,7 +163,13 @@ test.describe("/chat", () => {
 		const suggestions = suggestBar(page).getByRole("button");
 		await expect(suggestions).toHaveText(["how far have you biked?", "what are you listening to?", "what do you do?", "how many days did you train this week?", "what movie are you seeing next?", "what have you written lately?", "how much did you ride last month?", "help"]);
 		await expect(input(page)).toBeVisible();
-		await expect(page.locator(".chat-form .chat-prompt")).toHaveText("guest@tristan:~$");
+		// The live prompt, two lines as Powerlevel10k's lean prompt: who and
+		// where, the time; then ❯ and the line.
+		await expect(page.locator(".chat-form .chat-prompt")).toHaveText("❯");
+		await expect(page.locator(".chat-status-line")).toContainText(/^guest@tristan\s*~\/chat.*\d{2}:\d{2}$/);
+		// The live prompt is the scrollback's last line: under the log.
+		const [logBox, formBox] = [await log(page).boundingBox(), await page.locator("#chat-form").boundingBox()];
+		expect(formBox!.y).toBeGreaterThanOrEqual(logBox!.y + logBox!.height);
 	});
 
 	test("the profile suggestion draws a list of facts with its links", async ({ page }) => {
@@ -753,14 +759,14 @@ test.describe("/chat", () => {
 	test.describe("on a touch screen", () => {
 		test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-		test("the echoed questions and the input are 16px (no zoom on focus); the prompt stays the small accent label", async ({ page }) => {
+		test("the echoed questions and the input are 16px (no zoom on focus); the status line is the small one", async ({ page }) => {
 			await open(page);
 			await page.locator("#chat-suggest button", { hasText: "help" }).tap();
 			await expect(log(page).locator(".chat-echo")).toBeVisible({ timeout: 15_000 });
 			const sizes = await page.evaluate(() =>
-				[".chat-echo", ".chat-echo .chat-prompt", ".chat-form .chat-prompt", ".chat-input"].map((sel) => getComputedStyle(document.querySelector(sel)!).fontSize),
+				[".chat-echo", ".chat-echo .chat-prompt", ".chat-form .chat-prompt", ".chat-input", ".chat-status-line"].map((sel) => getComputedStyle(document.querySelector(sel)!).fontSize),
 			);
-			expect(sizes).toEqual(["16px", "11px", "11px", "16px"]);
+			expect(sizes).toEqual(["16px", "16px", "16px", "16px", "11px"]);
 		});
 
 		test("a visitor at the bottom stays there when the window shrinks", async ({ page }) => {
@@ -1395,6 +1401,27 @@ test.describe("/chat", () => {
 			await expect(page).toHaveURL(/\/chat\/$/, { timeout: 15_000 });
 			expect(await preset(page)).toBe("paper");
 		});
+	});
+
+	test("the prompt's status: ✔ and how long the last answer took; a ghost completes a suggestion; Ctrl+L clears", async ({ page }) => {
+		await open(page);
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(page.locator("[data-seg-ok]")).toHaveText("✔");
+		await expect(page.locator("[data-seg-took]")).toHaveText(/^\d+(\.\d)?s$/);
+		// The past question keeps only ❯, p10k's transient prompt.
+		await expect(turns(page).first().locator(".chat-prompt")).toHaveText("❯");
+		// zsh-autosuggestions: the rest of a suggestion, dim; → takes it.
+		await input(page).focus();
+		await page.keyboard.type("what are");
+		await expect(page.locator(".chat-ghost")).toHaveText("what are you listening to?");
+		await page.keyboard.press("ArrowRight");
+		await expect(input(page)).toHaveValue("what are you listening to?");
+		await expect(page.locator(".chat-ghost")).toHaveText("");
+		await input(page).fill("");
+		// Ctrl+L: the screen and the conversation, as `clear`.
+		await page.keyboard.press("Control+l");
+		await expect(turns(page)).toHaveCount(0);
 	});
 
 	test.describe("the first steps: emoji before words", () => {

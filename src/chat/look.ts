@@ -57,8 +57,9 @@ export interface Look {
 	see(e: AskEvent): void;
 }
 
-/** The page's look, on the Worker at `base`. `signal`: the page is gone. */
-export function look(base: string, signal: AbortSignal): Look {
+/** The page's look, on the Worker at `base`. `signal`: the page is gone;
+ *  `moved` hears each session the page joins or leaves (null). */
+export function look(base: string, signal: AbortSignal, moved?: (id: string | null) => void): Look {
 	let id = sessionInAddress();
 	let socket: WebSocket | undefined;
 	let tries = 0;
@@ -72,6 +73,7 @@ export function look(base: string, signal: AbortSignal): Look {
 		s?.close(1000);
 	};
 	const address = (next: string | null) => {
+		moved?.(next);
 		const href = withSession(location.href, next);
 		if (href !== location.pathname + location.search + location.hash) history.replaceState(history.state, "", href);
 	};
@@ -128,6 +130,7 @@ export function look(base: string, signal: AbortSignal): Look {
 	}
 
 	signal.addEventListener("abort", close, { once: true });
+	moved?.(id);
 	if (id) void follow(id);
 
 	function join(next: string) {

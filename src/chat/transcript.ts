@@ -37,11 +37,13 @@ export interface TranscriptOptions {
 	stickers: ReadonlySet<string>;
 }
 
-/** The prompt an echo shows, as the input line shows it (chat.astro). */
+/** The prompt an echo shows: the live prompt's ❯ alone, as
+ *  Powerlevel10k's transient prompt leaves a line it has run (chat.astro
+ *  draws the live one). */
 function promptElement(): HTMLElement {
 	const p = el("span", "chat-prompt");
 	p.setAttribute("aria-hidden", "true");
-	p.append(el("span", "chat-prompt__who", "guest@tristan:"), "~$");
+	p.textContent = "❯";
 	return p;
 }
 
