@@ -39,8 +39,7 @@ file). Files, in `src/<s>/` unless named:
    table or column; and `contract` when /ask reads a tool.
 
 Anything else in the folder is a module named for what it holds, tested
-beside it: a client besides `api.ts` (music's `listenbrainz.ts` and
-`scrobbler.ts`), a one-time import of committed history (`import.ts`), or
+beside it: a client besides `api.ts` (music's `scrobbler.ts`), a one-time import of committed history (`import.ts`), or
 pure rules, with no D1 or network, that `collect`, `read` and `tools` share
 (github's `summarise.ts`, hevy's `rules.ts`, volo's `lib.ts`, amc's
 `rows.ts`, music's `aggregate.ts`). Rules the site or /ask needs too go in
@@ -114,11 +113,8 @@ it. (Bike's first seed came from the repo's secrets by
 ## Music
 
 The plays come from the Spotify scrobbler (the `spotify-scrobbler` Worker,
-over the `SCROBBLER` service binding, `src/music/scrobbler.ts`) when it's
-bound, else from ListenBrainz (listenbrainz.org/user/tristimb, var
-`LISTENBRAINZ_USER`, required then; `LISTENBRAINZ_TOKEN` optional). Removing
-the binding is the rollback. Every hour at :07 the Worker counts the new ones
-(`src/music/collect.ts`).
+over the `SCROBBLER` service binding, `src/music/scrobbler.ts`). Every hour
+at :07 the Worker counts the new ones (`src/music/collect.ts`).
 
 The source keeps every play, so D1 keeps only what the chat answers from
 (`migrations/0001_music.sql`):
@@ -285,9 +281,7 @@ curl http://localhost:8787/v1/music/top
 bun run deploy                                # remote migrations, then deploy
 ```
 
-`LISTENBRAINZ_TOKEN` (optional, raises the rate limit) is a Worker secret,
-and in `data/.dev.vars` locally (git-ignored). Unit tests run the SQL on
-bun:sqlite: `bun test ./data`.
+Unit tests run the SQL on bun:sqlite: `bun test ./data`.
 
 CI deploys it too, once the repository variable `DATA_WORKER_DEPLOY` is set
 to `true` (Settings → Secrets and variables → Actions → Variables; off by

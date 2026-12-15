@@ -1,10 +1,8 @@
 // Listening history, rolled up in D1 (collect.ts). The plays come from the
-// Spotify scrobbler when SCROBBLER is bound (scrobbler.ts), else from
-// ListenBrainz; removing the binding is the rollback.
+// Spotify scrobbler over the SCROBBLER binding (scrobbler.ts).
 
-import { requireSecret, type Ctx, type Env, type Source } from "../source";
+import type { Ctx, Env, Source } from "../source";
 import { collect } from "./collect";
-import { client } from "./listenbrainz";
 import { scrobblerClient, type Scrobbler } from "./scrobbler";
 import { musicArtist, musicDay, musicHabits, musicRecent, musicStatus, musicTop, musicTrends } from "./tools";
 
@@ -18,10 +16,9 @@ export const music: Source = {
 	cron: "7 * * * *",
 	async collect(env, now) {
 		const s = scrobbler(env);
-		// LISTENBRAINZ_TOKEN is optional: it only raises the rate limit.
-		const lb = s ? scrobblerClient(s) : client(requireSecret(env, "LISTENBRAINZ_USER"), env.LISTENBRAINZ_TOKEN ? String(env.LISTENBRAINZ_TOKEN) : "");
-		const r = await collect(env.DB, lb, now);
-		return { rows: r.listens, note: `${s ? "scrobbler" : "listenbrainz"}: ${r.status}, ${r.state.counted} counted` };
+		if (!s) throw new Error("SCROBBLER is not bound.");
+		const r = await collect(env.DB, scrobblerClient(s), now);
+		return { rows: r.listens, note: `scrobbler: ${r.status}, ${r.state.counted} counted` };
 	},
 	tools: {
 		recent: (db, i, ctx, env) => musicRecent(db, { window: i.window }, withScrobbler(ctx, env)),

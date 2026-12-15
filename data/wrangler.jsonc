@@ -32,16 +32,12 @@
 	// hand (README.md).
 	"kv_namespaces": [{ "binding": "TOKENS", "id": "b58b5007b95b4a1f9c9acb81a78b11bb" }],
 	"vars": {
-		// listenbrainz.org/user/tristimb. The optional LISTENBRAINZ_TOKEN
-		// secret raises the rate limit: `bunx wrangler@4 secret put
-		// LISTENBRAINZ_TOKEN`; locally, data/.dev.vars (git-ignored).
-		"LISTENBRAINZ_USER": "tristimb",
 		// tristantimblin.goatcounter.com. Its read-stats key is the
 		// GOATCOUNTER_TOKEN secret.
 		"GOATCOUNTER_CODE": "tristantimblin"
 	},
-	// The Spotify scrobbler's plays, over RPC (src/music/scrobbler.ts). Without
-	// this binding, music reads ListenBrainz instead.
+	// The Spotify scrobbler's plays, over RPC (src/music/scrobbler.ts): music's
+	// only source.
 	"services": [{ "binding": "SCROBBLER", "service": "spotify-scrobbler", "entrypoint": "Scrobbler" }],
 	// Workers Logs keep console output (a failed run's errors). Invocation
 	// logs stay off: they'd store every tool call's URL (/v1/music/day?date=)
