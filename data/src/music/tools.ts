@@ -8,8 +8,7 @@ import { localDate } from "@whois/domain/time";
 import type { DB } from "../db";
 import { BadInput, type Ctx as SourceCtx, enumOf, wholeNumber } from "../source";
 import { local, norm, SEP, type Kind } from "./aggregate";
-import { dayPlays, type NowAnswer, type Scrobbler } from "./scrobbler";
-import type { MusicNow } from "@whois/domain/music";
+import { dayPlays, type Scrobbler } from "./scrobbler";
 
 /** The tools' context and the scrobbler, when it's bound. */
 export interface Ctx extends SourceCtx {
@@ -186,39 +185,4 @@ export async function musicStatus(db: DB, ctx: Ctx) {
 	if (!ctx.scrobbler) return counts;
 	const h = await ctx.scrobbler.status();
 	return { ...counts, source: "scrobbler", scrobbler: { needsReconnect: h.needs_reconnect, reconnectBy: h.reconnect_by, gaps30d: h.gaps_30d } };
-}
-
-/** A Spotify track id: base62. Anything else gets no link. */
-const TRACK_ID = /^[0-9A-Za-z]{10,30}$/;
-
-/** What's playing now, asked live through the scrobbler, in MusicNow's shape
- *  (@whois/domain/music). Public: it's what the home page's player shows. */
-export async function musicNow(ctx: Ctx): Promise<MusicNow> {
-	if (!ctx.scrobbler) throw new Error("SCROBBLER is not bound.");
-	return toNow(await ctx.scrobbler.now(), ctx.now * 1000);
-}
-
-export function toNow(a: NowAnswer, at: number): MusicNow {
-	const p = a.play;
-	const track = p?.track?.trim() || null;
-	const artists = (p?.artists ?? []).map((x) => x.name?.trim() ?? "").filter(Boolean).join(", ");
-	const album = p?.album?.trim();
-	const id = p?.track_id ?? "";
-	const duration = p?.duration_ms;
-	const progress = a.progress_ms;
-	const durationMs = typeof duration === "number" && Number.isInteger(duration) && duration > 0 ? duration : undefined;
-	const progressMs =
-		track && typeof progress === "number" && Number.isFinite(progress) && progress >= 0
-			? Math.round(durationMs ? Math.min(progress, durationMs) : progress)
-			: undefined;
-	return {
-		playing: Boolean(a.is_playing && track),
-		track,
-		artists: track ? artists : "",
-		...(track && album ? { album } : {}),
-		...(track && TRACK_ID.test(id) ? { url: `https://open.spotify.com/track/${id}` } : {}),
-		...(progressMs !== undefined ? { progressMs } : {}),
-		...(track && durationMs ? { durationMs } : {}),
-		at,
-	};
 }

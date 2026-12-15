@@ -7,7 +7,6 @@
 //   POST /a2a                 an agent, over A2A (a2a.ts)
 //   GET  /.well-known/agent-card.json   the agent card (agent-card.ts)
 //   GET  /budget   (with the BUDGET_READ_TOKEN)   {"spentUsd": 0.42, "capUsd": 2}
-//   GET  /now      {"playing": true, "widget"?: {…track@1}, "text": "…"}   now_playing, no model
 //
 // Each answer is a stream of events (NDJSON), one object per line, as
 // @whois/chat-protocol/events describes.
@@ -42,7 +41,6 @@
 
 import { ask, type AskOptions, type Load } from "./core/ask";
 import { REGISTRY } from "./capabilities";
-import { localDate } from "@whois/domain/time";
 import { encodeEvent, MAX_QUESTION, type AskEvent } from "@whois/chat-protocol/events";
 import type { DataService } from "./core/source";
 import { importKey, newCid, randomKey, sign, verify } from "./core/transcript";
@@ -291,7 +289,6 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
 		return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET, POST", "access-control-max-age": "86400" } });
 	const sess = /^\/session\/([^/]+)(\/live)?$/.exec(url.pathname);
 	if (sess) return session(req, env, sess[1]!, !!sess[2], origin, cors);
-	if (url.pathname === "/now") return nowPlaying(req, deps, cors);
 	if (url.pathname !== "/ask") return new Response("Not found", { status: 404, headers: cors });
 	if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: cors });
 
@@ -307,22 +304,6 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
 	if (req.signal?.aborted) gone();
 	else req.signal?.addEventListener("abort", gone, { once: true });
 	return stream(await converse(req, env, deps, { ...body, signal: leave.signal }), cors, gone);
-}
-
-/** GET /now: what's playing, for the card the page posts unasked
- *  (src/chat/unasked.ts). The now_playing tool run as a turn runs it, with
- *  no model and so no budget: the same card and words. `playing` is
- *  whether a track is playing now; the card is there for a paused or last
- *  played track too. Public, as the homepage's player is. */
-async function nowPlaying(req: Request, { load, log = console.log }: Deps, cors: Record<string, string>): Promise<Response> {
-	const headers = { ...cors, "cache-control": "no-store" };
-	if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers });
-	const today = localDate();
-	const loader = typeof load === "function" ? load : load.forLog(log);
-	const o = await REGISTRY.run(REGISTRY.call("now_playing", {}, today)!, { load: loader, today });
-	const widget = o.widgets[0];
-	const playing = o.ok && (o.result as { playing?: unknown } | null)?.playing === true;
-	return Response.json({ playing, ...(widget ? { widget } : {}), text: o.text }, { headers });
 }
 
 /** The agent card's JSON, built once per origin and site. */

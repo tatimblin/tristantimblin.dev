@@ -34,11 +34,9 @@ export interface Dataset<T> extends SourceBase {
 	parse(text: string): T;
 }
 
-/** What a live source may use to read: the surface's fetch, and the Data
- *  Worker when it's bound (a live tool there, like music's `now`). */
+/** What a live source may use to read: the surface's fetch. */
 interface LiveIO {
 	fetch: typeof fetch;
-	data?: DataService;
 }
 
 export interface Live<T> extends SourceBase {
@@ -107,6 +105,6 @@ export function memoryLoader(
 		}
 		const own = opts.live?.[s.name];
 		if (own) return (await own()) as T;
-		return s.read({ fetch: globalThis.fetch, data: opts.rpc });
+		return s.read({ fetch: globalThis.fetch });
 	}) as Load;
 }

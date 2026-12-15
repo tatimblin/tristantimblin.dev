@@ -133,7 +133,7 @@ later), the next run clears the tables and counts everything again, up to
 `DELETE FROM music_state` and the next run starts over.
 
 Tools (`src/music/tools.ts`), over RPC (`call("music", <name>, input)`) and
-as `GET /v1/music/<name>?<input>`. /ask reads `now`. Every
+as `GET /v1/music/<name>?<input>`. /ask reads none of them yet. Every
 rollup answer carries `through`, the Pacific day of the newest listen
 counted; an empty DB answers the same keys with `through` null.
 
@@ -146,7 +146,6 @@ counted; an empty DB answers the same keys with `through` null.
 | `habits` | | busiest hour and day (null with no plays), share by time of day |
 | `day` | `date` (`YYYY-MM-DD`, Pacific, before today) | every play that day, each time rounded down to the hour, from the scrobbler (BadInput without it, or for today or later) |
 | `status` | | listens counted, newest listen, last run, the source and the scrobbler's health |
-| `now` | | what's playing, asked live through the scrobbler (`MusicNow` in `@whois/domain/music`): track, artists, album, link, progress and length, `at` in ms; the last play, `playing: false`, when nothing plays (not a rollup: no `through`) |
 
 ## Daily sources (13:47 UTC)
 

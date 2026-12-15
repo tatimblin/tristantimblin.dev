@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { parse, type StreamOptions } from "@tristimb/spotify-stream-player/stream";
 import type { TrackData } from "@whois/chat-protocol/cards/track";
-import { clock, drawTrack, END_GRACE_MS, outOfDate, position } from "./cards/track";
-import { answerTrack, feedTrack, HOLD_MS, LIVE_FOR, liveTracks, REFRESH_MS, type Feed } from "./live-track";
+import { clock, drawTrack, position } from "./cards/track";
+import { feedTrack, LIVE_FOR, liveTracks, TIMEOUT_MS } from "./live-track";
 
 /* Just enough of a document for a card: elements with attributes, classes,
    a dataset, children, a parent (for replaceWith and isConnected), and
@@ -82,6 +83,8 @@ afterAll(() => {
 const T0 = 1_797_000_000_000;
 const DIVE: TrackData = { name: "spotify", title: "spotify · now playing", track: "Dive", artists: "Olivia Dean", playing: true, progressMs: 60_000, durationMs: 180_000, at: T0 };
 const msg = (m: Record<string, unknown>) => JSON.stringify({ track: "Dive", artists: "Olivia Dean", playing: true, progress: 60_000, duration: 180_000, time: new Date(T0).toISOString(), ...m });
+/** A stream state, as the package parses the server's message. */
+const state = (m: Record<string, unknown>, now = T0) => parse(msg(m), now)!;
 
 describe("the card's clock", () => {
 	test("clock", () => {
@@ -89,23 +92,9 @@ describe("the card's clock", () => {
 	});
 	test("position moves on while playing, stops at the end, stands still when paused", () => {
 		expect(position(DIVE, T0 + 5_000)).toBe(65_000);
-		expect(position(DIVE, T0 + 120_000 + END_GRACE_MS)).toBe(180_000);
+		expect(position(DIVE, T0 + 999_000)).toBe(180_000);
 		expect(position({ ...DIVE, playing: false }, T0 + 5_000)).toBe(60_000);
 		expect(position({ ...DIVE, progressMs: undefined }, T0)).toBeUndefined();
-	});
-	test("a playing reading run past the end (and a grace) is out of date, and stays as read", () => {
-		expect(outOfDate(DIVE, T0 + 120_000 + END_GRACE_MS)).toBe(false);
-		expect(outOfDate(DIVE, T0 + 120_001 + END_GRACE_MS)).toBe(true);
-		expect(position(DIVE, T0 + 999_000)).toBe(60_000);
-		expect(outOfDate({ ...DIVE, playing: false }, T0 + 999_000)).toBe(false);
-		expect(outOfDate({ ...DIVE, at: undefined }, T0 + 999_000)).toBe(false);
-		expect(outOfDate({ ...DIVE, durationMs: undefined }, T0 + 999_000)).toBe(false);
-	});
-	test("the track card in a GET /now answer", () => {
-		expect(answerTrack({ widget: { kind: "track@1", data: DIVE } })).toMatchObject({ track: "Dive" });
-		expect(answerTrack({ widget: { kind: "list@1", data: DIVE } })).toBeNull();
-		expect(answerTrack({ widget: { kind: "track@1", data: { track: 1 } } })).toBeNull();
-		expect(answerTrack({})).toBeNull();
 	});
 	test("drawn as of now: the bar's share and the times", () => {
 		const card = drawTrack(DIVE, T0 + 30_000) as unknown as FakeElement;
@@ -125,34 +114,32 @@ describe("the card's clock", () => {
 });
 
 describe("feedTrack", () => {
-	test("the player's message as the card's data, anchored on when it was measured", () => {
-		expect(feedTrack(msg({ album: "Messy", url: "https://open.spotify.com/track/x" }), T0 + 9_000)).toEqual({ ...DIVE, album: "Messy", href: "https://open.spotify.com/track/x" });
+	test("a stream state as the card's data, anchored on when it was measured", () => {
+		expect(feedTrack(state({ album: "Messy", url: "https://open.spotify.com/track/x" }, T0 + 9_000))).toEqual({ ...DIVE, album: "Messy", href: "https://open.spotify.com/track/x" });
 	});
-	test("no time: anchored on its arrival; paused, destroyed, cleaned, refused", () => {
-		expect(feedTrack(msg({ time: undefined }), T0 + 9_000)!.at).toBe(T0 + 9_000);
-		expect(feedTrack(msg({ playing: false }), T0)).toMatchObject({ playing: false, title: "spotify · last played" });
-		expect(feedTrack(msg({ destroy: true }), T0)!.playing).toBe(false);
-		expect(feedTrack(msg({ track: "A‮\x1b[2J B", artists: [{ name: "C" }, "D"] }), T0)).toMatchObject({ track: "A B", artists: "C, D" });
-		expect(feedTrack(msg({ url: "javascript:x" }), T0)!.href).toBeUndefined();
-		expect(feedTrack(msg({ track: "" }), T0)).toBeNull();
-		expect(feedTrack(msg({ cover: "https://i.scdn.co/image/a" }), T0)!.art).toBe("https://i.scdn.co/image/a");
-		expect(feedTrack(msg({ cover: "https://evil.com/a" }), T0)!.art).toBeUndefined();
-		expect(feedTrack("not json", T0)).toBeNull();
+	test("paused, destroyed, cleaned, covers, refused", () => {
+		expect(feedTrack(state({ playing: false }))).toMatchObject({ playing: false, title: "spotify · last played" });
+		expect(feedTrack(state({ destroy: true }))!.playing).toBe(false);
+		expect(feedTrack(state({ track: "A‮\x1b[2J B", artists: "C‮" }))).toMatchObject({ track: "A B", artists: "C" });
+		expect(feedTrack(state({ url: "javascript:x" }))!.href).toBeUndefined();
+		expect(feedTrack(state({ track: "" }))).toBeNull();
+		expect(feedTrack(state({ cover: "https://i.scdn.co/image/a" }))!.art).toBe("https://i.scdn.co/image/a");
+		expect(feedTrack(state({ cover: "https://evil.com/a" }))!.art).toBeUndefined();
 	});
 });
 
-/** A page with one track card, a fake clock, fake timers and fake feeds. */
-function setup(o: { url?: string | null; refresh?: (s: AbortSignal) => Promise<TrackData | null> } = {}) {
+/** A page with one track card, a fake clock, fake timers and fake streams. */
+function setup(o: { url?: string | null } = {}) {
 	let t = T0;
 	const timers: { at: number; every?: number; fn: () => void; gone?: boolean }[] = [];
-	const feeds: (Feed & { closed: boolean; send: (m: Record<string, unknown>) => void })[] = [];
+	const feeds: { o: StreamOptions; closed: boolean; send: (m: Record<string, unknown>) => void }[] = [];
 	const ctl = new AbortController();
 	let hidden = false;
+	let evicted = 0;
 	let onVis: () => void = () => {};
 	const live = liveTracks({
 		url: o.url === undefined ? "https://feed" : o.url,
 		signal: ctl.signal,
-		...(o.refresh ? { refresh: o.refresh } : {}),
 		now: () => t,
 		every: (fn, ms) => {
 			const x = { at: t + ms, every: ms, fn };
@@ -164,20 +151,14 @@ function setup(o: { url?: string | null; refresh?: (s: AbortSignal) => Promise<T
 			timers.push(x);
 			return () => ((x as { gone?: boolean }).gone = true);
 		},
-		open: () => {
-			const f = {
-				onopen: null,
-				onmessage: null,
-				onerror: null,
-				closed: false,
-				close: () => (f.closed = true),
-				send: (m: Record<string, unknown>) => f.onmessage?.({ data: msg(m) }),
-			} as (typeof feeds)[number];
+		open: (_url, so) => {
+			const f = { o: so, closed: false, send: (m: Record<string, unknown>) => !f.closed && so.onState(parse(msg(m), t)!) };
 			feeds.push(f);
-			return f;
+			return { close: () => (f.closed = true) };
 		},
 		hidden: () => hidden,
 		onVisibility: (fn) => (onVis = fn),
+		evicted: () => evicted++,
 	});
 	const root = new FakeElement("div");
 	root.root = true;
@@ -206,65 +187,20 @@ function setup(o: { url?: string | null; refresh?: (s: AbortSignal) => Promise<T
 	};
 	const shown = (slot: FakeElement) => {
 		const card = slot.querySelector(".chat-widget")!;
-		return { track: card.querySelector(".ds-figure")?.textContent ?? card.all().find((e) => e.tagName === "figcaption")?.textContent, time: card.querySelector(".chat-track__time")?.textContent, title: card.firstElementChild?.textContent, card };
+		return { time: card.querySelector(".chat-track__time")?.textContent, card };
 	};
-	return { live, draw, advance, feeds, shown, ctl, setHidden: (h: boolean) => ((hidden = h), onVis()), now: () => t };
+	return { live, draw, advance, feeds, shown, ctl, root, evicted: () => evicted, setHidden: (h: boolean) => ((hidden = h), onVis()), now: () => t };
 }
 
 describe("liveTracks", () => {
-	test("the bar moves each second while playing", () => {
+	test("the bar moves each second while playing, and stops full at the end", () => {
 		const p = setup({ url: null });
 		const slot = p.draw(DIVE);
 		expect(p.shown(slot).time).toBe("1:00 / 3:00");
 		p.advance(5_000);
 		expect(p.shown(slot).time).toBe("1:05 / 3:00");
-		// To the end, and a moment past it while the next song's reading comes.
-		p.advance(115_000 + END_GRACE_MS);
-		expect(p.shown(slot).time).toBe("3:00 / 3:00");
-	});
-	test("a reading that runs past the end is out of date: drawn still, as read, not full", () => {
-		const p = setup({ url: null });
-		const slot = p.draw(DIVE);
 		p.advance(10 * 60_000);
-		expect(p.shown(slot).time).toBe("1:00 / 3:00");
-		expect(p.shown(slot).card.querySelector(".chat-track")!.classList.contains("is-playing")).toBe(false);
-	});
-	test("…and one already out of date when drawn doesn't move", () => {
-		const p = setup({ url: null });
-		const slot = p.draw({ ...DIVE, at: T0 - 200_000 });
-		expect(p.shown(slot).time).toBe("1:00 / 3:00");
-		p.advance(5_000);
-		expect(p.shown(slot).time).toBe("1:00 / 3:00");
-	});
-	test("an out-of-date card asks for a fresh reading, and again until one comes", async () => {
-		const asks: number[] = [];
-		let answer: TrackData | null = null;
-		const p = setup({ url: null, refresh: async () => (asks.push(1), answer) });
-		const slot = p.draw({ ...DIVE, at: T0 - 200_000 });
-		await Promise.resolve();
-		expect(asks.length).toBe(1);
-		// Nothing fresher yet: it stays as read, and asks again later.
-		p.advance(REFRESH_MS - 1);
-		expect(asks.length).toBe(1);
-		answer = { ...DIVE, track: "Supercut", artists: "Lorde", progressMs: 2_000, at: p.now() };
-		p.advance(1);
-		await Promise.resolve();
-		await Promise.resolve();
-		expect(asks.length).toBe(2);
-		expect(p.shown(slot).card.textContent).toContain("Supercut");
-		p.advance(3_000);
-		expect(p.shown(slot).time).toBe("0:05 / 3:00");
-	});
-	test("a reading that runs out while shown asks once it does", async () => {
-		const asks: number[] = [];
-		const p = setup({ url: null, refresh: async () => (asks.push(1), null) });
-		p.draw(DIVE);
-		p.advance(120_000);
-		await Promise.resolve();
-		expect(asks.length).toBe(0);
-		p.advance(END_GRACE_MS + 1_000);
-		await Promise.resolve();
-		expect(asks.length).toBe(1);
+		expect(p.shown(slot).time).toBe("3:00 / 3:00");
 	});
 	test("paused: nothing moves", () => {
 		const p = setup({ url: null });
@@ -272,70 +208,57 @@ describe("liveTracks", () => {
 		p.advance(5_000);
 		expect(p.shown(slot).time).toBe("1:00 / 3:00");
 	});
-	test("a first message that agrees changes nothing; a later one redraws the card in place", () => {
+	test("each state redraws the card in place: a skip, a pause, the cover", () => {
 		const p = setup();
 		const slot = p.draw(DIVE);
 		const f = p.feeds[0]!;
-		f.send({});
 		p.advance(1_000);
-		f.send({ track: "Man I Need", progress: 0, duration: 200_000, time: new Date(p.now()).toISOString() });
+		f.send({ track: "Man I Need", progress: 0, duration: 200_000, cover: "https://i.scdn.co/image/a", time: new Date(p.now()).toISOString() });
 		expect(p.shown(slot).card.textContent).toContain("Man I Need");
 		expect(p.shown(slot).time).toBe("0:00 / 3:20");
+		expect(p.shown(slot).card.all().find((e) => e.tagName === "img")?.getAttribute("src")).toBe("https://i.scdn.co/image/a");
+		p.advance(2_000);
+		expect(p.shown(slot).time).toBe("0:02 / 3:20");
 		f.send({ track: "Man I Need", playing: false, progress: 4_000, duration: 200_000 });
 		expect(p.shown(slot).card.textContent).toContain("spotify · last played");
 	});
-	test("a first message that agrees but has the cover: the card takes just the cover", () => {
-		const p = setup();
-		const slot = p.draw(DIVE);
-		p.advance(5_000);
-		p.feeds[0]!.send({ cover: "https://i.scdn.co/image/a", progress: 0 });
-		const img = p.shown(slot).card.all().find((e) => e.tagName === "img");
-		expect(img?.getAttribute("src")).toBe("https://i.scdn.co/image/a");
-		expect(p.shown(slot).time).toBe("1:05 / 3:00");
-	});
-	test("a first message that disagrees is held: a second message wins over it", () => {
+	test("a stream that never answers in time takes the card out of the chat", () => {
 		const p = setup();
 		const slot = p.draw(DIVE);
 		const f = p.feeds[0]!;
-		f.send({ track: "Old Song" });
-		expect(p.shown(slot).card.textContent).toContain("Dive");
-		p.advance(5_000);
-		f.send({ track: "Supercut", artists: "Lorde", progress: 1_000, time: new Date(p.now()).toISOString() });
-		p.advance(HOLD_MS * 2);
-		expect(p.shown(slot).card.textContent).toContain("Supercut");
-		expect(p.shown(slot).card.textContent).not.toContain("Old Song");
+		expect(f.o.timeoutMs).toBe(TIMEOUT_MS);
+		f.o.onTimeout!();
+		expect(slot.isConnected).toBe(false);
+		expect(p.root.children).toHaveLength(0);
+		expect(p.evicted()).toBe(1);
+		expect(p.live.current).toBeNull();
 	});
-	test("…and with no second message it was right after all", () => {
+	test("…but once it has answered, a later connection has no timeout", () => {
 		const p = setup();
 		const slot = p.draw(DIVE);
-		p.feeds[0]!.send({ track: "Supercut", artists: "Lorde" });
-		p.advance(HOLD_MS - 1);
-		expect(p.shown(slot).card.textContent).toContain("Dive");
-		p.advance(1);
-		expect(p.shown(slot).card.textContent).toContain("Supercut");
+		p.feeds[0]!.send({});
+		p.setHidden(true);
+		p.setHidden(false);
+		expect(p.feeds).toHaveLength(2);
+		expect(p.feeds[1]!.o.timeoutMs).toBeUndefined();
+		expect(slot.isConnected).toBe(true);
 	});
-	test("a reconnection's replay is held again", () => {
-		const p = setup();
-		const slot = p.draw(DIVE);
-		const f = p.feeds[0]!;
-		f.send({});
-		f.onopen?.({});
-		f.send({ track: "Old Song" });
-		expect(p.shown(slot).card.textContent).toContain("Dive");
-	});
-	test("only the newest card is live: the one before freezes and its feed closes", () => {
+	test("only the newest card is live: the one before freezes and its stream closes", () => {
 		const p = setup();
 		const first = p.draw(DIVE);
 		p.advance(2_000);
 		const second = p.draw({ ...DIVE, at: p.now() });
 		expect(p.feeds[0]!.closed).toBe(true);
 		expect(p.feeds).toHaveLength(2);
+		// The old stream's timeout no longer takes anything out.
+		p.feeds[0]!.o.onTimeout!();
+		expect(first.isConnected).toBe(true);
 		p.advance(3_000);
 		expect(p.shown(first).time).toBe("1:02 / 3:00");
 		expect(p.shown(second).time).toBe("1:03 / 3:00");
 		expect(p.live.current).toBe(second as unknown as HTMLElement);
 	});
-	test("cleared from the page, past LIVE_FOR, or the page gone: frozen, feed closed", () => {
+	test("cleared from the page, past LIVE_FOR, or the page gone: frozen, stream closed", () => {
 		const p = setup();
 		const slot = p.draw(DIVE);
 		slot.remove();
@@ -352,7 +275,7 @@ describe("liveTracks", () => {
 		r.ctl.abort();
 		expect(r.feeds[0]!.closed).toBe(true);
 	});
-	test("a hidden tab closes the feed and stops the bar; back in view it catches up and reopens", () => {
+	test("a hidden tab closes the stream and stops the bar; back in view it catches up and reopens", () => {
 		const p = setup();
 		const slot = p.draw(DIVE);
 		p.setHidden(true);
@@ -363,14 +286,7 @@ describe("liveTracks", () => {
 		expect(p.shown(slot).time).toBe("1:20 / 3:00");
 		expect(p.feeds).toHaveLength(2);
 	});
-	test("a feed that keeps failing is given up", () => {
-		const p = setup();
-		p.draw(DIVE);
-		const f = p.feeds[0]!;
-		for (let i = 0; i < 3; i++) f.onerror?.({});
-		expect(f.closed).toBe(true);
-	});
-	test("no feed URL (automation): the card still ticks, nothing opens", () => {
+	test("no stream URL (automation): the card still ticks, nothing opens", () => {
 		const p = setup({ url: null });
 		p.draw(DIVE);
 		expect(p.feeds).toHaveLength(0);

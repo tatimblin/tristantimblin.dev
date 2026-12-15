@@ -4,7 +4,7 @@
 import type { Ctx, Env, Source } from "../source";
 import { collect } from "./collect";
 import { scrobblerClient, type Scrobbler } from "./scrobbler";
-import { musicArtist, musicDay, musicHabits, musicNow, musicRecent, musicStatus, musicTop, musicTrends } from "./tools";
+import { musicArtist, musicDay, musicHabits, musicRecent, musicStatus, musicTop, musicTrends } from "./tools";
 
 const scrobbler = (env: Env) => (env.SCROBBLER as Scrobbler | undefined) ?? null;
 
@@ -28,6 +28,5 @@ export const music: Source = {
 		habits: (db) => musicHabits(db),
 		day: (db, i, ctx, env) => musicDay(db, { date: i.date }, withScrobbler(ctx, env)),
 		status: (db, _i, ctx, env) => musicStatus(db, withScrobbler(ctx, env)),
-		now: (_db, _i, ctx, env) => musicNow(withScrobbler(ctx, env)),
 	},
 };

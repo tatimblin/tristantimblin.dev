@@ -1,49 +1,51 @@
-import { CARDS } from "@whois/chat-protocol/cards";
-import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 import { test, expect, type Page } from "./fixtures/test";
 
 /**
- * NOW PLAYING, UNASKED (src/chat/unasked.ts). Once /chat has been quiet for
- * a few seconds, it asks the Worker's GET /now; when something is playing it
- * posts the track card as a turn with no question. Off under automation
- * unless `window.__chatUnasked` is true, so the other specs never see it.
- * GET /now is routed here, and the Spotify feed is refused.
+ * NOW PLAYING, UNASKED (src/chat/unasked.ts). /chat opens the
+ * spotify-stream-player stream soon after it loads; when a track is playing
+ * and the visitor has been quiet for a few seconds, it posts the track card
+ * as a turn with no question. Off under automation unless
+ * `window.__chatUnasked` is true and `window.__chatLiveFeed` names the
+ * stream, so the other specs never see it. The stream is routed here.
  */
 
-const SSE = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/**";
-const ASK = `http://127.0.0.1:${process.env.PW_STUB_PORT ?? 8797}`;
+const SSE = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/";
 const log = (page: Page) => page.locator("#chat-log");
 const turns = (page: Page) => log(page).locator(".chat-turn");
 
-const TRACK = FIXTURES["track@1"].full;
-const PLAYING = { playing: true, text: "New Slang", widget: { kind: "track", v: 1, data: TRACK, text: CARDS.get("track@1")!.text(TRACK as never) } };
-const NOTHING = { playing: false, text: "Nothing's playing." };
+const TRACK = {
+	track: "New Slang",
+	artists: "The Shins",
+	album: "Oh, Inverted World",
+	url: "https://open.spotify.com/track/x",
+	progress: 72_000,
+	duration: 231_000,
+	playing: true,
+};
 
-/** Answers GET /now with `body`, and counts the checks. */
-async function stubNow(page: Page, body: object) {
-	const seen = { checks: 0 };
-	await page.route(
-		(url) => url.origin === ASK && url.pathname === "/now",
-		(route) => {
-			seen.checks++;
-			return route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
-		},
-	);
-	return seen;
+/** Answers the stream with one message (`null`: it never answers). */
+async function stream(page: Page, message: Partial<typeof TRACK> | null) {
+	await page.route(`${SSE}**`, (route) => {
+		if (!message) return;
+		return route.fulfill({
+			status: 200,
+			headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" },
+			body: `retry: 86400000\ndata: ${JSON.stringify({ ...TRACK, ...message, time: new Date().toISOString() })}\n\n`,
+		});
+	});
 }
 
 test.describe("/chat's unasked now playing", () => {
 	test.beforeEach(async ({ page }) => {
 		await page.addInitScript((url) => {
-			const w = window as { __chatAskUrl?: string; __chatUnasked?: boolean };
-			w.__chatAskUrl = url;
+			const w = window as { __chatLiveFeed?: string; __chatUnasked?: boolean };
+			w.__chatLiveFeed = url;
 			w.__chatUnasked = true;
-		}, ASK);
-		await page.route(SSE, (route) => route.abort());
+		}, SSE);
 	});
 
 	test("posts the playing track once, with no question, after a few quiet seconds", async ({ page }) => {
-		await stubNow(page, PLAYING);
+		await stream(page, {});
 		await page.goto("/chat/");
 		const card = log(page).getByRole("figure", { name: "spotify · now playing" });
 		await expect(card).toBeVisible({ timeout: 15_000 });
@@ -57,10 +59,9 @@ test.describe("/chat's unasked now playing", () => {
 	});
 
 	test("posts nothing while nothing is playing", async ({ page }) => {
-		const seen = await stubNow(page, NOTHING);
+		await stream(page, { playing: false });
 		await page.goto("/chat/");
-		await expect.poll(() => seen.checks, { timeout: 10_000 }).toBeGreaterThan(0);
-		await page.waitForTimeout(5_000);
+		await page.waitForTimeout(6_000);
 		await expect(turns(page)).toHaveCount(0);
 	});
 });

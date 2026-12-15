@@ -1,32 +1,50 @@
 import { describe, expect, test } from "bun:test";
-import { FIRST_MS, FRESH_MS, IDLE_MS, MAX_FAILURES, nowChecker, QUIET_MS, unasked, WATCH_FOR, type NowAnswer, type UnaskedOptions } from "./unasked";
+import { parse, type StreamOptions } from "@tristimb/spotify-stream-player/stream";
+import type { TrackData } from "@whois/chat-protocol/cards/track";
+import { TIMEOUT_MS } from "./live-track";
+import { FIRST_MS, QUIET_MS, unasked, WATCH_FOR, type UnaskedOptions } from "./unasked";
 
-const WIDGET = { kind: "track", v: 1, data: { title: "spotify · now playing", track: "Dive", playing: true }, text: "spotify · now playing: Dive" };
-const PLAYING: NowAnswer = { playing: true, widget: WIDGET, text: "Right now I'm listening to Dive." };
-const NOTHING: NowAnswer = { playing: false, text: "Spotify isn't showing anything I've played right now." };
+const T0 = 1_797_000_000_000;
+const msg = (m: Record<string, unknown> = {}) => JSON.stringify({ track: "Dive", artists: "Olivia Dean", playing: true, progress: 60_000, duration: 180_000, time: new Date(T0).toISOString(), ...m });
 
-/** A page on a fake clock: sleeping moves the clock; `at` runs a change
- *  when the clock passes a time (the visitor typing, a card appearing). */
-function page(answers: (NowAnswer | Error)[], o: Partial<UnaskedOptions> & { events?: [number, () => void][] } = {}) {
+/** A page on a fake clock with a fake stream: sleeping moves the clock;
+ *  `events` run when the clock passes a time (the stream sending a state,
+ *  the visitor typing, a card appearing). */
+function page(o: Partial<UnaskedOptions> & { events?: [number, (p: Page) => void][] } = {}) {
 	let t = 0;
 	const events = [...(o.events ?? [])].sort((a, b) => a[0] - b[0]);
-	const state = { posted: [] as NowAnswer[], checks: [] as number[], lastActive: 0, quiet: true, shown: false, hidden: false };
+	const state = { posted: [] as TrackData[], lastActive: 0, quiet: true, shown: false, hidden: false };
+	const feeds: { o: StreamOptions; closed: boolean; at: number }[] = [];
+	const p: Page = {
+		state,
+		feeds,
+		send: (m = {}) => {
+			const f = feeds.at(-1);
+			if (f && !f.closed) f.o.onState(parse(msg(m), T0)!);
+		},
+	};
 	const run = () => {
-		while (events.length && events[0]![0] <= t) events.shift()![1]();
+		while (events.length && events[0]![0] <= t) events.shift()![1](p);
+		// The stream's own timeout.
+		for (const f of feeds) if (!f.closed && f.o.timeoutMs !== undefined && t - f.at >= f.o.timeoutMs && !("heard" in f)) {
+			f.closed = true;
+			f.o.onTimeout?.();
+		}
 	};
 	const ctl = new AbortController();
 	const result = unasked({
-		check: async () => {
-			state.checks.push(t);
-			const a = answers.length > 1 ? answers.shift()! : answers[0]!;
-			if (a instanceof Error) throw a;
-			return a;
+		open: (so) => {
+			const f = { o: so, closed: false, at: t };
+			const onState = so.onState;
+			f.o = { ...so, onState: (s) => (Object.assign(f, { heard: true }), onState(s)) };
+			feeds.push(f);
+			return { close: () => (f.closed = true) };
 		},
 		quiet: () => state.quiet,
 		lastActive: () => state.lastActive,
 		shown: () => state.shown,
-		post: (a) => {
-			state.posted.push(a);
+		post: (d) => {
+			state.posted.push(d);
 			state.shown = true;
 		},
 		hidden: () => state.hidden,
@@ -41,95 +59,88 @@ function page(answers: (NowAnswer | Error)[], o: Partial<UnaskedOptions> & { eve
 		now: () => t,
 		sleep: async (ms) => {
 			await null;
-			if (ms > 10 * 60 * 60_000) throw new Error("slept forever");
 			t += ms;
 			run();
 		},
 		...o,
 	});
-	return { state, result, ctl, time: () => t };
+	return { ...p, result, ctl, time: () => t };
+}
+interface Page {
+	state: { posted: TrackData[]; lastActive: number; quiet: boolean; shown: boolean; hidden: boolean };
+	feeds: { o: StreamOptions; closed: boolean; at: number }[];
+	send: (m?: Record<string, unknown>) => void;
 }
 
 describe("the unasked now playing card", () => {
-	test("something playing and a quiet visitor: posted once, QUIET_MS after the last activity", async () => {
-		const p = page([PLAYING]);
+	test("something playing and a quiet visitor: posted once, QUIET_MS after the last activity, and the stream closes", async () => {
+		const p = page({ events: [[FIRST_MS + 1, (p) => p.send()]] });
 		expect(await p.result).toBe("posted");
-		expect(p.state.posted).toEqual([PLAYING]);
-		expect(p.state.checks).toEqual([FIRST_MS]);
+		expect(p.state.posted).toHaveLength(1);
+		expect(p.state.posted[0]).toMatchObject({ track: "Dive", playing: true, progressMs: 60_000, at: T0 });
+		expect(p.feeds).toHaveLength(1);
+		expect(p.feeds[0]!.closed).toBe(true);
 		expect(p.time()).toBeGreaterThanOrEqual(QUIET_MS);
 	});
-	test("typing puts it off until 3 quiet seconds after the last key", async () => {
-		const p = page([PLAYING], {
+	test("typing or an answer running puts it off", async () => {
+		const p = page({
 			events: [
-				[0, () => ((p.state.quiet = false), (p.state.lastActive = 0))],
-				[2_000, () => (p.state.lastActive = 2_000)],
-				[4_000, () => ((p.state.lastActive = 4_000), (p.state.quiet = true))],
+				[FIRST_MS + 1, (p) => (p.send(), (p.state.quiet = false))],
+				[5_000, (p) => ((p.state.quiet = true), (p.state.lastActive = 5_000))],
 			],
 		});
 		expect(await p.result).toBe("posted");
-		expect(p.time()).toBeGreaterThanOrEqual(4_000 + QUIET_MS);
-		expect(p.state.posted).toHaveLength(1);
+		expect(p.time()).toBeGreaterThanOrEqual(5_000 + QUIET_MS);
 	});
-	test("an answer that went stale while the visitor typed is asked again before it posts", async () => {
-		// The music stopped meanwhile, then started again: nothing posts on the old answer.
-		const q = page([PLAYING, NOTHING, PLAYING], { events: [[0, () => (q.state.quiet = false)], [FRESH_MS + 10_000, () => ((q.state.quiet = true), (q.state.lastActive = FRESH_MS + 10_000))]] });
-		expect(await q.result).toBe("posted");
-		expect(q.state.checks.length).toBe(3);
-		expect(q.state.checks[1]).toBeGreaterThan(FRESH_MS);
-	});
-	test("nothing playing: looks again every minute, and posts when music starts", async () => {
-		const p = page([NOTHING, NOTHING, NOTHING, PLAYING]);
+	test("nothing playing: nothing posted; music that starts later comes through", async () => {
+		const p = page({
+			events: [
+				[FIRST_MS + 1, (p) => p.send({ playing: false })],
+				[10 * 60_000, (p) => p.send({ track: "Supercut", artists: "Lorde" })],
+			],
+		});
 		expect(await p.result).toBe("posted");
-		expect(p.state.checks).toEqual([FIRST_MS, FIRST_MS + IDLE_MS, FIRST_MS + 2 * IDLE_MS, FIRST_MS + 3 * IDLE_MS]);
+		expect(p.state.posted[0]!.track).toBe("Supercut");
+		expect(p.time()).toBeGreaterThanOrEqual(10 * 60_000);
 	});
-	test("nothing playing for half an hour: it stops looking", async () => {
-		const p = page([NOTHING]);
+	test("a pause before the quiet moment: not posted", async () => {
+		const p = page({
+			events: [
+				[FIRST_MS + 1, (p) => p.send()],
+				[1_000, (p) => p.send({ playing: false })],
+			],
+		});
 		expect(await p.result).toBe("timed-out");
-		expect(p.state.checks.length).toBe(Math.floor((WATCH_FOR - FIRST_MS) / IDLE_MS) + 1);
-		expect(p.state.posted).toEqual([]);
+		expect(p.state.posted).toHaveLength(0);
+		expect(p.time()).toBeGreaterThan(WATCH_FOR);
 	});
-	test("the visitor asked first: a track card on the page stops it, posting nothing", async () => {
-		const p = page([NOTHING], { events: [[IDLE_MS, () => (p.state.shown = true)]] });
+	test("a stream that doesn't answer in time: nothing posted, it stops", async () => {
+		const p = page();
+		expect(await p.result).toBe("no-answer");
+		expect(p.state.posted).toHaveLength(0);
+		expect(p.time()).toBeGreaterThanOrEqual(FIRST_MS + TIMEOUT_MS);
+	});
+	test("a card already on the page: it stops, posting nothing", async () => {
+		const p = page({ events: [[FIRST_MS + 1, (p) => (p.send(), (p.state.shown = true))]] });
 		expect(await p.result).toBe("shown");
-		expect(p.state.posted).toEqual([]);
-		// While it waits for a quiet moment, too.
-		const q = page([PLAYING], { events: [[0, () => (q.state.quiet = false)], [5_000, () => (q.state.shown = true)]] });
-		expect(await q.result).toBe("shown");
-		expect(q.state.posted).toEqual([]);
+		expect(p.state.posted).toHaveLength(0);
+		expect(p.feeds[0]!.closed).toBe(true);
 	});
-	test("a hidden tab doesn't look until it's back", async () => {
-		const p = page([PLAYING], { events: [[0, () => (p.state.hidden = true)]] });
+	test("a hidden tab closes the stream; back in view it opens again, with no timeout once heard", async () => {
+		const p = page({
+			events: [
+				[FIRST_MS + 1, (p) => (p.send({ playing: false }), (p.state.hidden = true))],
+				[70_000, (p) => p.send()],
+			],
+		});
 		expect(await p.result).toBe("posted");
-		expect(p.state.checks[0]).toBeGreaterThanOrEqual(60_000);
+		expect(p.feeds).toHaveLength(2);
+		expect(p.feeds[0]!.closed).toBe(true);
+		expect(p.feeds[1]!.o.timeoutMs).toBeUndefined();
 	});
-	test("the Worker failing: backs off, gives up after a few in a row", async () => {
-		const p = page([new Error("down")]);
-		expect(await p.result).toBe("gave-up");
-		expect(p.state.checks.length).toBe(MAX_FAILURES);
-		const q = page([new Error("down"), PLAYING]);
-		expect(await q.result).toBe("posted");
-	});
-	test("the page going stops it", async () => {
-		const ctl = new AbortController();
-		ctl.abort();
-		const p = page([PLAYING], { signal: ctl.signal });
+	test("the page going: it stops", async () => {
+		const p = page();
+		p.ctl.abort();
 		expect(await p.result).toBe("stopped");
-		expect(p.state.posted).toEqual([]);
-	});
-});
-
-describe("nowChecker", () => {
-	const answer = (body: unknown, status = 200) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
-	test("GET <base>/now, its answer checked", async () => {
-		let asked = "";
-		const f = (async (url: string) => ((asked = url), new Response(JSON.stringify(PLAYING)))) as unknown as typeof fetch;
-		expect(await nowChecker("https://ask.example", f)(new AbortController().signal)).toEqual(PLAYING);
-		expect(asked).toBe("https://ask.example/now");
-	});
-	test("an error status or a bad shape throws; a bad widget is dropped", async () => {
-		const s = new AbortController().signal;
-		await expect(nowChecker("https://a", answer(PLAYING, 503))(s)).rejects.toThrow("503");
-		await expect(nowChecker("https://a", answer({ playing: "yes" }))(s)).rejects.toThrow("bad answer");
-		expect(await nowChecker("https://a", answer({ ...PLAYING, widget: { kind: 1 } }))(s)).toEqual({ playing: true, text: PLAYING.text });
 	});
 });

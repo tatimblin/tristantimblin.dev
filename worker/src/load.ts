@@ -66,7 +66,7 @@ export function workerLoader(o: WorkerLoaderOptions): Load {
 	}
 
 	async function live<T>(l: Live<T>): Promise<T> {
-		const value = await l.read({ fetch: fetchImpl, data: o.data });
+		const value = await l.read({ fetch: fetchImpl });
 		if (value !== null && value !== undefined) remember(l.name, value, l.ttlSeconds);
 		return value;
 	}

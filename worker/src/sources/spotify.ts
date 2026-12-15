@@ -1,15 +1,12 @@
-// What Tristan is playing, for the now_playing capability. First the Data
-// Worker's music `now` (the scrobbler asking Spotify, reused for 20 s
-// there): one quick RPC. When DATA isn't bound or that fails, the live feed
-// the homepage's now-playing card opens (src/widgets/now-playing/config.ts):
-// server-sent events, each message a JSON snapshot of the player; the tool
-// takes the first one and hangs up. The feed is the slow way: a cold
-// instance sends nothing until its first poll of Spotify, 5 s in.
+// The Spotify live feed, for the now_playing capability: what Tristan is
+// playing, read from the same live feed the homepage's now-playing card opens
+// (src/widgets/now-playing/config.ts). The feed is server-sent events; each
+// message is a JSON snapshot of the player. The tool takes the first one and
+// hangs up. The scrobbler plays no part: it keeps the history.
 
-import { MusicNow } from "@whois/domain/music";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
 import { albumArt } from "@whois/chat-protocol/cards/track";
-import { defineLive, type DataService } from "../core/source";
+import { defineLive } from "../core/source";
 
 export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/";
 /** The feed answers only this site's origin, and a server-side fetch sends
@@ -78,67 +75,6 @@ export function parseNowPlaying(data: string): NowPlaying | null {
 	};
 }
 
-/** The Data Worker's music `now` into NowPlaying, cleaned like the feed's
- *  names; null when nothing has ever played. Throws when it doesn't fit. */
-export function fromMusicNow(raw: unknown): NowPlaying | null {
-	const n = MusicNow.parse(raw);
-	const track = n.track ? line(n.track) : "";
-	if (!track) return null;
-	const album = n.album ? line(n.album) : "";
-	return {
-		playing: n.playing,
-		track,
-		artists: line(n.artists),
-		...(album ? { album } : {}),
-		...(n.url ? { url: n.url } : {}),
-		...timing(n.progressMs, n.durationMs, n.at),
-	};
-}
-
-/** How long Spotify's oEmbed gets to name a cover. */
-const ART_MS = 1500;
-/** Covers looked up, by track page; null when Spotify gave none. */
-const covers = new Map<string, string | null>();
-
-/** A track's cover from Spotify's public oEmbed (the scrobbler stores no
- *  images): its thumbnail_url, kept only if it's on Spotify's image CDN.
- *  Remembered per track for the isolate's life (the last 64). Undefined
- *  when there's none or Spotify doesn't answer in time; never throws. */
-export async function coverFor(url: string, fetchImpl: typeof fetch = fetch, timeoutMs = ART_MS): Promise<string | undefined> {
-	if (!/^https:\/\/open\.spotify\.com\/track\/[0-9A-Za-z]{10,30}$/.test(url)) return undefined;
-	if (covers.has(url)) return covers.get(url) ?? undefined;
-	const ctrl = new AbortController();
-	const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-	try {
-		const res = await fetchImpl(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`, { signal: ctrl.signal });
-		if (!res.ok) return undefined;
-		const art = albumArt(((await res.json()) as { thumbnail_url?: unknown } | null)?.thumbnail_url) ?? null;
-		if (covers.size >= 64) covers.delete(covers.keys().next().value!);
-		covers.set(url, art);
-		return art ?? undefined;
-	} catch {
-		return undefined;
-	} finally {
-		clearTimeout(timer);
-	}
-}
-
-/** How long the Data Worker gets before the feed is tried. */
-const DATA_MS = 4000;
-
-/** music `now` over RPC, or throws (no answer within DATA_MS too). */
-export async function readMusicNow(data: DataService, timeoutMs = DATA_MS): Promise<NowPlaying | null> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const late = new Promise<never>((_, reject) => {
-		timer = setTimeout(() => reject(new Error("music now: no answer")), timeoutMs);
-	});
-	try {
-		return fromMusicNow(await Promise.race([data.call("music", "now", {}), late]));
-	} finally {
-		clearTimeout(timer);
-	}
-}
-
 /** The `data:` payload of the first complete event in an SSE text, if any. */
 export function firstEventData(text: string): string | null {
 	const end = text.search(/\r?\n\r?\n/);
@@ -187,22 +123,9 @@ export async function readNowPlaying(
 	}
 }
 
-/** The Data Worker when it answers (its cover from Spotify's oEmbed), else
- *  the feed (its cover in the message). A result is reused for 10 seconds
- *  (the scrobbler keeps its own for 20). */
+/** The feed as a source: read live, a result reused for 20 seconds. */
 export const spotify = defineLive<NowPlaying | null>({
 	name: "spotify",
-	ttlSeconds: 10,
-	read: async ({ fetch, data }) => {
-		if (data) {
-			try {
-				const np = await readMusicNow(data);
-				const art = np?.url ? await coverFor(np.url, fetch) : undefined;
-				return np && art ? { ...np, art } : np;
-			} catch (e) {
-				console.warn("spotify: music now failed, reading the feed:", e instanceof Error ? e.message : "error");
-			}
-		}
-		return readNowPlaying(fetch);
-	},
+	ttlSeconds: 20,
+	read: ({ fetch }) => readNowPlaying(fetch),
 });

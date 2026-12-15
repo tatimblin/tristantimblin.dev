@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { coverFor, firstEventData, fromMusicNow, parseNowPlaying, readMusicNow, readNowPlaying, spotify } from "./spotify";
+import { firstEventData, parseNowPlaying, readNowPlaying } from "./spotify";
 
 const MSG = {
 	track: "New Slang",
@@ -74,70 +74,10 @@ describe("readNowPlaying", () => {
 	});
 });
 
-const NOW = {
-	playing: true,
-	track: "Dive",
-	artists: "Olivia Dean",
-	album: "Messy",
-	url: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC",
-	progressMs: 61000,
-	durationMs: 183000,
-	at: 1797000000000,
-};
-const dataWith = (answer: () => Promise<unknown>) => ({ call: async (s: string, t: string) => (s === "music" && t === "now" ? answer() : Promise.reject(new Error("no tool"))) });
-
-describe("music now (the Data Worker)", () => {
-	test("its answer, cleaned like the feed's", () => {
-		expect(fromMusicNow(NOW)).toEqual(NOW);
-		expect(fromMusicNow({ ...NOW, track: "A\x1b[2J B", artists: "C\u202e" })).toMatchObject({ track: "A B", artists: "C" });
-	});
-	test("nothing ever played is null; a bad shape throws", () => {
-		expect(fromMusicNow({ playing: false, track: null, artists: "", at: 1 })).toBeNull();
-		expect(() => fromMusicNow({ track: "x" })).toThrow();
-	});
-	test("a Data Worker that doesn't answer in time throws", async () => {
-		await expect(readMusicNow(dataWith(() => new Promise(() => {})), 10)).rejects.toThrow("no answer");
-	});
-	test("the source reads the Data Worker first and the feed only when that fails", async () => {
-		const feed = sse([`data: ${JSON.stringify(MSG)}\n\n`]);
-		expect(await spotify.read({ fetch: feed, data: dataWith(async () => NOW) })).toEqual(NOW);
-		expect((await spotify.read({ fetch: feed, data: dataWith(async () => Promise.reject(new Error("down"))) }))?.track).toBe("New Slang");
-		expect((await spotify.read({ fetch: feed }))?.track).toBe("New Slang");
-		// Paused: the last track, not the feed.
-		expect(await spotify.read({ fetch: feed, data: dataWith(async () => ({ ...NOW, playing: false })) })).toMatchObject({ playing: false, track: "Dive" });
-	});
-});
-
 describe("the cover", () => {
-	const ART = "https://i.scdn.co/image/ab67616d00001e02cover";
-	const oembed = (body: unknown, seen: string[] = []) =>
-		(async (u: string | URL | Request) => {
-			seen.push(String(u));
-			return Response.json(body);
-		}) as unknown as typeof fetch;
 	test("the feed's: the 300px of its covers", () => {
 		const covers = [{ url: "https://i.scdn.co/image/640", width: 640 }, { url: "https://i.scdn.co/image/300", width: 300 }];
 		expect(parseNowPlaying(JSON.stringify({ ...MSG, cover: "https://i.scdn.co/image/640", covers }))!.art).toBe("https://i.scdn.co/image/300");
 		expect(parseNowPlaying(JSON.stringify({ ...MSG, cover: "https://evil.com/x.png" }))!.art).toBeUndefined();
-	});
-	test("from Spotify's oEmbed, once per track, only off its CDN", async () => {
-		const seen: string[] = [];
-		const url = "https://open.spotify.com/track/1wAqhAF1dynDjMy7m5CSSE";
-		expect(await coverFor(url, oembed({ thumbnail_url: ART }, seen))).toBe(ART);
-		expect(await coverFor(url, oembed({ thumbnail_url: "https://elsewhere/x" }, seen))).toBe(ART);
-		expect(seen).toEqual([`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`]);
-		expect(await coverFor("https://open.spotify.com/track/0NslHuacjxQYfUTOW3HCIV", oembed({ thumbnail_url: "https://evil.com/x" }))).toBeUndefined();
-		// Not a track page: never asked.
-		expect(await coverFor("https://evil.com/track/x", oembed({ thumbnail_url: ART }, seen))).toBeUndefined();
-		expect(seen.length).toBe(1);
-	});
-	test("no answer in time, or an error: no cover, nothing thrown", async () => {
-		const hang = ((_u: unknown, i?: RequestInit) => new Promise((_, rej) => i?.signal?.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch;
-		expect(await coverFor("https://open.spotify.com/track/5mtOIJoEmMUxQ1fGv8rk2H", hang, 10)).toBeUndefined();
-		expect(await coverFor("https://open.spotify.com/track/2mtOIJoEmMUxQ1fGv8rk2H", (async () => new Response("x", { status: 500 })) as unknown as typeof fetch)).toBeUndefined();
-	});
-	test("the source adds it to the Data Worker's answer", async () => {
-		const np = await spotify.read({ fetch: oembed({ thumbnail_url: ART }), data: dataWith(async () => ({ ...NOW, url: "https://open.spotify.com/track/3mtOIJoEmMUxQ1fGv8rk2H" })) });
-		expect(np).toMatchObject({ track: "Dive", art: ART });
 	});
 });

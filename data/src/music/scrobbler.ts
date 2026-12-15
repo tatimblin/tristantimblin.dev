@@ -47,27 +47,11 @@ export interface Play {
 	album?: string;
 }
 
-/** The scrobbler's answer to `now()`: Spotify asked live (reused for up to
- *  20 seconds), or, when nothing plays or Spotify won't answer, the latest
- *  stored play with is_playing false. `play` is null before the first play. */
-export interface NowAnswer {
-	is_playing: boolean;
-	progress_ms: number | null;
-	play: {
-		track_id?: string | null;
-		track?: string;
-		artists?: { name?: string }[];
-		album?: string | null;
-		duration_ms?: number | null;
-	} | null;
-}
-
 /** The scrobbler's RPC, as bound. */
 export interface Scrobbler {
 	plays(afterSec: number, limit: number): Promise<{ plays: Play[]; next: number | null }>;
 	count(): Promise<{ count: number }>;
 	status(): Promise<Record<string, unknown>>;
-	now(): Promise<NowAnswer>;
 }
 
 export function toListen(p: Play): Listen | null {

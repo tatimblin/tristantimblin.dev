@@ -6,7 +6,7 @@
 // the characters; the element is a progressbar for a screen reader). Drawn as of
 // now: a playing track's position is its progressMs moved on by the time
 // since `at`, so a card drawn a few seconds after the read is still right.
-// The live part (moving the bar each second, following the feed) is
+// The live part (moving the bar each second, following the stream) is
 // ../live-track.ts, which redraws the card with this.
 
 import { h, mono } from "@whois/design-system/dom";
@@ -23,26 +23,11 @@ export function clock(ms: number): string {
 	return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
 }
 
-/** How far past the track's end a playing reading may run before it's out
- *  of date. A song that ends is followed within a couple of seconds by the
- *  next one's reading; one that runs further was taken a while ago (a
- *  replayed or cached reading, another song long since begun). */
-export const END_GRACE_MS = 3_000;
-
-/** Whether a playing reading, moved on to `now`, has run past the track's
- *  end: it no longer says where the track is, or even which track. */
-export function outOfDate(d: Pick<TrackData, "playing" | "progressMs" | "durationMs" | "at">, now: number): boolean {
-	if (!d.playing || !d.at || d.progressMs === undefined || !d.durationMs) return false;
-	return d.progressMs + Math.max(0, now - d.at) > d.durationMs + END_GRACE_MS;
-}
-
 /** Where the track is at `now` (unix ms): progressMs, moved on since `at`
- *  while it plays, never past its end. An out-of-date reading isn't moved:
- *  it stays where it was read, so the bar doesn't sit full at the end.
- *  Undefined without a position. */
+ *  while it plays, never past its end. Undefined without a position. */
 export function position(d: Pick<TrackData, "playing" | "progressMs" | "durationMs" | "at">, now: number): number | undefined {
 	if (d.progressMs === undefined) return undefined;
-	const moved = d.playing && d.at && !outOfDate(d, now) ? Math.max(0, now - d.at) : 0;
+	const moved = d.playing && d.at ? Math.max(0, now - d.at) : 0;
 	const ms = d.progressMs + moved;
 	return d.durationMs ? Math.min(ms, d.durationMs) : ms;
 }
@@ -63,8 +48,7 @@ function progress(d: TrackData, now: number): HTMLElement | null {
 		style: `--track-at: ${share.toFixed(4)}`,
 	}, h("span", { class: "chat-track__line" }));
 	const time = mono({ variant: "value", size: 1, tone: "secondary", class: "chat-track__time" }, `${clock(at)} / ${clock(d.durationMs)}`);
-	// An out-of-date reading is drawn as paused: still, in the quieter fill.
-	return h("div", { class: d.playing && !outOfDate(d, now) ? "chat-track is-playing" : "chat-track" }, bar, time);
+	return h("div", { class: d.playing ? "chat-track is-playing" : "chat-track" }, bar, time);
 }
 
 /** The card at `now` (unix ms). */

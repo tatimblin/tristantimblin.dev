@@ -10,7 +10,6 @@
     "./bike-rules": "./src/bike-rules.ts",
     "./github": "./src/github.ts",
     "./hevy": "./src/hevy.ts",
-    "./music": "./src/music.ts",
     "./pageviews": "./src/pageviews.ts",
     "./posts": "./src/posts.ts",
     "./schema": "./src/schema.ts",

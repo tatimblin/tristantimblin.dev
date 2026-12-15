@@ -29,8 +29,10 @@ import { actionControl, el } from "./dom";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
 import { transcript } from "./transcript";
-import { answerTrack, liveTracks } from "./live-track";
-import { nowChecker, unasked } from "./unasked";
+import { liveTracks } from "./live-track";
+import { unasked } from "./unasked";
+import { stream } from "@tristimb/spotify-stream-player/stream";
+import { track as trackCard } from "@whois/chat-protocol/cards/track";
 import { SPOTIFY_SSE_URL } from "../widgets/now-playing/config";
 
 /** What typed at the prompt clears the screen and the conversation. */
@@ -71,8 +73,8 @@ export interface ChatElements {
 	lastLogin?: HTMLElement | null;
 }
 
-/** Under automation (navigator.webdriver) the page opens no feed and posts
- *  nothing unasked, unless a test sets `window.__chatLiveFeed` (the feed's
+/** Under automation (navigator.webdriver) the page opens no stream and posts
+ *  nothing unasked, unless a test sets `window.__chatLiveFeed` (the stream's
  *  URL) or `window.__chatUnasked` (true) first; a visitor's page never
  *  reads them. */
 const automated = () => typeof navigator !== "undefined" && navigator.webdriver;
@@ -122,8 +124,8 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const live = liveTracks({
 		url: feedUrl(),
 		signal,
-		...(askUrl() ? { refresh: async (s: AbortSignal) => answerTrack(await nowChecker(askUrl())(s)) } : {}),
 		onVisibility: (fn, s) => document.addEventListener("visibilitychange", fn, { signal: s }),
+		evicted: () => changed(),
 	});
 	const chat = transcript(log, {
 		act: (a, clicked) => act(a, clicked),
@@ -263,9 +265,10 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 
 	// Now playing, unasked: a turn of its own with the tool's line and card,
 	// when something plays and the visitor is quiet.
-	if (postsUnasked() && askUrl())
+	const url = feedUrl();
+	if (postsUnasked() && url)
 		void unasked({
-			check: nowChecker(askUrl()),
+			open: (o) => stream(url, o),
 			quiet: () => !busy && input.value === "",
 			lastActive: () => lastActive,
 			shown: () => !!log.querySelector('[data-kind="track@1"]'),
@@ -281,11 +284,11 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 					s.addEventListener("abort", back, { once: true });
 				}),
 			signal,
-			post: (a) => {
+			post: (d) => {
 				if (stopped) return;
 				const turn = chat.turn();
 				void turn.draw({ type: "tool", id: "now-c", name: "now_playing", args: {}, state: "done" });
-				void turn.draw({ type: "widget", id: "now-w", tool: "now-c", status: "ready", ...a.widget });
+				void turn.draw({ type: "widget", id: "now-w", tool: "now-c", status: "ready", ...trackCard.make(d) });
 				announce.say(turn.end());
 				changed();
 			},
