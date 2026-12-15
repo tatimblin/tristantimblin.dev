@@ -42,6 +42,8 @@ export const FIXTURES = {
 			artists: "The Shins",
 			album: "Oh, Inverted World",
 			href: "https://open.spotify.com/track/5mtOIJoEmMUxQ1fGv8rk2H",
+			// A stand-in: the shape of Spotify's 300px covers, not a real one.
+			art: "https://i.scdn.co/image/ab67616d00001e02000000000000000000000000",
 			playing: true,
 			progressMs: 72_000,
 			durationMs: 231_000,

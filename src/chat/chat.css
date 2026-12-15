@@ -595,40 +595,89 @@
 	margin: 0;
 	overflow-wrap: anywhere;
 }
-/* The now playing card's progress (cards/track.ts): a hairline track with
-   the played part in the accent, the times after it. The share is
-   --track-at (0 to 1), moved each second by live-track.ts; a step's
-   width eases so the bar glides rather than jumps. */
-.chat-page .chat-track {
+/* A track (cards/track.ts), in the terminal's face: the cover as a flat
+   square tile beside the track and its artists, then the bar as text, the
+   way a terminal draws a download: "[=======>--------] 1:12 / 3:51". The
+   line's two halves are drawn characters clipped to --track-at: the filled
+   part keeps its ">" at its right edge (overflow runs out to the left),
+   the rest starts where it ends. Paused or last played, the fill goes dim. */
+.chat-page .chat-track__head {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
 }
+.chat-page .chat-track__art {
+	flex: none;
+	inline-size: 64px;
+	block-size: 64px;
+	object-fit: cover;
+	border: 1px solid var(--border-color);
+	background: color-mix(in oklab, var(--text-primary) 8%, transparent);
+}
+.chat-page .chat-track__meta {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-inline-size: 0;
+}
+.chat-page .chat-track {
+	display: flex;
+	align-items: center;
+	gap: 1ch;
+	font-family: var(--font-terminal);
+}
 .chat-page .chat-track__bar {
-	position: relative;
-	flex: 1;
-	block-size: 2px;
-	background: var(--hairline);
-	border-radius: 1px;
-	overflow: hidden;
+	display: flex;
+	flex: 1 1 auto;
+	min-inline-size: 12ch;
+	font-family: var(--font-terminal);
+	font-size: 0.875em;
+	line-height: 1.4;
+	white-space: nowrap;
+	color: var(--text-secondary);
 }
 .chat-page .chat-track__bar::before {
-	content: "";
-	position: absolute;
-	inset: 0 auto 0 0;
-	inline-size: calc(var(--track-at, 0) * 100%);
-	background: var(--accent);
-	transition: inline-size 1s linear;
+	content: "[";
 }
-.chat-page .chat-track:not(.is-playing) .chat-track__bar::before {
-	background: var(--text-tertiary);
+.chat-page .chat-track__bar::after {
+	content: "]";
+}
+.chat-page .chat-track__line {
+	position: relative;
+	flex: 1 1 auto;
+	block-size: 1.4em;
+	overflow: hidden;
+}
+.chat-page .chat-track__line::before,
+.chat-page .chat-track__line::after {
+	position: absolute;
+	inset-block: 0;
+	overflow: hidden;
+	transition: inset-inline-start 1s linear, inline-size 1s linear;
+}
+.chat-page .chat-track__line::before {
+	content: "================================================================================================================================================================>";
+	display: flex;
+	justify-content: flex-end;
+	inset-inline-start: 0;
+	inline-size: calc(var(--track-at, 0) * 100%);
+	color: var(--accent);
+}
+.chat-page .chat-track__line::after {
+	content: "------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------";
+	inset-inline: calc(var(--track-at, 0) * 100%) 0;
+	color: var(--text-tertiary);
+}
+.chat-page .chat-track:not(.is-playing) .chat-track__line::before {
+	color: var(--text-tertiary);
 }
 .chat-page .chat-track__time {
 	flex: none;
 	font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
-	.chat-page .chat-track__bar::before {
+	.chat-page .chat-track__line::before,
+	.chat-page .chat-track__line::after {
 		transition: none;
 	}
 }

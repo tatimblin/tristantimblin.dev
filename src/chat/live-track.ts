@@ -22,7 +22,7 @@
 // its first message is held the same way.
 
 import { cleanLine } from "@whois/chat-protocol/sanitize";
-import { TrackData } from "@whois/chat-protocol/cards/track";
+import { albumArt, TrackData } from "@whois/chat-protocol/cards/track";
 import { drawTrack } from "./cards/track";
 
 /** How long a card stays live after it's drawn. */
@@ -74,6 +74,7 @@ export function feedTrack(raw: string, now: number): TrackData | null {
 		? a.map((x) => line(typeof x === "object" && x && "name" in x ? x.name : x)).filter(Boolean).join(", ")
 		: line(a);
 	const album = line(m.album);
+	const art = albumArt(m.cover, m.covers);
 	const playing = m.playing === true && m.destroy !== true;
 	const whole = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined);
 	const durationMs = whole(m.duration) || undefined;
@@ -87,6 +88,7 @@ export function feedTrack(raw: string, now: number): TrackData | null {
 		...(artists ? { artists } : {}),
 		...(album ? { album } : {}),
 		...(typeof m.url === "string" && m.url.startsWith("https://") ? { href: m.url } : {}),
+		...(art ? { art } : {}),
 		playing,
 		...(progress !== undefined ? { progressMs: durationMs ? Math.min(progress, durationMs) : progress, at } : {}),
 		...(durationMs ? { durationMs } : {}),
@@ -200,8 +202,13 @@ export function liveTracks(o: LiveTrackOptions) {
 			l.messages++;
 			if (!d) return;
 			if (l.messages === 1) {
-				// Agreeing: the card stands, unless it had no position to move.
-				if (same(d, l.data)) return l.data.progressMs === undefined && d.progressMs !== undefined ? take(d) : undefined;
+				// Agreeing: the card stands, unless it had no position to move
+				// (then the feed's snapshot), or no cover (then just the cover).
+				if (same(d, l.data)) {
+					if (l.data.progressMs === undefined && d.progressMs !== undefined) return take(d);
+					if (!l.data.art && d.art) return take({ ...l.data, art: d.art });
+					return;
+				}
 				// Held until the server's first poll says whether it's stale.
 				l.held = { data: d, drop: after(() => {
 					const h = l.held;

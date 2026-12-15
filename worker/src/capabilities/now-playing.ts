@@ -9,6 +9,7 @@ import { defineCapability, none, type None } from "../core/capability";
 import { isHttpsUrl } from "@whois/chat-protocol/url";
 import { spotify, type NowPlaying } from "../sources/spotify";
 import { track } from "@whois/chat-protocol/cards";
+import { isAlbumArt } from "@whois/chat-protocol/cards/track";
 
 function nowPlayingText(np: NowPlaying | null): string {
 	if (!np) return "I can't hear my music right now: the Spotify feed didn't answer.";
@@ -43,6 +44,7 @@ export const nowPlaying = defineCapability({
 					...(np.artists ? { artists: np.artists } : {}),
 					...(np.album ? { album: np.album } : {}),
 					...(isHttpsUrl(np.url) ? { href: np.url } : {}),
+					...(isAlbumArt(np.art) ? { art: np.art } : {}),
 					playing: np.playing,
 					...(np.progressMs !== undefined && np.at ? { progressMs: np.progressMs, at: np.at } : {}),
 					...(np.durationMs ? { durationMs: np.durationMs } : {}),

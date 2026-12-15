@@ -64,7 +64,7 @@ import { articlePath } from "../chat/sheet";
 import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 import { mediumDate } from "@whois/chat-protocol/format";
 import { SHARED_FOR } from "@whois/chat-protocol/session";
-import { clock, position } from "../chat/cards/track";
+import { ART_PX, clock, position } from "../chat/cards/track";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -122,6 +122,7 @@ const twinView = (t: { kind: string; data: unknown }) => {
 			display: d.track,
 			href: d.href,
 			caption: by || undefined,
+			art: d.art,
 			bar: d.durationMs && {
 				playing: d.playing,
 				share: Math.min(1, at / d.durationMs).toFixed(4),
@@ -1416,11 +1417,19 @@ assertions:
 											</Blockquote>
 										) : t.kind === "list@1" ? (
 											<Readout items={d.items} empty="none" newTab />
+										) : t.kind === "track@1" ? (
+											<div class="chat-track__head">
+												{d.art && <img class="chat-track__art" src={d.art} alt="" width={ART_PX} height={ART_PX} loading="lazy" decoding="async" />}
+												<div class="chat-track__meta">
+													<Figure href={d.href} newTab>{d.display}</Figure>
+													{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
+												</div>
+											</div>
 										) : (
 											<Figure unit={d.unit} href={d.href} newTab>{d.display}</Figure>
 										)}
 										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
-										{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
+										{d.caption && t.kind !== "track@1" && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
 										{d.bar && (
 											<div class={d.bar.playing ? "chat-track is-playing" : "chat-track"}>
 												<div
@@ -1432,7 +1441,9 @@ assertions:
 													aria-valuenow={d.bar.now}
 													aria-valuetext={d.bar.text}
 													style={`--track-at: ${d.bar.share}`}
-												/>
+												>
+													<span class="chat-track__line" />
+												</div>
 												<Mono variant="value" size={1} tone="secondary" class="chat-track__time">{d.bar.time}</Mono>
 											</div>
 										)}

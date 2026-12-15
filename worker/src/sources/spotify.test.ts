@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { firstEventData, fromMusicNow, parseNowPlaying, readMusicNow, readNowPlaying, spotify } from "./spotify";
+import { coverFor, firstEventData, fromMusicNow, parseNowPlaying, readMusicNow, readNowPlaying, spotify } from "./spotify";
 
 const MSG = {
 	track: "New Slang",
@@ -105,5 +105,39 @@ describe("music now (the Data Worker)", () => {
 		expect((await spotify.read({ fetch: feed }))?.track).toBe("New Slang");
 		// Paused: the last track, not the feed.
 		expect(await spotify.read({ fetch: feed, data: dataWith(async () => ({ ...NOW, playing: false })) })).toMatchObject({ playing: false, track: "Dive" });
+	});
+});
+
+describe("the cover", () => {
+	const ART = "https://i.scdn.co/image/ab67616d00001e02cover";
+	const oembed = (body: unknown, seen: string[] = []) =>
+		(async (u: string | URL | Request) => {
+			seen.push(String(u));
+			return Response.json(body);
+		}) as unknown as typeof fetch;
+	test("the feed's: the 300px of its covers", () => {
+		const covers = [{ url: "https://i.scdn.co/image/640", width: 640 }, { url: "https://i.scdn.co/image/300", width: 300 }];
+		expect(parseNowPlaying(JSON.stringify({ ...MSG, cover: "https://i.scdn.co/image/640", covers }))!.art).toBe("https://i.scdn.co/image/300");
+		expect(parseNowPlaying(JSON.stringify({ ...MSG, cover: "https://evil.com/x.png" }))!.art).toBeUndefined();
+	});
+	test("from Spotify's oEmbed, once per track, only off its CDN", async () => {
+		const seen: string[] = [];
+		const url = "https://open.spotify.com/track/1wAqhAF1dynDjMy7m5CSSE";
+		expect(await coverFor(url, oembed({ thumbnail_url: ART }, seen))).toBe(ART);
+		expect(await coverFor(url, oembed({ thumbnail_url: "https://elsewhere/x" }, seen))).toBe(ART);
+		expect(seen).toEqual([`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`]);
+		expect(await coverFor("https://open.spotify.com/track/0NslHuacjxQYfUTOW3HCIV", oembed({ thumbnail_url: "https://evil.com/x" }))).toBeUndefined();
+		// Not a track page: never asked.
+		expect(await coverFor("https://evil.com/track/x", oembed({ thumbnail_url: ART }, seen))).toBeUndefined();
+		expect(seen.length).toBe(1);
+	});
+	test("no answer in time, or an error: no cover, nothing thrown", async () => {
+		const hang = ((_u: unknown, i?: RequestInit) => new Promise((_, rej) => i?.signal?.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch;
+		expect(await coverFor("https://open.spotify.com/track/5mtOIJoEmMUxQ1fGv8rk2H", hang, 10)).toBeUndefined();
+		expect(await coverFor("https://open.spotify.com/track/2mtOIJoEmMUxQ1fGv8rk2H", (async () => new Response("x", { status: 500 })) as unknown as typeof fetch)).toBeUndefined();
+	});
+	test("the source adds it to the Data Worker's answer", async () => {
+		const np = await spotify.read({ fetch: oembed({ thumbnail_url: ART }), data: dataWith(async () => ({ ...NOW, url: "https://open.spotify.com/track/3mtOIJoEmMUxQ1fGv8rk2H" })) });
+		expect(np).toMatchObject({ track: "Dive", art: ART });
 	});
 });

@@ -8,6 +8,7 @@
 
 import { MusicNow } from "@whois/domain/music";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
+import { albumArt } from "@whois/chat-protocol/cards/track";
 import { defineLive, type DataService } from "../core/source";
 
 export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/";
@@ -22,6 +23,8 @@ export interface NowPlaying {
 	artists: string;
 	album?: string;
 	url?: string;
+	/** The album's cover on Spotify's image CDN (albumArt). */
+	art?: string;
 	/** How far into the track, as of `at`, and its length. */
 	progressMs?: number;
 	durationMs?: number;
@@ -68,6 +71,7 @@ export function parseNowPlaying(data: string): NowPlaying | null {
 		artists,
 		...(typeof m.album === "string" && line(m.album) ? { album: line(m.album) } : {}),
 		...(typeof m.url === "string" && /^https:\/\//.test(m.url) ? { url: m.url } : {}),
+		...((art) => (art ? { art } : {}))(albumArt(m.cover, m.covers)),
 		// `time` is when the server measured `progress` (Spotify's timestamp),
 		// which a replayed message keeps: the player anchors on it too.
 		...timing(m.progress, m.duration, typeof m.time === "string" ? Date.parse(m.time) || undefined : undefined),
@@ -89,6 +93,34 @@ export function fromMusicNow(raw: unknown): NowPlaying | null {
 		...(n.url ? { url: n.url } : {}),
 		...timing(n.progressMs, n.durationMs, n.at),
 	};
+}
+
+/** How long Spotify's oEmbed gets to name a cover. */
+const ART_MS = 1500;
+/** Covers looked up, by track page; null when Spotify gave none. */
+const covers = new Map<string, string | null>();
+
+/** A track's cover from Spotify's public oEmbed (the scrobbler stores no
+ *  images): its thumbnail_url, kept only if it's on Spotify's image CDN.
+ *  Remembered per track for the isolate's life (the last 64). Undefined
+ *  when there's none or Spotify doesn't answer in time; never throws. */
+export async function coverFor(url: string, fetchImpl: typeof fetch = fetch, timeoutMs = ART_MS): Promise<string | undefined> {
+	if (!/^https:\/\/open\.spotify\.com\/track\/[0-9A-Za-z]{10,30}$/.test(url)) return undefined;
+	if (covers.has(url)) return covers.get(url) ?? undefined;
+	const ctrl = new AbortController();
+	const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+	try {
+		const res = await fetchImpl(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`, { signal: ctrl.signal });
+		if (!res.ok) return undefined;
+		const art = albumArt(((await res.json()) as { thumbnail_url?: unknown } | null)?.thumbnail_url) ?? null;
+		if (covers.size >= 64) covers.delete(covers.keys().next().value!);
+		covers.set(url, art);
+		return art ?? undefined;
+	} catch {
+		return undefined;
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /** How long the Data Worker gets before the feed is tried. */
@@ -155,15 +187,18 @@ export async function readNowPlaying(
 	}
 }
 
-/** The Data Worker when it answers, else the feed. A result is reused for
- *  10 seconds (the scrobbler keeps its own for 20). */
+/** The Data Worker when it answers (its cover from Spotify's oEmbed), else
+ *  the feed (its cover in the message). A result is reused for 10 seconds
+ *  (the scrobbler keeps its own for 20). */
 export const spotify = defineLive<NowPlaying | null>({
 	name: "spotify",
 	ttlSeconds: 10,
 	read: async ({ fetch, data }) => {
 		if (data) {
 			try {
-				return await readMusicNow(data);
+				const np = await readMusicNow(data);
+				const art = np?.url ? await coverFor(np.url, fetch) : undefined;
+				return np && art ? { ...np, art } : np;
 			} catch (e) {
 				console.warn("spotify: music now failed, reading the feed:", e instanceof Error ? e.message : "error");
 			}

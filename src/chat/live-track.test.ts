@@ -100,6 +100,11 @@ describe("the card's clock", () => {
 		expect(bar.getAttribute("aria-valuetext")).toBe("1:30 of 3:00");
 		expect(card.querySelector(".chat-track__time")!.textContent).toBe("1:30 / 3:00");
 		expect(card.querySelector(".chat-track")!.classList.contains("is-playing")).toBe(true);
+		// The bar's line is drawn by chat.css; no cover, no tile.
+		expect(bar.querySelector(".chat-track__line")).not.toBeNull();
+		expect(card.all().some((e) => e.tagName === "img")).toBe(false);
+		const art = (drawTrack({ ...DIVE, art: "https://i.scdn.co/image/a" }, T0) as unknown as FakeElement).all().find((e) => e.tagName === "img")!;
+		expect([art.getAttribute("src"), art.getAttribute("alt"), art.getAttribute("width")]).toEqual(["https://i.scdn.co/image/a", "", "64"]);
 		// No length, no bar.
 		expect((drawTrack({ ...DIVE, durationMs: undefined }) as unknown as FakeElement).querySelector(".chat-track")).toBeNull();
 	});
@@ -116,6 +121,8 @@ describe("feedTrack", () => {
 		expect(feedTrack(msg({ track: "A‮\x1b[2J B", artists: [{ name: "C" }, "D"] }), T0)).toMatchObject({ track: "A B", artists: "C, D" });
 		expect(feedTrack(msg({ url: "javascript:x" }), T0)!.href).toBeUndefined();
 		expect(feedTrack(msg({ track: "" }), T0)).toBeNull();
+		expect(feedTrack(msg({ cover: "https://i.scdn.co/image/a" }), T0)!.art).toBe("https://i.scdn.co/image/a");
+		expect(feedTrack(msg({ cover: "https://evil.com/a" }), T0)!.art).toBeUndefined();
 		expect(feedTrack("not json", T0)).toBeNull();
 	});
 });
@@ -217,6 +224,15 @@ describe("liveTracks", () => {
 		expect(p.shown(slot).time).toBe("0:00 / 3:20");
 		f.send({ track: "Man I Need", playing: false, progress: 4_000, duration: 200_000 });
 		expect(p.shown(slot).card.textContent).toContain("spotify · last played");
+	});
+	test("a first message that agrees but has the cover: the card takes just the cover", () => {
+		const p = setup();
+		const slot = p.draw(DIVE);
+		p.advance(5_000);
+		p.feeds[0]!.send({ cover: "https://i.scdn.co/image/a", progress: 0 });
+		const img = p.shown(slot).card.all().find((e) => e.tagName === "img");
+		expect(img?.getAttribute("src")).toBe("https://i.scdn.co/image/a");
+		expect(p.shown(slot).time).toBe("1:05 / 3:00");
 	});
 	test("a first message that disagrees is held: a second message wins over it", () => {
 		const p = setup();

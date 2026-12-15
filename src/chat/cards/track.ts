@@ -1,5 +1,8 @@
-// track@1 as DOM: the track as the headline (linked to Spotify), its artists
-// and album under it, then how far in: a bar and "1:12 / 3:51". Drawn as of
+// track@1 as DOM, in the terminal's face: the album's cover as a small square
+// tile, beside it the track as the headline (linked to Spotify) and its
+// artists and album; under them how far in, drawn as a text bar the way a
+// terminal draws a download, "[=======>-------] 1:12 / 3:51" (chat.css draws
+// the characters; the element is a progressbar for a screen reader). Drawn as of
 // now: a playing track's position is its progressMs moved on by the time
 // since `at`, so a card drawn a few seconds after the read is still right.
 // The live part (moving the bar each second, following the feed) is
@@ -8,6 +11,9 @@
 import { h, mono } from "@whois/design-system/dom";
 import { track, type TrackData } from "@whois/chat-protocol/cards/track";
 import { caption, headline, renderer, widgetCard } from "./card";
+
+/** The cover tile's side, in CSS pixels. */
+export const ART_PX = 64;
 
 /** "1:12", "1:02:03". */
 export function clock(ms: number): string {
@@ -39,7 +45,7 @@ function progress(d: TrackData, now: number): HTMLElement | null {
 		"aria-valuenow": Math.floor(at / 1000),
 		"aria-valuetext": `${clock(at)} of ${clock(d.durationMs)}`,
 		style: `--track-at: ${share.toFixed(4)}`,
-	});
+	}, h("span", { class: "chat-track__line" }));
 	const time = mono({ variant: "value", size: 1, tone: "secondary", class: "chat-track__time" }, `${clock(at)} / ${clock(d.durationMs)}`);
 	return h("div", { class: d.playing ? "chat-track is-playing" : "chat-track" }, bar, time);
 }
@@ -47,7 +53,10 @@ function progress(d: TrackData, now: number): HTMLElement | null {
 /** The card at `now` (unix ms). */
 export function drawTrack(d: TrackData, now = Date.now()): HTMLElement {
 	const by = [d.artists, d.album].filter(Boolean).join(" · ");
-	return widgetCard(d.title, headline(d.track, undefined, d.href), by ? caption(by) : null, progress(d, now));
+	// Decorative: the album is named in the caption.
+	const art = d.art ? h("img", { class: "chat-track__art", src: d.art, alt: "", width: ART_PX, height: ART_PX, loading: "lazy", decoding: "async" }) : null;
+	const meta = h("div", { class: "chat-track__meta" }, headline(d.track, undefined, d.href), by ? caption(by) : null);
+	return widgetCard(d.title, h("div", { class: "chat-track__head" }, art, meta), progress(d, now));
 }
 
 export const trackCard = renderer(track, (d) => drawTrack(d));
