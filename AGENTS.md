@@ -294,7 +294,7 @@ The full attribute and variable reference is in the
 
 **Fonts:** two faces, by role, never by family — DM Sans (400/500/700) for
 `--font-hero`, `--font-heading`, `--font-ui`, `--font-display`; Roboto Mono
-(300/400/500) for `--font-body` and `--font-code`. Self-hosted latin + latin-ext
+(400/500) for `--font-body` and `--font-code`. Self-hosted latin + latin-ext
 woff2 in `public/fonts` (`tools/fonts/build.sh`), one @font-face per cut at its
 real weight plus metric-matched fallbacks in `src/styles/fonts.css`; a role names
 its weight too (`--font-heading-weight` …, see CONVENTIONS). `font-synthesis` is

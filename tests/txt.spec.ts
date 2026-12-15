@@ -706,19 +706,25 @@ test.describe("/txt/<slug> — the post page", () => {
 	test("an animated hero plays like a GIF (its still under reduced motion), in the still's box; the card is its own", async ({
 		page,
 	}) => {
-		const hero = page.locator("[data-post-hero] img");
-		// What the browser actually drew, and how big.
-		const drawn = () => hero.evaluate((img: HTMLImageElement) => img.currentSrc);
+		const hero = page.locator("[data-post-hero] video");
+		const state = () =>
+			hero.evaluate((v: HTMLVideoElement) => ({ paused: v.paused, time: v.currentTime }));
 
 		await page.goto(ANIMATED_HERO);
-		await expect(hero).toHaveJSProperty("complete", true);
-		expect(await drawn()).toMatch(/\/_astro\/subhumans-loop\.[^/]*\.avif$/);
-		// No controls: an <img>, eager and first, sized by the still.
-		await expect(hero).toHaveAttribute("fetchpriority", "high");
+		// A muted, looped, inline clip from the media bucket, no controls, its
+		// AVIF still as the poster, sized by the still.
+		await expect(hero).toHaveAttribute("src", /^https:\/\/media\.tristantimblin\.dev\/videos\/subhumans-loop\.[0-9a-f]{8}\.mp4$/);
+		await expect(hero).toHaveAttribute("poster", /\/_astro\/subhumans-loop-still\.[^/]*\.avif$/);
+		await expect(hero).toHaveJSProperty("muted", true);
+		await expect(hero).toHaveJSProperty("loop", true);
+		await expect(hero).toHaveJSProperty("controls", false);
+		await expect(hero).toHaveAttribute("playsinline", "");
+		await expect(hero).toHaveAttribute("aria-label", /Two Claude Code sessions/);
 		await expect(hero).toHaveAttribute("width", "1600");
 		await expect(hero).toHaveAttribute("height", "1000");
-		await expect(hero).toHaveAttribute("src", /\/_astro\/subhumans-loop\.[^/]*\.webp$/);
-		const moving = await box(page, "[data-post-hero] img");
+		await expect.poll(async () => (await state()).paused).toBe(false);
+		await expect.poll(async () => (await state()).time).toBeGreaterThan(0);
+		const moving = await box(page, "[data-post-hero] video");
 		expect(Math.abs(moving.width / moving.height - 1.6)).toBeLessThan(0.01);
 		// The social card is the PNG still, not the loop's opening frame.
 		await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
@@ -726,11 +732,21 @@ test.describe("/txt/<slug> — the post page", () => {
 			/\/_astro\/subhumans-terminal\.[^/]*\.jpg$/,
 		);
 
+		// Reduced motion: the poster, and the clip never fetched.
+		// (Off the page first, so the playing clip's last range requests are not
+		// counted against the next load.)
+		await page.goto("about:blank");
 		await page.emulateMedia({ reducedMotion: "reduce" });
-		await page.reload();
-		await expect(hero).toHaveJSProperty("complete", true);
-		expect(await drawn()).toMatch(/\/_astro\/subhumans-loop-still\.[^/]*\.avif$/);
-		const still = await box(page, "[data-post-hero] img");
+		const fetched: string[] = [];
+		page.on("request", (r) => {
+			if (r.url().includes("subhumans-loop")) fetched.push(r.url());
+		});
+		await page.goto(ANIMATED_HERO);
+		await page.waitForTimeout(500);
+		expect(await state()).toEqual({ paused: true, time: 0 });
+		expect(fetched.filter((u) => u.endsWith(".mp4"))).toEqual([]);
+		expect(fetched.some((u) => u.endsWith(".avif"))).toBe(true);
+		const still = await box(page, "[data-post-hero] video");
 		expect(Math.abs(still.height - moving.height)).toBeLessThanOrEqual(1);
 	});
 

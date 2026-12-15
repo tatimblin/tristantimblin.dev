@@ -8,6 +8,7 @@ import {
 	formatFinish,
 	isOver,
 	linescoreColumns,
+	linescorePanel,
 	nextGameIndex,
 	roundShort,
 	seasonMedal,
@@ -134,6 +135,29 @@ describe("nextGameIndex / isOver", () => {
 		expect(isOver(season([game("W"), game(null)]))).toBe(false);
 		expect(nextGameIndex(season([game("W"), game("L")]))).toBe(-1);
 		expect(isOver(season([game("W"), game("L")]))).toBe(true);
+	});
+});
+
+describe("linescorePanel", () => {
+	test("a cell per column and the totals; a win, a playoff and a 0–0 forfeit marked", () => {
+		const forfeit = { ...scored("W", 0, 0, "Finals"), forfeit: true };
+		const panel = linescorePanel(season([scored("W", 9, 3), scored("L", 2, 5, "Semifinals"), forfeit]), 4, "Fall 2026");
+		expect(panel).toMatchObject({ index: 4, name: "Fall 2026", live: false, totals: [11, 8] });
+		expect(panel.columns.map((c) => [c.label, c.result])).toEqual([["1", "W"], ["SF", "L"], ["F", "W"]]);
+		expect(panel.columns[0].title).toMatch(/^vs CPK, /);
+		expect(panel.rows).toEqual([
+			[["9", "data-won"], ["2", "data-playoff"], ["FF", "data-playoff"]],
+			[["3"], ["5", "data-won", "data-playoff"], ["FF", "data-playoff"]],
+		]);
+	});
+
+	test("a running season: the next game's date and time, the bracket pending", () => {
+		const panel = linescorePanel({ ...season([scored("W", 4, 1), game(null)]), status: "active" }, 0, "Fall 2026");
+		expect(panel.live).toBe(true);
+		expect(panel.columns.map((c) => c.result)).toEqual(["W", "next", "pending", "pending"]);
+		expect(panel.columns[3].title).toBeUndefined();
+		expect(panel.rows[0].slice(1).map((cell) => cell.slice(1))).toEqual([["data-next"], ["data-pending"], ["data-pending"]]);
+		expect(panel.rows[1][1][0]).toMatch(/^\d{1,2}:\d{2}[ap]$/);
 	});
 });
 

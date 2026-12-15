@@ -48,16 +48,19 @@ export const JS_BEFORE_SCROLL = {
 
 /** DOM elements once every card has mounted (light DOM; a shadow root's are
  *  the element's own): the page, and each card. Three grow with the data, not
- *  the code — Volo by a few nodes a game, the A-List by one tick a film, GitHub
- *  by six nodes for each upstream PR day the comb links — and carry the
- *  headroom for a year of it. */
+ *  the code — Volo by a few nodes a game of the current season, the A-List by
+ *  one tick a film, GitHub by six nodes for each upstream PR day the comb
+ *  links — and carry the headroom for it. */
 export const DOM = {
-	// ~1,490 measured (2026-12-04), plus Volo's headroom to its own line.
-	total: 2350,
+	// ~895 measured (2026-12-15), plus every card's headroom to its own line.
+	total: 1200,
 	widget: {
 		videos: 64,
 		"now-playing": 12,
-		volo: 1450,
+		// 152 measured (2026-12-15): only the current season's linescore is
+		// rendered (637 when all eleven were); room for a longer season and
+		// the next season's band.
+		volo: 180,
 		"bike-stats": 82,
 		cursive: 30,
 		// ~34 for the comb, label and fills, plus 6 a linked upstream PR day
@@ -80,7 +83,7 @@ export const WIDGET_GZIP = {
 	"now-playing": 7100,
 	readers: 1300,
 	videos: 1900,
-	volo: 1200,
+	volo: 1500, // 2026-12-15: 1306, building a picked season's linescore from JSON (was 647, every season server-rendered)
 } as Record<string, number>;
 /** A new widget's chunk, until it is given its own line above. */
 export const WIDGET_GZIP_DEFAULT = 4000;

@@ -4,9 +4,10 @@
 // header's pill), whose season bands pick the linescore under it; the next
 // game; and the career record at the foot. Data is read at build time from
 // volo.json (./volo.ts, which the nightly workflow refreshes on Volo days);
-// both modes of the chart and every season's linescore are rendered here, the
-// linescores as panels in a DS Faces stack, so nothing is fetched or drawn in
-// the browser. ./client.ts wires the bands and the pill.
+// both modes of the chart and the current season's linescore are rendered
+// here, the linescore as a panel in a DS Faces stack, and the other seasons'
+// ride along as JSON, so nothing is fetched in the browser. ./client.ts wires
+// the bands and the pill, and builds a season's panel when it is picked.
 import Widget from "@whois/design-system/Widget";
 import CardBody from "@whois/design-system/CardBody";
 import Faces from "@whois/design-system/Faces";
@@ -24,13 +25,10 @@ import {
 	diffScale,
 	formatDiff,
 	formatFinish,
-	formatGameDate,
-	formatGameTime,
 	formatGameWhen,
 	formatTally,
 	getVoloSeasons,
-	isOver,
-	linescoreColumns,
+	linescorePanel,
 	nextGameIndex,
 	seasonMedal,
 	seasonNames,
@@ -81,10 +79,14 @@ const live = seasons[current] ?? null;
 const next = live ? nextGameIndex(live) : -1;
 const nextGame = live && next >= 0 ? live.games[next] : null;
 
+// The linescores: the current season's rendered, the rest as JSON ("<"
+// escaped, so no "</script>" in a name can close the tag).
+const panels = seasons.map((season, i) => linescorePanel(season, i, names[i]));
+const shownPanel = panels[current] ?? null;
+const otherPanels = JSON.stringify(panels.filter((panel) => panel !== shownPanel)).replace(/</g, "\\u003c");
+
 // A year is labelled on its first season.
 const yearShown = (i: number) => i === 0 || seasonYear(seasons[i]) !== seasonYear(seasons[i - 1]);
-const total = (i: number, side: "for" | "against") =>
-	seasons[i].games.reduce((sum, game) => sum + (game[side] ?? 0), 0);
 ---
 
 <Widget size="2x2" name="volo" class="wx-volo" squeeze="title" data-mode="run">
@@ -188,76 +190,50 @@ const total = (i: number, side: "for" | "against") =>
 				{/* THE LINESCORE: the picked season, game by game — runs for over
 				    runs against, a strip over each game in its result's colour, the
 				    playoffs on a wash. A game still to come shows its date and
-				    time; a bracket not yet reached, an empty column. */}
+				    time; a bracket not yet reached, an empty column. Only the
+				    current season is rendered; the others ride along as data
+				    (linescorePanel()) that client.ts builds a panel from when its
+				    band is picked, the same markup as this one. */}
 				<Faces class="wx-vl-panels" data-volo-panels>
-					{seasons.map((season, i) => {
-						const columns = linescoreColumns(season);
-						const finish = formatFinish(season);
-						return (
-							<Face as="div" class="wx-vl-panel" inactive={i !== current} data-volo-panel={i}>
-								<div class="wx-vl-ls-head">
-									<Mono variant="value" tone="primary" truncate class="wx-vl-ls-name">{names[i]}</Mono>
-									{!isOver(season) && <Mono variant="value" tone="tertiary" class="wx-vl-live">· live</Mono>}
-									<Mono variant="value" tone="secondary" class="wx-vl-ls-sum">
-										{formatTally(season)}{finish && ` · ${finish}`}
-									</Mono>
-								</div>
-								<table class="wx-vl-ls">
-									<VisuallyHidden as="caption">
-										{names[i]} linescore: runs for and against, game by game
-									</VisuallyHidden>
-									<thead>
-										<tr>
-											<td />
-											{columns.map(({ label, game }) => (
-												<th
-													scope="col"
-													data-result={game ? (game.result ?? "next") : "pending"}
-													title={game ? `vs ${game.opponent}, ${formatGameDate(game.startTime, season.timezone)}` : undefined}
-												>
-													<span class="wx-vl-strip" />
-													{label}
-												</th>
-											))}
-											<th scope="col">R</th>
-										</tr>
-									</thead>
-									<tbody>
-										{(["for", "against"] as const).map((side) => (
-											<tr>
-												<th scope="row">{side === "for" ? "Us" : "Them"}</th>
-												{columns.map(({ game }) => {
-													if (!game) return <td data-pending>·</td>;
-													if (!game.result) {
-														return (
-															<td data-next>
-																{side === "for"
-																	? formatGameDate(game.startTime, season.timezone)
-																	: formatGameTime(game.startTime, season.timezone).replace(/ ([AP])M$/, (_, m) => m.toLowerCase())}
-															</td>
-														);
-													}
-													/* A forfeit recorded as 0–0 is not a 0–0 game. */
-													if (game.forfeit && !game.for && !game.against) {
-														return <td data-playoff={game.playoff ? "" : undefined}>FF</td>;
-													}
-													const mine = game[side] ?? 0;
-													const theirs = game[side === "for" ? "against" : "for"] ?? 0;
-													return (
-														<td data-won={mine > theirs ? "" : undefined} data-playoff={game.playoff ? "" : undefined}>
-															{mine}
-														</td>
-													);
-												})}
-												<td class="wx-vl-total">{total(i, side)}</td>
-											</tr>
+					{shownPanel && (
+						<Face as="div" class="wx-vl-panel" data-volo-panel={shownPanel.index} data-face={shownPanel.index}>
+							<div class="wx-vl-ls-head">
+								<Mono variant="value" tone="primary" truncate class="wx-vl-ls-name">{shownPanel.name}</Mono>
+								{shownPanel.live && <Mono variant="value" tone="tertiary" class="wx-vl-live">· live</Mono>}
+								<Mono variant="value" tone="secondary" class="wx-vl-ls-sum">{shownPanel.sum}</Mono>
+							</div>
+							<table class="wx-vl-ls">
+								<VisuallyHidden as="caption">
+									{shownPanel.name} linescore: runs for and against, game by game
+								</VisuallyHidden>
+								<thead>
+									<tr>
+										<td />
+										{shownPanel.columns.map(({ label, result, title }) => (
+											<th scope="col" data-result={result} title={title}>
+												<span class="wx-vl-strip" />
+												{label}
+											</th>
 										))}
-									</tbody>
-								</table>
-							</Face>
-						);
-					})}
+										<th scope="col">R</th>
+									</tr>
+								</thead>
+								<tbody>
+									{shownPanel.rows.map((cells, side) => (
+										<tr>
+											<th scope="row">{side === 0 ? "Us" : "Them"}</th>
+											{cells.map(([text, ...attrs]) => (
+												<td {...Object.fromEntries(attrs.map((attr) => [attr, ""]))}>{text}</td>
+											))}
+											<td class="wx-vl-total">{shownPanel.totals[side]}</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</Face>
+					)}
 				</Faces>
+				<script is:inline type="application/json" data-volo-linescores set:html={otherPanels} />
 
 				{nextGame && live && (
 					<p class="wx-vl-next">

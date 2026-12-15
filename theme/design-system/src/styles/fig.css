@@ -17,7 +17,8 @@
 .ds-fig picture {
 	display: contents;
 }
-.ds-fig img {
+.ds-fig img,
+.ds-fig video {
 	display: block;
 	inline-size: 100%;
 	block-size: auto;
