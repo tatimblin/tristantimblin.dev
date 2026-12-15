@@ -1471,6 +1471,30 @@ test.describe("/chat", () => {
 		await expect(page.locator(".chat-intro-line")).toBeHidden();
 	});
 
+	test("the suggestions wear the accent, at 4.5:1 or more on every paper", async ({ page }) => {
+		await open(page);
+		const ratios = await page.evaluate(() => {
+			const rgb = (css: string) => {
+				const x = document.createElement("canvas").getContext("2d")!;
+				x.fillStyle = css;
+				x.fillRect(0, 0, 1, 1);
+				return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3);
+			};
+			const lum = (c: number[]) => c.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+			const chip = document.querySelector<HTMLElement>(".chat-suggestion")!;
+			const out: Record<string, number> = {};
+			for (const theme of ["light", "dark"])
+				for (const preset of ["paper", "night", "sky", "matcha"]) {
+					document.documentElement.dataset.theme = theme;
+					document.documentElement.dataset.preset = preset;
+					const [a, b] = [lum(rgb(getComputedStyle(chip).color)), lum(rgb(getComputedStyle(document.body).backgroundColor))].sort((m, n) => n - m);
+					out[`${theme}/${preset}`] = (a! + 0.05) / (b! + 0.05);
+				}
+			return out;
+		});
+		for (const [at, r] of Object.entries(ratios)) expect(r, at).toBeGreaterThanOrEqual(4.5);
+	});
+
 	test("the suggestions move on: after the bike chip, mostly bike questions, never the one clicked", async ({ page }) => {
 		await open(page);
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
