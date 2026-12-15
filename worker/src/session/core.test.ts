@@ -20,11 +20,13 @@ describe("session rules", () => {
 		expect(() => changed(r, { theme: "neon" as never }, 6000)).toThrow();
 		expect(changed(null, { theme: "sky" }, 0).view.theme).toBe("sky");
 	});
-	test("the prompt changes setting by setting, and keeps the theme", () => {
+	test("the prompt's style changes and keeps the theme; an older Worker's settings are dropped", () => {
 		const a = changed(changed(null, { theme: "night" }, 0), { prompt: { style: "rainbow" } }, 1);
-		const b = changed(a, { prompt: { accent: 76 } }, 2);
-		expect(b.view).toEqual({ theme: "night", prompt: { ...DEFAULT_PROMPT, style: "rainbow", accent: 76 } });
-		expect(() => changed(b, { prompt: { lines: 3 as never } }, 3)).toThrow();
+		expect(a.view).toEqual({ theme: "night", prompt: { style: "rainbow" } });
+		expect(() => changed(a, { prompt: { style: "neon" as never } }, 2)).toThrow();
+		const old = { ...a, view: { theme: "sky", prompt: { style: "rainbow", lines: 1, transient: false, accent: 76 } } } as never;
+		expect(changed(old, { theme: "matcha" }, 3).view).toEqual({ theme: "matcha", prompt: { style: "rainbow" } });
+		expect(changed(null, {}, 0).view.prompt).toEqual(DEFAULT_PROMPT);
 	});
 	test("ids are 128 random bits, base64url, and only ids pass", () => {
 		const a = newSessionId();

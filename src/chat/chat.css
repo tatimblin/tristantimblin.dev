@@ -396,30 +396,25 @@
 	color: var(--text-tertiary);
 	opacity: 1;
 }
-/* THE PROMPT'S CONFIG (configure_prompt, the page's `p10k configure`):
-   data-p10k-* on <html> (look.ts applyPrompt; ChatPreset before first
-   paint). Lean, two lines, transient, the theme's accent is the default
-   above; each attribute below is a departure from it. */
-
-/* ❯'s colour, an xterm index (--p10k-accent, its #rrggbb), held to what
-   reads on the paper: no lighter than --p10k-ink-max on a light one, no
-   darker than --p10k-ink-min on a dark one (night; paper in the dark
-   theme). A browser without relative colours keeps the theme's accent. */
-[data-theme][data-preset][data-p10k-accent] {
-	--p10k-ink-max: 0.55;
-	--p10k-ink-min: 0.75;
-	--accent: oklch(from var(--p10k-accent) min(l, var(--p10k-ink-max)) c h);
+/* THE PROMPT'S OTHER LOOK (configure_prompt, the page's `p10k`):
+   data-p10k-style="rainbow" on <html> (look.ts applyPrompt; ChatPreset
+   before first paint). Lean, above, is the default. Rainbow is one line:
+   who and where on the prompt's own line, before ❯, as filled blocks, each
+   cut to an arrow (--p10k-notch deep) into the next, as p10k's powerline
+   separators, padded clear of the cut; the accent tints the first, washes
+   the rest. The right side (status, time, clock) and the bracket go. */
+[data-p10k-style="rainbow"] .chat-page .chat-form {
+	grid-template-columns: auto auto minmax(0, 1fr);
+	padding-inline-start: var(--space-2);
 }
-[data-theme][data-preset="night"][data-p10k-accent],
-[data-theme="dark"][data-preset="paper"][data-p10k-accent] {
-	--accent: oklch(from var(--p10k-accent) max(l, var(--p10k-ink-min)) c h);
+[data-p10k-style="rainbow"] .chat-page .chat-form::before,
+[data-p10k-style="rainbow"] .chat-page :is(.chat-seg__fill, .chat-seg__fill ~ .chat-seg) {
+	display: none;
 }
-
-/* Rainbow: the status line's segments as filled blocks, each cut to an
-   arrow (--p10k-notch deep) into the next, as p10k's powerline separators,
-   padded clear of the cut. The accent tints the first; washes the rest. */
 [data-p10k-style="rainbow"] .chat-page .chat-status-line {
 	--p10k-notch: 0.6ch;
+	grid-column: 1;
+	align-self: center;
 	gap: 0;
 	overflow: hidden;
 }
@@ -437,86 +432,11 @@
 [data-p10k-style="rainbow"] .chat-page .chat-seg--dir {
 	background: var(--wash-2);
 }
-/* The right side's arrows point back, as p10k's right prompt's do. */
-[data-p10k-style="rainbow"] .chat-page .chat-seg__fill ~ .chat-seg {
-	clip-path: polygon(var(--p10k-notch) 0, 100% 0, calc(100% - var(--p10k-notch)) 50%, 100% 100%, var(--p10k-notch) 100%, 0 50%);
-}
-[data-p10k-style="rainbow"] .chat-page .chat-seg__fill ~ .chat-seg--clock {
-	padding-inline-end: 0.5ch;
-	clip-path: polygon(var(--p10k-notch) 0, 100% 0, 100% 100%, var(--p10k-notch) 100%, 0 50%);
-}
-[data-p10k-style="rainbow"] .chat-page .chat-seg__fill {
-	margin-inline: 0.5ch;
-}
-
-/* One line: who and where on the prompt's own line, before ❯; the right
-   side (status, time, clock) and the bracket go. */
-[data-p10k-lines="1"] .chat-page .chat-form {
-	grid-template-columns: auto auto minmax(0, 1fr);
-	padding-inline-start: var(--space-2);
-}
-[data-p10k-lines="1"] .chat-page .chat-form::before,
-[data-p10k-lines="1"] .chat-page :is(.chat-seg__fill, .chat-seg__fill ~ .chat-seg) {
-	display: none;
-}
-[data-p10k-lines="1"] .chat-page .chat-status-line {
-	grid-column: 1;
-	align-self: center;
-}
-[data-p10k-lines="1"] .chat-page .chat-label {
+[data-p10k-style="rainbow"] .chat-page .chat-label {
 	grid-column: 2;
 }
-[data-p10k-lines="1"] .chat-page .chat-field {
+[data-p10k-style="rainbow"] .chat-page .chat-field {
 	grid-column: 3;
-}
-
-/* Transient off: each answered question keeps its whole prompt, who and
-   where before its ❯. */
-[data-p10k-transient="off"] .chat-page .chat-echo .chat-prompt::before {
-	content: "guest@tristan ~/chat ";
-	color: var(--text-secondary);
-}
-
-/* The wizard: its questions, their choices as keys, and each answer left
-   behind as a line. */
-.chat-page .chat-p10k-q {
-	margin: var(--space-3) 0 0;
-	color: var(--text-primary);
-}
-.chat-page .chat-p10k-choices {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-1) var(--space-3);
-}
-.chat-page .chat-p10k-choice {
-	display: inline-flex;
-	align-items: center;
-	gap: 1ch;
-	font: inherit;
-	font-size: var(--font-size-0);
-	color: var(--text-secondary);
-	background: none;
-	border: 0;
-	padding: var(--space-1) 0;
-	cursor: pointer;
-}
-.chat-page .chat-p10k-choice:hover,
-.chat-page .chat-p10k-choice:focus-visible {
-	color: var(--text-primary);
-}
-.chat-page .chat-p10k-choice:focus-visible {
-	outline: var(--focus-ring);
-	outline-offset: var(--focus-ring-offset);
-}
-.chat-page .chat-p10k-swatch {
-	inline-size: 1ch;
-	block-size: 1ch;
-	border-radius: var(--radius-box);
-	background: var(--swatch);
-}
-.chat-page .chat-p10k-answer {
-	margin: 0;
-	color: var(--text-secondary);
 }
 
 /* The page's own controls take the DS focus ring (control.css's). */

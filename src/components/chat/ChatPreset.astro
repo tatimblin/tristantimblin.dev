@@ -1,31 +1,23 @@
 ---
 // The chat before first paint, on <html>: its look, data-preset
-// (theme/design-system/src/tokens/presets.css), from the tab's last
-// (sessionStorage PRESET_KEY, which src/chat/look.ts writes), else the
-// default; its prompt line, data-p10k-* and --p10k-accent (look.ts
-// applyPrompt), from the tab's last (sessionStorage PROMPT_KEY). Inline,
-// so it runs on a load
-// and again after every swap onto a chat page (the tray's pages too, which
-// carry the chat behind them). The client then settles them.
-import { DEFAULT_PRESET, DEFAULT_PROMPT, PRESETS } from "@whois/chat-protocol/session";
-import { PRESET_KEY, PROMPT_KEY, promptAttributes } from "../../chat/look";
-
-const promptDefault = promptAttributes(DEFAULT_PROMPT);
+// (theme/design-system/src/tokens/presets.css), and its prompt style,
+// data-p10k-style, each from the tab's last (sessionStorage PRESET_KEY and
+// PROMPT_KEY, which src/chat/look.ts writes), else the default. Inline, so
+// it runs on a load and again after every swap onto a chat page (the
+// tray's pages too, which carry the chat behind them). The client then
+// settles them from the session (?s=), if any.
+import { DEFAULT_PRESET, DEFAULT_PROMPT, PRESETS, PROMPT_STYLES } from "@whois/chat-protocol/session";
+import { PRESET_KEY, PROMPT_KEY } from "../../chat/look";
 ---
 
-<script is:inline define:vars={{ key: PRESET_KEY, presets: PRESETS, fallback: DEFAULT_PRESET, promptKey: PROMPT_KEY, promptDefault }}>
+<script is:inline define:vars={{ key: PRESET_KEY, presets: PRESETS, fallback: DEFAULT_PRESET, promptKey: PROMPT_KEY, styles: PROMPT_STYLES, lean: DEFAULT_PROMPT.style }}>
 	var p = fallback;
-	var prompt = promptDefault;
+	var s = lean;
 	try {
 		p = sessionStorage.getItem(key) || p;
-		prompt = JSON.parse(sessionStorage.getItem(promptKey) || "null") || prompt;
+		s = sessionStorage.getItem(promptKey) || s;
 	} catch (e) {}
 	var html = document.documentElement;
-	for (var a in promptDefault.attrs) {
-		var v = prompt.attrs && typeof prompt.attrs[a] === "string" ? prompt.attrs[a] : null;
-		if (v === null) html.removeAttribute(a);
-		else html.setAttribute(a, v);
-	}
-	if (typeof prompt.hex === "string") html.style.setProperty("--p10k-accent", prompt.hex);
 	html.setAttribute("data-preset", presets.indexOf(p) < 0 ? fallback : p);
+	html.setAttribute("data-p10k-style", styles.indexOf(s) < 0 ? lean : s);
 </script>

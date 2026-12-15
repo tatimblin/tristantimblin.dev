@@ -20,20 +20,17 @@ export const Preset = z.enum(PRESETS);
 export type Preset = z.infer<typeof Preset>;
 export const DEFAULT_PRESET: Preset = "paper";
 
-/** The prompt line, as Powerlevel10k's wizard sets it (./p10k.ts names
- *  the variables): its style (lean, plain text; rainbow, coloured
- *  segments), its height (two lines: the status over ❯; one: both on a
- *  line), whether an answered question keeps only ❯ (the transient prompt),
- *  and ❯'s colour, an xterm-256 index (null: the preset's accent). */
+/** The prompt line's look, one of two, as Powerlevel10k draws them: lean
+ *  (the default: plain text, the status over the ❯ line) or rainbow
+ *  (coloured segments, all on one line). An object, so a view an older
+ *  Worker kept, with more settings in it, still parses (the rest are
+ *  dropped). */
 export const PROMPT_STYLES = ["lean", "rainbow"] as const;
-export const PromptConfig = z.object({
-	style: z.enum(PROMPT_STYLES).default("lean"),
-	lines: z.union([z.literal(1), z.literal(2)]).default(2),
-	transient: z.boolean().default(true),
-	accent: z.number().int().min(0).max(255).nullable().default(null),
-});
+export const PromptStyle = z.enum(PROMPT_STYLES);
+export type PromptStyle = z.infer<typeof PromptStyle>;
+export const PromptConfig = z.object({ style: PromptStyle.default("lean") });
 export type PromptConfig = z.infer<typeof PromptConfig>;
-export const DEFAULT_PROMPT: PromptConfig = { style: "lean", lines: 2, transient: true, accent: null };
+export const DEFAULT_PROMPT: PromptConfig = { style: "lean" };
 
 /** What a session shows: everything a tool may change about the page. A
  *  new field gets a default, so an old view still parses. */
@@ -41,8 +38,8 @@ export const View = z.object({ theme: Preset.default(DEFAULT_PRESET), prompt: Pr
 export type View = z.infer<typeof View>;
 export const DEFAULT_VIEW: View = { theme: DEFAULT_PRESET, prompt: DEFAULT_PROMPT };
 
-/** A change to the view: any field, and any part of the prompt. */
-export type ViewPatch = { theme?: Preset; prompt?: Partial<PromptConfig> };
+/** A change to the view: any of its fields, whole. */
+export type ViewPatch = Partial<View>;
 
 /** A session forgets itself this long after its last change. */
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;

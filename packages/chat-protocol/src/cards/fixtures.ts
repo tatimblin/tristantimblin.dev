@@ -121,7 +121,7 @@ export const FIXTURES = {
 		minimal: { preset: "paper" },
 	} satisfies Fixture<z.input<typeof ThemeData>>,
 	"prompt@1": {
-		full: { style: "rainbow", lines: 1, transient: false, accent: 76, shared: true, expiresAt: 1797292800000 },
-		minimal: { style: "lean", lines: 2, transient: true, accent: null },
+		full: { style: "rainbow", shared: true, expiresAt: 1797292800000 },
+		minimal: { style: "lean" },
 	} satisfies Fixture<z.input<typeof PromptData>>,
 } satisfies Record<string, Fixture<unknown>>;

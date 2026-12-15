@@ -12,8 +12,8 @@
 // state (conversation.ts); one that can't be reached says so (answer.ts).
 // The column follows the answer down (follow.ts) and each finished answer is
 // said once to a screen reader (announcer.ts). This file wires them: the
-// turns, the queue, the page's own commands (`clear`, `cat ~/.p10k.zsh`, the
-// `p10k configure` wizard, p10k.ts), and where the focus goes after an answer.
+// turns, the queue, the page's own commands (`clear`, and `p10k`, which
+// switches the prompt line's look), and where the focus goes after an answer.
 
 import { parseEvent, type Action, type SuggestEvent } from "@whois/chat-protocol/events";
 import { announcer } from "./announcer";
@@ -21,9 +21,6 @@ import { drawAnswer } from "./answer";
 import { askUrl, asker } from "./ask";
 import { conversation } from "./conversation";
 import { look, promptOnPage } from "./look";
-import { wizard } from "./p10k";
-import { CONFIGURE, configureCommand, isConfigure } from "@whois/chat-protocol/p10k";
-import { P10K_PATH, prompt } from "@whois/chat-protocol/cards/prompt";
 import { statusLine } from "./status";
 import { ghost } from "./ghost";
 import { actionControl, el } from "./dom";
@@ -35,9 +32,11 @@ import { transcript } from "./transcript";
 export const CLEAR = "clear";
 export const isClear = (q: string) => q.trim().toLowerCase() === CLEAR;
 
-/** What typed at the prompt reads the prompt line's config back. */
-export const CAT = `cat ${P10K_PATH}`;
-export const isCat = (q: string) => q.trim().replace(/\s+/g, " ") === CAT;
+/** What typed at the prompt switches the prompt line to its other look:
+ *  asked as "p10k rainbow" (or "p10k lean"), which the Worker answers free
+ *  (worker/src/capabilities/prompt.ts), so the change joins the session. */
+export const P10K = "p10k";
+export const isP10k = (q: string) => q.trim().toLowerCase() === P10K;
 
 /** The opening's suggestions, from the page's JSON (chat.astro). */
 function openingSuggestions(opening: HTMLElement): SuggestEvent | null {
@@ -115,7 +114,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	// The ghost completes the opening's questions and the ones on offer now.
 	const openingLabels = (openingSuggestions(opening)?.items ?? []).map((i) => i.label);
 	const offered = () => [...suggestBar.querySelectorAll("button")].map((b) => b.textContent ?? "");
-	const ghostLine = ghost(input, form.querySelector<HTMLElement>(".chat-ghost") ?? el("span"), () => [...offered(), ...openingLabels, CAT, CONFIGURE], () => !busy, signal);
+	const ghostLine = ghost(input, form.querySelector<HTMLElement>(".chat-ghost") ?? el("span"), () => [...offered(), ...openingLabels, P10K], () => !busy, signal);
 
 	/** From a question's first moment (a suggestion's typing included) to
 	 *  its answer's end: suggestions are ignored and the log is busy. */
@@ -197,31 +196,10 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		announce.now("Cleared. A new conversation starts with the next question.");
 		changed();
 	};
-	/** `cat ~/.p10k.zsh`: the prompt line's config, as the page shows it,
-	 *  drawn here as configure_prompt's card. Never sent. */
-	const cat = (q: string) => {
-		const turn = chat.turn(q);
-		const w = prompt.make({ ...promptOnPage(), shared: false });
-		void turn.draw({ type: "widget", id: "w1", status: "ready", ...w }).then(() => announce.say(turn.end()));
-	};
-	/** A bare `p10k configure`: the wizard asks here (p10k.ts), then its
-	 *  answers go to the Worker as one command; q asks nothing. */
-	const configure = async (q: string) => {
-		begin();
-		line.state("running");
-		scroll.resume();
-		const turn = chat.turn(q);
-		const answers = await wizard(turn.answer, signal, changed);
-		if (stopped) return;
-		announce.say(turn.end());
-		if (answers) void turnFor(configureCommand(answers));
-		else after();
-	};
 	const submit = (q: string) => {
 		if (busy) return;
 		if (isClear(q)) return clear();
-		if (isCat(q)) return cat(q);
-		if (isConfigure(q)) return configure(q);
+		if (isP10k(q)) return turnFor(`${P10K} ${promptOnPage() === "lean" ? "rainbow" : "lean"}`);
 		return turnFor(q);
 	};
 
