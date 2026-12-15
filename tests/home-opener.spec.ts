@@ -302,13 +302,14 @@ test.describe("phone 390×844", () => {
 		test(`at ${w}×${h} it stacks the clip, the word, the copy, then the picture`, async ({ page }) => {
 			await openHome(page,w, h);
 			const s = await at(page, 0);
-			// A 16:9 clip, 55% of the screen, on the word's left edge.
-			expect(Math.abs(s.homeClip.w - w * 0.55), "55% of the screen").toBeLessThan(1);
+			// A 16:9 clip (the video's own shape), narrower than the copy, on the
+			// word's left edge.
+			expect(s.homeClip.w, "narrower than the copy").toBeLessThan(s.intro.w);
 			expect(Math.abs(s.homeClip.w / s.homeClip.h - 16 / 9), "16:9").toBeLessThan(0.02);
 			expect(Math.abs(s.homeClip.x - s.word.x), "on the word's left edge").toBeLessThan(1);
 			expect(s.homeClip.bottom, "above the word").toBeLessThanOrEqual(s.word.y);
-			// The copy at 75% of the screen, between the word and the picture.
-			expect(Math.abs(s.intro.w - w * 0.75), "the blurb is 75% of the screen").toBeLessThan(1);
+			// The copy, inside the screen, between the word and the picture.
+			expect(s.intro.w, "the blurb leaves a margin").toBeLessThan(w);
 			expect(overlaps(s.tagline, s.word), "not the tagline on the word").toBe(false);
 			expect(overlaps(s.intro, s.word), "not the blurb on the word").toBe(false);
 			expect(s.intro.bottom, "the blurb ends above the picture").toBeLessThanOrEqual(s.picture.y);

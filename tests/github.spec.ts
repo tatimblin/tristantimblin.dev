@@ -1,6 +1,7 @@
 import { test, expect } from "./fixtures/test";
 import type { Locator, Page } from "@playwright/test";
 import { centre, R, spiral, VIEW_W } from "../src/widgets/github/shared";
+import { THEME, THEMES } from "../src/widgets/github/palette";
 
 /**
  * THE GITHUB CARD. Two years of days as a hex spiral round today, coloured
@@ -23,12 +24,17 @@ const card = (page: Page) => page.locator('[data-widget="github"]');
 const stubGithub = (page: Page) =>
 	page.context().route("https://github.com/**", (route) => route.fulfill({ body: "stub", contentType: "text/plain" }));
 
-const open = async (page: Page) => {
+/** The card, mounted and landed. Its opening replay (about 4s) is cut short
+ *  as the keyboard reaching it would (./replay.ts: a focusin on the card ends
+ *  it), unless `replay` asks to sit through it: only the entrance's own tests
+ *  (which use `armed`) and the drift's need the real thing. */
+const open = async (page: Page, { replay = false } = {}) => {
 	await stubGithub(page);
 	await page.goto("/");
 	const el = card(page);
 	await el.scrollIntoViewIfNeeded();
 	await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 30_000 });
+	if (!replay) await el.evaluate((e) => e.dispatchEvent(new FocusEvent("focusin")));
 	// Its entrance moves it: measure once it has landed.
 	await expect(el).toHaveAttribute("data-reveal-state", "in", { timeout: 10_000 });
 	await el.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)));
@@ -354,7 +360,7 @@ test.describe("desktop", () => {
 	});
 
 	test("the comb drifts toward the pointer as one layer, up to 6px, and eases home", async ({ page }) => {
-		const el = await open(page);
+		const el = await open(page, { replay: true });
 		const layer = el.locator("[data-gh-layer]");
 		// The label's corner, against the body's.
 		const at = () =>
@@ -382,7 +388,7 @@ test.describe("desktop", () => {
 
 	test("no drift under reduced motion", async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: "reduce" });
-		const el = await open(page);
+		const el = await open(page, { replay: true });
 		const box = (await el.boundingBox())!;
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 		await page.mouse.move(box.x + box.width * 0.98, box.y + box.height * 0.98, { steps: 8 });
@@ -393,10 +399,9 @@ test.describe("desktop", () => {
 	test("the day fills take the card's colours in each theme", async ({ page }) => {
 		// One load, the theme switched as the page's own toggle does.
 		const el = await open(page);
-		for (const [theme, empty] of [
-			["light", "rgb(241, 240, 236)"],
-			["dark", "rgb(38, 37, 33)"],
-		] as const) {
+		for (const theme of THEMES) {
+			// An empty day is the palette's own empty grey for the theme.
+			const empty = `rgb(${THEME[theme].empty.match(/[\da-f]{2}/gi)!.map((h) => parseInt(h, 16)).join(", ")})`;
 			await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
 			await expect(el.locator("path.fe").first()).toHaveCSS("fill", empty);
 			// Each PR day's icon is a shade of its own hex's ramp (tone on tone),

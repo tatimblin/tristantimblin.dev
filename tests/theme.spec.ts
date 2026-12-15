@@ -13,8 +13,8 @@ import { test, expect, type Page } from "./fixtures/test";
  *   1. DEFAULT   a first visit is light: the attribute, and the cream page.
  *   2. TOGGLE    the footer chip flips it, says so (the label, the name),
  *                stores the choice, and the choice survives a reload.
- *   3. EDGE      a card is the design's box: a 1px DASHED edge at the 2.5px corner,
- *                both read from tokens (--border, --radius-box), in both themes.
+ *   3. EDGE      a card is the design's box: a DASHED edge at the box corner,
+ *                each read from its token (--border-*, --radius-box).
  */
 
 const CREAM = "rgb(255, 248, 235)"; // #fff8eb, themes/light.css --background
@@ -90,49 +90,47 @@ test("the footer toggle flips the theme, says so, and the choice persists", asyn
 	await expect.poll(() => pageColour(page)).toBe(CREAM);
 });
 
-for (const theme of ["light", "dark"] as const) {
-	test(`a card is drawn in the dashed edge at the box corner (${theme})`, async ({ page }) => {
-		await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
-		await page.goto("/");
-		await expect(html(page)).toHaveAttribute("data-theme", theme);
-		const card = page.locator(CARD).first();
-		await expect(card).toHaveCount(1);
+test("a card is drawn in the dashed edge at the box corner, all from tokens", async ({ page }) => {
+	// One theme: the edge's width, style and corner are theme-free tokens, and
+	// its colour is --border-color as the page resolves it (the wrapper test
+	// below shows that token re-resolving per theme).
+	await page.goto("/");
+	const card = page.locator(CARD).first();
+	await expect(card).toHaveCount(1);
 
-		const got = await card.evaluate((el) => {
-			const cs = getComputedStyle(el);
-			const root = getComputedStyle(document.documentElement);
-			// Resolve the edge colour token to the same serialisation as the border.
-			const probe = document.createElement("span");
-			probe.style.color = "var(--border-color)";
-			document.body.append(probe);
-			const edge = getComputedStyle(probe).color;
-			probe.remove();
-			return {
-				width: cs.borderTopWidth,
-				style: cs.borderTopStyle,
-				styles: [cs.borderTopStyle, cs.borderRightStyle, cs.borderBottomStyle, cs.borderLeftStyle],
-				colour: cs.borderTopColor,
-				edge,
-				radius: cs.borderTopLeftRadius,
-				radiusToken: root.getPropertyValue("--radius-box").trim(),
-				styleToken: root.getPropertyValue("--border-style").trim(),
-				shadow: cs.boxShadow,
-				bg: cs.backgroundColor,
-				page: getComputedStyle(document.body).backgroundColor,
-			};
-		});
-		expect(got.styleToken).toBe("dashed");
-		expect(got.radiusToken).toBe("2.5px");
-		expect(got.width).toBe("1px");
-		expect(got.styles).toEqual(["dashed", "dashed", "dashed", "dashed"]);
-		expect(got.colour, "the edge is --border-color").toBe(got.edge);
-		expect(got.radius).toBe("2.5px");
-		// The panel ring under the edge (--shadow-panel), and a surface that is not
-		// the page's, so the card reads as a panel on it.
-		expect(got.shadow).not.toBe("none");
-		expect(got.bg).not.toBe(got.page);
+	const got = await card.evaluate((el) => {
+		const cs = getComputedStyle(el);
+		const root = getComputedStyle(document.documentElement);
+		// Resolve the edge colour token to the same serialisation as the border.
+		const probe = document.createElement("span");
+		probe.style.color = "var(--border-color)";
+		document.body.append(probe);
+		const edge = getComputedStyle(probe).color;
+		probe.remove();
+		return {
+			width: cs.borderTopWidth,
+			styles: [cs.borderTopStyle, cs.borderRightStyle, cs.borderBottomStyle, cs.borderLeftStyle],
+			colour: cs.borderTopColor,
+			edge,
+			radius: cs.borderTopLeftRadius,
+			widthToken: root.getPropertyValue("--border-width").trim(),
+			radiusToken: root.getPropertyValue("--radius-box").trim(),
+			styleToken: root.getPropertyValue("--border-style").trim(),
+			shadow: cs.boxShadow,
+			bg: cs.backgroundColor,
+			page: getComputedStyle(document.body).backgroundColor,
+		};
 	});
-}
+	expect(got.styleToken).toBe("dashed");
+	expect(got.width, "the edge is --border-width").toBe(got.widthToken);
+	expect(got.styles, "the edge is --border-style all round").toEqual(Array(4).fill(got.styleToken));
+	expect(got.colour, "the edge is --border-color").toBe(got.edge);
+	expect(got.radius, "the corner is --radius-box").toBe(got.radiusToken);
+	// The panel ring under the edge (--shadow-panel), and a surface that is not
+	// the page's, so the card reads as a panel on it.
+	expect(got.shadow).not.toBe("none");
+	expect(got.bg).not.toBe(got.page);
+});
 
 test("a wrapper carrying the other theme re-resolves the tokens in scope", async ({ page }) => {
 	// ThemePage (the catalogue's side-by-side specimens) sets data-theme on a
