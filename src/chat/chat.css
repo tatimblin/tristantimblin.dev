@@ -37,7 +37,7 @@
 	--chat-small: 11px;
 	--chat-small-leading: 1.35;
 	--chat-about-leading: 1.45;
-	--chat-line-stagger: 110ms;
+	--chat-line-stagger: 80ms;
 	--chat-grain-opacity: 0.45;
 
 	position: relative;
@@ -85,6 +85,12 @@
 	width: var(--chat-column);
 	padding-block: var(--chat-column-top) var(--space-10);
 }
+/* A desktop's window has room above the column; a phone's doesn't. */
+@media (min-width: 768px) {
+	.chat-page {
+		--chat-column-top: 16vh;
+	}
+}
 
 /* THE INTRO. The art (a button: it focuses the prompt), the name, a line
    about him, and a login banner. */
@@ -125,15 +131,15 @@
 	text-wrap: pretty;
 }
 /* The banner: a <pre>, its rows inline spans, so no row stands blank; a
-   half line before Last login. Each row fades in a beat after the last. */
+   half line before Last login. Its rows wrap rather than scroll: an
+   overflow box here showed Safari a scrollbar for a pixel of leading. */
 .chat-page .chat-motd {
 	margin: var(--space-2) 0 0;
 	font: inherit;
 	font-size: var(--chat-small);
 	line-height: var(--chat-small-leading);
 	color: var(--text-secondary);
-	white-space: pre;
-	overflow-x: auto;
+	white-space: pre-wrap;
 }
 .chat-page .chat-motd a {
 	color: var(--text-primary);
@@ -143,9 +149,27 @@
 .chat-page .chat-motd a:focus-visible {
 	text-decoration: underline;
 }
-.chat-page .chat-motd__ln {
+/* The opening comes in a line at a time, top to bottom, as a terminal's
+   login prints: the art, the name, the line about him, the banner's rows,
+   the prompt line, the plain line and the suggestions. */
+.chat-page :is(.chat-art, .chat-title, .chat-about, .chat-motd__ln, .chat-form, .chat-intro-line, .chat-suggest) {
 	animation: chat-line var(--duration-standard) var(--ease-standard) both;
 	animation-delay: calc(var(--ln, 0) * var(--chat-line-stagger));
+}
+.chat-page .chat-title {
+	--ln: 1;
+}
+.chat-page .chat-about {
+	--ln: 2;
+}
+.chat-page .chat-form {
+	--ln: 7;
+}
+.chat-page .chat-intro-line {
+	--ln: 8;
+}
+.chat-page .chat-suggest {
+	--ln: 9;
 }
 .chat-page .chat-motd__last {
 	display: inline-block;
@@ -157,7 +181,7 @@
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	.chat-page .chat-motd__ln {
+	.chat-page :is(.chat-art, .chat-title, .chat-about, .chat-motd__ln, .chat-form, .chat-intro-line, .chat-suggest) {
 		animation: none;
 	}
 	.chat-page .chat-art {
