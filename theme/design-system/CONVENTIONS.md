@@ -498,7 +498,7 @@ Layout): spacing `--space-0..15`, radii `--border-radius-0..3` (+ `-tile`,
 `-pill`), type `--font-size-0..9` (no `-2`; `0` = 12px and `9` = 72px are the
 site's steps below and above the generated scale), weights
 `--font-weight-400/500/600/700` (`700` is the site's; DM Sans
-ships 400/500/700 and Roboto Mono 300/400/500), the leadings `--line-height-heading/-body/-ui`,
+ships 400/500/700 and Roboto Mono 400/500), the leadings `--line-height-heading/-body/-ui`,
 the trackings `--tracking-heading`, `--tracking-caps`,
 `--tracking-mono` (the values are in `tokens.overrides.css`), the theme colors `--text-primary/secondary/tertiary`,
 `--accent`, `--accent-hover`, `--on-accent`, `--background`,
@@ -538,7 +538,7 @@ with metric-matched fallbacks in `src/styles/fonts.css`):
 | `--font-code` | Roboto Mono | code — fenced blocks and inline code |
 
 DM Sans and Roboto Mono are ONE family each with discrete static cuts (DM Sans
-400/500/700, Roboto Mono 300/400/500, each a latin and a latin-ext file split
+400/500/700, Roboto Mono 400/500, each a latin and a latin-ext file split
 by `unicode-range`), so a role names the family AND the weight — set only the
 family and the browser picks the cut. A weight with no file (600) lands on the
 nearest real cut by the CSS matching rules. `font-synthesis-weight` is off

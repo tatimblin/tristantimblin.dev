@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetch the site's self-hosted web fonts: DM Sans 400/500/700, Roboto Mono
-# 300/400/500 and Space Mono 400, each as the google-fonts "latin" and
+# 400/500 and Space Mono 400, each as the google-fonts "latin" and
 # "latin-ext" woff2 subsets.
 #
 # All three faces are OFL and served by the Google Fonts CSS API, which already
@@ -40,5 +40,5 @@ fetch() {
 mkdir -p "$OUT"
 echo "fetching web fonts → $OUT"
 fetch "DM+Sans" DMSans 400 500 700
-fetch "Roboto+Mono" RobotoMono 300 400 500
+fetch "Roboto+Mono" RobotoMono 400 500
 fetch "Space+Mono" SpaceMono 400

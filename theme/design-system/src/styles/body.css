@@ -17,7 +17,7 @@
 .ds-body {
 	/* Family and weight travel together, as with every role on this site — a face
 	   asked for without its weight lands on whichever cut the browser guesses is
-	   nearest. Roboto Mono ships three (300/400/500), so drop the weight here
+	   nearest. Roboto Mono ships two (400/500), so drop the weight here
 	   and reading text renders in whatever cut the cascade last asked for. */
 	font-family: var(--font-body);
 	font-weight: var(--font-body-weight, 400);

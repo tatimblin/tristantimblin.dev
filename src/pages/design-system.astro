@@ -379,7 +379,7 @@ const faces = [
 		<section class="ds-demo__section">
 			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">Faces — two faces, six roles</Heading>
 			<p class="ds-demo__note">
-				DM Sans (400 / 500 / 700) and Roboto Mono (300 / 400 / 500), self-hosted from <code>/fonts</code> as latin and latin-ext woff2 (fetched by <code>tools/fonts/build.sh</code>, @font-face'd in <code>src/styles/fonts.css</code>,
+				DM Sans (400 / 500 / 700) and Roboto Mono (400 / 500), self-hosted from <code>/fonts</code> as latin and latin-ext woff2 (fetched by <code>tools/fonts/build.sh</code>, @font-face'd in <code>src/styles/fonts.css</code>,
 				each with a metric-matched fallback so the swap does not reflow). Reach for the
 				ROLE token, not the family name. Each family ships discrete cuts, one <code>@font-face</code> per cut at its real weight, so a role carries a weight
 				companion — set both or the browser picks the cut for you.
@@ -470,7 +470,7 @@ const faces = [
 				files in <code>/fonts</code> rather than assumed — this is why some typographic
 				advice does not apply here. Neither is shipped as a <em>variable</em> font, so
 				weights cannot be nudged per theme; the cuts are DM Sans 400/500/700 and Roboto
-				Mono 300/400/500 (300 holds no role: it read thin and grey in the narrow
+				Mono 400/500 (its 300 was dropped: it read thin and grey in the narrow
 				columns). Neither ships <code>smcp</code>, so small caps would be faked — resized
 				capitals, far too light — which is why <code>font-synthesis-small-caps</code> is
 				off in global.css, as is <code>font-synthesis-weight</code>: emphasis is a cut the
