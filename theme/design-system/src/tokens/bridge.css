@@ -9,12 +9,11 @@
  * knockouts, and the fleet demo's element.css asks for --color-accent /
  * --color-border / --color-muted. This layer maps those names onto DS tokens.
  * Site code reaches for the DS token itself (--text-primary, --background,
- * --accent, --hairline …); the one reader in src/ is /dotgrid, whose panes
- * show a halftone against the very --color-bg it samples.
+ * --accent, --hairline …).
  *
  * Imported LAST (after generated, overrides and the themes). Declared on
  * [data-theme], like every derived token, so the aliases re-resolve inside any
- * wrapper carrying the attribute (a ThemePage, a /dotgrid pane), not only
+ * wrapper carrying the attribute (a ThemePage), not only
  * against <html>'s theme. <html> always carries one (Layout.astro).
  *
  * Notes:
