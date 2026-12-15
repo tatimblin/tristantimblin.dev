@@ -728,3 +728,53 @@ html[data-sheet-motion="prev"]::view-transition-new(chat-tray-body) {
 		animation: none;
 	}
 }
+
+/* THE FIRST STEPS (src/chat/voice.ts). data-chat-stage on <html>: at
+   "tap" only the emoji row asks, at "emoji" the prompt line opens beside
+   it, and at "type" the row goes and the suggestions come. One line of
+   keys, never wrapping: a key that doesn't fit is clipped away. */
+.chat-page .chat-emoji {
+	display: flex;
+	flex-wrap: nowrap;
+	gap: var(--space-1);
+	overflow: hidden;
+	margin-block: var(--space-2) var(--space-1);
+}
+.chat-page .chat-emoji__key {
+	flex: none;
+	min-width: calc(var(--font-size-5) + 2 * var(--space-3));
+	min-height: calc(var(--font-size-5) + 2 * var(--space-3));
+	padding: var(--space-1);
+	font-size: var(--font-size-5);
+	line-height: 1;
+	background: none;
+	border: var(--border);
+	border-color: transparent;
+	border-radius: var(--radius-box);
+	cursor: pointer;
+	transition: border-color var(--duration-standard) var(--ease-standard);
+}
+.chat-page .chat-emoji__key:hover {
+	border-color: var(--border-color);
+}
+.chat-page .chat-emoji__key:focus-visible {
+	outline: var(--focus-ring);
+	outline-offset: var(--focus-ring-offset);
+}
+.chat-page .chat-nudge {
+	margin: 0;
+	min-height: 1lh;
+	font-size: var(--font-size-5);
+}
+.chat-page .chat-nudge:empty {
+	min-height: 0;
+}
+[data-chat-stage="tap"] .chat-page .chat-form,
+[data-chat-stage="type"] .chat-page :is(.chat-emoji, .chat-nudge),
+:is([data-chat-stage="tap"], [data-chat-stage="emoji"]) .chat-page .chat-suggest {
+	display: none;
+}
+/* Before step 2 an answer is emoji alone: no tool lines. */
+.chat-page .chat-turn:is([data-step="0"], [data-step="1"]) .chat-tool {
+	display: none;
+}

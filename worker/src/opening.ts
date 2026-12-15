@@ -1,6 +1,7 @@
 // The /chat page's first paint, from the registry the Worker answers with:
-// the opening (heading, words, first suggestions) and the drawings a sticker
-// may use. The page reads them from src/data/chat-opening.json at build, so
+// the opening (heading, words, first suggestions), the drawings a sticker
+// may use, and the emoji row's keys (@whois/chat-protocol/voice). The page
+// reads them from src/data/chat-opening.json at build, so
 // it asks nothing to start and imports no Worker code. `bun run
 // chat:opening` writes the file, and the agent card's (agent-card.ts);
 // opening.test.ts fails while either is behind.
@@ -18,11 +19,11 @@ export const AGENT_CARD_FILE = fileURLToPath(new URL("../../src/data/chat-agent-
 
 export const agentCardText = () => `${JSON.stringify(agentCardBody(), null, "\t")}\n`;
 
-/** The file's text: `{ events, stickers }`, pretty, one trailing newline. */
+/** The file's text: `{ events, stickers, emoji }`, pretty, one trailing newline. */
 export async function openingText(): Promise<string> {
 	const events = [];
 	for await (const e of opening()) events.push(e);
-	return `${JSON.stringify({ events, stickers: [...REGISTRY.stickers] }, null, "\t")}\n`;
+	return `${JSON.stringify({ events, stickers: [...REGISTRY.stickers], emoji: REGISTRY.emojiKeys() }, null, "\t")}\n`;
 }
 
 if (import.meta.main) {

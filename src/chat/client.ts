@@ -20,6 +20,9 @@ import { drawAnswer } from "./answer";
 import { askUrl, asker } from "./ask";
 import { conversation } from "./conversation";
 import { look } from "./look";
+import { NUDGE, placeholderAt, voice } from "./voice";
+import { NOT_YET, WORDS } from "@whois/chat-protocol/voice";
+import { DEFAULT_PRESET, nextPreset, Preset, PRESET_EMOJI, THEME_KEY } from "@whois/chat-protocol/session";
 import { actionControl } from "./dom";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
@@ -55,6 +58,10 @@ export interface ChatElements {
 	art?: HTMLElement | null;
 	/** Where the login banner's date goes. */
 	lastLogin?: HTMLElement | null;
+	/** The emoji row: its keys ask before typing is open (voice.ts). */
+	emojiRow?: HTMLElement | null;
+	/** Where a letter key is nudged toward the row, while there's no input. */
+	nudge?: HTMLElement | null;
 }
 
 /** The banner's last login: a day and a few hours ago, as a terminal
@@ -66,7 +73,7 @@ export function lastLoginText(now: Date): string {
 
 /** Starts the chat in the page's elements. Returns a function that tears it
  *  down, for when the page is swapped away. */
-export async function start({ scroller, log, form, input, suggestBar, status, opening, art, lastLogin }: ChatElements): Promise<() => void> {
+export async function start({ scroller, log, form, input, suggestBar, status, opening, art, lastLogin, emojiRow, nudge }: ChatElements): Promise<() => void> {
 	let stopped = false;
 	const isStopped = () => stopped;
 	const abort = new AbortController();
@@ -82,6 +89,15 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const talk = conversation();
 	const ask = asker(askUrl(), signal);
 	const looks = look(askUrl(), signal);
+	const voices = voice();
+	/** Puts the page in the visitor's stage: which controls show (chat.css)
+	 *  and what the input's placeholder says. */
+	const settleStage = () => {
+		const stage = voices.stage();
+		document.documentElement.dataset.chatStage = stage;
+		input.placeholder = placeholderAt(stage, navigator.platform);
+	};
+	settleStage();
 
 	const setSuggestions = (s: SuggestEvent) => {
 		// The same set again: keep the buttons, and the focus on one.
@@ -140,14 +156,20 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		scroll.resume();
 		try {
 			const turn = chat.turn(q);
+			// Before typing is open, the step it was asked at (no tool lines
+			// below 2: chat.css), and an emoji question counts.
+			const step = voices.step();
+			if (step < WORDS) turn.answer.closest<HTMLElement>(".chat-turn")!.dataset.step = String(step);
+			voices.sent(q);
 			try {
-				await drawAnswer(turn, ask(q, talk.get(), looks.session()), talk, isStopped, looks.see);
+				await drawAnswer(turn, ask(q, talk.get(), looks.session(), step), talk, isStopped, looks.see);
 			} finally {
 				const words = turn.end();
 				if (!stopped) announce.say(words);
 			}
 		} finally {
 			if (!stopped) {
+				settleStage();
 				const queued = line.takeQueued();
 				const clears = queued !== null && isClear(queued);
 				const next = clears ? null : queued;
@@ -172,9 +194,16 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		announce.now("Cleared. A new conversation starts with the next question.");
 		changed();
 	};
+	/** Words before typing is open: echoed, and answered here with a
+	 *  puzzled face. Never sent, never counted. */
+	const notYet = (q: string) => {
+		const turn = chat.turn(q);
+		void turn.draw({ type: "text", id: "t1", delta: NOT_YET }).then(() => announce.say(turn.end()));
+	};
 	const submit = (q: string) => {
 		if (busy) return;
 		if (isClear(q)) return clear();
+		if (!voices.allows(q)) return notYet(q);
 		return turnFor(q);
 	};
 
@@ -210,6 +239,33 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const first = openingSuggestions(opening);
 	if (first) setSuggestions(first);
 	if (lastLogin) lastLogin.textContent = lastLoginText(new Date());
-	art?.addEventListener("click", () => line.focus(), { signal });
+	art?.addEventListener("click", () => (voices.stage() === "tap" ? emojiRow?.querySelector<HTMLElement>("button")?.focus() : line.focus()), { signal });
+
+	// The emoji row: a key asks its emoji (🎨 with the next preset's).
+	emojiRow?.addEventListener(
+		"click",
+		(e) => {
+			const key = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-emoji]");
+			if (!key || busy) return;
+			if (nudge) nudge.textContent = "";
+			const emoji = key.dataset.emoji!;
+			const preset = Preset.safeParse(document.documentElement.dataset.preset);
+			void turnFor(emoji === THEME_KEY ? emoji + PRESET_EMOJI[nextPreset(preset.success ? preset.data : DEFAULT_PRESET)] : emoji, key);
+		},
+		{ signal },
+	);
+	// While there's no input, a letter key points at the row.
+	let nudged: ReturnType<typeof setTimeout> | undefined;
+	document.addEventListener(
+		"keydown",
+		(e) => {
+			if (!nudge || voices.stage() !== "tap" || e.ctrlKey || e.metaKey || e.altKey || !/^\p{L}$/u.test(e.key)) return;
+			nudge.textContent = NUDGE;
+			clearTimeout(nudged);
+			nudged = setTimeout(() => (nudge.textContent = ""), 2_500);
+		},
+		{ signal },
+	);
+	signal.addEventListener("abort", () => clearTimeout(nudged), { once: true });
 	return stop;
 }

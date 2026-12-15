@@ -496,7 +496,7 @@ describe("profile, decline and follow-ups", () => {
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "text", "suggest", "done"]);
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "list", data: { title: "tristan · work" } });
 		expect(words(ev)).toBe("I'm a software engineer in San Francisco. I haven't uploaded where I work now.");
-		expect(suggested(ev)).toEqual(["who is tristan?", "where are you based?", "where can I find you online?"]);
+		expect(suggested(ev)).toEqual(["who is tristan?", "where are you based?"]);
 		expect(fake.sent).toHaveLength(2);
 		expect(reply[0]).toMatchObject({ used: "model", sentences: 2 });
 	});
@@ -561,9 +561,9 @@ describe("profile, decline and follow-ups", () => {
 
 	test("follow-ups after rides by month, by day and lifetime, and now playing", async () => {
 		const cases: [Record<string, unknown>, string, string[]][] = [
-			[{ month: "2026-11", view: "total", weeks_ago: 0 }, "In November 2026 I rode 40 miles.", ["how much did you ride in October 2026?", "how much did you ride this week?", "how far have you biked?"]],
-			[{ month: "all", view: "by_day", weeks_ago: 0 }, "A quiet week.", ["how much did you ride a week ago?", "how much did you ride last month?", "how far have you biked?"]],
-			[{ month: "all", view: "total", weeks_ago: 0 }, "I've ridden 552.3 miles.", ["how much did you ride this week?", "how much did you ride last month?", "what are you listening to?"]],
+			[{ month: "2026-11", view: "total", weeks_ago: 0 }, "In November 2026 I rode 40 miles.", ["how much did you ride in October 2026?", "how much did you ride this week?"]],
+			[{ month: "all", view: "by_day", weeks_ago: 0 }, "A quiet week.", ["how much did you ride a week ago?", "how much did you ride last month?"]],
+			[{ month: "all", view: "total", weeks_ago: 0 }, "I've ridden 552.3 miles.", ["how much did you ride this week?", "how much did you ride last month?"]],
 		];
 		for (const [input, said, next] of cases) {
 			const { ev } = await run("rides?", [{ content: [use("rides", input)] }, { content: [text(said)] }]);
@@ -647,7 +647,7 @@ describe("posts", () => {
 		// The model read the note not to say more than the result.
 		const result = JSON.stringify(fake.sent[1]!.messages.at(-1));
 		expect(result).toContain("Say nothing about a post beyond its title");
-		expect(suggested(ev)).toEqual(["what have you written about vscode?", "what have you written lately?", "show me a demo"]);
+		expect(suggested(ev)).toEqual(["what have you written about vscode?", "what have you written lately?"]);
 	});
 
 	test("a post, a date or a link the search didn't return: the template instead", async () => {

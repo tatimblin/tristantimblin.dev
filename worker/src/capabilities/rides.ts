@@ -330,6 +330,7 @@ export const bikeRides = defineCapability({
 		"Tristan's Bay Wheels bike riding, from his ride log. With month \"all\": lifetime miles, rides and average speed (for his whole Bay Wheels account, including riding from before the log), plus the last 7 days. With a month: that month's miles and rides, and the days the figure really covers. The daily log starts in late 2025 (logStart); sinceLogStart is the riding since then, which is less than the lifetime total. Pick view \"by_day\" when the question is about recent days, a week or a day-by-day breakdown; view \"best\" for the furthest, longest or biggest day (\"when did you ride the furthest?\", \"best day in October\"), the top days by miles since the log began (month \"all\") or in a month; otherwise \"total\". With by_day, weeks_ago picks the 7 days (\"the week before\" is one more than the week already shown). The log keeps daily totals, not single rides, so it can't tell the longest single ride. The days are the log's, which ends on asOf, usually yesterday.",
 	input,
 	trust: "own",
+	emoji: { key: "🚲", mood: "🚲💨📈", word: "far", asks: { "": "how far have you biked?", "🔙": "how much did you ride last month?" } },
 	sources: [bikeTotals, bikeWeek, bikeMonths, bikeBest],
 	// weeks_ago moves the 7 days only for the by_day view: the totals always
 	// give the last 7. best ranks days since the log began ("all") or in the

@@ -342,9 +342,8 @@ describe("view best: the days with the most miles", () => {
 		expect(await labels({ view: "best", month: "2026-10" })).toEqual([
 			"how much did you ride in October 2026?",
 			"what was your best day in September 2026?",
-			"what was your best day ever?",
 		]);
-		expect(await labels({ view: "best" })).toEqual(["what was your best day in November 2026?", "how much did you ride this week?", "how far have you biked?"]);
+		expect(await labels({ view: "best" })).toEqual(["what was your best day in November 2026?", "how much did you ride this week?"]);
 		// A month the log can't see offers no total for it.
 		expect(await labels({ view: "best", month: "2025-06" })).toEqual(["what was your best day ever?"]);
 	});

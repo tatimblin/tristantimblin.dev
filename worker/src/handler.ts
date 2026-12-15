@@ -1,7 +1,7 @@
 // The /ask Worker's request handling, apart from its loader (src/index.ts,
 // src/load.ts) so tests can hand it any data.
 //
-//   POST /ask  {"q": "and the week before?", "state": {…}, "session"?: "<id>"}   a conversation
+//   POST /ask  {"q": "and the week before?", "state": {…}, "session"?: "<id>", "step"?: 0–3}   a conversation
 //   GET  /session/<id>        {"type": "view", "view": {"theme": "night"}, "expiresAt": …}, or 404
 //   GET  /session/<id>/live   a WebSocket: that view now, then after every change
 //   POST /a2a                 an agent, over A2A (a2a.ts)
@@ -50,6 +50,7 @@ import { claudeModel } from "./ai/converse";
 import { budgeted, BUDGET_INSTANCE, type BudgetNamespace } from "./budget/gate";
 import { sessionFor, type SessionNamespace } from "./session/port";
 import { parseSessionId } from "@whois/chat-protocol/session";
+import { stepOf } from "@whois/chat-protocol/voice";
 import { a2a, CORS as OPEN_CORS } from "./a2a";
 import { agentCard } from "./agent-card";
 import { MAX_BODY, readBody } from "./body";
@@ -252,13 +253,13 @@ async function limited(env: Env, req: Request, q: string, log: Log): Promise<boo
 
 /** A POST /ask body: the question, the state the last answer ended with,
  *  and the session it runs in. */
-function parseBody(text: string): { q: string; state?: unknown; session?: unknown } | null {
+function parseBody(text: string): { q: string; state?: unknown; session?: unknown; step?: unknown } | null {
 	try {
 		const b = JSON.parse(text) as unknown;
 		if (!b || typeof b !== "object" || Array.isArray(b)) return null;
-		const { q, state, session } = b as { q?: unknown; state?: unknown; session?: unknown };
+		const { q, state, session, step } = b as { q?: unknown; state?: unknown; session?: unknown; step?: unknown };
 		if (typeof q !== "string") return null;
-		return { q, ...(state != null ? { state } : {}), ...(session != null ? { session } : {}) };
+		return { q, ...(state != null ? { state } : {}), ...(session != null ? { session } : {}), ...(step != null ? { step } : {}) };
 	} catch {
 		return null;
 	}
@@ -342,13 +343,15 @@ export interface Asked {
 	state?: unknown;
 	/** The session it runs in, by id (a new one, if a tool needs it). */
 	session?: unknown;
+	/** The page's step (@whois/chat-protocol/voice); words when absent. */
+	step?: unknown;
 	signal: AbortSignal;
 }
 
 /** Answers one question: the state checked, the model behind its limits
  *  and the day's budget, the session opened when a tool needs it. The
  *  events, ready to stream (/ask) or collect (/a2a). */
-export async function converse(req: Request, env: Env, { load, connect = anthropicStream, log = console.log, waitUntil }: Deps, { q, state, session, signal }: Asked) {
+export async function converse(req: Request, env: Env, { load, connect = anthropicStream, log = console.log, waitUntil }: Deps, { q, state, session, step, signal }: Asked) {
 	// A conversation: only with a key to sign it.
 	const key = signingKey(env, log);
 	// The conversation: its id and the turns before this one (a new one
@@ -365,7 +368,7 @@ export async function converse(req: Request, env: Env, { load, connect = anthrop
 	const turnLog = tagged(log, { cid, turn: turns + 1 });
 	// What the model spends this turn, for the budget's settle.
 	let spent = 0;
-	const opts: AskOptions = { ...options(env, connect, turnLog, (m) => (spent += m)), signal, session: sessionFor(env.SESSION, session) };
+	const opts: AskOptions = { ...options(env, connect, turnLog, (m) => (spent += m)), signal, session: sessionFor(env.SESSION, session), step: stepOf(step) };
 	if (key) {
 		if (refused) {
 			turnLog(JSON.stringify({ event: "chat_state", refused }));

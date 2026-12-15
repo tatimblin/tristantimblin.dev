@@ -6,6 +6,7 @@
 
 import { decodeEvents, type AskEvent } from "@whois/chat-protocol/events";
 import type { SignedState } from "@whois/chat-protocol/transcript";
+import { WORDS, type Step } from "@whois/chat-protocol/voice";
 
 /** The Worker's base URL: PUBLIC_ASK_URL, set at build time. Under
  *  automation (navigator.webdriver) a test may set `window.__chatAskUrl`
@@ -30,10 +31,10 @@ const ANSWER_MS = 45_000;
 export function asker(base: string, signal: AbortSignal) {
 	/** The request in flight, if any. */
 	let current: AbortController | undefined;
-	/** One answer's events, with the conversation so far and the session
-	 *  the page is in (look.ts). Only time spent
+	/** One answer's events, with the conversation so far, the session the
+	 *  page is in (look.ts) and, before typing is open, the step (voice.ts). Only time spent
 	 *  waiting on the network counts toward the stall, not the drawing. */
-	return async function* ask(q: string, state: SignedState | null, session: string | null = null): AsyncGenerator<AskEvent> {
+	return async function* ask(q: string, state: SignedState | null, session: string | null = null, step: Step = WORDS): AsyncGenerator<AskEvent> {
 		if (!base) throw new Error("no PUBLIC_ASK_URL");
 		const ctl = new AbortController();
 		// A newer request supersedes this one.
@@ -47,7 +48,7 @@ export function asker(base: string, signal: AbortSignal) {
 			const res = await fetch(`${base}/ask`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ q, ...(state ? { state } : {}), ...(session ? { session } : {}) }),
+				body: JSON.stringify({ q, ...(state ? { state } : {}), ...(session ? { session } : {}), ...(step < WORDS ? { step } : {}) }),
 				signal: ctl.signal,
 			});
 			if (!res.ok || !res.body) throw new Error(`ask ${res.status}`);

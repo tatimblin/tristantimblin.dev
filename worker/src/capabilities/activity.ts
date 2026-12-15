@@ -349,6 +349,7 @@ export const activity = defineCapability({
 		})
 		.strict(),
 	trust: "own",
+	emoji: { key: "🏋️", mood: "🏋️💪📆", word: "week", asks: { "": "how many days did you train this week?" } },
 	sources: [hevyWeeks, githubContributions, bikeMonths],
 	run: async ({ source, measure, period }, ctx) => {
 		if (!MEASURES_OF[source].includes(measure)) throw new ToolRefusal(`${source} counts ${MEASURES_OF[source].join(" or ")}, not ${measure}.`);

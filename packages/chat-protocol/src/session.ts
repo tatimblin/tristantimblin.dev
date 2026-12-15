@@ -20,6 +20,16 @@ export const Preset = z.enum(PRESETS);
 export type Preset = z.infer<typeof Preset>;
 export const DEFAULT_PRESET: Preset = "paper";
 
+/** set_theme's key on the page's emoji row (voice.ts). The page sends it
+ *  with the next preset's emoji: "🎨🌙". */
+export const THEME_KEY = "🎨";
+
+/** Each preset as an emoji, after THEME_KEY or alone. */
+export const PRESET_EMOJI: Record<Preset, string> = { paper: "📄", night: "🌙", sky: "☁️", matcha: "🍵" };
+
+/** The preset after `p`, round the list. */
+export const nextPreset = (p: Preset): Preset => PRESETS[(PRESETS.indexOf(p) + 1) % PRESETS.length]!;
+
 /** What a session shows: everything a tool may change about the page. One
  *  field for now; a new one gets a default, so an old view still parses. */
 export const View = z.object({ theme: Preset.default(DEFAULT_PRESET) });

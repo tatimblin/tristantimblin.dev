@@ -1,18 +1,26 @@
 ---
-// The chat's look before first paint: data-preset on <html>
+// The chat before first paint, on <html>: its look, data-preset
 // (theme/design-system/src/tokens/presets.css), from the tab's last
 // (sessionStorage PRESET_KEY, which src/chat/look.ts writes), else the
-// default. Inline, so it runs on a load and again after every swap onto a
-// chat page (the tray's pages too, which carry the chat behind them). The
-// client then settles it from the session (?s=), if any.
+// default; and the visitor's stage, data-chat-stage (src/chat/voice.ts),
+// from the emoji questions they've sent (localStorage VOICE_KEY), so the
+// emoji row and the prompt line don't flash. Inline, so it runs on a load
+// and again after every swap onto a chat page (the tray's pages too, which
+// carry the chat behind them). The client then settles both.
 import { DEFAULT_PRESET, PRESETS } from "@whois/chat-protocol/session";
+import { WORDS } from "@whois/chat-protocol/voice";
 import { PRESET_KEY } from "../../chat/look";
+import { VOICE_KEY } from "../../chat/voice";
 ---
 
-<script is:inline define:vars={{ key: PRESET_KEY, presets: PRESETS, fallback: DEFAULT_PRESET }}>
+<script is:inline define:vars={{ key: PRESET_KEY, presets: PRESETS, fallback: DEFAULT_PRESET, voiceKey: VOICE_KEY, words: WORDS }}>
 	var p = fallback;
+	var n = 0;
 	try {
 		p = sessionStorage.getItem(key) || p;
+		n = Number(localStorage.getItem(voiceKey)) || 0;
 	} catch (e) {}
-	document.documentElement.setAttribute("data-preset", presets.indexOf(p) < 0 ? fallback : p);
+	var html = document.documentElement;
+	html.setAttribute("data-preset", presets.indexOf(p) < 0 ? fallback : p);
+	html.setAttribute("data-chat-stage", n < 1 ? "tap" : n < words ? "emoji" : "type");
 </script>

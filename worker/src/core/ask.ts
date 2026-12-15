@@ -22,6 +22,8 @@ import type { Transcript, TranscriptRound, TranscriptTurn } from "@whois/chat-pr
 import type { Load } from "./source";
 import type { SessionPort } from "./capability";
 import type { SessionView } from "@whois/chat-protocol/session";
+import { EMOJI_ONLY, NOT_YET, SHRUGS, WORDS, type Step } from "@whois/chat-protocol/voice";
+import { voiceLine } from "./voice";
 
 export type { Outcome, ToolCall } from "./capability";
 export type { Load } from "./source";
@@ -88,6 +90,10 @@ export interface AskOptions {
 	/** The request's session: tools that change something change it there,
 	 *  and an answer that used it says so (a `session` event before `done`). */
 	session?: RequestSession;
+	/** The page's step (@whois/chat-protocol/voice): below WORDS, a fixed
+	 *  answer is said in emoji (core/voice.ts) and nothing else runs the
+	 *  model. WORDS by default. */
+	step?: Step;
 }
 
 /** Why a typed question gets no model, and what the visitor reads. */
@@ -178,7 +184,7 @@ export const shrug = (t: Turn) => closing(t, SHRUG, copy(t.registry).shrug);
 
 /** What to ask next, after an answer that ran tools: follow-ups derived
  *  from the calls that worked (the registry's `followups`: each one free to
- *  click, at most three), or the static suggestions when none pass. Never
+ *  click, at most MAX_FOLLOWUPS), or the static suggestions when none pass. Never
  *  model-written, so it costs no tokens and no round, and can't be steered
  *  by the question. */
 export function followups(t: Turn, ran: Ran[]): AskEvent {
@@ -299,6 +305,7 @@ export function record(t: Turn, calls: ToolCall[], results: { content: string; e
 
 async function* answer(q: string, t: Turn, opts: AskOptions): AsyncGenerator<AskEvent> {
 	const { today, registry: reg } = t;
+	const step = opts.step ?? WORDS;
 
 	const fixed = q ? reg.suggestion(q, today) : { id: "help", help: true as const };
 	if (fixed && "help" in fixed) return yield* help(t);
@@ -307,7 +314,15 @@ async function* answer(q: string, t: Turn, opts: AskOptions): AsyncGenerator<Ask
 		yield* runTools(t, fixed.calls, ran);
 		yield* lateWidget(t, ran);
 		record(t, ran.map((r) => r.call), ran.map((r) => ({ content: r.remembered ?? r.content, error: !r.ok })));
-		yield { type: "text", id: t.id("t"), delta: templateText(ran), by: "template" };
+		const voice = step < WORDS && ran[0] ? reg.emojiOf(ran[0].call.name) : null;
+		const text = voice ? voiceLine(voice, step, ran.flatMap((r) => r.widgets)) : templateText(ran);
+		yield { type: "text", id: t.id("t"), delta: text, by: "template" };
+		return yield { type: "done" };
+	}
+	// Before typing is open: a shrug for emoji he has no answer to, and for
+	// words (which the page doesn't send), what the page would say.
+	if (step < WORDS) {
+		yield { type: "text", id: t.id("t"), delta: EMOJI_ONLY.test(q) ? SHRUGS[step] : NOT_YET, by: "template" };
 		return yield { type: "done" };
 	}
 	if (opts.limit) return yield* limited(t, opts.limit);

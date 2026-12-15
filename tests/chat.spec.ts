@@ -135,7 +135,11 @@ const SKELETONS = [
 });
 
 test.describe("/chat", () => {
-	test.beforeEach(({ page }) => page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK));
+	test.beforeEach(async ({ page }) => {
+		await page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
+		// Typing open: the first steps (emoji only) have their own tests.
+		await page.addInitScript(() => localStorage.setItem("chat-voice", "3"));
+	});
 
 	test("opens with the intro, the prompt line and the suggestions, and an empty log", async ({ page }) => {
 		await open(page);
@@ -1354,8 +1358,7 @@ test.describe("/chat", () => {
 			await expect(page.locator("html")).toHaveAttribute("data-preset", "night");
 			await expect(page).toHaveURL(/\/chat\/\?s=[A-Za-z0-9_-]{22}$/);
 			// The paper itself changed, from the tokens.
-			const bg = await page.locator(".chat-page").evaluate((el) => getComputedStyle(el).backgroundColor);
-			expect(bg).toBe("rgb(16, 19, 26)");
+			await expect.poll(() => page.locator(".chat-page").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(16, 19, 26)");
 			// Someone else with the link sees it too.
 			const other = await browser.newPage();
 			await other.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
@@ -1391,6 +1394,65 @@ test.describe("/chat", () => {
 			await page.goto("/chat/?s=AAAAAAAAAAAAAAAAAAAAAA");
 			await expect(page).toHaveURL(/\/chat\/$/, { timeout: 15_000 });
 			expect(await preset(page)).toBe("paper");
+		});
+	});
+
+	test.describe("the first steps: emoji before words", () => {
+		// A first visit: nothing sent yet (this init script runs after the
+		// suite's, which opens typing).
+		test.beforeEach(({ page }) => page.addInitScript(() => localStorage.removeItem("chat-voice")));
+		const row = (page: Page) => page.getByRole("navigation", { name: "Ask in emoji" });
+		const lastAnswer = (page: Page) => turns(page).last().locator(".chat-answer");
+
+		test("tap, then emoji only, then words: each answer says a little more", async ({ page }) => {
+			const asked: unknown[] = [];
+			page.on("request", (r) => {
+				if (r.url() === `${ASK}/ask`) asked.push(r.postDataJSON());
+			});
+			await page.goto("/chat/");
+			// Only the row: no prompt line, no suggestions.
+			await expect(row(page).getByRole("button", { name: "how far have you biked?" })).toHaveText("🚲");
+			await expect(input(page)).toBeHidden();
+			await expect(suggestBar(page)).toBeHidden();
+			// A letter key points at the row.
+			await page.keyboard.press("h");
+			await expect(page.locator("[data-chat-nudge]")).toHaveText("🙅⌨️ 👆");
+			// Step 0: the mood alone, and no tool line.
+			await row(page).getByRole("button", { name: "how far have you biked?" }).click();
+			await expect(lastAnswer(page).locator(".chat-text")).toHaveText("🚲💨📈", { timeout: 15_000 });
+			await expect(lastAnswer(page).locator(".chat-tool")).toBeHidden();
+			await expect(log(page)).toHaveAttribute("aria-busy", "false");
+			// The input opens, for emoji: words are answered here and never sent.
+			await expect(input(page)).toBeVisible();
+			await expect(input(page)).toHaveAttribute("placeholder", /^😀⌨️/);
+			await input(page).fill("hello");
+			await input(page).press("Enter");
+			await expect(lastAnswer(page)).toHaveText("😀❓");
+			expect(asked).toHaveLength(1);
+			// Step 1: the key and a word.
+			await input(page).fill("🎧");
+			await input(page).press("Enter");
+			await expect(lastAnswer(page).locator(".chat-text")).toHaveText("🎧 now", { timeout: 15_000 });
+			await expect(log(page)).toHaveAttribute("aria-busy", "false");
+			// Step 2: the card's headline and the key.
+			await input(page).fill("🚲");
+			await input(page).press("Enter");
+			await expect(lastAnswer(page).locator(".chat-text")).toHaveText(/\S.* 🚲$/, { timeout: 15_000 });
+			await expect(log(page)).toHaveAttribute("aria-busy", "false");
+			expect(asked.map((b) => (b as { step?: number }).step)).toEqual([0, 1, 2]);
+			// Typing is open: the row goes, the suggestions come, and it's kept.
+			await expect(row(page)).toBeHidden();
+			await expect(suggestBar(page)).toBeVisible();
+			await expect(input(page)).not.toHaveAttribute("placeholder", /😀/);
+			expect(await page.evaluate(() => localStorage.getItem("chat-voice"))).toBe("3");
+		});
+
+		test("the 🎨 key asks for the next preset", async ({ page }) => {
+			await page.goto("/chat/");
+			await row(page).getByRole("button", { name: "theme night" }).click();
+			await expect(page.locator("html")).toHaveAttribute("data-preset", "night", { timeout: 15_000 });
+			await expect(lastAnswer(page).locator(".chat-text")).toHaveText("🎨✅");
+			await expect(turns(page).last().locator(".chat-question")).toHaveText("🎨🌙");
 		});
 	});
 
