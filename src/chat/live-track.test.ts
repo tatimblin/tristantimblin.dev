@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { TrackData } from "@whois/chat-protocol/cards/track";
-import { clock, drawTrack, position } from "./cards/track";
-import { feedTrack, HOLD_MS, LIVE_FOR, liveTracks, type Feed } from "./live-track";
+import { clock, drawTrack, END_GRACE_MS, outOfDate, position } from "./cards/track";
+import { answerTrack, feedTrack, HOLD_MS, LIVE_FOR, liveTracks, REFRESH_MS, type Feed } from "./live-track";
 
 /* Just enough of a document for a card: elements with attributes, classes,
    a dataset, children, a parent (for replaceWith and isConnected), and
@@ -89,9 +89,23 @@ describe("the card's clock", () => {
 	});
 	test("position moves on while playing, stops at the end, stands still when paused", () => {
 		expect(position(DIVE, T0 + 5_000)).toBe(65_000);
-		expect(position(DIVE, T0 + 999_000)).toBe(180_000);
+		expect(position(DIVE, T0 + 120_000 + END_GRACE_MS)).toBe(180_000);
 		expect(position({ ...DIVE, playing: false }, T0 + 5_000)).toBe(60_000);
 		expect(position({ ...DIVE, progressMs: undefined }, T0)).toBeUndefined();
+	});
+	test("a playing reading run past the end (and a grace) is out of date, and stays as read", () => {
+		expect(outOfDate(DIVE, T0 + 120_000 + END_GRACE_MS)).toBe(false);
+		expect(outOfDate(DIVE, T0 + 120_001 + END_GRACE_MS)).toBe(true);
+		expect(position(DIVE, T0 + 999_000)).toBe(60_000);
+		expect(outOfDate({ ...DIVE, playing: false }, T0 + 999_000)).toBe(false);
+		expect(outOfDate({ ...DIVE, at: undefined }, T0 + 999_000)).toBe(false);
+		expect(outOfDate({ ...DIVE, durationMs: undefined }, T0 + 999_000)).toBe(false);
+	});
+	test("the track card in a GET /now answer", () => {
+		expect(answerTrack({ widget: { kind: "track@1", data: DIVE } })).toMatchObject({ track: "Dive" });
+		expect(answerTrack({ widget: { kind: "list@1", data: DIVE } })).toBeNull();
+		expect(answerTrack({ widget: { kind: "track@1", data: { track: 1 } } })).toBeNull();
+		expect(answerTrack({})).toBeNull();
 	});
 	test("drawn as of now: the bar's share and the times", () => {
 		const card = drawTrack(DIVE, T0 + 30_000) as unknown as FakeElement;
@@ -128,7 +142,7 @@ describe("feedTrack", () => {
 });
 
 /** A page with one track card, a fake clock, fake timers and fake feeds. */
-function setup(o: { url?: string | null } = {}) {
+function setup(o: { url?: string | null; refresh?: (s: AbortSignal) => Promise<TrackData | null> } = {}) {
 	let t = T0;
 	const timers: { at: number; every?: number; fn: () => void; gone?: boolean }[] = [];
 	const feeds: (Feed & { closed: boolean; send: (m: Record<string, unknown>) => void })[] = [];
@@ -138,6 +152,7 @@ function setup(o: { url?: string | null } = {}) {
 	const live = liveTracks({
 		url: o.url === undefined ? "https://feed" : o.url,
 		signal: ctl.signal,
+		...(o.refresh ? { refresh: o.refresh } : {}),
 		now: () => t,
 		every: (fn, ms) => {
 			const x = { at: t + ms, every: ms, fn };
@@ -203,9 +218,53 @@ describe("liveTracks", () => {
 		expect(p.shown(slot).time).toBe("1:00 / 3:00");
 		p.advance(5_000);
 		expect(p.shown(slot).time).toBe("1:05 / 3:00");
-		// Not past the end.
-		p.advance(10 * 60_000);
+		// To the end, and a moment past it while the next song's reading comes.
+		p.advance(115_000 + END_GRACE_MS);
 		expect(p.shown(slot).time).toBe("3:00 / 3:00");
+	});
+	test("a reading that runs past the end is out of date: drawn still, as read, not full", () => {
+		const p = setup({ url: null });
+		const slot = p.draw(DIVE);
+		p.advance(10 * 60_000);
+		expect(p.shown(slot).time).toBe("1:00 / 3:00");
+		expect(p.shown(slot).card.querySelector(".chat-track")!.classList.contains("is-playing")).toBe(false);
+	});
+	test("…and one already out of date when drawn doesn't move", () => {
+		const p = setup({ url: null });
+		const slot = p.draw({ ...DIVE, at: T0 - 200_000 });
+		expect(p.shown(slot).time).toBe("1:00 / 3:00");
+		p.advance(5_000);
+		expect(p.shown(slot).time).toBe("1:00 / 3:00");
+	});
+	test("an out-of-date card asks for a fresh reading, and again until one comes", async () => {
+		const asks: number[] = [];
+		let answer: TrackData | null = null;
+		const p = setup({ url: null, refresh: async () => (asks.push(1), answer) });
+		const slot = p.draw({ ...DIVE, at: T0 - 200_000 });
+		await Promise.resolve();
+		expect(asks.length).toBe(1);
+		// Nothing fresher yet: it stays as read, and asks again later.
+		p.advance(REFRESH_MS - 1);
+		expect(asks.length).toBe(1);
+		answer = { ...DIVE, track: "Supercut", artists: "Lorde", progressMs: 2_000, at: p.now() };
+		p.advance(1);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(asks.length).toBe(2);
+		expect(p.shown(slot).card.textContent).toContain("Supercut");
+		p.advance(3_000);
+		expect(p.shown(slot).time).toBe("0:05 / 3:00");
+	});
+	test("a reading that runs out while shown asks once it does", async () => {
+		const asks: number[] = [];
+		const p = setup({ url: null, refresh: async () => (asks.push(1), null) });
+		p.draw(DIVE);
+		p.advance(120_000);
+		await Promise.resolve();
+		expect(asks.length).toBe(0);
+		p.advance(END_GRACE_MS + 1_000);
+		await Promise.resolve();
+		expect(asks.length).toBe(1);
 	});
 	test("paused: nothing moves", () => {
 		const p = setup({ url: null });

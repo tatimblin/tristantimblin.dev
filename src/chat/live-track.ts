@@ -20,15 +20,23 @@
 // play/pause or the position (a scrub) changes. A reconnection (the
 // EventSource's own, after a dropped stream) starts over with a replay, so
 // its first message is held the same way.
+//
+// A playing reading that runs past the track's end is out of date
+// (cards/track.ts `outOfDate`): the card stops moving and shows it as read,
+// as paused, rather than sitting full at the end, and asks the Worker for a
+// fresh reading (`refresh`, GET /now), again every REFRESH_MS until one comes
+// or the feed sends one.
 
 import { cleanLine } from "@whois/chat-protocol/sanitize";
 import { albumArt, TrackData } from "@whois/chat-protocol/cards/track";
-import { drawTrack } from "./cards/track";
+import { drawTrack, outOfDate } from "./cards/track";
 
 /** How long a card stays live after it's drawn. */
 export const LIVE_FOR = 30 * 60_000;
 /** How long a disagreeing first message waits for a second one. */
 export const HOLD_MS = 8_000;
+/** How often an out-of-date card asks again for a fresh reading. */
+export const REFRESH_MS = 20_000;
 /** Errors in a row, with no message between, before the feed is given up. */
 const MAX_ERRORS = 3;
 
@@ -49,6 +57,9 @@ export interface LiveTrackOptions {
 	/** setInterval / setTimeout and their clears, for tests. */
 	every?: (fn: () => void, ms: number) => () => void;
 	after?: (fn: () => void, ms: number) => () => void;
+	/** A fresh reading (GET /now), for a card whose reading ran out of date;
+	 *  null when there's none. Without it the card waits for the feed. */
+	refresh?: (signal: AbortSignal) => Promise<TrackData | null>;
 	/** Whether the page is in view, and a hook for when that changes. */
 	hidden?: () => boolean;
 	onVisibility?: (fn: () => void, signal: AbortSignal) => void;
@@ -96,6 +107,13 @@ export function feedTrack(raw: string, now: number): TrackData | null {
 	return d.success ? d.data : null;
 }
 
+/** The track card in a GET /now answer, or null. */
+export function answerTrack(a: { widget?: { kind: string; data: unknown } }): TrackData | null {
+	if (a.widget?.kind !== "track@1") return null;
+	const d = TrackData.safeParse(a.widget.data);
+	return d.success ? d.data : null;
+}
+
 /** Whether two snapshots show the same thing: the track and whether it plays. */
 const same = (a: TrackData, b: TrackData) => a.track === b.track && (a.artists ?? "") === (b.artists ?? "") && a.playing === b.playing;
 
@@ -123,6 +141,11 @@ export function liveTracks(o: LiveTrackOptions) {
 		held?: { data: TrackData; drop: () => void };
 		messages: number;
 		errors: number;
+		/** A fresh reading is being asked for, or will be (its cancel). */
+		asking?: boolean;
+		retry?: () => void;
+		/** Freezes it at `until`, ticking or not. */
+		expire?: () => void;
 	} | null = null;
 
 	const closeFeed = () => {
@@ -136,6 +159,8 @@ export function liveTracks(o: LiveTrackOptions) {
 		if (!live) return;
 		closeFeed();
 		live.stopTick?.();
+		live.retry?.();
+		live.expire?.();
 		live = null;
 	};
 
@@ -147,8 +172,7 @@ export function liveTracks(o: LiveTrackOptions) {
 		const old = live.slot.querySelector<HTMLElement>(".chat-widget");
 		if (!old) return freeze();
 		if (!full) {
-			// A tick: the bar and the times, in place, so the bar's width
-			// eases from where it was.
+			// A tick: the bar and the times, in place.
 			const bar = old.querySelector(".chat-track__bar");
 			const next = fresh.querySelector(".chat-track__bar");
 			const time = old.querySelector(".chat-track__time");
@@ -167,12 +191,46 @@ export function liveTracks(o: LiveTrackOptions) {
 		old.replaceWith(fresh);
 	};
 
+	/** Asks for a fresh reading while the live one is out of date. */
+	const refresh = () => {
+		const l = live;
+		if (!l || !o.refresh || l.asking || hidden() || now() > l.until || !outOfDate(l.data, now())) return;
+		l.asking = true;
+		l.retry?.();
+		l.retry = undefined;
+		const done = (d: TrackData | null) => {
+			if (live !== l) return;
+			l.asking = false;
+			// The feed may have brought a fresh one meanwhile.
+			if (!outOfDate(l.data, now())) return;
+			if (d && !outOfDate(d, now())) return take(d);
+			l.retry = after(() => {
+				l.retry = undefined;
+				refresh();
+			}, REFRESH_MS);
+		};
+		o.refresh(o.signal).then(done, () => done(null));
+	};
+
+	/** A second of the bar; a reading that just ran out of date is drawn
+	 *  still and the bar stops. */
+	const step = () => {
+		if (!live) return;
+		if (!outOfDate(live.data, now())) return paint(false);
+		live.stopTick?.();
+		live.stopTick = undefined;
+		paint(true);
+		refresh();
+	};
+
 	/** The bar moves each second while the track plays and the tab is seen. */
 	const tick = () => {
 		if (!live) return;
 		live.stopTick?.();
 		live.stopTick = undefined;
-		if (live.data.playing && live.data.durationMs && live.data.progressMs !== undefined && !hidden()) live.stopTick = every(() => paint(false), 1000);
+		if (!live.data.playing || !live.data.durationMs || live.data.progressMs === undefined || hidden()) return;
+		if (outOfDate(live.data, now())) return refresh();
+		live.stopTick = every(step, 1000);
 	};
 
 	const take = (d: TrackData) => {
@@ -234,7 +292,7 @@ export function liveTracks(o: LiveTrackOptions) {
 			live.stopTick?.();
 			live.stopTick = undefined;
 		} else {
-			paint(false);
+			paint(true);
 			tick();
 			connect();
 		}
@@ -246,7 +304,12 @@ export function liveTracks(o: LiveTrackOptions) {
 		watch(slot: HTMLElement, data: TrackData) {
 			if (o.signal.aborted) return;
 			freeze();
-			live = { slot, data, until: now() + LIVE_FOR, messages: 0, errors: 0 };
+			const l: NonNullable<typeof live> = { slot, data, until: now() + LIVE_FOR, messages: 0, errors: 0 };
+			live = l;
+			l.expire = after(() => {
+				l.expire = undefined;
+				if (live === l) freeze();
+			}, LIVE_FOR);
 			tick();
 			connect();
 		},

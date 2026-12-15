@@ -664,9 +664,16 @@
 	inset-block: calc((1.4em - var(--track-square)) / 2);
 	inset-inline-start: 0;
 	inline-size: calc(var(--track-at, 0) * 100%);
+	/* Whole squares only, a square a cell, the way a terminal draws one:
+	   the fill takes the cell the track is in and never part of one (a part
+	   reads as a sliver at the playhead), up to the last cell with room for
+	   a whole square. Where round() isn't known, the line above stands. */
+	inline-size: min(
+		round(up, calc(var(--track-at, 0) * 100%), var(--track-cell)),
+		round(down, calc(100% - var(--track-square) + var(--track-cell)), var(--track-cell))
+	);
 	color: var(--accent);
 	background: var(--track-squares);
-	transition: inline-size 1s linear;
 }
 .chat-page .chat-track:not(.is-playing) .chat-track__line::before {
 	color: var(--text-secondary);
@@ -674,11 +681,6 @@
 .chat-page .chat-track__time {
 	flex: none;
 	font-variant-numeric: tabular-nums;
-}
-@media (prefers-reduced-motion: reduce) {
-	.chat-page .chat-track__line::before {
-		transition: none;
-	}
 }
 /* A skeleton card (cards/skeleton.ts): a kind not designed yet, its
    data dumped as nested term/value lists. Plain on purpose, in the

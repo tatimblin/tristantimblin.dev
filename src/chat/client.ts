@@ -29,7 +29,7 @@ import { actionControl, el } from "./dom";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
 import { transcript } from "./transcript";
-import { liveTracks } from "./live-track";
+import { answerTrack, liveTracks } from "./live-track";
 import { nowChecker, unasked } from "./unasked";
 import { SPOTIFY_SSE_URL } from "../widgets/now-playing/config";
 
@@ -122,6 +122,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const live = liveTracks({
 		url: feedUrl(),
 		signal,
+		...(askUrl() ? { refresh: async (s: AbortSignal) => answerTrack(await nowChecker(askUrl())(s)) } : {}),
 		onVisibility: (fn, s) => document.addEventListener("visibilitychange", fn, { signal: s }),
 	});
 	const chat = transcript(log, {
