@@ -1,0 +1,60 @@
+/* PRESETS — the Whisper palette's looks, for a page that opts in with
+ * data-preset on <html> (/chat, whose set_theme tool changes it:
+ * @whois/chat-protocol/session PRESETS). `paper` is each theme's own
+ * (--whisper-* in themes/light.css and dark.css); night, sky and matcha are
+ * the same in both themes.
+ *
+ * On such a page the palette IS the page: its paper, ink and hairline
+ * become the semantic tokens here, on the same element as [data-theme], so
+ * everything derived from them (--border, the cards, the focus ring)
+ * re-resolves. Imported after the themes, so it wins over them. */
+
+[data-theme][data-preset] {
+	--background: var(--whisper-paper);
+	--card-background: var(--whisper-paper);
+	--text-primary: var(--whisper-ink);
+	--text-body: var(--whisper-ink);
+	--text-secondary: var(--whisper-soft);
+	--text-subtle: var(--whisper-soft);
+	--text-tertiary: color-mix(in oklab, var(--whisper-soft) 60%, var(--whisper-paper));
+	--border-color: var(--whisper-line);
+	--panel-outline: var(--whisper-line);
+	--wash-1: color-mix(in oklab, var(--whisper-ink) 4%, var(--whisper-paper));
+	--wash-2: color-mix(in oklab, var(--whisper-ink) 7%, var(--whisper-paper));
+	--wash-3: color-mix(in oklab, var(--whisper-ink) 12%, var(--whisper-paper));
+	--hyperlink: var(--whisper-ink);
+	--accent: var(--whisper-accent);
+}
+
+[data-theme][data-preset="night"] {
+	color-scheme: dark;
+	--whisper-paper: #10131a;
+	--whisper-ink: #e3e6ee;
+	--whisper-soft: #7f8799;
+	--whisper-accent: #e0a95a;
+	--whisper-line: #2a2f3b;
+	--whisper-blend: screen;
+	--whisper-art-blend: normal;
+}
+
+[data-theme][data-preset="sky"] {
+	color-scheme: light;
+	--whisper-paper: #eaf1f6;
+	--whisper-ink: #1f2e3b;
+	--whisper-soft: #6c7f8f;
+	--whisper-accent: #d46a4e;
+	--whisper-line: #cbd8e2;
+	--whisper-blend: multiply;
+	--whisper-art-blend: multiply;
+}
+
+[data-theme][data-preset="matcha"] {
+	color-scheme: light;
+	--whisper-paper: #eef0e2;
+	--whisper-ink: #2a3122;
+	--whisper-soft: #7a8268;
+	--whisper-accent: #6f8f3a;
+	--whisper-line: #d5dac2;
+	--whisper-blend: multiply;
+	--whisper-art-blend: multiply;
+}

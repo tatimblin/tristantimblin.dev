@@ -1,15 +1,17 @@
-/* FONT LOADING — the site's two faces, self-hosted, plus metric-matched fallbacks.
+/* FONT LOADING — the site's three faces, self-hosted, plus metric-matched fallbacks.
  *
  * DM Sans (400 / 500 / 700) is the interface, the headings and the hero
- * wordmark; Roboto Mono (300 / 400 / 500) is the body and the code. Each cut
+ * wordmark; Roboto Mono (300 / 400 / 500) is the body and the code; Space
+ * Mono (400) is the terminal (/chat's voice, --font-terminal). Each cut
  * is its own static file in two subsets, latin and latin-ext, split by
  * unicode-range so a page of English never fetches the -ext file.
  *
  * The files are fetched by tools/fonts/build.sh (the Google Fonts CSS API's
- * own subsets, both faces OFL) and served from /fonts with a one-year
+ * own subsets, all three faces OFL) and served from /fonts with a one-year
  * immutable cache (public/_headers). Nothing is fetched from a third party at
  * runtime; the roles they fill are named by the --font-hero / --font-heading /
- * --font-ui / --font-body / --font-code tokens in the design system.
+ * --font-ui / --font-body / --font-code / --font-terminal tokens in the
+ * design system.
  *
  * ONE FAMILY PER FACE, ONE @font-face PER CUT, each declaring only its real
  * weight. A request for a weight lands on its file; a weight no file has
@@ -35,6 +37,7 @@
  * Per-em metrics as measured (OS/2 typo = hhea in both):
  *   DM Sans       upm 1000  asc 0.9920  desc 0.3100  gap 0  xHeight 0.504  cap 0.700
  *   Roboto Mono   upm 2048  asc 1.0479  desc 0.2710  gap 0  xHeight 0.528  advance 0.600
+ *   Space Mono    upm 1000  asc 1.1200  desc 0.3610  gap 0  xHeight 0.496  advance 0.612
  * Line length per character: DM Sans 400 0.4667, 500 0.4744, 700 0.4913;
  * Arial 0.4476, Arial Bold 0.4820; Roboto Mono and Courier New both 0.6001.
  * Re-run the same arithmetic if a face is ever swapped. */
@@ -143,6 +146,25 @@
 	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+/* Space Mono — 400, the terminal's one cut (/chat). */
+@font-face {
+	font-family: "Space Mono";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url("/fonts/SpaceMono-400-latin.woff2") format("woff2");
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+	font-family: "Space Mono";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url("/fonts/SpaceMono-400-latin-ext.woff2") format("woff2");
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 /* --- Metric-matched fallbacks ------------------------------------------ */
 
 /* DM Sans → Arial, in two cuts. The 100–500 face is matched to the Medium,
@@ -178,5 +200,17 @@
 	size-adjust: 100%;
 	ascent-override: 104.79%;
 	descent-override: 27.1%;
+	line-gap-override: 0%;
+}
+
+/* Space Mono → Courier New. Space Mono advances 0.612 em to Courier's 0.6,
+   so 101.98% makes the line the same length; the box is Space Mono's tall
+   ascent over that. */
+@font-face {
+	font-family: "Space Mono Fallback";
+	src: local("Courier New"), local("CourierNewPSMT");
+	size-adjust: 101.98%;
+	ascent-override: 109.82%;
+	descent-override: 35.4%;
 	line-gap-override: 0%;
 }

@@ -1,9 +1,10 @@
 ---
-// ChatLayout — the /chat page's shell: a full-height column with a small
-// header (the way home, what this is), then the page's own content (the
-// default slot: the transcript's scrolling column with its log and prompt
-// line, the suggestions bar, and the script that starts it all,
-// src/chat/client.ts). It owns the page's CSS, including what the client
+// ChatLayout — the /chat page's shell: a full-height column holding the
+// page's own content (the default slot: the intro, the prompt line and the
+// transcript in one quiet column, the suggestions bar, and the script that
+// starts it all, src/chat/client.ts), on the Whisper paper: the look's
+// preset is data-preset on <html> (ChatPreset), its grain the page's
+// ::after. It owns the page's CSS, including what the client
 // draws at runtime (turns, tool lines, headings .th, widgets .chat-widget, stickers),
 // in src/chat/chat.css: a plain stylesheet, because the chat's <main> is also
 // drawn behind the writing tray when it's open (ChatTrayLayout).
@@ -17,8 +18,8 @@
 // and the tray is the peek's other self in the move up (one
 // view-transition-name, chat-sheet).
 import type { ComponentProps } from "astro/types";
-import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import Layout from "./Layout.astro";
+import ChatPreset from "../components/chat/ChatPreset.astro";
 import { WRITING } from "../chat/sheet";
 import { getPosts } from "../lib/posts";
 import "../chat/chat.css";
@@ -31,12 +32,8 @@ const label = `writing · ${posts} ${posts === 1 ? "post" : "posts"}`;
 ---
 
 <Layout {...props}>
+	<ChatPreset />
 	<main class="chat-page chat-page--docked">
-		<header class="chat-head">
-			<VisuallyHidden as="h1">Chat with an uploaded copy of Tristan</VisuallyHidden>
-			<a href="/">tristantimblin.dev</a>
-			<span>uploaded tristan · skeleton</span>
-		</header>
 		<slot />
 	</main>
 	<a href={WRITING} class="chat-tray-peek" data-tray-peek draggable="false" aria-label={`Open the writing: ${posts} ${posts === 1 ? "post" : "posts"}`}>

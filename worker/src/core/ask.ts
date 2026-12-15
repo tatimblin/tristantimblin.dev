@@ -20,6 +20,10 @@ import { turnRecord } from "./transcript";
 import type { Transcript, TranscriptRound, TranscriptTurn } from "@whois/chat-protocol/transcript";
 
 import type { Load } from "./source";
+import type { SessionPort } from "./capability";
+import type { SessionView } from "@whois/chat-protocol/session";
+import { EMOJI_ONLY, NOT_YET, SHRUGS, WORDS, type Step } from "@whois/chat-protocol/voice";
+import { voiceLine } from "./voice";
 
 export type { Outcome, ToolCall } from "./capability";
 export type { Load } from "./source";
@@ -41,6 +45,16 @@ export interface Turn {
 	rounds: TranscriptRound[];
 	/** Fires when the visitor has gone: stop the model. */
 	signal?: AbortSignal;
+	/** Opens the request's session for a tool that changes it. */
+	session?: () => SessionPort;
+}
+
+/** The session a request runs in (session/port.ts sessionFor), opened by
+ *  the first tool that needs it; `used()` is the one a tool touched (its id
+ *  and the last view it saw), or null. */
+export interface RequestSession {
+	open(): SessionPort;
+	used(): { id: string; view: SessionView } | null;
 }
 
 /** Answers a typed question: every event after `start`, ending with `done`
@@ -73,6 +87,13 @@ export interface AskOptions {
 	note?: string;
 	/** Fires when the visitor has gone. */
 	signal?: AbortSignal;
+	/** The request's session: tools that change something change it there,
+	 *  and an answer that used it says so (a `session` event before `done`). */
+	session?: RequestSession;
+	/** The page's step (@whois/chat-protocol/voice): below WORDS, a fixed
+	 *  answer is said in emoji (core/voice.ts) and nothing else runs the
+	 *  model. WORDS by default. */
+	step?: Step;
 }
 
 /** Why a typed question gets no model, and what the visitor reads. */
@@ -163,7 +184,7 @@ export const shrug = (t: Turn) => closing(t, SHRUG, copy(t.registry).shrug);
 
 /** What to ask next, after an answer that ran tools: follow-ups derived
  *  from the calls that worked (the registry's `followups`: each one free to
- *  click, at most three), or the static suggestions when none pass. Never
+ *  click, at most MAX_FOLLOWUPS), or the static suggestions when none pass. Never
  *  model-written, so it costs no tokens and no round, and can't be steered
  *  by the question. */
 export function followups(t: Turn, ran: Ran[]): AskEvent {
@@ -189,7 +210,7 @@ export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGe
 	// Each call sees the calls before this round (quote checks against what
 	// writing read) and the conversation so far.
 	const turn = { ran: ran.map((r) => ({ name: r.call.name, ok: r.ok, result: r.result })), history: t.history };
-	const pending = calls.map((call) => t.registry.run(call, { load: t.load, today: t.today, turn }));
+	const pending = calls.map((call) => t.registry.run(call, { load: t.load, today: t.today, turn, ...(t.session ? { session: t.session } : {}) }));
 	// Nothing may reject unawaited if the visitor leaves early.
 	for (const p of pending) p.catch(() => {});
 	for (const line of lines) yield { ...line, state: "running" };
@@ -233,15 +254,18 @@ export const templateText = (ran: Ran[]) =>
 
 /** The words an answer showed, as the transcript keeps them: its headings
  *  and its paragraphs, in order. */
-function shown() {
+/** An answer's words as they're said: its text and headings, and the other
+ *  events in `also` (a limit's words, by default), each a paragraph, joined
+ *  by `sep`. ask's turn record keeps them; a2a.ts replies with them. */
+export function shown(also: readonly AskEvent["type"][] = ["limit"], sep = " ") {
 	const parts = new Map<string, string>();
 	return {
 		see(e: AskEvent) {
 			if (e.type === "text") parts.set(e.id, (parts.get(e.id) ?? "") + e.delta);
 			else if (e.type === "heading") parts.set(e.id, headingText(e));
-			else if (e.type === "limit") parts.set("limit", e.text);
+			else if (also.includes(e.type) && "text" in e) parts.set(`${e.type}${parts.size}`, e.text);
 		},
-		text: () => [...parts.values()].map((p) => p.trim()).filter(Boolean).join(" "),
+		text: () => [...parts.values()].map((p) => p.trim()).filter(Boolean).join(sep),
 	};
 }
 
@@ -254,11 +278,14 @@ export async function* ask(question: string, load: Load, opts: AskOptions = {}):
 	const q = cleanLine(question.slice(0, MAX_QUESTION), { collapse: true });
 	const today = opts.today ?? localDate();
 	const t: Turn = { load, today, registry: reg, id: ids(), stuck: false, history: opts.history ?? [], rounds: [], signal: opts.signal };
+	if (opts.session) t.session = opts.session.open;
 	yield start(t.id);
 	if (opts.note) yield { type: "note", id: t.id("n"), text: opts.note };
 	const words = shown();
 	for await (const e of answer(q, t, opts)) {
 		if (e.type === "done") {
+			const used = opts.session?.used();
+			if (used) yield { type: "session", id: t.id("k"), session: used.id, expiresAt: used.view.expiresAt };
 			if (opts.onTurn) yield* await opts.onTurn(q ? turnRecord(q, t.rounds, words.text()) : null);
 			return yield e;
 		}
@@ -278,6 +305,7 @@ export function record(t: Turn, calls: ToolCall[], results: { content: string; e
 
 async function* answer(q: string, t: Turn, opts: AskOptions): AsyncGenerator<AskEvent> {
 	const { today, registry: reg } = t;
+	const step = opts.step ?? WORDS;
 
 	const fixed = q ? reg.suggestion(q, today) : { id: "help", help: true as const };
 	if (fixed && "help" in fixed) return yield* help(t);
@@ -286,7 +314,15 @@ async function* answer(q: string, t: Turn, opts: AskOptions): AsyncGenerator<Ask
 		yield* runTools(t, fixed.calls, ran);
 		yield* lateWidget(t, ran);
 		record(t, ran.map((r) => r.call), ran.map((r) => ({ content: r.remembered ?? r.content, error: !r.ok })));
-		yield { type: "text", id: t.id("t"), delta: templateText(ran), by: "template" };
+		const voice = step < WORDS && ran[0] ? reg.emojiOf(ran[0].call.name) : null;
+		const text = voice ? voiceLine(voice, step, ran.flatMap((r) => r.widgets)) : templateText(ran);
+		yield { type: "text", id: t.id("t"), delta: text, by: "template" };
+		return yield { type: "done" };
+	}
+	// Before typing is open: a shrug for emoji he has no answer to, and for
+	// words (which the page doesn't send), what the page would say.
+	if (step < WORDS) {
+		yield { type: "text", id: t.id("t"), delta: EMOJI_ONLY.test(q) ? SHRUGS[step] : NOT_YET, by: "template" };
 		return yield { type: "done" };
 	}
 	if (opts.limit) return yield* limited(t, opts.limit);

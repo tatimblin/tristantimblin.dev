@@ -15,14 +15,26 @@
 	// typed question that reaches the model reserves its ceiling there first
 	// and settles what it cost after; past the cap, the model stays off
 	// until midnight UTC (README "The daily budget").
-	"durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "Budget" }] },
+	// Sessions (src/session/do.ts): one SQLite-backed Durable Object per
+	// session id, holding what a conversation shares with whoever has its
+	// link (the page's theme, an agent's conversation) and the open pages'
+	// live sockets. Each deletes itself a day after its last change.
+	"durable_objects": {
+		"bindings": [
+			{ "name": "BUDGET", "class_name": "Budget" },
+			{ "name": "SESSION", "class_name": "Session" }
+		]
+	},
 	// The Data Worker (data/, `tristantimblin-data`): its tools over RPC,
 	// `env.DATA.call(source, tool, input)` (src/core/source.ts RPC sources).
 	// Under `wrangler dev --env local` the binding is remote: it calls the
 	// deployed Data Worker, so local chat answers from real data (needs
 	// `wrangler login`). Its tools are read-only.
 	"services": [{ "binding": "DATA", "service": "tristantimblin-data" }],
-	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Budget"] }],
+	"migrations": [
+		{ "tag": "v1", "new_sqlite_classes": ["Budget"] },
+		{ "tag": "v2", "new_sqlite_classes": ["Session"] }
+	],
 	// Workers Logs. Invocation logs stay off: they store the URL (?q= is the
 	// question) and headers (IP, user agent).
 	"observability": { "enabled": true, "logs": { "invocation_logs": false } },
@@ -56,13 +68,18 @@
 	// server and Wrangler resolve localhost differently (::1 and 127.0.0.1).
 	// The AI stays off unless worker/.dev.vars turns it on, and there's no
 	// rate limit (bindings don't inherit into an env; the budget's Durable
-	// Object is repeated below, kept by wrangler dev on disk). Neither this nor plain
+	// Object and the sessions' are repeated below, kept by wrangler dev on disk). Neither this nor plain
 	// `wrangler dev` needs a Cloudflare login, except the remote DATA binding. (Vars don't inherit into an env
 	// either: list them all.)
 	"env": {
 		"local": {
 			"vars": { "AI_ENABLED": "false", "DAILY_BUDGET_USD": "2", "SITE_URL": "http://127.0.0.1:4321" },
-			"durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "Budget" }] },
+			"durable_objects": {
+				"bindings": [
+					{ "name": "BUDGET", "class_name": "Budget" },
+					{ "name": "SESSION", "class_name": "Session" }
+				]
+			},
 			"services": [{ "binding": "DATA", "service": "tristantimblin-data", "remote": true }]
 		}
 	}

@@ -1,55 +1,105 @@
 ---
-// An uploaded Tristan, as a transcript styled like a terminal. The core
-// answers from two capabilities (biking, music) with bare widgets, to be
-// designed later. Notes: worker/README.md. The chrome and all the CSS are in
-// ChatLayout; the client is src/chat/client.ts.
+// An uploaded Tristan, as a quiet terminal on paper: the art (a click
+// focuses the prompt), the name, a line about him, a login banner with the
+// ways out, then the prompt line, and the conversation under it. Notes:
+// worker/README.md. The shell and the CSS are ChatLayout's (src/chat/chat.css);
+// the client is src/chat/client.ts. The look (paper, night, sky, matcha) is
+// data-preset on <html>, set by the set_theme tool through the session.
+import Heading from "@whois/design-system/Heading";
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import ChatLayout from "../layouts/ChatLayout.astro";
 import chatOpening from "../data/chat-opening.json";
+import "@whois/wobble-text/styles.css";
 
-// The opening (heading, words, first suggestions), written from the
-// registry the Worker answers from (worker/src/opening.ts), so the first
-// paint asks nothing. `<` is escaped so no string can close the script. Its
-// data-stickers are the drawings a sticker may use.
-const OPENING = JSON.stringify(chatOpening.events).replace(/</g, "\\u003c");
+// The opening's suggestions, written from the registry the Worker answers
+// from (worker/src/opening.ts), so the first paint asks nothing. `<` is
+// escaped so no string can close the script. Its data-stickers are the
+// drawings a sticker may use.
+const OPENING = JSON.stringify(chatOpening.events.find((e) => e.type === "suggest") ?? null).replace(/</g, "\\u003c");
 const STICKERS = JSON.stringify(chatOpening.stickers);
+
+// PLACEHOLDER ART: someone else's storefront, TEMPORARY baked in, until
+// Tristan's own drawing replaces it.
+const ART = "/art/placeholder-temporary.png";
 ---
 
 <ChatLayout
 	title="Chat"
-	description="Ask an uploaded copy of Tristan about his bike rides and his music."
+	description="Ask an uploaded copy of Tristan about his bike rides, his music, his writing and more."
 	footer={false}
 	noindex
 >
 	<div id="chat-scroll" class="chat-scroll">
-		<!-- Not live: answers stream in a word at a time, so each finished one
-		     is said once by the status region under it instead. -->
-		<div id="chat-log" class="chat-log" role="log" aria-live="off" aria-label="Conversation"></div>
-		<VisuallyHidden as="div" id="chat-status" role="status" aria-live="polite" aria-atomic="true" />
-		<form id="chat-form" class="chat-form" autocomplete="off">
-			<label for="chat-q" class="chat-label">
-				<span class="chat-prompt" aria-hidden="true"
-					><span class="chat-user">you</span><span class="chat-dim">@tristan</span> ~ $</span
-				>
-				<VisuallyHidden as="span">Ask Tristan a question</VisuallyHidden>
-			</label>
-			<input
-				id="chat-q"
-				name="q"
-				type="text"
-				class="chat-input"
-				autocapitalize="off"
-				autocorrect="off"
-				spellcheck="false"
-				enterkeyhint="send"
-			/>
-		</form>
+		<div class="chat-column">
+			<header class="chat-intro">
+				<button type="button" class="chat-art" data-chat-art aria-label="Ask a question">
+					<img src={ART} width="200" height="158" alt="" decoding="async" />
+				</button>
+				<Heading as="h1" size={3} class="chat-title"><wobble-text scale="3" speed="0.15">Tristan &amp; other stories</wobble-text></Heading>
+				<p class="chat-about">
+					<wobble-text scale="1.6" speed="0.12">American computer programmer and human-computer interaction engineer.</wobble-text>
+				</p>
+				<pre class="chat-motd"><span class="chat-motd__ln" style="--ln: 0"> * Writing:   <a href="/txt/">/writing</a></span>
+<span class="chat-motd__ln" style="--ln: 1"> * Projects:  <a href="https://github.com/tatimblin?tab=repositories">/projects</a></span>
+<span class="chat-motd__ln" style="--ln: 2"> * Code:      <a href="https://github.com/tatimblin">github.com/tatimblin</a></span>
+<span class="chat-motd__ln chat-motd__last" style="--ln: 3">Last login: <span data-last-login></span> from 192.168.1.1</span></pre>
+			</header>
+			<!-- One scrollback, as a terminal's: the login above, then each
+			     question and its answer, then the live prompt. Not live:
+			     answers stream in a word at a time, so each finished one is
+			     said once by the status region under it instead. -->
+			<div id="chat-log" class="chat-log" role="log" aria-live="off" aria-busy="false" aria-label="Conversation"></div>
+			<VisuallyHidden as="div" id="chat-status" role="status" aria-live="polite" aria-atomic="true" />
+			<!-- The live prompt, two lines, as Powerlevel10k's lean prompt: who
+			     and where, then how the last answer went (src/chat/status.ts);
+			     under it the line itself. -->
+			<form id="chat-form" class="chat-form" autocomplete="off">
+				<p class="chat-status-line" aria-hidden="true">
+					<span class="chat-seg chat-seg--who">guest@tristan</span>
+					<span class="chat-seg chat-seg--dir">~/chat</span>
+					<span class="chat-seg chat-seg--session" data-seg-session hidden></span>
+					<span class="chat-seg__fill"></span>
+					<span class="chat-seg chat-seg--ok" data-seg-ok hidden></span>
+					<span class="chat-seg chat-seg--took" data-seg-took hidden></span>
+					<span class="chat-seg chat-seg--clock" data-seg-clock></span>
+				</p>
+				<label for="chat-q" class="chat-label">
+					<span class="chat-prompt" aria-hidden="true">❯</span>
+					<VisuallyHidden as="span">Ask Tristan a question</VisuallyHidden>
+				</label>
+				<!-- The emoji keys: until the emoji keyboard opens, the prompt
+				     line holds these instead of an input (src/chat/voice.ts).
+				     Each is named by the question it asks. -->
+				<nav id="chat-emoji" class="chat-emoji" aria-label="Ask in emoji">
+					{chatOpening.emoji.map((k) => (
+						<button type="button" class="chat-emoji__key" data-emoji={k.emoji} aria-label={k.label}>{k.emoji}</button>
+					))}
+				</nav>
+				<span class="chat-field">
+					<input
+						id="chat-q"
+						name="q"
+						type="text"
+						class="chat-input"
+						autocapitalize="off"
+						autocorrect="off"
+						spellcheck="false"
+						enterkeyhint="send"
+					/>
+					<!-- zsh-autosuggestions: the rest of a suggestion, dim, after
+					     what's typed (src/chat/ghost.ts). -->
+					<span class="chat-ghost" aria-hidden="true"></span>
+				</span>
+			</form>
+			<p class="chat-nudge" data-chat-nudge aria-live="polite"></p>
+			<nav id="chat-suggest" class="chat-suggest" aria-label="Suggested questions"></nav>
+		</div>
 	</div>
 	<script type="application/json" id="chat-opening" data-stickers={STICKERS} set:html={OPENING} />
-	<nav id="chat-suggest" class="chat-suggest" aria-label="Suggested questions"></nav>
 	<script>
 		// Starts the chat on every arrival, and keeps it while a post is read
-		// from a quote card: src/chat/page.ts.
+		// from a quote card: src/chat/page.ts. The heading and the blurb wobble.
+		import "@whois/wobble-text";
 		import { boot } from "../chat/page";
 		boot();
 	</script>

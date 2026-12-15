@@ -20,6 +20,7 @@ import type { ComponentProps } from "astro/types";
 import IconButton from "@whois/design-system/IconButton";
 import Icon from "@whois/design-system/Icon";
 import Layout from "./Layout.astro";
+import ChatPreset from "../components/chat/ChatPreset.astro";
 import { WRITING } from "../chat/sheet";
 import "../chat/chat.css";
 
@@ -32,6 +33,7 @@ const { back = false, ...layout } = Astro.props;
 ---
 
 <Layout {...layout} footer={false}>
+	<ChatPreset />
 	<div class="chat-sheet-backdrop" data-sheet-backdrop inert aria-hidden="true"></div>
 	<div class="chat-sheet-scrim" data-sheet-scrim aria-hidden="true"></div>
 	<div class="chat-sheet" data-sheet>

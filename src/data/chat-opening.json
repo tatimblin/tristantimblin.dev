@@ -155,5 +155,35 @@
 	],
 	"stickers": [
 		"wheel"
+	],
+	"emoji": [
+		{
+			"emoji": "🚲",
+			"label": "how far have you biked?"
+		},
+		{
+			"emoji": "🎧",
+			"label": "what are you listening to?"
+		},
+		{
+			"emoji": "👋",
+			"label": "what do you do?"
+		},
+		{
+			"emoji": "🏋️",
+			"label": "how many days did you train this week?"
+		},
+		{
+			"emoji": "🎬",
+			"label": "what movie are you seeing next?"
+		},
+		{
+			"emoji": "✍️",
+			"label": "what have you written lately?"
+		},
+		{
+			"emoji": "🎨",
+			"label": "theme night"
+		}
 	]
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { decodeEvents, type AskEvent } from "@whois/chat-protocol/events";
+import type { AskEvent } from "@whois/chat-protocol/events";
 import { NO_ANSWER, NOT_ON } from "./core/ask";
 import { allowedOrigin, FRESH_START, handle, MAX_BODY, MAX_CONVERSATION_TURNS, options, signingKey, SLOW_DOWN, stream, TOO_LONG, type Connect, type Env } from "./handler";
 import { Ledger } from "./budget/ledger";
@@ -10,6 +10,7 @@ import { importKey, MAX_AGE_MS, sign } from "./core/transcript";
 import type { SignedState } from "@whois/chat-protocol/transcript";
 import { fakeStream, text, use } from "../test-support/fake-stream";
 import { rideStub } from "../test-support/data-stub";
+import { events } from "../test-support/events";
 
 const src = memoryLoader(() => "", {
 	rpc: rideStub("date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n"),
@@ -17,11 +18,6 @@ const src = memoryLoader(() => "", {
 });
 /** A question, as the page sends it: POST /ask with JSON. */
 const post = (q: string, init: RequestInit = {}) => new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q }), ...init });
-const events = async (res: Response) => {
-	const out: AskEvent[] = [];
-	for await (const e of decodeEvents(res.body!)) out.push(e);
-	return out;
-};
 
 describe("handle", () => {
 	test("POST /ask streams NDJSON", async () => {
@@ -75,7 +71,7 @@ describe("handle", () => {
 		);
 		expect(res.status).toBe(204);
 		expect(res.headers.get("access-control-allow-origin")).toBe("https://tristantimblin.dev");
-		expect(res.headers.get("access-control-allow-methods")).toBe("POST");
+		expect(res.headers.get("access-control-allow-methods")).toBe("GET, POST");
 		expect(res.headers.get("access-control-allow-headers")).toBe("content-type");
 		expect(res.headers.get("access-control-max-age")).toBe("86400");
 		const evil = await handle(new Request("https://w/ask", { method: "OPTIONS", headers: { origin: "https://evil.example" } }), {}, { load: src });

@@ -90,19 +90,16 @@ describe("follow-ups", () => {
 		expect(labels(await after({ name: "rides", input: { month: "2026-11" } }))).toEqual([
 			"how much did you ride in October 2026?",
 			"how much did you ride this week?",
-			"how far have you biked?",
 		]);
 		// An older month: last month comes back in.
 		expect(labels(await after({ name: "rides", input: { month: "2026-12" } }))).toEqual([
 			"how much did you ride in November 2026?",
 			"how much did you ride last month?",
-			"how much did you ride this week?",
 		]);
 		// No month before the log starts (Oct 1, 2026).
 		expect(labels(await after({ name: "rides", input: { month: "2026-10" } }))).toEqual([
 			"how much did you ride last month?",
 			"how much did you ride this week?",
-			"how far have you biked?",
 		]);
 	});
 
@@ -110,7 +107,6 @@ describe("follow-ups", () => {
 		expect(labels(await after({ name: "rides", input: { view: "by_day" } }))).toEqual([
 			"how much did you ride a week ago?",
 			"how much did you ride last month?",
-			"how far have you biked?",
 		]);
 		expect(labels(await after({ name: "rides", input: { view: "by_day", weeks_ago: 2 } }))[0]).toBe("how much did you ride 3 weeks ago?");
 	});
@@ -119,10 +115,9 @@ describe("follow-ups", () => {
 		expect(labels(await after({ name: "rides", input: { month: "all" } }))).toEqual([
 			"how much did you ride this week?",
 			"how much did you ride last month?",
-			"what are you listening to?",
 		]);
 		expect(labels(await after({ name: "now_playing", input: {} }))).toEqual(["how far have you biked?", "what do you do?"]);
-		expect(labels(await after({ name: "profile", input: { topic: "work" } }))).toEqual(["who is tristan?", "where are you based?", "where can I find you online?"]);
+		expect(labels(await after({ name: "profile", input: { topic: "work" } }))).toEqual(["who is tristan?", "where are you based?"]);
 	});
 
 	test("every one is capped, short, free, and never what just ran", async () => {

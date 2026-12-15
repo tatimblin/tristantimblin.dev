@@ -25,6 +25,7 @@
 import { z } from "zod";
 import { cardKind } from "./cards";
 import { cleanEvent } from "./sanitize";
+import { SessionId } from "./session";
 import { SignedState } from "./transcript";
 
 // ACTIONS -------------------------------------------------------------------
@@ -125,6 +126,12 @@ export const ErrorEvent = z.object({ type: z.literal("error"), id: Id.optional()
  *  single-turn). */
 const StateEvent = z.object({ type: z.literal("state"), id: Id, state: SignedState });
 
+/** The session this answer ran in (session.ts), when a tool used one: the
+ *  page puts its id in the address (`?s=`) and listens to it, so a change
+ *  an agent makes later shows here too. Sent before `done`. A client that
+ *  doesn't know it skips it. */
+const SessionEvent = z.object({ type: z.literal("session"), id: Id, session: SessionId, expiresAt: z.number().int().positive() });
+
 /** A dim aside about the answer, not in Tristan's voice: "(starting a new
  *  conversation)". */
 const NoteEvent = z.object({ type: z.literal("note"), id: Id, text: z.string().min(1).max(200) });
@@ -143,6 +150,7 @@ export const AskEvent = z.discriminatedUnion("type", [
 	LimitEvent,
 	ErrorEvent,
 	StateEvent,
+	SessionEvent,
 	NoteEvent,
 	DoneEvent,
 ]);
@@ -159,6 +167,7 @@ export type ErrorEvent = z.infer<typeof ErrorEvent>;
 type DoneEvent = z.infer<typeof DoneEvent>;
 type StateEvent = z.infer<typeof StateEvent>;
 type NoteEvent = z.infer<typeof NoteEvent>;
+export type SessionEvent = z.infer<typeof SessionEvent>;
 
 // WIDGET KINDS --------------------------------------------------------------
 // Each kind (`stat@1`, `list@1`, `quote@2`, ...) is a module in
@@ -173,7 +182,7 @@ export const headingText = (h: Pick<HeadingEvent, "runs">) => h.runs.map((r) => 
 /** Ids for one stream: `next("w")` → "w1", then "w2"; each prefix counts on
  *  its own, so ids don't shift when another kind of event is added. The
  *  prefixes in use: m (start), t (text), c (tool call), w (widget), h
- *  (heading), d (doodle), s (suggest), x (state), n (note). */
+ *  (heading), d (doodle), s (suggest), x (state), k (session), n (note). */
 export function ids() {
 	const counts = new Map<string, number>();
 	return (prefix: string) => {

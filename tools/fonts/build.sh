@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Fetch the site's self-hosted web fonts: DM Sans 400/500/700 and Roboto Mono
-# 300/400/500, each as the google-fonts "latin" and "latin-ext" woff2 subsets.
+# Fetch the site's self-hosted web fonts: DM Sans 400/500/700, Roboto Mono
+# 300/400/500 and Space Mono 400, each as the google-fonts "latin" and
+# "latin-ext" woff2 subsets.
 #
-# Both faces are OFL and served by the Google Fonts CSS API, which already
+# All three faces are OFL and served by the Google Fonts CSS API, which already
 # subsets them per unicode range — so this script only asks the API for the
 # CSS (with a modern UA, so it answers woff2), pulls the latin + latin-ext URLs
 # out of it and saves each file as public/fonts/<Family>-<weight>-<subset>.woff2,
@@ -40,3 +41,4 @@ mkdir -p "$OUT"
 echo "fetching web fonts → $OUT"
 fetch "DM+Sans" DMSans 400 500 700
 fetch "Roboto+Mono" RobotoMono 300 400 500
+fetch "Space+Mono" SpaceMono 400

@@ -91,7 +91,7 @@ export function turnRecord(q: string, rounds: TranscriptRound[], a: string): Tra
 	return cleanDeep({ q: q.slice(0, 200), rounds: kept, a: cleanLine(a, { collapse: true, max: MAX_ANSWER }) }, cleanLine);
 }
 
-const b64url = (buf: ArrayBuffer) =>
+export const b64url = (buf: ArrayBuffer) =>
 	btoa(String.fromCharCode(...new Uint8Array(buf)))
 		.replace(/\+/g, "-")
 		.replace(/\//g, "_")

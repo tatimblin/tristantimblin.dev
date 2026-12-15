@@ -32,6 +32,8 @@ import { cleanDeep, cleanLine, cleanText } from "@whois/chat-protocol/sanitize";
 import { canonical } from "./transcript";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import type { Load, RpcInput, Source } from "./source";
+import type { SessionView, ViewPatch } from "@whois/chat-protocol/session";
+import { EMOJI_ONLY, emojiForm, type EmojiKey } from "@whois/chat-protocol/voice";
 
 export type { Widget } from "@whois/chat-protocol/cards";
 
@@ -45,6 +47,18 @@ export interface ToolContext {
 	 *  A tool that checks its input against what was read (quote, against
 	 *  the posts writing returned) reads it; absent, it checks less. */
 	turn?: TurnContext;
+	/** The session the request runs in (session/port.ts), opened when
+	 *  called: a new one if the request named none. The registry hands it
+	 *  only to a capability with an `effect`. Absent where there are no
+	 *  sessions (tests, a Worker without the binding): the tool then changes
+	 *  only the page that asked. */
+	session?: () => SessionPort;
+}
+
+/** A session as a tool sees it: its id, and a change to its view. */
+export interface SessionPort {
+	id: string;
+	apply(patch: ViewPatch): Promise<SessionView>;
 }
 
 /** What a call can see of the turn it's in. */
@@ -100,6 +114,12 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  opening, help or the prompt's topics on its own, and needs no
 	 *  suggestion. */
 	partOf?: string;
+	/** What the tool changes, for one that does something rather than tell
+	 *  something: "view", the session's view (@whois/chat-protocol/session),
+	 *  which every page on its link shows. Not a topic: it isn't named in
+	 *  the opening, help or the prompt's topics, and needs no suggestion.
+	 *  Its route says when to call it. */
+	effect?: "view";
 	/** "third-party" when results carry strings Tristan didn't write (song
 	 *  titles): `run`'s result is cleaned (@whois/chat-protocol/sanitize) before anything
 	 *  is derived from it, and the prompt treats it as data. */
@@ -130,11 +150,22 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  (converse.ts MAX_ROUNDS + 1): reading, then quoting, then a retry of
 	 *  a quote refused. */
 	extraRound?: boolean;
+	/** Its key on the page's emoji row, and how he answers in emoji before
+	 *  the visitor can type (the page's first steps, `step` 0–2): `mood`
+	 *  alone, then the key and `word`, then the card's headline and the key;
+	 *  from step 3, the template sentence. `asks` maps what may follow the
+	 *  key to a question the registry answers free ("" is the key alone:
+	 *  "🚲" → "how far have you biked?", "🚲🔙" → last month); `also`, whole
+	 *  emoji questions without the key ("🌙" → "theme night"). */
+	emoji?: EmojiVoice;
 	/** One of Tristan's drawings (public/stickers/<name>.svg), slapped on
 	 *  this capability's widget. Only when it plainly fits. */
 	sticker?: string;
 	/** The first one is what the opening's link for `topic` asks. */
 	suggestions: Suggestion<I>[];
+	/** What to ask it, for the agent card (agent-card.ts), when its
+	 *  suggestions don't say (a tool with an `effect` has none). */
+	examples?: string[];
 	/** Suggestion ids worth offering after this answered (any capability's):
 	 *  the follow-ups when `followups` isn't given. */
 	next?: string[];
@@ -150,6 +181,16 @@ interface Capability<I extends Input = Input, R = unknown> {
 	followups?(input: z.output<I>, r: Some<R> | null, today: string): Next<I>[];
 }
 
+/** A capability's emoji (`emoji`). */
+export interface EmojiVoice {
+	key: string;
+	mood: string;
+	word: string;
+	asks: Record<string, string> & { "": string };
+	also?: Record<string, string>;
+}
+
+
 /** A question with a slot that runs a capability for free. */
 export interface Template<I extends Input = Input> {
 	id: string;
@@ -161,8 +202,9 @@ export interface Template<I extends Input = Input> {
  *  that capability's input. */
 export type Next<I extends Input = Input> = string | { label: string; input: z.input<I> } | { label: string; tool: string; input: Record<string, unknown> };
 
-/** The most follow-ups offered after an answer. */
-export const MAX_FOLLOWUPS = 3;
+/** The most follow-ups offered after an answer: two, so the line under
+ *  the prompt stays quiet. */
+export const MAX_FOLLOWUPS = 2;
 /** The longest follow-up label. */
 export const MAX_FOLLOWUP_LABEL = 60;
 
@@ -277,8 +319,10 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	for (const c of capabilities)
 		if (c.partOf && (!caps.has(c.partOf) || caps.get(c.partOf)!.partOf)) throw new Error(`${c.name}: partOf ${c.partOf} isn't a topic`);
 	/** The capabilities that are topics of their own: what the opening,
-	 *  help and the prompt name. Each needs a suggestion: the opening's link. */
-	const topical = capabilities.filter((c) => !c.partOf);
+	 *  help and the prompt name. Each needs a suggestion: the opening's link.
+	 *  A tool with an `effect` changes things rather than tells them: not a
+	 *  topic. */
+	const topical = capabilities.filter((c) => !c.partOf && !c.effect);
 	for (const c of topical) if (!c.suggestions.length) throw new Error(`${c.name} has no suggestions`);
 
 	// Sources by name: one definition per name, shared by whoever reads it.
@@ -306,6 +350,22 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	suggestions.push({ ...HELP });
 	for (const c of capabilities)
 		for (const id of c.next ?? []) if (id !== HELP.id && !owner.has(id)) throw new Error(`${c.name}: unknown next ${id}`);
+
+	// Emoji questions, each to the question it stands for: a key and what
+	// follows it, or a whole emoji (`also`). One meaning each.
+	const emojiAsks = new Map<string, { cap: Capability; question: string }>();
+	for (const cap of capabilities) {
+		if (!cap.emoji) continue;
+		const add = (k: string, question: string) => {
+			const f = emojiForm(k);
+			if (!f || !EMOJI_ONLY.test(f) || emojiAsks.has(f)) throw new Error(`${cap.name}: emoji ${k} isn't a new emoji question`);
+			emojiAsks.set(f, { cap, question });
+		};
+		for (const [rest, question] of Object.entries(cap.emoji.asks)) add(cap.emoji.key + rest, question);
+		for (const [k, question] of Object.entries(cap.emoji.also ?? {})) add(k, question);
+	}
+	/** The question an emoji question stands for, and whose it is, or null. */
+	const emojiQuestion = (q: string) => (EMOJI_ONLY.test(q) ? (emojiAsks.get(emojiForm(q)) ?? null) : null);
 
 	const inputOf = (cap: Capability, today: string): Input => (typeof cap.input === "function" ? cap.input(today) : cap.input);
 
@@ -350,10 +410,12 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		let ok = true;
 		let refused: string | undefined;
 		try {
-			// Only the capability's own sources load.
+			// Only the capability's own sources load, and only one with an
+			// effect reaches the session.
 			const load = (<T>(s: Source<T>, input?: RpcInput): Promise<T> =>
 				cap.sources.includes(s) ? ctx.load(s, input) : Promise.reject(new Error(`${cap.name} doesn't list source ${s.name}`))) as Load;
-			result = await cap.run(parsed.input, { ...ctx, load });
+			const { session, ...rest } = ctx;
+			result = await cap.run(parsed.input, { ...rest, load, ...(cap.effect && session ? { session } : {}) });
 		} catch (e) {
 			ok = false;
 			result = null;
@@ -405,6 +467,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	/** The fixed step for a suggested question (by label, any case, without
 	 *  its trailing "?"), or null for anything else. */
 	function suggestion(q: string, today: string): Fixed | null {
+		const e = emojiQuestion(q);
+		if (e) return suggestion(e.question, today);
 		const n = normal(q);
 		if (n === normal(HELP.label)) return { id: HELP.id, help: true };
 		for (const { id, label } of suggestions) {
@@ -495,7 +559,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 
 	return {
 		capabilities,
-		/** The capabilities that are topics of their own (not `partOf`). */
+		/** The capabilities that are topics of their own (not `partOf`, no
+		 *  `effect`). */
 		topical,
 		/** Every source a capability reads, by name. */
 		sources,
@@ -533,6 +598,12 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		topics: () => topical.map((c) => c.topic),
 		/** Each capability's `route`, in order, for a system prompt. */
 		routes: () => capabilities.flatMap((c) => (c.route ? [c.route] : [])),
+		emojiQuestion,
+		/** The page's emoji row: each capability's key, named by the question
+		 *  it asks, in the registry's order. */
+		emojiKeys: (): EmojiKey[] => capabilities.flatMap((c) => (c.emoji ? [{ emoji: c.emoji.key, label: c.emoji.asks[""] }] : [])),
+		/** A capability's emoji voice, by name, if it has one. */
+		emojiOf: (name: string) => caps.get(name)?.emoji ?? null,
 		/** The drawings capabilities stick on their widgets. */
 		stickers: new Set(capabilities.flatMap((c) => (c.sticker ? [c.sticker] : []))),
 	};
