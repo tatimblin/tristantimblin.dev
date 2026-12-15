@@ -1459,6 +1459,10 @@ test.describe("/chat", () => {
 		await expect(suggestBar(page).getByRole("button")).toHaveCount(5);
 		await expect(suggestBar(page)).toBeVisible();
 		await expect(page.getByRole("navigation", { name: "Ask in emoji" })).toHaveCount(0);
+		// The terminal's face is preloaded; the body's Roboto Mono isn't asked for.
+		const preloads = await page.locator('link[rel="preload"][as="font"]').evaluateAll((ls) => ls.map((l) => (l as HTMLLinkElement).getAttribute("href")));
+		expect(preloads).toContain("/fonts/SpaceMono-400-latin.woff2");
+		expect(preloads.some((h) => h?.includes("RobotoMono"))).toBe(false);
 		// Words go straight through from the first paint.
 		await input(page).fill("how far have you biked?");
 		await input(page).press("Enter");
