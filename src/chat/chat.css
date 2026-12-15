@@ -10,11 +10,9 @@
 
 .chat-page {
 	/* Bespoke: a heading's largest size (past --font-size-6, short of -7),
-	   body text's indent under the prompt (two cells, as in a shell), a
-	   widget's widest, the sticker's size, offset, paper edge and slap,
+	   a widget's widest, the sticker's size, offset, paper edge and slap,
 	   and the beat of the dots that say an answer is still coming. */
 	--chat-heading-max: 27px;
-	--chat-indent: 2ch;
 	--chat-widget-max: 60ch;
 	--sticker-width: 88px;
 	--sticker-width-narrow: 64px;
@@ -215,10 +213,8 @@
 	border-radius: var(--radius-box);
 	background: var(--wash-1);
 }
-/* Everything an answer draws sits two cells in, under the question. */
-.chat-page .chat-answer {
-	padding-inline-start: var(--chat-indent);
-}
+/* What an answer draws (its tool lines, cards and words) sits flush with
+   the question and the login banner; only the suggestions sit in. */
 .chat-page .chat-answer > * {
 	margin-block-start: var(--space-2);
 }
@@ -301,8 +297,8 @@
    lines as p10k's lean prompt draws them. The first is its status line,
    small and soft: who and where (and the session, as a branch) on the
    left, a dotted leader, then the last answer's ✔ or ✘, how long it took
-   and the time on the right. The second is ❯ and the input. A bracket joins the two at
-   the start, in the column's gutter. Focused, the line takes a wash. While
+   and the time on the right. The second is ❯ and the input. Both sit flush
+   with the column; a bracket joins them at the start, out in its gutter. Focused, the line takes a wash. While
    an answer runs, both lines are gone, as a shell's prompt is under a
    running command, but the caret stays for typing ahead; a question queued
    then waits, dim, on a "next" line over it until it runs. */
@@ -314,14 +310,14 @@
 	column-gap: 1ch;
 	margin-block-start: var(--space-4);
 	margin-inline: calc(-1 * var(--space-2));
-	padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) + 2ch);
+	padding: var(--space-1) var(--space-2);
 	border-radius: var(--radius-box);
 	transition: background-color var(--duration-standard) var(--ease-standard);
 }
 .chat-page .chat-form::before {
 	content: "";
 	position: absolute;
-	inset-inline-start: calc(var(--space-2) + 0.5ch);
+	inset-inline-start: calc(var(--space-2) - 1.5ch);
 	inset-block: calc(var(--space-1) + 0.5lh) calc(var(--space-1) + 0.5lh);
 	inline-size: 1ch;
 	border: var(--border);
@@ -491,8 +487,8 @@
 }
 /* The opening's shell comment over the first suggestions, until the
    conversation starts (and again after `clear`). It and the suggestions
-   sit in under the prompt, where the typed text starts (the ❯ and its
-   gap: 2ch). */
+   are the one thing that sits in: under the prompt, where the typed text
+   starts (the ❯ and its gap: 2ch). */
 .chat-page {
 	--chat-suggest-indent: 2ch;
 }
