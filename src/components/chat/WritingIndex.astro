@@ -1,7 +1,9 @@
 ---
 // WritingIndex — the writing tray's index (/chat/writing/): every post,
 // newest first, grouped by year, each row its title, a one-line excerpt,
-// its number and date, and a link to the post in the tray (/chat/<slug>/).
+// its number and date, and a link to the post's sheet (/chat/<slug>/), the
+// same one a quote card opens. It replaces the index in history, so the
+// post's ×, Esc and Back go to the chat, as from a quote card.
 // The DS PostList / PostGroup / PostRow draw it, as on /txt's tag pages.
 // Posts only, no demos: a demo is a full-screen embed (/demo/<slug>/) with
 // no page in the tray, so picking one would leave it.
@@ -32,7 +34,7 @@ const count = `${posts.length} ${posts.length === 1 ? "post" : "posts"}`;
 			groupByYear(posts).map(({ year, posts }) => (
 				<PostGroup label={String(year)}>
 					{posts.map((post) => (
-						<PostRow href={`/chat/${post.id}/`} data-writing-row>
+						<PostRow href={`/chat/${post.id}/`} data-astro-history="replace" data-writing-row>
 							{post.data.title}
 							<Text as="span" size={1} variant="secondary" truncate class="chat-writing__excerpt">
 								{post.data.excerpt}

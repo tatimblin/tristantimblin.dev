@@ -24,7 +24,6 @@ export const nowPlaying = defineCapability({
 	input: z.object({}).strict(),
 	// Track, artist and album names come from Spotify, not from Tristan.
 	trust: "third-party",
-	emoji: { key: "🎧", mood: "🎧🎶", word: "now", asks: { "": "what are you listening to?" } },
 	sources: [spotify],
 	run: async (_, ctx): Promise<NowPlaying | None> =>
 		(await ctx.load(spotify)) ?? none("Spotify isn't showing anything I've played right now.", "No card: the Spotify feed answered with no track. Say so; never name a song."),

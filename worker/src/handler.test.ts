@@ -24,7 +24,7 @@ describe("handle", () => {
 		const res = await handle(post("how far have you biked"), {}, { load: src });
 		expect(res.headers.get("content-type")).toStartWith("application/x-ndjson");
 		const ev = await events(res);
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
 	});
 	test("a bad event never goes out: the answer ends with an error instead", async () => {
 		// A track that isn't a string makes a widget that fails its schema.
@@ -251,7 +251,7 @@ describe("POST /ask: a conversation", () => {
 		const res = await post(KEYED, { q: "how far have you biked?" });
 		expect(res.headers.get("access-control-allow-origin")).toBe("https://tristantimblin.dev");
 		const ev = await events(res);
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "state", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "state", "done"]);
 		const state = stateOf(ev)!;
 		expect(state.transcript).toHaveLength(1);
 		expect(state.transcript[0]).toMatchObject({ q: "how far have you biked?", rounds: [{ calls: [{ name: "rides" }] }] });
@@ -261,6 +261,11 @@ describe("POST /ask: a conversation", () => {
 		const ev = await events(await post(KEYED, { q: "how much did you ride last month?", state: first }));
 		expect(ev.some((e) => e.type === "note")).toBe(false);
 		expect(stateOf(ev)!.transcript.map((t) => t.q)).toEqual(["how far have you biked?", "how much did you ride last month?"]);
+		// The suggestions never offer what the conversation has asked.
+		const offered = (ev.find((e) => e.type === "suggest") as { items: { label: string }[] }).items.map((i) => i.label);
+		expect(offered.length).toBeGreaterThan(0);
+		expect(offered).not.toContain("how far have you biked?");
+		expect(offered).not.toContain("how much did you ride last month?");
 	});
 	test("the model reads the earlier turns", async () => {
 		const first = stateOf(await events(await post(KEYED, { q: "how far have you biked?" })))!;
@@ -287,7 +292,7 @@ describe("POST /ask: a conversation", () => {
 		const prod: Env = { SITE_URL: "https://tristantimblin.dev" };
 		expect(signingKey(prod, quiet)).toBeNull();
 		const ev = await events(await post(prod, { q: "how far have you biked?", state: { anything: true } }));
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
 	});
 	test("without a key in local dev: a random key for the isolate, logged once", async () => {
 		const lines: string[] = [];
@@ -393,7 +398,7 @@ describe("the daily budget", () => {
 		const b = fakeBudget(0);
 		const m = counting([]);
 		const ev = await events(await post(ON(b.ns), { q: "how far have you biked?" }, m.connect));
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "state", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "state", "done"]);
 		expect(b.calls).toEqual([]);
 		expect(m.made()).toBe(0);
 	});

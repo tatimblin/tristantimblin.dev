@@ -4,8 +4,7 @@ import { BadInput, type Env } from "../source";
 import { KEEP, local, rollup } from "./aggregate";
 import { collect, MAX_PAGES, readState } from "./collect";
 import { music } from "./index";
-import { PAGE, toListen, type Client, type Listen } from "./listenbrainz";
-import { dayPlays, scrobblerClient, type Scrobbler } from "./scrobbler";
+import { dayPlays, PAGE, scrobblerClient, type Client, type Listen, type Scrobbler } from "./scrobbler";
 import { musicArtist, musicDay, musicHabits, musicRecent, musicStatus, musicTop, musicTrends } from "./tools";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
@@ -28,8 +27,8 @@ const CTX = { now: NOW, scrobbler: null };
 const at = (iso: string) => Date.parse(iso) / 1000;
 const listen = (iso: string, artist: string, track: string, album = "LP"): Listen => ({ at: at(iso), artist, track, album });
 
-/** A ListenBrainz that holds `all`, paged like the real one. */
-function fakeLB(all: Listen[], pageSize = PAGE): Client & { listens: Listen[] } {
+/** A plays source that holds `all`, paged like the scrobbler. */
+function fakeSource(all: Listen[], pageSize = PAGE): Client & { listens: Listen[] } {
 	const lb = {
 		listens: all,
 		count: async () => lb.listens.length,
@@ -43,25 +42,6 @@ function fakeLB(all: Listen[], pageSize = PAGE): Client & { listens: Listen[] } 
 	};
 	return lb;
 }
-
-describe("toListen", () => {
-	test("prefers MusicBrainz's artist credit", () => {
-		const l = toListen({
-			listened_at: 1797098514,
-			track_metadata: {
-				artist_name: "A Boogie Wit da Hoodie, Kodak",
-				track_name: "Jungle",
-				release_name: "Artist",
-				mbid_mapping: { artists: [{ artist_credit_name: "A Boogie Wit da Hoodie", artist_mbid: "c17" }], recording_mbid: "r1", release_group_mbid: "g1" },
-			},
-		});
-		expect(l).toEqual({ at: 1797098514, artist: "A Boogie Wit da Hoodie", artistId: "c17", track: "Jungle", trackId: "r1", album: "Artist", albumId: "g1" });
-	});
-	test("skips listens without an artist or track", () => {
-		expect(toListen({ listened_at: 1, track_metadata: { artist_name: "X" } })).toBeNull();
-		expect(toListen(null)).toBeNull();
-	});
-});
 
 describe("rollup", () => {
 	test("Pacific time decides the month and hour", () => {
@@ -85,7 +65,7 @@ describe("rollup", () => {
 describe("collect", () => {
 	test("first run counts everything and keeps only 30 days of plays", async () => {
 		const db = testDB();
-		const lb = fakeLB([
+		const lb = fakeSource([
 			listen("2025-06-01T20:00:00Z", "Mitski", "Nobody"),
 			listen("2026-12-10T20:00:00Z", "Mitski", "Nobody"),
 			listen("2026-12-11T20:00:00Z", "Big Thief", "Vampire Empire"),
@@ -100,7 +80,7 @@ describe("collect", () => {
 
 	test("a second run only adds what's new", async () => {
 		const db = testDB();
-		const lb = fakeLB([listen("2026-12-10T20:00:00Z", "Mitski", "Nobody")]);
+		const lb = fakeSource([listen("2026-12-10T20:00:00Z", "Mitski", "Nobody")]);
 		await collect(db, lb, NOW);
 		await collect(db, lb, NOW);
 		lb.listens.push(listen("2026-12-11T20:00:00Z", "Mitski", "Nobody"));
@@ -111,7 +91,7 @@ describe("collect", () => {
 
 	test("old history imported later starts a rebuild, which counts it", async () => {
 		const db = testDB();
-		const lb = fakeLB([listen("2026-12-10T20:00:00Z", "Mitski", "Nobody")]);
+		const lb = fakeSource([listen("2026-12-10T20:00:00Z", "Mitski", "Nobody")]);
 		await collect(db, lb, NOW);
 		for (let d = 1; d <= 25; d++) lb.listens.push(listen(`2021-03-${String(d).padStart(2, "0")}T20:00:00Z`, "Phoebe Bridgers", "Motion Sickness"));
 		expect((await collect(db, lb, NOW)).status).toBe("rebuild");
@@ -125,7 +105,7 @@ describe("collect", () => {
 	test("a long history takes several runs", async () => {
 		const db = testDB();
 		const all = Array.from({ length: MAX_PAGES * 2 + 1 }, (_, i) => ({ at: 1_600_000_000 + i * 3600, artist: `A${i % 3}`, track: "T" }));
-		const lb = fakeLB(all, 1);
+		const lb = fakeSource(all, 1);
 		expect((await collect(db, lb, NOW)).status).toBe("more");
 		expect((await collect(db, lb, NOW)).status).toBe("more");
 		expect((await collect(db, lb, NOW)).status).toBe("caught-up");
@@ -137,7 +117,7 @@ describe("collect", () => {
 		const ls: Listen[] = [];
 		for (let i = 0; i < KEEP.month + 5; i++) ls.push(listen(`2026-10-15T20:${String(i).padStart(2, "0")}:00Z`, `Artist ${i}`, "T"));
 		for (let i = 0; i < KEEP.month + 5; i++) ls.push(listen(`2026-12-05T20:${String(i).padStart(2, "0")}:00Z`, `Artist ${i}`, "T"));
-		await collect(db, fakeLB(ls), NOW);
+		await collect(db, fakeSource(ls), NOW);
 		const n = async (period: string) =>
 			(await db.prepare("SELECT COUNT(*) AS n FROM music_counts WHERE period = ?1 AND kind = 'artist'").bind(period).first<{ n: number }>())!.n;
 		expect(await n("2026-10")).toBe(KEEP.month);
@@ -147,16 +127,8 @@ describe("collect", () => {
 		expect((await musicTrends(db, {})).months[0]).toMatchObject({ month: "2026-10", artists: KEEP.month + 5 });
 	});
 
-	test("without the scrobbler, LISTENBRAINZ_USER is required before anything is fetched", async () => {
-		const fetched = mock(() => Promise.resolve(new Response("{}")));
-		const real = globalThis.fetch;
-		globalThis.fetch = fetched as unknown as typeof fetch;
-		try {
-			await expect(music.collect({ DB: testDB() }, NOW)).rejects.toThrow("LISTENBRAINZ_USER is not set.");
-			expect(fetched).not.toHaveBeenCalled();
-		} finally {
-			globalThis.fetch = real;
-		}
+	test("collecting needs the scrobbler bound", async () => {
+		await expect(music.collect({ DB: testDB() }, NOW)).rejects.toThrow("SCROBBLER is not bound.");
 	});
 });
 
@@ -165,7 +137,7 @@ describe("tools", () => {
 		const db = testDB();
 		await collect(
 			db,
-			fakeLB([
+			fakeSource([
 				listen("2026-11-20T20:00:00Z", "Mitski", "Nobody"),
 				listen("2026-12-10T20:00:00Z", "Mitski", "Nobody"),
 				// 23:00 Pacific on the 10th: the newest listen, so `through`.
@@ -208,7 +180,7 @@ describe("tools", () => {
 	test("habits", async () => {
 		const db = testDB();
 		// 23:00 and 01:00 Pacific on a Friday night.
-		await collect(db, fakeLB([listen("2026-12-12T07:00:00Z", "A", "T"), listen("2026-12-12T09:00:00Z", "B", "T")]), NOW);
+		await collect(db, fakeSource([listen("2026-12-12T07:00:00Z", "A", "T"), listen("2026-12-12T09:00:00Z", "B", "T")]), NOW);
 		expect(await musicHabits(db)).toMatchObject({ plays: 2, percent: { lateNight: 100 }, byDay: { Friday: 1, Saturday: 1 } });
 	});
 
@@ -234,7 +206,7 @@ describe("tools", () => {
 		}
 		expect(await musicRecent(empty, {}, CTX)).toEqual({ window: "7d", from: null, through: null, plays: 0, topArtists: [], topTracks: [] });
 		expect(await musicHabits(empty)).toMatchObject({ plays: 0, busiestHour: null, busiestDay: null, percent: { morning: 0 }, byDay: { Monday: 0 } });
-		expect(await musicStatus(empty, CTX)).toEqual({ counted: 0, latestListen: null, rebuilding: false, lastRun: null, source: "listenbrainz" });
+		expect(await musicStatus(empty, CTX)).toEqual({ counted: 0, latestListen: null, rebuilding: false, lastRun: null });
 	});
 });
 
@@ -300,12 +272,12 @@ describe("scrobbler", () => {
 describe("the Worker", () => {
 	test("the tools are reachable by name over GET and RPC", async () => {
 		const db = testDB();
-		await collect(db, fakeLB([listen("2026-12-10T20:00:00Z", "Mitski", "Nobody")]), NOW);
+		await collect(db, fakeSource([listen("2026-12-10T20:00:00Z", "Mitski", "Nobody")]), NOW);
 		setSystemTime(new Date(NOW * 1000));
 		const worker = new Data({} as never, { DB: db } as Env);
 		expect(await (await worker.fetch(new Request("https://d/v1/music/recent?window=30d"))).json()).toEqual(await musicRecent(db, { window: "30d" }, CTX));
 		expect(await worker.call("music", "top", { kind: "track" })).toEqual(await musicTop(db, { kind: "track" }));
-		expect(await worker.call("music", "status")).toMatchObject({ counted: 1, source: "listenbrainz" });
+		expect(await worker.call("music", "status")).toMatchObject({ counted: 1 });
 		expect((await worker.fetch(new Request("https://d/v1/music/top?limit=nope"))).status).toBe(400);
 		expect((await worker.fetch(new Request("https://d/v1/music/day?date=2026-12-12"))).status).toBe(400);
 	});

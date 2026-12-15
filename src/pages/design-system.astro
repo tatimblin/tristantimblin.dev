@@ -64,7 +64,6 @@ import { articlePath } from "../chat/sheet";
 import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 import { mediumDate } from "@whois/chat-protocol/format";
 import { SHARED_FOR } from "@whois/chat-protocol/session";
-import { promptAsList } from "../chat/cards/prompt";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -107,12 +106,12 @@ const edgeTokens = [
 // asserts each pair is the same tree. The data is each kind's fixtures
 // (FIXTURES, the payloads the cards' conformance suite holds them to), plus
 // the variants they don't cover: a linked headline, linked rows.
-/** What the build-time twin draws: a kind's data, or for theme@1 the same
- *  card in stat's shape (the preset as the figure, its lifetime as the
- *  caption) and for prompt@1 in list's, so the twin template stays one shape. */
+/** What the build-time twin draws: a kind's data, or for theme@1 and
+ *  prompt@1 the same card in stat's shape (the preset or style as the
+ *  figure, its lifetime as the caption), so the twin template stays one shape. */
 const twinView = (t: { kind: string; data: unknown }) => {
 	const d = t.data as any;
-	if (t.kind === "prompt@1") return promptAsList(d);
+	if (t.kind === "prompt@1") return { title: "prompt", display: d.style, caption: d.shared ? SHARED_FOR : undefined };
 	return t.kind === "theme@1" ? { title: "theme", display: d.preset, caption: d.shared ? SHARED_FOR : undefined } : d;
 };
 const chatTwins = [
@@ -379,7 +378,7 @@ const faces = [
 		<section class="ds-demo__section">
 			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">Faces — two faces, six roles</Heading>
 			<p class="ds-demo__note">
-				DM Sans (400 / 500 / 700) and Roboto Mono (300 / 400 / 500), self-hosted from <code>/fonts</code> as latin and latin-ext woff2 (fetched by <code>tools/fonts/build.sh</code>, @font-face'd in <code>src/styles/fonts.css</code>,
+				DM Sans (400 / 500 / 700) and Roboto Mono (400 / 500), self-hosted from <code>/fonts</code> as latin and latin-ext woff2 (fetched by <code>tools/fonts/build.sh</code>, @font-face'd in <code>src/styles/fonts.css</code>,
 				each with a metric-matched fallback so the swap does not reflow). Reach for the
 				ROLE token, not the family name. Each family ships discrete cuts, one <code>@font-face</code> per cut at its real weight, so a role carries a weight
 				companion — set both or the browser picks the cut for you.
@@ -470,7 +469,7 @@ const faces = [
 				files in <code>/fonts</code> rather than assumed — this is why some typographic
 				advice does not apply here. Neither is shipped as a <em>variable</em> font, so
 				weights cannot be nudged per theme; the cuts are DM Sans 400/500/700 and Roboto
-				Mono 300/400/500 (300 holds no role: it read thin and grey in the narrow
+				Mono 400/500 (its 300 was dropped: it read thin and grey in the narrow
 				columns). Neither ships <code>smcp</code>, so small caps would be faked — resized
 				capitals, far too light — which is why <code>font-synthesis-small-caps</code> is
 				off in global.css, as is <code>font-synthesis-weight</code>: emphasis is a cut the
@@ -1194,9 +1193,8 @@ assertions:
 		<section class="ds-demo__section" id="knobs">
 			<Heading as="h2" size={2} variant="secondary" class="ds-demo__h">Knobs · KnobGroup · Knob — the control panel</Heading>
 			<p class="ds-demo__note">
-				The playground's panel — the token editor on this page is one, /dotgrid's is
-				another. A <code>Knob</code> is a label over a native control the page's
-				script reads: a range with its live <code>output</code> (<code>out</code>), a
+				The playground's panel — the token editor on this page is one. A
+				<code>Knob</code> is a label over a native control the page's script reads: a range with its live <code>output</code> (<code>out</code>), a
 				colour picker, a checkbox, a text field; the default slot replaces the
 				control for a row that holds its own. Groups are fieldsets under a caps
 				legend; the <code>actions</code> slot takes DS Buttons. Where it sits is the
@@ -1393,12 +1391,12 @@ assertions:
 													<Anchor href={articlePath(d) ?? d.href}>{`${d.post} · ${mediumDate(d.date)}`}</Anchor>
 												</Mono>
 											</Blockquote>
-										) : t.kind === "list@1" || t.kind === "prompt@1" ? (
+										) : t.kind === "list@1" ? (
 											<Readout items={d.items} empty="none" newTab />
 										) : (
 											<Figure unit={d.unit} href={d.href} newTab>{d.display}</Figure>
 										)}
-										{d.items?.length && t.kind !== "list@1" && t.kind !== "prompt@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
+										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
 										{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
 									</CardBody>
 								</Card>

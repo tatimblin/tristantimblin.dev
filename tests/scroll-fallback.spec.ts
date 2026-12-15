@@ -32,113 +32,112 @@ const readSurface = (page: Page) =>
 const videosMounted = (page: Page) =>
 	page.locator(`${VIDEOS.card}[data-widget-state=mounted]`).waitFor({ state: "attached", timeout: 15_000 });
 
-test("the wipe advances with scroll, or the word is solid throughout", async ({ page }) => {
-	await openHome(page);
+// The effects as the engine has them: Firefox's run (here, its whole reason
+// to run). Chromium's own are home-opener.spec.ts's, so it runs only the
+// "without scroll timelines" tests below.
+test.describe("as the engine has them", () => {
+	test.skip(({ browserName }) => browserName === "chromium", "home-opener.spec.ts covers Chromium's timelines");
 
-	const clipAt = async (y: number) => {
-		await scrollAndSettle(page, y);
-		return readClip(page);
-	};
+	test("the wipe advances with scroll, or the word is solid throughout", async ({ page }) => {
+		await openHome(page);
 
-	if (!(await hasTimelines(page))) {
-		for (const y of [0, 300, 900]) expect(await clipAt(y), `clipped at scroll ${y}`).toBe(0);
-		return;
-	}
+		const clipAt = async (y: number) => {
+			await scrollAndSettle(page, y);
+			return readClip(page);
+		};
 
-	expect(await clipAt(0), "the solid layer should start fully clipped").toBeCloseTo(1, 1);
+		// At rest the intro shows, either way.
+		await scrollAndSettle(page, 0);
+		expect(Number(await page.evaluate((s) => getComputedStyle(document.querySelector(s)!).opacity, LOCKUP.sub))).toBe(1);
 
-	// The range comes from the hero's geometry, so sample a span that contains it
-	// at any viewport.
-	const samples: number[] = [];
-	for (let y = 100; y <= 900; y += 100) samples.push((await clipAt(y)) ?? NaN);
+		if (!(await hasTimelines(page))) {
+			for (const y of [0, 300, 900]) expect(await clipAt(y), `clipped at scroll ${y}`).toBe(0);
+			return;
+		}
 
-	for (let i = 1; i < samples.length; i++) {
-		expect(
-			samples[i],
-			`the wipe went backwards between the ${i - 1}th and ${i}th sample: ${JSON.stringify(samples)}`
-		).toBeLessThanOrEqual(samples[i - 1] + 0.001);
-	}
-	expect(Math.min(...samples), `the wipe never completed: ${JSON.stringify(samples)}`).toBeCloseTo(0, 1);
-});
+		expect(await clipAt(0), "the solid layer should start fully clipped").toBeCloseTo(1, 1);
 
-test("the intro is visible at rest", async ({ page }) => {
-	await openHome(page);
-	await scrollAndSettle(page, 0);
+		// The range comes from the hero's geometry, so sample a span that contains it
+		// at any viewport.
+		const samples: number[] = [];
+		for (let y = 100; y <= 900; y += 100) samples.push((await clipAt(y)) ?? NaN);
 
-	const sub = await page.evaluate((selector) => {
-		const cs = getComputedStyle(document.querySelector<HTMLElement>(selector)!);
-		return { opacity: Number(cs.opacity), visibility: cs.visibility };
-	}, LOCKUP.sub);
-	expect(sub.opacity).toBe(1);
-	expect(sub.visibility).toBe("visible");
-});
+		for (let i = 1; i < samples.length; i++) {
+			expect(
+				samples[i],
+				`the wipe went backwards between the ${i - 1}th and ${i}th sample: ${JSON.stringify(samples)}`
+			).toBeLessThanOrEqual(samples[i - 1] + 0.001);
+		}
+		expect(Math.min(...samples), `the wipe never completed: ${JSON.stringify(samples)}`).toBeCloseTo(0, 1);
+	});
 
-test("the word drifts from the first pixel of scroll, then pins", async ({ page }) => {
-	await openHome(page, 1440, 900);
+	test("the word drifts from the first pixel of scroll, then pins", async ({ page }) => {
+		await openHome(page, 1440, 900);
 
-	const topAt = async (y: number) => {
-		await scrollAndSettle(page, y);
-		return page.evaluate((word) => document.querySelector(word)!.getBoundingClientRect().top, LOCKUP.wordmark);
-	};
-	const rest = await topAt(0);
-	const early = await topAt(20);
-	if (await hasTimelines(page)) {
-		// Moving at once, and only a fraction of the page.
-		expect(rest - early, "still at scroll 20").toBeGreaterThan(1.5);
-		expect(rest - early, "moving with the page, not drifting").toBeLessThan(6);
-	} else {
-		expect(Math.abs(rest - early), "held where it rests, with no drift").toBeLessThan(0.5);
-	}
-	// Then pinned: the same place across a stretch of scroll, held a little above
-	// its rest, in the middle.
-	const a = await topAt(280);
-	const b = await topAt(380);
-	expect(Math.abs(a - b), "pinned").toBeLessThan(0.5);
-	expect(rest - a, "a small rise in all").toBeLessThan(50);
-});
+		const topAt = async (y: number) => {
+			await scrollAndSettle(page, y);
+			return page.evaluate((word) => document.querySelector(word)!.getBoundingClientRect().top, LOCKUP.wordmark);
+		};
+		const rest = await topAt(0);
+		const early = await topAt(20);
+		if (await hasTimelines(page)) {
+			// Moving at once, and only a fraction of the page.
+			expect(rest - early, "still at scroll 20").toBeGreaterThan(1.5);
+			expect(rest - early, "moving with the page, not drifting").toBeLessThan(6);
+		} else {
+			expect(Math.abs(rest - early), "held where it rests, with no drift").toBeLessThan(0.5);
+		}
+		// Then pinned: the same place across a stretch of scroll, held a little above
+		// its rest, in the middle.
+		const a = await topAt(280);
+		const b = await topAt(380);
+		expect(Math.abs(a - b), "pinned").toBeLessThan(0.5);
+		expect(rest - a, "a small rise in all").toBeLessThan(50);
+	});
 
-test("the card docks with scroll, or sits in its cell throughout", async ({ page }) => {
-	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/");
-	await videosMounted(page);
+	test("the card docks with scroll, or sits in its cell throughout", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/");
+		await videosMounted(page);
 
-	const at = async (y: number) => {
-		await scrollAndSettle(page, y);
-		return dockLift(page);
-	};
+		const at = async (y: number) => {
+			await scrollAndSettle(page, y);
+			return dockLift(page);
+		};
 
-	if (!(await hasTimelines(page))) {
-		for (const y of [0, 200, 3000]) expect(await at(y), `lifted at scroll ${y}`).toBe(0);
-		return;
-	}
+		if (!(await hasTimelines(page))) {
+			for (const y of [0, 200, 3000]) expect(await at(y), `lifted at scroll ${y}`).toBe(0);
+			return;
+		}
 
-	const rest = await at(0);
-	expect(rest, "parked above its slot at scroll 0").toBeLessThan(-100);
-	const mid = await at(200);
-	expect(mid).toBeGreaterThan(rest);
-	expect(mid).toBeLessThan(0);
-	expect(await at(3000), "docked: no lift left").toBe(0);
-	expect(await at(0), "and lifted again on the way back up").toBeCloseTo(rest, 0);
-});
+		const rest = await at(0);
+		expect(rest, "parked above its slot at scroll 0").toBeLessThan(-100);
+		const mid = await at(200);
+		expect(mid).toBeGreaterThan(rest);
+		expect(mid).toBeLessThan(0);
+		expect(await at(3000), "docked: no lift left").toBe(0);
+		expect(await at(0), "and lifted again on the way back up").toBeCloseTo(rest, 0);
+	});
 
-test("the chrome fades on as the card docks, or is on throughout", async ({ page }) => {
-	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/");
-	await videosMounted(page);
+	test("the chrome fades on as the card docks, or is on throughout", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/");
+		await videosMounted(page);
 
-	const at = async (y: number) => {
-		await scrollAndSettle(page, y);
-		return readChrome(page);
-	};
+		const at = async (y: number) => {
+			await scrollAndSettle(page, y);
+			return readChrome(page);
+		};
 
-	if (!(await hasTimelines(page))) {
-		for (const y of [0, 3000]) expect(await at(y), `off at scroll ${y}`).toBe(1);
-		return;
-	}
+		if (!(await hasTimelines(page))) {
+			for (const y of [0, 3000]) expect(await at(y), `off at scroll ${y}`).toBe(1);
+			return;
+		}
 
-	expect(await at(0), "bare at rest").toBe(0);
-	expect(await at(3000), "on once docked").toBe(1);
-	expect(await at(0), "and off again on the way back up").toBe(0);
+		expect(await at(0), "bare at rest").toBe(0);
+		expect(await at(3000), "on once docked").toBe(1);
+		expect(await at(0), "and off again on the way back up").toBe(0);
+	});
 });
 
 /**

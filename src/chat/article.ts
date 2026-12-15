@@ -1,8 +1,8 @@
 // A post read in the tray over the chat (/chat/<slug>/, ChatArticleLayout),
 // on every arrival: the line it was opened at (`?q=`) found in its section
 // (the URL's #hash), else anywhere in the post, wrapped in <mark>s and
-// scrolled to the tray's upper third. The tray's own ways (closing, the
-// index's ←): tray.ts.
+// scrolled to the tray's upper third. The tray's own ways (closing):
+// tray.ts.
 
 import { onPage } from "@whois/design-system/lib/lifecycle";
 import { locateAll, markRange, segmentsOf } from "./find-text";

@@ -24,9 +24,13 @@ type Props = ComponentProps<typeof Seo> & {
 	/** The path this page is counted under (src/lib/analytics/count.ts).
 	 *  Defaults to the page's own; the 404 page sets one for every miss. */
 	hitPath?: string;
+	/** The text face to preload: the body's Roboto Mono, or /chat's
+	 *  terminal, Space Mono (ChatLayout), which paints no Roboto Mono. */
+	textFace?: "body" | "terminal";
 };
 
-const { footer = true, hitPath, ...seo } = Astro.props;
+const { footer = true, hitPath, textFace = "body", ...seo } = Astro.props;
+const TEXT_FACE = { body: "/fonts/RobotoMono-400-latin.woff2", terminal: "/fonts/SpaceMono-400-latin.woff2" }[textFace];
 const hit = normalisePath(hitPath ?? Astro.url.pathname);
 if (!hit) throw new Error(`Layout: "${hitPath ?? Astro.url.pathname}" is not a countable path.`);
 ---
@@ -48,14 +52,15 @@ if (!hit) throw new Error(`Layout: "${hitPath ?? Astro.url.pathname}" is not a c
 		     src/lib/analytics/count.ts on every page load (hard or soft). */}
 		<meta name="hit-path" content={hit} />
 		{/* Preload the faces every page paints above the fold, so the swap lands
-		     before first scroll rather than after fonts.css is parsed: the body
-		     face's Regular and DM Sans Medium (the hero lockup and headings).
+		     before first scroll rather than after fonts.css is parsed: the text
+		     face's Regular (the body's, or /chat's terminal) and DM Sans Medium
+		     (the hero lockup and headings).
 		     `crossorigin` is required even same-origin — fonts fetch in CORS mode,
 		     and a preload without it is discarded and fetched twice. Unused cuts
 		     are left out on purpose. */}
 		<link
 			rel="preload"
-			href="/fonts/RobotoMono-400-latin.woff2"
+			href={TEXT_FACE}
 			as="font"
 			type="font/woff2"
 			crossorigin

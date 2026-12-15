@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { test, expect, type Page } from "./fixtures/test";
 
 /**
@@ -159,10 +160,20 @@ test("the feed names itself and its last change, and credits the author", async 
 
 test("the sitemap dates the posts and the demos", async ({ request }) => {
 	const sitemap = await (await request.get("/sitemap-0.xml")).text();
-	expect(sitemap).toContain(
-		"<loc>https://tristantimblin.dev/txt/asserting-on-agent-behavior/</loc><lastmod>2026-02-02T00:00:00.000Z</lastmod>",
+	const lastmod = new Map(
+		[...sitemap.matchAll(/<loc>([^<]+)<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?/g)].map(([, loc, mod]) => [loc!, mod]),
 	);
-	expect(sitemap).toContain(
-		"<loc>https://tristantimblin.dev/demo/sutro/</loc><lastmod>2026-09-26T00:00:00.000Z</lastmod>",
-	);
+	// Every published post and demo, each with a valid ISO instant.
+	const pages = (dir: string, base: string) =>
+		readdirSync(`src/content/${dir}`)
+			.filter((f) => /\.mdx?$/.test(f))
+			.filter((f) => !/^draft:\s*true\s*$/m.test(readFileSync(`src/content/${dir}/${f}`, "utf8")))
+			.map((f) => `https://tristantimblin.dev/${base}/${f.replace(/\.mdx?$/, "")}/`);
+	const dated = [...pages("txt", "txt"), ...pages("demos", "demo")];
+	expect(dated.length).toBeGreaterThan(2);
+	for (const loc of dated) {
+		const mod = lastmod.get(loc);
+		expect(mod, `${loc} has a lastmod`).toBeTruthy();
+		expect(new Date(mod!).toISOString(), loc).toBe(mod);
+	}
 });

@@ -22,12 +22,12 @@ export const fresh = (now: number): SessionRecord => ({ view: { ...DEFAULT_VIEW 
 /** The record, or null once it has expired (or never was). */
 export const alive = (r: SessionRecord | undefined | null, now: number): SessionRecord | null => (r && r.expiresAt > now ? r : null);
 
-/** A change to the view: merged over what's there (or a fresh record), the
- *  prompt setting by setting, checked by the view's schema, and the expiry
- *  pushed back to a full TTL from now. Throws for a patch the schema refuses. */
+/** A change to the view: merged over what's there (or a fresh record),
+ *  checked by the view's schema, and the expiry pushed back to a full TTL
+ *  from now. Throws for a patch the schema refuses. */
 export function changed(r: SessionRecord | null, patch: ViewPatch, now: number): SessionRecord {
 	const base = r ?? fresh(now);
-	const view = View.parse({ ...base.view, ...patch, prompt: { ...base.view.prompt, ...patch.prompt } });
+	const view = View.parse({ ...base.view, ...patch });
 	return { ...base, view, expiresAt: now + SESSION_TTL_MS };
 }
 

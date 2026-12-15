@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { REGISTRY } from "../capabilities";
-import { ask, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
+import { ask, NO_ANSWER, NOT_ON, opening, OPENING_SUGGESTIONS, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
 import { memoryLoader, type Load } from "./source";
 import { dataStub } from "../../test-support/data-stub";
 import { parseRides } from "@whois/domain/bike-rules";
@@ -66,18 +66,15 @@ const SUGGEST = {
 		{ id: "rides.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } },
 		{ id: "music.now", label: "what are you listening to?", action: { type: "ask", prompt: "what are you listening to?" } },
 		{ id: "profile.work", label: "what do you do?", action: { type: "ask", prompt: "what do you do?" } },
-		{ id: "activity.gym", label: "how many days did you train this week?", action: { type: "ask", prompt: "how many days did you train this week?" } },
 		{ id: "movies.next", label: "what movie are you seeing next?", action: { type: "ask", prompt: "what movie are you seeing next?" } },
 		{ id: "posts.latest", label: "what have you written lately?", action: { type: "ask", prompt: "what have you written lately?" } },
-		{ id: "rides.last_month", label: "how much did you ride last month?", action: { type: "ask", prompt: "how much did you ride last month?" } },
-		{ id: "help", label: "help", action: { type: "ask", prompt: "help" } },
 	],
 };
 
 describe("ask", () => {
 	test("biking: start, tool running and done, widget, its wheel sticker, text, done", async () => {
 		const ev = await all(ask("how far have you biked?", src(), TODAY));
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
 		expect(ev[0]).toEqual({ type: "start", v: 2, id: "m1" });
 		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: {}, state: "running" });
 		expect(ev[2]).toEqual({ type: "tool", id: "c1", name: "rides", args: {}, state: "done" });
@@ -135,7 +132,7 @@ describe("ask", () => {
 		ev = await all(ask("what are you listening to?", src({ ...np, playing: false }), TODAY));
 		expect(wordsOf(ev)).toStartWith("Nothing's playing right now.");
 		ev = await all(ask("what are you listening to?", src(null), TODAY));
-		expect(drawn(ev).map((e) => e.type)).toEqual(["tool", "text", "done"]);
+		expect(drawn(ev).map((e) => e.type)).toEqual(["tool", "text", "suggest", "done"]);
 	});
 	test("a link that isn't https never reaches a widget", async () => {
 		const ev = await all(ask("what are you listening to?", src({ playing: true, track: "x", artists: "", url: "https://" }), TODAY));
@@ -240,7 +237,9 @@ describe("ask", () => {
 test("opening", async () => {
 	const ev = await all(opening());
 	expect(ev.map((e) => e.type)).toEqual(["start", "heading", "text", "suggest", "done"]);
+	// Five of the suggestions, one a topic.
 	expect(ev[3]).toEqual(SUGGEST);
+	expect(SUGGEST.items.map((i) => i.id)).toEqual(OPENING_SUGGESTIONS);
 	// Each clickable phrase asks a question the core answers with its widget.
 	const links = linksOf(ev[1] as HeadingEvent);
 	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "how often he does things", "the movies he sees", "what he's written"]);

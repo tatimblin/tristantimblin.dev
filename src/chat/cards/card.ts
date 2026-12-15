@@ -6,7 +6,7 @@
 // components render; the /design-system catalogue shows each kind both
 // ways and tests/ds-dom.spec.ts checks they match.
 
-import type { z } from "zod";
+import type * as z from "zod/mini";
 import type { DefinedCard } from "@whois/chat-protocol/cards";
 import { card, cardBody, figure, mono, type Child } from "@whois/design-system/dom";
 import { safeHref } from "../format";
@@ -16,7 +16,7 @@ export type Render = (data: unknown, text?: string) => HTMLElement;
 
 /** A styled renderer, as a STYLED entry (./index.ts): `fn` takes the data
  *  `kind`'s schema reads, so a renderer can't drift from its card. */
-export const renderer = <S extends z.ZodType>(kind: DefinedCard<S>, fn: (data: z.output<S>, text?: string) => HTMLElement): readonly [string, Render] => [
+export const renderer = <S extends z.ZodMiniType>(kind: DefinedCard<S>, fn: (data: z.output<S>, text?: string) => HTMLElement): readonly [string, Render] => [
 	kind.key,
 	fn as Render,
 ];

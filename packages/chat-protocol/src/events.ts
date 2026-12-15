@@ -22,7 +22,7 @@
 //   whose `kind@v` it can't draw shows its `text`.
 // - Actions (heading links, suggestions) are one: `ask` a prompt.
 
-import { z } from "zod";
+import * as z from "zod/mini";
 import { cardKind } from "./cards";
 import { cleanEvent } from "./sanitize";
 import { SessionId } from "./session";
@@ -36,15 +36,15 @@ export const MAX_QUESTION = 200;
 
 /** Ask the core a question, as if typed: its answer prints below. A union
  *  of one, so a new kind of action is a new member, not a new shape. */
-const AskAction = z.object({ type: z.literal("ask"), prompt: z.string().min(1).max(200) });
+const AskAction = z.object({ type: z.literal("ask"), prompt: z.string().check(z.minLength(1), z.maxLength(200)) });
 export const Action = z.discriminatedUnion("type", [AskAction]);
 export type Action = z.infer<typeof Action>;
 
 /** An id: short, from `ids()` or a registry (`rides.lifetime`). */
-const Id = z.string().min(1).max(64);
+const Id = z.string().check(z.minLength(1), z.maxLength(64));
 
 /** A labelled action: a suggestion's button. */
-export const Button = z.object({ label: z.string().min(1), action: Action });
+export const Button = z.object({ label: z.string().check(z.minLength(1)), action: Action });
 export type Button = z.infer<typeof Button>;
 
 // EVENTS --------------------------------------------------------------------
@@ -59,9 +59,9 @@ const StartEvent = z.object({ type: z.literal("start"), v: z.literal(2), id: Id 
  *  the page marks them with a faint ≈) or "template" (the tools' fixed
  *  sentences, word for word from the data). Absent: fixed copy. The first
  *  event of an id says it for the paragraph. */
-export const TextEvent = z.object({ type: z.literal("text"), id: Id, delta: z.string(), by: z.enum(["model", "template"]).optional() });
+export const TextEvent = z.object({ type: z.literal("text"), id: Id, delta: z.string(), by: z.optional(z.enum(["model", "template"])) });
 
-const ToolArgs = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()).max(8)]));
+const ToolArgs = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()).check(z.maxLength(8))]));
 
 /** A tool the answer used, shown as a dim line so visitors see what ran. It
  *  comes `running` when the tool starts; the same id comes again `done` or
@@ -69,7 +69,7 @@ const ToolArgs = z.record(z.string(), z.union([z.string(), z.number(), z.boolean
 export const ToolEvent = z.object({
 	type: z.literal("tool"),
 	id: Id,
-	name: z.string().min(1).max(64),
+	name: z.string().check(z.minLength(1), z.maxLength(64)),
 	args: ToolArgs,
 	state: z.enum(["running", "done", "error"]),
 });
@@ -82,33 +82,33 @@ export const ToolEvent = z.object({
 export const WidgetEvent = z.object({
 	type: z.literal("widget"),
 	id: Id,
-	tool: Id.optional(),
-	kind: z.string().regex(/^[a-z][a-z0-9-]*$/),
-	v: z.int().positive(),
+	tool: z.optional(Id),
+	kind: z.string().check(z.regex(/^[a-z][a-z0-9-]*$/)),
+	v: z.int().check(z.positive()),
 	status: z.enum(["ready", "error"]),
-	data: z.unknown().optional(),
+	data: z.optional(z.unknown()),
 	text: z.string(),
 });
 
 /** One run of a heading: plain words, or a phrase that does something. */
-export const HeadingRun = z.object({ text: z.string(), action: Action.optional() });
+export const HeadingRun = z.object({ text: z.string(), action: z.optional(Action) });
 export type HeadingRun = z.infer<typeof HeadingRun>;
 
 /** Large text that breaks out of the terminal, full width, in the heading
  *  face, like a widget does. Runs with an action are drawn with a dotted
  *  underline. A surface without large type (SSH) prints it as text. */
-export const HeadingEvent = z.object({ type: z.literal("heading"), id: Id, runs: z.array(HeadingRun).min(1) });
+export const HeadingEvent = z.object({ type: z.literal("heading"), id: Id, runs: z.array(HeadingRun).check(z.minLength(1)) });
 
 /** One of Tristan's drawings, by name, slapped on the widget whose id is
  *  `target`, like a sticker. Only when the drawing fits what it's about. */
-const DoodleEvent = z.object({ type: z.literal("doodle"), id: Id, target: Id, sticker: z.string().regex(/^[a-z][a-z0-9-]*$/) });
+const DoodleEvent = z.object({ type: z.literal("doodle"), id: Id, target: Id, sticker: z.string().check(z.regex(/^[a-z][a-z0-9-]*$/)) });
 
 /** Questions (or links) to offer next. `id` per item is stable (a registry
  *  id like `rides.lifetime`); a repeated event id replaces the set. */
 export const SuggestEvent = z.object({
 	type: z.literal("suggest"),
 	id: Id,
-	items: z.array(Button.extend({ id: Id })),
+	items: z.array(z.extend(Button, { id: Id })),
 });
 
 /** A refusal for being over a limit: the visitor's rate, the day's budget,
@@ -117,7 +117,7 @@ const LimitEvent = z.object({ type: z.literal("limit"), reason: z.enum(["rate", 
 
 /** Something went wrong; the text is safe to show. `id`, when given, is what
  *  it's about (a widget, a tool). */
-export const ErrorEvent = z.object({ type: z.literal("error"), id: Id.optional(), text: z.string() });
+export const ErrorEvent = z.object({ type: z.literal("error"), id: z.optional(Id), text: z.string() });
 
 /** The conversation so far, signed by the Worker (worker/src/core/transcript.ts): the
  *  last event before `done` of an answer that continues a conversation. The
@@ -130,11 +130,11 @@ const StateEvent = z.object({ type: z.literal("state"), id: Id, state: SignedSta
  *  page puts its id in the address (`?s=`) and listens to it, so a change
  *  an agent makes later shows here too. Sent before `done`. A client that
  *  doesn't know it skips it. */
-const SessionEvent = z.object({ type: z.literal("session"), id: Id, session: SessionId, expiresAt: z.number().int().positive() });
+const SessionEvent = z.object({ type: z.literal("session"), id: Id, session: SessionId, expiresAt: z.int().check(z.positive()) });
 
 /** A dim aside about the answer, not in Tristan's voice: "(starting a new
  *  conversation)". */
-const NoteEvent = z.object({ type: z.literal("note"), id: Id, text: z.string().min(1).max(200) });
+const NoteEvent = z.object({ type: z.literal("note"), id: Id, text: z.string().check(z.minLength(1), z.maxLength(200)) });
 
 /** The end of one answer. */
 const DoneEvent = z.object({ type: z.literal("done") });

@@ -47,11 +47,7 @@ function elements(): ChatElements | null {
 	const opening = byId("chat-opening");
 	const art = document.querySelector<HTMLElement>("[data-chat-art]");
 	const lastLogin = document.querySelector<HTMLElement>("[data-last-login]");
-	const emojiRow = byId("chat-emoji");
-	const nudge = document.querySelector<HTMLElement>("[data-chat-nudge]");
-	return scroller && log && form && input && suggestBar && status && opening
-		? { scroller, log, form, input, suggestBar, status, opening, art, lastLogin, emojiRow, nudge }
-		: null;
+	return scroller && log && form && input && suggestBar && status && opening ? { scroller, log, form, input, suggestBar, status, opening, art, lastLogin } : null;
 }
 
 /** Once per document: the listeners outlive every swap. */

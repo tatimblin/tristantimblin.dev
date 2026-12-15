@@ -29,6 +29,9 @@ Guidance for AI agents working in this repo.
   event schemas, the blocks reducer, sanitizing, `HttpsUrl`, `MAX_QUESTION`,
   the transcript's schema and the card kinds (`cards/`, `defineCard`,
   `CARDS`). The page imports these from the package, never from `worker/src`.
+  Its schemas are `zod/mini` (functional checks: `z.optional(x)`,
+  `.check(z.minLength(1))`), so the page bundles no full zod; the Worker's
+  own tool inputs stay on full zod (`.describe()` for the model).
 - **The halftone elements live in their own repo**,
   [tatimblin/dotgrid](https://github.com/tatimblin/dotgrid):
   `@tristimb/dotted-grid` (`<dotted-grid>`) and `@tristimb/video-carousel`
@@ -285,13 +288,13 @@ re-reads them whenever `<html>`'s `class` / `data-theme` / `style` changes. The
 per-theme presets (section hero, videos card) live in
 `src/styles/halftone.css` under `[data-theme=…]`, inked from `--halftone-ink` /
 `--halftone-ink-soft`. Keep tuning out of the markup: an attribute pins its
-setting in both themes and silently beats the preset. Tune live at `/dotgrid`.
+setting in both themes and silently beats the preset. Tune it live in the dotgrid repo's demo.
 The full attribute and variable reference is in the
 [dotgrid README](https://github.com/tatimblin/dotgrid#readme).
 
 **Fonts:** two faces, by role, never by family — DM Sans (400/500/700) for
 `--font-hero`, `--font-heading`, `--font-ui`, `--font-display`; Roboto Mono
-(300/400/500) for `--font-body` and `--font-code`. Self-hosted latin + latin-ext
+(400/500) for `--font-body` and `--font-code`. Self-hosted latin + latin-ext
 woff2 in `public/fonts` (`tools/fonts/build.sh`), one @font-face per cut at its
 real weight plus metric-matched fallbacks in `src/styles/fonts.css`; a role names
 its weight too (`--font-heading-weight` …, see CONVENTIONS). `font-synthesis` is

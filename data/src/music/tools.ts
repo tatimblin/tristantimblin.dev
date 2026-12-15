@@ -168,8 +168,8 @@ export async function musicDay(_db: DB, input: { date?: unknown }, ctx: Ctx) {
 	return { date, plays: plays.length, tracks: plays.map((p) => ({ at: iso(p.at - (p.at % 3600)), artist: p.artist, track: p.track })) };
 }
 
-/** How fresh the rollups are, where the plays come from, and with the
- *  scrobbler, its health (only that: the rest of its status isn't public). */
+/** How fresh the rollups are and, with the scrobbler bound, its health
+ *  (only that: the rest of its status isn't public). */
 export async function musicStatus(db: DB, ctx: Ctx) {
 	const state = await db.prepare("SELECT key, value FROM music_state").all<{ key: string; value: string }>();
 	const run = await db
@@ -182,7 +182,7 @@ export async function musicStatus(db: DB, ctx: Ctx) {
 		rebuilding: v.rebuilding === "1",
 		lastRun: run ? { at: iso(run.started_at), ok: run.ok === 1, listens: run.rows, error: run.error } : null,
 	};
-	if (!ctx.scrobbler) return { ...counts, source: "listenbrainz" };
+	if (!ctx.scrobbler) return counts;
 	const h = await ctx.scrobbler.status();
 	return { ...counts, source: "scrobbler", scrobbler: { needsReconnect: h.needs_reconnect, reconnectBy: h.reconnect_by, gaps30d: h.gaps_30d } };
 }

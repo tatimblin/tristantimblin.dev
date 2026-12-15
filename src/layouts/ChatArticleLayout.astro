@@ -1,8 +1,8 @@
 ---
 // ChatArticleLayout — a post read in the writing tray over the chat,
 // /chat/<slug>/: the same article as /txt/<slug>/ (PostArticle), in the
-// tray's dress (ChatTrayLayout), whatever the history says, with a ← to the
-// index in its bar. One post, two URLs: the canonical is the post's own
+// tray's dress (ChatTrayLayout), whether a quote card or the writing index
+// opened it. One post, two URLs: the canonical is the post's own
 // page, and the visit counts under /txt/<slug>/, so the post's numbers
 // aren't split. The line's highlight: src/chat/article.ts.
 import ChatTrayLayout from "./ChatTrayLayout.astro";
@@ -25,7 +25,7 @@ const own = postHref(post.id);
 const canonical = seo.canonical ?? new URL(own, Astro.site).href;
 ---
 
-<ChatTrayLayout {...seo} canonical={canonical} hitPath={own} back>
+<ChatTrayLayout {...seo} canonical={canonical} hitPath={own}>
 	<PostArticle post={post} no={no} total={total} prev={prev} next={next}>
 		<slot />
 	</PostArticle>

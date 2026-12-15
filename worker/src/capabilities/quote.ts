@@ -24,7 +24,7 @@ import { z } from "zod";
 import { defineCapability, ToolRefusal, type TurnContext } from "../core/capability";
 import type { Passage, PostEntry } from "@whois/domain/posts";
 import { postsIndex, postUrl } from "../sources/posts";
-import type { WritingResult } from "../sources/posts-writing";
+import type { WritingResult } from "../sources/posts-search";
 import { matchQuote } from "../sources/posts-quote";
 import { POSTS_HOME } from "./posts";
 import { INTRO, quoteCard, sectionOf, TXT_SLUGS } from "./writing";

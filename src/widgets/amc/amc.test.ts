@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildFilms, getFilms, imdbHref, isoDate, type CacheEntry } from "./amc";
-import { filmKey, GENRES, posterUrl } from "@whois/domain/amc-rules";
+import { filmKey, GENRES } from "@whois/domain/amc-rules";
 import cache from "../../data/amc-films.json";
 import amc from "../../data/amc.json";
 import { upcomingCache, upcomingMovies } from "../../../tests/fixtures/amc";
@@ -82,15 +82,6 @@ describe("buildFilms", () => {
 		const [g] = buildFilms([{ name: "X", iso: "2026-12-01" }], { x: { primary_genre: "Drama", poster: "https://example.com/p.jpg" } });
 		expect(g).toMatchObject({ g: "Drama", p: "https://example.com/p.jpg" });
 	});
-
-	test("the poster: a hand-set one, then TMDB's at w185, then AMC's, else none", () => {
-		const amcPoster = "https://amc-theatres-res.cloudinary.com/v1/a.jpg";
-		const pick = (entry: CacheEntry, poster: string | null = amcPoster) =>
-			buildFilms([{ name: "X", iso: "2026-01-01", poster }], { x: { primary_genre: "Drama", ...entry } })[0].p;
-		expect(pick({ tmdb_poster: "/abc.jpg" })).toBe("https://image.tmdb.org/t/p/w185/abc.jpg");
-		expect(pick({ tmdb_poster: "/abc.jpg", poster: "https://example.com/p.jpg" })).toBe("https://example.com/p.jpg");
-		expect(pick({})).toBe(posterUrl(amcPoster));
-		expect(pick({ tmdb_poster: null })).toBe(posterUrl(amcPoster));
-		expect(pick({}, null)).toBeNull();
-	});
+	// The poster's precedence (hand, TMDB, AMC, none) is @whois/domain's
+	// filmPoster: data/src/amc/amc.test.ts "posters: hand, then TMDB, then AMC".
 });

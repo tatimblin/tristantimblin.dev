@@ -29,8 +29,8 @@ in the opening (its first suggestion) and a line in help and the prompt.
 - **posts**: a search over his posts and demos, from the index the site
   publishes (`src/data/posts.json`, written from `src/content` by `bun run
   chat:posts`, which `build` runs first; `src/lib/chat-posts.ts`). A topic
-  finds the posts about it (stemmed words over title, tags, description,
-  headings and the whole prose, weighted in that order); none finds the
+  finds the posts about it (a plain word matcher: the word in its title,
+  tags, description or headings, then how many passages say it); none finds the
   newest; a topic nothing matches finds nothing, and says so. A list card,
   each row linking its post. The model reads each post's slug, title,
   number, date, description and the passage the search matched best, and a
@@ -38,11 +38,11 @@ in the opening (its first suggestion) and a line in help and the prompt.
   profile's) and quote nothing else (`quotes`).
 - **writing**: the second tool of the posts topic (`partOf: "posts"`: not
   named in the opening or help on its own). It reads his posts for a
-  question and returns two pools (`sources/posts-writing.ts` readWriting): `articles`,
-  the posts most ABOUT it (each post scored whole: title, tags,
-  description and headings weighted by how rare the word is, a phrase
-  bonus, then BM25 over the prose with coverage and spread; a lone strong
-  sentence in an off-topic post never outranks a post about the topic),
+  question and returns two pools (`sources/posts-search.ts` readWriting): `articles`,
+  the posts most ABOUT it (each post scored whole, as the posts search
+  does: a lone strong sentence in an off-topic post never outranks a post
+  about the topic; its best lines score a heading's word over a mention,
+  and the question's words side by side),
   at most two (a third only when close), each carried whole with its best
   lines marked `»1`, `»2`, `»3` (all current posts fit whole; a post past 9,000
   characters carries its intro and best sections); and `lines`, the
@@ -158,6 +158,12 @@ A new card kind: the recipe at the top of
 - **Suggested questions and heading links** map to fixed tool calls and the
   template sentences of their capabilities (`toText`). No model, so they cost nothing
   and work before the AI is on.
+- **What's offered next** moves on with the conversation (the registry's
+  `next`, `src/core/capability.ts`): after an answer, up to three of its
+  topic's deeper questions (each capability's `followups`, template-backed
+  so they stay free), then other topics, five in all, and never a question
+  the conversation has already asked (its signed transcript's calls). A
+  clicked suggestion gets them too.
 - **Typed questions** go to the model, and only the model. It picks the
   tools (or the fixed "who am I" answer, or the fixed "still uploading"
   shrug) and writes one line about the results. There is no keyword guessing.

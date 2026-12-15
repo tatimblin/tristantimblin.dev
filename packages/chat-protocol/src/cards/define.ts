@@ -24,7 +24,7 @@
 // entry in STYLED (src/chat/cards/index.ts), and its twin in the catalogue
 // (src/pages/design-system.astro).
 
-import type { z } from "zod";
+import type * as z from "zod/mini";
 
 /** A widget as a capability builds it: the protocol's `kind@v`, its data,
  *  and the required plain-text fallback. */
@@ -35,7 +35,7 @@ export interface Widget {
 	text: string;
 }
 
-interface CardKind<S extends z.ZodType = z.ZodType> {
+interface CardKind<S extends z.ZodMiniType = z.ZodMiniType> {
 	kind: string;
 	v: number;
 	schema: S;
@@ -46,7 +46,7 @@ interface CardKind<S extends z.ZodType = z.ZodType> {
 	media?: { field: keyof z.output<S> & string; ratio: number; alt?: keyof z.output<S> & string };
 }
 
-export type DefinedCard<S extends z.ZodType = z.ZodType> = CardKind<S> & {
+export type DefinedCard<S extends z.ZodMiniType = z.ZodMiniType> = CardKind<S> & {
 	/** `kind@v`, the registry's key. */
 	key: string;
 	/** A widget of this kind with its text written. Its data is checked
@@ -55,7 +55,7 @@ export type DefinedCard<S extends z.ZodType = z.ZodType> = CardKind<S> & {
 	make(data: z.output<S>): Widget;
 };
 
-export function defineCard<S extends z.ZodType>(w: CardKind<S>): DefinedCard<S> {
+export function defineCard<S extends z.ZodMiniType>(w: CardKind<S>): DefinedCard<S> {
 	if (!/^[a-z][a-z0-9-]*$/.test(w.kind) || !Number.isInteger(w.v) || w.v < 1) throw new Error(`bad widget kind ${w.kind}@${w.v}`);
 	return {
 		...w,

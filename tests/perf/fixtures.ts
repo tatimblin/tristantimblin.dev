@@ -155,7 +155,7 @@ export async function engine(cdp: CDPSession) {
 /* ── driving the page ── */
 
 /** The page's one continuous decoration: the copy's wobble, which churns at
- *  30fps for as long as the copy is in view (theme/wobble-text). Settling
+ *  20fps for as long as the copy is in view (theme/wobble-text). Settling
  *  waits for everything else. */
 export const CONTINUOUS = ["wobble-text"];
 

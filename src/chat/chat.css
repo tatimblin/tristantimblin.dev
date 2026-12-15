@@ -97,6 +97,9 @@
 	cursor: pointer;
 	transition: transform var(--duration-standard) var(--ease-standard);
 }
+.chat-page .chat-art picture {
+	display: contents;
+}
 .chat-page .chat-art img {
 	display: block;
 	width: var(--chat-art-width);
@@ -169,6 +172,14 @@
 .chat-page .chat-tool {
 	margin: 0;
 	overflow-wrap: anywhere;
+}
+/* What the visitor typed: body size, on a faint wash the width of the
+   column, as a terminal marks its input lines apart from the output. */
+.chat-page .chat-echo {
+	margin-inline: calc(-1 * var(--space-2));
+	padding: var(--space-1) var(--space-2);
+	border-radius: var(--radius-box);
+	background: var(--wash-1);
 }
 /* Everything an answer draws sits two cells in, under the question. */
 .chat-page .chat-answer {
@@ -256,8 +267,7 @@
    lines as p10k's lean prompt draws them. The first is its status line,
    small and soft: who and where (and the session, as a branch) on the
    left, a dotted leader, then the last answer's ✔ or ✘, how long it took
-   and the time on the right. The second is ❯ and the input (or, before
-   the emoji keyboard opens, the emoji keys). A bracket joins the two at
+   and the time on the right. The second is ❯ and the input. A bracket joins the two at
    the start, in the column's gutter. Focused, the line takes a wash. While
    an answer runs, both lines are gone, as a shell's prompt is under a
    running command, but the caret stays for typing ahead; a question queued
@@ -315,14 +325,8 @@
 .chat-page .chat-label {
 	grid-column: 1;
 }
-/* Beside the emoji keys, the ❯ centres on them. */
-[data-chat-stage="tap"] .chat-page .chat-label {
-	align-self: center;
-}
-.chat-page :is(.chat-emoji, .chat-field) {
-	grid-column: 2;
-}
 .chat-page .chat-field {
+	grid-column: 2;
 	position: relative;
 	display: flex;
 	min-width: 0;
@@ -335,7 +339,6 @@
 	overflow: hidden;
 	white-space: pre;
 	pointer-events: none;
-	font-size: var(--font-size-3);
 	color: var(--text-tertiary);
 }
 .chat-page .chat-ghost__typed {
@@ -388,35 +391,33 @@
 	background: none;
 	color: var(--text-primary);
 	font: inherit;
-	font-size: var(--font-size-3);
 	caret-color: var(--accent);
 	caret-shape: block;
 	outline: none;
 }
-/* THE PROMPT'S CONFIG (configure_prompt, the page's `p10k configure`):
-   data-p10k-* on <html> (look.ts applyPrompt; ChatPreset before first
-   paint). Lean, two lines, transient, the theme's accent is the default
-   above; each attribute below is a departure from it. */
-
-/* ❯'s colour, an xterm index (--p10k-accent, its #rrggbb), held to what
-   reads on the paper: no lighter than --p10k-ink-max on a light one, no
-   darker than --p10k-ink-min on a dark one (night; paper in the dark
-   theme). A browser without relative colours keeps the theme's accent. */
-[data-theme][data-preset][data-p10k-accent] {
-	--p10k-ink-max: 0.55;
-	--p10k-ink-min: 0.75;
-	--accent: oklch(from var(--p10k-accent) min(l, var(--p10k-ink-max)) c h);
+.chat-page .chat-input::placeholder {
+	color: var(--text-tertiary);
+	opacity: 1;
 }
-[data-theme][data-preset="night"][data-p10k-accent],
-[data-theme="dark"][data-preset="paper"][data-p10k-accent] {
-	--accent: oklch(from var(--p10k-accent) max(l, var(--p10k-ink-min)) c h);
+/* THE PROMPT'S OTHER LOOK (configure_prompt, the page's `p10k`):
+   data-p10k-style="rainbow" on <html> (look.ts applyPrompt; ChatPreset
+   before first paint). Lean, above, is the default. Rainbow is one line:
+   who and where on the prompt's own line, before ❯, as filled blocks, each
+   cut to an arrow (--p10k-notch deep) into the next, as p10k's powerline
+   separators, padded clear of the cut; the accent tints the first, washes
+   the rest. The right side (status, time, clock) and the bracket go. */
+[data-p10k-style="rainbow"] .chat-page .chat-form {
+	grid-template-columns: auto auto minmax(0, 1fr);
+	padding-inline-start: var(--space-2);
 }
-
-/* Rainbow: the status line's segments as filled blocks, each cut to an
-   arrow (--p10k-notch deep) into the next, as p10k's powerline separators,
-   padded clear of the cut. The accent tints the first; washes the rest. */
+[data-p10k-style="rainbow"] .chat-page .chat-form::before,
+[data-p10k-style="rainbow"] .chat-page :is(.chat-seg__fill, .chat-seg__fill ~ .chat-seg) {
+	display: none;
+}
 [data-p10k-style="rainbow"] .chat-page .chat-status-line {
 	--p10k-notch: 0.6ch;
+	grid-column: 1;
+	align-self: center;
 	gap: 0;
 	overflow: hidden;
 }
@@ -434,97 +435,11 @@
 [data-p10k-style="rainbow"] .chat-page .chat-seg--dir {
 	background: var(--wash-2);
 }
-/* The right side's arrows point back, as p10k's right prompt's do. */
-[data-p10k-style="rainbow"] .chat-page .chat-seg__fill ~ .chat-seg {
-	clip-path: polygon(var(--p10k-notch) 0, 100% 0, calc(100% - var(--p10k-notch)) 50%, 100% 100%, var(--p10k-notch) 100%, 0 50%);
-}
-[data-p10k-style="rainbow"] .chat-page .chat-seg__fill ~ .chat-seg--clock {
-	padding-inline-end: 0.5ch;
-	clip-path: polygon(var(--p10k-notch) 0, 100% 0, 100% 100%, var(--p10k-notch) 100%, 0 50%);
-}
-[data-p10k-style="rainbow"] .chat-page .chat-seg__fill {
-	margin-inline: 0.5ch;
-}
-
-/* One line: who and where on the prompt's own line, before ❯; the right
-   side (status, time, clock) and the bracket go. */
-[data-p10k-lines="1"] .chat-page .chat-form {
-	grid-template-columns: auto auto minmax(0, 1fr);
-	padding-inline-start: var(--space-2);
-}
-[data-p10k-lines="1"] .chat-page .chat-form::before,
-[data-p10k-lines="1"] .chat-page :is(.chat-seg__fill, .chat-seg__fill ~ .chat-seg) {
-	display: none;
-}
-[data-p10k-lines="1"] .chat-page .chat-status-line {
-	grid-column: 1;
-	align-self: center;
-}
-[data-p10k-lines="1"] .chat-page .chat-label {
+[data-p10k-style="rainbow"] .chat-page .chat-label {
 	grid-column: 2;
 }
-[data-p10k-lines="1"] .chat-page :is(.chat-emoji, .chat-field) {
+[data-p10k-style="rainbow"] .chat-page .chat-field {
 	grid-column: 3;
-}
-
-/* Transient off: each answered question keeps its whole prompt, who and
-   where before its ❯. */
-[data-p10k-transient="off"] .chat-page .chat-echo .chat-prompt::before {
-	content: "guest@tristan ~/chat ";
-	color: var(--text-secondary);
-}
-
-/* The wizard: its questions, their choices as keys, and each answer left
-   behind as a line. */
-.chat-page .chat-p10k-q {
-	margin: var(--space-3) 0 0;
-	color: var(--text-primary);
-}
-.chat-page .chat-p10k-choices {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-1) var(--space-3);
-}
-.chat-page .chat-p10k-choice {
-	display: inline-flex;
-	align-items: center;
-	gap: 1ch;
-	font: inherit;
-	font-size: var(--font-size-0);
-	color: var(--text-secondary);
-	background: none;
-	border: 0;
-	padding: var(--space-1) 0;
-	cursor: pointer;
-}
-.chat-page .chat-p10k-choice:hover,
-.chat-page .chat-p10k-choice:focus-visible {
-	color: var(--text-primary);
-}
-.chat-page .chat-p10k-choice:focus-visible {
-	outline: var(--focus-ring);
-	outline-offset: var(--focus-ring-offset);
-}
-.chat-page .chat-p10k-swatch {
-	inline-size: 1ch;
-	block-size: 1ch;
-	border-radius: var(--radius-box);
-	background: var(--swatch);
-}
-.chat-page .chat-p10k-answer {
-	margin: 0;
-	color: var(--text-secondary);
-}
-
-/* A phone zooms into an input under 16px when it's focused, so on a
-   touch screen the prompt line is 16px, and the questions echoed above
-   it (and the one queued) match it. */
-@media (pointer: coarse) {
-	.chat-page .chat-form,
-	.chat-page .chat-echo,
-	.chat-page .chat-queued {
-		font-size: var(--font-size-3);
-	}
 }
 
 /* The page's own controls take the DS focus ring (control.css's). */
@@ -540,16 +455,41 @@
 .chat-page .chat-suggest:empty {
 	display: none;
 }
+/* The opening's plain line over the first suggestions, until the
+   conversation starts (and again after `clear`). */
+.chat-page .chat-intro-line {
+	margin: var(--space-3) 0 0;
+	font-size: var(--font-size-0);
+	color: var(--text-secondary);
+}
+.chat-page .chat-log:not(:empty) ~ .chat-intro-line {
+	display: none;
+}
 .chat-page .chat-suggest {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0 var(--space-4);
 	margin-block: var(--space-1) var(--space-4);
 }
+/* The suggestions in the prompt's accent, so they stand apart from the
+   answers' grey: as light a mix of the accent as keeps 12px text at 4.5:1
+   on the paper (measured per preset). On the light papers the accent alone
+   is ~3:1, so it's mixed toward the ink (70%: 4.6–4.7:1); on night, a tint
+   toward the paper (70%: 4.6:1); paper in the dark theme, nearly the
+   accent itself (95%: 4.9:1). Hover and focus take the accent whole. */
+.chat-page {
+	--chat-chip: color-mix(in oklab, var(--accent) 70%, var(--text-primary));
+}
+[data-preset="night"] .chat-page {
+	--chat-chip: color-mix(in oklab, var(--accent) 70%, var(--background));
+}
+[data-theme="dark"][data-preset="paper"] .chat-page {
+	--chat-chip: color-mix(in oklab, var(--accent) 95%, var(--background));
+}
 .chat-page .chat-suggestion {
 	font: inherit;
 	font-size: var(--font-size-0);
-	color: var(--text-secondary);
+	color: var(--chat-chip);
 	background: none;
 	border: 0;
 	padding: var(--space-1) 0;
@@ -559,7 +499,7 @@
 }
 .chat-page .chat-suggestion:hover,
 .chat-page .chat-suggestion:focus-visible {
-	color: var(--text-primary);
+	color: var(--accent);
 }
 /* The mark isn't part of the button's name (the alt text after the
    slash). */
@@ -620,13 +560,14 @@
 	overflow-wrap: anywhere;
 }
 /* A skeleton card (cards/skeleton.ts): a kind not designed yet, its
-   data dumped as nested term/value lists. Plain on purpose. */
+   data dumped as nested term/value lists. Plain on purpose, in the
+   terminal's face, so /chat needs no other mono. */
 .chat-page .chat-skeleton-data {
 	display: grid;
 	grid-template-columns: max-content minmax(0, 1fr);
 	gap: var(--space-1) var(--space-3);
 	margin: 0;
-	font-family: var(--font-code);
+	font-family: var(--font-terminal);
 	font-size: var(--font-size-0);
 }
 .chat-page .chat-skeleton-data dt {
@@ -809,15 +750,6 @@ html:has(.chat-sheet) {
 	border-radius: var(--space-1);
 	background: var(--text-tertiary);
 }
-.chat-sheet__back {
-	grid-column: 1;
-	justify-self: start;
-	cursor: pointer;
-}
-/* The DS arrow points forward; back is the way it doesn't. */
-.chat-sheet__back svg {
-	scale: -1 1;
-}
 .chat-sheet__close {
 	grid-column: 3;
 	justify-self: end;
@@ -852,10 +784,8 @@ html:has(.chat-sheet) {
    carries the sheet's top from the peek's line to the inset and back, each
    picture pinned to that top edge, at full size (no crossfade, which would
    show the chat through the sheet). Under it the page crossfades: the chat
-   to the chat dimmed behind the tray, and back. NEXT and PREV, between the
-   index and a post inside the open tray: the tray stays put and its content
-   (named chat-tray-body for these moves only) slides out one way as the new
-   slides in. Every other navigation keeps the browser's crossfade; under
+   to the chat dimmed behind the tray, and back. Every other navigation (a
+   post picked from the index, too) keeps the browser's crossfade; under
    reduced motion nothing moves (--duration-settle is 0s, and the rule
    below). Here, not in a layout, because a move's pseudo-elements are
    styled by the page arriving: the move down arrives at /chat. */
@@ -866,48 +796,9 @@ html[data-sheet-motion]::view-transition-group(chat-sheet) {
 	animation-duration: var(--duration-settle);
 	animation-timing-function: var(--ease-standard);
 }
-html:is([data-sheet-motion="up"], [data-sheet-motion="down"])::view-transition-old(chat-sheet),
-html:is([data-sheet-motion="up"], [data-sheet-motion="down"])::view-transition-new(chat-sheet) {
+html[data-sheet-motion]::view-transition-old(chat-sheet),
+html[data-sheet-motion]::view-transition-new(chat-sheet) {
 	animation: none;
-}
-html:is([data-sheet-motion="next"], [data-sheet-motion="prev"]) .chat-sheet__scroll {
-	view-transition-name: chat-tray-body;
-}
-@keyframes tray-out-start {
-	to {
-		opacity: 0;
-		transform: translateX(-25%);
-	}
-}
-@keyframes tray-in-end {
-	from {
-		opacity: 0;
-		transform: translateX(25%);
-	}
-}
-@keyframes tray-out-end {
-	to {
-		opacity: 0;
-		transform: translateX(25%);
-	}
-}
-@keyframes tray-in-start {
-	from {
-		opacity: 0;
-		transform: translateX(-25%);
-	}
-}
-html[data-sheet-motion="next"]::view-transition-old(chat-tray-body) {
-	animation: tray-out-start var(--duration-swap) var(--ease-standard) both;
-}
-html[data-sheet-motion="next"]::view-transition-new(chat-tray-body) {
-	animation: tray-in-end var(--duration-swap) var(--ease-standard) both;
-}
-html[data-sheet-motion="prev"]::view-transition-old(chat-tray-body) {
-	animation: tray-out-end var(--duration-swap) var(--ease-standard) both;
-}
-html[data-sheet-motion="prev"]::view-transition-new(chat-tray-body) {
-	animation: tray-in-start var(--duration-swap) var(--ease-standard) both;
 }
 @media (prefers-reduced-motion: reduce) {
 	html[data-sheet-motion]::view-transition-group(*),
@@ -915,54 +806,4 @@ html[data-sheet-motion="prev"]::view-transition-new(chat-tray-body) {
 	html[data-sheet-motion]::view-transition-new(*) {
 		animation: none;
 	}
-}
-
-/* THE FIRST STEPS (src/chat/voice.ts). data-chat-stage on <html>. At
-   "tap" the prompt line holds the emoji keys where its input will be: one
-   line of them after the prompt, never wrapping (a key that doesn't fit is
-   clipped away). At "emoji" the input takes their place, and at "type"
-   the suggestions come. */
-.chat-page .chat-emoji {
-	display: flex;
-	flex: 1;
-	flex-wrap: nowrap;
-	align-self: center;
-	min-width: 0;
-	overflow: hidden;
-}
-.chat-page .chat-emoji__key {
-	flex: none;
-	min-width: calc(var(--font-size-4) + 2 * var(--space-1));
-	min-height: calc(var(--font-size-4) + 2 * var(--space-2));
-	padding: var(--space-1);
-	font-size: var(--font-size-4);
-	line-height: 1;
-	background: none;
-	border: 0;
-	border-radius: var(--radius-box);
-	cursor: pointer;
-	transition: transform var(--duration-standard) var(--ease-standard);
-}
-.chat-page .chat-emoji__key:hover {
-	transform: translateY(-2px);
-}
-.chat-page .chat-emoji__key:focus-visible {
-	outline: var(--focus-ring);
-	outline-offset: calc(-1 * var(--focus-ring-offset));
-}
-.chat-page .chat-nudge {
-	margin: 0;
-	font-size: var(--font-size-4);
-}
-.chat-page .chat-nudge:empty {
-	display: none;
-}
-[data-chat-stage="tap"] .chat-page .chat-input,
-:is([data-chat-stage="emoji"], [data-chat-stage="type"]) .chat-page :is(.chat-emoji, .chat-nudge),
-:is([data-chat-stage="tap"], [data-chat-stage="emoji"]) .chat-page .chat-suggest {
-	display: none;
-}
-/* Before step 2 an answer is emoji alone: no tool lines. */
-.chat-page .chat-turn:is([data-step="0"], [data-step="1"]) .chat-tool {
-	display: none;
 }

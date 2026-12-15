@@ -72,7 +72,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   /* Both faces ship discrete cuts — DM Sans 400/500/700, Roboto Mono
-     300/400/500 — and a request between them must land on a real one, not a
+     400/500 — and a request between them must land on a real one, not a
      smeared faux bold. So refuse the synthesis: emphasis is a cut the family
      has (the roles name it) or it is colour and size. */
   font-synthesis-weight: none;

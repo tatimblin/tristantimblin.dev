@@ -7,16 +7,17 @@
 // swap, while a middle click, a new tab, no JS or a reload still land on a
 // real page that finds the line from its `?q=`.
 //
+// A post picked from the index opens the same sheet a quote card does: the
+// index's link replaces it in history, so the post closes to the chat.
+//
 // The moves are told apart by their two ends alone, never by history state:
-// /chat → a tray page is the tray coming UP from its peek, a tray page →
-// /chat is it going DOWN to it, the index → a post is NEXT inside the open
-// tray, and a post → the index is PREV. `data-sheet-motion` = up | down |
-// next | prev on <html> picks the view transition's animation for those
-// moves only (src/chat/chat.css); every other navigation keeps the site's
-// crossfade. It's set on the page being left before the view transition
-// captures it (`astro:before-preparation`; the in-tray moves name the
-// tray's content in the old picture too), and on the arriving document on
-// the swap, which copies the new document's root attributes.
+// /chat → a tray page is the tray coming UP from its peek, and a tray page →
+// /chat is it going DOWN to it. `data-sheet-motion` = up | down on <html>
+// picks the view transition's animation for those moves only
+// (src/chat/chat.css); every other navigation keeps the site's crossfade.
+// It's set on the page being left before the view transition captures it
+// (`astro:before-preparation`), and on the arriving document on the swap,
+// which copies the new document's root attributes.
 //
 // Loaded by both ends (page.ts on /chat, tray.ts on the tray's pages), and
 // nowhere else: it imports nothing of the router, so no other page pays for
@@ -47,14 +48,12 @@ export function articlePath(a: { slug: string; anchor?: string; text?: string })
 	return `/chat/${a.slug}/${q}${hash}`;
 }
 
-export type SheetMove = "up" | "down" | "next" | "prev";
+export type SheetMove = "up" | "down";
 
 /** Which of the tray's moves a navigation is, by its two ends. */
 export function sheetMove(from: Pick<URL, "pathname">, to: Pick<URL, "pathname">): SheetMove | null {
 	if (isChat(from.pathname) && isTray(to.pathname)) return "up";
 	if (isTray(from.pathname) && isChat(to.pathname)) return "down";
-	if (isWriting(from.pathname) && articleSlug(to.pathname)) return "next";
-	if (articleSlug(from.pathname) && isWriting(to.pathname)) return "prev";
 	return null;
 }
 
@@ -79,10 +78,8 @@ export function followLink(path: string) {
 
 /** For each tray entry in this document's history (the router's `index` in
  *  history.state): the entry of the chat the tray came up over, so a close
- *  from any depth goes back to it, and whether the entry just before it is
- *  the index the post was picked from. */
+ *  from any depth goes back to it. */
 const chatUnder = new Map<number, number>();
-const pickedFromIndex = new Set<number>();
 const entry = () => {
 	const i = (history.state as { index?: unknown } | null)?.index;
 	return typeof i === "number" ? i : null;
@@ -95,12 +92,6 @@ export function chatBehind(): number | null {
 	const chat = i === null ? undefined : chatUnder.get(i);
 	return chat === undefined || i === null ? null : i - chat;
 }
-
-/** Whether Back from here is the index this post was picked from. */
-export const backIsWriting = () => {
-	const i = entry();
-	return i !== null && pickedFromIndex.has(i);
-};
 
 /** Closes the tray to its peek: back through history to the chat it came up
  *  over, as left; else (loaded directly) on to /chat/ as a link. */
@@ -137,11 +128,12 @@ export function watchSheetMoves() {
 		pending = null;
 		const i = entry();
 		if (!p || i === null || p.type === "traverse") return;
+		// Read before the delete: a replace (a post picked from the index)
+		// keeps its entry's index.
+		const under = p.at === null ? undefined : chatUnder.get(p.at);
 		chatUnder.delete(i);
-		pickedFromIndex.delete(i);
 		if (!isTray(p.to.pathname) || p.at === null) return;
 		if (isChat(p.from.pathname)) chatUnder.set(i, p.at);
-		else if (isTray(p.from.pathname) && chatUnder.has(p.at)) chatUnder.set(i, chatUnder.get(p.at)!);
-		if (isWriting(p.from.pathname) && articleSlug(p.to.pathname) && p.type === "push") pickedFromIndex.add(i);
+		else if (isTray(p.from.pathname) && under !== undefined) chatUnder.set(i, under);
 	});
 }

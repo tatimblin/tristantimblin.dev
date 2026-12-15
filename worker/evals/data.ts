@@ -15,7 +15,7 @@ import { dataStub, ridesOf } from "../test-support/data-stub";
 import type { PostEntry } from "@whois/domain/posts";
 import { postsIndex } from "../src/sources/posts";
 import { searchPosts, type SearchArgs, type SearchResult } from "../src/sources/posts-search";
-import { readWriting, type WritingResult } from "../src/sources/posts-writing";
+import { readWriting, type WritingResult } from "../src/sources/posts-search";
 import { recentMonths } from "@whois/chat-protocol/format";
 import { WEEKS_AGO } from "../src/capabilities/rides";
 

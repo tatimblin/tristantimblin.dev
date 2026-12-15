@@ -9,16 +9,16 @@
 //   ┆ shared on this link for 24h  ┆
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
-import { z } from "zod";
+import * as z from "zod/mini";
 import { Preset, SHARED_FOR } from "../session";
 import { defineCard } from "./define";
 
 export const ThemeData = z.object({
 	preset: Preset,
 	/** True when the change went to a session (its link shows it). */
-	shared: z.boolean().default(false),
+	shared: z._default(z.boolean(), false),
 	/** When the session forgets it, ms since the epoch. */
-	expiresAt: z.number().int().positive().optional(),
+	expiresAt: z.optional(z.int().check(z.positive())),
 });
 export type ThemeData = z.infer<typeof ThemeData>;
 

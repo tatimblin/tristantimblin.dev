@@ -204,8 +204,10 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 	const heading = open.find((e) => e.type === "heading") as HeadingEvent;
 	expect(heading.runs.map((r) => r.text).join("")).toBe("Hi, I'm an uploaded copy of Tristan. So far I know one thing about him: his coffee.");
 	const ev = await all(ask("How much coffee", src, { today: TODAY, registry: reg }));
-	expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "done"]);
+	expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
 	expect(ev[5]).toMatchObject({ delta: "I've had 3 cups today." });
+	// Its one question asked, only help is left to offer.
+	expect(ev[6]).toMatchObject({ items: [{ id: "help" }] });
 	expect(ev[4]).toMatchObject({ sticker: "mug" });
 	const help = await all(ask("help", src, { today: TODAY, registry: reg }));
 	expect(help.find((e) => e.type === "text")).toMatchObject({ delta: "Ask about how many coffees I've had. More of me is still uploading." });
@@ -222,5 +224,55 @@ test("the site's opening and help copy, derived, read as before", async () => {
 	const help = await all(ask("help", src, { today: TODAY }));
 	expect(help[2]).toMatchObject({
 		delta: "Ask about my Bay Wheels rides, all time or a month like November, what I'm playing on Spotify, who I am, what I do and where to find me, how many days I trained at the gym this week, what I'm seeing next at the movies, or what I've written and the demos I've made. More of me is still uploading.",
+	});
+});
+
+describe("what to offer next (registry next)", () => {
+	const PREFER = ["rides.lifetime", "music.now", "profile.work", "movies.next", "posts.latest"];
+	const ran = (name: string, input: Record<string, unknown>) => [{ call: REGISTRY.call(name, input, TODAY)! }];
+	const labels = (r: { label: string }[]) => r.map((x) => x.label);
+	const topicOf = (label: string) => {
+		const f = REGISTRY.suggestion(label, TODAY);
+		return f && "calls" in f ? f.calls[0]!.name : "help";
+	};
+
+	test("after the bike chip: mostly bike questions, then other topics, never the one asked", () => {
+		const next = labels(REGISTRY.next(ran("rides", {}), TODAY, [], PREFER));
+		expect(next).toEqual(["how much did you ride this week?", "how much did you ride last month?", "what was your best day ever?", "what are you listening to?", "what do you do?"]);
+		expect(next).not.toContain("how far have you biked?");
+		expect(next.slice(0, 3).map(topicOf)).toEqual(["rides", "rides", "rides"]);
+	});
+
+	test("never a question asked earlier in the conversation, typed or clicked", () => {
+		const before = ["how much did you ride this week?", "what are you listening to?"].map((q) => (REGISTRY.suggestion(q, TODAY) as { calls: [never] }).calls[0]);
+		const next = labels(REGISTRY.next(ran("rides", {}), TODAY, before, PREFER));
+		expect(next).not.toContain("how much did you ride this week?");
+		expect(next).not.toContain("what are you listening to?");
+		expect(next).not.toContain("how far have you biked?");
+		expect(next).toHaveLength(5);
+	});
+
+	test("when the topic's questions run out, all of them are other topics'", () => {
+		const asked = ["how much did you ride this week?", "how much did you ride last month?", "what was your best day ever?"];
+		const before = asked.map((q) => (REGISTRY.suggestion(q, TODAY) as { calls: [never] }).calls[0]);
+		const next = REGISTRY.next(ran("rides", {}), TODAY, before, PREFER);
+		expect(next.map((n) => topicOf(n.label)).filter((t) => t === "rides")).toEqual([]);
+		expect(next).toHaveLength(5);
+	});
+
+	test("movies and the gym have deeper questions of their own", () => {
+		expect(labels(REGISTRY.next(ran("movies", { when: "next" }), TODAY, [], PREFER)).slice(0, 2)).toEqual(["what movies have you seen lately?", "what's the last movie you saw?"]);
+		expect(labels(REGISTRY.next(ran("activity", { source: "gym", measure: "days", period: "this_week" }), TODAY, [], PREFER)).slice(0, 3)).toEqual([
+			"how many days did you train last week?",
+			"how many workouts did you do this week?",
+			"how many GitHub contributions this week?",
+		]);
+	});
+
+	test("nothing run: the topics' questions in the preferred order; every offer is free", () => {
+		const first = REGISTRY.next([], TODAY, [], PREFER);
+		expect(first.map((n) => n.id)).toEqual(PREFER);
+		for (const r of [ran("rides", {}), ran("movies", { when: "recent" }), ran("profile", { topic: "work" }), ran("activity", { source: "code", measure: "contributions", period: "this_week" })])
+			for (const n of REGISTRY.next(r, TODAY, [], PREFER)) expect(REGISTRY.isSuggestion(n.label, TODAY)).toBe(true);
 	});
 });

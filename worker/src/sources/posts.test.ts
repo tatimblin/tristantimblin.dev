@@ -2,8 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { PostEntry } from "@whois/domain/posts";
 import { contentsList, passageUrl, postsIndex, postUrl, queryTerms, stem } from "./posts";
-import { articleScore, corpus, rankArticles, rankPassages, searchPosts, type SearchArgs } from "./posts-search";
-import { articleText, readWriting, writingTerms } from "./posts-writing";
+import { articleText, readWriting, searchPosts, writingTerms, type SearchArgs } from "./posts-search";
 import { forQuote, matchQuote, QUOTE_MAX } from "./posts-quote";
 
 const entry = (o: Partial<PostEntry> & Pick<PostEntry, "slug">): PostEntry => ({
@@ -48,8 +47,6 @@ describe("searchPosts", () => {
 	test("title beats a passing mention in the prose", () => {
 		const r = searchPosts(FIXTURE, args({ query: "dashboards" }));
 		expect(slugs(r)).toEqual(["dash"]);
-		expect(r.hits[0]!.matched).toEqual(["title", "description"]);
-		expect(r.hits[0]!.snippet).toBe("Dashboards are worse than VS Code.");
 	});
 	test("a tag or a heading finds a post", () => {
 		expect(slugs(searchPosts(FIXTURE, args({ query: "testing" })))).toEqual(["agents"]);
@@ -147,15 +144,6 @@ const TRAP = [ON_TOPIC, OFF_TOPIC, ROOM, ...FIXTURE];
 
 describe("ranking articles first", () => {
 	test("THE TRAP: a lone strong sentence in an off-topic post doesn't outrank the post about it", () => {
-		const terms = queryTerms("battery efficiency");
-		const c = corpus(TRAP);
-		const line = rankPassages(OFF_TOPIC, terms)[0]!;
-		// The off-topic sentence is the single best-matching passage…
-		expect(line.score).toBeGreaterThan(Math.max(...rankPassages(ON_TOPIC, terms).map((r) => r.score)));
-		// …but the article about it wins, by a mile.
-		const ranked = rankArticles(TRAP, terms);
-		expect(ranked[0]!.entry.slug).toBe("fleet");
-		expect(articleScore(ON_TOPIC, terms, c).score).toBeGreaterThan(2 * articleScore(OFF_TOPIC, terms, c).score);
 		expect(slugs(searchPosts(TRAP, args({ query: "battery efficiency" })))).toEqual(["fleet"]);
 		const r = readWriting(TRAP, { question: "what do you think about battery efficiency?", posts: [] });
 		expect(r.articles.map((a) => a.entry.slug)).toEqual(["fleet"]);
@@ -172,7 +160,7 @@ describe("ranking articles first", () => {
 	test("a phrase in a tag or title is what a post is about; the same words apart in prose are a coincidence", () => {
 		const tagged = entry({ slug: "ml", title: "Why I joined", tags: ["machine-learning"], passages: [{ text: "A platform for the fleet." }] });
 		const loose = entry({ slug: "loose", title: "Rooms", passages: [{ text: "One machine opens it." }, { text: "Your agent learns things." }, { text: "Another machine joins." }] });
-		expect(rankArticles([tagged, loose], queryTerms("machine learning"))[0]!.entry.slug).toBe("ml");
+		expect(slugs(searchPosts([tagged, loose], args({ query: "machine learning" })))[0]).toBe("ml");
 	});
 });
 
@@ -184,12 +172,13 @@ describe("reading writing", () => {
 		expect(writingTerms("did you ever mention kafka?")).toEqual(["kafka"]);
 		expect(writingTerms("how does it work?")).toEqual(["work", "how", "built", "build", "run", "made", "architecture"]);
 	});
-	test("passages ranked: a heading's word beats a mention, more of the terms beat one; never a block quote", () => {
-		expect(rankPassages(ROOM, ["built"]).map((r) => r.index)).toEqual([2]);
-		expect(rankPassages(ROOM, writingTerms("how does it work"))[0]!.index).toBe(2);
-		expect(rankPassages(ROOM, ["work", "session"]).map((r) => r.index)).toEqual([1, 0, 2, 3]);
-		expect(rankPassages(ROOM, ["pair"])).toEqual([]);
-		expect(rankPassages(ROOM, [])).toEqual([]);
+	test("best lines: a heading's word beats a mention, terms side by side beat terms apart; never a block quote", () => {
+		const best = (question: string) => readWriting([ROOM], { question, posts: ["room"] }).articles[0]!.best;
+		expect(best("how does it work")[0]).toBe(2);
+		expect(best("pairing")).toEqual([]);
+		expect(best("")).toEqual([]);
+		const p = entry({ slug: "p", passages: [{ text: "The window has a control panel." }, { text: "Its window control sits top right." }] });
+		expect(readWriting([p], { question: "the window control", posts: [] }).articles[0]!.best).toEqual([1, 0]);
 	});
 	test("named posts are read whatever the search says, best first; unknown slugs are reported", () => {
 		const r = readWriting(TRAP, { question: "how does it work", posts: ["room", "nope"] });

@@ -9,27 +9,27 @@
 //   ┆ Drama                          ┆
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
-import { z } from "zod";
+import * as z from "zod/mini";
 import { longDate } from "../format";
 import { defineCard } from "./define";
 import { HttpsUrl, IsoDate, WidgetName } from "./schema";
 
 export const FilmData = z.object({
-	name: WidgetName.optional(),
+	name: z.optional(WidgetName),
 	/** The header: "AMC · next", "AMC · seen". */
-	title: z.string().min(1),
+	title: z.string().check(z.minLength(1)),
 	/** The film's name. */
-	film: z.string().min(1),
+	film: z.string().check(z.minLength(1)),
 	/** Seen already, or booked ahead. */
 	when: z.enum(["seen", "upcoming"]),
 	/** The showing's day: "2026-11-21", "Saturday". */
 	date: IsoDate,
-	day: z.string().min(1),
-	genre: z.string().min(1).optional(),
+	day: z.string().check(z.minLength(1)),
+	genre: z.optional(z.string().check(z.minLength(1))),
 	/** The poster, 2:3, hotlinked (TMDB's image CDN or AMC's). */
-	poster: HttpsUrl.optional(),
+	poster: z.optional(HttpsUrl),
 	/** The film's IMDb page. */
-	href: HttpsUrl.optional(),
+	href: z.optional(HttpsUrl),
 });
 export type FilmData = z.infer<typeof FilmData>;
 

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { test, expect, chromium, type Page } from "./fixtures/test";
+import { token } from "./fixtures/tokens";
 
 /**
  * THE BLOG: /txt, ITS TAG PAGES, AND A POST.
@@ -601,6 +602,8 @@ const luminance = (
 	}, [selector, prop] as const);
 
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
+/** A colour token as the page resolves it. */
+const tokenOf = (page: Page, name: string) => token(page.locator("body"), name);
 
 test.describe("/txt/<slug> — the post page", () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
@@ -706,19 +709,25 @@ test.describe("/txt/<slug> — the post page", () => {
 	test("an animated hero plays like a GIF (its still under reduced motion), in the still's box; the card is its own", async ({
 		page,
 	}) => {
-		const hero = page.locator("[data-post-hero] img");
-		// What the browser actually drew, and how big.
-		const drawn = () => hero.evaluate((img: HTMLImageElement) => img.currentSrc);
+		const hero = page.locator("[data-post-hero] video");
+		const state = () =>
+			hero.evaluate((v: HTMLVideoElement) => ({ paused: v.paused, time: v.currentTime }));
 
 		await page.goto(ANIMATED_HERO);
-		await expect(hero).toHaveJSProperty("complete", true);
-		expect(await drawn()).toMatch(/\/_astro\/subhumans-loop\.[^/]*\.avif$/);
-		// No controls: an <img>, eager and first, sized by the still.
-		await expect(hero).toHaveAttribute("fetchpriority", "high");
+		// A muted, looped, inline clip from the media bucket, no controls, its
+		// AVIF still as the poster, sized by the still.
+		await expect(hero).toHaveAttribute("src", /^https:\/\/media\.tristantimblin\.dev\/videos\/subhumans-loop\.[0-9a-f]{8}\.mp4$/);
+		await expect(hero).toHaveAttribute("poster", /\/_astro\/subhumans-loop-still\.[^/]*\.avif$/);
+		await expect(hero).toHaveJSProperty("muted", true);
+		await expect(hero).toHaveJSProperty("loop", true);
+		await expect(hero).toHaveJSProperty("controls", false);
+		await expect(hero).toHaveAttribute("playsinline", "");
+		await expect(hero).toHaveAttribute("aria-label", /Two Claude Code sessions/);
 		await expect(hero).toHaveAttribute("width", "1600");
 		await expect(hero).toHaveAttribute("height", "1000");
-		await expect(hero).toHaveAttribute("src", /\/_astro\/subhumans-loop\.[^/]*\.webp$/);
-		const moving = await box(page, "[data-post-hero] img");
+		await expect.poll(async () => (await state()).paused).toBe(false);
+		await expect.poll(async () => (await state()).time).toBeGreaterThan(0);
+		const moving = await box(page, "[data-post-hero] video");
 		expect(Math.abs(moving.width / moving.height - 1.6)).toBeLessThan(0.01);
 		// The social card is the PNG still, not the loop's opening frame.
 		await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
@@ -726,11 +735,21 @@ test.describe("/txt/<slug> — the post page", () => {
 			/\/_astro\/subhumans-terminal\.[^/]*\.jpg$/,
 		);
 
+		// Reduced motion: the poster, and the clip never fetched.
+		// (Off the page first, so the playing clip's last range requests are not
+		// counted against the next load.)
+		await page.goto("about:blank");
 		await page.emulateMedia({ reducedMotion: "reduce" });
-		await page.reload();
-		await expect(hero).toHaveJSProperty("complete", true);
-		expect(await drawn()).toMatch(/\/_astro\/subhumans-loop-still\.[^/]*\.avif$/);
-		const still = await box(page, "[data-post-hero] img");
+		const fetched: string[] = [];
+		page.on("request", (r) => {
+			if (r.url().includes("subhumans-loop")) fetched.push(r.url());
+		});
+		await page.goto(ANIMATED_HERO);
+		await page.waitForTimeout(500);
+		expect(await state()).toEqual({ paused: true, time: 0 });
+		expect(fetched.filter((u) => u.endsWith(".mp4"))).toEqual([]);
+		expect(fetched.some((u) => u.endsWith(".avif"))).toBe(true);
+		const still = await box(page, "[data-post-hero] video");
 		expect(Math.abs(still.height - moving.height)).toBeLessThanOrEqual(1);
 	});
 
@@ -846,7 +865,6 @@ test.describe("/txt/<slug> — the post page", () => {
 			];
 		});
 		expect(linkInk).toBe(token);
-		expect(linkInk).toBe("rgb(2, 118, 253)");
 		expect(linkInk).not.toBe(ink);
 		await expect(link).toHaveCSS("text-decoration-line", "underline");
 		await expect(link).toHaveCSS("text-underline-offset", "2px");
@@ -859,7 +877,7 @@ test.describe("/txt/<slug> — the post page", () => {
 		const code = body.locator(":not(pre) > code").first();
 		await expect(code).toHaveCSS("border-top-width", "0px");
 		await expect(code).toHaveCSS("border-top-left-radius", "2.5px");
-		await expect(code).toHaveCSS("background-color", "rgb(241, 244, 247)");
+		await expect(code).toHaveCSS("background-color", await tokenOf(page, "--code-bg"));
 
 		// The fence: a Card — its header row, then the code as its body.
 		const fig = body.locator("figure.ds-prose-code.ds-card");
@@ -874,8 +892,8 @@ test.describe("/txt/<slug> — the post page", () => {
 		// The code on its slab: --code-bg / --code-fg (the first wash and black
 		// ink on cream), filling the card square, the card's edge its only edge.
 		const pre = fig.locator("pre.astro-code");
-		await expect(pre).toHaveCSS("background-color", "rgb(241, 244, 247)");
-		await expect(pre).toHaveCSS("color", "rgb(0, 0, 0)");
+		await expect(pre).toHaveCSS("background-color", await tokenOf(page, "--code-bg"));
+		await expect(pre).toHaveCSS("color", await tokenOf(page, "--code-fg"));
 		await expect(pre).toHaveCSS("border-top-width", "0px");
 		await expect(pre).toHaveCSS("border-top-left-radius", "0px");
 		// It bleeds like a figure: wider than a paragraph.
@@ -1015,7 +1033,18 @@ test.describe("/txt/<slug> — the post page", () => {
 		await expect(page.locator(preSel)).toHaveCSS("border-top-width", "0px");
 		expect(await luminance(page, preSel)).toBeLessThan(await luminance(page, "body"));
 		// The link lifted for the dark page, still the link token.
-		await expect(page.locator(".ds-prose-section__body a").first()).toHaveCSS("color", "rgb(92, 165, 255)");
+		const lightLink = await page.evaluate(() => {
+			const probe = document.createElement("span");
+			probe.setAttribute("data-theme", "light");
+			probe.style.color = "var(--link-color)";
+			document.body.append(probe);
+			const c = getComputedStyle(probe).color;
+			probe.remove();
+			return c;
+		});
+		const darkLink = await tokenOf(page, "--link-color");
+		expect(darkLink).not.toBe(lightLink);
+		await expect(page.locator(".ds-prose-section__body a").first()).toHaveCSS("color", darkLink);
 	});
 
 	test("accessibility basics: one h1, a labelled index, machine-readable dates", async ({

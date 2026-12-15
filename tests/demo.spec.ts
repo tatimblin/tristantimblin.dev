@@ -20,6 +20,20 @@ import { assetBase, embedUrls, realDist, serveEmbed, src } from "./fixtures/embe
  *     number; in the feed and the sitemap; a draft in none of them.
  */
 
+/** The demos in src/content/demos, by slug: the published, and the drafts
+ *  (`draft: true`). */
+async function demoFiles() {
+	const dir = join(import.meta.dirname, "../src/content/demos");
+	const published: string[] = [];
+	const drafts: string[] = [];
+	for (const file of await readdir(dir)) {
+		if (!/\.mdx?$/.test(file)) continue;
+		const text = await readFile(join(dir, file), "utf8");
+		(/^draft:\s*true\s*$/m.test(text) ? drafts : published).push(file.replace(/\.mdx?$/, ""));
+	}
+	return { published, drafts };
+}
+
 const DEMO = "/demo/sutro/";
 const frame = (page: Page) => page.locator("[data-demo] [data-embed]");
 
@@ -229,15 +243,6 @@ test.describe("/demo/trie-autocomplete/", () => {
 		expect(position).toBe("static");
 		await expect(frame(page).locator(".embed__poster")).toHaveAttribute("aria-hidden", "true");
 	});
-
-	test("is on /txt with its DEMO chip, and in the feed and the sitemap", async ({ page, request }) => {
-		await page.goto("/txt/");
-		const row = page.locator(".stack__post").filter({ has: page.locator(`a[href="${TRIE}"]`) });
-		await expect(row).toHaveCount(1);
-		await expect(row.locator(".stack__title .ds-chip")).toHaveText(/demo/i);
-		expect(await (await request.get("/rss.xml")).text()).toContain(`https://tristantimblin.dev${TRIE}`);
-		expect(await (await request.get("/sitemap-0.xml")).text()).toContain(`https://tristantimblin.dev${TRIE}`);
-	});
 });
 
 // Ball sort: a DOM puzzle from GitHub Pages (embed-stub-dom.js stands in),
@@ -255,15 +260,6 @@ test.describe("/demo/ball-sort-game/", () => {
 		await expect(page.getByRole("region", { name: "Ball sort, a live scene" })).toBeVisible();
 		await expect(page.locator("[data-demo-panel]")).toBeHidden();
 		await expect(page.getByRole("button", { name: "Show demo details" })).toBeVisible();
-	});
-
-	test("is on /txt with its DEMO chip, and in the feed and the sitemap", async ({ page, request }) => {
-		await page.goto("/txt/");
-		const row = page.locator(".stack__post").filter({ has: page.locator(`a[href="${BALL}"]`) });
-		await expect(row).toHaveCount(1);
-		await expect(row.locator(".stack__title .ds-chip")).toHaveText(/demo/i);
-		expect(await (await request.get("/rss.xml")).text()).toContain(`https://tristantimblin.dev${BALL}`);
-		expect(await (await request.get("/sitemap-0.xml")).text()).toContain(`https://tristantimblin.dev${BALL}`);
 	});
 });
 
@@ -287,17 +283,6 @@ test.describe("/demo/meet-lolla/", () => {
 		await expect(stage).toHaveAttribute("role", "region");
 		await expect(page.getByRole("region", { name: "Lollapalooza interactive line up, a live scene" })).toBeVisible();
 		await expect(stage).toHaveAccessibleDescription(/lineup poster as an interactive listening experience/);
-	});
-
-	test("is on /txt with its DEMO chip, and in the feed and the sitemap", async ({ page, request }) => {
-		await page.goto("/txt/");
-		const row = page.locator(".stack__post").filter({ has: page.locator(`a[href="${LOLLA}"]`) });
-		await expect(row).toHaveCount(1);
-		await expect(row.locator(".stack__title .ds-chip")).toHaveText(/demo/i);
-		const rss = await (await request.get("/rss.xml")).text();
-		expect(rss).toContain(`https://tristantimblin.dev${LOLLA}`);
-		const sitemap = await (await request.get("/sitemap-0.xml")).text();
-		expect(sitemap).toContain(`https://tristantimblin.dev${LOLLA}`);
 	});
 });
 
@@ -328,24 +313,28 @@ test.describe("demos in the index, the feed and the sitemap", () => {
 		await expect(page.locator(".post-more__count")).toHaveText(new RegExp(`txt / ${String(posts).padStart(3, "0")} of`));
 	});
 
-	test("Sutro is in the feed and the sitemap", async ({ request }) => {
+	test("every published demo is on /txt with its DEMO chip, and in the feed (as a demo) and the sitemap", async ({ page, request }) => {
+		const { published } = await demoFiles();
+		expect(published.length).toBeGreaterThan(0);
+		await page.goto("/txt/");
 		const rss = await (await request.get("/rss.xml")).text();
-		expect(rss).toContain("https://tristantimblin.dev/demo/sutro/");
-		expect(rss).toMatch(/<item><title>Sutro<\/title>.*<category>demo<\/category>/);
 		const sitemap = await (await request.get("/sitemap-0.xml")).text();
-		expect(sitemap).toContain("https://tristantimblin.dev/demo/sutro/");
+		for (const slug of published) {
+			const url = `/demo/${slug}/`;
+			const row = page.locator(".stack__post").filter({ has: page.locator(`a[href="${url}"]`) });
+			await expect(row, url).toHaveCount(1);
+			await expect(row.locator(".stack__title .ds-chip")).toHaveText(/demo/i);
+			const item = rss.match(/<item>.*?<\/item>/gs)?.find((i) => i.includes(`<link>https://tristantimblin.dev${url}</link>`));
+			expect(item, `${url} in the feed`).toBeTruthy();
+			expect(item, `${url} filed as a demo`).toContain("<category>demo</category>");
+			expect(sitemap, `${url} in the sitemap`).toContain(`https://tristantimblin.dev${url}`);
+		}
 	});
 
 	test("a draft demo is in none of them, and not built", async ({ page, request }) => {
 		// Every demo marked `draft: true` in src/content/demos (the unit test in
 		// src/lib/blog.test.ts covers the filter itself).
-		const dir = join(import.meta.dirname, "../src/content/demos");
-		const drafts: string[] = [];
-		for (const file of await readdir(dir)) {
-			if (!/\.mdx?$/.test(file)) continue;
-			const text = await readFile(join(dir, file), "utf8");
-			if (/^draft:\s*true\s*$/m.test(text)) drafts.push(file.replace(/\.mdx?$/, ""));
-		}
+		const { drafts } = await demoFiles();
 		await page.goto("/txt/");
 		const rss = await (await request.get("/rss.xml")).text();
 		const sitemap = await (await request.get("/sitemap-0.xml")).text();

@@ -374,6 +374,65 @@ export function linescoreColumns(season: VoloSeason): LinescoreColumn[] {
 	return columns;
 }
 
+/**
+ * One season's linescore panel, as data: what Volo.astro renders for the
+ * current season and what client.ts builds the others from when picked, so
+ * the page ships one season's nodes, not every season's. Plain JSON.
+ *
+ * A column is its label, its game's result ("next" to come, "pending" for a
+ * bracket not reached) and its tooltip; a cell is its text then the bare
+ * data-* attributes it carries (data-won, data-playoff, data-next,
+ * data-pending).
+ */
+export interface LinescorePanel {
+	index: number;
+	name: string;
+	live: boolean;
+	sum: string;
+	columns: Array<{ label: string; result: string; title?: string }>;
+	/** Us, then them: one cell per column, then the total. */
+	rows: [LinescoreCell[], LinescoreCell[]];
+	totals: [number, number];
+}
+export type LinescoreCell = [text: string, ...attrs: string[]];
+
+export function linescorePanel(season: VoloSeason, index: number, name: string): LinescorePanel {
+	const columns = linescoreColumns(season);
+	const finish = formatFinish(season);
+	const row = (side: "for" | "against"): LinescoreCell[] =>
+		columns.map(({ game }): LinescoreCell => {
+			if (!game) return ["·", "data-pending"];
+			if (!game.result) {
+				return [
+					side === "for"
+						? formatGameDate(game.startTime, season.timezone)
+						: formatGameTime(game.startTime, season.timezone).replace(/ ([AP])M$/, (_, m) => m.toLowerCase()),
+					"data-next",
+				];
+			}
+			const playoff = game.playoff ? ["data-playoff"] : [];
+			/* A forfeit recorded as 0–0 is not a 0–0 game. */
+			if (game.forfeit && !game.for && !game.against) return ["FF", ...playoff];
+			const mine = game[side] ?? 0;
+			const theirs = game[side === "for" ? "against" : "for"] ?? 0;
+			return [String(mine), ...(mine > theirs ? ["data-won"] : []), ...playoff];
+		});
+	const total = (side: "for" | "against") => season.games.reduce((sum, game) => sum + (game[side] ?? 0), 0);
+	return {
+		index,
+		name,
+		live: !isOver(season),
+		sum: `${formatTally(season)}${finish ? ` · ${finish}` : ""}`,
+		columns: columns.map(({ label, game }) => ({
+			label,
+			result: game ? (game.result ?? "next") : "pending",
+			...(game && { title: `vs ${game.opponent}, ${formatGameDate(game.startTime, season.timezone)}` }),
+		})),
+		rows: [row("for"), row("against")],
+		totals: [total("for"), total("against")],
+	};
+}
+
 /* ── The differential chart ─────────────────────────────────────────────── */
 
 export type DiffMode = "run" | "win";

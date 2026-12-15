@@ -11,24 +11,24 @@
 //   ┆     home · Feb 2, 2026                   ┆
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
-import { z } from "zod";
+import * as z from "zod/mini";
 import { mediumDate } from "../format";
 import { defineCard } from "./define";
 import { Anchor, HttpsUrl, IsoDate, Slug, WidgetName } from "./schema";
 
 export const QuoteLineData = z.object({
-	name: WidgetName.optional(),
+	name: z.optional(WidgetName),
 	/** The header: the post's number and the section, "txt / 001 · Intro". */
-	title: z.string().min(1),
+	title: z.string().check(z.minLength(1)),
 	/** The quoted words, as the post has them. */
-	text: z.string().min(1),
+	text: z.string().check(z.minLength(1)),
 	/** Where they're from: the post's title, and its date ("2026-02-02",
 	 *  said "Feb 2, 2026"). */
-	post: z.string().min(1),
+	post: z.string().check(z.minLength(1)),
 	date: IsoDate,
 	/** The post, for the tray (`/txt/<slug>/`), and the section's id. */
 	slug: Slug,
-	anchor: Anchor.optional(),
+	anchor: z.optional(Anchor),
 	/** The passage on the site: the post at the section (a real link, for
 	 *  SSH, no JS and crawlers). */
 	href: HttpsUrl,

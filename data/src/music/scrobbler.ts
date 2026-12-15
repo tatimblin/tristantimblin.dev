@@ -9,7 +9,36 @@
 
 import { addDays } from "@whois/domain/time";
 import { TIME_ZONE } from "./aggregate";
-import { PAGE, type Client, type Listen, type Page } from "./listenbrainz";
+
+/** The most plays one page asks for. */
+export const PAGE = 1000;
+
+export interface Listen {
+	/** Unix seconds. */
+	at: number;
+	artist: string;
+	track: string;
+	album?: string;
+}
+
+export interface Page {
+	listens: Listen[];
+	/** The newest play in the page, unreadable ones included, so a cursor
+	 *  always moves past them; null for an empty page. */
+	newest: number | null;
+	/** Plays in the page, unreadable ones included. */
+	seen: number;
+	/** Whether more may follow. */
+	full: boolean;
+}
+
+/** What the hourly run (collect.ts) pages through. */
+export interface Client {
+	/** All plays the source holds. */
+	count(): Promise<number>;
+	/** Up to PAGE listens after `minTs`, oldest first. */
+	after(minTs: number): Promise<Page>;
+}
 
 export interface Play {
 	played_at: number;

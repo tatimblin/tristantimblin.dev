@@ -2,8 +2,8 @@
 //
 // The look is data-preset on <html> (paper, night, sky, matcha:
 // theme/design-system/src/tokens/presets.css) and the prompt line's
-// data-p10k-* (chat.css), each kept for the tab in sessionStorage so the
-// next chat page paints in it at once (ChatPreset). set_theme and
+// data-p10k-style (lean, rainbow: chat.css), each kept for the tab in
+// sessionStorage so the next chat page paints in it at once (ChatPreset). set_theme and
 // configure_prompt change them two ways, both through here: their cards, in
 // the answer that ran them (`see`), and the session's live socket, which
 // every page open on the session's link (`?s=<id>`) hears, an agent's change
@@ -18,15 +18,15 @@
 import { widgetData, type AskEvent } from "@whois/chat-protocol/events";
 import type { ThemeData } from "@whois/chat-protocol/cards/theme";
 import type { PromptData } from "@whois/chat-protocol/cards/prompt";
-import { xterm256 } from "@whois/chat-protocol/p10k";
 import {
 	DEFAULT_PRESET,
 	DEFAULT_PROMPT,
-	PromptConfig,
+	PROMPT_STYLES,
 	SESSION_PARAM,
 	parseSessionId,
 	parseSessionMessage,
 	type Preset,
+	type PromptStyle,
 	type SessionView,
 } from "@whois/chat-protocol/session";
 
@@ -43,48 +43,24 @@ export function applyPreset(preset: Preset) {
 	}
 }
 
-/** Where the tab's prompt line is kept between chat pages: its config and
- *  the accent's colour, so ChatPreset needs no xterm table. */
+/** Where the tab's prompt style is kept between chat pages. */
 export const PROMPT_KEY = "chat-p10k";
 
-/** The prompt line's config as <html> attributes: data-p10k-style, -lines,
- *  -transient (on, off) and -accent (the xterm index, with its colour as
- *  --p10k-accent; absent for the theme's own). */
-export function promptAttributes(c: PromptConfig): { attrs: Record<string, string | null>; hex: string | null } {
-	const hex = c.accent === null ? null : xterm256(c.accent);
-	return {
-		attrs: { "data-p10k-style": c.style, "data-p10k-lines": String(c.lines), "data-p10k-transient": c.transient ? "on" : "off", "data-p10k-accent": c.accent === null ? null : String(c.accent) },
-		hex,
-	};
-}
-
-/** Puts the prompt line in `c`, and keeps it for the tab. */
-export function applyPrompt(c: PromptConfig) {
-	const html = document.documentElement;
-	const { attrs, hex } = promptAttributes(c);
-	for (const [k, v] of Object.entries(attrs)) {
-		if (v === null) html.removeAttribute(k);
-		else html.setAttribute(k, v);
-	}
-	if (hex) html.style.setProperty("--p10k-accent", hex);
-	else html.style.removeProperty("--p10k-accent");
+/** Puts the prompt line in `style` (data-p10k-style on <html>, chat.css),
+ *  and keeps it for the tab. */
+export function applyPrompt(style: PromptStyle) {
+	document.documentElement.dataset.p10kStyle = style;
 	try {
-		sessionStorage.setItem(PROMPT_KEY, JSON.stringify({ attrs, hex }));
+		sessionStorage.setItem(PROMPT_KEY, style);
 	} catch {
 		// storage off: the page still shows it
 	}
 }
 
-/** The prompt line's config as the page shows it. */
-export function promptOnPage(): PromptConfig {
-	const d = document.documentElement.dataset;
-	const r = PromptConfig.safeParse({
-		style: d.p10kStyle,
-		lines: d.p10kLines ? Number(d.p10kLines) : undefined,
-		transient: d.p10kTransient ? d.p10kTransient === "on" : undefined,
-		accent: d.p10kAccent ? Number(d.p10kAccent) : null,
-	});
-	return r.success ? r.data : DEFAULT_PROMPT;
+/** The prompt style the page shows. */
+export function promptOnPage(): PromptStyle {
+	const s = document.documentElement.dataset.p10kStyle;
+	return PROMPT_STYLES.find((p) => p === s) ?? DEFAULT_PROMPT.style;
 }
 
 /** The session the address names, if it's an id. */
@@ -110,7 +86,7 @@ export interface Look {
 	 *  prompt, no ?s. */
 	leave(): void;
 	/** Sees an answer's event: a session event joins it, a theme card puts
-	 *  its preset on, a prompt card its config. */
+	 *  its preset on, a prompt card its style. */
 	see(e: AskEvent): void;
 }
 
@@ -124,7 +100,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 
 	const show = (v: SessionView) => {
 		applyPreset(v.view.theme);
-		applyPrompt(v.view.prompt);
+		applyPrompt(v.view.prompt.style);
 	};
 	const close = () => {
 		clearTimeout(timer);
@@ -187,7 +163,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 		close();
 		address(null);
 		applyPreset(DEFAULT_PRESET);
-		applyPrompt(DEFAULT_PROMPT);
+		applyPrompt(DEFAULT_PROMPT.style);
 	}
 
 	signal.addEventListener("abort", close, { once: true });
@@ -215,7 +191,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 					if (d) applyPreset(d.preset);
 				} else if (e.kind === "prompt") {
 					const d = widgetData<PromptData>(e);
-					if (d) applyPrompt(d);
+					if (d) applyPrompt(d.style);
 				}
 			}
 		},

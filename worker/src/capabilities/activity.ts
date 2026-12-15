@@ -13,7 +13,7 @@
 // can call again.
 
 import { z } from "zod";
-import { defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
+import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
 import { addDays, mondayOf, monthEnd, prevMonth } from "@whois/domain/time";
 import { count, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { bikeMonths } from "../sources/bike";
@@ -329,6 +329,17 @@ function activityText(r: Exclude<ActivityResult, None> | null): string {
 	return [head, ...(r.more ? [r.more] : []), ...(r.card.exact === false ? ["That figure isn't exact: my log has gaps around it."] : [])].join(" ");
 }
 
+/** The counts it answers free, offered after each other: the same source's
+ *  first (the gym's other week and its workouts), then the other sources'. */
+const QUESTIONS: { label: string; input: { source: ActivitySource; measure: Measure; period: Period } }[] = [
+	{ label: "how many days did you train this week?", input: { source: "gym", measure: "days", period: "this_week" } },
+	{ label: "how many days did you train last week?", input: { source: "gym", measure: "days", period: "last_week" } },
+	{ label: "how many workouts did you do this week?", input: { source: "gym", measure: "workouts", period: "this_week" } },
+	{ label: "how many GitHub contributions this week?", input: { source: "code", measure: "contributions", period: "this_week" } },
+	{ label: "how many GitHub contributions in the last 30 days?", input: { source: "code", measure: "contributions", period: "last_30_days" } },
+	{ label: "how many bike rides this month?", input: { source: "bike", measure: "rides", period: "this_month" } },
+];
+
 export const activity = defineCapability({
 	name: "activity",
 	topic: "how often he does things",
@@ -349,7 +360,6 @@ export const activity = defineCapability({
 		})
 		.strict(),
 	trust: "own",
-	emoji: { key: "🏋️", mood: "🏋️💪📆", word: "week", asks: { "": "how many days did you train this week?" } },
 	sources: [hevyWeeks, githubContributions, bikeMonths],
 	run: async ({ source, measure, period }, ctx) => {
 		if (!MEASURES_OF[source].includes(measure)) throw new ToolRefusal(`${source} counts ${MEASURES_OF[source].join(" or ")}, not ${measure}.`);
@@ -374,5 +384,7 @@ export const activity = defineCapability({
 	},
 	toText: (r) => activityText(r),
 	toWidget: (r) => (r ? tally.make({ name: SOURCE_NAME[r.source], title: `${SOURCE_TITLE[r.source]} · ${r.card.window.label}`, ...r.card }) : null),
-	suggestions: [{ id: "activity.gym", label: "how many days did you train this week?", input: { source: "gym", measure: "days", period: "this_week" } }],
+	suggestions: [{ id: "activity.gym", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
+	templates: [{ id: "activity.ask", parse: askedBy(QUESTIONS) }],
+	followups: ({ source }) => [...QUESTIONS.filter((q) => q.input.source === source), ...QUESTIONS.filter((q) => q.input.source !== source)],
 });

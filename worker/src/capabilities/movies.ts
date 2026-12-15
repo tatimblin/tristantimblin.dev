@@ -5,7 +5,7 @@
 // amcRecent); filmCard below is the one place its films become a card's.
 
 import { z } from "zod";
-import { defineCapability, none, type None, type ToolContext } from "../core/capability";
+import { askedBy, defineCapability, none, type None, type ToolContext } from "../core/capability";
 import { listOf, shortDate } from "@whois/chat-protocol/format";
 import { isHttpsUrl } from "@whois/chat-protocol/url";
 import type { AmcFilm } from "@whois/domain/amc";
@@ -68,6 +68,14 @@ async function read(when: When, limit: number, ctx: ToolContext): Promise<Movies
 	return { when, ...none("My movie log has nothing in it yet.", "Nothing seen yet: say so plainly, never guess a film.") };
 }
 
+/** The questions that run it free, offered after each other: what's
+ *  booked, what he's seen lately, the last one he saw. */
+const QUESTIONS: { label: string; input: { when: (typeof WHEN)[number]; limit?: (typeof FILM_LIMITS)[number] } }[] = [
+	{ label: "what movie are you seeing next?", input: { when: "next" as const } },
+	{ label: "what movies have you seen lately?", input: { when: "recent" as const, limit: 3 as const } },
+	{ label: "what's the last movie you saw?", input: { when: "recent" as const, limit: 1 as const } },
+];
+
 export const movies = defineCapability({
 	name: "movies",
 	topic: "the movies he sees",
@@ -84,7 +92,6 @@ export const movies = defineCapability({
 		.strict(),
 	// Film titles are AMC's and TMDB's, not his.
 	trust: "third-party",
-	emoji: { key: "🎬", mood: "🎬🍿🎟️", word: "soon", asks: { "": "what movie are you seeing next?" } },
 	sources: [amcUpcoming, amcRecent],
 	run: ({ when, limit }, ctx) => read(when, limit, ctx),
 	toModel: (r) =>
@@ -111,5 +118,7 @@ export const movies = defineCapability({
 					}),
 				)
 			: null,
-	suggestions: [{ id: "movies.next", label: "what movie are you seeing next?", input: { when: "next" } }],
+	suggestions: [{ id: "movies.next", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
+	templates: [{ id: "movies.ask", parse: askedBy(QUESTIONS) }],
+	followups: () => QUESTIONS,
 });

@@ -39,7 +39,7 @@ import { dayRange, longDate, miles, monthLabel, shortDate } from "@whois/chat-pr
 import { GOLDEN } from "./golden";
 import { bestLine, writingText } from "../src/capabilities/writing";
 import { sentencesOf } from "../src/sources/posts-search";
-import type { WritingResult } from "../src/sources/posts-writing";
+import type { WritingResult } from "../src/sources/posts-search";
 import { DEFAULT_DATA } from "./run";
 import { stubLive } from "../test-support/data-stub";
 import { memorySessions } from "../test-support/memory-session";

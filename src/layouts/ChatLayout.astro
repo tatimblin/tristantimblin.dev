@@ -31,7 +31,7 @@ const posts = (await getPosts()).length;
 const label = `writing · ${posts} ${posts === 1 ? "post" : "posts"}`;
 ---
 
-<Layout {...props}>
+<Layout {...props} textFace="terminal">
 	<ChatPreset />
 	<main class="chat-page chat-page--docked">
 		<slot />

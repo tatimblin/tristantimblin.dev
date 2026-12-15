@@ -56,7 +56,7 @@ const forModel = (h: Hit) => ({
 	date: h.entry.date,
 	description: h.entry.description,
 	tags: h.entry.tags,
-	...(h.passage ? { passage: { section: h.passage.heading ?? "Intro", text: h.passage.text } } : h.snippet ? { snippet: h.snippet } : {}),
+	...(h.passage ? { passage: { section: h.passage.heading ?? "Intro", text: h.passage.text } } : {}),
 });
 
 /** "2026-09-26" → "Sep 2026": the card's date, short enough for 40 columns. */
@@ -148,7 +148,6 @@ export const posts = defineCapability({
 		"Searches Tristan's own posts (written pieces at /txt) and demos (interactive experiments at /demo) on his site. Call it for \"what have you written about…\", \"do you have a post on…\", \"any demos?\", \"show me a demo\", \"your latest post\" or \"what did you write recently?\". Returns each match's slug, title, kind, number (\"txt / 005\"), date, one-line description and the passage of it that matched best, word for word: say nothing about a post beyond them, and for more of what one says (\"what's it about?\", \"how does it work?\") call writing with its slug in posts. No matches means nothing he's written is about that: say so, and don't offer unrelated posts.",
 	input,
 	trust: "own",
-	emoji: { key: "✍️", mood: "✍️📝👇", word: "new", asks: { "": "what have you written lately?" } },
 	sources: [postsIndex],
 	// A reply after it may name only the posts it returned, and quote only
 	// their words.
@@ -170,7 +169,7 @@ export const posts = defineCapability({
 					posts: r.hits.map(forModel),
 				}
 			: null,
-	// Titles, numbers, dates and links, the descriptions and snippets the
+	// Titles, numbers, dates and links, the descriptions and passages the
 	// model may quote, the tags, and how many: what a reply may state.
 	facts: (r) =>
 		r
@@ -184,7 +183,6 @@ export const posts = defineCapability({
 							url,
 							url.replace(/^https:\/\//, ""),
 							h.entry.description,
-							...(h.snippet ? [h.snippet] : []),
 							...(h.passage ? [h.passage.text, ...(h.passage.heading ? [h.passage.heading] : [])] : []),
 							...h.entry.tags.map((t) => t.replace(/-/g, " ")),
 						];

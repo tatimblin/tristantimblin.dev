@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import type Anthropic from "@anthropic-ai/sdk";
-import { ask, NO_ANSWER } from "../core/ask";
+import { ask, NO_ANSWER, OPENING_SUGGESTIONS } from "../core/ask";
 import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader, type Load } from "../core/source";
 import { REGISTRY } from "../capabilities";
@@ -156,7 +156,7 @@ describe("converse", () => {
 		expect(words(ev)).toBe(say);
 		const suggest = ev.find((e) => e.type === "suggest") as { items: { label: string }[] };
 		// No "best day in November 2026?": the log starts in December.
-		expect(suggest.items.map((i) => i.label)).toEqual(["how much did you ride this week?", "how far have you biked?"]);
+		expect(suggest.items.map((i) => i.label)).toEqual(["how much did you ride this week?", "how far have you biked?", "how much did you ride last month?", "what are you listening to?", "what do you do?"]);
 	});
 
 	test("the best days: a longest-ride figure the log doesn't have falls back to the template", async () => {
@@ -175,7 +175,8 @@ describe("converse", () => {
 		], { load: broken });
 		// A failed call offers no follow-ups of its own: the static suggestions.
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:error", "text", "suggest", "done"]);
-		expect((ev.at(-2) as { items: { id: string }[] }).items.at(-1)!.id).toBe("help");
+		// Nothing of its own: the topics' questions, less the one that failed.
+		expect((ev.at(-2) as { items: { id: string }[] }).items.map((i) => i.id)).toEqual(["music.now", "profile.work", "movies.next", "posts.latest", "activity.gym"]);
 		const results = fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
 		expect(results[0]!.is_error).toBe(true);
 		expect(words(ev)).toBe("My ride log is empty right now, so I can't say.");
@@ -485,7 +486,8 @@ const suggested = (ev: AskEvent[]) => {
 	expect(s).toHaveLength(1);
 	return (s[0] as Extract<AskEvent, { type: "suggest" }>).items.map((i) => i.label);
 };
-const STATIC = REGISTRY.suggestions.map((s) => s.label);
+/** With nothing asked yet: the topics' questions, the opening's five. */
+const STATIC = OPENING_SUGGESTIONS.map((id) => REGISTRY.suggestions.find((s) => s.id === id)!.label);
 
 describe("profile, decline and follow-ups", () => {
 	test("a question about Tristan: profile, its list card, a grounded reply, and the other topics next", async () => {
@@ -496,7 +498,8 @@ describe("profile, decline and follow-ups", () => {
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "text", "suggest", "done"]);
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "list", data: { title: "tristan · work" } });
 		expect(words(ev)).toBe("I'm a software engineer in San Francisco. I haven't uploaded where I work now.");
-		expect(suggested(ev)).toEqual(["who is tristan?", "where are you based?"]);
+		// Three more about him, then two other topics.
+		expect(suggested(ev)).toEqual(["who is tristan?", "where are you based?", "where can I find you online?", "how far have you biked?", "what are you listening to?"]);
 		expect(fake.sent).toHaveLength(2);
 		expect(reply[0]).toMatchObject({ used: "model", sentences: 2 });
 	});
@@ -568,10 +571,13 @@ describe("profile, decline and follow-ups", () => {
 		for (const [input, said, next] of cases) {
 			const { ev } = await run("rides?", [{ content: [use("rides", input)] }, { content: [text(said)] }]);
 			expect(words(ev)).toBe(said);
-			expect(suggested(ev)).toEqual(next);
+			// The rides' own first, then other topics, five in all.
+			expect(suggested(ev).slice(0, next.length)).toEqual(next);
+			expect(suggested(ev)).toHaveLength(5);
 		}
 		const music = await run("music?", [{ content: [use("now_playing", {})] }, { content: [] }]);
-		expect(suggested(music.ev)).toEqual(["how far have you biked?", "what do you do?"]);
+		// Music has no deeper questions: all of them lead elsewhere.
+		expect(suggested(music.ev)).toEqual(["how far have you biked?", "what do you do?", "what movie are you seeing next?", "what have you written lately?", "how many days did you train this week?"]);
 		// Every follow-up is free: asked, it skips the model.
 		for (const label of [...cases.flatMap((c) => c[2]), "what do you do?"]) {
 			const free = fakeStream();
@@ -647,7 +653,7 @@ describe("posts", () => {
 		// The model read the note not to say more than the result.
 		const result = JSON.stringify(fake.sent[1]!.messages.at(-1));
 		expect(result).toContain("Say nothing about a post beyond its title");
-		expect(suggested(ev)).toEqual(["what have you written about vscode?", "what have you written lately?"]);
+		expect(suggested(ev)).toEqual(["what have you written about vscode?", "what have you written lately?", "show me a demo", "how far have you biked?", "what are you listening to?"]);
 	});
 
 	test("a post, a date or a link the search didn't return: the template instead", async () => {

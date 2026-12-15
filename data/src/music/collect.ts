@@ -1,4 +1,4 @@
-// The hourly ListenBrainz run: count the listens after the cursor into the
+// The hourly run: count the scrobbler's plays after the cursor into the
 // rollups.
 //
 // - Each page of listens is one D1 batch: the counts, the recent plays and
@@ -6,18 +6,18 @@
 // - Closed months and years are cut down to their top entries as the cursor
 //   passes them (aggregate.ts KEEP), and plays older than 30 days leave
 //   music_recent.
-// - Listens imported into ListenBrainz later (old history) land behind the
-//   cursor. The run notices when ListenBrainz holds more listens than it has
+// - Plays imported into the source later (old history) land behind the
+//   cursor. The run notices when the source holds more plays than it has
 //   counted and rebuilds: clears the rollups and counts everything again from
 //   the start, a capped number of pages per run.
 
 import { chunks, type DB, type Statement } from "../db";
 import { KEEP, local, RECENT_DAYS, rollup } from "./aggregate";
-import type { Client } from "./listenbrainz";
+import type { Client } from "./scrobbler";
 
 /** Pages a run may take; each holds up to 1000 listens. */
 export const MAX_PAGES = 60;
-/** How many listens ListenBrainz may hold beyond what's counted before a
+/** How many plays the source may hold beyond what's counted before a
  *  rebuild, on top of the gap left after the last one (listens it can't
  *  read, or ones sharing a second with the cursor). */
 export const REBUILD_SLACK = 20;
@@ -26,7 +26,7 @@ export interface State {
 	cursor: number;
 	counted: number;
 	rebuilding: boolean;
-	/** ListenBrainz's count minus `counted` when the last rebuild finished. */
+	/** The source's count minus `counted` when the last rebuild finished. */
 	gap: number;
 }
 

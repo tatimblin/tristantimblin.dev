@@ -33,7 +33,7 @@ import { canonical } from "./transcript";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import type { Load, RpcInput, Source } from "./source";
 import type { SessionView, ViewPatch } from "@whois/chat-protocol/session";
-import { EMOJI_ONLY, emojiForm, type EmojiKey } from "@whois/chat-protocol/voice";
+import { legacyEmojiQuestion } from "./legacy-emoji";
 
 export type { Widget } from "@whois/chat-protocol/cards";
 
@@ -150,14 +150,6 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  (converse.ts MAX_ROUNDS + 1): reading, then quoting, then a retry of
 	 *  a quote refused. */
 	extraRound?: boolean;
-	/** Its key on the page's emoji row, and how he answers in emoji before
-	 *  the visitor can type (the page's first steps, `step` 0–2): `mood`
-	 *  alone, then the key and `word`, then the card's headline and the key;
-	 *  from step 3, the template sentence. `asks` maps what may follow the
-	 *  key to a question the registry answers free ("" is the key alone:
-	 *  "🚲" → "how far have you biked?", "🚲🔙" → last month); `also`, whole
-	 *  emoji questions without the key ("🌙" → "theme night"). */
-	emoji?: EmojiVoice;
 	/** One of Tristan's drawings (public/stickers/<name>.svg), slapped on
 	 *  this capability's widget. Only when it plainly fits. */
 	sticker?: string;
@@ -181,16 +173,6 @@ interface Capability<I extends Input = Input, R = unknown> {
 	followups?(input: z.output<I>, r: Some<R> | null, today: string): Next<I>[];
 }
 
-/** A capability's emoji (`emoji`). */
-export interface EmojiVoice {
-	key: string;
-	mood: string;
-	word: string;
-	asks: Record<string, string> & { "": string };
-	also?: Record<string, string>;
-}
-
-
 /** A question with a slot that runs a capability for free. */
 export interface Template<I extends Input = Input> {
 	id: string;
@@ -205,8 +187,25 @@ export type Next<I extends Input = Input> = string | { label: string; input: z.i
 /** The most follow-ups offered after an answer: two, so the line under
  *  the prompt stays quiet. */
 export const MAX_FOLLOWUPS = 2;
+/** The most suggestions offered at once (registry `next`), and the most of
+ *  them from the topic that just answered: the rest lead elsewhere. */
+export const MAX_SUGGESTIONS = 5;
+export const MAX_DEEP = 3;
 /** The longest follow-up label. */
 export const MAX_FOLLOWUP_LABEL = 60;
+
+/** A follow-up as checked, with the call its label asks. */
+type Offer = { id: string; label: string; call: ToolCall };
+
+/** A call's identity: what "already asked" compares. */
+const callKey = (c: ToolCall) => canonical({ name: c.name, input: c.input });
+
+/** A template for a closed list of questions, each asked by its exact
+ *  label (any case, without its trailing "?"). */
+export const askedBy =
+	<T>(questions: { label: string; input: T }[]) =>
+	(q: string): T | null =>
+		questions.find((x) => normal(x.label) === normal(q))?.input ?? null;
 
 /** A result with nothing to report: the sentence that says so, what a
  *  reply may state, and a note for the model. */
@@ -351,22 +350,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	for (const c of capabilities)
 		for (const id of c.next ?? []) if (id !== HELP.id && !owner.has(id)) throw new Error(`${c.name}: unknown next ${id}`);
 
-	// Emoji questions, each to the question it stands for: a key and what
-	// follows it, or a whole emoji (`also`). One meaning each.
-	const emojiAsks = new Map<string, { cap: Capability; question: string }>();
-	for (const cap of capabilities) {
-		if (!cap.emoji) continue;
-		const add = (k: string, question: string) => {
-			const f = emojiForm(k);
-			if (!f || !EMOJI_ONLY.test(f) || emojiAsks.has(f)) throw new Error(`${cap.name}: emoji ${k} isn't a new emoji question`);
-			emojiAsks.set(f, { cap, question });
-		};
-		for (const [rest, question] of Object.entries(cap.emoji.asks)) add(cap.emoji.key + rest, question);
-		for (const [k, question] of Object.entries(cap.emoji.also ?? {})) add(k, question);
-	}
-	/** The question an emoji question stands for, and whose it is, or null. */
-	const emojiQuestion = (q: string) => (EMOJI_ONLY.test(q) ? (emojiAsks.get(emojiForm(q)) ?? null) : null);
-
 	const inputOf = (cap: Capability, today: string): Input => (typeof cap.input === "function" ? cap.input(today) : cap.input);
 
 	/** A call parsed by its capability's input, or null for an unknown tool or
@@ -467,8 +450,9 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	/** The fixed step for a suggested question (by label, any case, without
 	 *  its trailing "?"), or null for anything else. */
 	function suggestion(q: string, today: string): Fixed | null {
-		const e = emojiQuestion(q);
-		if (e) return suggestion(e.question, today);
+		// An old tab's emoji question (legacy-emoji.ts), for this release.
+		const e = legacyEmojiQuestion(q);
+		if (e) return suggestion(e, today);
 		const n = normal(q);
 		if (n === normal(HELP.label)) return { id: HELP.id, help: true };
 		for (const { id, label } of suggestions) {
@@ -494,13 +478,12 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	/** The follow-ups after calls ran: each capability's (`followups`, else
 	 *  `next`), in call order, checked: a label must be clean, short, and
 	 *  answered for free (it parses, through `suggestion`, to exactly the
-	 *  call it offers), and not ask what this answer already ran; no repeats;
-	 *  at most MAX_FOLLOWUPS. Empty when none pass (the caller falls back to
-	 *  the static suggestions). */
-	function followups(ran: { call: ToolCall; result?: unknown }[], today: string): { id: string; label: string }[] {
-		const key = (c: ToolCall) => canonical({ name: c.name, input: c.input });
-		const asked = new Set(ran.map((r) => key(r.call)));
-		const out: { id: string; label: string }[] = [];
+	 *  call it offers), and not ask what this answer already ran or `before`
+	 *  asked (calls earlier in the conversation); no repeats; at most `max`
+	 *  (MAX_FOLLOWUPS). Each with the call it asks. */
+	function offers(ran: { call: ToolCall; result?: unknown }[], today: string, before: ToolCall[] = [], max = MAX_FOLLOWUPS): Offer[] {
+		const asked = new Set([...before, ...ran.map((r) => r.call)].map(callKey));
+		const out: Offer[] = [];
 		const seen = new Set<string>();
 		for (const r of ran) {
 			const cap = caps.get(r.call.name);
@@ -512,7 +495,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 				continue;
 			}
 			for (const n of offered) {
-				if (out.length >= MAX_FOLLOWUPS) return out;
+				if (out.length >= max) return out;
 				const label = typeof n === "string" ? (n === HELP.id ? undefined : suggestions.find((s) => s.id === n)?.label) : cleanLine(n.label, { collapse: true });
 				if (!label || label.length > MAX_FOLLOWUP_LABEL || seen.has(normal(label))) continue;
 				let fixed: Fixed | null;
@@ -526,14 +509,54 @@ export function defineRegistry(list: Capability<any, any>[]) {
 				if (typeof n !== "string") {
 					// The label must ask exactly what it offers.
 					const want = call("tool" in n ? n.tool : cap.name, n.input, today);
-					if (!want || key(want) !== key(c)) continue;
+					if (!want || callKey(want) !== callKey(c)) continue;
 				}
-				if (asked.has(key(c))) continue;
+				if (asked.has(callKey(c))) continue;
 				seen.add(normal(label));
-				out.push({ id: typeof n === "string" ? n : `${fixed.id}:${out.length + 1}`, label });
+				out.push({ id: typeof n === "string" ? n : `${fixed.id}:${out.length + 1}`, label, call: c });
 			}
 		}
 		return out;
+	}
+
+	/** The follow-ups after calls ran (`offers`), as the page shows them. */
+	function followups(ran: { call: ToolCall; result?: unknown }[], today: string): { id: string; label: string }[] {
+		return offers(ran, today).map(({ id, label }) => ({ id, label }));
+	}
+
+	/** The topic a tool belongs to: its own name, or the one it's `partOf`. */
+	const topicOf = (name: string) => caps.get(name)?.partOf ?? name;
+
+	/** What to offer next, so the visitor is guided on rather than shown the
+	 *  same buttons: never a question the conversation has asked (`before`,
+	 *  and what just ran). After an answer, up to MAX_DEEP of its topic's
+	 *  deeper questions (its follow-ups, then the topic's own suggestions),
+	 *  then the other topics' questions (follow-ups that lead there, then
+	 *  each topic's suggestions, `prefer`'s ids first) up to MAX_SUGGESTIONS;
+	 *  when the topic has nothing left, all of them are the other topics'.
+	 *  With nothing run, the topics' questions alone (the opening's). Every
+	 *  one answered free: offers() and suggestion() check them. */
+	function next(ran: { call: ToolCall; result?: unknown }[], today: string, before: ToolCall[] = [], prefer: string[] = []): { id: string; label: string }[] {
+		const asked = new Set([...before, ...ran.map((r) => r.call)].map(callKey));
+		const topic = ran[0] ? topicOf(ran[0].call.name) : null;
+		const followed = offers(ran, today, before, Infinity);
+		const statics: Offer[] = [];
+		const rank = (id: string) => (prefer.includes(id) ? prefer.indexOf(id) : prefer.length);
+		for (const s of [...suggestions].sort((a, b) => rank(a.id) - rank(b.id))) {
+			if (s.id === HELP.id) continue;
+			const fixed = suggestion(s.label, today);
+			if (!fixed || "help" in fixed || fixed.calls.length !== 1) continue;
+			const c = fixed.calls[0]!;
+			if (!asked.has(callKey(c))) statics.push({ ...s, call: c });
+		}
+		const mine = (o: Offer) => topic !== null && topicOf(o.call.name) === topic;
+		const out: Offer[] = [];
+		const add = (o: Offer, max: number) => {
+			if (out.length < max && !out.some((x) => callKey(x.call) === callKey(o.call) || normal(x.label) === normal(o.label))) out.push(o);
+		};
+		for (const o of [...followed.filter(mine), ...statics.filter(mine)]) add(o, MAX_DEEP);
+		for (const o of [...followed.filter((o) => !mine(o)), ...statics.filter((o) => !mine(o))]) add(o, MAX_SUGGESTIONS);
+		return out.map(({ id, label }) => ({ id, label }));
 	}
 
 	/** The Anthropic tool definitions, sorted by name so the bytes are stable. */
@@ -573,6 +596,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		extraRound: (name: string) => caps.get(name)?.extraRound === true,
 		suggestion,
 		followups,
+		next,
 		/** True for a question the terminal answers without a model: a
 		 *  suggestion, or a template's question with a slot in range. */
 		isSuggestion: (q: string, today = localDate()) => {
@@ -598,12 +622,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		topics: () => topical.map((c) => c.topic),
 		/** Each capability's `route`, in order, for a system prompt. */
 		routes: () => capabilities.flatMap((c) => (c.route ? [c.route] : [])),
-		emojiQuestion,
-		/** The page's emoji row: each capability's key, named by the question
-		 *  it asks, in the registry's order. */
-		emojiKeys: (): EmojiKey[] => capabilities.flatMap((c) => (c.emoji ? [{ emoji: c.emoji.key, label: c.emoji.asks[""] }] : [])),
-		/** A capability's emoji voice, by name, if it has one. */
-		emojiOf: (name: string) => caps.get(name)?.emoji ?? null,
 		/** The drawings capabilities stick on their widgets. */
 		stickers: new Set(capabilities.flatMap((c) => (c.sticker ? [c.sticker] : []))),
 	};

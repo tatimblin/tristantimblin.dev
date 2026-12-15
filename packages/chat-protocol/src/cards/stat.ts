@@ -10,24 +10,24 @@
 //   ┆ 12.3 mi in the last 7 days  ┆
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
-import { z } from "zod";
+import * as z from "zod/mini";
 import { defineCard } from "./define";
 import { HttpsUrl, StatFigure, WidgetName } from "./schema";
 
 export const StatData = z.object({
-	name: WidgetName.optional(),
-	title: z.string().min(1),
+	name: z.optional(WidgetName),
+	title: z.string().check(z.minLength(1)),
 	/** The headline as said: "552.3", or a song's title. */
-	display: z.string().min(1),
+	display: z.string().check(z.minLength(1)),
 	/** The headline as a number, when it is one: 552.3. */
-	value: z.number().optional(),
+	value: z.optional(z.number()),
 	/** Printed after the value: "mi". */
-	unit: z.string().min(1).optional(),
-	caption: z.string().min(1).optional(),
+	unit: z.optional(z.string().check(z.minLength(1))),
+	caption: z.optional(z.string().check(z.minLength(1))),
 	/** A few secondary figures: rides, average speed. */
-	items: z.array(StatFigure).max(4).optional(),
+	items: z.optional(z.array(StatFigure).check(z.maxLength(4))),
 	/** Where the headline links. */
-	href: HttpsUrl.optional(),
+	href: z.optional(HttpsUrl),
 });
 export type StatData = z.infer<typeof StatData>;
 

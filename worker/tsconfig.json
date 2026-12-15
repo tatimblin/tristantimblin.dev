@@ -1,7 +1,7 @@
 {
-	// `bunx tsc -p <this folder>`: the Worker's own code, against the Workers
-	// runtime (worker-configuration.d.ts, from `bunx wrangler@4.173.1 types`;
-	// rerun it after a wrangler.jsonc change). Tests and helpers run on Bun,
+	// `bun run typecheck`: the Worker's own code, against the Workers runtime
+	// (worker-configuration.d.ts, not in git: `bun run types` writes it from
+	// wrangler.jsonc, and typecheck runs that first). Tests and helpers run on Bun,
 	// not the Worker, so they're left out.
 	"compilerOptions": {
 		"target": "es2024",

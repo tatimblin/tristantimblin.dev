@@ -77,7 +77,7 @@
 		{
 			"type": "text",
 			"id": "t1",
-			"delta": "Click either, or ask me something below."
+			"delta": "Hi, I'm an uploaded copy of Tristan. Ask me something, or start with one of these."
 		},
 		{
 			"type": "suggest",
@@ -108,14 +108,6 @@
 					}
 				},
 				{
-					"id": "activity.gym",
-					"label": "how many days did you train this week?",
-					"action": {
-						"type": "ask",
-						"prompt": "how many days did you train this week?"
-					}
-				},
-				{
 					"id": "movies.next",
 					"label": "what movie are you seeing next?",
 					"action": {
@@ -130,22 +122,6 @@
 						"type": "ask",
 						"prompt": "what have you written lately?"
 					}
-				},
-				{
-					"id": "rides.last_month",
-					"label": "how much did you ride last month?",
-					"action": {
-						"type": "ask",
-						"prompt": "how much did you ride last month?"
-					}
-				},
-				{
-					"id": "help",
-					"label": "help",
-					"action": {
-						"type": "ask",
-						"prompt": "help"
-					}
 				}
 			]
 		},
@@ -155,35 +131,5 @@
 	],
 	"stickers": [
 		"wheel"
-	],
-	"emoji": [
-		{
-			"emoji": "🚲",
-			"label": "how far have you biked?"
-		},
-		{
-			"emoji": "🎧",
-			"label": "what are you listening to?"
-		},
-		{
-			"emoji": "👋",
-			"label": "what do you do?"
-		},
-		{
-			"emoji": "🏋️",
-			"label": "how many days did you train this week?"
-		},
-		{
-			"emoji": "🎬",
-			"label": "what movie are you seeing next?"
-		},
-		{
-			"emoji": "✍️",
-			"label": "what have you written lately?"
-		},
-		{
-			"emoji": "🎨",
-			"label": "theme night"
-		}
 	]
 }

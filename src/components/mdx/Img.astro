@@ -22,14 +22,17 @@
 // loading/decoding/fetchpriority from the flag). Hero or body, an image sits
 // on the wide row (three columns): a body figure bleeds.
 //
-// `loop` (a hero's, content.config.ts) is an animated AVIF and an animated
-// WebP that skip the pipeline: sharp would flatten or mislabel them, so they
-// ship as they are, one width each, and play like a GIF (no controls). `src`
-// stays their still, cut and re-encoded as usual, for a reader who asks for
-// reduced motion; its width/height reserve the box for all three.
+// `loop` (a hero's, content.config.ts) is an H.264 clip in the media bucket
+// that plays like a GIF (muted, looped, inline, no controls). `src` is its
+// poster, one AVIF at the still's own width (a poster takes no srcset), and
+// what a reader who asks for reduced motion sees: the clip has no `autoplay`;
+// the script under it plays it only while motion is allowed and the clip is
+// on screen, so a reduced-motion reader (or one without JS) never fetches it.
+// The still's width/height and aspect-ratio reserve the box and keep it.
 import { getImage, Picture } from "astro:assets";
 import type { ImageMetadata } from "astro";
 import { RULED_SIZES, RULED_WIDTHS } from "../../lib/ruled-image";
+import { media } from "../../lib/media";
 
 interface Props {
 	src: ImageMetadata;
@@ -37,8 +40,8 @@ interface Props {
 	title?: string;
 	/** The page's LCP image: eager, fetchpriority high. */
 	priority?: boolean;
-	/** Animated AVIF and WebP of `src`, the same shape, drawn in its place. */
-	loop?: { avif: ImageMetadata; webp: ImageMetadata };
+	/** A media name ("videos/<name>.mp4") for a clip of `src`, the same shape, played in its place. */
+	loop?: string;
 	[key: string]: unknown;
 }
 
@@ -48,39 +51,51 @@ const { src, alt = "", priority = false, loop, title: _caption, ...rest } = Astr
 const widths = [...RULED_WIDTHS.wide];
 const sizes = RULED_SIZES.wide;
 
-for (const frames of loop ? [loop.avif, loop.webp] : []) {
-	if (Math.abs(frames.width / frames.height - src.width / src.height) > 0.01) {
-		throw new Error(
-			`Img: a loop (${frames.width}×${frames.height}) and its still (${src.width}×${src.height}) differ in shape`,
-		);
-	}
-}
-const still =
-	loop &&
-	(await Promise.all(
-		(["avif", "webp"] as const).map((format) => getImage({ src, format, widths, sizes, priority })),
-	));
+const poster = loop && (await getImage({ src, format: "avif", width: src.width }));
 ---
 
-{loop && still ? (
-	<picture>
-		{still.map((image) => (
-			<source
-				media="(prefers-reduced-motion: reduce)"
-				srcset={image.srcSet.attribute}
-				sizes={sizes}
-				type={`image/${image.options.format}`}
-			/>
-		))}
-		<source srcset={`${loop.avif.src} ${loop.avif.width}w`} sizes={sizes} type="image/avif" />
-		<img
-			{...still[1].attributes}
-			src={loop.webp.src}
-			srcset={`${loop.webp.src} ${loop.webp.width}w`}
-			alt={alt}
+{loop && poster ? (
+	<>
+		<video
+			src={media(loop)}
+			poster={poster.src}
+			width={src.width}
+			height={src.height}
+			style={`aspect-ratio: ${src.width} / ${src.height}; object-fit: cover`}
+			muted
+			loop
+			playsinline
+			preload="none"
+			disablepictureinpicture
+			disableRemotePlayback
+			role="img"
+			aria-label={alt}
+			data-loop=""
 			{...rest}
 		/>
-	</picture>
+		<script is:inline>
+			(() => {
+				const clip = document.currentScript.previousElementSibling;
+				const still = matchMedia("(prefers-reduced-motion: reduce)");
+				let seen = false;
+				const sync = () => {
+					if (!clip.isConnected) return still.removeEventListener("change", sync);
+					if (seen && !still.matches) {
+						clip.muted = true;
+						clip.play().catch(() => {});
+					} else if (!clip.paused) {
+						clip.pause();
+						if (still.matches) clip.load(); // back to the poster, the still
+					}
+				};
+				still.addEventListener("change", sync);
+				new IntersectionObserver(([entry]) => {
+					seen = entry.isIntersecting;
+					sync();
+				}).observe(clip);
+			})();
+		</script>
+	</>
 ) : (
 	<Picture
 		src={src}

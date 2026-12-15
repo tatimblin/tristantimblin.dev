@@ -11,14 +11,14 @@
 // command (a new conversation, the default look), never this tool.
 
 import { z } from "zod";
-import { DEFAULT_PRESET, Preset, PRESET_EMOJI, PRESETS, SESSION_TTL_HOURS as HOURS, THEME_KEY } from "@whois/chat-protocol/session";
+import { DEFAULT_PRESET, type Preset, PRESETS, SESSION_TTL_HOURS as HOURS } from "@whois/chat-protocol/session";
 import { theme } from "@whois/chat-protocol/cards";
 import type { ThemeData } from "@whois/chat-protocol/cards/theme";
 import { defineCapability } from "../core/capability";
 
 export const ThemeInput = z
 	.object({
-		preset: Preset.describe("paper (the default: warm paper, dark ink; also what reset means), night (dark blue, warm accent), sky (pale blue) or matcha (pale green)."),
+		preset: z.enum(PRESETS).describe("paper (the default: warm paper, dark ink; also what reset means), night (dark blue, warm accent), sky (pale blue) or matcha (pale green)."),
 	})
 	.strict();
 
@@ -64,15 +64,6 @@ export const setTheme = defineCapability({
 	route: "When the visitor asks to change how the page looks (its theme, its colours, dark or light), call set_theme with the closest preset; paper resets it.",
 	input: ThemeInput,
 	trust: "own",
-	emoji: {
-		key: THEME_KEY,
-		mood: "🎨✅",
-		word: "on",
-		// 🎨 and a preset's emoji (the page's key sends the next one): that
-		// preset; a preset's emoji alone, too (but 📄: paper is the reset).
-		asks: { "": "theme night", ...Object.fromEntries(PRESETS.map((p) => [PRESET_EMOJI[p], `theme ${p}`])) },
-		also: Object.fromEntries(PRESETS.filter((p) => p !== DEFAULT_PRESET).map((p) => [PRESET_EMOJI[p], `theme ${p}`])),
-	},
 	sources: [],
 	run: async ({ preset }, ctx): Promise<ThemeData> => {
 		const s = ctx.session?.();

@@ -21,33 +21,26 @@ function watchMedia(page: Page): Response[] {
 	return responses;
 }
 
-test("the home page's videos come from the stub", async ({ page }) => {
+async function expectStubbed(page: Page, { scroll = false } = {}) {
 	const responses = watchMedia(page);
 	await page.goto("/");
 	await expect(page.locator(".wx-videos dotted-grid")).toHaveAttribute("data-ready", "true", {
 		timeout: 15_000,
 	});
-	// Scroll down the page, so anything that loads on approach asks too.
-	await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-	await page.waitForTimeout(1000);
-
+	if (scroll) {
+		// Scroll down the page, so anything that loads on approach asks too.
+		await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+		await page.waitForTimeout(1000);
+	}
 	expect(responses.length, "the page asked for its videos").toBeGreaterThan(0);
 	for (const response of responses) {
 		expect(response.headers()["x-media-stub"], response.url()).toBe("1");
 	}
-});
+}
 
-test("a context the spec makes itself is stubbed too", async ({ browser, baseURL }) => {
+test("the home page's videos come from the stub, in a context the spec makes itself too", async ({ page, browser, baseURL }) => {
+	await expectStubbed(page, { scroll: true });
 	const context = await browser.newContext({ baseURL, reducedMotion: "reduce", viewport: { width: 1440, height: 900 } });
-	const page = await context.newPage();
-	const responses = watchMedia(page);
-	await page.goto("/");
-	await expect(page.locator(".wx-videos dotted-grid")).toHaveAttribute("data-ready", "true", {
-		timeout: 15_000,
-	});
-	expect(responses.length).toBeGreaterThan(0);
-	for (const response of responses) {
-		expect(response.headers()["x-media-stub"], response.url()).toBe("1");
-	}
+	await expectStubbed(await context.newPage());
 	await context.close();
 });
