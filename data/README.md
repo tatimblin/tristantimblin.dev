@@ -50,8 +50,8 @@ Then register it:
 
 - a line in `SOURCES` (`src/sources.ts`);
 - its cron in `wrangler.jsonc` `triggers.crons`, plus any binding or var
-  (secrets: `bunx wrangler@4 secret put`), then `bunx wrangler@4.173.1
-  types` for `worker-configuration.d.ts`;
+  (secrets: `bunx wrangler@4 secret put`); `bun run typecheck`
+  regenerates `worker-configuration.d.ts` from it;
 - with a snapshot: a `PULLS` entry in `tools/data/lib.ts`, its `files`
   each with a `check`, and a `transform` from the snapshot to the file's
   text (`pretty` for tab-indented JSON; none for a `snapshotType` file,
@@ -301,7 +301,7 @@ Workers Logs keep the console (a run's errors) but not invocation logs
 tool inputs included, and the caller's IP and user agent, as the /ask
 Worker's are kept out too.
 
-Type-check it with `bunx tsc -p data` (CI runs `bun run typecheck`, both
-Workers). Its runtime and `Env` types are `worker-configuration.d.ts`,
-generated: rerun `bunx wrangler@4.173.1 types` here after a `wrangler.jsonc`
-change.
+Type-check it with `bun run typecheck` (both Workers; CI runs it). Its
+runtime and `Env` types are `worker-configuration.d.ts`, generated and not
+in git: `bun run types` (which typecheck runs first) writes it from
+`wrangler.jsonc`.
