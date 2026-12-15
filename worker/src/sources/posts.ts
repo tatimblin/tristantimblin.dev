@@ -5,8 +5,8 @@
 // carries of every post (contentsList).
 //
 // Read by deterministic code beside this file, no embeddings and no model:
-// posts-search.ts ranks the posts and their passages, posts-writing.ts is
-// the writing tool's reading (capabilities/writing.ts), and posts-quote.ts
+// posts-search.ts ranks the posts and their passages and is the writing
+// tool's reading (capabilities/writing.ts), and posts-quote.ts
 // checks a quote against a post's own words (capabilities/quote.ts).
 
 import { PostsIndex, type Passage, type PostEntry } from "@whois/domain/posts";
