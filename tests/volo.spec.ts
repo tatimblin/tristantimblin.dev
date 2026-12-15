@@ -89,3 +89,42 @@ test("a picked podium season shows its medal over its band", async ({ page }) =>
 	await widget.locator(`[data-volo-season="${other}"]`).click();
 	await expect(medals.and(widget.locator(`[data-volo-medal="${season}"]`))).toBeHidden();
 });
+
+/**
+ * ONE SEASON IN THE PAGE. Only the current season's linescore is rendered;
+ * another's is built by the script (client.ts) from the JSON beside the stack
+ * when its band is picked, with the server's markup: the same elements, the
+ * same design-system classes.
+ */
+test("only the current season's linescore is rendered; a picked one is built like it", async ({ page }) => {
+	const widget = await open(page);
+	const panels = widget.locator("[data-volo-panel]");
+	await expect(widget.locator("[data-volo-season]").first()).toBeEnabled();
+	await expect(panels).toHaveCount(1);
+	const server = await panels.first().getAttribute("data-volo-panel");
+
+	const shape = (sel: string) =>
+		widget.locator(sel).evaluate((panel) =>
+			Array.from(panel.querySelectorAll("*"), (n) => `${n.tagName}.${n.className}`)
+				.filter((s) => !/^T[DH]\.$/.test(s))
+				.filter((s, i, all) => all.indexOf(s) === i)
+				.sort(),
+		);
+	const served = await shape(`[data-volo-panel="${server}"]`);
+
+	const other = Number(server) === 0 ? 1 : 0;
+	await widget.locator(`[data-volo-season="${other}"]`).click();
+	await expect(panels).toHaveCount(2);
+	const built = widget.locator(`[data-volo-panel="${other}"]`);
+	await expect(built).not.toHaveAttribute("aria-hidden", "true");
+	await expect(built.locator("caption")).toHaveText(/linescore: runs for and against, game by game/);
+	// The live mark is the current season's alone.
+	expect((await shape(`[data-volo-panel="${other}"]`)).filter((s) => !s.includes("wx-vl-live"))).toEqual(
+		served.filter((s) => !s.includes("wx-vl-live")),
+	);
+
+	// Back to the served one, and nothing is built twice.
+	await widget.locator(`[data-volo-season="${server}"]`).click();
+	await widget.locator(`[data-volo-season="${other}"]`).click();
+	await expect(panels).toHaveCount(2);
+});
