@@ -5,10 +5,15 @@
 // worker/README.md. The shell and the CSS are ChatLayout's (src/chat/chat.css);
 // the client is src/chat/client.ts. The look (paper, night, sky, matcha) is
 // data-preset on <html>, set by the set_theme tool through the session.
+import { Picture } from "astro:assets";
 import Heading from "@whois/design-system/Heading";
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import ChatLayout from "../layouts/ChatLayout.astro";
 import chatOpening from "../data/chat-opening.json";
+// PLACEHOLDER ART: someone else's storefront, TEMPORARY baked in, until
+// Tristan's own drawing replaces it. Served as AVIF (WebP the fallback) at
+// 1x and 2x of its 200x158 box, not the 59KB PNG.
+import ART from "../assets/art/placeholder-temporary.png";
 import "@whois/wobble-text/styles.css";
 
 // The opening's suggestions, written from the registry the Worker answers
@@ -20,9 +25,6 @@ const OPENING = JSON.stringify(chatOpening.events.find((e) => e.type === "sugges
 const INTRO = chatOpening.events.find((e) => e.type === "text")?.delta;
 const STICKERS = JSON.stringify(chatOpening.stickers);
 
-// PLACEHOLDER ART: someone else's storefront, TEMPORARY baked in, until
-// Tristan's own drawing replaces it.
-const ART = "/art/placeholder-temporary.png";
 ---
 
 <ChatLayout
@@ -35,7 +37,7 @@ const ART = "/art/placeholder-temporary.png";
 		<div class="chat-column">
 			<header class="chat-intro">
 				<button type="button" class="chat-art" data-chat-art aria-label="Ask a question">
-					<img src={ART} width="200" height="158" alt="" decoding="async" />
+					<Picture src={ART} width={200} height={158} densities={[1, 2]} quality={35} formats={["avif"]} fallbackFormat="webp" alt="" loading="eager" decoding="async" />
 				</button>
 				<Heading as="h1" size={3} class="chat-title"><wobble-text scale="5" speed="0.3">Tristan &amp; other stories</wobble-text></Heading>
 				<p class="chat-about">
