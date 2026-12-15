@@ -8,7 +8,7 @@ import type { PostEntry } from "@whois/domain/posts";
 import { unknownNames } from "../ai/grounding";
 import { readPosts } from "./quote";
 import { bestLine, writingText } from "./writing";
-import { readWriting, type WritingResult } from "../sources/posts-writing";
+import { readWriting, type WritingResult } from "../sources/posts-search";
 
 const TODAY = "2026-12-12";
 const INDEX = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");

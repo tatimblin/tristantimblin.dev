@@ -56,7 +56,7 @@ const forModel = (h: Hit) => ({
 	date: h.entry.date,
 	description: h.entry.description,
 	tags: h.entry.tags,
-	...(h.passage ? { passage: { section: h.passage.heading ?? "Intro", text: h.passage.text } } : h.snippet ? { snippet: h.snippet } : {}),
+	...(h.passage ? { passage: { section: h.passage.heading ?? "Intro", text: h.passage.text } } : {}),
 });
 
 /** "2026-09-26" → "Sep 2026": the card's date, short enough for 40 columns. */
@@ -169,7 +169,7 @@ export const posts = defineCapability({
 					posts: r.hits.map(forModel),
 				}
 			: null,
-	// Titles, numbers, dates and links, the descriptions and snippets the
+	// Titles, numbers, dates and links, the descriptions and passages the
 	// model may quote, the tags, and how many: what a reply may state.
 	facts: (r) =>
 		r
@@ -183,7 +183,6 @@ export const posts = defineCapability({
 							url,
 							url.replace(/^https:\/\//, ""),
 							h.entry.description,
-							...(h.snippet ? [h.snippet] : []),
 							...(h.passage ? [h.passage.text, ...(h.passage.heading ? [h.passage.heading] : [])] : []),
 							...h.entry.tags.map((t) => t.replace(/-/g, " ")),
 						];
