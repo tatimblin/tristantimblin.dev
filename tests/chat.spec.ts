@@ -142,13 +142,13 @@ test.describe("/chat", () => {
 	test("opens with the intro, the prompt line and the suggestions, and an empty log", async ({ page }) => {
 		await open(page);
 		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tristan & other stories");
-		await expect(page.locator(".chat-about")).toHaveText("American computer programmer and human-computer interaction engineer.");
+		await expect(page.locator(".chat-about")).toContainText("Hi, I'm Tristan, an engineer at Amazon working on physical networking.");
+		await expect(page.locator(".chat-about").getByRole("link", { name: "[more]" })).toHaveAttribute("href", "/about/");
 		// The login banner: tight rows, its links, and a last login a day and a bit ago.
 		const motd = page.locator(".chat-motd");
-		await expect(motd.getByRole("link")).toHaveText(["/writing", "/projects", "github.com/tatimblin"]);
-		await expect(motd.getByRole("link", { name: "/writing" })).toHaveAttribute("href", "/txt/");
-		await expect(motd.getByRole("link", { name: "/projects" })).toHaveAttribute("href", "https://github.com/tatimblin?tab=repositories");
-		await expect(motd).toContainText(/Last login: \w{3}, \w{3} \d{1,2}, \d{2}:\d{2} from 192\.168\.1\.1/);
+		await expect(motd.getByRole("link")).toHaveText(["/txt", "github.com/tatimblin"]);
+		await expect(motd.getByRole("link", { name: "/txt" })).toHaveAttribute("href", "/txt/");
+		await expect(motd).toContainText(/Last login: \w{3}, \w{3} \d{1,2}, \d{2}:\d{2} from the Mission/);
 		expect((await motd.textContent())!.split("\n").filter((l) => !l.trim())).toEqual([]);
 		// The art is placeholder art, and a click on it focuses the prompt line.
 		// Through astro:assets: AVIF first, a WebP <img>, its 200x158 box set.
@@ -758,7 +758,7 @@ test.describe("/chat", () => {
 		expect(tree).toContain("You asked:");
 		expect(tree).toContain("how far have you biked?");
 		expect(tree).toContain("Tristan:");
-		expect(await page.getByRole("navigation", { name: "Suggested questions" }).ariaSnapshot()).not.toContain("›");
+		expect(await page.getByRole("navigation", { name: "Suggested questions" }).ariaSnapshot()).not.toContain("$");
 	});
 
 	test.describe("on a touch screen", () => {
@@ -1455,11 +1455,11 @@ test.describe("/chat", () => {
 		await expect(turns(page)).toHaveCount(0);
 	});
 
-	test("first paint: the input with its placeholder, the opening's line and five suggestions, no emoji", async ({ page }) => {
+	test("first paint: the input with its placeholder, the opening's comment and five suggestions, no emoji", async ({ page }) => {
 		await page.goto("/chat/");
 		await expect(input(page)).toBeVisible();
 		await expect(input(page)).toHaveAttribute("placeholder", "Ask about my rides, music, movies, writing…");
-		await expect(page.locator(".chat-intro-line")).toHaveText("Hi, I'm an uploaded copy of Tristan. Ask me something, or start with one of these.");
+		await expect(page.locator(".chat-intro-line")).toHaveText("# things people ask");
 		await expect(suggestBar(page).getByRole("button")).toHaveCount(5);
 		await expect(suggestBar(page)).toBeVisible();
 		await expect(page.getByRole("navigation", { name: "Ask in emoji" })).toHaveCount(0);
@@ -1471,11 +1471,11 @@ test.describe("/chat", () => {
 		await input(page).fill("how far have you biked?");
 		await input(page).press("Enter");
 		await expect(turns(page).last().locator(".chat-widget")).toBeVisible({ timeout: 15_000 });
-		// The opening's line goes once the conversation starts.
+		// The opening's comment goes once the conversation starts.
 		await expect(page.locator(".chat-intro-line")).toBeHidden();
 	});
 
-	test("the suggestions wear the accent, at 4.5:1 or more on every paper", async ({ page }) => {
+	test("the suggestions are in the ink, italic, at 4.5:1 or more on every paper", async ({ page }) => {
 		await open(page);
 		const ratios = await page.evaluate(() => {
 			const rgb = (css: string) => {
@@ -1497,6 +1497,7 @@ test.describe("/chat", () => {
 			return out;
 		});
 		for (const [at, r] of Object.entries(ratios)) expect(r, at).toBeGreaterThanOrEqual(4.5);
+		await expect(page.locator(".chat-suggestion").first()).toHaveCSS("font-style", "italic");
 	});
 
 	test("the suggestions move on: after the bike chip, mostly bike questions, never the one clicked", async ({ page }) => {
