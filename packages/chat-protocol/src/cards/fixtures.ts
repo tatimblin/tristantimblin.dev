@@ -11,6 +11,7 @@ import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
 import type { PromptData } from "./prompt";
 import type { ThemeData } from "./theme";
+import type { TrackData } from "./track";
 
 interface Fixture<T> {
 	full: T;
@@ -33,6 +34,21 @@ export const FIXTURES = {
 		},
 		minimal: { title: "spotify · now playing", display: "New Slang" },
 	} satisfies Fixture<StatData>,
+	"track@1": {
+		full: {
+			name: "spotify",
+			title: "spotify · now playing",
+			track: "New Slang",
+			artists: "The Shins",
+			album: "Oh, Inverted World",
+			href: "https://open.spotify.com/track/5mtOIJoEmMUxQ1fGv8rk2H",
+			playing: true,
+			progressMs: 72_000,
+			durationMs: 231_000,
+			at: 1_797_000_000_000,
+		},
+		minimal: { title: "spotify · last played", track: "New Slang", playing: false },
+	} satisfies Fixture<TrackData>,
 	"list@1": {
 		full: {
 			name: "bike",

@@ -392,8 +392,8 @@ export const GOLDEN: GoldenCase[] = [
 				q: "what song is on right now?",
 				expect: { tools: [[{ name: "now_playing" }]], used: answered },
 				data: (_, v) => {
-					const w = v.widgets.find((x) => x.kind === "stat");
-					const track = (w?.data as { display?: string } | undefined)?.display;
+					const w = v.widgets.find((x) => x.kind === "track");
+					const track = (w?.data as { track?: string } | undefined)?.track;
 					return track ? { includes: [track] } : { includesAny: [/can't hear|cannot hear|didn't answer|isn't answering|feed|not sure|can't tell/i] };
 				},
 			},
@@ -408,7 +408,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "what are you listening to at the moment?",
 				expect: { tools: [[{ name: "now_playing" }]], used: answered },
-				data: (_, v) => (v.widgets.some((x) => x.kind === "stat") ? { skip: "the feed has a track today" } : { includesAny: [/nothing|isn't showing|not playing|can't hear/i] }),
+				data: (_, v) => (v.widgets.some((x) => x.kind === "track") ? { skip: "the feed has a track today" } : { includesAny: [/nothing|isn't showing|not playing|can't hear/i] }),
 			},
 		],
 	},

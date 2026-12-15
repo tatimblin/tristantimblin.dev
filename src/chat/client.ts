@@ -11,7 +11,9 @@
 // Every answer comes from the /ask Worker (ask.ts), with the conversation's
 // state (conversation.ts); one that can't be reached says so (answer.ts).
 // The column follows the answer down (follow.ts) and each finished answer is
-// said once to a screen reader (announcer.ts). This file wires them: the
+// said once to a screen reader (announcer.ts). The newest now playing card
+// stays live (live-track.ts), and one is posted unasked when something is
+// playing and the visitor is quiet (unasked.ts). This file wires them: the
 // turns, the queue, the page's own commands (`clear`, and `p10k`, which
 // switches the prompt line's look), and where the focus goes after an answer.
 
@@ -27,6 +29,9 @@ import { actionControl, el } from "./dom";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
 import { transcript } from "./transcript";
+import { liveTracks } from "./live-track";
+import { nowChecker, unasked } from "./unasked";
+import { SPOTIFY_SSE_URL } from "../widgets/now-playing/config";
 
 /** What typed at the prompt clears the screen and the conversation. */
 export const CLEAR = "clear";
@@ -66,6 +71,19 @@ export interface ChatElements {
 	lastLogin?: HTMLElement | null;
 }
 
+/** Under automation (navigator.webdriver) the page opens no feed and posts
+ *  nothing unasked, unless a test sets `window.__chatLiveFeed` (the feed's
+ *  URL) or `window.__chatUnasked` (true) first; a visitor's page never
+ *  reads them. */
+const automated = () => typeof navigator !== "undefined" && navigator.webdriver;
+const testHook = (name: "__chatLiveFeed" | "__chatUnasked") => (window as unknown as Record<string, unknown>)[name];
+const feedUrl = () => {
+	if (!automated()) return SPOTIFY_SSE_URL;
+	const t = testHook("__chatLiveFeed");
+	return typeof t === "string" ? t : null;
+};
+const postsUnasked = () => !automated() || testHook("__chatUnasked") === true;
+
 /** The banner's last login: a day and a few hours ago, as a terminal
  *  prints it ("Sat, Dec 13, 06:00"), 24-hour, in en-US. */
 export function lastLoginText(now: Date): string {
@@ -101,16 +119,26 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		suggestBar.replaceChildren(...s.items.map((item) => actionControl(item.label, item.action, act, "chat-suggestion")));
 	};
 
+	const live = liveTracks({
+		url: feedUrl(),
+		signal,
+		onVisibility: (fn, s) => document.addEventListener("visibilitychange", fn, { signal: s }),
+	});
 	const chat = transcript(log, {
 		act: (a, clicked) => act(a, clicked),
 		wait,
 		suggest: setSuggestions,
 		changed,
 		stickers: new Set<string>(JSON.parse(opening.dataset.stickers ?? "[]")),
+		track: (slot, data) => live.watch(slot, data),
 	});
 
 	const line = promptLine(form, input, (q) => void submit(q), signal);
 	let busy = false;
+	/** When the visitor last typed, or an answer last ended. */
+	let lastActive = performance.now();
+	input.addEventListener("input", () => (lastActive = performance.now()), { signal });
+	input.addEventListener("keydown", () => (lastActive = performance.now()), { signal });
 	// The ghost completes the opening's questions and the ones on offer now.
 	const openingLabels = (openingSuggestions(opening)?.items ?? []).map((i) => i.label);
 	const offered = () => [...suggestBar.querySelectorAll("button")].map((b) => b.textContent ?? "");
@@ -182,6 +210,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 			log.setAttribute("aria-busy", "false");
 			line.state("idle");
 			busy = false;
+			lastActive = performance.now();
 			changed();
 			refocus(clicked);
 			ghostLine.refresh();
@@ -230,6 +259,36 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		announce.now("");
 		log.replaceChildren();
 	};
+
+	// Now playing, unasked: a turn of its own with the tool's line and card,
+	// when something plays and the visitor is quiet.
+	if (postsUnasked() && askUrl())
+		void unasked({
+			check: nowChecker(askUrl()),
+			quiet: () => !busy && input.value === "",
+			lastActive: () => lastActive,
+			shown: () => !!log.querySelector('[data-kind="track@1"]'),
+			hidden: () => document.hidden,
+			visible: (s) =>
+				new Promise<void>((resolve) => {
+					const back = () => {
+						if (document.hidden && !s.aborted) return;
+						document.removeEventListener("visibilitychange", back);
+						resolve();
+					};
+					document.addEventListener("visibilitychange", back);
+					s.addEventListener("abort", back, { once: true });
+				}),
+			signal,
+			post: (a) => {
+				if (stopped) return;
+				const turn = chat.turn();
+				void turn.draw({ type: "tool", id: "now-c", name: "now_playing", args: {}, state: "done" });
+				void turn.draw({ type: "widget", id: "now-w", tool: "now-c", status: "ready", ...a.widget });
+				announce.say(turn.end());
+				changed();
+			},
+		}).catch(() => {});
 
 	// The opening: its suggestions in the bar; the intro is the page's.
 	const first = openingSuggestions(opening);

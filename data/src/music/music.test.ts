@@ -5,7 +5,8 @@ import { KEEP, local, rollup } from "./aggregate";
 import { collect, MAX_PAGES, readState } from "./collect";
 import { music } from "./index";
 import { dayPlays, PAGE, scrobblerClient, type Client, type Listen, type Scrobbler } from "./scrobbler";
-import { musicArtist, musicDay, musicHabits, musicRecent, musicStatus, musicTop, musicTrends } from "./tools";
+import { MusicNow } from "@whois/domain/music";
+import { musicArtist, musicDay, musicHabits, musicNow, musicRecent, musicStatus, musicTop, musicTrends, toNow } from "./tools";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
@@ -221,6 +222,7 @@ describe("scrobbler", () => {
 		},
 		count: async () => ({ count: plays.length }),
 		status: async () => ({ needs_reconnect: false }),
+		now: async () => ({ is_playing: false, progress_ms: null, play: null }),
 	});
 	test("counts each play once across runs", async () => {
 		const db = testDB();
@@ -269,6 +271,44 @@ describe("scrobbler", () => {
 	});
 });
 
+describe("now", () => {
+	const PLAYING = {
+		is_playing: true,
+		progress_ms: 61_000,
+		play: { track_id: "4uLU6hMCjMI75M1A2tKUQC", track: "Dive", artists: [{ name: "Olivia Dean" }, { name: "Guest" }], album: "Messy", duration_ms: 183_000 },
+	};
+	test("a playing track, in MusicNow's shape, with its link and progress", async () => {
+		const s = { now: async () => PLAYING } as unknown as Scrobbler;
+		const out = await musicNow({ now: NOW, scrobbler: s });
+		expect(out).toEqual({
+			playing: true,
+			track: "Dive",
+			artists: "Olivia Dean, Guest",
+			album: "Messy",
+			url: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC",
+			progressMs: 61_000,
+			durationMs: 183_000,
+			at: NOW * 1000,
+		});
+		expect(MusicNow.parse(out)).toEqual(out);
+	});
+	test("paused or nothing playing is the last play, playing false", () => {
+		const last = toNow({ is_playing: false, progress_ms: null, play: { ...PLAYING.play, track_id: null } }, 5);
+		expect(last).toEqual({ playing: false, track: "Dive", artists: "Olivia Dean, Guest", album: "Messy", durationMs: 183_000, at: 5 });
+		expect(MusicNow.parse(last)).toEqual(last);
+	});
+	test("no play at all, odd ids and progress past the end", () => {
+		expect(toNow({ is_playing: true, progress_ms: 3, play: null }, 5)).toEqual({ playing: false, track: null, artists: "", at: 5 });
+		const odd = toNow({ is_playing: true, progress_ms: 999_999, play: { ...PLAYING.play, track_id: "../x" } }, 5);
+		expect(odd.url).toBeUndefined();
+		expect(odd.progressMs).toBe(183_000);
+		expect(MusicNow.parse(odd)).toEqual(odd);
+	});
+	test("without the scrobbler it's an error, not an empty answer", async () => {
+		await expect(musicNow(CTX)).rejects.toThrow("SCROBBLER");
+	});
+});
+
 describe("the Worker", () => {
 	test("the tools are reachable by name over GET and RPC", async () => {
 		const db = testDB();
@@ -280,5 +320,13 @@ describe("the Worker", () => {
 		expect(await worker.call("music", "status")).toMatchObject({ counted: 1 });
 		expect((await worker.fetch(new Request("https://d/v1/music/top?limit=nope"))).status).toBe(400);
 		expect((await worker.fetch(new Request("https://d/v1/music/day?date=2026-12-12"))).status).toBe(400);
+	});
+	test("now reaches the scrobbler over GET and RPC", async () => {
+		setSystemTime(new Date(NOW * 1000));
+		const SCROBBLER = { now: async () => ({ is_playing: true, progress_ms: 1000, play: { track: "Nobody", artists: [{ name: "Mitski" }] } }) };
+		const worker = new Data({} as never, { DB: testDB(), SCROBBLER } as Env);
+		const want = { playing: true, track: "Nobody", artists: "Mitski", progressMs: 1000, at: NOW * 1000 };
+		expect(await worker.call("music", "now")).toEqual(want);
+		expect(await (await worker.fetch(new Request("https://d/v1/music/now"))).json()).toEqual(want);
 	});
 });

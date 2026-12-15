@@ -60,6 +60,24 @@ describe("handle", () => {
 		expect((await handle(new Request("https://w/ask", { method: "DELETE" }), {}, { load: src })).status).toBe(405);
 		expect((await handle(new Request("https://w/elsewhere"), {}, { load: src })).status).toBe(404);
 	});
+	test("GET /now: now_playing's card and words, no model, for the site only by CORS", async () => {
+		const res = await handle(new Request("https://w/now", { headers: { origin: "https://tristantimblin.dev" } }), {}, { load: src });
+		expect(res.status).toBe(200);
+		expect(res.headers.get("cache-control")).toBe("no-store");
+		expect(res.headers.get("access-control-allow-origin")).toBe("https://tristantimblin.dev");
+		expect(await res.json()).toEqual({
+			playing: true,
+			widget: { kind: "track", v: 1, data: { name: "spotify", title: "spotify · now playing", track: "New Slang", artists: "The Shins", playing: true }, text: "spotify · now playing: New Slang (The Shins)" },
+			text: "Right now I'm listening to New Slang by The Shins.",
+		});
+		const paused = memoryLoader(() => "", { live: { spotify: async () => ({ playing: false, track: "New Slang", artists: "The Shins" }) } });
+		expect(await (await handle(new Request("https://w/now"), {}, { load: paused })).json()).toMatchObject({ playing: false, widget: { kind: "track" } });
+		const empty = memoryLoader(() => "", { live: { spotify: async () => null } });
+		expect(await (await handle(new Request("https://w/now"), {}, { load: empty })).json()).toEqual({ playing: false, text: "Spotify isn't showing anything I've played right now." });
+		const down = memoryLoader(() => "", { live: { spotify: () => Promise.reject(new Error("503")) } });
+		expect(await (await handle(new Request("https://w/now"), {}, { load: down })).json()).toEqual({ playing: false, text: "I can't hear my music right now: the Spotify feed didn't answer." });
+		expect((await handle(new Request("https://w/now", { method: "POST" }), {}, { load: src })).status).toBe(405);
+	});
 	test("OPTIONS: the preflight for a JSON POST", async () => {
 		const res = await handle(
 			new Request("https://w/ask", {

@@ -126,7 +126,8 @@ describe("ask", () => {
 		let ev = await all(ask("what are you listening to?", src(np), TODAY));
 		expect(wordsOf(ev)).toBe("Right now I'm listening to New Slang by The Shins.");
 		expect(widgetOf(ev)).toMatchObject({
-			data: { name: "spotify", display: "New Slang", title: "spotify · now playing", href: "https://open.spotify.com/track/x" },
+			kind: "track",
+			data: { name: "spotify", track: "New Slang", title: "spotify · now playing", href: "https://open.spotify.com/track/x" },
 			text: "spotify · now playing: New Slang (The Shins)",
 		});
 		ev = await all(ask("what are you listening to?", src({ ...np, playing: false }), TODAY));

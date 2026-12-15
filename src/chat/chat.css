@@ -595,6 +595,43 @@
 	margin: 0;
 	overflow-wrap: anywhere;
 }
+/* The now playing card's progress (cards/track.ts): a hairline track with
+   the played part in the accent, the times after it. The share is
+   --track-at (0 to 1), moved each second by live-track.ts; a step's
+   width eases so the bar glides rather than jumps. */
+.chat-page .chat-track {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+.chat-page .chat-track__bar {
+	position: relative;
+	flex: 1;
+	block-size: 2px;
+	background: var(--hairline);
+	border-radius: 1px;
+	overflow: hidden;
+}
+.chat-page .chat-track__bar::before {
+	content: "";
+	position: absolute;
+	inset: 0 auto 0 0;
+	inline-size: calc(var(--track-at, 0) * 100%);
+	background: var(--accent);
+	transition: inline-size 1s linear;
+}
+.chat-page .chat-track:not(.is-playing) .chat-track__bar::before {
+	background: var(--text-tertiary);
+}
+.chat-page .chat-track__time {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+	.chat-page .chat-track__bar::before {
+		transition: none;
+	}
+}
 /* A skeleton card (cards/skeleton.ts): a kind not designed yet, its
    data dumped as nested term/value lists. Plain on purpose, in the
    terminal's face, so /chat needs no other mono. */

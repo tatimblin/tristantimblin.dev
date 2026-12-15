@@ -24,7 +24,10 @@ in the opening (its first suggestion) and a line in help and the prompt.
   adapter per Data Worker source.
 - **movies**: what he's booked to see or has seen at AMC, a `film@1` card a
   film, from the Data Worker's amc tools.
-- **now_playing**: one read of the spotify-stream-player feed.
+- **now_playing**: what's playing, a `track@1` card with the track's
+  progress: the Data Worker's music `now` (the scrobbler asking Spotify),
+  else one read of the spotify-stream-player feed. `GET /now` runs it for
+  the page's unasked card.
 - **profile**: the public facts the site publishes about Tristan.
 - **posts**: a search over his posts and demos, from the index the site
   publishes (`src/data/posts.json`, written from `src/content` by `bun run
@@ -96,8 +99,8 @@ logs every load as `{"event":"chat_data","name":…,"from":…}`. Three kinds:
   call does.
   (The posts index is also bundled at deploy, `BUNDLED_INDEX` in
   `src/capabilities/writing.ts`, only for the prompt's contents list.)
-- **Live**: read on demand (the Spotify feed, `spotify` in
-  `src/sources/spotify.ts`).
+- **Live**: read on demand (`spotify` in `src/sources/spotify.ts`: the
+  Data Worker's music `now` when DATA is bound, else the Spotify feed).
 
 So a data change never needs a Worker deploy. `SITE_URL` (`wrangler.jsonc`)
 is production's for a deploy and plain `wrangler dev`, and

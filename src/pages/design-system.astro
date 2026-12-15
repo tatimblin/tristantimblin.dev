@@ -64,6 +64,7 @@ import { articlePath } from "../chat/sheet";
 import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 import { mediumDate } from "@whois/chat-protocol/format";
 import { SHARED_FOR } from "@whois/chat-protocol/session";
+import { clock, position } from "../chat/cards/track";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -111,6 +112,26 @@ const edgeTokens = [
  *  figure, its lifetime as the caption), so the twin template stays one shape. */
 const twinView = (t: { kind: string; data: unknown }) => {
 	const d = t.data as any;
+	if (t.kind === "track@1") {
+		// The card as stat's shape, plus its bar: drawn as of 0 (no `at`, so
+		// both halves draw the same moment).
+		const at = position(d, 0) ?? 0;
+		const by = [d.artists, d.album].filter(Boolean).join(" · ");
+		return {
+			title: d.title,
+			display: d.track,
+			href: d.href,
+			caption: by || undefined,
+			bar: d.durationMs && {
+				playing: d.playing,
+				share: Math.min(1, at / d.durationMs).toFixed(4),
+				max: Math.round(d.durationMs / 1000),
+				now: Math.floor(at / 1000),
+				text: `${clock(at)} of ${clock(d.durationMs)}`,
+				time: `${clock(at)} / ${clock(d.durationMs)}`,
+			},
+		};
+	}
 	if (t.kind === "prompt@1") return { title: "prompt", display: d.style, caption: d.shared ? SHARED_FOR : undefined };
 	return t.kind === "theme@1" ? { title: "theme", display: d.preset, caption: d.shared ? SHARED_FOR : undefined } : d;
 };
@@ -121,6 +142,8 @@ const chatTwins = [
 		kind: "stat@1",
 		data: { title: "spotify · now playing", display: "Everything In Its Right Place", caption: "Radiohead · Kid A", href: "https://open.spotify.com/" },
 	},
+	{ key: "track-playing", kind: "track@1", data: (({ at: _at, ...d }) => d)(FIXTURES["track@1"].full) },
+	{ key: "track-last", kind: "track@1", data: FIXTURES["track@1"].minimal },
 	{ key: "list-byDay", kind: "list@1", data: FIXTURES["list@1"].full },
 	{
 		key: "list-links",
@@ -1398,6 +1421,21 @@ assertions:
 										)}
 										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
 										{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
+										{d.bar && (
+											<div class={d.bar.playing ? "chat-track is-playing" : "chat-track"}>
+												<div
+													class="chat-track__bar"
+													role="progressbar"
+													aria-label="how far into the track"
+													aria-valuemin="0"
+													aria-valuemax={d.bar.max}
+													aria-valuenow={d.bar.now}
+													aria-valuetext={d.bar.text}
+													style={`--track-at: ${d.bar.share}`}
+												/>
+												<Mono variant="value" size={1} tone="secondary" class="chat-track__time">{d.bar.time}</Mono>
+											</div>
+										)}
 									</CardBody>
 								</Card>
 							</div>
