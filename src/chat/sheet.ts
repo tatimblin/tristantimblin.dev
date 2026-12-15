@@ -1,5 +1,4 @@
-// The writing tray on /chat: always there, docked at the foot of the chat as
-// a peek (ChatLayout's link to /chat/writing/), and opened as a sheet over
+// The writing tray on /chat: unseen until it's opened, then a sheet over
 // the chat on two kinds of page (ChatTrayLayout): the writing index,
 // /chat/writing/, and a post, /chat/<slug>/. A quote card's link goes
 // straight to the post, `/chat/<slug>/?q=<the line>#<section>`; same-origin,
@@ -11,7 +10,7 @@
 // index's link replaces it in history, so the post closes to the chat.
 //
 // The moves are told apart by their two ends alone, never by history state:
-// /chat → a tray page is the tray coming UP from its peek, and a tray page →
+// /chat → a tray page is the tray coming UP from the foot of the screen, and a tray page →
 // /chat is it going DOWN to it. `data-sheet-motion` = up | down on <html>
 // picks the view transition's animation for those moves only
 // (src/chat/chat.css); every other navigation keeps the site's crossfade.
@@ -93,7 +92,7 @@ export function chatBehind(): number | null {
 	return chat === undefined || i === null ? null : i - chat;
 }
 
-/** Closes the tray to its peek: back through history to the chat it came up
+/** Closes the tray: back through history to the chat it came up
  *  over, as left; else (loaded directly) on to /chat/ as a link. */
 export function closeTray() {
 	const n = chatBehind();

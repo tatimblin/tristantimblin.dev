@@ -1,5 +1,5 @@
 // The open tray (ChatTrayLayout: the writing index, /chat/writing/, or a
-// post, /chat/<slug>/): the ways it closes to its peek on the chat: the ×
+// post, /chat/<slug>/): the ways it closes to the chat: the ×
 // (a real link to /chat/), Esc, a tap on the scrim, and a drag down on the
 // bar. A tray that came up over the chat closes back through history to it,
 // so the chat comes back as left (page.ts); one loaded directly goes to
