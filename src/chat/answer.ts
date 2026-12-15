@@ -14,8 +14,7 @@ export const UNREACHABLE = "I couldn't reach my server just now. Try again in a 
  *  answer that ends with no state drops it: the Worker refused the state,
  *  or has no key and answers one question at a time. `stopped`: the page
  *  was torn down, so nothing more is drawn. `see` is shown every other
- *  event first (the session, the theme card: look.ts); a `session` event
- *  isn't drawn. */
+ *  event first (the session, the theme card: look.ts). */
 export async function drawAnswer(
 	turn: Pick<Turn, "drawn" | "draw" | "note" | "reset">,
 	events: AsyncIterable<AskEvent>,
@@ -33,7 +32,6 @@ export async function drawAnswer(
 				continue;
 			}
 			see?.(e);
-			if (e.type === "session") continue;
 			await turn.draw(e);
 		}
 		if (!kept) talk.set(null);

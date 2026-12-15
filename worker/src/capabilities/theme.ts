@@ -11,48 +11,46 @@
 // command (a new conversation, the default look), never this tool.
 
 import { z } from "zod";
-import { DEFAULT_PRESET, PRESETS, SESSION_TTL_MS, type Preset } from "@whois/chat-protocol/session";
+import { DEFAULT_PRESET, Preset, PRESETS, SESSION_TTL_HOURS as HOURS } from "@whois/chat-protocol/session";
 import { theme } from "@whois/chat-protocol/cards";
+import type { ThemeData } from "@whois/chat-protocol/cards/theme";
 import { defineCapability } from "../core/capability";
-
-const HOURS = SESSION_TTL_MS / 3_600_000;
 
 export const ThemeInput = z
 	.object({
-		preset: z.enum(PRESETS).describe("paper (the default: warm paper, dark ink; also what reset means), night (dark blue, warm accent), sky (pale blue) or matcha (pale green)."),
+		preset: Preset.describe("paper (the default: warm paper, dark ink; also what reset means), night (dark blue, warm accent), sky (pale blue) or matcha (pale green)."),
 	})
 	.strict();
 
-export interface ThemeResult {
-	preset: Preset;
-	/** True when the session kept it (its link shows it). */
-	shared: boolean;
-	expiresAt?: number;
-}
-
-/** A preset named in a question: "night", "dark" is night, "default",
- *  "reset" and "clear" are paper. */
-function presetOf(word: string): Preset | null {
-	if ((PRESETS as readonly string[]).includes(word)) return word as Preset;
-	if (word === "dark") return "night";
-	if (word === "default" || word === "reset" || word === "clear" || word === "light") return DEFAULT_PRESET;
-	return null;
-}
+/** The words that name a preset in a question: each preset's own name,
+ *  "dark" for night, and the ones that mean paper. */
+const WORDS: Record<string, Preset> = {
+	...(Object.fromEntries(PRESETS.map((p) => [p, p])) as Record<Preset, Preset>),
+	dark: "night",
+	light: DEFAULT_PRESET,
+	default: DEFAULT_PRESET,
+	reset: DEFAULT_PRESET,
+	clear: DEFAULT_PRESET,
+};
+const WORD = `(${Object.keys(WORDS).join("|")})`;
+const NAMED = [
+	new RegExp(`^(?:please )?(?:(?:set|change|switch|make) )?(?:the )?(?:theme|colou?rs?|look)(?: to)? ${WORD}$`),
+	new RegExp(`^${WORD} (?:theme|mode)$`),
+];
 
 /** The questions that run it free: "theme night", "set the theme to sky",
  *  "matcha theme", "night mode", "reset the theme", "clear theme". */
 export function parseTheme(q: string): { preset: Preset } | null {
 	const n = q.trim().toLowerCase().replace(/[?.!\s]+$/, "").replace(/\s+/g, " ");
 	if (/^(?:reset|clear) (?:the )?(?:theme|colou?rs?|look)$/.test(n)) return { preset: DEFAULT_PRESET };
-	const word = "(paper|night|sky|matcha|dark|light|default|reset|clear)";
-	const named =
-		new RegExp(`^(?:please )?(?:(?:set|change|switch|make) )?(?:the )?(?:theme|colou?rs?|look)(?: to)? ${word}$`).exec(n) ??
-		new RegExp(`^${word} (?:theme|mode)$`).exec(n);
-	const p = named ? presetOf(named[1]!) : null;
-	return p ? { preset: p } : null;
+	for (const re of NAMED) {
+		const m = re.exec(n);
+		if (m) return { preset: WORDS[m[1]!]! };
+	}
+	return null;
 }
 
-export const themeText = (r: ThemeResult) =>
+export const themeText = (r: ThemeData) =>
 	r.preset === DEFAULT_PRESET
 		? `Back to paper${r.shared ? ` on this link for ${HOURS} hours` : ""}.`
 		: `Switched to ${r.preset}${r.shared ? `. It stays on this link for ${HOURS} hours` : ""}.`;
@@ -67,7 +65,7 @@ export const setTheme = defineCapability({
 	input: ThemeInput,
 	trust: "own",
 	sources: [],
-	run: async ({ preset }, ctx): Promise<ThemeResult> => {
+	run: async ({ preset }, ctx): Promise<ThemeData> => {
 		const s = ctx.session?.();
 		if (!s) return { preset, shared: false };
 		const v = await s.apply({ theme: preset });
@@ -76,7 +74,8 @@ export const setTheme = defineCapability({
 	toModel: (r) => (r ? { preset: r.preset, shared: r.shared, ...(r.shared ? { lasts: `${HOURS} hours` } : {}) } : null),
 	facts: (r) => (r ? [r.preset, HOURS] : []),
 	toText: (r) => (r ? themeText(r) : "I couldn't change the colours just now."),
-	toWidget: (r) => (r ? theme.make({ preset: r.preset, shared: r.shared, ...(r.expiresAt ? { expiresAt: r.expiresAt } : {}) }) : null),
+	toWidget: (r) => (r ? theme.make(r) : null),
 	suggestions: [],
+	examples: ["set the theme to night", "reset the theme"],
 	templates: [{ id: "theme.set", parse: parseTheme }],
 });

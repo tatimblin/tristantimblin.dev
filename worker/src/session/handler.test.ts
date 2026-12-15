@@ -1,18 +1,13 @@
 // The handler's session routes, and POST /ask in a session.
 import { describe, expect, test } from "bun:test";
-import { decodeEvents, type AskEvent } from "@whois/chat-protocol/events";
 import { handle, type Env } from "../handler";
 import { memoryLoader } from "../core/source";
 import { memorySessions } from "../../test-support/memory-session";
 import { newSessionId } from "./core";
+import { events } from "../../test-support/events";
 
 const load = memoryLoader(() => "");
 const SITE = "https://tristantimblin.dev";
-const events = async (res: Response) => {
-	const out: AskEvent[] = [];
-	for await (const e of decodeEvents(res.body!)) out.push(e);
-	return out;
-};
 const ask = (body: Record<string, unknown>) =>
 	new Request("https://w/ask", { method: "POST", headers: { origin: SITE }, body: JSON.stringify(body) });
 

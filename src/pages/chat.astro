@@ -5,6 +5,7 @@
 // worker/README.md. The shell and the CSS are ChatLayout's (src/chat/chat.css);
 // the client is src/chat/client.ts. The look (paper, night, sky, matcha) is
 // data-preset on <html>, set by the set_theme tool through the session.
+import Heading from "@whois/design-system/Heading";
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import ChatLayout from "../layouts/ChatLayout.astro";
 import chatOpening from "../data/chat-opening.json";
@@ -14,7 +15,7 @@ import "@whois/wobble-text/styles.css";
 // from (worker/src/opening.ts), so the first paint asks nothing. `<` is
 // escaped so no string can close the script. Its data-stickers are the
 // drawings a sticker may use.
-const OPENING = JSON.stringify(chatOpening.events).replace(/</g, "\\u003c");
+const OPENING = JSON.stringify(chatOpening.events.find((e) => e.type === "suggest") ?? null).replace(/</g, "\\u003c");
 const STICKERS = JSON.stringify(chatOpening.stickers);
 
 // PLACEHOLDER ART: someone else's storefront, TEMPORARY baked in, until
@@ -34,7 +35,7 @@ const ART = "/art/placeholder-temporary.png";
 				<button type="button" class="chat-art" data-chat-art aria-label="Ask a question">
 					<img src={ART} width="200" height="158" alt="" decoding="async" />
 				</button>
-				<h1 class="chat-title"><wobble-text scale="3" speed="0.15">Tristan &amp; other stories</wobble-text></h1>
+				<Heading as="h1" size={3} class="chat-title"><wobble-text scale="3" speed="0.15">Tristan &amp; other stories</wobble-text></Heading>
 				<p class="chat-about">
 					<wobble-text scale="1.6" speed="0.12">American computer programmer and human-computer interaction engineer.</wobble-text>
 				</p>

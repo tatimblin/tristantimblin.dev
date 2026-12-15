@@ -10,7 +10,7 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import { z } from "zod";
-import { Preset } from "../session";
+import { Preset, SHARED_FOR } from "../session";
 import { defineCard } from "./define";
 
 export const ThemeData = z.object({
@@ -27,5 +27,5 @@ export const theme = defineCard({
 	v: 1,
 	schema: ThemeData,
 	// "theme: night (shared on this link for 24 hours)"
-	text: (d) => `theme: ${d.preset}${d.shared ? " (shared on this link for 24 hours)" : ""}`,
+	text: (d) => `theme: ${d.preset}${d.shared ? ` (shared ${SHARED_FOR})` : ""}`,
 });

@@ -4,9 +4,9 @@
 // it asks nothing first), and each question is a turn in a role="log"
 // region below them (transcript.ts), answered from the core's events.
 //
-// The look and the session it shares are look.ts: a theme card, or a
-// change heard on the session's socket, changes the preset; an answer that
-// ran in a session puts its link in the address.
+// The look and the session it shares are look.ts: it sees each answer's
+// events (a theme card changes the preset, a session event puts the link in
+// the address) and hears the session's socket.
 //
 // Every answer comes from the /ask Worker (ask.ts), with the conversation's
 // state (conversation.ts); one that can't be reached says so (answer.ts).
@@ -14,30 +14,28 @@
 // said once to a screen reader (announcer.ts). This file wires them: the
 // turns, the queue, `clear`, and where the focus goes after an answer.
 
-import { parseEvent, type Action, type AskEvent, type SuggestEvent } from "@whois/chat-protocol/events";
+import { parseEvent, type Action, type SuggestEvent } from "@whois/chat-protocol/events";
 import { announcer } from "./announcer";
 import { drawAnswer } from "./answer";
 import { askUrl, asker } from "./ask";
 import { conversation } from "./conversation";
-import { applyPreset, look } from "./look";
-import { widgetData } from "@whois/chat-protocol/events";
-import type { ThemeData } from "@whois/chat-protocol/cards/theme";
+import { look } from "./look";
 import { actionControl } from "./dom";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
-import { transcript, type PromptKind } from "./transcript";
+import { transcript } from "./transcript";
 
 /** What typed at the prompt clears the screen and the conversation. */
 export const CLEAR = "clear";
 export const isClear = (q: string) => q.trim().toLowerCase() === CLEAR;
 
-/** The opening's events, from the page's JSON. */
-function openingEvents(opening: HTMLElement): AskEvent[] {
+/** The opening's suggestions, from the page's JSON (chat.astro). */
+function openingSuggestions(opening: HTMLElement): SuggestEvent | null {
 	try {
-		const raw: unknown = JSON.parse(opening.textContent ?? "");
-		return Array.isArray(raw) ? raw.map(parseEvent).filter((e) => e !== null) : [];
+		const e = parseEvent(JSON.parse(opening.textContent ?? ""));
+		return e?.type === "suggest" ? e : null;
 	} catch {
-		return [];
+		return null;
 	}
 }
 
@@ -84,15 +82,6 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const talk = conversation();
 	const ask = asker(askUrl(), signal);
 	const looks = look(askUrl(), signal);
-	/** What an answer does besides drawing: joins the session it ran in,
-	 *  and puts on the theme its card names. */
-	const see = (e: AskEvent) => {
-		if (e.type === "session") looks.join(e.session);
-		else if (e.type === "widget" && e.kind === "theme" && e.v === 1 && e.status === "ready") {
-			const d = widgetData<ThemeData>(e);
-			if (d) applyPreset(d.preset);
-		}
-	};
 
 	const setSuggestions = (s: SuggestEvent) => {
 		// The same set again: keep the buttons, and the focus on one.
@@ -145,14 +134,14 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	 *  is the control a pointer pressed to ask it: on a mouse, the prompt
 	 *  line takes the focus back from it at the end, so the next question
 	 *  can be typed (a keyboard's activation keeps its focus where it was). */
-	const turnFor = async (q: string, prompt: PromptKind, typeMs = 0, clicked?: HTMLElement) => {
+	const turnFor = async (q: string, clicked?: HTMLElement) => {
 		begin();
 		line.state("running");
 		scroll.resume();
 		try {
-			const turn = await chat.turn(q, prompt, typeMs);
+			const turn = chat.turn(q);
 			try {
-				await drawAnswer(turn, ask(q, talk.get(), looks.session()), talk, isStopped, see);
+				await drawAnswer(turn, ask(q, talk.get(), looks.session()), talk, isStopped, looks.see);
 			} finally {
 				const words = turn.end();
 				if (!stopped) announce.say(words);
@@ -163,7 +152,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 				const clears = queued !== null && isClear(queued);
 				const next = clears ? null : queued;
 				if (clears) clear();
-				if (next !== null) void turnFor(next, "you");
+				if (next !== null) void turnFor(next);
 				else {
 					log.setAttribute("aria-busy", "false");
 					line.state("idle");
@@ -186,7 +175,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const submit = (q: string) => {
 		if (busy) return;
 		if (isClear(q)) return clear();
-		return turnFor(q, "you");
+		return turnFor(q);
 	};
 
 	/** Types a question into the prompt line, as if the visitor had, and asks it. */
@@ -199,7 +188,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		} finally {
 			input.value = "";
 		}
-		if (!stopped) await turnFor(q, "you", 0, clicked);
+		if (!stopped) await turnFor(q, clicked);
 	};
 
 	/** Does what a heading phrase or a suggestion says: asks its question. */
@@ -218,7 +207,8 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	};
 
 	// The opening: its suggestions in the bar; the intro is the page's.
-	for (const e of openingEvents(opening)) if (e.type === "suggest") setSuggestions(e);
+	const first = openingSuggestions(opening);
+	if (first) setSuggestions(first);
 	if (lastLogin) lastLogin.textContent = lastLoginText(new Date());
 	art?.addEventListener("click", () => line.focus(), { signal });
 	return stop;

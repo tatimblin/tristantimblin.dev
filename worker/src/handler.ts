@@ -48,9 +48,13 @@ import type { Transcript, TranscriptTurn } from "@whois/chat-protocol/transcript
 import { anthropicStream, chooseModel, isLocalSite, type Log, type StreamMessage } from "./ai/claude";
 import { claudeModel } from "./ai/converse";
 import { budgeted, BUDGET_INSTANCE, type BudgetNamespace } from "./budget/gate";
-import { sessionFor, sessionId, type SessionNamespace } from "./session/port";
-import { a2a } from "./a2a";
+import { sessionFor, type SessionNamespace } from "./session/port";
+import { parseSessionId } from "@whois/chat-protocol/session";
+import { a2a, CORS as OPEN_CORS } from "./a2a";
 import { agentCard } from "./agent-card";
+import { MAX_BODY, readBody } from "./body";
+
+export { MAX_BODY } from "./body";
 
 /** The part of the Workers rate limit binding this file uses. */
 export interface RateLimit {
@@ -103,10 +107,6 @@ export interface Env {
 interface LoadFor {
 	forLog(log: Log): Load;
 }
-
-/** The longest POST body taken: a question and a transcript (24 KB at
- *  most, core/transcript.ts MAX_BYTES) with room for escaping. */
-export const MAX_BODY = 64 * 1024;
 
 /** What the visitor sees when their conversation couldn't be continued. */
 export const FRESH_START = "(I lost track of our earlier conversation, so this starts a new one)";
@@ -250,33 +250,6 @@ async function limited(env: Env, req: Request, q: string, log: Log): Promise<boo
 	}
 }
 
-/** A POST body, read up to MAX_BODY bytes: its text, or "too big". */
-export async function readBody(req: Request): Promise<string | "too big"> {
-	const declared = Number(req.headers.get("content-length"));
-	if (Number.isFinite(declared) && declared > MAX_BODY) return "too big";
-	if (!req.body) return "";
-	const reader = req.body.getReader();
-	const parts: Uint8Array[] = [];
-	let size = 0;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		size += value.byteLength;
-		if (size > MAX_BODY) {
-			void reader.cancel();
-			return "too big";
-		}
-		parts.push(value);
-	}
-	const all = new Uint8Array(size);
-	let at = 0;
-	for (const p of parts) {
-		all.set(p, at);
-		at += p.byteLength;
-	}
-	return new TextDecoder().decode(all);
-}
-
 /** A POST /ask body: the question, the state the last answer ended with,
  *  and the session it runs in. */
 function parseBody(text: string): { q: string; state?: unknown; session?: unknown } | null {
@@ -305,8 +278,8 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
 	const url = new URL(req.url);
 	if (req.method === "GET" && url.pathname === "/budget") return budgetStatus(req, env);
 	if (req.method === "GET" && url.pathname === "/.well-known/agent-card.json")
-		return Response.json(agentCard(url.origin, env.SITE_URL), { headers: { "access-control-allow-origin": "*", "cache-control": "public, max-age=3600" } });
-	if (url.pathname === "/a2a") return a2a(req, env, deps);
+		return new Response(cardFor(url.origin, env.SITE_URL), { headers: { ...OPEN_CORS, "content-type": "application/json", "cache-control": "public, max-age=3600" } });
+	if (url.pathname === "/a2a") return a2a(req, env, (asked) => converse(req, env, deps, asked));
 	const origin = allowedOrigin(req.headers.get("origin"));
 	const cors: Record<string, string> = origin
 		? { "access-control-allow-origin": origin, vary: "origin", "access-control-allow-headers": "content-type" }
@@ -329,16 +302,24 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
 	const gone = () => leave.abort();
 	if (req.signal?.aborted) gone();
 	else req.signal?.addEventListener("abort", gone, { once: true });
-	const { events } = await converse(req, env, deps, { ...body, signal: leave.signal });
-	return stream(events, cors, gone);
+	return stream(await converse(req, env, deps, { ...body, signal: leave.signal }), cors, gone);
 }
+
+/** The agent card's JSON, built once per origin and site. */
+const cards = new Map<string, string>();
+const cardFor = (origin: string, site?: string) => {
+	const k = `${origin} ${site ?? ""}`;
+	let c = cards.get(k);
+	if (c === undefined) cards.set(k, (c = JSON.stringify(agentCard(origin, site))));
+	return c;
+};
 
 /** GET /session/<id>: its view and expiry (a 404 once it has expired, or
  *  for an id that isn't one). /live: a WebSocket to the session's Durable
  *  Object, for a page on an allowed origin only. */
 async function session(req: Request, env: Env, raw: string, live: boolean, origin: string | null, cors: Record<string, string>): Promise<Response> {
 	const headers = { ...cors, "cache-control": "no-store" };
-	const id = sessionId(raw);
+	const id = parseSessionId(raw);
 	if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers });
 	if (!id || !env.SESSION) return new Response("Not found", { status: 404, headers });
 	try {
@@ -366,7 +347,7 @@ export interface Asked {
 
 /** Answers one question: the state checked, the model behind its limits
  *  and the day's budget, the session opened when a tool needs it. The
- *  events, ready to stream or collect. */
+ *  events, ready to stream (/ask) or collect (/a2a). */
 export async function converse(req: Request, env: Env, { load, connect = anthropicStream, log = console.log, waitUntil }: Deps, { q, state, session, signal }: Asked) {
 	// A conversation: only with a key to sign it.
 	const key = signingKey(env, log);
@@ -409,5 +390,5 @@ export async function converse(req: Request, env: Env, { load, connect = anthrop
 	if (opts.model)
 		opts.model = budgeted(opts.model, { budget: env.BUDGET, id: `${cid}:${turns + 1}:${newCid()}`, spent: () => spent, log: turnLog, waitUntil });
 	const loader = typeof load === "function" ? load : load.forLog(turnLog);
-	return { events: ask(q, loader, opts) };
+	return ask(q, loader, opts);
 }

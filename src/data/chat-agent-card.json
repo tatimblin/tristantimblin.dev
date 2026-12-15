@@ -120,9 +120,8 @@
 			"name": "the page's colours",
 			"description": "Changes this chat page's colours to a preset: paper (the default), night, sky or matcha. The change goes to the conversation's session, so anyone with its link sees it, and it lasts 24 hours after the last change. paper resets it. Draws a small card with the preset.",
 			"tags": [
-				"session",
-				"theme",
-				"write"
+				"write",
+				"session-view"
 			],
 			"examples": [
 				"set the theme to night",

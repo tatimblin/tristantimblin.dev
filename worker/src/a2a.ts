@@ -1,6 +1,6 @@
 // POST /a2a: the /chat agent for other agents, over A2A (protocol 0.3,
 // JSON-RPC 2.0). One method, message/send: a user message's text parts are
-// the question, answered as /ask answers it (handler.ts converse: the same
+// the question, answered as /ask answers it (handler.ts converse, passed in: the same
 // tools, the model behind the same limits and budget), and the reply is a
 // Message, its words as a text part and each card as a data part.
 //
@@ -18,10 +18,13 @@
 // (the Session Durable Object's sockets already carry the view), and let a
 // visitor hand their page's session to an agent (a "share" link).
 
-import { headingText, MAX_QUESTION } from "@whois/chat-protocol/events";
-import { converse, readBody, type Deps, type Env } from "./handler";
+import { MAX_QUESTION, type AskEvent } from "@whois/chat-protocol/events";
+import { parseSessionId, SESSION_PARAM, type SessionView } from "@whois/chat-protocol/session";
+import { readBody } from "./body";
+import { shown } from "./core/ask";
+import type { Asked, Env } from "./handler";
+import { SITE_ORIGIN } from "./sources/posts";
 import { newSessionId } from "./session/core";
-import { sessionId } from "./session/port";
 
 const VERSION = "2.0";
 
@@ -34,7 +37,8 @@ const UNSUPPORTED = -32004;
 
 type RpcId = string | number | null;
 
-const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type" };
+/** Open to any origin: an agent's, and the agent card's (handler.ts). */
+export const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type" };
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { ...CORS, "cache-control": "no-store" } });
 const fail = (id: RpcId, code: number, message: string) => reply({ jsonrpc: VERSION, id, error: { code, message } });
@@ -60,7 +64,8 @@ function messageOf(params: unknown): { q: string; contextId?: unknown } | string
 	return { q: text, ...(m.contextId != null ? { contextId: m.contextId } : {}) };
 }
 
-export async function a2a(req: Request, env: Env, deps: Deps): Promise<Response> {
+/** POST /a2a. `converse` answers one question as /ask does (handler.ts). */
+export async function a2a(req: Request, env: Env, converse: (a: Asked) => Promise<AsyncIterable<AskEvent>>): Promise<Response> {
 	if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "access-control-allow-methods": "POST", "access-control-max-age": "86400" } });
 	if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: CORS });
 	const text = await readBody(req);
@@ -78,42 +83,34 @@ export async function a2a(req: Request, env: Env, deps: Deps): Promise<Response>
 	const msg = messageOf(rpc.params);
 	if (typeof msg === "string") return fail(id, INVALID_PARAMS, msg);
 
-	// The session: the one named, or a new one, opened now so its link works.
-	const contextId = sessionId(msg.contextId) ?? newSessionId();
+	// The session: the one named, or a new one, begun now so its link works.
+	const contextId = parseSessionId(msg.contextId) ?? newSessionId();
 	const stub = env.SESSION?.getByName(contextId);
 	let state: unknown;
-	let view: unknown;
+	let view: SessionView | null = null;
 	try {
-		if (stub) {
-			view = await stub.open();
-			state = (await stub.agentState()) ?? undefined;
-		}
+		if (stub) ({ view, agent: state } = await stub.begin());
 	} catch {
 		// The session can't be reached: this message stands alone.
 	}
 
 	const signal = req.signal ?? new AbortController().signal;
-	const { events } = await converse(req, env, deps, { q: msg.q, state, session: contextId, signal });
-	const paragraphs = new Map<string, string>();
+	const words = shown(["limit", "error", "note"], "\n\n");
 	const parts: { kind: "data"; data: Record<string, unknown> }[] = [];
-	let next: unknown;
-	for await (const e of events) {
-		if (e.type === "text") paragraphs.set(e.id, (paragraphs.get(e.id) ?? "") + e.delta);
-		else if (e.type === "heading") paragraphs.set(e.id, headingText(e));
-		else if (e.type === "limit" || e.type === "error" || e.type === "note") paragraphs.set(`${e.type}${paragraphs.size}`, e.text);
-		else if (e.type === "widget" && e.data !== undefined) parts.push({ kind: "data", data: { kind: e.kind, v: e.v, data: e.data, text: e.text } });
+	let next: unknown = null;
+	for await (const e of await converse({ q: msg.q, state: state ?? undefined, session: contextId, signal })) {
+		words.see(e);
+		if (e.type === "widget" && e.data !== undefined) parts.push({ kind: "data", data: { kind: e.kind, v: e.v, data: e.data, text: e.text } });
 		else if (e.type === "state") next = e.state;
 	}
-	if (stub) {
-		try {
-			if (next !== undefined) await stub.keepAgentState(next);
-			view = (await stub.read()) ?? view;
-		} catch {
-			// The next message starts the conversation over.
-		}
+	try {
+		// Keeps the conversation (none: the next message starts it over) and
+		// reads the view the turn left.
+		if (stub) view = (await stub.finish(next)) ?? view;
+	} catch {
+		// The next message starts the conversation over.
 	}
-	const words = [...paragraphs.values()].map((p) => p.trim()).filter(Boolean).join("\n\n");
-	const site = (env.SITE_URL ?? "https://tristantimblin.dev").replace(/\/$/, "");
+	const site = (env.SITE_URL ?? SITE_ORIGIN).replace(/\/$/, "");
 	return reply({
 		jsonrpc: VERSION,
 		id,
@@ -122,8 +119,8 @@ export async function a2a(req: Request, env: Env, deps: Deps): Promise<Response>
 			role: "agent",
 			messageId: crypto.randomUUID(),
 			contextId,
-			parts: [{ kind: "text", text: words || "…" }, ...parts],
-			metadata: { ...(stub ? { link: `${site}/chat/?s=${contextId}` } : {}), ...(view ? { session: view } : {}) },
+			parts: [{ kind: "text", text: words.text() || "…" }, ...parts],
+			metadata: { ...(stub ? { link: `${site}/chat/?${SESSION_PARAM}=${contextId}` } : {}), ...(view ? { session: view } : {}) },
 		},
 	});
 }

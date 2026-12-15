@@ -4,6 +4,7 @@
 // @whois/chat-protocol/session.
 
 import { DEFAULT_VIEW, SESSION_TTL_MS, View, type SessionView } from "@whois/chat-protocol/session";
+import { b64url } from "../core/transcript";
 
 /** What a session keeps. `agent` is the conversation an agent is having in
  *  it over A2A: the signed state its last answer ended with
@@ -33,7 +34,67 @@ export function changed(r: SessionRecord | null, patch: Partial<View>, now: numb
 export const shown = (r: SessionRecord): SessionView => ({ type: "view", view: r.view, expiresAt: r.expiresAt });
 
 /** A new session id: 128 random bits, base64url (22 characters). */
-export function newSessionId(): string {
-	const b = crypto.getRandomValues(new Uint8Array(16));
-	return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const newSessionId = () => b64url(crypto.getRandomValues(new Uint8Array(16)).buffer as ArrayBuffer);
+
+/** Where one session's record lives: the Durable Object's storage (do.ts),
+ *  or a Map in tests (test-support/memory-session.ts). `put` is every save;
+ *  `told` hears each change to the view (the open pages). */
+export interface SessionStore {
+	get(): Promise<SessionRecord | undefined> | SessionRecord | undefined;
+	put(r: SessionRecord): Promise<void> | void;
+	told?(v: SessionView): void;
+	now(): number;
+}
+
+/** What an agent's turn starts from: the view, and its conversation so far. */
+export interface SessionStart {
+	view: SessionView;
+	agent: unknown;
+}
+
+/** One session's methods over its store: what the Durable Object answers
+ *  over RPC, and its in-memory twin. */
+export class SessionState {
+	constructor(private readonly store: SessionStore) {}
+
+	/** The record, or null once it has expired (or never was). */
+	async record(): Promise<SessionRecord | null> {
+		return alive(await this.store.get(), this.store.now());
+	}
+
+	/** The view and its expiry, or null for a session that has expired or
+	 *  never was. */
+	async read(): Promise<SessionView | null> {
+		const r = await this.record();
+		return r ? shown(r) : null;
+	}
+
+	/** An agent's turn begins: the view and its conversation, starting the
+	 *  session if it has expired or never was. Moves nothing on. */
+	async begin(): Promise<SessionStart> {
+		let r = await this.record();
+		if (!r) await this.store.put((r = fresh(this.store.now())));
+		return { view: shown(r), agent: r.agent ?? null };
+	}
+
+	/** Changes the view (a new session if there was none), and tells every
+	 *  open page. */
+	async apply(patch: Partial<View>): Promise<SessionView> {
+		const r = changed(await this.record(), patch, this.store.now());
+		await this.store.put(r);
+		this.store.told?.(shown(r));
+		return shown(r);
+	}
+
+	/** An agent's turn ends: keeps its newest conversation state (null drops
+	 *  it) and answers the view, with any change the turn made. Doesn't move
+	 *  the expiry: only a change to the view does. A session that has
+	 *  expired, or never was, keeps nothing. */
+	async finish(state: unknown): Promise<SessionView | null> {
+		const r = await this.record();
+		if (!r) return null;
+		const { agent: _, ...rest } = r;
+		await this.store.put(state != null ? { ...rest, agent: state } : rest);
+		return shown(r);
+	}
 }

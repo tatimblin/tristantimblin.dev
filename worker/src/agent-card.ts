@@ -9,14 +9,14 @@
 // page's, never asked of an agent.
 
 import { REGISTRY } from "./capabilities";
-import type { Registry } from "./core/capability";
+import { SITE_ORIGIN } from "./sources/posts";
 
-export const AGENT_NAME = "Uploaded Tristan";
-export const AGENT_DESCRIPTION =
+const AGENT_NAME = "Uploaded Tristan";
+const AGENT_DESCRIPTION =
 	"An uploaded copy of Tristan Timblin, a software engineer in San Francisco: it answers from what his site publishes (his bike rides, what he's listening to, who he is, how often he does things, the movies he sees and what he's written) and can change the colours of the page it shares with a visitor. Each conversation is a session (its contextId): every reply carries the session's link, and a change made in it shows on every page open on that link, for a day after its last change.";
 
 /** The card without its endpoint: the site fills `url` in. */
-export function agentCardBody(site = "https://tristantimblin.dev", reg: Registry = REGISTRY) {
+export function agentCardBody(site = SITE_ORIGIN) {
 	const home = site.replace(/\/$/, "");
 	return {
 		protocolVersion: "0.3.0",
@@ -29,15 +29,16 @@ export function agentCardBody(site = "https://tristantimblin.dev", reg: Registry
 		capabilities: { streaming: false, pushNotifications: false, stateTransitionHistory: false },
 		defaultInputModes: ["text/plain"],
 		defaultOutputModes: ["text/plain", "application/json"],
-		skills: reg.capabilities.map((c) => ({
+		skills: REGISTRY.capabilities.map((c) => ({
 			id: c.name,
 			name: c.topic,
 			description: c.description,
-			tags: c.effect ? ["session", "theme", "write"] : ["read-only", ...(c.partOf ? [c.partOf] : [c.name])],
-			examples: [...c.suggestions.map((s) => s.label), ...(c.effect ? ["set the theme to night", "reset the theme"] : [])].slice(0, 3),
+			// A tool with an effect writes to the session; the rest only read.
+			tags: c.effect ? ["write", `session-${c.effect}`] : ["read-only", c.partOf ?? c.name],
+			examples: (c.examples ?? c.suggestions.map((s) => s.label)).slice(0, 3),
 		})),
 	};
 }
 
 /** The whole card, its endpoint the Worker's own /a2a. */
-export const agentCard = (origin: string, site?: string, reg: Registry = REGISTRY) => ({ ...agentCardBody(site, reg), url: `${origin}/a2a` });
+export const agentCard = (origin: string, site?: string) => ({ ...agentCardBody(site), url: `${origin}/a2a` });

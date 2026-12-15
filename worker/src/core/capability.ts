@@ -32,7 +32,7 @@ import { cleanDeep, cleanLine, cleanText } from "@whois/chat-protocol/sanitize";
 import { canonical } from "./transcript";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import type { Load, RpcInput, Source } from "./source";
-import type { SessionPort } from "../session/port";
+import type { SessionView, View } from "@whois/chat-protocol/session";
 
 export type { Widget } from "@whois/chat-protocol/cards";
 
@@ -47,11 +47,17 @@ export interface ToolContext {
 	 *  the posts writing returned) reads it; absent, it checks less. */
 	turn?: TurnContext;
 	/** The session the request runs in (session/port.ts), opened when
-	 *  called: a new one if the request named none. Only a capability with
-	 *  an `effect` calls it. Absent where there are no sessions (tests, a
-	 *  Worker without the binding): the tool then changes only the page
-	 *  that asked. */
+	 *  called: a new one if the request named none. The registry hands it
+	 *  only to a capability with an `effect`. Absent where there are no
+	 *  sessions (tests, a Worker without the binding): the tool then changes
+	 *  only the page that asked. */
 	session?: () => SessionPort;
+}
+
+/** A session as a tool sees it: its id, and a change to its view. */
+export interface SessionPort {
+	id: string;
+	apply(patch: Partial<View>): Promise<SessionView>;
 }
 
 /** What a call can see of the turn it's in. */
@@ -148,6 +154,9 @@ interface Capability<I extends Input = Input, R = unknown> {
 	sticker?: string;
 	/** The first one is what the opening's link for `topic` asks. */
 	suggestions: Suggestion<I>[];
+	/** What to ask it, for the agent card (agent-card.ts), when its
+	 *  suggestions don't say (a tool with an `effect` has none). */
+	examples?: string[];
 	/** Suggestion ids worth offering after this answered (any capability's):
 	 *  the follow-ups when `followups` isn't given. */
 	next?: string[];
@@ -365,10 +374,12 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		let ok = true;
 		let refused: string | undefined;
 		try {
-			// Only the capability's own sources load.
+			// Only the capability's own sources load, and only one with an
+			// effect reaches the session.
 			const load = (<T>(s: Source<T>, input?: RpcInput): Promise<T> =>
 				cap.sources.includes(s) ? ctx.load(s, input) : Promise.reject(new Error(`${cap.name} doesn't list source ${s.name}`))) as Load;
-			result = await cap.run(parsed.input, { ...ctx, load });
+			const { session, ...rest } = ctx;
+			result = await cap.run(parsed.input, { ...rest, load, ...(cap.effect && session ? { session } : {}) });
 		} catch (e) {
 			ok = false;
 			result = null;

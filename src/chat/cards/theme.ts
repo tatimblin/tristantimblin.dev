@@ -3,9 +3,7 @@
 // client applies the preset when this card is drawn (look.ts).
 
 import { theme } from "@whois/chat-protocol/cards/theme";
+import { SHARED_FOR } from "@whois/chat-protocol/session";
 import { caption, headline, renderer, widgetCard } from "./card";
 
-/** What a shared change's caption says. */
-export const SHARED = "on this link for 24 hours";
-
-export const themeCard = renderer(theme, (d) => widgetCard("theme", headline(d.preset), d.shared ? caption(SHARED) : null));
+export const themeCard = renderer(theme, (d) => widgetCard("theme", headline(d.preset), d.shared ? caption(SHARED_FOR) : null));

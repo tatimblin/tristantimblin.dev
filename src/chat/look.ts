@@ -3,9 +3,10 @@
 // The look is data-preset on <html> (paper, night, sky, matcha:
 // theme/design-system/src/tokens/presets.css), kept for the tab in
 // sessionStorage so the next chat page paints in it at once (ChatPreset).
-// set_theme changes it two ways: its card, drawn in the answer that ran it,
-// and the session's live socket, which every page open on the session's
-// link (`?s=<id>`) hears, an agent's change included.
+// set_theme changes it two ways, both through here: its card, in the
+// answer that ran it (`see`), and the session's live socket, which every
+// page open on the session's link (`?s=<id>`) hears, an agent's change
+// included.
 //
 // A page joins a session when its address names one, or when an answer
 // says it ran in one (the `session` event): the id goes in the address
@@ -13,7 +14,9 @@
 // An expired session is a 404: the page leaves it (the address loses ?s,
 // the look goes back to paper). `clear` leaves it too.
 
-import { DEFAULT_PRESET, Preset, SESSION_PARAM, SessionId, SessionView, parseSessionMessage } from "@whois/chat-protocol/session";
+import { widgetData, type AskEvent } from "@whois/chat-protocol/events";
+import type { ThemeData } from "@whois/chat-protocol/cards/theme";
+import { DEFAULT_PRESET, SESSION_PARAM, parseSessionId, parseSessionMessage, type Preset, type SessionView } from "@whois/chat-protocol/session";
 
 /** Where the tab's look is kept between chat pages. */
 export const PRESET_KEY = "chat-preset";
@@ -29,10 +32,7 @@ export function applyPreset(preset: Preset) {
 }
 
 /** The session the address names, if it's an id. */
-export function sessionInAddress(href = location.href): string | null {
-	const raw = new URL(href).searchParams.get(SESSION_PARAM);
-	return raw && SessionId.safeParse(raw).success ? raw : null;
-}
+export const sessionInAddress = (href = location.href): string | null => parseSessionId(new URL(href).searchParams.get(SESSION_PARAM));
 
 /** The address with ?s set to `id`, or without it (null). */
 export function withSession(href: string, id: string | null): string {
@@ -52,6 +52,9 @@ export interface Look {
 	join(id: string): void;
 	/** Leaves the session (clear, or it expired): paper, no ?s. */
 	leave(): void;
+	/** Sees an answer's event: a session event joins it, a theme card puts
+	 *  its preset on. */
+	see(e: AskEvent): void;
 }
 
 /** The page's look, on the Worker at `base`. `signal`: the page is gone. */
@@ -81,8 +84,8 @@ export function look(base: string, signal: AbortSignal): Look {
 			if (sid !== id) return;
 			if (res.status === 404) return leave();
 			if (!res.ok) return;
-			const v = SessionView.safeParse(await res.json());
-			if (v.success) show(v.data);
+			const v = parseSessionMessage(await res.json());
+			if (v) show(v);
 		} catch {
 			return;
 		}
@@ -127,18 +130,25 @@ export function look(base: string, signal: AbortSignal): Look {
 	signal.addEventListener("abort", close, { once: true });
 	if (id) void follow(id);
 
+	function join(next: string) {
+		if (next === id || !parseSessionId(next)) return;
+		close();
+		id = next;
+		tries = 0;
+		address(next);
+		listen(next);
+	}
+
 	return {
 		session: () => id,
-		join(next) {
-			if (next === id || !SessionId.safeParse(next).success) return;
-			close();
-			id = next;
-			tries = 0;
-			address(next);
-			listen(next);
-		},
+		join,
 		leave,
+		see(e) {
+			if (e.type === "session") join(e.session);
+			else if (e.type === "widget" && e.kind === "theme" && e.v === 1 && e.status === "ready") {
+				const d = widgetData<ThemeData>(e);
+				if (d) applyPreset(d.preset);
+			}
+		},
 	};
 }
-
-export { Preset };

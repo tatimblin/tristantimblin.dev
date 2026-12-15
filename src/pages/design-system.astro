@@ -33,7 +33,6 @@ import Readout from "@whois/design-system/Readout";
 import { NEW_TAB_CUE, NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
 import TickRuler from "@whois/design-system/TickRuler";
 // The ruled screen: the boxed chip.
-import { SHARED as THEME_SHARED } from "../chat/cards/theme";
 import Chip from "@whois/design-system/Chip";
 import Tooltip from "@whois/design-system/Tooltip";
 import BarGraph from "@whois/design-system/BarGraph";
@@ -64,6 +63,7 @@ import ThemePage from "@whois/design-system/ThemePage";
 import { articlePath } from "../chat/sheet";
 import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 import { mediumDate } from "@whois/chat-protocol/format";
+import { SHARED_FOR } from "@whois/chat-protocol/session";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -106,6 +106,13 @@ const edgeTokens = [
 // asserts each pair is the same tree. The data is each kind's fixtures
 // (FIXTURES, the payloads the cards' conformance suite holds them to), plus
 // the variants they don't cover: a linked headline, linked rows.
+/** What the build-time twin draws: a kind's data, or for theme@1 the same
+ *  card in stat's shape (the preset as the figure, its lifetime as the
+ *  caption), so the twin template stays one shape. */
+const twinView = (t: { kind: string; data: unknown }) => {
+	const d = t.data as any;
+	return t.kind === "theme@1" ? { title: "theme", display: d.preset, caption: d.shared ? SHARED_FOR : undefined } : d;
+};
 const chatTwins = [
 	{ key: "stat-lifetime", kind: "stat@1", data: FIXTURES["stat@1"].full },
 	{
@@ -1367,17 +1374,15 @@ assertions:
 			</p>
 			<div class="ds-demo__twins" style="--voice-mono-family: var(--font-code); --voice-figure-family: var(--font-code); --voice-figure-size: var(--font-size-6);">
 				{chatTwins.map((t) => {
-					const d = t.data as any;
+					const d = twinView(t);
 					return (
 						<div class="ds-demo__twin" data-twin={t.key}>
 							<Mono>{t.key} · build time</Mono>
 							<Mono>{t.key} · runtime</Mono>
 							<div data-from="astro">
-								<Card as="figure" headerAs="figcaption" title={t.kind === "theme@1" ? "theme" : d.title} clip={false} class="chat-widget">
+								<Card as="figure" headerAs="figcaption" title={d.title} clip={false} class="chat-widget">
 									<CardBody stack>
-										{t.kind === "theme@1" ? (
-											<Figure newTab>{d.preset}</Figure>
-										) : t.kind === "quote@2" ? (
+										{t.kind === "quote@2" ? (
 											<Blockquote>
 												<Body>{d.text}</Body>
 												<Mono as="footer">
@@ -1391,7 +1396,6 @@ assertions:
 										)}
 										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
 										{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
-										{t.kind === "theme@1" && d.shared && <Mono as="p" variant="text" size={1} tone="secondary">{THEME_SHARED}</Mono>}
 									</CardBody>
 								</Card>
 							</div>

@@ -115,9 +115,6 @@
 }
 .chat-page .chat-title {
 	margin: 0 0 var(--space-2);
-	font-family: var(--font-heading);
-	font-weight: var(--font-heading-weight);
-	font-size: var(--font-size-6);
 	line-height: 1;
 	letter-spacing: var(--chat-title-tracking);
 }
@@ -253,7 +250,7 @@
 /* The prompt, in the accent, a step small: "guest@tristan:~$". */
 .chat-page .chat-prompt {
 	white-space: nowrap;
-	color: var(--whisper-accent);
+	color: var(--accent);
 	font-size: var(--chat-small);
 }
 
@@ -327,7 +324,7 @@
 	color: var(--text-primary);
 	font: inherit;
 	font-size: var(--font-size-3);
-	caret-color: var(--whisper-accent);
+	caret-color: var(--accent);
 	caret-shape: block;
 	outline: none;
 }
@@ -381,7 +378,7 @@
 .chat-page .chat-suggestion::before {
 	content: "› ";
 	content: "› " / "";
-	color: var(--whisper-accent);
+	color: var(--accent);
 }
 
 /* A heading: large text in the heading face. Its phrases ask questions

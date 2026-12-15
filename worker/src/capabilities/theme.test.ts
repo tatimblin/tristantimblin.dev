@@ -21,8 +21,8 @@ describe("set_theme", () => {
 	});
 	test("in a session: kept there, shared, and its card says so", async () => {
 		const { ns, records } = memorySessions();
-		const s = sessionFor(ns, undefined);
-		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "night" }, TODAY)!, { load, today: TODAY, session: s.open! });
+		const s = sessionFor(ns, undefined)!;
+		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "night" }, TODAY)!, { load, today: TODAY, session: s.open });
 		expect(o.ok).toBe(true);
 		expect(o.text).toBe("Switched to night. It stays on this link for 24 hours.");
 		expect(o.widgets[0]!.kind).toBe("theme");

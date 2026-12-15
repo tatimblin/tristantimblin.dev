@@ -20,7 +20,7 @@ import { turnRecord } from "./transcript";
 import type { Transcript, TranscriptRound, TranscriptTurn } from "@whois/chat-protocol/transcript";
 
 import type { Load } from "./source";
-import type { SessionPort } from "../session/port";
+import type { SessionPort } from "./capability";
 import type { SessionView } from "@whois/chat-protocol/session";
 
 export type { Outcome, ToolCall } from "./capability";
@@ -47,10 +47,11 @@ export interface Turn {
 	session?: () => SessionPort;
 }
 
-/** The session a request runs in (session/port.ts sessionFor): opened by
- *  the first tool that needs it; `used` says which one, after. */
-export interface AskSession {
-	open?: () => SessionPort;
+/** The session a request runs in (session/port.ts sessionFor), opened by
+ *  the first tool that needs it; `used()` is the one a tool touched (its id
+ *  and the last view it saw), or null. */
+export interface RequestSession {
+	open(): SessionPort;
 	used(): { id: string; view: SessionView } | null;
 }
 
@@ -86,7 +87,7 @@ export interface AskOptions {
 	signal?: AbortSignal;
 	/** The request's session: tools that change something change it there,
 	 *  and an answer that used it says so (a `session` event before `done`). */
-	session?: AskSession;
+	session?: RequestSession;
 }
 
 /** Why a typed question gets no model, and what the visitor reads. */
@@ -247,15 +248,18 @@ export const templateText = (ran: Ran[]) =>
 
 /** The words an answer showed, as the transcript keeps them: its headings
  *  and its paragraphs, in order. */
-function shown() {
+/** An answer's words as they're said: its text and headings, and the other
+ *  events in `also` (a limit's words, by default), each a paragraph, joined
+ *  by `sep`. ask's turn record keeps them; a2a.ts replies with them. */
+export function shown(also: readonly AskEvent["type"][] = ["limit"], sep = " ") {
 	const parts = new Map<string, string>();
 	return {
 		see(e: AskEvent) {
 			if (e.type === "text") parts.set(e.id, (parts.get(e.id) ?? "") + e.delta);
 			else if (e.type === "heading") parts.set(e.id, headingText(e));
-			else if (e.type === "limit") parts.set("limit", e.text);
+			else if (also.includes(e.type) && "text" in e) parts.set(`${e.type}${parts.size}`, e.text);
 		},
-		text: () => [...parts.values()].map((p) => p.trim()).filter(Boolean).join(" "),
+		text: () => [...parts.values()].map((p) => p.trim()).filter(Boolean).join(sep),
 	};
 }
 
@@ -268,7 +272,7 @@ export async function* ask(question: string, load: Load, opts: AskOptions = {}):
 	const q = cleanLine(question.slice(0, MAX_QUESTION), { collapse: true });
 	const today = opts.today ?? localDate();
 	const t: Turn = { load, today, registry: reg, id: ids(), stuck: false, history: opts.history ?? [], rounds: [], signal: opts.signal };
-	if (opts.session?.open) t.session = opts.session.open;
+	if (opts.session) t.session = opts.session.open;
 	yield start(t.id);
 	if (opts.note) yield { type: "note", id: t.id("n"), text: opts.note };
 	const words = shown();

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { SESSION_TTL_MS, SessionId } from "@whois/chat-protocol/session";
+import { parseSessionId, SESSION_TTL_MS, SessionId } from "@whois/chat-protocol/session";
 import { alive, changed, fresh, newSessionId } from "./core";
-import { sessionFor, sessionId } from "./port";
+import { sessionFor } from "./port";
 import { memorySessions } from "../../test-support/memory-session";
 
 describe("session rules", () => {
@@ -24,19 +24,19 @@ describe("session rules", () => {
 		const a = newSessionId();
 		expect(SessionId.safeParse(a).success).toBe(true);
 		expect(a).not.toBe(newSessionId());
-		expect(sessionId(a)).toBe(a);
-		expect(sessionId("../x")).toBeNull();
-		expect(sessionId(42)).toBeNull();
+		expect(parseSessionId(a)).toBe(a);
+		expect(parseSessionId("../x")).toBeNull();
+		expect(parseSessionId(42)).toBeNull();
 	});
 });
 
 describe("sessionFor", () => {
 	test("opens nothing until a tool asks, then a new session; used says which", async () => {
 		const { ns, records } = memorySessions();
-		const s = sessionFor(ns, undefined);
+		const s = sessionFor(ns, undefined)!;
 		expect(s.used()).toBeNull();
 		expect(records.size).toBe(0);
-		const port = s.open!();
+		const port = s.open();
 		await port.apply({ theme: "matcha" });
 		expect(s.used()?.id).toBe(port.id);
 		expect(s.used()?.view.view.theme).toBe("matcha");
@@ -45,11 +45,11 @@ describe("sessionFor", () => {
 	test("the session named, when it's an id; a malformed one gets a new one", async () => {
 		const { ns } = memorySessions();
 		const id = newSessionId();
-		expect(sessionFor(ns, id).open!().id).toBe(id);
-		expect(sessionFor(ns, "nope").open!().id).not.toBe("nope");
+		expect(sessionFor(ns, id)!.open().id).toBe(id);
+		expect(sessionFor(ns, "nope")!.open().id).not.toBe("nope");
 	});
 	test("no binding, no session", () => {
-		expect(sessionFor(undefined, newSessionId()).open).toBeUndefined();
+		expect(sessionFor(undefined, newSessionId())).toBeUndefined();
 	});
 	test("an expired session reads as none, and a change starts it again", async () => {
 		let now = 0;
@@ -59,5 +59,28 @@ describe("sessionFor", () => {
 		now = SESSION_TTL_MS + 1;
 		expect(await ns.getByName(id).read()).toBeNull();
 		expect((await ns.getByName(id).apply({ theme: "sky" })).view.theme).toBe("sky");
+	});
+});
+
+describe("SessionState: an agent's turn", () => {
+	test("begin starts the session and gives its conversation; finish keeps the next, and answers the view", async () => {
+		const { ns, records } = memorySessions();
+		const id = newSessionId();
+		const stub = ns.getByName(id);
+		expect(await stub.begin()).toMatchObject({ view: { view: { theme: "paper" } }, agent: null });
+		await stub.apply({ theme: "night" });
+		expect((await stub.finish({ turn: 1 }))?.view.theme).toBe("night");
+		expect((await stub.begin()).agent).toEqual({ turn: 1 });
+		await stub.finish(null);
+		expect(records.get(id)).not.toHaveProperty("agent");
+	});
+	test("finish keeps nothing in a session that has expired", async () => {
+		let now = 0;
+		const { ns, records } = memorySessions({ now: () => now });
+		const id = newSessionId();
+		await ns.getByName(id).begin();
+		now = SESSION_TTL_MS + 1;
+		expect(await ns.getByName(id).finish({ turn: 1 })).toBeNull();
+		expect(records.get(id)?.agent).toBeUndefined();
 	});
 });

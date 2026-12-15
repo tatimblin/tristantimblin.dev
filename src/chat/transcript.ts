@@ -37,16 +37,11 @@ export interface TranscriptOptions {
 	stickers: ReadonlySet<string>;
 }
 
-/** The prompt an echo shows: the visitor's, or a bare shell `$` (the
- *  opening's `whoami`). */
-export type PromptKind = "you" | "shell";
-
-/** The prompt's text, as the input line shows it too. */
-export function promptElement(kind: PromptKind): HTMLElement {
+/** The prompt an echo shows, as the input line shows it (chat.astro). */
+function promptElement(): HTMLElement {
 	const p = el("span", "chat-prompt");
 	p.setAttribute("aria-hidden", "true");
-	if (kind === "shell") p.append(el("span", "chat-dim", "$"));
-	else p.append(el("span", "chat-prompt__who", "guest@tristan:"), "~$");
+	p.append(el("span", "chat-prompt__who", "guest@tristan:"), "~$");
 	return p;
 }
 
@@ -81,25 +76,18 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 		}
 	};
 
-	/** Starts a turn: the question echoed after its prompt (typed `typeMs`
-	 *  a character when given), then an empty answer. */
-	async function turn(question: string, prompt: PromptKind = "you", typeMs = 0): Promise<Turn> {
+	/** Starts a turn: the question echoed after its prompt, then an empty
+	 *  answer. */
+	function turn(question: string): Turn {
 		const section = el("section", "chat-turn");
 		const echo = el("p", "chat-echo");
 		const q = el("span", "chat-question");
-		echo.append(hiddenText("You asked: "), promptElement(prompt), " ", q);
+		echo.append(hiddenText("You asked: "), promptElement(), " ", q);
 		const answer = el("div", "chat-answer");
 		section.append(echo, hiddenText("Tristan:", "p"), answer);
 		log.append(section);
 		changed();
-		if (typeMs) {
-			const node = document.createTextNode("");
-			q.append(node);
-			for (const ch of question) {
-				node.appendData(ch);
-				await wait(typeMs);
-			}
-		} else q.textContent = question;
+		q.textContent = question;
 		// Asked: until end(), the answer shows it's still coming.
 		section.classList.add("is-running");
 
@@ -215,8 +203,8 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					// An aside about the answer ("starting a new conversation").
 					return add(e.id, el("p", "chat-text chat-dim chat-note", e.text));
 				default:
-					// start, done, state (the page keeps it, answer.ts), and any
-					// type added later.
+					// start, done, state (the page keeps it, answer.ts), session
+					// (look.ts joins it), and any type added later.
 					return;
 			}
 		}
