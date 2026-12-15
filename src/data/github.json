@@ -1,13 +1,8 @@
 {
-	"updated": "2026-12-13",
+	"updated": "2026-12-14",
 	"username": "tatimblin",
 	"stars": 38,
 	"days": [
-		[
-			"2024-12-11",
-			0,
-			null
-		],
 		[
 			"2024-12-12",
 			0,
@@ -3665,8 +3660,13 @@
 		],
 		[
 			"2026-12-13",
-			1,
+			148,
 			3
+		],
+		[
+			"2026-12-14",
+			1,
+			20
 		]
 	],
 	"repos": [
@@ -3769,6 +3769,11 @@
 			"name": "tatimblin/ergonomist",
 			"url": "https://github.com/tatimblin/ergonomist",
 			"lang": "TypeScript"
+		},
+		{
+			"name": "vllm-project/vllm",
+			"url": "https://github.com/vllm-project/vllm",
+			"lang": "Python"
 		}
 	],
 	"dayLanguages": {
@@ -3891,7 +3896,7 @@
 			"TypeScript": 3
 		},
 		"2025-12-07": {
-			"Rust": 2
+			"Rust": 1
 		},
 		"2025-12-08": {
 			"Rust": 3
@@ -4497,7 +4502,10 @@
 			"TypeScript": 13
 		},
 		"2026-12-13": {
-			"TypeScript": 1
+			"TypeScript": 73
+		},
+		"2026-12-14": {
+			"Python": 1
 		}
 	},
 	"languageColors": {
