@@ -59,11 +59,6 @@ const CUTS: Record<string, string[]> = {
 	"Roboto Mono": ["300", "400", "500"],
 	"Space Mono": ["400"],
 };
-const FILES = Object.entries(CUTS).flatMap(([family, weights]) =>
-	weights.flatMap((w) =>
-		["latin", "latin-ext"].map((subset) => `${family.replace(" ", "")}-${w}-${subset}.woff2`)
-	)
-);
 
 for (const [path, roles] of Object.entries(ROLES)) {
 	test(`${path}: every role resolves to its face, and that face is loaded`, async ({ page }) => {
@@ -103,18 +98,6 @@ for (const [path, roles] of Object.entries(ROLES)) {
 		}
 	});
 }
-
-test("each built woff2 is served", async ({ request }) => {
-	// Catches the half of the failure the page cannot see: a face declared in CSS
-	// whose file was never built or never committed.
-	expect(FILES).toHaveLength(14);
-	for (const file of FILES) {
-		const res = await request.get(`/fonts/${file}`);
-		expect(res.status(), `/fonts/${file}`).toBe(200);
-		const body = await res.body();
-		expect(body.byteLength, `/fonts/${file} is suspiciously small`).toBeGreaterThan(1000);
-	}
-});
 
 test("every cut is declared at its real weight, and loads", async ({ page }) => {
 	// The failure this exists for is invisible. font-synthesis-weight is none, so

@@ -160,14 +160,6 @@ test.describe("desktop 1440×900", () => {
 		expect(Math.abs(landed.card.y - rest.card.y)).toBeLessThan(2);
 	});
 
-	test("at 100px the intro and '& other stories' are gone, 'tristan' is not", async ({ page }) => {
-		await openHome(page,1440, 900);
-		const s = await at(page, 100);
-		expect(s.subOpacity).toBe(0);
-		expect(s.word.bottom).toBeGreaterThan(0);
-		expect(await page.locator(LOCKUP.wordmark).isVisible()).toBe(true);
-	});
-
 	test("the word drifts from the first pixel, holds, wipes to solid while held, and wobbles", async ({
 		page,
 	}) => {

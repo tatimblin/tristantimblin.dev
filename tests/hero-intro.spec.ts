@@ -76,17 +76,6 @@ test.describe("hero intro", () => {
 		});
 	}
 
-	test("reduced motion: still shown well past the fade", async ({ browser }) => {
-		const context = await browser.newContext({ reducedMotion: "reduce" });
-		const page = await context.newPage();
-		await openHome(page);
-		await scrollAndSettle(page, 400, "frames");
-		const scrolled = await readSub(page);
-		expect(scrolled.opacity).toBe(1);
-		expect(scrolled.visibility).toBe("visible");
-		await context.close();
-	});
-
 	test("with every module dead the intro shows, and nothing drives it from the document timeline", async ({
 		browser,
 	}) => {

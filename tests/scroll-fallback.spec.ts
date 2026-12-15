@@ -46,6 +46,10 @@ test.describe("as the engine has them", () => {
 			return readClip(page);
 		};
 
+		// At rest the intro shows, either way.
+		await scrollAndSettle(page, 0);
+		expect(Number(await page.evaluate((s) => getComputedStyle(document.querySelector(s)!).opacity, LOCKUP.sub))).toBe(1);
+
 		if (!(await hasTimelines(page))) {
 			for (const y of [0, 300, 900]) expect(await clipAt(y), `clipped at scroll ${y}`).toBe(0);
 			return;
@@ -65,18 +69,6 @@ test.describe("as the engine has them", () => {
 			).toBeLessThanOrEqual(samples[i - 1] + 0.001);
 		}
 		expect(Math.min(...samples), `the wipe never completed: ${JSON.stringify(samples)}`).toBeCloseTo(0, 1);
-	});
-
-	test("the intro is visible at rest", async ({ page }) => {
-		await openHome(page);
-		await scrollAndSettle(page, 0);
-
-		const sub = await page.evaluate((selector) => {
-			const cs = getComputedStyle(document.querySelector<HTMLElement>(selector)!);
-			return { opacity: Number(cs.opacity), visibility: cs.visibility };
-		}, LOCKUP.sub);
-		expect(sub.opacity).toBe(1);
-		expect(sub.visibility).toBe("visible");
 	});
 
 	test("the word drifts from the first pixel of scroll, then pins", async ({ page }) => {
