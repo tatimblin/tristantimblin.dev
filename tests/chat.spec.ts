@@ -137,8 +137,6 @@ const SKELETONS = [
 test.describe("/chat", () => {
 	test.beforeEach(async ({ page }) => {
 		await page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
-		// Typing open: the first steps (emoji only) have their own tests.
-		await page.addInitScript(() => localStorage.setItem("chat-voice", "3"));
 	});
 
 	test("opens with the intro, the prompt line and the suggestions, and an empty log", async ({ page }) => {
@@ -161,7 +159,7 @@ test.describe("/chat", () => {
 		await expect(page.getByRole("log", { name: "Conversation" })).toBeAttached();
 		await expect(turns(page)).toHaveCount(0);
 		const suggestions = suggestBar(page).getByRole("button");
-		await expect(suggestions).toHaveText(["how far have you biked?", "what are you listening to?", "what do you do?", "how many days did you train this week?", "what movie are you seeing next?", "what have you written lately?", "how much did you ride last month?", "help"]);
+		await expect(suggestions).toHaveText(["how far have you biked?", "what are you listening to?", "what do you do?", "what movie are you seeing next?", "what have you written lately?"]);
 		await expect(input(page)).toBeVisible();
 		// The live prompt, two lines as Powerlevel10k's lean prompt: who and
 		// where, the time; then ❯ and the line.
@@ -317,7 +315,8 @@ test.describe("/chat", () => {
 
 	test("a heading phrase asks its question", async ({ page }) => {
 		await open(page);
-		await page.locator("#chat-suggest button", { hasText: "help" }).click();
+		await input(page).fill("help");
+		await input(page).press("Enter");
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 		await log(page).locator(".th").getByRole("button", { name: "his bike rides" }).click();
 		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("how far have you biked?");
@@ -516,20 +515,20 @@ test.describe("/chat", () => {
 		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 		await expect(input(page)).toBeFocused();
-		const help = page.locator("#chat-suggest button", { hasText: "help" });
-		await help.focus();
+		const work = page.locator("#chat-suggest button", { hasText: "what do you do?" });
+		await work.focus();
 		await page.keyboard.press("Enter");
 		await expect(turns(page)).toHaveCount(2);
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
-		await expect(page.locator("#chat-suggest button", { hasText: "help" })).toBeFocused();
+		await expect(page.locator("#chat-suggest button", { hasText: "what do you do?" })).toBeFocused();
 	});
 
 	test("the page's controls wear the DS focus ring; prose keeps a reading measure", async ({ page }) => {
 		await open(page);
-		const help = page.locator("#chat-suggest button", { hasText: "help" });
+		const chip = page.locator("#chat-suggest button", { hasText: "what do you do?" });
 		await page.keyboard.press("Tab");
-		await help.focus();
-		const ring = await help.evaluate((b) => ({ style: getComputedStyle(b).outlineStyle, width: getComputedStyle(b).outlineWidth }));
+		await chip.focus();
+		const ring = await chip.evaluate((b) => ({ style: getComputedStyle(b).outlineStyle, width: getComputedStyle(b).outlineWidth }));
 		expect(ring).toEqual({ style: "solid", width: "2px" });
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
@@ -559,7 +558,7 @@ test.describe("/chat", () => {
 	 *  the column once the intro scrolls away). */
 	async function shrinks(page: Page, width: number, height: number) {
 		await open(page);
-		for (const q of ["how far have you biked?", "how much did you ride last month?"]) {
+		for (const q of ["how far have you biked?", "what do you do?"]) {
 			await page.locator("#chat-suggest button", { hasText: q }).click();
 			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 		}
@@ -761,7 +760,8 @@ test.describe("/chat", () => {
 
 		test("the echoed questions and the input are body size; the status line is the small one", async ({ page }) => {
 			await open(page);
-			await page.locator("#chat-suggest button", { hasText: "help" }).tap();
+			await input(page).fill("help");
+			await input(page).press("Enter");
 			await expect(log(page).locator(".chat-echo")).toBeVisible({ timeout: 15_000 });
 			const sizes = await page.evaluate(() =>
 				[".chat-echo", ".chat-echo .chat-prompt", ".chat-form .chat-prompt", ".chat-input", ".chat-status-line"].map((sel) => getComputedStyle(document.querySelector(sel)!).fontSize),
@@ -798,7 +798,7 @@ test.describe("/chat", () => {
 			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 			await expect(page.locator("#chat-suggest button").first()).toBeFocused();
 			// By tap: the bar itself.
-			await page.locator("#chat-suggest button", { hasText: "how much did you ride last month?" }).tap();
+			await page.locator("#chat-suggest button", { hasText: "what do you do?" }).tap();
 			await expect(turns(page)).toHaveCount(2);
 			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 			const focused = await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
@@ -1156,7 +1156,8 @@ test.describe("/chat", () => {
 			}
 			// With an answer drawn and scrolled to its foot, the transcript's
 			// last line is above it too.
-			await page.locator("#chat-suggest button", { hasText: "help" }).click();
+			await input(page).fill("help");
+			await input(page).press("Enter");
 			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 			await page.locator("#chat-scroll").evaluate((el) => (el.scrollTop = el.scrollHeight));
 			const last = (await log(page).locator(".chat-turn").last().boundingBox())!;
@@ -1481,65 +1482,20 @@ test.describe("/chat", () => {
 		await expect(turns(page)).toHaveCount(0);
 	});
 
-	test.describe("the first steps: emoji before words", () => {
-		// A first visit: nothing sent yet (this init script runs after the
-		// suite's, which opens typing).
-		test.beforeEach(({ page }) => page.addInitScript(() => localStorage.removeItem("chat-voice")));
-		const row = (page: Page) => page.getByRole("navigation", { name: "Ask in emoji" });
-		const lastAnswer = (page: Page) => turns(page).last().locator(".chat-answer");
-
-		test("tap, then emoji only, then words: each answer says a little more", async ({ page }) => {
-			const asked: unknown[] = [];
-			page.on("request", (r) => {
-				if (r.url() === `${ASK}/ask`) asked.push(r.postDataJSON());
-			});
-			await page.goto("/chat/");
-			// The prompt line holds the keys, not an input; no suggestions.
-			await expect(row(page).getByRole("button", { name: "how far have you biked?" })).toHaveText("🚲");
-			await expect(page.locator("#chat-form").getByRole("navigation", { name: "Ask in emoji" })).toBeVisible();
-			await expect(input(page)).toBeHidden();
-			await expect(suggestBar(page)).toBeHidden();
-			// A letter key points at the row.
-			await page.keyboard.press("h");
-			await expect(page.locator("[data-chat-nudge]")).toHaveText("🙅⌨️ 👆");
-			// Step 0: the mood alone, and no tool line.
-			await row(page).getByRole("button", { name: "how far have you biked?" }).click();
-			await expect(lastAnswer(page).locator(".chat-text")).toHaveText("🚲💨📈", { timeout: 15_000 });
-			await expect(lastAnswer(page).locator(".chat-tool")).toBeHidden();
-			await expect(log(page)).toHaveAttribute("aria-busy", "false");
-			// The input takes the keys' place, for emoji: words are answered
-			// here and never sent.
-			await expect(input(page)).toBeVisible();
-			await expect(row(page)).toBeHidden();
-			await expect(input(page)).toHaveAttribute("placeholder", /^😀⌨️/);
-			await input(page).fill("hello");
-			await input(page).press("Enter");
-			await expect(lastAnswer(page)).toHaveText("😀❓");
-			expect(asked).toHaveLength(1);
-			// Step 1: the key and a word.
-			await input(page).fill("🎧");
-			await input(page).press("Enter");
-			await expect(lastAnswer(page).locator(".chat-text")).toHaveText("🎧 now", { timeout: 15_000 });
-			await expect(log(page)).toHaveAttribute("aria-busy", "false");
-			// Step 2: the card's headline and the key.
-			await input(page).fill("🚲");
-			await input(page).press("Enter");
-			await expect(lastAnswer(page).locator(".chat-text")).toHaveText(/\S.* 🚲$/, { timeout: 15_000 });
-			await expect(log(page)).toHaveAttribute("aria-busy", "false");
-			expect(asked.map((b) => (b as { step?: number }).step)).toEqual([0, 1, 2]);
-			// Typing is open: the suggestions come, and it's kept.
-			await expect(suggestBar(page)).toBeVisible();
-			await expect(input(page)).not.toHaveAttribute("placeholder", /😀/);
-			expect(await page.evaluate(() => localStorage.getItem("chat-voice"))).toBe("3");
-		});
-
-		test("the 🎨 key asks for the next preset", async ({ page }) => {
-			await page.goto("/chat/");
-			await row(page).getByRole("button", { name: "theme night" }).click();
-			await expect(page.locator("html")).toHaveAttribute("data-preset", "night", { timeout: 15_000 });
-			await expect(lastAnswer(page).locator(".chat-text")).toHaveText("🎨✅");
-			await expect(turns(page).last().locator(".chat-question")).toHaveText("🎨🌙");
-		});
+	test("first paint: the input with its placeholder, the opening's line and five suggestions, no emoji", async ({ page }) => {
+		await page.goto("/chat/");
+		await expect(input(page)).toBeVisible();
+		await expect(input(page)).toHaveAttribute("placeholder", "Ask about my rides, music, movies, writing…");
+		await expect(page.locator(".chat-intro-line")).toHaveText("Hi, I'm an uploaded copy of Tristan. Ask me something, or start with one of these.");
+		await expect(suggestBar(page).getByRole("button")).toHaveCount(5);
+		await expect(suggestBar(page)).toBeVisible();
+		await expect(page.getByRole("navigation", { name: "Ask in emoji" })).toHaveCount(0);
+		// Words go straight through from the first paint.
+		await input(page).fill("how far have you biked?");
+		await input(page).press("Enter");
+		await expect(turns(page).last().locator(".chat-widget")).toBeVisible({ timeout: 15_000 });
+		// The opening's line goes once the conversation starts.
+		await expect(page.locator(".chat-intro-line")).toBeHidden();
 	});
 
 	test("the agent card: the /chat agent for A2A, every tool a skill", async ({ request }) => {

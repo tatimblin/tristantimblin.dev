@@ -4,9 +4,6 @@
 // own /a2a as the endpoint; `bun run chat:opening` writes it, less the
 // endpoint, to src/data/chat-agent-card.json, which the site serves at
 // tristantimblin.dev/.well-known/agent-card.json with PUBLIC_ASK_URL's.
-//
-// Agents take text: the emoji-first steps of the page (its stages) are the
-// page's, never asked of an agent.
 
 import { REGISTRY } from "./capabilities";
 import { SITE_ORIGIN } from "./sources/posts";

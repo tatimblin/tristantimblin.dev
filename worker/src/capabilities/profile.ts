@@ -154,7 +154,6 @@ export const profile = defineCapability({
 		})
 		.strict(),
 	trust: "own",
-	emoji: { key: "👋", mood: "👋🧑‍💻🌉", word: "code", asks: { "": "what do you do?", "📍": "where are you based?", "🔗": "where can I find you online?" } },
 	sources: [],
 	// A reply after it may name only what the profile publishes.
 	names: true,

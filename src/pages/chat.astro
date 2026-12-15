@@ -16,6 +16,8 @@ import "@whois/wobble-text/styles.css";
 // escaped so no string can close the script. Its data-stickers are the
 // drawings a sticker may use.
 const OPENING = JSON.stringify(chatOpening.events.find((e) => e.type === "suggest") ?? null).replace(/</g, "\\u003c");
+// The opening's plain line, over the first suggestions.
+const INTRO = chatOpening.events.find((e) => e.type === "text")?.delta;
 const STICKERS = JSON.stringify(chatOpening.stickers);
 
 // PLACEHOLDER ART: someone else's storefront, TEMPORARY baked in, until
@@ -67,14 +69,6 @@ const ART = "/art/placeholder-temporary.png";
 					<span class="chat-prompt" aria-hidden="true">❯</span>
 					<VisuallyHidden as="span">Ask Tristan a question</VisuallyHidden>
 				</label>
-				<!-- The emoji keys: until the emoji keyboard opens, the prompt
-				     line holds these instead of an input (src/chat/voice.ts).
-				     Each is named by the question it asks. -->
-				<nav id="chat-emoji" class="chat-emoji" aria-label="Ask in emoji">
-					{chatOpening.emoji.map((k) => (
-						<button type="button" class="chat-emoji__key" data-emoji={k.emoji} aria-label={k.label}>{k.emoji}</button>
-					))}
-				</nav>
 				<span class="chat-field">
 					<input
 						id="chat-q"
@@ -85,13 +79,14 @@ const ART = "/art/placeholder-temporary.png";
 						autocorrect="off"
 						spellcheck="false"
 						enterkeyhint="send"
+						placeholder="Ask about my rides, music, movies, writing…"
 					/>
 					<!-- zsh-autosuggestions: the rest of a suggestion, dim, after
 					     what's typed (src/chat/ghost.ts). -->
 					<span class="chat-ghost" aria-hidden="true"></span>
 				</span>
 			</form>
-			<p class="chat-nudge" data-chat-nudge aria-live="polite"></p>
+			{INTRO && <p class="chat-intro-line">{INTRO}</p>}
 			<nav id="chat-suggest" class="chat-suggest" aria-label="Suggested questions"></nav>
 		</div>
 	</div>

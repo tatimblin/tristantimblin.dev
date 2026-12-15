@@ -84,7 +84,6 @@ export const movies = defineCapability({
 		.strict(),
 	// Film titles are AMC's and TMDB's, not his.
 	trust: "third-party",
-	emoji: { key: "🎬", mood: "🎬🍿🎟️", word: "soon", asks: { "": "what movie are you seeing next?" } },
 	sources: [amcUpcoming, amcRecent],
 	run: ({ when, limit }, ctx) => read(when, limit, ctx),
 	toModel: (r) =>

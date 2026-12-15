@@ -264,8 +264,7 @@
    lines as p10k's lean prompt draws them. The first is its status line,
    small and soft: who and where (and the session, as a branch) on the
    left, a dotted leader, then the last answer's ✔ or ✘, how long it took
-   and the time on the right. The second is ❯ and the input (or, before
-   the emoji keyboard opens, the emoji keys). A bracket joins the two at
+   and the time on the right. The second is ❯ and the input. A bracket joins the two at
    the start, in the column's gutter. Focused, the line takes a wash. While
    an answer runs, both lines are gone, as a shell's prompt is under a
    running command, but the caret stays for typing ahead; a question queued
@@ -323,14 +322,8 @@
 .chat-page .chat-label {
 	grid-column: 1;
 }
-/* Beside the emoji keys, the ❯ centres on them. */
-[data-chat-stage="tap"] .chat-page .chat-label {
-	align-self: center;
-}
-.chat-page :is(.chat-emoji, .chat-field) {
-	grid-column: 2;
-}
 .chat-page .chat-field {
+	grid-column: 2;
 	position: relative;
 	display: flex;
 	min-width: 0;
@@ -398,6 +391,10 @@
 	caret-color: var(--accent);
 	caret-shape: block;
 	outline: none;
+}
+.chat-page .chat-input::placeholder {
+	color: var(--text-tertiary);
+	opacity: 1;
 }
 /* THE PROMPT'S CONFIG (configure_prompt, the page's `p10k configure`):
    data-p10k-* on <html> (look.ts applyPrompt; ChatPreset before first
@@ -469,7 +466,7 @@
 [data-p10k-lines="1"] .chat-page .chat-label {
 	grid-column: 2;
 }
-[data-p10k-lines="1"] .chat-page :is(.chat-emoji, .chat-field) {
+[data-p10k-lines="1"] .chat-page .chat-field {
 	grid-column: 3;
 }
 
@@ -533,6 +530,16 @@
 	outline: none;
 }
 .chat-page .chat-suggest:empty {
+	display: none;
+}
+/* The opening's plain line over the first suggestions, until the
+   conversation starts (and again after `clear`). */
+.chat-page .chat-intro-line {
+	margin: var(--space-3) 0 0;
+	font-size: var(--font-size-0);
+	color: var(--text-secondary);
+}
+.chat-page .chat-log:not(:empty) ~ .chat-intro-line {
 	display: none;
 }
 .chat-page .chat-suggest {
@@ -910,54 +917,4 @@ html[data-sheet-motion="prev"]::view-transition-new(chat-tray-body) {
 	html[data-sheet-motion]::view-transition-new(*) {
 		animation: none;
 	}
-}
-
-/* THE FIRST STEPS (src/chat/voice.ts). data-chat-stage on <html>. At
-   "tap" the prompt line holds the emoji keys where its input will be: one
-   line of them after the prompt, never wrapping (a key that doesn't fit is
-   clipped away). At "emoji" the input takes their place, and at "type"
-   the suggestions come. */
-.chat-page .chat-emoji {
-	display: flex;
-	flex: 1;
-	flex-wrap: nowrap;
-	align-self: center;
-	min-width: 0;
-	overflow: hidden;
-}
-.chat-page .chat-emoji__key {
-	flex: none;
-	min-width: calc(var(--font-size-4) + 2 * var(--space-1));
-	min-height: calc(var(--font-size-4) + 2 * var(--space-2));
-	padding: var(--space-1);
-	font-size: var(--font-size-4);
-	line-height: 1;
-	background: none;
-	border: 0;
-	border-radius: var(--radius-box);
-	cursor: pointer;
-	transition: transform var(--duration-standard) var(--ease-standard);
-}
-.chat-page .chat-emoji__key:hover {
-	transform: translateY(-2px);
-}
-.chat-page .chat-emoji__key:focus-visible {
-	outline: var(--focus-ring);
-	outline-offset: calc(-1 * var(--focus-ring-offset));
-}
-.chat-page .chat-nudge {
-	margin: 0;
-	font-size: var(--font-size-4);
-}
-.chat-page .chat-nudge:empty {
-	display: none;
-}
-[data-chat-stage="tap"] .chat-page .chat-input,
-:is([data-chat-stage="emoji"], [data-chat-stage="type"]) .chat-page :is(.chat-emoji, .chat-nudge),
-:is([data-chat-stage="tap"], [data-chat-stage="emoji"]) .chat-page .chat-suggest {
-	display: none;
-}
-/* Before step 2 an answer is emoji alone: no tool lines. */
-.chat-page .chat-turn:is([data-step="0"], [data-step="1"]) .chat-tool {
-	display: none;
 }

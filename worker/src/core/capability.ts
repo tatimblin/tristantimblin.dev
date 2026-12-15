@@ -33,7 +33,7 @@ import { canonical } from "./transcript";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import type { Load, RpcInput, Source } from "./source";
 import type { SessionView, ViewPatch } from "@whois/chat-protocol/session";
-import { EMOJI_ONLY, emojiForm, type EmojiKey } from "@whois/chat-protocol/voice";
+import { legacyEmojiQuestion } from "./legacy-emoji";
 
 export type { Widget } from "@whois/chat-protocol/cards";
 
@@ -150,14 +150,6 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  (converse.ts MAX_ROUNDS + 1): reading, then quoting, then a retry of
 	 *  a quote refused. */
 	extraRound?: boolean;
-	/** Its key on the page's emoji row, and how he answers in emoji before
-	 *  the visitor can type (the page's first steps, `step` 0–2): `mood`
-	 *  alone, then the key and `word`, then the card's headline and the key;
-	 *  from step 3, the template sentence. `asks` maps what may follow the
-	 *  key to a question the registry answers free ("" is the key alone:
-	 *  "🚲" → "how far have you biked?", "🚲🔙" → last month); `also`, whole
-	 *  emoji questions without the key ("🌙" → "theme night"). */
-	emoji?: EmojiVoice;
 	/** One of Tristan's drawings (public/stickers/<name>.svg), slapped on
 	 *  this capability's widget. Only when it plainly fits. */
 	sticker?: string;
@@ -180,16 +172,6 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  (`followups`). */
 	followups?(input: z.output<I>, r: Some<R> | null, today: string): Next<I>[];
 }
-
-/** A capability's emoji (`emoji`). */
-export interface EmojiVoice {
-	key: string;
-	mood: string;
-	word: string;
-	asks: Record<string, string> & { "": string };
-	also?: Record<string, string>;
-}
-
 
 /** A question with a slot that runs a capability for free. */
 export interface Template<I extends Input = Input> {
@@ -351,22 +333,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	for (const c of capabilities)
 		for (const id of c.next ?? []) if (id !== HELP.id && !owner.has(id)) throw new Error(`${c.name}: unknown next ${id}`);
 
-	// Emoji questions, each to the question it stands for: a key and what
-	// follows it, or a whole emoji (`also`). One meaning each.
-	const emojiAsks = new Map<string, { cap: Capability; question: string }>();
-	for (const cap of capabilities) {
-		if (!cap.emoji) continue;
-		const add = (k: string, question: string) => {
-			const f = emojiForm(k);
-			if (!f || !EMOJI_ONLY.test(f) || emojiAsks.has(f)) throw new Error(`${cap.name}: emoji ${k} isn't a new emoji question`);
-			emojiAsks.set(f, { cap, question });
-		};
-		for (const [rest, question] of Object.entries(cap.emoji.asks)) add(cap.emoji.key + rest, question);
-		for (const [k, question] of Object.entries(cap.emoji.also ?? {})) add(k, question);
-	}
-	/** The question an emoji question stands for, and whose it is, or null. */
-	const emojiQuestion = (q: string) => (EMOJI_ONLY.test(q) ? (emojiAsks.get(emojiForm(q)) ?? null) : null);
-
 	const inputOf = (cap: Capability, today: string): Input => (typeof cap.input === "function" ? cap.input(today) : cap.input);
 
 	/** A call parsed by its capability's input, or null for an unknown tool or
@@ -467,8 +433,9 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	/** The fixed step for a suggested question (by label, any case, without
 	 *  its trailing "?"), or null for anything else. */
 	function suggestion(q: string, today: string): Fixed | null {
-		const e = emojiQuestion(q);
-		if (e) return suggestion(e.question, today);
+		// An old tab's emoji question (legacy-emoji.ts), for this release.
+		const e = legacyEmojiQuestion(q);
+		if (e) return suggestion(e, today);
 		const n = normal(q);
 		if (n === normal(HELP.label)) return { id: HELP.id, help: true };
 		for (const { id, label } of suggestions) {
@@ -598,12 +565,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		topics: () => topical.map((c) => c.topic),
 		/** Each capability's `route`, in order, for a system prompt. */
 		routes: () => capabilities.flatMap((c) => (c.route ? [c.route] : [])),
-		emojiQuestion,
-		/** The page's emoji row: each capability's key, named by the question
-		 *  it asks, in the registry's order. */
-		emojiKeys: (): EmojiKey[] => capabilities.flatMap((c) => (c.emoji ? [{ emoji: c.emoji.key, label: c.emoji.asks[""] }] : [])),
-		/** A capability's emoji voice, by name, if it has one. */
-		emojiOf: (name: string) => caps.get(name)?.emoji ?? null,
 		/** The drawings capabilities stick on their widgets. */
 		stickers: new Set(capabilities.flatMap((c) => (c.sticker ? [c.sticker] : []))),
 	};

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { REGISTRY } from "../capabilities";
-import { ask, NO_ANSWER, NOT_ON, opening, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
+import { ask, NO_ANSWER, NOT_ON, opening, OPENING_SUGGESTIONS, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
 import { memoryLoader, type Load } from "./source";
 import { dataStub } from "../../test-support/data-stub";
 import { parseRides } from "@whois/domain/bike-rules";
@@ -240,7 +240,9 @@ describe("ask", () => {
 test("opening", async () => {
 	const ev = await all(opening());
 	expect(ev.map((e) => e.type)).toEqual(["start", "heading", "text", "suggest", "done"]);
-	expect(ev[3]).toEqual(SUGGEST);
+	// Five of the suggestions, one a topic.
+	expect(ev[3]).toEqual({ ...SUGGEST, items: SUGGEST.items.filter((i) => OPENING_SUGGESTIONS.includes(i.id)) });
+	expect((ev[3] as { items: unknown[] }).items).toHaveLength(5);
 	// Each clickable phrase asks a question the core answers with its widget.
 	const links = linksOf(ev[1] as HeadingEvent);
 	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "how often he does things", "the movies he sees", "what he's written"]);

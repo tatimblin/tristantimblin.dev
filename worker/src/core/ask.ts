@@ -22,8 +22,6 @@ import type { Transcript, TranscriptRound, TranscriptTurn } from "@whois/chat-pr
 import type { Load } from "./source";
 import type { SessionPort } from "./capability";
 import type { SessionView } from "@whois/chat-protocol/session";
-import { EMOJI_ONLY, NOT_YET, SHRUGS, WORDS, type Step } from "@whois/chat-protocol/voice";
-import { voiceLine } from "./voice";
 
 export type { Outcome, ToolCall } from "./capability";
 export type { Load } from "./source";
@@ -90,10 +88,6 @@ export interface AskOptions {
 	/** The request's session: tools that change something change it there,
 	 *  and an answer that used it says so (a `session` event before `done`). */
 	session?: RequestSession;
-	/** The page's step (@whois/chat-protocol/voice): below WORDS, a fixed
-	 *  answer is said in emoji (core/voice.ts) and nothing else runs the
-	 *  model. WORDS by default. */
-	step?: Step;
 }
 
 /** Why a typed question gets no model, and what the visitor reads. */
@@ -132,7 +126,13 @@ function copy(reg: Registry) {
 	} satisfies Record<string, HeadingRun[] | string>;
 }
 
-const OPENING_TEXT = "Click either, or ask me something below.";
+/** The opening's plain line, which the page shows over its first
+ *  suggestions. */
+const OPENING_TEXT = "Hi, I'm an uploaded copy of Tristan. Ask me something, or start with one of these.";
+
+/** The opening's suggestions: five, one a topic, so the first paint stays
+ *  short. */
+export const OPENING_SUGGESTIONS = ["rides.lifetime", "music.now", "profile.work", "movies.next", "posts.latest"];
 
 const SHRUG = "More of me is still uploading.";
 
@@ -140,10 +140,10 @@ export type Ids = ReturnType<typeof ids>;
 
 const start = (id: Ids): AskEvent => ({ type: "start", v: 2, id: id("m") });
 
-const suggest = (id: Ids, reg: Registry): AskEvent => ({
+const suggest = (id: Ids, reg: Registry, only?: string[]): AskEvent => ({
 	type: "suggest",
 	id: id("s"),
-	items: reg.suggestions.map((s) => ({ ...s, action: { type: "ask", prompt: s.label } })),
+	items: reg.suggestions.filter((s) => !only || only.includes(s.id)).map((s) => ({ ...s, action: { type: "ask", prompt: s.label } })),
 });
 
 /** The first thing the terminal says. A model can write this nightly later. */
@@ -152,7 +152,7 @@ export async function* opening(reg: Registry = REGISTRY): AsyncGenerator<AskEven
 	yield start(id);
 	yield { type: "heading", id: id("h"), runs: copy(reg).opening };
 	yield { type: "text", id: id("t"), delta: OPENING_TEXT };
-	yield suggest(id, reg);
+	yield suggest(id, reg, reg === REGISTRY ? OPENING_SUGGESTIONS : undefined);
 	yield { type: "done" };
 }
 
@@ -305,7 +305,6 @@ export function record(t: Turn, calls: ToolCall[], results: { content: string; e
 
 async function* answer(q: string, t: Turn, opts: AskOptions): AsyncGenerator<AskEvent> {
 	const { today, registry: reg } = t;
-	const step = opts.step ?? WORDS;
 
 	const fixed = q ? reg.suggestion(q, today) : { id: "help", help: true as const };
 	if (fixed && "help" in fixed) return yield* help(t);
@@ -314,15 +313,7 @@ async function* answer(q: string, t: Turn, opts: AskOptions): AsyncGenerator<Ask
 		yield* runTools(t, fixed.calls, ran);
 		yield* lateWidget(t, ran);
 		record(t, ran.map((r) => r.call), ran.map((r) => ({ content: r.remembered ?? r.content, error: !r.ok })));
-		const voice = step < WORDS && ran[0] ? reg.emojiOf(ran[0].call.name) : null;
-		const text = voice ? voiceLine(voice, step, ran.flatMap((r) => r.widgets)) : templateText(ran);
-		yield { type: "text", id: t.id("t"), delta: text, by: "template" };
-		return yield { type: "done" };
-	}
-	// Before typing is open: a shrug for emoji he has no answer to, and for
-	// words (which the page doesn't send), what the page would say.
-	if (step < WORDS) {
-		yield { type: "text", id: t.id("t"), delta: EMOJI_ONLY.test(q) ? SHRUGS[step] : NOT_YET, by: "template" };
+		yield { type: "text", id: t.id("t"), delta: templateText(ran), by: "template" };
 		return yield { type: "done" };
 	}
 	if (opts.limit) return yield* limited(t, opts.limit);
