@@ -60,16 +60,21 @@ export async function unasked(o: UnaskedOptions): Promise<"posted" | "shown" | "
 	await sleep(FIRST_MS, signal);
 	const until = now() + WATCH_FOR;
 	live.hold(WATCH_FOR);
-	while (!signal.aborted) {
-		if (o.shown()) return "shown";
-		if (live.failed()) return "no-answer";
-		if (now() > until) return "timed-out";
-		const d = live.latest();
-		if (d?.playing && !o.hidden() && o.quiet() && now() - o.lastActive() >= QUIET_MS) {
-			o.post(d);
-			return "posted";
+	try {
+		while (!signal.aborted) {
+			if (o.shown()) return "shown";
+			if (live.failed()) return "no-answer";
+			if (now() > until) return "timed-out";
+			const d = live.latest();
+			if (d?.playing && !o.hidden() && o.quiet() && now() - o.lastActive() >= QUIET_MS) {
+				o.post(d);
+				return "posted";
+			}
+			await sleep(STEP_MS, signal);
 		}
-		await sleep(STEP_MS, signal);
+		return "stopped";
+	} finally {
+		// Done waiting: the stream stays open only for a live card.
+		live.hold(0);
 	}
-	return "stopped";
 }

@@ -224,6 +224,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		talk.set(null);
 		looks.leave();
 		log.replaceChildren();
+		live.drop();
 		announce.now("Cleared. A new conversation starts with the next question.");
 		changed();
 	};

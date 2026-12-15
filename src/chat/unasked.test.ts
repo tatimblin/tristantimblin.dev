@@ -52,8 +52,8 @@ describe("the unasked now playing card", () => {
 		const p = page({ events: [[FIRST_MS + 1, (s) => (s.latest = DIVE)]] });
 		expect(await p.result).toBe("posted");
 		expect(p.state.posted).toEqual([DIVE]);
-		// It holds the page's stream open for WATCH_FOR, once, after FIRST_MS.
-		expect(p.state.held).toEqual([[FIRST_MS, WATCH_FOR]]);
+		// It holds the page's stream open for WATCH_FOR after FIRST_MS, and lets go once done.
+		expect(p.state.held).toEqual([[FIRST_MS, WATCH_FOR], [p.time(), 0]]);
 		expect(p.time()).toBeGreaterThanOrEqual(QUIET_MS);
 	});
 	test("typing or an answer running puts it off", async () => {
@@ -102,6 +102,7 @@ describe("the unasked now playing card", () => {
 		const p = page({ events: [[9_000, (s) => (s.failed = true)]] });
 		expect(await p.result).toBe("no-answer");
 		expect(p.state.posted).toHaveLength(0);
+		expect(p.state.held.at(-1)![1]).toBe(0);
 	});
 	test("a card already on the page: it stops, posting nothing", async () => {
 		const p = page({ events: [[FIRST_MS + 1, (s) => ((s.latest = DIVE), (s.shown = true))]] });

@@ -1,8 +1,9 @@
 // What's playing, live, from the spotify-stream-player server's stream
 // (@tristimb/spotify-stream-player/stream, the one the homepage's player
-// opens): one connection per page, kept open while something wants it (the
-// newest track card, or unasked.ts watching for music) and the tab is in
-// view. The server sends a fresh reading to a visitor who opens it, then one
+// opens): one connection per page, open only while something on the page
+// wants it (the newest live track card, or unasked.ts watching for music)
+// and the tab is in view. A card cleared or frozen with nothing else
+// waiting closes it at once. The server sends a fresh reading to a visitor who opens it, then one
 // each time the track, play/pause or the position changes.
 //
 // The newest track card is drawn live from it: its bar moves each second
@@ -62,8 +63,8 @@ export function liveTracks(o: LiveTrackOptions) {
 	let heard = false;
 	let failed = false;
 	let feed: { close(): void } | undefined;
-	/** The stream stays open until then (unix ms), while in view. */
-	let until = 0;
+	/** unasked.ts wants the stream until then (unix ms). */
+	let watchUntil = 0;
 	let stopHold: (() => void) | undefined;
 	/** The live card, if any. */
 	let live: { slot: HTMLElement; data: TrackData; stopTick?: () => void; expire?: () => void } | null = null;
@@ -78,14 +79,22 @@ export function liveTracks(o: LiveTrackOptions) {
 		live.expire?.();
 		live = null;
 	};
+	/** Opens the stream if something wants it, closes it if nothing does. */
+	const settle = () => (live || now() < watchUntil ? connect() : closeFeed());
+	/** The live card stops being live: frozen, and the stream closes unless
+	 *  unasked.ts still waits on it. */
+	const drop = () => {
+		freeze();
+		settle();
+	};
 
 	/** Draws the live card's data as of now, in place, keeping its stickers;
 	 *  a tick swaps the bar and the times only. */
 	const paint = (full: boolean) => {
 		if (!live) return;
-		if (!live.slot.isConnected) return freeze();
+		if (!live.slot.isConnected) return drop();
 		const old = live.slot.querySelector<HTMLElement>(".chat-widget");
-		if (!old) return freeze();
+		if (!old) return drop();
 		if (!full) {
 			const bar = progress(live.data, now());
 			if (bar) old.querySelector(".chat-track")?.replaceWith(bar);
@@ -113,7 +122,7 @@ export function liveTracks(o: LiveTrackOptions) {
 	};
 
 	const connect = () => {
-		if (!o.url || feed || failed || hidden() || now() >= until) return;
+		if (!o.url || feed || failed || hidden() || !(live || now() < watchUntil)) return;
 		const onState: StreamOptions["onState"] = (s) => {
 			heard = true;
 			const d = trackFromStream(s);
@@ -137,20 +146,20 @@ export function liveTracks(o: LiveTrackOptions) {
 						feed = undefined;
 						if (!live) return;
 						const { slot } = live;
-						freeze();
+						drop();
 						slot.remove();
 						o.evicted?.();
 					},
 				});
 	};
 
-	/** Keeps the stream open for at least `ms` more. */
+	/** unasked.ts wants the stream for `ms` more; 0 lets it go. */
 	const hold = (ms: number) => {
 		if (o.signal.aborted) return;
-		until = Math.max(until, now() + ms);
+		watchUntil = now() + ms;
 		stopHold?.();
-		stopHold = after(() => now() >= until && closeFeed(), until - now());
-		connect();
+		stopHold = ms > 0 ? after(settle, ms) : undefined;
+		settle();
 	};
 
 	o.onVisibility?.(() => {
@@ -176,6 +185,8 @@ export function liveTracks(o: LiveTrackOptions) {
 
 	return {
 		hold,
+		/** The page was cleared: no card is live any more. */
+		drop,
 		/** The newest reading, as a card; null before one comes. */
 		latest: () => latest,
 		/** The stream timed out without ever answering. */
@@ -188,7 +199,7 @@ export function liveTracks(o: LiveTrackOptions) {
 			live = l;
 			l.expire = after(() => {
 				l.expire = undefined;
-				if (live === l) freeze();
+				if (live === l) drop();
 			}, LIVE_FOR);
 			// Asked again after a stream that never answered: try it again.
 			failed = false;
@@ -198,7 +209,7 @@ export function liveTracks(o: LiveTrackOptions) {
 				paint(true);
 			}
 			tick();
-			hold(LIVE_FOR);
+			connect();
 		},
 		/** The live card's slot, for tests. */
 		get current() {

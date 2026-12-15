@@ -272,28 +272,54 @@ describe("liveTracks", () => {
 		const slot = p.draw(DIVE);
 		expect(p.shown(slot).card.textContent).toContain("Man I Need");
 	});
-	test("the stream stays open while held, and closes after", () => {
+	test("held for unasked.ts: open while held, closed when let go or past it", () => {
 		const p = setup();
 		p.live.hold(60_000);
-		p.live.hold(10_000);
 		expect(p.feeds).toHaveLength(1);
 		p.advance(59_000);
 		expect(p.feeds[0]!.closed).toBe(false);
 		p.advance(2_000);
 		expect(p.feeds[0]!.closed).toBe(true);
+		p.live.hold(60_000);
+		p.live.hold(0);
+		expect(p.feeds[1]!.closed).toBe(true);
 	});
-	test("cleared from the page: frozen; past LIVE_FOR or the page gone: stream closed", () => {
+	test("a live card keeps it open after unasked.ts lets go", () => {
 		const p = setup();
-		const slot = p.draw(DIVE);
-		slot.remove();
-		p.advance(1_000);
+		p.live.hold(60_000);
+		p.draw(DIVE);
+		p.live.hold(0);
+		expect(p.feeds).toHaveLength(1);
+		expect(p.feeds[0]!.closed).toBe(false);
+	});
+	test("cleared, removed, past LIVE_FOR or the page gone: frozen, and the stream closes at once", () => {
+		const p = setup();
+		p.draw(DIVE);
+		p.live.drop();
 		expect(p.live.current).toBeNull();
-		p.advance(LIVE_FOR);
 		expect(p.feeds[0]!.closed).toBe(true);
+		const q = setup();
+		const slot = q.draw(DIVE);
+		slot.remove();
+		q.advance(1_000);
+		expect(q.live.current).toBeNull();
+		expect(q.feeds[0]!.closed).toBe(true);
 		const r = setup();
 		r.draw(DIVE);
-		r.ctl.abort();
+		r.advance(LIVE_FOR + 1_000);
+		expect(r.live.current).toBeNull();
 		expect(r.feeds[0]!.closed).toBe(true);
+		const u = setup();
+		u.draw(DIVE);
+		u.ctl.abort();
+		expect(u.feeds[0]!.closed).toBe(true);
+	});
+	test("…unless unasked.ts is still waiting on it", () => {
+		const p = setup();
+		p.live.hold(60_000);
+		p.draw(DIVE);
+		p.live.drop();
+		expect(p.feeds[0]!.closed).toBe(false);
 	});
 	test("a hidden tab closes the stream and stops the bar; back in view it catches up and reopens", () => {
 		const p = setup();
