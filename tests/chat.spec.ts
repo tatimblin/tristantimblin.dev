@@ -1403,6 +1403,63 @@ test.describe("/chat", () => {
 		});
 	});
 
+	test.describe("the prompt's config, as Powerlevel10k's", () => {
+		const html = (page: Page) => page.locator("html");
+
+		test("p10k configure asks here, then sends one command: rainbow, one line, orange, not transient; the link opens in it", async ({ page, browser }) => {
+			await open(page);
+			await expect(html(page)).toHaveAttribute("data-p10k-style", "lean");
+			await askTyped(page, "p10k configure");
+			await expect(page.getByRole("group", { name: "Prompt Style" })).toBeVisible();
+			for (const key of ["2", "1", "1", "n"]) {
+				await page.keyboard.press(key);
+			}
+			await expect(turns(page).nth(1).locator(".chat-echo")).toContainText("p10k configure --style rainbow --lines 1 --transient off --accent 208", { timeout: 15_000 });
+			await expect(log(page).getByRole("figure", { name: "~/.p10k.zsh" })).toBeVisible({ timeout: 15_000 });
+			await expect(html(page)).toHaveAttribute("data-p10k-style", "rainbow");
+			await expect(html(page)).toHaveAttribute("data-p10k-lines", "1");
+			await expect(html(page)).toHaveAttribute("data-p10k-transient", "off");
+			await expect(html(page)).toHaveAttribute("data-p10k-accent", "208");
+			// ❯ takes the colour, held dark enough to read on paper.
+			const lightness = await page.locator(".chat-form .chat-prompt").evaluate((el) => getComputedStyle(el).color);
+			expect(lightness).toMatch(/^oklch\(0\.55 /);
+			// One line: no status line's right side, no bracket.
+			await expect(page.locator("[data-seg-clock]")).toBeHidden();
+			// Not transient: an answered question keeps its whole prompt.
+			expect(await turns(page).first().locator(".chat-prompt").evaluate((el) => getComputedStyle(el, "::before").content)).toContain("guest@tristan");
+			await expect(page).toHaveURL(/\?s=[A-Za-z0-9_-]{22}$/);
+			const other = await browser.newPage();
+			await other.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
+			await other.goto(page.url());
+			await expect(other.locator("html")).toHaveAttribute("data-p10k-style", "rainbow", { timeout: 15_000 });
+			await other.close();
+		});
+
+		test("typeset sets one; cat ~/.p10k.zsh reads it back without asking; q quits the wizard; clear resets", async ({ page }) => {
+			await open(page);
+			const asked: string[] = [];
+			page.on("request", (r) => {
+				if (r.url() === `${ASK}/ask`) asked.push((r.postDataJSON() as { q: string }).q);
+			});
+			await askTyped(page, "typeset -g POWERLEVEL9K_PROMPT_CHAR_OK_VIINS_FOREGROUND=39");
+			await expect(html(page)).toHaveAttribute("data-p10k-accent", "39", { timeout: 15_000 });
+			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+			await askTyped(page, "cat ~/.p10k.zsh");
+			const card = turns(page).nth(1).getByRole("figure", { name: "~/.p10k.zsh" });
+			await expect(card).toContainText("POWERLEVEL9K_PROMPT_CHAR_OK_VIINS_FOREGROUND");
+			await expect(card).toContainText("39");
+			await askTyped(page, "p10k configure");
+			await expect(page.getByRole("group", { name: "Prompt Style" })).toBeVisible();
+			await page.keyboard.press("q");
+			await expect(turns(page).nth(2)).toContainText("Quit and do nothing.");
+			await expect(log(page)).toHaveAttribute("aria-busy", "false");
+			expect(asked).toHaveLength(1);
+			await askTyped(page, "clear");
+			await expect.poll(() => html(page).getAttribute("data-p10k-accent")).toBeNull();
+			await expect(html(page)).toHaveAttribute("data-p10k-style", "lean");
+		});
+	});
+
 	test("the prompt's status: ✔ and how long the last answer took; a ghost completes a suggestion; Ctrl+L clears", async ({ page }) => {
 		await open(page);
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();

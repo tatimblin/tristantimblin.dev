@@ -2,8 +2,8 @@
 // (`/chat/?s=<id>`): the page, a visitor's other tabs, and an agent talking
 // to the /ask Worker over A2A. The Worker keeps each one in a Durable
 // Object (worker/src/session/), every tool runs inside it, and the tools
-// that change something change it there: `set_theme` is the first, and the
-// view (the page's look) is what it changes. A session forgets itself
+// that change something change it there: `set_theme` and `configure_prompt`, and
+// the view (the page's look) is what they change. A session forgets itself
 // SESSION_TTL_MS after its last change.
 //
 // This module is the contract: the presets, the view, the id, and the
@@ -30,11 +30,29 @@ export const PRESET_EMOJI: Record<Preset, string> = { paper: "📄", night: "�
 /** The preset after `p`, round the list. */
 export const nextPreset = (p: Preset): Preset => PRESETS[(PRESETS.indexOf(p) + 1) % PRESETS.length]!;
 
-/** What a session shows: everything a tool may change about the page. One
- *  field for now; a new one gets a default, so an old view still parses. */
-export const View = z.object({ theme: Preset.default(DEFAULT_PRESET) });
+/** The prompt line, as Powerlevel10k's wizard sets it (./p10k.ts names
+ *  the variables): its style (lean, plain text; rainbow, coloured
+ *  segments), its height (two lines: the status over ❯; one: both on a
+ *  line), whether an answered question keeps only ❯ (the transient prompt),
+ *  and ❯'s colour, an xterm-256 index (null: the preset's accent). */
+export const PROMPT_STYLES = ["lean", "rainbow"] as const;
+export const PromptConfig = z.object({
+	style: z.enum(PROMPT_STYLES).default("lean"),
+	lines: z.union([z.literal(1), z.literal(2)]).default(2),
+	transient: z.boolean().default(true),
+	accent: z.number().int().min(0).max(255).nullable().default(null),
+});
+export type PromptConfig = z.infer<typeof PromptConfig>;
+export const DEFAULT_PROMPT: PromptConfig = { style: "lean", lines: 2, transient: true, accent: null };
+
+/** What a session shows: everything a tool may change about the page. A
+ *  new field gets a default, so an old view still parses. */
+export const View = z.object({ theme: Preset.default(DEFAULT_PRESET), prompt: PromptConfig.default(DEFAULT_PROMPT) });
 export type View = z.infer<typeof View>;
-export const DEFAULT_VIEW: View = { theme: DEFAULT_PRESET };
+export const DEFAULT_VIEW: View = { theme: DEFAULT_PRESET, prompt: DEFAULT_PROMPT };
+
+/** A change to the view: any field, and any part of the prompt. */
+export type ViewPatch = { theme?: Preset; prompt?: Partial<PromptConfig> };
 
 /** A session forgets itself this long after its last change. */
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
