@@ -125,6 +125,11 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		signal,
 		onVisibility: (fn, s) => document.addEventListener("visibilitychange", fn, { signal: s }),
 		evicted: () => changed(),
+		onSight: (el, fn) => {
+			const io = new IntersectionObserver(([e]) => fn(!!e?.isIntersecting));
+			io.observe(el);
+			return () => io.disconnect();
+		},
 	});
 	const chat = transcript(log, {
 		act: (a, clicked) => act(a, clicked),

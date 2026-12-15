@@ -1,17 +1,18 @@
 // What's playing, live, from the spotify-stream-player server's stream
 // (@tristimb/spotify-stream-player/stream, the one the homepage's player
-// opens): one connection per page, open only while something on the page
-// wants it (the newest live track card, or unasked.ts watching for music)
-// and the tab is in view. A card cleared or frozen with nothing else
-// waiting closes it at once. The server sends a fresh reading to a visitor who opens it, then one
-// each time the track, play/pause or the position changes.
+// opens): one connection per page, open only while something on screen
+// wants it: the newest live track card, scrolled into view, or unasked.ts
+// watching for music, with the tab in view. A card scrolled away, cleared
+// or frozen, with nothing else waiting, closes it at once. The server sends
+// a fresh reading to a visitor who opens it, then one each time the track,
+// play/pause or the position changes.
 //
 // The newest track card is drawn live from it: its bar moves each second
 // while the track plays, and a pause, a skip or the next song redraws it in
 // place. A newer card freezes the one before it where it stood (it's a record
 // of what was playing when it was asked), and so does its leaving the page or
-// LIVE_FOR passing. A hidden tab closes the stream; the card catches up when
-// it's back.
+// LIVE_FOR passing. A hidden tab or a card scrolled out of view closes the
+// stream and stops the bar; the card catches up when it's back.
 //
 // A stream that never answers, within TIMEOUT_MS of opening, takes the live
 // card out of the chat: nothing can keep it true.
@@ -42,6 +43,9 @@ export interface LiveTrackOptions {
 	onVisibility?: (fn: () => void, signal: AbortSignal) => void;
 	/** A card was taken out of the chat. */
 	evicted?: () => void;
+	/** Calls `fn` when `el` scrolls into or out of view (an
+	 *  IntersectionObserver); returns a stop. Unset: always in view. */
+	onSight?: (el: HTMLElement, fn: (seen: boolean) => void) => () => void;
 }
 
 export function liveTracks(o: LiveTrackOptions) {
@@ -67,7 +71,9 @@ export function liveTracks(o: LiveTrackOptions) {
 	let watchUntil = 0;
 	let stopHold: (() => void) | undefined;
 	/** The live card, if any. */
-	let live: { slot: HTMLElement; data: TrackData; stopTick?: () => void; expire?: () => void } | null = null;
+	let live: { slot: HTMLElement; data: TrackData; seen: boolean; stopTick?: () => void; expire?: () => void; unsee?: () => void } | null = null;
+	/** Something on screen wants the stream. */
+	const wanted = () => !!live?.seen || now() < watchUntil;
 
 	const closeFeed = () => {
 		feed?.close();
@@ -77,10 +83,11 @@ export function liveTracks(o: LiveTrackOptions) {
 		if (!live) return;
 		live.stopTick?.();
 		live.expire?.();
+		live.unsee?.();
 		live = null;
 	};
 	/** Opens the stream if something wants it, closes it if nothing does. */
-	const settle = () => (live || now() < watchUntil ? connect() : closeFeed());
+	const settle = () => (wanted() ? connect() : closeFeed());
 	/** The live card stops being live: frozen, and the stream closes unless
 	 *  unasked.ts still waits on it. */
 	const drop = () => {
@@ -111,18 +118,18 @@ export function liveTracks(o: LiveTrackOptions) {
 		old.replaceWith(fresh);
 	};
 
-	/** The bar moves each second while the track plays and the tab is seen. */
+	/** The bar moves each second while the track plays and the card is seen. */
 	const tick = () => {
 		if (!live) return;
 		live.stopTick?.();
 		live.stopTick = undefined;
 		const d = live.data;
-		if (!d.playing || !d.durationMs || d.progressMs === undefined || hidden()) return;
+		if (!d.playing || !d.durationMs || d.progressMs === undefined || hidden() || !live.seen) return;
 		live.stopTick = every(() => paint(false), 1000);
 	};
 
 	const connect = () => {
-		if (!o.url || feed || failed || hidden() || !(live || now() < watchUntil)) return;
+		if (!o.url || feed || failed || hidden() || !wanted()) return;
 		const onState: StreamOptions["onState"] = (s) => {
 			heard = true;
 			const d = trackFromStream(s);
@@ -162,17 +169,14 @@ export function liveTracks(o: LiveTrackOptions) {
 		settle();
 	};
 
-	o.onVisibility?.(() => {
-		if (hidden()) {
-			closeFeed();
-			live?.stopTick?.();
-			if (live) live.stopTick = undefined;
-		} else {
-			paint(true);
-			tick();
-			connect();
-		}
-	}, o.signal);
+	/** The tab or the card came into or went out of view. */
+	const refresh = () => {
+		if (live?.seen && !hidden()) paint(true);
+		tick();
+		if (hidden()) closeFeed();
+		else settle();
+	};
+	o.onVisibility?.(refresh, o.signal);
 	o.signal.addEventListener(
 		"abort",
 		() => {
@@ -195,8 +199,13 @@ export function liveTracks(o: LiveTrackOptions) {
 		watch(slot: HTMLElement, data: TrackData) {
 			if (o.signal.aborted) return;
 			freeze();
-			const l: NonNullable<typeof live> = { slot, data };
+			const l: NonNullable<typeof live> = { slot, data, seen: true };
 			live = l;
+			l.unsee = o.onSight?.(slot, (seen) => {
+				if (live !== l || l.seen === seen) return;
+				l.seen = seen;
+				refresh();
+			});
 			l.expire = after(() => {
 				l.expire = undefined;
 				if (live === l) drop();

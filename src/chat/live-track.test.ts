@@ -139,6 +139,8 @@ function setup(o: { url?: string | null } = {}) {
 	let hidden = false;
 	let evicted = 0;
 	let onVis: () => void = () => {};
+	/** Scrolls a card into or out of view. */
+	const sight = new Map<unknown, (seen: boolean) => void>();
 	const live = liveTracks({
 		url: o.url === undefined ? "https://feed" : o.url,
 		signal: ctl.signal,
@@ -161,6 +163,10 @@ function setup(o: { url?: string | null } = {}) {
 		hidden: () => hidden,
 		onVisibility: (fn) => (onVis = fn),
 		evicted: () => evicted++,
+		onSight: (el, fn) => {
+			sight.set(el, fn);
+			return () => sight.delete(el);
+		},
 	});
 	const root = new FakeElement("div");
 	root.root = true;
@@ -191,7 +197,7 @@ function setup(o: { url?: string | null } = {}) {
 		const card = slot.querySelector(".chat-widget")!;
 		return { time: card.querySelector(".chat-track__time")?.textContent, card };
 	};
-	return { live, draw, advance, feeds, shown, ctl, root, evicted: () => evicted, setHidden: (h: boolean) => ((hidden = h), onVis()), now: () => t };
+	return { live, draw, advance, feeds, shown, ctl, root, evicted: () => evicted, setHidden: (h: boolean) => ((hidden = h), onVis()), scroll: (slot: FakeElement, seen: boolean) => sight.get(slot)?.(seen), sight, now: () => t };
 }
 
 describe("liveTracks", () => {
@@ -331,6 +337,27 @@ describe("liveTracks", () => {
 		p.setHidden(false);
 		expect(p.shown(slot).time).toBe("1:20 / 3:00");
 		expect(p.feeds).toHaveLength(2);
+	});
+	test("a card scrolled out of view closes the stream and stops the bar; back in view it catches up and reopens", () => {
+		const p = setup();
+		const slot = p.draw(DIVE);
+		p.scroll(slot, false);
+		expect(p.feeds[0]!.closed).toBe(true);
+		p.advance(20_000);
+		expect(p.shown(slot).time).toBe("1:00 / 3:00");
+		p.scroll(slot, true);
+		expect(p.shown(slot).time).toBe("1:20 / 3:00");
+		expect(p.feeds).toHaveLength(2);
+		// A frozen card is no longer watched.
+		p.live.drop();
+		expect(p.sight.size).toBe(0);
+	});
+	test("…but stays open while unasked.ts is waiting", () => {
+		const p = setup();
+		p.live.hold(60_000);
+		const slot = p.draw(DIVE);
+		p.scroll(slot, false);
+		expect(p.feeds[0]!.closed).toBe(false);
 	});
 	test("no stream URL (automation): the card still ticks, nothing opens", () => {
 		const p = setup({ url: null });
