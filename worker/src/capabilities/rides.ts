@@ -542,7 +542,7 @@ export const bikeRides = defineCapability({
 	// After a month: the month before (when the log reaches it), this week,
 	// the lifetime. After 7 days: the 7 before them (while the log reaches
 	// them), last month, the lifetime. After the lifetime: this week, last
-	// month, music.
+	// month, the best day ever, music.
 	followups: ({ month, view, weeks_ago }, r, today) => {
 		const logMonth = r?.logStart.slice(0, 7);
 		// After the best days: the month's total, the month before's best
@@ -572,6 +572,6 @@ export const bikeRides = defineCapability({
 				"rides.lifetime",
 			];
 		}
-		return [{ label: weekQuestion(0), input: { view: "by_day" as const, weeks_ago: 0 as const } }, "rides.last_month", "music.now"];
+		return [{ label: weekQuestion(0), input: { view: "by_day" as const, weeks_ago: 0 as const } }, "rides.last_month", { label: bestQuestion("all"), input: { view: "best" as const, month: "all" } }, "music.now"];
 	},
 });

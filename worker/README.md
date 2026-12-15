@@ -158,6 +158,12 @@ A new card kind: the recipe at the top of
 - **Suggested questions and heading links** map to fixed tool calls and the
   template sentences of their capabilities (`toText`). No model, so they cost nothing
   and work before the AI is on.
+- **What's offered next** moves on with the conversation (the registry's
+  `next`, `src/core/capability.ts`): after an answer, up to three of its
+  topic's deeper questions (each capability's `followups`, template-backed
+  so they stay free), then other topics, five in all, and never a question
+  the conversation has already asked (its signed transcript's calls). A
+  clicked suggestion gets them too.
 - **Typed questions** go to the model, and only the model. It picks the
   tools (or the fixed "who am I" answer, or the fixed "still uploading"
   shrug) and writes one line about the results. There is no keyword guessing.

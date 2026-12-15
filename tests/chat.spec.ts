@@ -509,7 +509,7 @@ test.describe("/chat", () => {
 		await expect(turns(page)).toHaveCount(1);
 	});
 
-	test("after a mouse click on a suggestion the prompt line takes the focus back; after Enter on one, it stays", async ({ page }) => {
+	test("after a mouse click on a suggestion the prompt line takes the focus back; after Enter on one, the redrawn bar never strands it", async ({ page }) => {
 		await open(page);
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
 		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
@@ -520,7 +520,9 @@ test.describe("/chat", () => {
 		await page.keyboard.press("Enter");
 		await expect(turns(page)).toHaveCount(2);
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
-		await expect(page.locator("#chat-suggest button", { hasText: "what do you do?" })).toBeFocused();
+		// The bar moved on without it: the focus goes to the prompt line, not the page.
+		await expect(page.locator("#chat-suggest button", { hasText: "what do you do?" })).toHaveCount(0);
+		await expect(input(page)).toBeFocused();
 	});
 
 	test("the page's controls wear the DS focus ring; prose keeps a reading measure", async ({ page }) => {
@@ -1496,6 +1498,23 @@ test.describe("/chat", () => {
 		await expect(turns(page).last().locator(".chat-widget")).toBeVisible({ timeout: 15_000 });
 		// The opening's line goes once the conversation starts.
 		await expect(page.locator(".chat-intro-line")).toBeHidden();
+	});
+
+	test("the suggestions move on: after the bike chip, mostly bike questions, never the one clicked", async ({ page }) => {
+		await open(page);
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		const chips = suggestBar(page).getByRole("button");
+		await expect(chips).toHaveText(["how much did you ride this week?", "how much did you ride last month?", "what was your best day ever?", "what are you listening to?", "what do you do?"]);
+		// Another bike question: still bike first, and neither asked one comes back.
+		await chips.filter({ hasText: "how much did you ride last month?" }).click();
+		await expect(turns(page)).toHaveCount(2);
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		const now = await chips.allTextContents();
+		expect(now).not.toContain("how far have you biked?");
+		expect(now).not.toContain("how much did you ride last month?");
+		expect(now.filter((l) => /ride|biked|best day/.test(l)).length).toBeGreaterThanOrEqual(2);
 	});
 
 	test("the agent card: the /chat agent for A2A, every tool a skill", async ({ request }) => {

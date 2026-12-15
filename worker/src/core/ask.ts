@@ -140,11 +140,28 @@ export type Ids = ReturnType<typeof ids>;
 
 const start = (id: Ids): AskEvent => ({ type: "start", v: 2, id: id("m") });
 
-const suggest = (id: Ids, reg: Registry, only?: string[]): AskEvent => ({
+const suggestEvent = (id: Ids, items: { id: string; label: string }[]): AskEvent => ({
 	type: "suggest",
 	id: id("s"),
-	items: reg.suggestions.filter((s) => !only || only.includes(s.id)).map((s) => ({ ...s, action: { type: "ask", prompt: s.label } })),
+	items: items.map((s) => ({ ...s, action: { type: "ask", prompt: s.label } })),
 });
+
+/** Every call the conversation has made, this turn's so far included:
+ *  what a suggestion must not ask again. */
+const askedCalls = (t: Turn): ToolCall[] => [...t.history.flatMap((turn) => turn.rounds), ...t.rounds].flatMap((r) => r.calls.map((c) => ({ name: c.name, input: c.input as Record<string, unknown> })));
+
+/** The suggestions after an answer that ran `ran` (or none): the
+ *  registry's `next`, never a question already asked; help when every
+ *  question has been. */
+function suggest(t: Turn, ran: Ran[] = []): AskEvent {
+	const items = t.registry.next(
+		ran.filter((r) => r.ok),
+		t.today,
+		askedCalls(t),
+		OPENING_SUGGESTIONS,
+	);
+	return suggestEvent(t.id, items.length ? items : t.registry.suggestions.filter((s) => s.id === "help"));
+}
 
 /** The first thing the terminal says. A model can write this nightly later. */
 export async function* opening(reg: Registry = REGISTRY): AsyncGenerator<AskEvent> {
@@ -152,7 +169,7 @@ export async function* opening(reg: Registry = REGISTRY): AsyncGenerator<AskEven
 	yield start(id);
 	yield { type: "heading", id: id("h"), runs: copy(reg).opening };
 	yield { type: "text", id: id("t"), delta: OPENING_TEXT };
-	yield suggest(id, reg, reg === REGISTRY ? OPENING_SUGGESTIONS : undefined);
+	yield suggestEvent(id, reg.suggestions.filter((s) => (reg === REGISTRY ? OPENING_SUGGESTIONS.includes(s.id) : true)));
 	yield { type: "done" };
 }
 
@@ -161,7 +178,7 @@ export async function* opening(reg: Registry = REGISTRY): AsyncGenerator<AskEven
 export async function* closing(t: Turn, text: string, heading?: HeadingRun[]): AsyncGenerator<AskEvent> {
 	if (heading) yield { type: "heading", id: t.id("h"), runs: heading };
 	yield { type: "text", id: t.id("t"), delta: text };
-	yield suggest(t.id, t.registry);
+	yield suggest(t);
 	yield { type: "done" };
 }
 
@@ -169,7 +186,7 @@ export async function* closing(t: Turn, text: string, heading?: HeadingRun[]): A
  *  suggestions, which still answer. */
 export async function* limited(t: Turn, l: Limit): AsyncGenerator<AskEvent> {
 	yield { type: "limit", reason: l.reason, text: l.text };
-	yield suggest(t.id, t.registry);
+	yield suggest(t);
 	yield { type: "done" };
 }
 
@@ -182,19 +199,12 @@ export const help = (t: Turn) => {
 /** The fixed answer to anything the tools don't cover. */
 export const shrug = (t: Turn) => closing(t, SHRUG, copy(t.registry).shrug);
 
-/** What to ask next, after an answer that ran tools: follow-ups derived
- *  from the calls that worked (the registry's `followups`: each one free to
- *  click, at most MAX_FOLLOWUPS), or the static suggestions when none pass. Never
+/** What to ask next, after an answer that ran tools: mostly the deeper
+ *  questions of the topic that answered, then other topics, never one the
+ *  conversation has asked (`suggest`, the registry's `next`). Never
  *  model-written, so it costs no tokens and no round, and can't be steered
  *  by the question. */
-export function followups(t: Turn, ran: Ran[]): AskEvent {
-	const items = t.registry.followups(
-		ran.filter((r) => r.ok),
-		t.today,
-	);
-	if (!items.length) return suggest(t.id, t.registry);
-	return { type: "suggest", id: t.id("s"), items: items.map((s) => ({ ...s, action: { type: "ask", prompt: s.label } })) };
-}
+export const followups = (t: Turn, ran: Ran[]): AskEvent => suggest(t, ran);
 
 /** A tool call after it ran: its outcome, what it draws, and the id of its
  *  tool line. */
@@ -314,6 +324,9 @@ async function* answer(q: string, t: Turn, opts: AskOptions): AsyncGenerator<Ask
 		yield* lateWidget(t, ran);
 		record(t, ran.map((r) => r.call), ran.map((r) => ({ content: r.remembered ?? r.content, error: !r.ok })));
 		yield { type: "text", id: t.id("t"), delta: templateText(ran), by: "template" };
+		// A clicked suggestion moves the buttons on too: what's next from
+		// here, never what was just asked.
+		yield followups(t, ran);
 		return yield { type: "done" };
 	}
 	if (opts.limit) return yield* limited(t, opts.limit);
