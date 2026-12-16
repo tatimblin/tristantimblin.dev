@@ -1,0 +1,10 @@
+# aptitude config for the /chat evals (README.md). Claude Code runs as the
+# /chat model: its own system prompt replaced by the fixture's system.md,
+# its built-in tools off, only the chat MCP server's tools allowed, no
+# user settings; aptitude's MCP isolation (--strict-mcp-config plus the
+# workspace's .mcp.json) keeps the account's connectors out.
+test_pattern: "*.aptitude.yaml"
+defaults:
+  permission_mode: dontAsk
+  allowed_tools: ["mcp__chat"]
+  agent_args: ["--system-prompt-file", "system.md", "--tools", "", "--setting-sources", "project", "--max-turns", "6", "--strict-mcp-config", "--mcp-config", ".mcp.json"]
