@@ -4,9 +4,12 @@
 // CARDS to them, so a new kind isn't done until it has both.
 
 import type { z } from "zod";
+import { addDays } from "@whois/domain/time";
+import type { BodyData } from "./body";
 import type { FilmData } from "./film";
 import type { ListData } from "./list";
 import type { QuoteLineData } from "./quote";
+import type { SeriesData } from "./series";
 import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
 import type { PromptData } from "./prompt";
@@ -18,6 +21,12 @@ interface Fixture<T> {
 	full: T;
 	minimal: T;
 }
+
+/** A point a week from the Monday `from`, one per value. */
+const weekly = (from: string, ys: number[]) => ys.map((y, i) => ({ x: addDays(from, 7 * i), y }));
+
+/** Bench press's estimated max by week, Sep 21 to Dec 7. */
+const BENCH = weekly("2026-09-21", [195, 200, 200, 205, 205, 210, 205, 215, 215, 220, 220, 225]);
 
 export const FIXTURES = {
 	"stat@1": {
@@ -176,4 +185,143 @@ export const FIXTURES = {
 		},
 		minimal: { title: "spotify · since Dec 12", display: "0", artists: [], tracks: [] },
 	} satisfies Fixture<WrappedData>,
+	"series@1": {
+		full: {
+			name: "hevy",
+			title: "gym · lifts, last 6 months",
+			series: [
+				{
+					label: "bench press",
+					sub: "barbell",
+					points: weekly("2026-06-22", [185, 185, 190, 195, 195, 200, 200, 205, 205, 210, 205, 215, 215, 220, 220, 225]),
+					gain: { display: "+40 lb", from: "185", to: "225" },
+				},
+				{
+					label: "squat",
+					sub: "barbell",
+					points: weekly("2026-06-22", [225, 230, 235, 235, 240, 245, 250, 250, 255, 255, 260, 265, 265, 270, 270, 275]),
+					gain: { display: "+50 lb", from: "225", to: "275" },
+				},
+				{
+					label: "overhead press",
+					sub: "dumbbell",
+					points: weekly("2026-06-22", [45, 45, 50, 50, 50, 50, 55, 55, 55, 55, 55, 60, 60, 60, 60, 60]),
+					gain: { display: "+15 lb", from: "45", to: "60" },
+				},
+			],
+			mode: "line",
+			caption: "Jun 22 – Dec 13",
+		},
+		minimal: {
+			name: "bike",
+			title: "bay wheels · miles a week",
+			series: [{ label: "miles", points: weekly("2026-11-02", [4.2, 0, 7.1, 12.3]) }],
+			mode: "line",
+			caption: "Nov 2 – Nov 29",
+		},
+	} satisfies Fixture<SeriesData>,
+	"body@1": {
+		full: {
+			name: "hevy",
+			title: "gym · bench press",
+			groups: [
+				{ group: "chest", level: 1 },
+				{ group: "triceps", level: 0.55 },
+				{ group: "shoulders", level: 0.55 },
+			],
+			legend: [
+				{ label: "works", value: "chest", hot: true },
+				{ label: "helps", value: "triceps, shoulders" },
+			],
+			headline: { display: "225", unit: "lb" },
+			stats: [
+				{ label: "best set", display: "185 × 6" },
+				{ label: "since Sep", display: "+30 lb" },
+			],
+			line: { points: BENCH, from: "195", to: "225" },
+			live: { endedMinutesAgo: 35 },
+			caption: "Sep 21 – Dec 13",
+		},
+		minimal: { name: "hevy", title: "gym · last session", groups: [] },
+	} satisfies Fixture<BodyData>,
 } satisfies Record<string, Fixture<unknown>>;
+
+/** More shapes a kind takes, by `kind@v` and a name, beyond its fixtures:
+ *  the catalogue (src/pages/design-system.astro) draws each, and
+ *  cards.test.ts parses them. */
+export const VARIANTS = {
+	"series@1": {
+		weeks: {
+			name: "hevy",
+			title: "gym · last 8 weeks",
+			headline: { display: "3.9", unit: "days a week" },
+			stats: [
+				{ label: "planned days", display: "30/40" },
+				{ label: "weeks on plan", display: "2" },
+			],
+			series: [{ label: "planned days hit", points: weekly("2026-10-19", [4, 4, 4, 3, 4, 1, 5, 5]) }],
+			mode: "columns",
+			target: 5,
+			caption: "Oct 19 – Dec 13",
+		},
+		oneLift: {
+			name: "hevy",
+			title: "gym · deadlift",
+			series: [{ label: "deadlift", sub: "barbell", points: BENCH.map((p) => ({ ...p, y: p.y + 90 })), gain: { display: "+30 lb", from: "285", to: "315" } }],
+			mode: "line",
+			caption: "Sep 21 – Dec 13",
+		},
+	},
+	"body@1": {
+		session: {
+			name: "hevy",
+			title: "gym · today",
+			groups: [
+				{ group: "quadriceps", level: 1 },
+				{ group: "hamstrings", level: 1 },
+				{ group: "glutes", level: 1 },
+				{ group: "calves", level: 1 },
+				{ group: "abdominals", level: 0.55 },
+			],
+			legend: [
+				{ label: "worked", value: "quads, hamstrings, glutes, calves", hot: true },
+				{ label: "a little", value: "abs" },
+			],
+			stats: [{ label: "work sets", display: "19" }],
+			live: { endedMinutesAgo: 35 },
+			caption: "Dec 16",
+		},
+		sore: {
+			name: "hevy",
+			title: "gym · still sore",
+			groups: [
+				{ group: "quadriceps", level: 1 },
+				{ group: "hamstrings", level: 1 },
+				{ group: "glutes", level: 1 },
+				{ group: "calves", level: 1 },
+				{ group: "lats", level: 0.55 },
+				{ group: "upper_back", level: 0.55 },
+				{ group: "biceps", level: 0.55 },
+				{ group: "forearms", level: 0.25 },
+			],
+			legend: [
+				{ label: "sat", value: "legs", hot: true },
+				{ label: "fri", value: "back, biceps" },
+			],
+			caption: "Dec 12 – Dec 14",
+		},
+		squat: {
+			name: "hevy",
+			title: "gym · squat",
+			groups: [
+				{ group: "quadriceps", level: 1 },
+				{ group: "glutes", level: 0.55 },
+				{ group: "hamstrings", level: 0.55 },
+			],
+			headline: { display: "275", unit: "lb" },
+			stats: [{ label: "best set", display: "225 × 8" }],
+			line: { points: BENCH.map((p) => ({ ...p, y: p.y + 50 })), from: "245", to: "275" },
+			caption: "Sep 21 – Dec 13",
+		},
+	},
+} satisfies { "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData> };

@@ -108,23 +108,6 @@ export const HevyProgress = z.object({
 });
 export type HevyProgress = z.infer<typeof HevyProgress>;
 
-// The Hevy groups the card's figure can show (src/widgets/hevy/hevy.ts
-// GROUP_LAYERS, whose test holds the two together); the data Worker
-// publishes heat for these only (data/src/hevy/rules.ts). Forearms, lower back,
-// full body and cardio have no layer, so their heat is not published.
-// Abdominals light the obliques too; the card copies them, so there is no
-// obliques group here.
-export const FIGURE_GROUPS = [
-	"shoulders",
-	"chest",
-	"biceps",
-	"triceps",
-	"lats",
-	"upper_back",
-	"traps",
-	"abdominals",
-	"quadriceps",
-	"hamstrings",
-	"glutes",
-	"calves",
-];
+// The figure's groups and layers, zod-free so the browser can take them
+// alone: ./hevy-figure.ts.
+export { FIGURE_GROUPS, GROUP_LAYERS, groupName, LAYERS, type Layer } from "./hevy-figure";

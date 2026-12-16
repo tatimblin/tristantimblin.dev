@@ -682,6 +682,139 @@
 	flex: none;
 	font-variant-numeric: tabular-nums;
 }
+/* Series and the figure (cards/series.ts, body.ts, spark.ts): drawn, not
+   charted. The headline and its stats share a row; a line is the accent
+   over a dashed baseline, a dot at its newest; a column is squares on the
+   track's grid, lit in the accent, the rest light dots. */
+.chat-page .chat-hero {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	justify-content: space-between;
+	gap: var(--space-2) var(--space-3);
+}
+.chat-page .chat-spark {
+	display: block;
+	inline-size: 100%;
+	block-size: 2.2em;
+	overflow: visible;
+}
+.chat-page .chat-spark--wide {
+	block-size: 2.8em;
+}
+.chat-page .chat-spark__line {
+	stroke: var(--accent);
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+}
+.chat-page .chat-spark__dot {
+	stroke: var(--accent);
+	stroke-width: 5;
+	stroke-linecap: round;
+}
+.chat-page .chat-spark__base {
+	stroke: var(--border-color);
+	stroke-dasharray: 2 3;
+}
+.chat-page .chat-axis {
+	display: flex;
+	justify-content: space-between;
+	gap: 1ch;
+	margin: 0;
+}
+/* Line mode: a row a series, its name, its line, its gain. */
+.chat-page .chat-lines {
+	display: grid;
+	gap: var(--space-3);
+}
+.chat-page .chat-lines__row {
+	display: grid;
+	grid-template-columns: minmax(0, 9ch) minmax(0, 1fr) auto;
+	gap: 1.5ch;
+	align-items: center;
+}
+.chat-page .chat-lines__name,
+.chat-page .chat-lines__gain {
+	display: grid;
+}
+.chat-page .chat-lines__gain {
+	justify-items: end;
+	font-variant-numeric: tabular-nums;
+}
+/* Columns mode: each column bottom-up, its label under it. */
+.chat-page .chat-cols {
+	--cols-cell: 0.72em;
+	--cols-square: 0.56em;
+	display: flex;
+	gap: 1.4ch;
+	align-items: end;
+}
+.chat-page .chat-cols__col {
+	display: flex;
+	flex-direction: column-reverse;
+	align-items: center;
+	gap: calc(var(--cols-cell) - var(--cols-square));
+}
+.chat-page .chat-cols__cell {
+	inline-size: var(--cols-square);
+	block-size: var(--cols-square);
+	background: radial-gradient(circle, var(--text-tertiary) 0.09em, transparent 0.11em);
+}
+.chat-page .chat-cols__cell.is-on {
+	background: var(--accent);
+}
+.chat-page .chat-cols__label {
+	order: -1;
+}
+/* The figure: the homepage widget's, the base and its lit layers stacked
+   in a box the images' shape, at most 12em wide, beside what it says. */
+.chat-page .chat-body {
+	display: grid;
+	grid-template-columns: minmax(0, 12em) minmax(0, 1fr);
+	gap: var(--space-3);
+	align-items: center;
+}
+.chat-page .chat-body__side {
+	display: grid;
+	gap: var(--space-3);
+	min-inline-size: 0;
+}
+.chat-page .chat-body__side > p {
+	margin: 0;
+}
+.chat-page .chat-figure {
+	position: relative;
+	aspect-ratio: 640 / 699;
+	isolation: isolate;
+}
+.chat-page .chat-figure__img,
+.chat-page .chat-figure__layer {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	object-fit: contain;
+}
+/* A lit muscle: the accent, cut to the muscle by its layer image (--layer,
+   set inline), its hue laid over the painted body's light and shade. */
+.chat-page .chat-figure__layer {
+	background: var(--accent);
+	mask: var(--layer) center / contain no-repeat;
+	mix-blend-mode: color;
+}
+/* In the dark the body is turned down to a warm clay grey, as on the
+   homepage (Hevy.astro), so the blue muscles lead. */
+[data-theme="dark"] .chat-page .chat-figure__base {
+	filter: grayscale(1) sepia(0.12) contrast(0.82) brightness(0.76);
+}
+.chat-page .chat-legend {
+	display: grid;
+	gap: var(--space-2);
+	margin: 0;
+}
+.chat-page .chat-legend dd {
+	margin: 0;
+}
 /* A skeleton card (cards/skeleton.ts): a kind not designed yet, its
    data dumped as nested term/value lists. Plain on purpose, in the
    terminal's face, so /chat needs no other mono. */

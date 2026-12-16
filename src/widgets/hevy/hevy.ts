@@ -8,6 +8,7 @@
 // renders the last day's and hands the rest to ./client.ts, which only looks
 // it up as the chart is scrubbed.
 import { listOf } from "@whois/chat-protocol/format";
+import { GROUP_LAYERS, groupName } from "@whois/domain/hevy-figure";
 import { addDays } from "@whois/domain/time";
 import data from "../../data/hevy.json";
 import {
@@ -24,23 +25,9 @@ import {
 
 export { LAYERS, type Layer };
 
-/** Hevy's muscle groups → the layers they light. Groups with no layer on the
- *  figure (forearms, lower back, full body, cardio…) are left out; so is
- *  their heat, in @whois/domain/hevy (FIGURE_GROUPS, the same keys). */
-export const GROUP_LAYERS: Record<string, readonly Layer[]> = {
-	shoulders: ["shoulders"],
-	chest: ["chest"],
-	biceps: ["biceps"],
-	triceps: ["triceps"],
-	lats: ["lats"],
-	upper_back: ["traps"],
-	traps: ["traps"],
-	abdominals: ["abdominals", "obliques"],
-	quadriceps: ["quadriceps"],
-	hamstrings: ["hamstrings"],
-	glutes: ["glutes"],
-	calves: ["calves"],
-};
+/** Hevy's muscle groups → the layers they light, shared with /chat's
+ *  body@1 card (@whois/domain/hevy-figure). */
+export { GROUP_LAYERS };
 
 // ── Heat ─────────────────────────────────────────────────────────────────
 // Each day's `heat` is each Hevy group's decayed work sets (rules.ts
@@ -89,13 +76,6 @@ export const dayFigure = (heat: Record<string, number>): number[] => {
 
 // ── Words ────────────────────────────────────────────────────────────────
 
-/** Groups as a sentence says them. */
-const GROUP_NAMES: Record<string, string> = {
-	upper_back: "upper back",
-	abdominals: "abs",
-	quadriceps: "quads",
-};
-const groupName = (g: string) => GROUP_NAMES[g] ?? g.replace(/_/g, " ");
 /** "a", "a and b", "a, b and c". */
 
 /** The figure's regions, for the alt's "legs cooling". */

@@ -4,10 +4,12 @@
 // events.ts checks each widget event's data against this registry, and the
 // page draws what it knows of it.
 
+import { body } from "./body";
 import type { DefinedCard } from "./define";
 import { film } from "./film";
 import { list } from "./list";
 import { quote } from "./quote";
+import { series } from "./series";
 import { stat } from "./stat";
 import { tally } from "./tally";
 import { prompt } from "./prompt";
@@ -15,12 +17,12 @@ import { theme } from "./theme";
 import { track } from "./track";
 import { wrapped } from "./wrapped";
 
-export { film, list, prompt, quote, stat, tally, theme, track, wrapped };
+export { body, film, list, prompt, quote, series, stat, tally, theme, track, wrapped };
 export type { DefinedCard, Widget } from "./define";
 
 export const CARDS: ReadonlyMap<string, DefinedCard> = (() => {
 	const m = new Map<string, DefinedCard>();
-	for (const w of [stat, list, quote, tally, film, theme, prompt, track, wrapped] as DefinedCard[]) {
+	for (const w of [stat, list, quote, tally, film, theme, prompt, track, wrapped, series, body] as DefinedCard[]) {
 		if (m.has(w.key)) throw new Error(`duplicate widget ${w.key}`);
 		m.set(w.key, w);
 	}

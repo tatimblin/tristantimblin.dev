@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { CARDS } from "@whois/chat-protocol/cards";
-import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
+import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import type { WidgetEvent } from "@whois/chat-protocol/events";
 import { renderWidget, STYLED } from "./index";
 
@@ -46,7 +46,8 @@ class FakeElement {
 }
 
 beforeAll(() => {
-	Object.assign(globalThis, { document: { createElement: (tag: string) => new FakeElement(tag) } });
+	// SVG (./spark.ts) the same, its namespace aside.
+	Object.assign(globalThis, { document: { createElement: (tag: string) => new FakeElement(tag), createElementNS: (_: string, tag: string) => new FakeElement(tag) } });
 });
 // Other files' code (prism) checks for a document: leave none behind.
 afterAll(() => {
@@ -96,4 +97,45 @@ test("a kind the client doesn't know, or data that doesn't fit, is the widget's 
 		expect(p.tagName).toBe("p");
 		expect(p.textContent).toBe(w.text);
 	}
+});
+
+describe("series@1 and body@1", () => {
+	const draw = (key: string, data: unknown) => (renderWidget(event(key, data)) as unknown as FakeElement).all();
+	const imgs = (els: FakeElement[]) => els.filter((e) => e.getAttribute("role") === "img");
+
+	test("a line a series, each an image named by its ends and gain", () => {
+		const lines = imgs(draw("series@1", FIXTURES["series@1"].full));
+		expect(lines.map((e) => e.tagName)).toEqual(["svg", "svg", "svg"]);
+		expect(lines[0]!.getAttribute("aria-label")).toBe("bench press, barbell: 185 to 225 (+40 lb)");
+	});
+
+	test("columns: a column a point, lit up to its value out of the target, the day under it", () => {
+		const els = draw("series@1", VARIANTS["series@1"].weeks);
+		const cols = els.filter((e) => e.getAttribute("class") === "chat-cols__col");
+		expect(cols).toHaveLength(8);
+		const cells = (c: FakeElement) => c.all().filter((e) => (e.getAttribute("class") ?? "").startsWith("chat-cols__cell"));
+		expect(cells(cols[5]!)).toHaveLength(5);
+		expect(cells(cols[5]!).filter((e) => e.getAttribute("class")!.includes("is-on"))).toHaveLength(1);
+		expect(cols[0]!.textContent).toBe("19");
+		expect(imgs(els)[0]!.getAttribute("aria-label")).toStartWith("planned days hit: Oct 19 4 of 5");
+	});
+
+	test("the figure: one image named by its groups; a layer a lit muscle, masked in the accent at its level", () => {
+		const els = draw("body@1", VARIANTS["body@1"].sore);
+		const fig = els.find((e) => e.getAttribute("class") === "chat-figure")!;
+		expect(fig.getAttribute("role")).toBe("img");
+		expect(fig.getAttribute("aria-label")).toStartWith("Muscle figure, worked: quads");
+		const layers = fig.all().filter((e) => e.getAttribute("class") === "chat-figure__layer");
+		// upper_back lights traps; forearms has no layer.
+		expect(layers.map((e) => e.getAttribute("style")!.match(/layer-(\w+)-320/)![1])).toEqual(["biceps", "traps", "lats", "glutes", "quadriceps", "hamstrings", "calves"]);
+		expect(layers[0]!.getAttribute("style")).toEndWith(";opacity:0.55");
+		expect(fig.all().filter((e) => e.tagName === "img").map((e) => e.getAttribute("alt"))).toEqual([""]);
+	});
+
+	test("live, the line and its ends when the card has them", () => {
+		const text = draw("body@1", FIXTURES["body@1"].full)[0]!.textContent;
+		expect(text).toContain("just finished · 35 min ago");
+		expect(text).toContain("Sep 21 · 195");
+		expect(draw("body@1", FIXTURES["body@1"].minimal).some((e) => e.tagName === "svg")).toBe(false);
+	});
 });
