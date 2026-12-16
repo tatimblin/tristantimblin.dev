@@ -69,6 +69,24 @@ function fake(over: Partial<Scrobbler> = {}): Scrobbler & { calls: [string, unkn
 }
 const ctx = (s: Scrobbler | null) => ({ now: NOW, scrobbler: s });
 
+/** The fake as a service binding presents it: each method a stub whose own
+ *  properties (call, apply, bind…) are remote too, so a method taken off the
+ *  binding and invoked through `.call` reaches the receiver as a method
+ *  named "call", which it doesn't implement. */
+function rpcStub(s: Scrobbler): Scrobbler {
+	return new Proxy(s, {
+		get(target, name) {
+			const m = Reflect.get(target, name);
+			if (typeof m !== "function") return m;
+			return new Proxy(m, {
+				get(_, prop) {
+					return () => Promise.reject(new Error(`The RPC receiver does not implement the method "${String(name)}.${String(prop)}".`));
+				},
+			});
+		},
+	});
+}
+
 describe("history tools", () => {
 	test("pass the contract's shapes through, checked both ways", async () => {
 		const s = fake();
@@ -120,6 +138,15 @@ describe("history tools", () => {
 		])
 			await expect(bad()).rejects.toBeInstanceOf(BadInput);
 		expect(s.calls).toEqual([]);
+	});
+	test("call the binding's methods directly, as a service binding needs", async () => {
+		const s = fake();
+		const stub = rpcStub(s);
+		expect(await musicWrapped({ year: 2026 }, ctx(stub))).toEqual(WRAPPED);
+		await musicStats({ metric: "top", kind: "artist", period: "2026-11" }, ctx(stub));
+		await musicMoments({}, ctx(stub));
+		await musicHistory({ artist: "Mitski", track: "Nobody" }, ctx(stub));
+		expect(s.calls.map(([n]) => n)).toEqual(["wrapped", "stats", "moments", "history"]);
 	});
 	test("a scrobbler without the method is no tool; its TypeError is BadInput", async () => {
 		await expect(musicWrapped({ year: 2026 }, ctx(fake({ wrapped: undefined })))).rejects.toThrow("no tool music.wrapped");
