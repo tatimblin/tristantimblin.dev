@@ -81,16 +81,20 @@ const isWorkSet = (set: AnySet) => (set.type ?? set.set_type) !== "warmup";
 
 /**
  * Credits an exercise's work sets to the Hevy muscle groups it works:
- * `add(group, sets)` with a full set for its primary group and half for each
+ * `add(group, sets, share)` with a full set for its primary group and half for each
  * secondary — the usual way to credit a compound lift without double counting
- * it. An unknown template, or the group "other", gets nothing.
+ * it; `share` says which. An unknown template, or the group "other", gets nothing.
  */
-function credit(exercise: NonNullable<HevyWorkout["exercises"]>[number], templates: Map<string, Template>, add: (group: string, sets: number) => void) {
+export function credit(
+	exercise: NonNullable<HevyWorkout["exercises"]>[number],
+	templates: Map<string, Template>,
+	add: (group: string, sets: number, share: number) => void,
+) {
 	const template = templates.get(exercise.exercise_template_id);
 	if (!template) return;
 	const sets = (exercise.sets ?? []).filter(isWorkSet).length;
 	const to = (group: string | undefined, share: number) => {
-		if (group && group !== "other") add(group, sets * share);
+		if (group && group !== "other") add(group, sets * share, share);
 	};
 	to(template.primary_muscle_group, 1);
 	for (const group of template.secondary_muscle_groups ?? []) to(group, 0.5);
