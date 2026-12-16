@@ -10,7 +10,7 @@ import { pageviewsPage, pageviewsTop, pageviewsTrend } from "./tools";
 
 export const pageviews: Source = {
 	name: "pageviews",
-	cron: "47 13 * * *",
+	runs: [{ at: "05:30" }],
 	async collect(env, now) {
 		const token = requireSecret(env, "GOATCOUNTER_TOKEN");
 		const code = String(env.GOATCOUNTER_CODE ?? "").trim() || DEFAULT_CODE;

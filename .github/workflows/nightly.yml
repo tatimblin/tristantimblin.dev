@@ -10,8 +10,9 @@ name: Nightly data refresh
 # commit deploys exactly once.
 on:
   schedule:
-    # Daily at 14:00 UTC (~7 AM Pacific), after the Data Worker's 13:47 UTC
-    # runs, whose snapshots it pulls.
+    # Daily at 14:00 UTC (6 AM Pacific in winter, 7 in summer), after the
+    # Data Worker's morning runs (05:20–05:45 Pacific), whose snapshots it
+    # pulls.
     - cron: "0 14 * * *"
   workflow_dispatch:
 

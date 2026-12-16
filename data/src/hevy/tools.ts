@@ -1,7 +1,8 @@
 // The Hevy tools: narrow, capped reads for the chat and the MCP server. PUBLIC,
 // like the card: aggregates by week or by muscle group, dates only, and only
-// through yesterday (the card's last day), so nothing says he's at the gym
-// today. No sets, weights, titles, ids or times of day. The clock is ctx.now.
+// through yesterday (the card's last day). The one exception is `latest`: a
+// session for the hour after it ends, said as how long ago, never the clock.
+// No sets, weights, titles, ids or times of day. The clock is ctx.now.
 
 import { addDays, mondayOf } from "@whois/domain/time";
 import { dayEfforts, exerciseBests, lastDay, localDate, muscleHeat, PLANNED_DAYS, WEEK_DAYS } from "./rules";
@@ -65,6 +66,35 @@ export async function hevyMuscles(db: DB, input: { days?: unknown }, ctx: Ctx) {
 		from: addDays(last, -(days - 1)),
 		through: last,
 		groups: Object.entries(sets).map(([group, n]) => ({ group, sets: round(n, 1), percent: Math.round((n / total) * 100) })),
+	};
+}
+
+/** How long after a workout ends `latest` shows it. */
+export const LATEST_MINUTES = 60;
+
+/** The newest workout, while it ended under LATEST_MINUTES ago: how long ago,
+ *  how long it took, and its work sets by muscle group (primary in full,
+ *  secondaries half, as `muscles`; most first, ties by name). Else `workout` is null. */
+export async function hevyLatest(db: DB, ctx: Ctx) {
+	const w = await db
+		.prepare("SELECT id, start_time, end_time FROM hevy_workouts WHERE end_time IS NOT NULL ORDER BY end_time DESC LIMIT 1")
+		.first<{ id: string; start_time: string; end_time: string }>();
+	const ago = w ? ctx.now - Date.parse(w.end_time) / 1000 : -1;
+	if (!w || ago < 0 || ago > LATEST_MINUTES * 60) return { workout: null };
+	const day = localDate(w.start_time);
+	const workout = (await loadWorkouts(db, day)).find((x) => x.id === w.id)!;
+	const sets: Record<string, number> = muscleHeat([workout], await loadTemplates(db), day, { windowDays: 1, halfLife: Infinity });
+	const work = (workout.exercises ?? []).flatMap((e) => e.sets ?? []).filter((s) => s.type !== "warmup");
+	return {
+		workout: {
+			endedMinutesAgo: Math.floor(ago / 60),
+			minutes: Math.round((Date.parse(w.end_time) - Date.parse(w.start_time)) / 60000),
+			exercises: workout.exercises?.length ?? 0,
+			workSets: work.length,
+			groups: Object.entries(sets)
+				.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+				.map(([group, n]) => ({ group, sets: round(n, 1) })),
+		},
 	};
 }
 

@@ -15,7 +15,8 @@ import { voloNext, voloRecent, voloSeasons } from "./tools";
 
 export const volo: Source = {
 	name: "volo",
-	cron: "47 13 * * 3,4",
+	// Wednesdays and Thursdays: games are Tuesday nights, and two runs a week spend the rotating token twice, not seven times.
+	runs: [{ at: "05:40", days: [3, 4] }],
 	async collect(env, now) {
 		const tokens = tokensOf(env, "Volo");
 		const r = await collect(env.DB, { fetch: (url, init) => fetch(url, init), tokens }, now);

@@ -1,6 +1,6 @@
 // A data source: one job and the tools that read what it writes. Each lives
 // in its own folder (src/music/, src/hevy/, ...) and is listed once in
-// src/sources.ts; index.ts derives the crons, routes and RPC from the list.
+// src/sources.ts; index.ts derives the schedule, routes and RPC from the list.
 
 import type { DB } from "./db";
 
@@ -22,13 +22,32 @@ export interface Ctx {
 	now: number;
 }
 
+/** When a source's job runs, on Pacific clock time (America/Los_Angeles, so
+ *  it follows daylight saving): at `at` ("HH:MM"), or from `at` through
+ *  `until` every `every` minutes; on `days` (0 Sunday … 6 Saturday), else
+ *  daily. One cron fires every TICK minutes and runs what's due
+ *  (index.ts), so every time sits on that grid, and no two runs share a
+ *  tick: each invocation runs one source, with the free plan's 50
+ *  outside requests and 10 ms of CPU to itself (index.test.ts holds both). */
+export interface Run {
+	at: string;
+	until?: string;
+	every?: number;
+	days?: number[];
+	/** A lighter job `collect` takes by name (hevy's "recent"). */
+	job?: string;
+	/** false: don't rebuild the snapshot after it (the site's nightly reads the morning's). */
+	snapshot?: false;
+}
+
 export interface Source {
 	/** The URL segment, the runs table's `source` and the snapshot's key. */
 	name: string;
-	/** The cron in wrangler.jsonc that runs `collect`. */
-	cron: string;
-	/** Fetches from the outside world and writes D1. Returns rows written. */
-	collect(env: Env, now: number): Promise<{ rows: number; note?: string }>;
+	/** When `collect` runs. */
+	runs: Run[];
+	/** Fetches from the outside world and writes D1. Returns rows written.
+	 *  `job` is the run's, when it names one. */
+	collect(env: Env, now: number, job?: string): Promise<{ rows: number; note?: string }>;
 	/** The widget data the site builds from, read from D1: JSON, which the
 	 *  nightly formats into its file (tools/data/lib.ts PULLS). Public:
 	 *  aggregates only, nothing the site doesn't already publish. A string is

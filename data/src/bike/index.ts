@@ -11,7 +11,7 @@ import { bikeBest, bikeMonths, bikeTotals, bikeWeek } from "./tools";
 
 export const bike: Source = {
 	name: "bike",
-	cron: "47 13 * * *",
+	runs: [{ at: "05:25" }],
 	async collect(env, now) {
 		// Every check before the token is spent.
 		const basic = requireSecret(env, "LYFT_CLIENT_BASIC");

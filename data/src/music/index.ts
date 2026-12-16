@@ -14,7 +14,8 @@ const withScrobbler = (ctx: Ctx, env: Env) => ({ ...ctx, scrobbler: scrobbler(en
 
 export const music: Source = {
 	name: "music",
-	cron: "7 * * * *",
+	// Hourly, at five past.
+	runs: [{ at: "00:05", until: "23:05", every: 60 }],
 	async collect(env, now) {
 		const s = scrobbler(env);
 		if (!s) throw new Error("SCROBBLER is not bound.");
