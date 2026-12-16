@@ -33,12 +33,13 @@ export const MEDIA_REQUESTS = { desktop: 2, mobile: 3 };
  *  which widget chunks may be among them: `eager` (videos), `idle` (now playing) and `near` cards within a
  *  screen of the first viewport. Every other card's chunk waits for the scroll.
  *  `files` is exact today: the page's 12 shared scripts, those widgets'
- *  chunks, and the shared chunks they import (Volo's faces and keys). With
+ *  chunks, and the shared chunks they import (Volo's faces and keys, and
+ *  hevy-figure, the muscle figure's map the hevy card shares with /chat). With
  *  the copy moved to /about, the whole desktop grid sits within a screen of the
  *  first viewport even below the full-screen opener, so every card loads. */
 export const JS_BEFORE_SCROLL = {
 	desktop: {
-		files: 26,
+		files: 27,
 		widgets: ["amc", "bike-stats", "cursive", "github", "hevy", "now-playing", "readers", "videos", "volo"],
 	},
 	// The cursive card (its chunk and the agent's bundle) sits within that screen
@@ -90,14 +91,16 @@ export const WIDGET_GZIP_DEFAULT = 4000;
 
 /** /chat's scripts, gzipped, in bytes: every chunk its page can load (its
  *  scripts and what they import, dynamic imports included), ~15% over what
- *  it is. 2026-12-16: 29,832, @whois/chat-protocol on zod/mini (from
+ *  it is. 2026-12-16: 36,292 (9 files) with lifting's series, body and
+ *  calendar cards and the shared hevy-figure (+3,003 on 33,289, which music
+ *  history had grown it to); before that 29,832, @whois/chat-protocol on zod/mini (from
  *  40,662, after the emoji steps went, 42,362, and p10k came down to two
  *  looks). 2026-12-15: 43,305 (7 files), after the session and set_theme
  *  (39,753), the emoji steps and one-scrollback prompt (41,379) and the
  *  p10k config (43,305). 2026-12-13: 35,619 (6 files), from 78,470 (8)
  *  before the page stopped bundling its own engine (the registry, the
  *  datasets, the core). */
-export const CHAT_JS_GZIP = 34300;
+export const CHAT_JS_GZIP = 41700;
 
 /** CDP LayoutCount / RecalcStyleCount: 1.5x the most seen across runs.
  *  `load`: navigation to ENGINE_WINDOW_MS. `scroll`: one scripted pass (30
