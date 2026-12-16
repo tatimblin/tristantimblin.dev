@@ -59,12 +59,15 @@ function check<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
 async function invoke<S extends z.ZodType>(ctx: Ctx, tool: HistoryTool, arg: unknown, out: S): Promise<z.output<S>> {
 	const s = ctx.scrobbler as (HistoryRpc & object) | null;
 	if (!s) throw new Error("SCROBBLER is not bound.");
-	const method = s[tool] as ((a: unknown) => Promise<unknown>) | undefined;
-	if (typeof method !== "function") throw new BadInput(`no tool music.${tool}`);
+	// Called as s[tool](arg), never taken off the binding and .call()ed: on a
+	// service binding's stub every property is remote, `.call` included, so
+	// method.call(s, arg) asks the scrobbler for a method "call".
+	const rpc = s as unknown as Record<HistoryTool, ((a: unknown) => Promise<unknown>) | undefined>;
+	if (typeof rpc[tool] !== "function") throw new BadInput(`no tool music.${tool}`);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		const raw = await Promise.race([
-			method.call(s, arg),
+			rpc[tool]!(arg),
 			new Promise<never>((_, reject) => {
 				timer = setTimeout(() => reject(new Error(`scrobbler ${tool} timed out`)), HISTORY_TIMEOUT_MS);
 			}),
