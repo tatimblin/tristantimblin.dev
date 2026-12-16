@@ -163,7 +163,7 @@ export function generate(o: { today?: string; arm?: "prompt" | "tools" | "both";
 		writeFileSync(join(dir, "system.md"), productionSystem());
 		writeFileSync(join(dir, "tools.json"), `${JSON.stringify(defs, null, 2)}\n`);
 		const env: Record<string, string> = { CHAT_TODAY: today, CHAT_TOOLS: "tools.json", ...(stubEmpty.length ? { CHAT_EMPTY: stubEmpty.join(",") } : {}) };
-		const server = { command: Bun.which("bun") ?? process.execPath, args: [join(HERE, "mcp.ts")], env };
+		const server = { command: process.execPath, args: [join(HERE, "mcp.ts")], env };
 		writeFileSync(join(dir, ".mcp.json"), `${JSON.stringify({ mcpServers: { [SERVER]: server } }, null, 2)}\n`);
 		variants.set(name, dir);
 		return dir;

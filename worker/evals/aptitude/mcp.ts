@@ -72,7 +72,7 @@ rl.on("line", (line) => {
 		return fail(null, -32700, "parse error");
 	}
 	// In order: a call sees the calls before it, as a round's results do.
-	queue = queue.then(() => handle(m)).catch((e) => console.error(e));
+	queue = queue.then(async () => void (await handle(m))).catch((e) => console.error(e));
 });
 rl.on("close", () => void queue.then(() => process.exit(0)));
 console.error(`chat MCP: ${defs.length} tools, today ${today}${empty.length ? `, empty ${empty.join(",")}` : ""}${file ? `, tools from ${file}` : ""}`);
