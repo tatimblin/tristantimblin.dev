@@ -175,10 +175,8 @@ export const writing = defineCapability({
 	partOf: "posts",
 	topic: "what he's written",
 	hint: "what I've written",
-	route:
-		"writing reads his posts for a question: his view on a topic he has written about (\"what do you think about internal tools?\"), what a post says, or where he said something. Name posts for it by slug from the contents below when the question's words aren't the post's (\"internal tools\" is the dashboard post), and for a follow-up about the post on screen (\"what's it about?\", \"how does it work?\") pass that post's slug.",
 	description:
-		"Reads Tristan's posts for a question, and returns two pools to pick a line from: articles (the posts most about it, each whole, its best lines marked) and lines (the passages that mention it most across every post, with whether that post is about it or mentions it in passing). Call it for his view on a topic he's written about (\"what do you think about internal tools?\"), for what a post says (\"what's it about?\", \"how does it work?\": pass the post on screen), and to find something he said (\"did you ever mention Tailscale?\", \"quote what you said about the window control\"). Then call quote to show the line.",
+		"Reads Tristan's posts for a question, and returns two pools to pick a line from: articles (the posts most about it, each whole, its best lines marked) and lines (the passages that mention it most across every post, with whether that post is about it or mentions it in passing). Call it for his view on a topic he's written about (\"what do you think about internal tools?\"), for what a post says (\"what's it about?\", \"how does it work?\": pass the post on screen), and to find something he said (\"did you ever mention Tailscale?\", \"quote what you said about the window control\"). Then call quote to show the line. For his view, call it only when a post in the contents is about the topic, maybe in other words (\"internal tools\" is the dashboard post); otherwise call decline.",
 	input,
 	trust: "own",
 	sources: [postsIndex],

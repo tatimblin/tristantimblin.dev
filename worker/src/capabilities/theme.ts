@@ -61,7 +61,6 @@ export const setTheme = defineCapability({
 	hint: "the page's colours",
 	effect: "view",
 	description: `Changes this chat page's colours to a preset: paper (the default), night, sky or matcha. The change goes to the conversation's session, so anyone with its link sees it, and it lasts ${HOURS} hours after the last change. paper resets it. Draws a small card with the preset.`,
-	route: "When the visitor asks to change how the page looks (its theme, its colours, dark or light), call set_theme with the closest preset; paper resets it.",
 	input: ThemeInput,
 	trust: "own",
 	sources: [],

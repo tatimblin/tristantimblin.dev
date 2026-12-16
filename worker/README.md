@@ -13,8 +13,8 @@ The capabilities, each one file in `src/capabilities/` (its tool,
 template sentence, card, suggestions and sticker), listed in
 `src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
 the tool definitions, dispatch, suggestions, the opening's links and the
-system prompt's routing (each capability's `route` sentence, in registry
-order) from them. Each one that isn't `partOf` another is a topic: a link
+system prompt's topics from them (each tool's own description says what it
+answers; the prompt has no per-tool routing). Each one that isn't `partOf` another is a topic: a link
 in the opening (its first suggestion) and a line in help and the prompt.
 
 - **rides**: Bay Wheels totals, months, weeks and best days, from the Data
@@ -127,12 +127,12 @@ its schema in `packages/domain/src/<s>.ts`):
    empty DB).
 3. `src/capabilities/<name>.ts`: `defineCapability({ … })`
    (`src/core/capability.ts` documents every field). `input` is a strict zod
-   object of closed enums and ranges; `route` is the system prompt's
-   sentence on which questions go to it; `sources` lists what `run` loads;
+   object of closed enums and ranges; `description` says what it answers
+   (the system prompt doesn't route to tools); `sources` lists what `run` loads;
    `toWidget` builds cards with a kind's `make` (`name: "<s>"`, `title` the
    header); its first suggestion is the opening's link.
 4. A line in `REGISTRY` (`src/capabilities/index.ts`). Its place is the
-   order of the opening and of the prompt's routes.
+   order of the opening and of the prompt's topics.
 5. The prompt and the opening change on purpose, so update what pins
    them: `SYSTEM_TEXT` in `src/ai/claude.test.ts`, the opening copy and
    suggestion ids in `src/core/capability.test.ts` and `src/core/ask.test.ts`,

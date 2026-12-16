@@ -50,7 +50,7 @@
 		{
 			"id": "music_wrapped",
 			"name": "what he's listened to",
-			"description": "A year of Tristan's Spotify listening, like Spotify Wrapped: minutes, plays, distinct artists, his top 5 artists and songs, the top album and the share after midnight. complete is false when his history starts after Jan 1 of the year: the figures then cover only from..through, and historyStart says where it starts.",
+			"description": "A year of Tristan's Spotify listening, like Spotify Wrapped: minutes, plays, distinct artists, his top 5 artists and songs, the top album and the share after midnight. complete is false when his history starts after Jan 1 of the year: the figures then cover only from..through, and historyStart says where it starts: say from when it counts, never the whole year.",
 			"tags": [
 				"read-only",
 				"now_playing"
@@ -89,7 +89,7 @@
 		{
 			"id": "profile",
 			"name": "who he is",
-			"description": "Public facts about Tristan himself, as his site publishes them: topic \"overview\" (name, role, city), \"work\" (his role; where he works now isn't uploaded), \"location\" (the city he lives in), \"links\" (his site, posts, GitHub, LinkedIn, Bluesky) or \"chat\" (what this chat is). Nothing else about him is known: for anything these don't cover, call decline.",
+			"description": "Public facts about Tristan himself, as his site publishes them: topic \"overview\" (name, role, city), \"work\" (his role; where he works now isn't uploaded), \"location\" (the city he lives in), \"links\" (his site, posts, GitHub, LinkedIn, Bluesky) or \"chat\" (what this chat is). Nothing else about him is known: for anything these don't cover (his schooling, say), call decline instead.",
 			"tags": [
 				"read-only",
 				"profile"
@@ -151,7 +151,7 @@
 		{
 			"id": "writing",
 			"name": "what he's written",
-			"description": "Reads Tristan's posts for a question, and returns two pools to pick a line from: articles (the posts most about it, each whole, its best lines marked) and lines (the passages that mention it most across every post, with whether that post is about it or mentions it in passing). Call it for his view on a topic he's written about (\"what do you think about internal tools?\"), for what a post says (\"what's it about?\", \"how does it work?\": pass the post on screen), and to find something he said (\"did you ever mention Tailscale?\", \"quote what you said about the window control\"). Then call quote to show the line.",
+			"description": "Reads Tristan's posts for a question, and returns two pools to pick a line from: articles (the posts most about it, each whole, its best lines marked) and lines (the passages that mention it most across every post, with whether that post is about it or mentions it in passing). Call it for his view on a topic he's written about (\"what do you think about internal tools?\"), for what a post says (\"what's it about?\", \"how does it work?\": pass the post on screen), and to find something he said (\"did you ever mention Tailscale?\", \"quote what you said about the window control\"). Then call quote to show the line. For his view, call it only when a post in the contents is about the topic, maybe in other words (\"internal tools\" is the dashboard post); otherwise call decline.",
 			"tags": [
 				"read-only",
 				"posts"
@@ -161,7 +161,7 @@
 		{
 			"id": "quote",
 			"name": "what he's written",
-			"description": "Shows lines from Tristan's posts as cards, after writing read them: each card is the post's own words with a link to read it there. Pass each line's post slug and its exact words (one unbroken run of at least five words, no ellipsis inside, never someone else's words the post quotes). A line that isn't the post's own words comes back as an error with the reason: fix it and call again. For another line of a post read in an earlier turn (kept abbreviated), call writing with it again first.",
+			"description": "Shows lines from Tristan's posts as cards, after writing read them: each card is the post's own words with a link to read it there. Pass each line's post slug and its exact words (one unbroken run of at least five words, no ellipsis inside, never someone else's words the post quotes). A line that isn't the post's own words comes back as an error with the reason: fix it and call again. Then write one short line of your own, with no quotation marks: the card is the quote. For another line of a post read in an earlier turn (kept abbreviated), call writing with it again first.",
 			"tags": [
 				"read-only",
 				"posts"
