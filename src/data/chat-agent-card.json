@@ -111,6 +111,20 @@
 			]
 		},
 		{
+			"id": "lifting",
+			"name": "how his lifting is going",
+			"description": "Tristan's lifting, from his Hevy log, one card per view. weeks: whole calendar weeks before this one (weeks, 2 to 25, default 8): days trained a week, planned days hit (his plan is Tuesday to Saturday) and weeks on plan in a row. focus: work sets by muscle group over the last weeks (1 to 12, default 4), the top five and the lightest; by \"region\" for upper body, legs and core. session: one workout, ago 0 the newest (today's included once saved, \"just finished\" within the hour), 1 the one before; its muscles, work sets and total lb lifted. sore: every muscle group worked in the last 3 days through today, and last week's planned days hit. progress: estimated one-rep max a week in lb over weeks (4 to 52, default 26); exercise names one lift (\"bench\", \"squat\", \"deadlift\", \"ohp\" or a Hevy title like \"Lat Pulldown (Cable)\"), null for his four most trained. Never clock times.",
+			"tags": [
+				"read-only",
+				"activity"
+			],
+			"examples": [
+				"how consistent have you been at the gym?",
+				"do you skip leg day?",
+				"what's your bench?"
+			]
+		},
+		{
 			"id": "movies",
 			"name": "the movies he sees",
 			"description": "The movies Tristan sees with his AMC A-List, one card a film with its poster. when \"next\": what he's booked to see, soonest first (nothing booked is an empty answer: say so). when \"recent\": the films he's seen, newest first. limit: how many films, 1 to 3.",
