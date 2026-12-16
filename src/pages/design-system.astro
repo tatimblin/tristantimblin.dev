@@ -141,6 +141,8 @@ const twinView = (t: { kind: string; data: unknown }) => {
 	if (t.kind === "prompt@1") return { title: "prompt", display: d.style, caption: d.shared ? SHARED_FOR : undefined };
 	return t.kind === "theme@1" ? { title: "theme", display: d.preset, caption: d.shared ? SHARED_FOR : undefined } : d;
 };
+/** One of wrapped@1's ranked lists, as the renderer draws it. */
+type WrappedList = ReturnType<typeof wrappedLists>[number];
 const chatTwins = [
 	{ key: "stat-lifetime", kind: "stat@1", data: FIXTURES["stat@1"].full },
 	{
@@ -1436,7 +1438,7 @@ assertions:
 											<Figure unit={d.unit} href={d.href} newTab>{d.display}</Figure>
 										)}
 										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
-										{d.lists?.flatMap((l: { label: string; rows: unknown[] }) => [
+										{d.lists?.flatMap((l: WrappedList) => [
 											<Mono as="p" variant="text" size={1} tone="secondary">{l.label}</Mono>,
 											<Readout items={l.rows} empty="none" />,
 										])}
