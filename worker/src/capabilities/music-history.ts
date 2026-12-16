@@ -400,6 +400,10 @@ const NEEDS_HISTORY: MomentKind[] = ["discoveries", "comebacks"];
 /** "this year", "in 2025". */
 const yearWords = (r: MomentsResult) => (r.current ? "this year" : `in ${r.m.year}`);
 
+/** "March 3" in the moments' own year, else "March 3, 2025": the cards say
+ *  the year once, in their titles. */
+const inYear = (day: string, year: number) => (day.startsWith(`${year}-`) ? longDate(day).replace(/, \d{4}$/, "") : longDate(day));
+
 /** One sentence per moment asked, in the order asked. */
 export function momentsText(r: MomentsResult): string {
 	const { m } = r;
@@ -416,12 +420,12 @@ export function momentsText(r: MomentsResult): string {
 			out.push(d.length ? `New to me ${yearWords(r)}: ${listOf(d.map((x) => `${x.name} (${plays(x.plays)}, first on ${shortDate(x.first_day)})`))}.` : `I didn't find anyone new ${yearWords(r)}.`);
 		} else if (k === "streaks") {
 			const s = m.streaks?.[0];
-			out.push(s ? `My longest streak ${yearWords(r)} was ${s.name}, ${s.days} days in a row from ${longDate(s.from)} to ${longDate(s.to)}.` : `I had no streaks ${yearWords(r)}.`);
+			out.push(s ? `My longest streak ${yearWords(r)} was ${s.name}, ${s.days} days in a row from ${inYear(s.from, m.year)} to ${inYear(s.to, m.year)}.` : `I had no streaks ${yearWords(r)}.`);
 		} else if (k === "obsession") {
 			const o = m.obsession;
 			out.push(
 				o
-					? `My biggest obsession ${yearWords(r)} was ${byline({ name: o.track, artist: o.artist })}: ${plays(o.plays)} the week of ${longDate(o.week_of)}, ${pct(o.share)}% of everything I played that week.`
+					? `My biggest obsession ${yearWords(r)} was ${byline({ name: o.track, artist: o.artist })}: ${plays(o.plays)} the week of ${inYear(o.week_of, m.year)}, ${pct(o.share)}% of everything I played that week.`
 					: `No one song took over a week ${yearWords(r)}.`,
 			);
 		} else if (k === "comebacks") {

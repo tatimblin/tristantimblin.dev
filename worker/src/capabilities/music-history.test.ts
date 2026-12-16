@@ -136,7 +136,7 @@ describe("music_moments", () => {
 			"list:spotify · comebacks in 2026",
 		]);
 		expect(o.text).toBe(
-			"My longest streak this year was Mitski, 23 days in a row from March 3, 2026 to March 25, 2026. 18% of my listening this year was after midnight, and I listen most around 11pm. My biggest obsession this year was Nobody by Mitski: 41 plays the week of March 9, 2026, 62% of everything I played that week. New to me this year: Olivia Dean (380 plays, first on Feb 14) and Geese (41 plays, first on Jun 1). Back this year: Lorde after 412 days away.",
+			"My longest streak this year was Mitski, 23 days in a row from March 3 to March 25. 18% of my listening this year was after midnight, and I listen most around 11pm. My biggest obsession this year was Nobody by Mitski: 41 plays the week of March 9, 62% of everything I played that week. New to me this year: Olivia Dean (380 plays, first on Feb 14) and Geese (41 plays, first on Jun 1). Back this year: Lorde after 412 days away.",
 		);
 		expect(o.widgets[0]!.data).toMatchObject({ display: "23", unit: "days", items: [{ label: "The Shins", value: "12 days" }], caption: "Mitski, Mar 3–25" });
 		expect(grounded(o)).toEqual([]);
