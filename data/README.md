@@ -154,7 +154,9 @@ play and answers from SQL. Input and answer are checked with
 scrobbler writes them), with a 4s timeout. A scrobbler deployed without the
 method answers `no tool music.<name>` (a 400 over GET); its `TypeError` (a
 bad input) is a 400 too. Questions outside the history answer zeros and
-empty lists with `complete: false`. /ask reads these (`worker/src/sources/music.ts`).
+empty lists with `complete: false`; every answer carries `since`, the
+first day of the whole history (null when empty, absent from a scrobbler
+older than the field). /ask reads these (`worker/src/sources/music.ts`).
 
 | Tool | Input | Answers |
 |---|---|---|

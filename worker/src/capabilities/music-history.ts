@@ -14,22 +14,12 @@ import { list, stat, wrapped } from "@whois/chat-protocol/cards";
 import type { Widget } from "@whois/chat-protocol/cards";
 import { count, dayRange, listOf, longDate, mediumDate, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { MOMENT_KINDS, STATS_METRICS, type MomentKind, type MusicEntry } from "@whois/domain/music";
-import { defineCapability, none, ToolRefusal, type Next, type None, type ToolContext } from "../core/capability";
-import { HISTORY_START, musicMoments, musicStats, musicWrapped, type Moments, type StatsResult, type Wrapped } from "../sources/music";
+import { defineCapability, none, ToolRefusal, type Next, type None } from "../core/capability";
+import { musicMoments, musicStats, musicWrapped, type Moments, type StatsResult, type Wrapped } from "../sources/music";
 
 /** The first year the tools take. */
 const FIRST_YEAR = 2000;
 const yearOf = (today: string) => Number(today.slice(0, 4));
-
-/** The day the history starts (the first artist ever heard), or null when
- *  it's empty or didn't answer: only asked when an answer isn't complete. */
-async function historyStart(ctx: ToolContext): Promise<string | null> {
-	try {
-		return (await ctx.load(musicStats, HISTORY_START)).first?.day ?? null;
-	} catch {
-		return null;
-	}
-}
 
 /** "I only have my listening history since December 12, 2026". */
 const onlySince = (start: string) => `I only have my listening history since ${longDate(start)}`;
@@ -99,14 +89,16 @@ export const musicWrappedCap = defineCapability({
 		"A year of Tristan's Spotify listening, like Spotify Wrapped: minutes, plays, distinct artists, his top 5 artists and songs, the top album and the share after midnight. complete is false when his history starts after Jan 1 of the year: the figures then cover only from..through, and historyStart says where it starts.",
 	input: (today: string) => z.object({ year: yearField(today, "The year") }).strict(),
 	trust: "third-party",
-	sources: [musicWrapped, musicStats],
+	sources: [musicWrapped],
 	run: async ({ year }, ctx): Promise<WrappedResult | None> => {
 		const y = year ?? yearOf(ctx.today);
 		const w = await ctx.load(musicWrapped, { year: y });
-		const start = w.complete ? null : await historyStart(ctx);
+		const start = w.complete ? null : (w.since ?? null);
 		if (w.plays === 0) {
 			if (w.complete) return none(`My listening history has no plays in ${y}.`, "No card: the history covers the year but has no plays in it. Say so.", [y]);
-			if (!start) return none("I don't have any listening history yet.", "No card: the listening history is empty. Say so; never name a song.");
+			if (w.since === null) return none("I don't have any listening history yet.", "No card: the listening history is empty. Say so; never name a song.");
+			// An older scrobbler doesn't say where the history starts.
+			if (!start) return none(`My listening history has nothing from ${y}.`, "No card: the history has no plays in the year. Say so; never guess what he listened to then.", [y]);
 			return none(
 				`${onlySince(start)}, so I can't say what I listened to in ${y}.`,
 				`No card: the history starts on ${start}, after ${y}. Say that; never guess what he listened to then.`,
@@ -292,7 +284,7 @@ export const musicStatsCap = defineCapability({
 			...(q.track ? { track: q.track } : {}),
 			...(q.metric === "top" ? { limit: q.limit } : {}),
 		});
-		const start = r.complete ? null : await historyStart(ctx);
+		const start = r.complete ? null : (r.since ?? null);
 		return { q, r, start };
 	},
 	toModel: (a) => {
@@ -548,10 +540,10 @@ export const musicMomentsCap = defineCapability({
 			})
 			.strict(),
 	trust: "third-party",
-	sources: [musicMoments, musicStats],
+	sources: [musicMoments],
 	run: async ({ year, kinds, limit }, ctx): Promise<MomentsResult> => {
 		const m = await ctx.load(musicMoments, { ...(year ? { year } : {}), kinds: kinds.join(","), limit });
-		const start = m.complete ? null : await historyStart(ctx);
+		const start = m.complete ? null : (m.since ?? null);
 		return { m, kinds, start, current: m.year === yearOf(ctx.today) };
 	},
 	toModel: (r) => {

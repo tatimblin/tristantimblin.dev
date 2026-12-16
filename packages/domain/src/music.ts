@@ -44,6 +44,9 @@ export const Wrapped = z.object({
 	through: IsoDay,
 	/** The history starts on or before Jan 1 of the year. */
 	complete: z.boolean(),
+	/** The first local day of the whole history; null when it's empty.
+	 *  Optional: a scrobbler from before the contract added it omits it. */
+	since: IsoDay.nullable().optional(),
 	minutes: Count,
 	plays: Count,
 	/** Distinct artists, features counted. */
@@ -96,6 +99,9 @@ export const StatsResult = z.object({
 	to: IsoDay,
 	/** The history covers `from`. */
 	complete: z.boolean(),
+	/** The first local day of the whole history; null when it's empty.
+	 *  Optional: a scrobbler from before the contract added it omits it. */
+	since: IsoDay.nullable().optional(),
 	rows: z.array(MusicEntry).max(20).optional(),
 	plays: Count.optional(),
 	minutes: Count.optional(),
@@ -120,6 +126,9 @@ export const Moments = z.object({
 	from: IsoDay,
 	to: IsoDay,
 	complete: z.boolean(),
+	/** The first local day of the whole history; null when it's empty.
+	 *  Optional: a scrobbler from before the contract added it omits it. */
+	since: IsoDay.nullable().optional(),
 	/** Artists first heard in the year, with ≥5 plays in it. */
 	discoveries: z.array(z.object({ name: Name, plays: Count, minutes: Count, first_day: IsoDay })).optional(),
 	/** The longest runs of days with a play, per artist; a run may start the year before. */
@@ -146,6 +155,9 @@ export const HistoryQuery = z
 export type HistoryQuery = z.infer<typeof HistoryQuery>;
 
 export const History = z.object({
+	/** The first local day of the whole history; null when it's empty.
+	 *  Optional: a scrobbler from before the contract added it omits it. */
+	since: IsoDay.nullable().optional(),
 	/** The track, all time; null when never heard. */
 	track: z.object({ plays: Count, first_day: IsoDay, last_day: IsoDay }).nullable(),
 	/** The artist: all-time plays, first heard, and their rank by plays in `year`. */

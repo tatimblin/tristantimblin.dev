@@ -26,6 +26,7 @@ const WRAPPED = {
 	from: "2026-12-12",
 	through: "2026-12-15",
 	complete: false,
+	since: "2026-12-12",
 	minutes: 1312,
 	plays: 412,
 	artists: 96,
@@ -36,7 +37,7 @@ const WRAPPED = {
 	late_night_share: 0.18,
 	peak_hour: 23,
 };
-const STATS = { metric: "top", kind: "track", from: "2025-01-01", to: "2025-12-31", complete: false, rows: [] };
+const STATS = { metric: "top", kind: "track", from: "2025-01-01", to: "2025-12-31", complete: false, since: "2026-12-12", rows: [] };
 const MOMENTS = {
 	year: 2026,
 	from: "2026-12-12",
@@ -45,7 +46,7 @@ const MOMENTS = {
 	discoveries: [{ name: "Mitski", plays: 40, minutes: 120, first_day: "2026-12-12" }],
 	late_night: { share: 0.18, peak_hour: 23, hours: Array.from({ length: 24 }, () => 1) },
 };
-const HISTORY = { track: { plays: 42, first_day: "2021-03-02", last_day: "2026-12-15" }, artist: { plays: 400, first_day: "2019-01-01", rank_year: 3, year: 2026 } };
+const HISTORY = { since: "2026-12-12", track: { plays: 42, first_day: "2021-03-02", last_day: "2026-12-15" }, artist: { plays: 400, first_day: "2019-01-01", rank_year: 3, year: 2026 } };
 
 /** A scrobbler with the history RPC, each call recorded. */
 function fake(over: Partial<Scrobbler> = {}): Scrobbler & { calls: [string, unknown][] } {
@@ -84,7 +85,10 @@ describe("history tools", () => {
 	});
 	test("the contract's schemas take the answers", () => {
 		expect(Wrapped.parse(WRAPPED)).toEqual(WRAPPED);
-		expect(History.parse({ track: null, artist: null })).toEqual({ track: null, artist: null });
+		expect(History.parse({ since: null, track: null, artist: null })).toEqual({ since: null, track: null, artist: null });
+		// An older scrobbler, before since: still valid.
+		const { since: _, ...older } = WRAPPED;
+		expect(Wrapped.parse(older)).toEqual(older);
 	});
 	test("GET's strings become the contract's inputs", async () => {
 		const s = fake();

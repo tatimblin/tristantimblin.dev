@@ -51,12 +51,26 @@ describe("now_playing", () => {
 		expect(o.text).toBe("Nothing's playing right now. The last thing I played was Dive by Olivia Dean, Guest, my 41st play of it.");
 	});
 	test("a history that starts this year counts from then, and names no first-heard day", async () => {
-		const rpc = { call: async (_s: string, tool: string) => (tool === "history" ? { track: { plays: 1, first_day: "2026-12-12", last_day: TODAY }, artist: { plays: 9, first_day: "2026-12-12", rank_year: 3, year: 2026 } } : { metric: "first", kind: "artist", from: "2026-12-12", to: TODAY, complete: true, first: { day: "2026-12-12", name: "Mitski" } }) };
+		const calls: string[] = [];
+		const rpc = {
+			call: async (_s: string, tool: string) => (calls.push(tool), { since: "2026-12-12", track: { plays: 1, first_day: "2026-12-12", last_day: TODAY }, artist: { plays: 9, first_day: "2026-12-12", rank_year: 3, year: 2026 } }),
+		};
 		const o = await run(memoryLoader(() => "", { live: stubLive(), rpc }));
 		expect(o.text).toBe("Right now I'm listening to New Slang by The Shins, my 2nd play of it since December 12, 2026.");
 		expect(o.widgets[0]!.data).toMatchObject({ history: { plays: 2, since: "2026-12-12", artistRank: 3, year: 2026 } });
 		expect(o.widgets[0]!.text).toBe("spotify · now playing: New Slang (The Shins). 2nd play · #3 artist · since Dec 12, 2026");
 		expect(grounded(o)).toEqual([]);
+		// One RPC, within the budget: since comes with the history.
+		expect(calls).toEqual(["history"]);
+	});
+	test("an older scrobbler without since: the line without a \"since\", and no second call", async () => {
+		const calls: string[] = [];
+		const rpc = { call: async (_s: string, tool: string) => (calls.push(tool), { track: { plays: 1, first_day: "2026-12-12", last_day: TODAY }, artist: null }) };
+		const o = await run(memoryLoader(() => "", { live: stubLive(), rpc }));
+		expect(o.text).toBe("Right now I'm listening to New Slang by The Shins, my 2nd play of it.");
+		expect(o.widgets[0]!.data).toMatchObject({ history: { plays: 2, firstHeard: "2026-12-12" } });
+		expect(o.widgets[0]!.data).not.toHaveProperty("history.since");
+		expect(calls).toEqual(["history"]);
 	});
 	test("late, failed or never heard: the card without the line, never held up", async () => {
 		const never = { call: async () => new Promise<never>(() => {}) };

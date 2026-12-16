@@ -61,12 +61,26 @@ describe("music_wrapped", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("no history at all, or no Data Worker", async () => {
-		const empty = await run("music_wrapped", {}, testLoader({ today: TODAY, empty: ["music.wrapped", "music.stats"] }));
+		const empty = await run("music_wrapped", {}, testLoader({ today: TODAY, empty: ["music.wrapped"] }));
 		expect(empty.text).toBe("I don't have any listening history yet.");
 		expect(empty.widgets).toEqual([]);
 		const down = await run("music_wrapped", {}, unreachable);
 		expect(down.ok).toBe(false);
 		expect(down.text).toBe("I can't reach my listening history right now.");
+	});
+	test("one call each: where the history starts comes with the answer", async () => {
+		const calls: { source: string; tool: string; input: Record<string, unknown> }[] = [];
+		const load = testLoader({ today: TODAY, calls });
+		await run("music_wrapped", { year: 2009 }, load);
+		await run("music_moments", { year: 2025 }, load);
+		await run("music_stats", { metric: "top", kind: "track", year: 2025 }, load);
+		expect(calls.map((c) => c.tool)).toEqual(["wrapped", "moments", "stats"]);
+	});
+	test("an older scrobbler without since: no \"since …\" said, nothing made up", async () => {
+		const rpc = { call: async () => ({ year: 2009, from: "2009-01-01", through: "2009-01-01", complete: false, minutes: 0, plays: 0, artists: 0, new_artists: 0, top_artists: [], top_tracks: [], top_album: null, late_night_share: 0, peak_hour: null }) };
+		const o = await run("music_wrapped", { year: 2009 }, memoryLoader(() => "", { rpc }));
+		expect(o.text).toBe("My listening history has nothing from 2009.");
+		expect(o.widgets).toEqual([]);
 	});
 	test("refused: a year it doesn't take", () => {
 		for (const bad of [{ year: 1999 }, { year: 2027 }, { year: "2025" }, { year: 2025, extra: 1 }]) expect(REGISTRY.call("music_wrapped", bad, TODAY), JSON.stringify(bad)).toBeNull();

@@ -139,8 +139,9 @@ const scaled = (share: number) => ({
 });
 
 /** A year with no plays: outside the history. */
-const noPlays = (year: number) => ({
+const noPlays = (year: number, since: string | null = MUSIC_SINCE) => ({
 	year,
+	since,
 	from: `${year}-01-01`,
 	through: `${year}-01-01`,
 	complete: false,
@@ -169,6 +170,7 @@ function musicWrapped(year: number, today: string) {
 		from: year === y ? MUSIC_SINCE : `${year}-01-01`,
 		through,
 		complete: year > y,
+		since: MUSIC_SINCE,
 		minutes: Math.round(41_280 * share),
 		plays: Math.round(12_904 * share),
 		artists: Math.round(1021 * share),
@@ -195,7 +197,7 @@ function musicStatsTool(i: Record<string, unknown>, today: string) {
 	const complete = from >= MUSIC_SINCE;
 	const year = period === "all" ? Number(today.slice(0, 4)) : Number(period.slice(0, 4));
 	const w = musicWrapped(year, today);
-	const base = { metric: i.metric, kind: i.kind, from, to, complete };
+	const base = { metric: i.metric, kind: i.kind, from, to, complete, since: MUSIC_SINCE };
 	const pick = <T extends { name: string; artist?: string }>(xs: T[]) => xs.filter((e) => (!i.artist || (e.artist ?? e.name) === i.artist) && (!i.track || e.name === i.track));
 	if (i.metric === "top") {
 		const rows = i.kind === "track" ? pick(w.top_tracks) : i.kind === "album" ? (w.top_album ? [w.top_album] : []) : pick(w.top_artists);
@@ -222,6 +224,7 @@ function musicMomentsTool(i: Record<string, unknown>, today: string) {
 		from: w.from,
 		to: w.through,
 		complete: w.complete,
+		since: MUSIC_SINCE,
 		...(kinds.includes("discoveries") ? { discoveries: has ? [{ name: "Olivia Dean", plays: 380, minutes: 1100, first_day: `${year}-02-14` }, { name: "Geese", plays: 41, minutes: 130, first_day: `${year}-06-01` }].slice(0, n) : [] } : {}),
 		...(kinds.includes("streaks") ? { streaks: has ? [{ name: "Mitski", days: 23, from: `${year}-03-03`, to: `${year}-03-25` }, { name: "The Shins", days: 12, from: `${year}-07-01`, to: `${year}-07-12` }].slice(0, n) : [] } : {}),
 		...(kinds.includes("obsession") ? { obsession: has ? { track: "Nobody", artist: "Mitski", week_of: `${year}-03-09`, plays: 41, share: 0.62 } : null } : {}),
@@ -232,6 +235,7 @@ function musicMomentsTool(i: Record<string, unknown>, today: string) {
 
 /** music `history`: the stand-in's track, played 41 times since MUSIC_SINCE. */
 const musicHistoryTool = (_: Record<string, unknown>, today: string) => ({
+	since: MUSIC_SINCE,
 	track: { plays: 41, first_day: MUSIC_SINCE, last_day: today },
 	artist: { plays: 600, first_day: MUSIC_SINCE, rank_year: 1, year: Number(today.slice(0, 4)) },
 });
@@ -254,13 +258,13 @@ const TOOLS: Record<string, Tool> = {
 /** Each tool's answer with nothing in it, as the real one gives it: a log
  *  with no rows yet, nothing booked. */
 const EMPTY: Record<string, Tool> = {
-	"music.wrapped": (i, today) => noPlays(Number(i.year ?? today.slice(0, 4))),
-	"music.stats": (i) => ({ metric: i.metric, kind: i.kind, from: "2026-01-01", to: "2026-12-31", complete: false, ...(i.metric === "top" ? { rows: [] } : i.metric === "count" ? { plays: 0, minutes: 0 } : { [String(i.metric)]: null }) }),
+	"music.wrapped": (i, today) => noPlays(Number(i.year ?? today.slice(0, 4)), null),
+	"music.stats": (i) => ({ metric: i.metric, kind: i.kind, from: "2026-01-01", to: "2026-12-31", complete: false, since: null, ...(i.metric === "top" ? { rows: [] } : i.metric === "count" ? { plays: 0, minutes: 0 } : { [String(i.metric)]: null }) }),
 	"music.moments": (i, today) => {
 		const year = Number(i.year ?? today.slice(0, 4));
-		return { ...musicMomentsTool({ ...i, year: 1999 }, today), year, from: `${year}-01-01`, to: `${year}-01-01` };
+		return { ...musicMomentsTool({ ...i, year: 1999 }, today), year, from: `${year}-01-01`, to: `${year}-01-01`, since: null };
 	},
-	"music.history": () => ({ track: null, artist: null }),
+	"music.history": () => ({ since: null, track: null, artist: null }),
 	"hevy.weeks": () => ({ through: null, plan: "Tuesday to Saturday", weeks: [] }),
 	"github.contributions": () => ({ from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] }),
 	...bikeTools(() => []),

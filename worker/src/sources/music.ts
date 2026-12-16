@@ -2,7 +2,9 @@
 // pass each question through to the scrobbler, as RPC sources: read by the
 // music_wrapped, music_stats and music_moments capabilities and, beside the
 // live feed, by now_playing (history). Each answer is checked with its
-// schema from @whois/domain/music, the contract's shapes.
+// schema from @whois/domain/music, the contract's shapes. Every answer says
+// where the whole history starts (`since`; null when empty, absent from a
+// scrobbler older than the field), so no answer needs a second call.
 //
 // RPC inputs are flat (core/source.ts RpcInput): a stats period is a string
 // ("all", "2025", "2025-03") and moments' kinds a comma-separated list; the
@@ -27,5 +29,3 @@ export const musicMoments = defineRpc({ source: "music", tool: "moments", ttlSec
  *  only: a play may have been counted since. */
 export const musicHistory = defineRpc({ source: "music", tool: "history", ttlSeconds: 60, parse: (raw) => History.parse(raw) });
 
-/** The input that asks when the history starts: the first artist ever heard. */
-export const HISTORY_START = { metric: "first", kind: "artist", period: "all" } as const;

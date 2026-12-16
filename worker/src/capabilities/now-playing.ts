@@ -12,7 +12,7 @@
 import { z } from "zod";
 import { defineCapability, none, type None, type ToolContext } from "../core/capability";
 import { spotify, type NowPlaying } from "../sources/spotify";
-import { HISTORY_START, musicHistory, musicStats } from "../sources/music";
+import { musicHistory } from "../sources/music";
 import { ordinal, track, type TrackHistory } from "@whois/chat-protocol/cards/track";
 import { longDate } from "@whois/chat-protocol/format";
 
@@ -22,7 +22,7 @@ export const HISTORY_MS = 1500;
 /** A Spotify track link's id: what the history matches first. */
 const trackId = (href?: string) => href?.match(/^https:\/\/open\.spotify\.com\/track\/([0-9A-Za-z]{10,30})(?:[/?#]|$)/)?.[1];
 
-/** The scrobbler's history of the reading's track as the card's line, or
+/** The scrobbler's history of the reading's track (one RPC) as the card's line, or
  *  undefined when it has none, is late or fails. `plays` counts this play:
  *  the scrobbler records a play once it ends, so a track playing now is one
  *  more than it holds. While the history starts this year, `since` says
@@ -32,22 +32,20 @@ export async function trackHistory(np: NowPlaying, ctx: Pick<ToolContext, "load"
 	const artist = np.artists?.split(", ")[0];
 	if (!artist) return undefined;
 	const id = trackId(np.href);
-	const read = Promise.all([ctx.load(musicHistory, { ...(id ? { track_id: id } : {}), track: np.track, artist }), ctx.load(musicStats, HISTORY_START)]);
+	const read = ctx.load(musicHistory, { ...(id ? { track_id: id } : {}), track: np.track, artist });
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), ms)));
 	try {
-		const got = await Promise.race([read, late]);
-		if (!got) return undefined;
-		const [h, first] = got;
-		const start = first.first?.day;
-		if (!h.track || !start) return undefined;
+		const h = await Promise.race([read, late]);
+		if (!h?.track) return undefined;
 		const plays = h.track.plays + (np.playing ? 1 : 0);
 		if (plays < 1) return undefined;
-		// A history that starts this year can't say when he first heard it.
-		const partial = start > `${ctx.today.slice(0, 4)}-01-01`;
+		// A history that starts this year can't say when he first heard it. An
+		// older scrobbler doesn't say where it starts: no "since", then.
+		const partial = !!h.since && h.since > `${ctx.today.slice(0, 4)}-01-01`;
 		return {
 			plays,
-			...(partial ? { since: start } : { firstHeard: h.track.first_day }),
+			...(partial ? { since: h.since! } : { firstHeard: h.track.first_day }),
 			...(h.artist?.rank_year ? { artistRank: h.artist.rank_year, year: h.artist.year } : {}),
 		};
 	} catch {
@@ -79,7 +77,7 @@ export const nowPlaying = defineCapability({
 	input: z.object({}).strict(),
 	// Track, artist and album names come from Spotify, not from Tristan.
 	trust: "third-party",
-	sources: [spotify, musicHistory, musicStats],
+	sources: [spotify, musicHistory],
 	run: async (_, ctx): Promise<Reading | None> => {
 		const np = await ctx.load(spotify);
 		if (!np) return none("Spotify isn't showing anything I've played right now.", "No card: the Spotify feed answered with no track. Say so; never name a song.");
