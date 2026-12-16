@@ -284,7 +284,7 @@ describe("lifting: progress", () => {
 				headline: { display: "225", unit: "lb" },
 				stats: [
 					{ label: "best set", display: "188 × 6" },
-					{ label: "gain", display: "+30 lb" },
+					{ label: "since Jun 22", display: "+30 lb" },
 				],
 				line: { from: "195", to: "225" },
 				caption: "Jun 22 – Dec 14",
