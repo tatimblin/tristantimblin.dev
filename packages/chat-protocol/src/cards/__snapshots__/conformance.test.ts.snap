@@ -43,3 +43,22 @@ exports[`series@1 text: written, deterministic, pinned 2`] = `"bay wheels · mil
 exports[`body@1 text: written, deterministic, pinned 1`] = `"gym · bench press: 225 lb. just finished · 35 min ago. best set: 185 × 6, since Sep: +30 lb. works: chest; helps: triceps, shoulders. Sep 21 · 195 to Dec 7 · 225. Sep 21 – Dec 13"`;
 
 exports[`body@1 text: written, deterministic, pinned 2`] = `"gym · last session. nothing worked"`;
+
+exports[`calendar@1 text: written, deterministic, pinned 1`] = `
+"gym · last 4 weeks
+        M T W T F S S
+Nov 23  · ■ ■ □ ■ ■ ·
+Nov 30  · ■ ■ ■ ■ ■ ·
+Dec 7   · ■ ■ ■ ■ ■ ·
+Dec 14  · ■ ▣ · · · ·
+■ trained  □ missed
+planned days: 15/16, weeks on plan: 2
+Nov 23 – Dec 16"
+`;
+
+exports[`calendar@1 text: written, deterministic, pinned 2`] = `
+"github · this week
+        M T W T F S S
+Dec 14  ■ ■ ▣ · · · ·
+Dec 14 – Dec 16"
+`;

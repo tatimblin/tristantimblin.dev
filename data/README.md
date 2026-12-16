@@ -205,9 +205,12 @@ does.
   workout for the hour after it ends, as minutes ago, its length and its
   work sets by muscle group, else `workout: null`; `session` (`ago`, 0 to 30: the newest workout that has ended
   and back; its day, groups with their role, and its lifts by exercise
-  name; `endedMinutesAgo` while live as `latest`), `sore` (`days`, 1 to 5,
-  default 3: each group worked in the window at its most recent day, and
-  last calendar week's planned days hit); and `progress` (`exercise`, a
+  name; its volume, total lb lifted; `endedMinutesAgo` while live as `latest`), `lately` (`weeks`, 2 to 8,
+  default 4: the muscle figure as the homepage lights it today, in its
+  three heat steps; every day of those calendar weeks through this
+  Sunday, planned and trained; planned days hit and weeks on plan; and `record`,
+  the newest all-time best estimated max set in the last 14 days, in lb,
+  else null); and `progress` (`exercise`, a
   Hevy title or an alias like "bench"; `weeks`, 4 to 52; `limit`, 1 to 6:
   weighted lifts' best Epley estimated max per week, the best set and the
   gain, in whole lb). Exercise names and those lb are public; times of

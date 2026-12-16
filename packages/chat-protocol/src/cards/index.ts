@@ -5,6 +5,7 @@
 // page draws what it knows of it.
 
 import { body } from "./body";
+import { calendar } from "./calendar";
 import type { DefinedCard } from "./define";
 import { film } from "./film";
 import { list } from "./list";
@@ -17,12 +18,12 @@ import { theme } from "./theme";
 import { track } from "./track";
 import { wrapped } from "./wrapped";
 
-export { body, film, list, prompt, quote, series, stat, tally, theme, track, wrapped };
+export { body, calendar, film, list, prompt, quote, series, stat, tally, theme, track, wrapped };
 export type { DefinedCard, Widget } from "./define";
 
 export const CARDS: ReadonlyMap<string, DefinedCard> = (() => {
 	const m = new Map<string, DefinedCard>();
-	for (const w of [stat, list, quote, tally, film, theme, prompt, track, wrapped, series, body] as DefinedCard[]) {
+	for (const w of [stat, list, quote, tally, film, theme, prompt, track, wrapped, series, body, calendar] as DefinedCard[]) {
 		if (m.has(w.key)) throw new Error(`duplicate widget ${w.key}`);
 		m.set(w.key, w);
 	}

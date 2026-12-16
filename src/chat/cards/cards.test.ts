@@ -121,15 +121,32 @@ describe("series@1 and body@1", () => {
 	});
 
 	test("the figure: one image named by its groups; a layer a lit muscle, masked in the accent at its level", () => {
-		const els = draw("body@1", VARIANTS["body@1"].sore);
+		const els = draw("body@1", VARIANTS["body@1"].lately);
 		const fig = els.find((e) => e.getAttribute("class") === "chat-figure")!;
 		expect(fig.getAttribute("role")).toBe("img");
-		expect(fig.getAttribute("aria-label")).toStartWith("Muscle figure, worked: quads");
+		expect(fig.getAttribute("aria-label")).toStartWith("Muscle figure, worked: chest");
 		const layers = fig.all().filter((e) => e.getAttribute("class") === "chat-figure__layer");
-		// upper_back lights traps; forearms has no layer.
-		expect(layers.map((e) => e.getAttribute("style")!.match(/layer-(\w+)-320/)![1])).toEqual(["biceps", "traps", "lats", "glutes", "quadriceps", "hamstrings", "calves"]);
+		// upper_back lights traps.
+		expect(layers.map((e) => e.getAttribute("style")!.match(/layer-(\w+)-320/)![1])).toEqual(["biceps", "triceps", "shoulders", "chest", "traps", "lats", "quadriceps"]);
 		expect(layers[0]!.getAttribute("style")).toEndWith(";opacity:0.55");
+		expect(layers[1]!.getAttribute("style")).toEndWith(";opacity:0.25");
 		expect(fig.all().filter((e) => e.tagName === "img").map((e) => e.getAttribute("alt"))).toEqual([""]);
+	});
+
+	test("calendar: monospace rows, a cell a glyph or mark in its state, the heads over them, one image", () => {
+		const els = draw("calendar@1", FIXTURES["calendar@1"].full);
+		const grid = els.find((e) => e.getAttribute("class") === "chat-cal")!;
+		expect(grid.getAttribute("role")).toBe("img");
+		expect(grid.getAttribute("aria-label")).toBe("15 trained, 1 missed");
+		expect(grid.getAttribute("style")).toBe("--cal-label:8ch");
+		const rows = grid.all().filter((e) => e.getAttribute("class") === "chat-cal__row");
+		expect(rows.map((r) => r.textContent)).toEqual(["MTWTFSS", "Nov 23·■■□■■·", "Nov 30·■■■■■·", "Dec 7·■■■■■·", "Dec 14·■▣····"]);
+		const ball = draw("calendar@1", VARIANTS["calendar@1"].softball);
+		const cells = ball.filter((e) => (e.getAttribute("class") ?? "").startsWith("chat-cal__cell is-") && !e.getAttribute("class")!.includes("is-head"));
+		expect(cells.slice(0, 2).map((e) => `${e.getAttribute("class")} ${e.textContent}`)).toEqual(["chat-cal__cell is-on W", "chat-cal__cell is-miss L"]);
+		const bike = draw("calendar@1", VARIANTS["calendar@1"].bike);
+		expect(bike.find((e) => e.getAttribute("style") === "opacity:0.55")?.textContent).toBe("■");
+		expect(els.find((e) => e.getAttribute("class") === "chat-cal__legend")!.textContent).toBe("■trained□missed");
 	});
 
 	test("live, the line and its ends when the card has them", () => {

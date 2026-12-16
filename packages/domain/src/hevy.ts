@@ -82,17 +82,27 @@ export const HevySession = z.object({
 });
 export type HevySession = z.infer<typeof HevySession>;
 
-/** hevy `sore`: the groups worked in the last `days` days through today. */
-export const HevySore = z.object({
+/** hevy `lately`: how the gym is going, the last few calendar weeks. */
+export const HevyLately = z.object({
 	/** Today, Pacific; null before the first sync. */
 	through: IsoDay.nullable(),
-	days: z.number().int().min(1),
-	/** Each group's most recent day in the window and that day's work sets, newest first. */
-	groups: z.array(z.object({ group: z.string(), day: IsoDay, sets: z.number() })),
-	/** Last calendar week's planned days and how many had a workout (as `weeks`). */
-	lastWeek: z.object({ plannedDays: z.number().int().min(0), plannedDaysHit: z.number().int().min(0) }).nullable(),
+	weeks: z.number().int().min(1),
+	/** The figure as the homepage lights it today (muscleHeat, its three
+	 *  steps: 1 hot, 0.55 warm, 0.25 cooling), hottest first. */
+	groups: z.array(z.object({ group: z.string(), level: z.union([z.literal(1), z.literal(0.55), z.literal(0.25)]) })),
+	/** Every day of the weeks, Monday to Sunday, oldest first, through this
+	 *  Sunday: planned (Tuesday to Saturday), trained (never a day after today). */
+	days: z.array(z.object({ day: IsoDay, planned: z.boolean(), trained: z.boolean() })),
+	/** Planned days through yesterday (and today once trained), and how many had a workout. */
+	plannedDays: z.number().int().min(0),
+	plannedDaysHit: z.number().int().min(0),
+	/** Whole weeks running back from last week with every planned day hit. */
+	weeksOnPlan: z.number().int().min(0),
+	/** The newest new all-time best estimated max in the last 14 days, in
+	 *  whole lb, over the best before it; null when none. */
+	record: z.object({ name: z.string(), max: z.number().int(), previous: z.number().int(), day: IsoDay }).nullable(),
 });
-export type HevySore = z.infer<typeof HevySore>;
+export type HevyLately = z.infer<typeof HevyLately>;
 
 /** hevy `progress`: weighted lifts' weekly estimated max, in whole lb. */
 export const HevyProgress = z.object({

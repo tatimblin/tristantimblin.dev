@@ -4,7 +4,7 @@
 //   weeks     how consistent: planned days hit a week, as columns (series@1)
 //   focus     what he trains: the top muscle groups, or by region (list@1)
 //   session   one workout, today's included: the muscle figure lit (body@1)
-//   sore      what's still sore: every group worked in the last few days (body@1)
+//   lately    how the gym is going: the homepage's figure and the last 4 weeks (body@1)
 //   progress  an exercise's estimated max (body@1), or his main lifts' (series@1)
 //
 // How many days in a week stays activity's (source gym). The words are one
@@ -13,15 +13,16 @@
 // don't carry them.
 
 import { z } from "zod";
-import { body, list, series } from "@whois/chat-protocol/cards";
+import { body, calendar, list, series } from "@whois/chat-protocol/cards";
 import type { BodyData } from "@whois/chat-protocol/cards/body";
+import type { DayState } from "@whois/chat-protocol/cards/calendar";
 import { count, listOf, shortDate } from "@whois/chat-protocol/format";
 import { groupName } from "@whois/domain/hevy-figure";
 import { addDays } from "@whois/domain/time";
 import { askedBy, defineCapability, none, ToolRefusal, type None } from "../core/capability";
-import { hevyMuscles, hevyProgress, hevySession, hevySore, hevyWeeks, type HevyProgress, type HevySession, type HevySore, type HevyWeek } from "../sources/hevy";
+import { hevyLately, hevyMuscles, hevyProgress, hevySession, hevyWeeks, type HevyLately, type HevyProgress, type HevySession, type HevyWeek } from "../sources/hevy";
 
-export const VIEWS = ["weeks", "focus", "session", "sore", "progress"] as const;
+export const VIEWS = ["weeks", "focus", "session", "lately", "progress"] as const;
 type View = (typeof VIEWS)[number];
 
 /** The weeks each view takes, and its default. */
@@ -68,10 +69,6 @@ const PART: Record<string, string> = {
 };
 /** ["quadriceps", "glutes", "lats"] → ["legs", "back"], in order. */
 const partsOf = (groups: string[]) => [...new Set(groups.map((g) => PART[g] ?? groupName(g)))];
-/** One word for many: "my chest is", "my legs are". */
-const SINGULAR = new Set(["chest", "back", "upper back", "lower back", "neck", "full body", "cardio"]);
-const verb = (parts: string[]) => (parts.length === 1 && SINGULAR.has(parts[0]!) ? "is" : "are");
-
 /** The groups that carried a day: two work sets or more, else every one. */
 const carried = (groups: { group: string; sets: number }[]) => {
 	const big = groups.filter((g) => g.sets >= 2);
@@ -111,7 +108,7 @@ export type LiftingResult =
 	| { view: "weeks"; weeks: HevyWeek[]; perWeek: string; hit: number; planned: number; onPlan: number; plan: string }
 	| { view: "focus"; by: "group" | "region"; days: number; from: string; through: string; rows: { name: string; sets: number; percent: number }[]; lightest: { name: string; sets: number; percent: number } | null }
 	| { view: "session"; today: string; ago: number; s: NonNullable<HevySession["session"]> }
-	| { view: "sore"; today: string; through: string; days: number; groups: HevySore["groups"]; lastWeek: HevySore["lastWeek"] }
+	| { view: "lately"; today: string; l: HevyLately & { through: string } }
 	| { view: "progress"; from: string; through: string; weeks: number; one: Exercise | null; exercises: Exercise[] };
 
 type Input = { view: View; exercise: string | null; weeks: number | null; ago: number; by: "group" | "region" };
@@ -175,16 +172,10 @@ const run: Run = async (q, ctx) => {
 		return { view: "session", today: ctx.today, ago: q.ago, s: session };
 	}
 
-	if (q.view === "sore") {
-		const r = await ctx.load(hevySore, {});
-		if (!r.through) return EMPTY();
-		if (!r.groups.length)
-			return none(
-				r.lastWeek?.plannedDays ? `${hitWords(r.lastWeek)} last week; nothing's sore right now.` : `Nothing's sore: I haven't trained in the last ${r.days} days.`,
-				"No card: no workout in the window, so nothing to light. Say so; never name a muscle.",
-				[r.days, ...(r.lastWeek ? [r.lastWeek.plannedDays, r.lastWeek.plannedDaysHit] : [])],
-			);
-		return { view: "sore", today: ctx.today, through: r.through, days: r.days, groups: r.groups, lastWeek: r.lastWeek };
+	if (q.view === "lately") {
+		const l = await ctx.load(hevyLately, {});
+		if (!l.through) return EMPTY();
+		return { view: "lately", today: ctx.today, l: { ...l, through: l.through } };
 	}
 
 	const exercise = q.exercise?.trim() || null;
@@ -209,16 +200,36 @@ const sessionWords = (s: NonNullable<HevySession["session"]>) => {
 	return listOf(partsOf(carried(primary.length ? primary : s.groups)));
 };
 
-/** The sore groups by day, newest first. */
-const soreDays = (groups: HevySore["groups"]) => {
-	const days = new Map<string, HevySore["groups"]>();
-	for (const g of groups) days.set(g.day, [...(days.get(g.day) ?? []), g]);
-	return [...days].sort((a, b) => b[0].localeCompare(a[0]));
-};
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const numberWord = (n: number) => NUMBER_WORDS[n] ?? String(n);
 
-/** "4 of 5 planned days", "5 for 5". */
-const hitWords = (w: { plannedDays: number; plannedDaysHit: number }) =>
-	w.plannedDaysHit === w.plannedDays ? `${w.plannedDaysHit} for ${w.plannedDays}` : `${w.plannedDaysHit} of ${w.plannedDays} planned days`;
+/** "upper body", or "chest and shoulders": where lately's heat sits, by
+ *  region when one has 60% of it. */
+function latelyFocus(groups: HevyLately["groups"]): string | null {
+	if (!groups.length) return null;
+	const by = new Map<string, number>();
+	for (const g of groups) by.set(regionOf(g.group), (by.get(regionOf(g.group)) ?? 0) + g.level);
+	const total = [...by.values()].reduce((a, b) => a + b, 0);
+	const [top, w] = [...by].sort((a, b) => b[1] - a[1])[0]!;
+	return w / total >= 0.6 && top !== "other" ? top : listOf(groups.slice(0, 2).map((g) => groupName(g.group)));
+}
+
+/** "On plan two weeks running", "On plan last week", "11 of 18 planned days". */
+const planWords = (l: HevyLately) =>
+	l.weeksOnPlan >= 2 ? `On plan ${numberWord(l.weeksOnPlan)} weeks running` : l.weeksOnPlan === 1 ? "On plan last week" : `${l.plannedDaysHit} of ${l.plannedDays} planned days lately`;
+
+/** The calendar's rows: a week each, labelled by its Monday ("Nov 30"), each day in its state. */
+function latelyRows(l: HevyLately, today: string) {
+	const rows: { label: string; cells: { state: DayState }[] }[] = [];
+	for (let i = 0; i < l.days.length; i += 7) {
+		const days = l.days.slice(i, i + 7);
+		rows.push({
+			label: shortDate(days[0]!.day),
+			cells: days.map((d) => ({ state: d.trained ? "on" : d.day > today ? "future" : d.day === today ? "today" : d.planned ? "miss" : "off" })),
+		});
+	}
+	return rows;
+}
 
 /** The peak weekly estimated max, and its best set. */
 const peak = (e: Exercise) => Math.max(...e.weeks.map((w) => w.max));
@@ -239,10 +250,10 @@ export function liftingText(r: LiftingResult): string {
 			const lead = r.ago === 0 ? ([0, 1].includes(weekday(r.today)) ? "Rest day today. " : "Nothing yet today. ") : "";
 			return `${lead}${cap(when)} was ${what}.`;
 		}
-		case "sore": {
-			const parts = partsOf(carried(soreDays(r.groups)[0]![1]));
-			const sore = `my ${listOf(parts)} ${verb(parts)} still feeling it.`;
-			return r.lastWeek && r.lastWeek.plannedDays ? `${hitWords(r.lastWeek)} last week, and ${sore}` : cap(sore);
+		case "lately": {
+			if (r.l.record) return `${planWords(r.l)}, and a new ${liftName(r.l.record.name).label} best.`;
+			const focus = latelyFocus(r.l.groups);
+			return `${planWords(r.l)}${focus ? `, mostly ${focus}` : ""}.`;
 		}
 		case "progress": {
 			if (r.one) return `Estimated ${peak(r.one)} lb, from ${r.one.best.weight} for ${r.one.best.reps}.`;
@@ -299,17 +310,44 @@ function liftingWidget(r: LiftingResult) {
 				caption: shortDate(s.day),
 			});
 		}
-		case "sore":
-			return body.make({
-				name: "hevy",
-				title: "gym · still sore",
-				groups: [...new Set(r.groups.map((g) => g.group))].map((group) => ({ group, level: 1 as const })),
-				legend: soreDays(r.groups)
-					.slice(0, 4)
-					.map(([day, gs], i) => ({ label: day === r.today ? "today" : DAY_NAMES[weekday(day)]!.slice(0, 3).toLowerCase(), value: partsOf(carried(gs)).join(", "), ...(i === 0 ? { hot: true } : {}) })),
-				...(r.lastWeek && r.lastWeek.plannedDays ? { stats: [{ label: "planned last week", display: `${r.lastWeek.plannedDaysHit}/${r.lastWeek.plannedDays}` }] } : {}),
-				caption: span(addDays(r.through, -(r.days - 1)), r.through),
-			});
+		case "lately": {
+			const { l } = r;
+			const rows = latelyRows(l, r.today);
+			const dates = span(l.days[0]?.day ?? l.through, l.through);
+			return [
+				// The figure says what's been worked; beside it only news: a new best.
+				body.make({
+					name: "hevy",
+					title: "gym · worked lately",
+					groups: l.groups,
+					...(l.record
+						? {
+								headline: { display: String(l.record.max), unit: "lb" },
+								legend: [{ label: "new best", value: `${liftName(l.record.name).label} · ${shortDate(l.record.day)}`, hot: true }],
+							}
+						: {}),
+					caption: shortDate(l.through),
+				}),
+				...(rows.length
+					? [
+							calendar.make({
+								name: "hevy",
+								title: `gym · last ${rows.length} weeks`,
+								rows,
+								legend: [
+									{ state: "on", label: "trained" },
+									{ state: "miss", label: "missed" },
+								],
+								stats: [
+									{ label: "planned days", display: `${l.plannedDaysHit}/${l.plannedDays}` },
+									{ label: "weeks on plan", display: String(l.weeksOnPlan) },
+								],
+								caption: dates,
+							}),
+						]
+					: []),
+			];
+		}
 		case "progress": {
 			if (r.one) {
 				const e = r.one;
@@ -378,14 +416,22 @@ function liftingFacts(r: LiftingResult): (string | number)[] {
 				...r.s.groups.flatMap((g) => [groupName(g.group), g.sets]),
 				...r.s.lifts.flatMap((l) => [l.name, l.sets]),
 			];
-		case "sore":
+		case "lately":
 			return [
-				r.through,
-				addDays(r.through, -(r.days - 1)),
-				r.days,
-				`${r.days} days`,
-				...r.groups.flatMap((g) => [groupName(g.group), g.day, g.sets]),
-				...(r.lastWeek ? [r.lastWeek.plannedDays, r.lastWeek.plannedDaysHit, `${r.lastWeek.plannedDaysHit}/${r.lastWeek.plannedDays}`] : []),
+				r.l.through,
+				// Each week's Monday: the calendar's rows.
+				...r.l.days.filter((_, i) => i % 7 === 0).map((d) => d.day),
+				r.l.weeks,
+				`${r.l.weeks} weeks`,
+				r.l.plannedDays,
+				r.l.plannedDaysHit,
+				`${r.l.plannedDaysHit}/${r.l.plannedDays}`,
+				r.l.weeksOnPlan,
+				numberWord(r.l.weeksOnPlan),
+				...r.l.groups.map((g) => groupName(g.group)),
+				...(r.l.record
+					? [r.l.record.name, liftName(r.l.record.name).label, r.l.record.max, r.l.record.previous, r.l.record.day, r.l.record.max - r.l.record.previous, gainWords(r.l.record.max - r.l.record.previous)]
+					: []),
 			];
 		case "progress":
 			return [
@@ -443,14 +489,18 @@ function liftingModel(r: LiftingResult) {
 					"Groups: primary is what it worked, secondary a little; volume is the total lb lifted (weight × reps over its weighted work sets). Never say a time of day. The card shows the muscles: one short line.",
 				].join(" "),
 			};
-		case "sore":
+		case "lately":
 			return {
 				view: r.view,
-				through: r.through,
-				days: r.days,
-				groups: r.groups,
-				lastWeek: r.lastWeek,
-				note: `Every muscle group worked in the last ${r.days} days through today, each with its most recent day: likely still sore. lastWeek is last calendar week's planned days hit. One short line.`,
+				today: r.today,
+				weeks: r.l.weeks,
+				groups: r.l.groups,
+				days: r.l.days,
+				plannedDays: r.l.plannedDays,
+				plannedDaysHit: r.l.plannedDaysHit,
+				weeksOnPlan: r.l.weeksOnPlan,
+				record: r.l.record,
+				note: "How the gym is going: record, when not null, is a new all-time best estimated max (lb) from the last 14 days, over his previous best: worth a mention. groups are what he's worked recently, as the homepage's figure lights them (1 most, 0.55 some, 0.25 a little). days are the last few calendar weeks, his plan Tuesday to Saturday; plannedDaysHit counts planned days through yesterday, and today once trained. weeksOnPlan: whole weeks in a row with every planned day hit. One short line.",
 			};
 		case "progress":
 			return {
@@ -468,7 +518,7 @@ function liftingModel(r: LiftingResult) {
 type Q = { label: string; input: Partial<Input> & { view: View } };
 
 /** The questions it answers free, each by its exact label. */
-const Q_SORE: Q = { label: "how's the gym going?", input: { view: "sore" } };
+const Q_LATELY: Q = { label: "how's the gym going?", input: { view: "lately" } };
 const Q_WEEKS: Q = { label: "how consistent have you been at the gym?", input: { view: "weeks" } };
 const Q_FOCUS: Q = { label: "what have you been training?", input: { view: "focus" } };
 const Q_LEGS: Q = { label: "do you skip leg day?", input: { view: "focus", by: "region" } };
@@ -481,7 +531,7 @@ const LIFT_QUESTIONS: { alias: string; title: string; q: Q }[] = [
 	["squat", "squat (barbell)"],
 	["deadlift", "deadlift (barbell)"],
 ].map(([alias, title]) => ({ alias: alias!, title: title!, q: { label: `what's your ${alias}?`, input: { view: "progress", exercise: alias! } } }));
-const QUESTIONS: Q[] = [Q_SORE, Q_WEEKS, Q_FOCUS, Q_LEGS, Q_TODAY, Q_BEFORE, Q_LIFTS, ...LIFT_QUESTIONS.map((l) => l.q)];
+const QUESTIONS: Q[] = [Q_LATELY, Q_WEEKS, Q_FOCUS, Q_LEGS, Q_TODAY, Q_BEFORE, Q_LIFTS, ...LIFT_QUESTIONS.map((l) => l.q)];
 
 /** "what's your bench?", "what is your ohp", "what's your overhead press max?". */
 const LIFT_ASKED = /^what(?:'s| is) your (bench|squat|deadlift|ohp|overhead press)(?: max)?$/i;
@@ -492,26 +542,26 @@ export const lifting = defineCapability({
 	topic: "how his lifting is going",
 	hint: "how my lifting is going",
 	route:
-		"Lifting at the gym: a count of days or workouts in one week goes to activity (source gym); everything else goes to lifting: how consistent he's been over weeks (view weeks), what he trains most or leg day (focus, by region), a workout today or the last one (session), how the gym is going or what's sore (sore), an exercise's max or his lifts over time (progress, exercise for one lift). Answer in one short line: the card shows the figures.",
+		"Lifting at the gym: a count of days or workouts in one week goes to activity (source gym); everything else goes to lifting: how consistent he's been over weeks (view weeks), what he trains most or leg day (focus, by region), a workout today or the last one (session), how the gym is going lately (lately), an exercise's max or his lifts over time (progress, exercise for one lift). Answer in one short line: the card shows the figures.",
 	description:
-		"Tristan's lifting, from his Hevy log, one card per view. weeks: whole calendar weeks before this one (weeks, 2 to 25, default 8): days trained a week, planned days hit (his plan is Tuesday to Saturday) and weeks on plan in a row. focus: work sets by muscle group over the last weeks (1 to 12, default 4), the top five and the lightest; by \"region\" for upper body, legs and core. session: one workout, ago 0 the newest (today's included once saved, \"just finished\" within the hour), 1 the one before; its muscles, work sets and total lb lifted. sore: every muscle group worked in the last 3 days through today, and last week's planned days hit. progress: estimated one-rep max a week in lb over weeks (4 to 52, default 26); exercise names one lift (\"bench\", \"squat\", \"deadlift\", \"ohp\" or a Hevy title like \"Lat Pulldown (Cable)\"), null for his four most trained. Never clock times.",
+		"Tristan's lifting, from his Hevy log, one card per view. weeks: whole calendar weeks before this one (weeks, 2 to 25, default 8): days trained a week, planned days hit (his plan is Tuesday to Saturday) and weeks on plan in a row. focus: work sets by muscle group over the last weeks (1 to 12, default 4), the top five and the lightest; by \"region\" for upper body, legs and core. session: one workout, ago 0 the newest (today's included once saved, \"just finished\" within the hour), 1 the one before; its muscles, work sets and total lb lifted. lately: how the gym is going: what he's worked recently (as his homepage's muscle figure), any new best estimated max in the last 14 days, the last 4 calendar weeks day by day against his plan, planned days hit and weeks on plan in a row. progress: estimated one-rep max a week in lb over weeks (4 to 52, default 26); exercise names one lift (\"bench\", \"squat\", \"deadlift\", \"ohp\" or a Hevy title like \"Lat Pulldown (Cable)\"), null for his four most trained. Never clock times.",
 	input: z
 		.object({
-			view: z.enum(VIEWS).describe('"weeks" (consistency), "focus" (what he trains), "session" (one workout), "sore" (what\'s still sore; how the gym is going) or "progress" (estimated max by week).'),
+			view: z.enum(VIEWS).describe('"weeks" (consistency), "focus" (what he trains), "session" (one workout), "lately" (how the gym is going) or "progress" (estimated max by week).'),
 			exercise: z.string().min(1).max(60).nullable().default(null).describe('progress only: one lift by name ("bench", "squat", "deadlift", "ohp", or a Hevy title); null for his main lifts.'),
-			weeks: z.number().int().min(1).max(52).nullable().default(null).describe("How many weeks back: weeks 2 to 25, focus 1 to 12, progress 4 to 52; null for the view's default. Not for session or sore."),
+			weeks: z.number().int().min(1).max(52).nullable().default(null).describe("How many weeks back: weeks 2 to 25, focus 1 to 12, progress 4 to 52; null for the view's default. Not for session or lately."),
 			ago: z.number().int().min(0).max(30).default(0).describe("session only: 0 the newest workout, 1 the one before, and so on."),
 			by: z.enum(["group", "region"]).default("group").describe('focus only: "group" (muscle groups) or "region" (upper body, legs, core).'),
 		})
 		.strict(),
 	trust: "own",
-	sources: [hevyWeeks, hevyMuscles, hevySession, hevySore, hevyProgress],
+	sources: [hevyWeeks, hevyMuscles, hevySession, hevyLately, hevyProgress],
 	run: (input, ctx) => run(input, ctx),
 	toModel: (r) => (r ? ("none" in r ? { card: null, note: r.note } : liftingModel(r)) : null),
 	facts: (r) => (r ? liftingFacts(r) : []),
 	toText: (r) => (r ? liftingText(r) : "I can't reach my gym log right now."),
 	toWidget: (r) => (r ? liftingWidget(r) : null),
-	suggestions: [{ id: "lifting.gym", label: Q_SORE.label, input: Q_SORE.input }],
+	suggestions: [{ id: "lifting.gym", label: Q_LATELY.label, input: Q_LATELY.input }],
 	examples: ["how consistent have you been at the gym?", "do you skip leg day?", "what's your bench?"],
 	templates: [
 		{ id: "lifting.ask", parse: askedBy(QUESTIONS.map((q) => ({ label: q.label, input: q.input }))) },
@@ -529,13 +579,13 @@ export const lifting = defineCapability({
 		const lifts = (except: string | null) => LIFT_QUESTIONS.filter((l) => l.title !== except && l.alias !== except).map((l) => ask(l.q));
 		switch (q.view) {
 			case "weeks":
-				return [ask(Q_FOCUS), ask(Q_SORE), ask(Q_LIFTS)];
+				return [ask(Q_FOCUS), ask(Q_LATELY), ask(Q_LIFTS)];
 			case "focus":
-				return q.by === "region" ? [ask(Q_FOCUS), ask(Q_LIFTS)] : [ask(Q_LEGS), ask(Q_LIFTS), ask(Q_SORE)];
+				return q.by === "region" ? [ask(Q_FOCUS), ask(Q_LIFTS)] : [ask(Q_LEGS), ask(Q_LIFTS), ask(Q_LATELY)];
 			case "session":
-				return [...(q.ago === 0 && r ? [ask(Q_BEFORE)] : []), ask(Q_SORE), ask(Q_WEEKS)];
-			case "sore":
-				return [ask(Q_TODAY), ask(Q_WEEKS), ask(Q_FOCUS)];
+				return [...(q.ago === 0 && r ? [ask(Q_BEFORE)] : []), ask(Q_LATELY), ask(Q_WEEKS)];
+			case "lately":
+				return [ask(Q_TODAY), ask(Q_FOCUS), ask(Q_LIFTS)];
 			case "progress": {
 				const one = r && r.view === "progress" && r.one ? r.one.name.toLowerCase() : (q.exercise?.toLowerCase() ?? null);
 				return q.exercise ? [...lifts(one), ask(Q_LIFTS)] : lifts(null);

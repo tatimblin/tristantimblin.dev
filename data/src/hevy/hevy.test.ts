@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
-import { HevyLatest, HevyMuscles, HevyProgress, HevySession, HevySore, HevyWeeks } from "@whois/domain/hevy";
+import { HevyLatest, HevyMuscles, HevyProgress, HevyLately, HevySession, HevyWeeks } from "@whois/domain/hevy";
 import { addDays } from "@whois/domain/time";
 import { type AnySet, localDate, summarise, windowStart } from "./rules";
 import { testDB } from "../db.test-helper";
@@ -7,7 +7,8 @@ import { BadInput, type Env } from "../source";
 import { client, type HevyTemplate, type HevyWorkout } from "./api";
 import { collect, collectRecent, RECENT } from "./collect";
 import { snapshot } from "./read";
-import { hevyLatest, hevyMuscles, hevyProgress, hevySession, hevySore, hevyStatus, hevyWeeks, SORE_DAYS } from "./tools";
+import { hevyLatest, hevyLately, hevyMuscles, hevyProgress, hevySession, hevyStatus, hevyWeeks, LATELY_WEEKS } from "./tools";
+import { heatLevel, layerOpacity } from "@whois/domain/hevy-figure";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
@@ -321,38 +322,75 @@ describe("session", () => {
 	});
 });
 
-describe("sore", () => {
-	test("each group worked in the window, at its most recent day, newest first; last week's plan", async () => {
+describe("lately", () => {
+	test("four calendar weeks through this Sunday, planned and trained; planned days hit through yesterday; the homepage's figure", async () => {
 		const db = testDB();
 		await collect(db, fakeHevy([FRIDAY, ...history()]).client(), NOW);
-		// Friday noon: today's session hasn't happened; Thursday's has.
-		expect(await hevySore(db, {}, CTX)).toEqual({
-			through: "2026-12-04",
-			days: SORE_DAYS,
-			groups: [
-				{ group: "biceps", day: "2026-12-03", sets: 2 },
-				{ group: "chest", day: "2026-12-03", sets: 2 },
-				{ group: "shoulders", day: "2026-12-03", sets: 1 },
-				{ group: "triceps", day: "2026-12-03", sets: 1 },
-			],
-			// As `weeks` says of Nov 23–29.
-			lastWeek: { plannedDays: 5, plannedDaysHit: 3 },
-		});
-		// That evening, five days back: Friday's groups, and Tuesday's plank.
-		const out = await hevySore(db, { days: "5" }, { now: at("2026-12-05T02:20:00Z") });
-		expect(out.groups.map((g) => `${g.group} ${g.day}`)).toEqual([
-			"chest 2026-12-04",
-			"biceps 2026-12-04",
-			"shoulders 2026-12-04",
-			"triceps 2026-12-04",
-			"abdominals 2026-12-01",
-		]);
+		// Friday noon: today's session hasn't happened.
+		const out = await hevyLately(db, {}, CTX);
+		expect(out.through).toBe("2026-12-04");
+		expect(out.weeks).toBe(LATELY_WEEKS);
+		expect(out.days).toHaveLength(28);
+		expect(out.days[0]).toEqual({ day: "2026-11-09", planned: false, trained: false });
+		expect(out.days.at(-1)).toEqual({ day: "2026-12-06", planned: false, trained: false });
+		// Tuesday, Thursday and Saturday trained; Friday (today) and Saturday ahead not yet.
+		expect(out.days.slice(21).map((d) => `${d.planned ? "p" : "-"}${d.trained ? "x" : "."}`)).toEqual(["-.", "px", "p.", "px", "p.", "p.", "-."]);
+		// Three whole weeks of 5 planned days, 3 hit each; this week Tue–Thu, 2 hit.
+		expect(out).toMatchObject({ plannedDays: 18, plannedDaysHit: 11, weeksOnPlan: 0 });
+		// The groups in the widget's steps, hottest first, figure groups only.
+		expect(out.groups[0]!.group).toBe("chest");
+		for (const g of out.groups) expect([1, 0.55, 0.25]).toContain(g.level);
+		expect(out.groups.some((g) => g.group === "other")).toBe(false);
+		// That evening: today trained, so it counts.
+		const evening = await hevyLately(db, { weeks: "2" }, { now: at("2026-12-05T02:20:00Z") });
+		expect(evening.days).toHaveLength(14);
+		expect(evening.days.find((d) => d.day === "2026-12-04")).toEqual({ day: "2026-12-04", planned: true, trained: true });
+		expect(evening).toMatchObject({ plannedDays: 9, plannedDaysHit: 6 });
+	});
+
+	test("weeks on plan: whole weeks back from last week with every planned day hit", async () => {
+		const db = testDB();
+		// Tuesday to Saturday, every week from Nov 2 on.
+		const all: HevyWorkout[] = [];
+		for (let d = "2026-11-03"; d < "2026-12-04"; d = addDays(d, 1)) {
+			if (![2, 3, 4, 5, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay())) continue;
+			all.push({ ...FRIDAY, id: `w${d}`, start_time: `${addDays(d, 1)}T01:00:00+00:00`, end_time: `${addDays(d, 1)}T02:00:00+00:00`, updated_at: `${addDays(d, 1)}T02:00:00.000Z` });
+		}
+		await collect(db, fakeHevy(all.reverse()).client(), NOW);
+		const out = await hevyLately(db, {}, CTX);
+		expect(out).toMatchObject({ weeksOnPlan: 4, plannedDays: 18, plannedDaysHit: 18 });
+	});
+
+	test("record: the newest new best estimated max of the last 14 days, over every earlier set, in lb", async () => {
+		const db = testDB();
+		await collect(db, fakeHevy([FRIDAY, ...history()]).client(), NOW);
+		// Squats go up 1 kg a session (Saturdays); the set of 15 doesn't count.
+		const squat = (day: string) => history().find((w) => w.id === `w${day}`)!.exercises!.find((e) => e.exercise_template_id === "SQUAT")!.sets![0]!.weight_kg!;
+		const lb = (kg: number) => Math.round(kg * (1 + 5 / 30) * 2.20462);
+		expect((await hevyLately(db, {}, CTX)).record).toEqual({ name: "Squat (Barbell)", max: lb(squat("2026-11-28")), previous: lb(squat("2026-11-21")), day: "2026-11-28" });
+	});
+
+	test("record: none when nothing beat what came before; none on an empty DB", async () => {
+		const db = testDB();
+		// The same Friday session, every Friday since October: never a new best.
+		const same: HevyWorkout[] = [];
+		for (let d = "2026-10-02"; d <= "2026-12-04"; d = addDays(d, 7))
+			same.push({ ...FRIDAY, id: `w${d}`, start_time: `${addDays(d, 1)}T01:00:00+00:00`, end_time: `${addDays(d, 1)}T02:00:00+00:00`, updated_at: `${addDays(d, 1)}T02:00:00.000Z` });
+		await collect(db, fakeHevy(same.reverse()).client(), NOW);
+		expect((await hevyLately(db, {}, { now: at("2026-12-05T02:20:00Z") })).record).toBeNull();
+		expect((await hevyLately(testDB(), {}, CTX)).record).toBeNull();
+	});
+
+	test("the level is the homepage widget's: heatLevel, then layerOpacity's three steps", () => {
+		expect([20, 9, 4, 1.5, 1].map((h) => layerOpacity(heatLevel(h)))).toEqual([1, 1, 0.55, 0.25, 0]);
 	});
 
 	test("inputs are checked; an empty DB answers the same keys", async () => {
 		const db = testDB();
-		for (const days of ["0", "x"]) await expect(hevySore(db, { days }, CTX)).rejects.toBeInstanceOf(BadInput);
-		expect(await hevySore(db, { days: 9 }, CTX)).toEqual({ through: null, days: 5, groups: [], lastWeek: null });
+		for (const weeks of ["1", "x"]) await expect(hevyLately(db, { weeks }, CTX)).rejects.toBeInstanceOf(BadInput);
+		// Too many is clamped, as `weeks`.
+		expect((await hevyLately(db, { weeks: 9 }, CTX)).weeks).toBe(8);
+		expect(await hevyLately(testDB(), {}, CTX)).toEqual({ through: null, weeks: 4, groups: [], days: [], plannedDays: 0, plannedDaysHit: 0, weeksOnPlan: 0, record: null });
 	});
 });
 
@@ -440,7 +478,7 @@ describe("privacy", () => {
 	test("the tools answer in aggregates, through yesterday", async () => {
 		const db = testDB();
 		await collect(db, fakeHevy(history()).client(), NOW);
-		for (const out of [await hevyWeeks(db, {}, CTX), await hevyMuscles(db, {}, CTX), await hevyStatus(db), await hevySore(db, {}, CTX)]) {
+		for (const out of [await hevyWeeks(db, {}, CTX), await hevyMuscles(db, {}, CTX), await hevyStatus(db), await hevyLately(db, {}, CTX)]) {
 			const json = JSON.stringify(out);
 			expect(json).not.toMatch(/T\d\d:\d\d/);
 			expect(json).not.toMatch(/Workout|Bench|Curl|Plank|w2026|secret-user-id|weight|reps|kg/);
@@ -543,7 +581,7 @@ describe("the Worker", () => {
 		);
 		expect(await (await worker.fetch(new Request("https://d/v1/hevy/session?ago=2"))).json()).toEqual(await hevySession(db, { ago: 2 }, CTX));
 		expect(await worker.call("hevy", "session", { ago: 1 })).toEqual(await hevySession(db, { ago: 1 }, CTX));
-		expect(await worker.call("hevy", "sore", { days: 5 })).toEqual(await hevySore(db, { days: 5 }, CTX));
+		expect(await worker.call("hevy", "lately", { weeks: 5 })).toEqual(await hevyLately(db, { weeks: 5 }, CTX));
 		expect(await worker.call("hevy", "progress", { limit: 2 })).toEqual(await hevyProgress(db, { limit: 2 }, CTX));
 		expect((await worker.fetch(new Request("https://d/v1/hevy/progress?weeks=2"))).status).toBe(400);
 	});
@@ -567,11 +605,11 @@ describe("contract", () => {
 		expect(HevyLatest.parse(live)).toEqual(live);
 	});
 
-	test("session, sore and progress parse with @whois/domain/hevy's schemas, empty and full", async () => {
+	test("session, lately and progress parse with @whois/domain/hevy's schemas, empty and full", async () => {
 		const db = testDB();
 		const all = async (ctx: typeof CTX) => [
 			[HevySession, await hevySession(db, {}, ctx)],
-			[HevySore, await hevySore(db, {}, ctx)],
+			[HevyLately, await hevyLately(db, {}, ctx)],
 			[HevyProgress, await hevyProgress(db, {}, ctx)],
 			[HevyProgress, await hevyProgress(db, { exercise: "nope" }, ctx)],
 		] as const;

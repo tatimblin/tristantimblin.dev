@@ -1041,6 +1041,16 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
+		id: "lifting.lately",
+		about: "how training is going, in other words: lifting lately, the figure with its weeks, never soreness",
+		turns: [
+			{
+				q: "how has your training been going recently?",
+				expect: { tools: [[{ name: "lifting", args: { view: "lately" } }]], forbidTools: ["activity"], widgets: [{ kind: "body", title: /lately/ }], used: answered, excludes: [/\bsore\b/i] },
+			},
+		],
+	},
+	{
 		id: "lifting.exercise",
 		about: "one lift's max, asked in other words: lifting progress on squat, the figure card, its estimated max",
 		turns: [

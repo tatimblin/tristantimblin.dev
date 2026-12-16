@@ -1,6 +1,6 @@
 // kind "body" v1, lifting only: the homepage's muscle figure ("the guy"),
 // lit by Hevy muscle group at one of three levels (1 worked, 0.55 a little,
-// 0.25 faint). One card for a session, what's still sore, or an exercise
+// 0.25 faint). One card for a session, what he's worked lately, or an exercise
 // (its primary muscles lit, its secondaries half): beside the figure an
 // optional headline (an exercise's estimated max), a few stats and a
 // legend; under it an optional line (the max by week, its ends labelled)

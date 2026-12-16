@@ -807,6 +807,45 @@
 [data-theme="dark"] .chat-page .chat-figure__base {
 	filter: grayscale(1) sepia(0.12) contrast(0.82) brightness(0.76);
 }
+/* calendar@1, as the terminal draws it (the progress bar's face): a row
+   of glyphs each, every glyph in a cell two characters wide, so the heads
+   sit over their cells whatever width the font gives ■ or ▣; the labels
+   as wide as the longest (--cal-label, set inline). On and missed in the
+   accent, today in the secondary ink, off and to come dim. */
+.chat-page .chat-cal {
+	display: grid;
+	font-family: var(--font-terminal);
+	line-height: 1.5;
+	color: var(--text-tertiary);
+}
+.chat-page .chat-cal__row,
+.chat-page .chat-cal__legend {
+	display: flex;
+	margin: 0;
+	white-space: pre;
+}
+.chat-page .chat-cal__label {
+	flex: none;
+	inline-size: var(--cal-label, 8ch);
+	color: var(--text-secondary);
+}
+.chat-page .chat-cal__cell {
+	flex: none;
+	inline-size: 2ch;
+}
+.chat-page .chat-cal__cell.is-on,
+.chat-page .chat-cal__cell.is-miss {
+	color: var(--accent);
+}
+.chat-page .chat-cal__cell.is-today {
+	color: var(--text-secondary);
+}
+.chat-page .chat-cal__legend {
+	gap: 1ch;
+}
+.chat-page .chat-cal__key {
+	display: inline-flex;
+}
 .chat-page .chat-legend {
 	display: grid;
 	gap: var(--space-2);

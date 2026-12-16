@@ -7,8 +7,10 @@
 // times of day or individual sets. The clock is ctx.now.
 
 import { addDays, mondayOf } from "@whois/domain/time";
-import { credit, dayEfforts, estimatedMax, exerciseBests, lastDay, localDate, muscleHeat, PLANNED_DAYS, WEEK_DAYS } from "./rules";
+import { FIGURE_GROUPS, heatLevel, layerOpacity } from "@whois/domain/hevy-figure";
+import { credit, dayEfforts, estimatedMax, exerciseBests, HEAT_WINDOW_DAYS, lastDay, localDate, muscleHeat, PLANNED_DAYS, WEEK_DAYS } from "./rules";
 import type { DB } from "../db";
+import type { HevyTemplate, HevyWorkout } from "./api";
 import { BadInput, type Ctx, wholeNumber } from "../source";
 import { dayOf } from "./collect";
 import { loadHistory, loadTemplates, loadWorkouts } from "./read";
@@ -159,42 +161,98 @@ export async function hevySession(db: DB, input: { ago?: unknown }, ctx: Ctx) {
 	};
 }
 
-/** How many days `sore` looks back, today included. */
-export const SORE_DAYS = 3;
+/** How many calendar weeks `lately` shows, this one included. */
+export const LATELY_WEEKS = 4;
+/** How many days back, today included, a new best counts as news. */
+export const RECORD_DAYS = 14;
 
-/** What's likely still sore: every group worked in the last `days` days
- *  through today, with its most recent day and that day's work sets
- *  (credited as `muscles`), newest first; and last calendar week's planned
- *  days hit (as `weeks`). Before the first sync, `through` and `lastWeek`
- *  are null. */
-export async function hevySore(db: DB, input: { days?: unknown }, ctx: Ctx) {
-	const days = wholeNumber(input.days, "days", { max: 5, dflt: SORE_DAYS });
-	if (!(await synced(db))) return { through: null, days, groups: [], lastWeek: null };
+/** How the gym is going: the muscle figure as the homepage lights it
+ *  today (muscleHeat with its 3-day half-life, through today, in the
+ *  widget's three steps; figure groups only, hottest first); every day of
+ *  the last `weeks` calendar weeks through this Sunday, planned (Tuesday to
+ *  Saturday) and trained (a workout started by now; later days false);
+ *  planned days hit in the window, counting the planned days through
+ *  yesterday and today once trained; and weeks on plan: whole weeks back
+ *  from last week with every planned day hit (as `weeks`); and `record`,
+ *  the newest all-time best estimated max (Epley, sets of up to MAX_REPS,
+ *  as `progress`) set in the last RECORD_DAYS days over an earlier best,
+ *  in whole lb (ties: the bigger gain), else null. Before the first sync,
+ *  `through` and `record` are null and the lists are empty. */
+export async function hevyLately(db: DB, input: { weeks?: unknown }, ctx: Ctx) {
+	const weeks = wholeNumber(input.weeks, "weeks", { min: 2, max: 8, dflt: LATELY_WEEKS });
+	if (!(await synced(db))) return { through: null, weeks, groups: [], days: [], plannedDays: 0, plannedDaysHit: 0, weeksOnPlan: 0, record: null };
 	const today = dayOf(ctx.now);
+	const first = addDays(mondayOf(today), -(weeks - 1) * WEEK_DAYS);
+	const since = addDays(today, -(HEAT_WINDOW_DAYS - 1));
+	const workouts = (await loadWorkouts(db, first < since ? first : since)).filter((w) => Date.parse(w.start_time) / 1000 <= ctx.now);
+	const trained = new Set(workouts.map((w) => localDate(w.start_time)));
+	const days = Array.from({ length: weeks * WEEK_DAYS }, (_, i) => {
+		const day = addDays(first, i);
+		return { day, planned: PLANNED_DAYS.includes(weekday(day)), trained: day <= today && trained.has(day) };
+	});
+	const counted = days.filter((d) => d.planned && (d.day < today || (d.day === today && d.trained)));
 	const templates = await loadTemplates(db);
-	const seen = new Map<string, { group: string; day: string; sets: number }>();
-	// Newest first, so a group's first day is its most recent.
-	for (const w of await loadWorkouts(db, addDays(today, -(days - 1)))) {
-		const day = localDate(w.start_time);
-		if (Date.parse(w.start_time) / 1000 > ctx.now) continue;
-		for (const e of w.exercises ?? [])
-			credit(e, templates, (group, n) => {
-				if (!n) return;
-				const g = seen.get(group) ?? { group, day, sets: 0 };
-				if (g.day === day) g.sets += n;
-				seen.set(group, g);
-			});
-	}
-	const monday = addDays(mondayOf(today), -WEEK_DAYS);
-	const week = (await hevyWeeks(db, { weeks: 2 }, ctx)).weeks.find((w) => w.from === monday);
+	const heat: Record<string, number> = muscleHeat(workouts, templates, today);
+	// Whole weeks, newest first, from last week back.
+	const whole = (await hevyWeeks(db, { weeks: 26 }, ctx)).weeks.filter((w) => w.daysElapsed === WEEK_DAYS && w.from < mondayOf(today)).reverse();
+	const off = whole.findIndex((w) => w.plannedDaysHit < w.plannedDays);
 	return {
 		through: today,
+		weeks,
+		groups: Object.entries(heat)
+			.filter(([g]) => FIGURE_GROUPS.includes(g))
+			.map(([group, h]) => ({ group, level: layerOpacity(heatLevel(h)) }))
+			.filter((g): g is { group: string; level: 1 | 0.55 | 0.25 } => g.level > 0),
 		days,
-		groups: [...seen.values()]
-			.sort((a, b) => b.day.localeCompare(a.day) || b.sets - a.sets || a.group.localeCompare(b.group))
-			.map((g) => ({ ...g, sets: round(g.sets, 1) })),
-		lastWeek: week ? { plannedDays: week.plannedDays, plannedDaysHit: week.plannedDaysHit } : null,
+		plannedDays: counted.length,
+		plannedDaysHit: counted.filter((d) => d.trained).length,
+		weeksOnPlan: off < 0 ? whole.length : off,
+		record: await newBest(db, workouts, templates, today),
 	};
+}
+
+/** The newest new all-time best estimated max in the last RECORD_DAYS days,
+ *  over the best of every set before it; null when none. One query for the
+ *  bests before the window, then the window's sets in order. */
+async function newBest(db: DB, workouts: HevyWorkout[], templates: Map<string, HevyTemplate>, today: string) {
+	const since = addDays(today, -(RECORD_DAYS - 1));
+	const recent = workouts.filter((w) => localDate(w.start_time) >= since).sort((a, b) => a.start_time.localeCompare(b.start_time));
+	if (!recent.length) return null;
+	const { results } = await db
+		.prepare(
+			`SELECT s.exercise_template_id AS id, MAX(s.weight_kg * (1 + s.reps / 30.0)) AS best
+			 FROM hevy_sets s JOIN hevy_workouts w ON w.id = s.workout_id
+			 WHERE s.set_type IS NOT 'warmup' AND s.weight_kg > 0 AND s.reps BETWEEN 1 AND ?2 AND w.start_time < ?1
+			 GROUP BY s.exercise_template_id`,
+		)
+		.bind(recent[0]!.start_time, MAX_REPS)
+		.all<{ id: string; best: number }>();
+	const best = new Map(results.map((r) => [r.id, r.best]));
+	let record: { name: string; max: number; previous: number; day: string } | null = null;
+	for (const w of recent) {
+		// Each lift's best set in this workout, against its best before it.
+		const tops = new Map<string, number>();
+		for (const e of w.exercises ?? []) {
+			if (templates.get(e.exercise_template_id)?.type !== "weight_reps") continue;
+			for (const set of e.sets ?? []) {
+				const kg = set.weight_kg ?? 0;
+				const reps = set.reps ?? 0;
+				if (set.type === "warmup" || kg <= 0 || reps < 1 || reps > MAX_REPS) continue;
+				tops.set(e.exercise_template_id, Math.max(tops.get(e.exercise_template_id) ?? 0, estimatedMax(kg, reps)));
+			}
+		}
+		for (const [id, top] of tops) {
+			const before = best.get(id);
+			const name = templates.get(id)?.title;
+			if (before !== undefined && name && lb(top) > lb(before)) {
+				const r = { name, max: lb(top), previous: lb(before), day: localDate(w.start_time) };
+				// Oldest first: a later day replaces; the same day, the bigger gain.
+				if (!record || r.day > record.day || r.max - r.previous > record.max - record.previous) record = r;
+			}
+			if (before === undefined || top > before) best.set(id, top);
+		}
+	}
+	return record;
 }
 
 const LB_PER_KG = 2.20462;

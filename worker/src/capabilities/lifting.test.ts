@@ -173,38 +173,96 @@ describe("lifting: session", () => {
 	});
 });
 
-describe("lifting: sore", () => {
-	test("every group of the last days lit, the legend by day, last week's plan", async () => {
-		// A Sunday: Saturday legs and Thursday… out of 3 days; Friday none.
-		const o = await run({ view: "sore" }, testLoader({ today: "2026-12-13" }), "2026-12-13");
-		expect(o.text).toBe("4 of 5 planned days last week, and my legs are still feeling it.");
+describe("lifting: lately", () => {
+	test("how the gym is going: the homepage's figure, four weeks day by day, planned days hit", async () => {
+		const calls: Calls = [];
+		const o = await run({ view: "lately" }, testLoader({ today: TODAY, calls }));
+		expect(calls).toEqual([{ source: "hevy", tool: "lately", input: {} }]);
+		expect(o.text).toBe("12 of 15 planned days lately, and a new squat best.");
 		expect(o.widgets[0]).toMatchObject({
 			kind: "body",
 			data: {
-				title: "gym · still sore",
-				legend: [{ label: "sat", value: "legs", hot: true }],
-				stats: [{ label: "planned last week", display: "4/5" }],
-				caption: "Dec 11 – Dec 13",
+				name: "hevy",
+				title: "gym · worked lately",
+				// Beside the figure, only news: a new best.
+				headline: { display: "275", unit: "lb" },
+				legend: [{ label: "new best", value: "squat · Dec 12", hot: true }],
+				caption: "Dec 15",
 			},
 		});
-		for (const g of (o.widgets[0]!.data as { groups: { level: number }[] }).groups) expect(g.level).toBe(1);
+		const d = o.widgets[0]!.data as { groups: { group: string; level: number }[]; stats?: unknown };
+		expect(d.stats).toBeUndefined();
+		expect(d.groups[0]).toEqual({ group: "quadriceps", level: 0.55 });
+		for (const g of d.groups) expect([1, 0.55, 0.25]).toContain(g.level);
+		// Then the weeks, day by day.
+		expect(o.widgets[1]).toMatchObject({
+			kind: "calendar",
+			data: {
+				name: "hevy",
+				title: "gym · last 4 weeks",
+				legend: [
+					{ state: "on", label: "trained" },
+					{ state: "miss", label: "missed" },
+				],
+				stats: [
+					{ label: "planned days", display: "12/15" },
+					{ label: "weeks on plan", display: "0" },
+				],
+				caption: "Nov 23 – Dec 15",
+			},
+		});
+		const states = (o.widgets[1]!.data as { rows: { label: string; cells: { state: string }[] }[] }).rows.map((w) => `${w.label} ${w.cells.map((x) => x.state).join(" ")}`);
+		// The stand-in trains Tue, Wed, Thu and Sat; Friday's a planned day missed. Today (Tuesday) not yet.
+		expect(states).toEqual([
+			"Nov 23 off on on on miss on off",
+			"Nov 30 off on on on miss on off",
+			"Dec 7 off on on on miss on off",
+			"Dec 14 off today future future future future future",
+		]);
+		expect(o.widgets[1]!.text).toContain("Dec 7   · ■ ■ ■ □ ■ ·");
 		expect(grounded(o)).toEqual([]);
 		expect(cardGrounded(o)).toEqual([]);
+		expect(labels(o).slice(0, 3)).toEqual(["what did you do at the gym today?", "what have you been training?", "how are your lifts going?"]);
 	});
-	test("several days, newest first", async () => {
-		const o = await run({ view: "sore" }, testLoader({ today: "2026-12-11" }), "2026-12-11");
-		expect((o.widgets[0]!.data as { legend: { label: string; value: string }[] }).legend.map((l) => `${l.label} ${l.value}`)).toEqual([
-			"thu shoulders, abs, triceps",
-			"wed biceps, back",
-		]);
-		expect(o.text).toBe("4 of 5 planned days last week, and my shoulders, abs and triceps are still feeling it.");
-	});
-	test("nothing in the window: said with last week, no card; empty log", async () => {
-		const o = await run({ view: "sore" });
-		expect(o.text).toBe("4 of 5 planned days last week; nothing's sore right now.");
-		expect(o.widgets).toEqual([]);
+	test("on plan: weeks running, and the region the heat sits in", async () => {
+		const day = (d: string, planned: boolean, trained: boolean) => ({ day: d, planned, trained });
+		const o = await run(
+			{ view: "lately" },
+			answering({
+				through: TODAY,
+				weeks: 2,
+				groups: [
+					{ group: "chest", level: 1 },
+					{ group: "shoulders", level: 1 },
+					{ group: "biceps", level: 0.55 },
+					{ group: "quadriceps", level: 0.25 },
+				],
+				days: Array.from({ length: 14 }, (_, i) => {
+					const d = new Date(Date.parse("2026-12-07T00:00:00Z") + i * 864e5).toISOString().slice(0, 10);
+					const wd = i % 7;
+					return day(d, wd >= 1 && wd <= 5, d < TODAY && wd >= 1 && wd <= 5);
+				}),
+				plannedDays: 5,
+				plannedDaysHit: 5,
+				weeksOnPlan: 2,
+				record: null,
+			}),
+		);
+		expect(o.text).toBe("On plan two weeks running, mostly upper body.");
+		// No news: the figure alone.
+		expect(o.widgets[0]!.data).toEqual({ name: "hevy", title: "gym · worked lately", groups: expect.any(Array), caption: "Dec 15" });
+		expect((o.widgets[1]!.data as { rows: { cells: { state: string }[] }[] }).rows[1]!.cells.map((x) => x.state)).toEqual(["off", "today", "future", "future", "future", "future", "future"]);
 		expect(grounded(o)).toEqual([]);
-		expect((await run({ view: "sore" }, testLoader({ today: TODAY, empty: ["hevy.sore"] }))).text).toBe("My gym log is empty right now.");
+	});
+	test("an empty log: said, no card; unreachable", async () => {
+		const o = await run({ view: "lately" }, testLoader({ today: TODAY, empty: ["hevy.lately"] }));
+		expect(o.text).toBe("My gym log is empty right now.");
+		expect(o.widgets).toEqual([]);
+		expect((await run({ view: "lately" }, unreachable)).ok).toBe(false);
+	});
+	test("no word of soreness anywhere it answers", async () => {
+		const o = await run({ view: "lately" });
+		expect(`${o.text} ${o.content} ${o.widgets.map((w) => w.text).join(" ")}`).not.toMatch(/sore|feeling it/i);
 	});
 });
 
@@ -266,7 +324,7 @@ describe("lifting: input", () => {
 	test("refused: a field the view doesn't take, weeks out of its range", async () => {
 		for (const bad of [
 			{ view: "weeks", exercise: "bench" },
-			{ view: "sore", ago: 2 },
+			{ view: "lately", ago: 2 },
 			{ view: "weeks", by: "region" },
 			{ view: "session", weeks: 4 },
 			{ view: "weeks", weeks: 30 },
@@ -283,7 +341,7 @@ describe("lifting: input", () => {
 	});
 	test("free questions, as typed", () => {
 		const ask = (q: string) => REGISTRY.suggestion(q, TODAY);
-		expect(ask("How's the gym going?")).toMatchObject({ id: "lifting.gym", calls: [{ name: "lifting", input: { view: "sore" } }] });
+		expect(ask("How's the gym going?")).toMatchObject({ id: "lifting.gym", calls: [{ name: "lifting", input: { view: "lately" } }] });
 		expect(ask("what's your bench?")).toMatchObject({ calls: [{ name: "lifting", input: { view: "progress", exercise: "bench" } }] });
 		expect(ask("what is your overhead press max")).toMatchObject({ calls: [{ name: "lifting", input: { view: "progress", exercise: "overhead press" } }] });
 		expect(ask("do you skip leg day?")).toMatchObject({ calls: [{ input: { view: "focus", by: "region" } }] });

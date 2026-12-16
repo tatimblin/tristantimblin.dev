@@ -4,8 +4,9 @@
 
 import { describe, expect, test } from "bun:test";
 import * as z from "zod/mini";
-import { body, CARDS, cardKind, film, list, quote, series, stat, tally, track, wrapped } from ".";
+import { body, calendar, CARDS, cardKind, film, list, quote, series, stat, tally, track, wrapped } from ".";
 import { figureLabel, lineEnds, liveLine } from "./body";
+import { calendarRows, calendarWords, cellOpacity, legendLine } from "./calendar";
 import { FIXTURES, VARIANTS } from "./fixtures";
 import { columnHeight, lineChange, seriesWords } from "./series";
 import { albumArt, historyLine, isAlbumArt, ordinal } from "./track";
@@ -217,12 +218,54 @@ describe("body@1", () => {
 		expect(ok({ ...BENCH, line: { ...BENCH.line, points: [] } })).toBe(false);
 	});
 	test("the figure in words, by level, in a sentence's names", () => {
-		expect(figureLabel(VARIANTS["body@1"].sore)).toBe(
-			"Muscle figure, worked: quads, hamstrings, glutes and calves; a little: lats, upper back and biceps; faint: forearms",
+		expect(figureLabel(VARIANTS["body@1"].lately)).toBe(
+			"Muscle figure, worked: chest and shoulders; a little: biceps, lats and upper back; faint: triceps and quads",
 		);
 		expect(figureLabel({ groups: [] })).toBe("Muscle figure, nothing worked");
 		expect(lineEnds(BENCH.line)).toEqual(["Sep 21 · 195", "Dec 7 · 225"]);
 		expect(liveLine(35)).toBe("just finished · 35 min ago");
 		expect(liveLine(0)).toBe("just finished · now");
+	});
+});
+
+describe("calendar@1", () => {
+	const ok = (d: unknown) => calendar.schema.safeParse(d).success;
+	const FULL = FIXTURES["calendar@1"].full;
+	const row = FULL.rows[0]!;
+	test("every variant parses", () => {
+		for (const d of Object.values(VARIANTS["calendar@1"])) expect(ok(d)).toBe(true);
+	});
+	test("rejects what it can't draw", () => {
+		expect(ok({ ...FULL, rows: [] })).toBe(false);
+		// Every row a cell a column (the weekdays when there are no columns).
+		expect(ok({ ...FULL, rows: [{ label: "x", cells: [{ state: "on" }] }] })).toBe(false);
+		expect(ok({ ...FULL, columns: ["1", "2"], rows: [row] })).toBe(false);
+		expect(ok({ ...FULL, columns: undefined })).toBe(true);
+		expect(ok({ ...FULL, columns: ["Mon", "T", "W", "T", "F", "S", "S"] })).toBe(false);
+		expect(ok({ ...FULL, rows: [{ ...row, cells: Array(7).fill({ state: "skipped" }) }] })).toBe(false);
+		expect(ok({ ...FULL, rows: [{ ...row, cells: Array(7).fill({ state: "on", level: 1.5 }) }] })).toBe(false);
+		expect(ok({ ...FULL, rows: [{ ...row, cells: Array(7).fill({ state: "on", mark: "WL" }) }] })).toBe(false);
+		expect(ok({ ...FULL, columns: Array(17).fill("x"), rows: [{ label: "x", cells: Array(17).fill({ state: "on" }) }] })).toBe(false);
+		expect(ok({ ...FULL, rows: Array(54).fill(row) })).toBe(false);
+		expect(ok({ ...FULL, legend: [{ state: "off", label: "rest" }] })).toBe(false);
+	});
+	test("the rows as text: a cell two wide under its head, a mark in its glyph's place", () => {
+		expect(calendarRows(FULL)).toEqual([
+			"        M T W T F S S",
+			"Nov 23  · ■ ■ □ ■ ■ ·",
+			"Nov 30  · ■ ■ ■ ■ ■ ·",
+			"Dec 7   · ■ ■ ■ ■ ■ ·",
+			"Dec 14  · ■ ▣ · · · ·",
+		]);
+		expect(calendarRows(VARIANTS["calendar@1"].softball)).toEqual(["          1 2 3 4 5 6 7 8", "Sum '26   W L W · W W L W", "Fall '26  L W W ▣ · · · ·"]);
+		expect(calendarRows(VARIANTS["calendar@1"].bike)[1]).toBe("Nov 30  ■ · ■ · ■ · ·");
+		expect(legendLine(FULL.legend)).toBe("■ trained  □ missed");
+		expect(calendar.text(VARIANTS["calendar@1"].softball)).toContain("■ won  □ lost\nrecord: 7–3");
+	});
+	test("in words, by the legend's names; an on cell's strength kept visible", () => {
+		expect(calendarWords(FULL)).toBe("15 trained, 1 missed");
+		expect(calendarWords(VARIANTS["calendar@1"].softball)).toBe("7 won, 3 lost");
+		expect(calendarWords({ rows: [FULL.rows[1]!] })).toBe("5 on");
+		expect(VARIANTS["calendar@1"].bike.rows[1]!.cells.map(cellOpacity)).toEqual([0.7, undefined, 0.48, undefined, 0.85, 0.33, undefined]);
 	});
 });

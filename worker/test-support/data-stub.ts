@@ -13,6 +13,7 @@
 // isn't there at all.
 
 import { addDays, mondayOf } from "@whois/domain/time";
+import { FIGURE_GROUPS, heatLevel, layerOpacity } from "@whois/domain/hevy-figure";
 import { bikeBest, bikeMonths, bikeTotals, bikeWeek, parseRides, type LogDay } from "@whois/domain/bike-rules";
 import { memoryLoader, type DataService, type Load } from "../src/core/source";
 import { ridesResult } from "../src/capabilities/rides";
@@ -120,12 +121,37 @@ function hevySession(today: string, ago: number) {
 	};
 }
 
-/** hevy `sore({ days })`: groups worked in the last `days` days through today, newest first. */
-function hevySore(today: string, days: number) {
-	const seen = new Map<string, { group: string; day: string; sets: number }>();
-	for (const day of trainedDays(today, addDays(today, -(days - 1)))) for (const [group, g] of dayGroups(day)) if (!seen.has(group)) seen.set(group, { group, day, sets: g.sets });
-	const last = hevyWeeks(today, 2).weeks.find((w) => w.from === addDays(mondayOf(today), -7));
-	return { through: today, days, groups: [...seen.values()], lastWeek: last ? { plannedDays: last.plannedDays, plannedDaysHit: last.plannedDaysHit } : null };
+/** hevy `lately({ weeks })`: the figure by the homepage's heat (3-day
+ *  half-life, three steps), the weeks day by day through this Sunday,
+ *  planned days hit through yesterday, and whole weeks on plan (never: the
+ *  stand-in skips Fridays). */
+function hevyLately(today: string, weeks: number) {
+	const heat = new Map<string, number>();
+	for (const day of trainedDays(today, addDays(today, -20))) {
+		const ago = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 864e5;
+		for (const [group, g] of dayGroups(day)) heat.set(group, (heat.get(group) ?? 0) + g.sets * 0.5 ** (ago / 3));
+	}
+	const first = addDays(mondayOf(today), -(weeks - 1) * 7);
+	const days = Array.from({ length: weeks * 7 }, (_, i) => {
+		const day = addDays(first, i);
+		return { day, planned: PLANNED.has(weekday(day)), trained: day < today && TRAINS.has(weekday(day)) };
+	});
+	const counted = days.filter((d) => d.planned && d.day < today);
+	return {
+		through: today,
+		weeks,
+		groups: [...heat]
+			.filter(([g]) => FIGURE_GROUPS.includes(g))
+			.sort((a, b) => b[1] - a[1])
+			.map(([group, h]) => ({ group, level: layerOpacity(heatLevel(h)) }))
+			.filter((g) => g.level > 0),
+		days,
+		plannedDays: counted.length,
+		plannedDaysHit: counted.filter((d) => d.trained).length,
+		weeksOnPlan: 0,
+		// The newest Saturday's squat, 5 lb over the best before it (progress's top squat).
+		record: { name: "Squat (Barbell)", max: 275, previous: 270, day: trainedDays(today, addDays(today, -13)).find((d) => weekday(d) === 6)! },
+	};
 }
 
 /** hevy `muscles({ days })`: work sets by group through yesterday. */
@@ -378,7 +404,7 @@ const TOOLS: Record<string, Tool> = {
 	"hevy.weeks": (i, today) => hevyWeeks(today, Number(i.weeks ?? 8)),
 	"hevy.muscles": (i, today) => hevyMuscles(today, Number(i.days ?? 28)),
 	"hevy.session": (i, today) => hevySession(today, Number(i.ago ?? 0)),
-	"hevy.sore": (i, today) => hevySore(today, Number(i.days ?? 3)),
+	"hevy.lately": (i, today) => hevyLately(today, Number(i.weeks ?? 4)),
 	"hevy.progress": (i, today) => hevyProgress(today, i),
 	"github.contributions": (i, today) => githubContributions(today, Number(i.days ?? 30)),
 	...bikeTools(rideLog),
@@ -402,7 +428,7 @@ const EMPTY: Record<string, Tool> = {
 	"hevy.weeks": () => ({ through: null, plan: "Tuesday to Saturday", weeks: [] }),
 	"hevy.muscles": () => ({ from: null, through: null, groups: [] }),
 	"hevy.session": () => ({ session: null }),
-	"hevy.sore": (i) => ({ through: null, days: Number(i.days ?? 3), groups: [], lastWeek: null }),
+	"hevy.lately": (i) => ({ through: null, weeks: Number(i.weeks ?? 4), groups: [], days: [], plannedDays: 0, plannedDaysHit: 0, weeksOnPlan: 0, record: null }),
 	"hevy.progress": () => ({ from: null, through: null, exercises: [] }),
 	"github.contributions": () => ({ from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] }),
 	...bikeTools(() => []),

@@ -320,6 +320,27 @@ test.describe("/chat", () => {
 		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText(/listened for [\d,]+ minutes/);
 	});
 
+	test("how's the gym going, typed: free, the figure, then four weeks a row each in glyphs", async ({ page }) => {
+		await open(page);
+		await input(page).fill("how's the gym going?");
+		await input(page).press("Enter");
+		const card = widget(page, /^gym · worked lately/);
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		await expect(card).toHaveAttribute("data-kind", "body@1");
+		await expect(card.getByRole("img", { name: /^Muscle figure/ })).toBeVisible();
+		const cal = widget(page, /^gym · last 4 weeks/);
+		await expect(cal).toHaveAttribute("data-kind", "calendar@1");
+		const grid = cal.getByRole("img", { name: /^\d+ trained/ });
+		await expect(grid.locator(".chat-cal__row")).toHaveCount(5);
+		await expect(grid.locator(".chat-cal__row").first()).toHaveText("MTWTFSS");
+		// The heads sit over their cells: Monday's head and the first row's Monday share a left edge.
+		const head = await grid.locator(".chat-cal__row").nth(0).locator(".chat-cal__cell").first().boundingBox();
+		const day = await grid.locator(".chat-cal__row").nth(1).locator(".chat-cal__cell").first().boundingBox();
+		expect(Math.abs(head!.x - day!.x)).toBeLessThan(0.5);
+		await expect(cal).toContainText("weeks on plan");
+		await expect(turns(page).nth(0).locator(".chat-text").last()).not.toContainText(/sore/i);
+	});
+
 	test("a lift, typed: free, the muscle figure lit with its estimated max and line", async ({ page }) => {
 		await open(page);
 		await input(page).fill("what's your bench?");
