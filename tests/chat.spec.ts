@@ -150,12 +150,12 @@ test.describe("/chat", () => {
 		await expect(motd.getByRole("link", { name: "/txt" })).toHaveAttribute("href", "/txt/");
 		await expect(motd).toContainText(/Last login: \w{3}, \w{3} \d{1,2}, \d{2}:\d{2} from the Mission/);
 		expect((await motd.textContent())!.split("\n").filter((l) => !l.trim())).toEqual([]);
-		// The art is placeholder art, and a click on it focuses the prompt line.
-		// Through astro:assets: AVIF first, a WebP <img>, its 200x158 box set.
+		// The art is Tristan's watercolor, and a click on it focuses the prompt line.
+		// Through astro:assets: AVIF first, a WebP <img>, its 200x151 box set.
 		await expect(page.locator(".chat-art source")).toHaveAttribute("type", "image/avif");
 		await expect(page.locator(".chat-art img")).toHaveAttribute("src", /\.webp$/);
 		await expect(page.locator(".chat-art img")).toHaveAttribute("width", "200");
-		await expect(page.locator(".chat-art img")).toHaveAttribute("height", "158");
+		await expect(page.locator(".chat-art img")).toHaveAttribute("height", "151");
 		await page.locator(".chat-art").click();
 		await expect(input(page)).toBeFocused();
 		// No home link, no "skeleton" header; the log starts empty.
