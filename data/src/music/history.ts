@@ -77,7 +77,7 @@ async function invoke<S extends z.ZodType>(ctx: Ctx, tool: HistoryTool, arg: unk
 		if (e instanceof TypeError) throw new BadInput(msg);
 		throw e;
 	} finally {
-		clearTimeout(timer);
+		if (timer !== undefined) clearTimeout(timer);
 	}
 }
 

@@ -48,6 +48,45 @@
 			]
 		},
 		{
+			"id": "music_wrapped",
+			"name": "what he's listened to",
+			"description": "A year of Tristan's Spotify listening, like Spotify Wrapped: minutes, plays, distinct artists, his top 5 artists and songs, the top album and the share after midnight. complete is false when his history starts after Jan 1 of the year: the figures then cover only from..through, and historyStart says where it starts.",
+			"tags": [
+				"read-only",
+				"now_playing"
+			],
+			"examples": [
+				"what did you listen to this year?"
+			]
+		},
+		{
+			"id": "music_stats",
+			"name": "what he's listened to",
+			"description": "One structured question about Tristan's Spotify history. metric \"top\": his top artists, songs (kind \"track\") or albums, ranked by plays, up to limit. \"count\": how many plays and minutes (kind \"total\" for everything, or an artist or track filter). \"first\"/\"last\": the first or last time he heard something (an artist or track filter, or the first ever). The period is a year, a month of a year, or all time (year null). artist and track filter by name, as Spotify writes it. complete is false when the history starts after the period does: say from when it counts.",
+			"tags": [
+				"read-only",
+				"now_playing"
+			],
+			"examples": [
+				"top songs in 2025?",
+				"when did you first hear The Shins?"
+			]
+		},
+		{
+			"id": "music_moments",
+			"name": "what he's listened to",
+			"description": "The moments of a year of Tristan's Spotify listening: discoveries (artists first heard that year, with 5+ plays), streaks (the most days in a row he played an artist), obsession (the week one song took the biggest share of his plays), comebacks (artists back after 180+ days away) and late_night (the share of minutes from midnight to 5am, and his peak hour). Ask for the kinds the question is about. complete is false when his history starts after Jan 1: then the figures count from historyStart, and discoveries and comebacks can't be told.",
+			"tags": [
+				"read-only",
+				"now_playing"
+			],
+			"examples": [
+				"who did you discover this year?",
+				"what was your longest streak this year?",
+				"how much do you listen late at night?"
+			]
+		},
+		{
 			"id": "profile",
 			"name": "who he is",
 			"description": "Public facts about Tristan himself, as his site publishes them: topic \"overview\" (name, role, city), \"work\" (his role; where he works now isn't uploaded), \"location\" (the city he lives in), \"links\" (his site, posts, GitHub, LinkedIn, Bluesky) or \"chat\" (what this chat is). Nothing else about him is known: for anything these don't cover, call decline.",

@@ -124,11 +124,11 @@ describe("ask", () => {
 	test("music, playing and not", async () => {
 		const np = { playing: true, track: "New Slang", artists: "The Shins", href: "https://open.spotify.com/track/x" };
 		let ev = await all(ask("what are you listening to?", src(np), TODAY));
-		expect(wordsOf(ev)).toBe("Right now I'm listening to New Slang by The Shins.");
+		expect(wordsOf(ev)).toBe("Right now I'm listening to New Slang by The Shins, my 42nd play of it.");
 		expect(widgetOf(ev)).toMatchObject({
 			kind: "track",
 			data: { name: "spotify", track: "New Slang", title: "spotify · now playing", href: "https://open.spotify.com/track/x" },
-			text: "spotify · now playing: New Slang (The Shins)",
+			text: "spotify · now playing: New Slang (The Shins). 42nd play · first heard Mar 2025 · #1 artist in 2026",
 		});
 		ev = await all(ask("what are you listening to?", src({ ...np, playing: false }), TODAY));
 		expect(wordsOf(ev)).toStartWith("Nothing's playing right now.");

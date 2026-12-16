@@ -21,12 +21,15 @@ const Ms = z.number().check(z.int(), z.nonnegative());
 const Whole = z.number().check(z.int(), z.positive());
 
 /** The track's plays all time (this one counted), the day he first heard
- *  it, and its artist's rank by plays in `year`. */
+ *  it, and its artist's rank by plays in `year`. `since` is the day the
+ *  history starts, when it starts this year: the figures count from it
+ *  (and a first-heard day isn't one). */
 export const TrackHistory = z.object({
 	plays: Whole,
 	firstHeard: z.optional(IsoDate),
 	artistRank: z.optional(Whole),
 	year: z.optional(z.number().check(z.int(), z.minimum(2000), z.maximum(2100))),
+	since: z.optional(IsoDate),
 });
 export type TrackHistory = z.infer<typeof TrackHistory>;
 
@@ -39,12 +42,18 @@ export function ordinal(n: number): string {
 	return `${n}${suffix}`;
 }
 
-/** "214th play · first heard Mar 2021 · #1 artist in 2026". */
+/** "Mar 2021"; with the day, "Dec 12, 2026". */
+const monthYear = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+const dayMonthYear = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;
+
+/** "214th play · first heard Mar 2021 · #1 artist in 2026"; while the
+ *  history starts this year, "2nd play · #3 artist · since Dec 12, 2026". */
 export function historyLine(h: TrackHistory): string {
 	return [
 		`${ordinal(h.plays)} play`,
-		...(h.firstHeard ? [`first heard ${MONTHS[Number(h.firstHeard.slice(5, 7)) - 1]} ${h.firstHeard.slice(0, 4)}`] : []),
-		...(h.artistRank ? [`#${h.artistRank} artist${h.year ? ` in ${h.year}` : ""}`] : []),
+		...(h.firstHeard && !h.since ? [`first heard ${monthYear(h.firstHeard)}`] : []),
+		...(h.artistRank ? [`#${h.artistRank} artist${h.year && !h.since ? ` in ${h.year}` : ""}`] : []),
+		...(h.since ? [`since ${dayMonthYear(h.since)}`] : []),
 	].join(" · ");
 }
 

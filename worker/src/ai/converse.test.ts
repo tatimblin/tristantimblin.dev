@@ -176,7 +176,7 @@ describe("converse", () => {
 		// A failed call offers no follow-ups of its own: the static suggestions.
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:error", "text", "suggest", "done"]);
 		// Nothing of its own: the topics' questions, less the one that failed.
-		expect((ev.at(-2) as { items: { id: string }[] }).items.map((i) => i.id)).toEqual(["music.now", "profile.work", "movies.next", "posts.latest", "activity.gym"]);
+		expect((ev.at(-2) as { items: { id: string }[] }).items.map((i) => i.id)).toEqual(["music.now", "profile.work", "movies.next", "posts.latest", "music.wrapped"]);
 		const results = fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
 		expect(results[0]!.is_error).toBe(true);
 		expect(words(ev)).toBe("My ride log is empty right now, so I can't say.");
@@ -577,7 +577,7 @@ describe("profile, decline and follow-ups", () => {
 		}
 		const music = await run("music?", [{ content: [use("now_playing", {})] }, { content: [] }]);
 		// Music has no deeper questions: all of them lead elsewhere.
-		expect(suggested(music.ev)).toEqual(["how far have you biked?", "what do you do?", "what movie are you seeing next?", "what have you written lately?", "how many days did you train this week?"]);
+		expect(suggested(music.ev)).toEqual(["what did you listen to this year?", "how far have you biked?", "what do you do?", "what movie are you seeing next?", "what have you written lately?"]);
 		// Every follow-up is free: asked, it skips the model.
 		for (const label of [...cases.flatMap((c) => c[2]), "what do you do?"]) {
 			const free = fakeStream();

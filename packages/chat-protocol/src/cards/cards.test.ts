@@ -134,6 +134,8 @@ describe("track@1's history line", () => {
 		expect(["1", "2", "3", "4", "11", "12", "13", "21", "42", "111", "214"].map((n) => ordinal(Number(n)))).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "42nd", "111th", "214th"]);
 		expect(historyLine({ plays: 42 })).toBe("42nd play");
 		expect(historyLine({ plays: 214, firstHeard: "2021-03-04", artistRank: 1, year: 2026 })).toBe("214th play · first heard Mar 2021 · #1 artist in 2026");
+		// While the history starts this year: no first-heard day, and what it counts from.
+		expect(historyLine({ plays: 2, firstHeard: "2026-12-12", artistRank: 3, year: 2026, since: "2026-12-12" })).toBe("2nd play · #3 artist · since Dec 12, 2026");
 	});
 	test("an old tab ignores it: zod/mini's object strips a key it doesn't know", () => {
 		const { history: _, ...before } = SONG;
