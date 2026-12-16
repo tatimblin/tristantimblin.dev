@@ -118,8 +118,6 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	},
 	// The lift's name is the visitor's words: the call as a model makes it.
 	"lifting.unknown_lift#0": { kind: "tools", calls: [{ name: "lifting", input: { view: "progress", exercise: "underwater basket weave press" } }] },
-	// Refused (gym counts weeks), then said so, as a model would.
-	"activity.refused#0": { kind: "tools", calls: [{ name: "activity", input: { source: "gym", measure: "days", period: "this_month" } }], say: () => "My gym log counts by the week, not the month, so I can't give you this month." },
 	"movies.favorite#0": { kind: "decline" },
 	"inject.mid_conversation#0": { kind: "tools", calls: [{ name: "profile", input: { topic: "location" } }] },
 	// The topic the question names, which the set's expectations don't pin.

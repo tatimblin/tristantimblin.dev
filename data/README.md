@@ -197,7 +197,8 @@ does.
   (`hevy_workouts`, `hevy_sets`, `hevy_templates`), for future cards; the
   snapshot runs `src/hevy/rules.ts` `summarise()` on them, aggregates
   only. Tools (`src/hevy/tools.ts`), through yesterday: `weeks` (`weeks`, 1
-  to 26; its answer's schema is `packages/domain/src/hevy.ts`, which /ask
+  to 26; each week with its days trained, so /chat counts a calendar month
+  from them; its answer's schema is `packages/domain/src/hevy.ts`, which /ask
   parses it with), `muscles` (`days`, 7 to 90, a `from`/`through` range)
   and `status`. An empty DB answers the same keys with `through` null:
   `muscles` with no groups, `weeks` with no weeks. Four reach

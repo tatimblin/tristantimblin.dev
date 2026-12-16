@@ -21,7 +21,9 @@ const PLAN = "Tuesday to Saturday";
 const synced = async (db: DB) => !!(await db.prepare("SELECT 1 FROM hevy_state WHERE key = 'synced_at'").first());
 
 /** Calendar weeks, Monday to Sunday, oldest first: days trained, workouts,
- *  work sets, effort (the card's measure) and planned days hit. Before the
+ *  work sets, effort (the card's measure) and planned days hit, and each
+ *  day trained with its workouts and work sets (so a calendar month can be
+ *  counted from the weeks around it). Before the
  *  first sync, `through` is null and there are no weeks. */
 export async function hevyWeeks(db: DB, input: { weeks?: unknown }, ctx: Ctx) {
 	const n = wholeNumber(input.weeks, "weeks", { max: 26, dflt: 8 });
@@ -51,6 +53,7 @@ export async function hevyWeeks(db: DB, input: { weeks?: unknown }, ctx: Ctx) {
 			effort: round(days.reduce((s, d) => s + (efforts[d] ?? 0), 0), 1),
 			plannedDays: planned.length,
 			plannedDaysHit: planned.filter((d) => (efforts[d] ?? 0) > 0).length,
+			days: days.filter((d) => byDate.has(d)).map((day) => ({ day, workouts: byDate.get(day)!.workouts, workSets: byDate.get(day)!.sets })),
 		};
 	});
 	return { through: last, plan: PLAN, weeks };

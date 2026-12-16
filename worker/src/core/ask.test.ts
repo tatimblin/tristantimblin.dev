@@ -163,7 +163,8 @@ describe("ask", () => {
 				{ type: "ask", prompt: "how far have you biked?" },
 				{ type: "ask", prompt: "what are you listening to?" },
 				{ type: "ask", prompt: "what do you do?" },
-				{ type: "ask", prompt: "how many days did you train this week?" },
+				{ type: "ask", prompt: "how's the gym going?" },
+				{ type: "ask", prompt: "how many GitHub contributions this week?" },
 				{ type: "ask", prompt: "what movie are you seeing next?" },
 				{ type: "ask", prompt: "what have you written lately?" },
 			]);
@@ -239,7 +240,7 @@ test("opening", async () => {
 	expect(SUGGEST.items.map((i) => i.id)).toEqual(OPENING_SUGGESTIONS);
 	// Each clickable phrase asks a question the core answers with its widget.
 	const links = linksOf(ev[1] as HeadingEvent);
-	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "how often he does things", "the movies he sees", "what he's written"]);
+	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "how his lifting is going", "how much he's been coding", "the movies he sees", "what he's written"]);
 	for (const l of links) {
 		const prompt = l.action?.type === "ask" ? l.action.prompt : "";
 		const answer = await all(ask(prompt, src({ playing: true, track: "New Slang", artists: "The Shins" }), TODAY));

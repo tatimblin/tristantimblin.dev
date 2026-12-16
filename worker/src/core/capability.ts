@@ -588,6 +588,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		/** Every source a capability reads, by name. */
 		sources,
 		get: (name: string) => caps.get(name),
+		/** True for a tool the model is given (`tools`): a capability, about or decline. */
+		defines: (name: string) => caps.has(name) || name === ABOUT_TOOL.name || name === DECLINE_TOOL.name,
 		call,
 		args,
 		run,

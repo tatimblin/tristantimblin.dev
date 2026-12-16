@@ -1,29 +1,36 @@
 // Tristan's lifting, from his Hevy log through the Data Worker's hevy tools
-// (src/sources/hevy.ts): one tool, `lifting({ view, … })`, five views.
+// (src/sources/hevy.ts): one tool, `lifting({ view, … })`, six views.
 //
+//   count     how many days trained or workouts in a week or month (tally@1)
 //   weeks     how consistent: planned days hit a week, as columns (series@1)
 //   focus     what he trains: the top muscle groups, or by region (list@1)
 //   session   one workout, today's included: the muscle figure lit (body@1)
 //   lately    how the gym is going: the homepage's figure and the last 4 weeks (body@1)
 //   progress  an exercise's estimated max (body@1), or his main lifts' (series@1)
 //
-// How many days in a week stays activity's (source gym). The words are one
-// short takeaway that leaves the figures to the card; captions are dates
-// only. Never clock times, workout titles or ids: the Data Worker's answers
+// The words are one short takeaway that leaves the figures to the card
+// (a count says its figure, counts.ts); captions are dates only. Never clock times, workout titles or ids: the Data Worker's answers
 // don't carry them.
 
 import { z } from "zod";
 import { body, calendar, list, series } from "@whois/chat-protocol/cards";
 import type { BodyData } from "@whois/chat-protocol/cards/body";
 import type { DayState } from "@whois/chat-protocol/cards/calendar";
-import { count, listOf, shortDate } from "@whois/chat-protocol/format";
+import { count, listOf, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { groupName } from "@whois/domain/hevy-figure";
-import { addDays } from "@whois/domain/time";
-import { askedBy, defineCapability, none, ToolRefusal, type None } from "../core/capability";
+import { addDays, mondayOf, monthEnd, prevMonth } from "@whois/domain/time";
+import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
+import { countFacts, countModel, countText, countWidget, mondayFor, plural, soFar, weekWords, type Counted, type Say } from "./counts";
 import { hevyLately, hevyMuscles, hevyProgress, hevySession, hevyWeeks, type HevyLately, type HevyProgress, type HevySession, type HevyWeek } from "../sources/hevy";
 
-export const VIEWS = ["weeks", "focus", "session", "lately", "progress"] as const;
+export const VIEWS = ["count", "weeks", "focus", "session", "lately", "progress"] as const;
 type View = (typeof VIEWS)[number];
+
+/** What the count view counts, and over which period. */
+const MEASURES = ["days", "workouts"] as const;
+type Measure = (typeof MEASURES)[number];
+const PERIODS = ["this_week", "last_week", "this_month", "last_month"] as const;
+type Period = (typeof PERIODS)[number];
 
 /** The weeks each view takes, and its default. */
 const WEEKS_OF: Partial<Record<View, { min: number; max: number; dflt: number }>> = {
@@ -105,15 +112,122 @@ const regionOf = (g: string) => REGION[g] ?? (NOT_BODY.has(g) ? "other" : "upper
 type Exercise = HevyProgress["exercises"][number];
 
 export type LiftingResult =
+	| { view: "count"; measure: Measure; c: Exclude<Counted, None> }
 	| { view: "weeks"; weeks: HevyWeek[]; perWeek: string; hit: number; planned: number; onPlan: number; plan: string }
 	| { view: "focus"; by: "group" | "region"; days: number; from: string; through: string; rows: { name: string; sets: number; percent: number }[]; lightest: { name: string; sets: number; percent: number } | null }
 	| { view: "session"; today: string; ago: number; s: NonNullable<HevySession["session"]> }
 	| { view: "lately"; today: string; l: HevyLately & { through: string } }
 	| { view: "progress"; from: string; through: string; weeks: number; one: Exercise | null; exercises: Exercise[] };
 
-type Input = { view: View; exercise: string | null; weeks: number | null; ago: number; by: "group" | "region" };
+type Input = { view: View; exercise: string | null; weeks: number | null; ago: number; by: "group" | "region"; measure: Measure | null; period: Period | null };
 
 const EMPTY = (note = "") => none("My gym log is empty right now.", `No card: the Data Worker has no gym log stored. Say so; never give a figure.${note}`);
+
+// COUNT ------------------------------------------------------------------------
+
+/** How each measure is said: the verb (past and perfect) and the noun. */
+const SAY: Record<Measure, Say> = {
+	days: { past: "trained on", perfect: "trained on", one: "day", other: "days" },
+	workouts: { past: "logged", perfect: "logged", one: "workout", other: "workouts" },
+};
+
+/** Days trained or workouts in a calendar week: hevy `weeks`, through yesterday. */
+async function weekCount(measure: Measure, period: Period, ctx: ToolContext): Promise<Counted> {
+	const monday = mondayFor(period, ctx.today);
+	const h = await ctx.load(hevyWeeks, { weeks: 2 });
+	if (!h.through) return none("My gym log is empty right now.", "No card: the Data Worker has no gym log stored. Say so; never give a count.");
+	const wk: HevyWeek | undefined = h.weeks.find((w) => w.from === monday);
+	if (!wk || wk.daysElapsed === 0)
+		return none(
+			period === "this_week"
+				? `This week only began today, and my gym log runs through yesterday, so there's nothing in it yet.`
+				: `My gym log has nothing for the week of ${shortDate(monday)}.`,
+			"No card: the week has no days in the log yet (the log runs through yesterday). Say so; never give a count for it.",
+			[h.through, monday],
+		);
+	const through = h.through < wk.through ? h.through : wk.through;
+	const partial = wk.daysElapsed < 7;
+	const { label, lead } = weekWords(period, wk.from, wk.through, through, partial);
+	return counted(measure, { label, lead, from: wk.from, to: wk.through, through, partial, unit: "week" }, wk, h.through, h.plan, [wk.daysElapsed, `${wk.daysElapsed} days`, "7 days"]);
+}
+
+/** Days trained or workouts in a calendar month: the days trained in hevy
+ *  `weeks` around it, through yesterday. */
+async function monthCount(measure: Measure, period: Period, ctx: ToolContext): Promise<Counted> {
+	const key = period === "last_month" ? prevMonth(ctx.today.slice(0, 7)) : ctx.today.slice(0, 7);
+	const from = `${key}-01`;
+	const to = monthEnd(key);
+	// The weeks from the one the month starts in to the one yesterday is in.
+	const weeks = Math.min(26, Math.round((Date.parse(mondayOf(addDays(ctx.today, -1))) - Date.parse(mondayOf(from))) / (7 * 864e5)) + 1);
+	const h = await ctx.load(hevyWeeks, { weeks });
+	if (!h.through) return none("My gym log is empty right now.", "No card: the Data Worker has no gym log stored. Say so; never give a count.");
+	if (h.through < from)
+		return none(
+			`This month only began today, and my gym log runs through yesterday, so there's nothing in it yet.`,
+			"No card: the month has no days in the log yet (the log runs through yesterday). Say so; never give a count for it.",
+			[h.through, monthLabel(key)],
+		);
+	if (h.weeks.some((w) => !w.days))
+		return none("My gym log can't count by the month right now.", "No card: the Data Worker's weeks don't list their days yet. Say so; never give a month's count.", [monthLabel(key)]);
+	const through = h.through < to ? h.through : to;
+	const partial = through < to;
+	const trained = h.weeks.flatMap((w) => w.days ?? []).filter((d) => d.day >= from && d.day <= through);
+	const days = Array.from({ length: Math.round((Date.parse(through) - Date.parse(from)) / 864e5) + 1 }, (_, i) => addDays(from, i));
+	const planned = days.filter((d) => PLAN_DAYS.has(weekday(d)));
+	const on = new Set(trained.map((d) => d.day));
+	const tally = {
+		daysTrained: trained.length,
+		workouts: trained.reduce((s, d) => s + d.workouts, 0),
+		workSets: trained.reduce((s, d) => s + d.workSets, 0),
+		plannedDays: planned.length,
+		plannedDaysHit: planned.filter((d) => on.has(d)).length,
+	};
+	const label = period === "this_month" ? "this month" : "last month";
+	const lead = partial ? `${period === "this_month" ? "This month" : `In ${monthLabel(key)}`}, through ${shortDate(through)},` : `In ${monthLabel(key)},`;
+	return counted(measure, { label, lead, from, to, through, partial, unit: "month" }, tally, h.through, h.plan, [key, monthLabel(key), days.length, `${days.length} days`]);
+}
+
+/** Planned weekdays: Tuesday to Saturday. */
+const PLAN_DAYS = new Set([2, 3, 4, 5, 6]);
+
+type Tally = { daysTrained: number; workouts: number; workSets: number; plannedDays: number; plannedDaysHit: number };
+type Span = { label: string; lead: string; from: string; to: string; through: string; partial: boolean; unit: "week" | "month" };
+
+/** A week's or a month's tally as a count card. */
+function counted(measure: Measure, w: Span, t: Tally, logThrough: string, plan: string, facts: (string | number)[]): Counted {
+	const value = measure === "days" ? t.daysTrained : t.workouts;
+	const items =
+		measure === "days"
+			? [
+					{ label: "workouts", value: count(t.workouts) },
+					{ label: "work sets", value: count(t.workSets) },
+					{ label: "planned days hit", value: count(t.plannedDaysHit) },
+				]
+			: [
+					{ label: "days trained", value: count(t.daysTrained) },
+					{ label: "work sets", value: count(t.workSets) },
+				];
+	return {
+		card: {
+			metric: measure === "days" ? "days trained" : "workouts",
+			value,
+			display: count(value),
+			unit: measure === "days" ? { one: "day trained", other: "days trained" } : { one: "workout", other: "workouts" },
+			window: { label: w.label, from: w.from, to: w.to, through: w.through, rolling: false, partial: w.partial },
+			exact: true,
+			...(measure === "days" ? { target: { label: w.partial ? "planned so far" : "planned", value: t.plannedDays, display: count(t.plannedDays) } } : {}),
+			items,
+		},
+		lead: w.lead,
+		...(measure === "days" && t.plannedDays ? { more: `I'd planned ${t.plannedDays} ${plural(t.plannedDays, "day", "days")}${w.partial ? " so far" : ""}.` } : {}),
+		facts: [w.from, w.to, w.through, logThrough, t.daysTrained, t.workouts, t.workSets, t.plannedDays, t.plannedDaysHit, ...facts],
+		note: [
+			`Calendar ${w.unit}${w.unit === "week" ? ", Monday to Sunday" : ""}; the gym log runs through ${logThrough} (yesterday), never today.`,
+			`His plan is ${plan}; target is the planned days ${w.partial ? "so far" : `that ${w.unit}`}.`,
+			...(w.partial ? [soFar(w.unit)] : []),
+		].join(" "),
+	};
+}
 
 /** The `weeks` whole calendar weeks before this one. */
 async function weeksView(n: number, ctx: Parameters<Run>[1]): Promise<LiftingResult | None> {
@@ -131,10 +245,11 @@ async function weeksView(n: number, ctx: Parameters<Run>[1]): Promise<LiftingRes
 	return { view: "weeks", weeks, perWeek: oneDecimal(weeks.reduce((s, w) => s + w.daysTrained, 0) / weeks.length), hit, planned, onPlan, plan: h.plan };
 }
 
-type Run = (input: Input, ctx: { load: import("../core/source").Load; today: string }) => Promise<LiftingResult | None>;
+type Run = (input: Input, ctx: ToolContext) => Promise<LiftingResult | None>;
 
 const run: Run = async (q, ctx) => {
 	const range = WEEKS_OF[q.view];
+	if ((q.measure !== null || q.period !== null) && q.view !== "count") throw new ToolRefusal('measure and period go only with view "count".');
 	if (q.exercise !== null && q.view !== "progress") throw new ToolRefusal('exercise goes only with view "progress".');
 	if (q.ago !== 0 && q.view !== "session") throw new ToolRefusal('ago goes only with view "session".');
 	if (q.by !== "group" && q.view !== "focus") throw new ToolRefusal('by "region" goes only with view "focus".');
@@ -143,6 +258,12 @@ const run: Run = async (q, ctx) => {
 		throw new ToolRefusal(`view "${q.view}" takes weeks from ${range.min} to ${range.max}, not ${q.weeks}.`);
 	const weeks = q.weeks ?? range?.dflt ?? 0;
 
+	if (q.view === "count") {
+		const measure = q.measure ?? "days";
+		const period = q.period ?? "this_week";
+		const c = await (period.endsWith("_month") ? monthCount : weekCount)(measure, period, ctx);
+		return "none" in c ? c : { view: "count", measure, c };
+	}
 	if (q.view === "weeks") return weeksView(weeks, ctx);
 
 	if (q.view === "focus") {
@@ -236,6 +357,8 @@ const peak = (e: Exercise) => Math.max(...e.weeks.map((w) => w.max));
 
 export function liftingText(r: LiftingResult): string {
 	switch (r.view) {
+		case "count":
+			return countText(r.c, SAY[r.measure]);
 		case "weeks":
 			return `${r.perWeek} days a week over the last ${r.weeks.length} weeks.`;
 		case "focus":
@@ -267,6 +390,8 @@ export function liftingText(r: LiftingResult): string {
 
 function liftingWidget(r: LiftingResult) {
 	switch (r.view) {
+		case "count":
+			return countWidget(r.c, "hevy", "gym");
 		case "weeks":
 			return series.make({
 				name: "hevy",
@@ -388,6 +513,8 @@ function liftingWidget(r: LiftingResult) {
 
 function liftingFacts(r: LiftingResult): (string | number)[] {
 	switch (r.view) {
+		case "count":
+			return countFacts(r.c);
 		case "weeks":
 			return [
 				r.perWeek,
@@ -458,6 +585,8 @@ function liftingFacts(r: LiftingResult): (string | number)[] {
 
 function liftingModel(r: LiftingResult) {
 	switch (r.view) {
+		case "count":
+			return { view: r.view, ...countModel(r.c) };
 		case "weeks":
 			return {
 				view: r.view,
@@ -525,33 +654,42 @@ const Q_LEGS: Q = { label: "do you skip leg day?", input: { view: "focus", by: "
 const Q_TODAY: Q = { label: "what did you do at the gym today?", input: { view: "session" } };
 const Q_BEFORE: Q = { label: "and the workout before that?", input: { view: "session", ago: 1 } };
 const Q_LIFTS: Q = { label: "how are your lifts going?", input: { view: "progress" } };
+const countQ = (label: string, measure: Measure, period: Period): Q => ({ label, input: { view: "count", measure, period } });
+/** The counts, the same measure's other periods first. */
+const COUNT_QUESTIONS: Q[] = [
+	countQ("how many days did you train this week?", "days", "this_week"),
+	countQ("how many days did you train last week?", "days", "last_week"),
+	countQ("how many days did you train this month?", "days", "this_month"),
+	countQ("how many days did you train last month?", "days", "last_month"),
+	countQ("how many workouts did you do this week?", "workouts", "this_week"),
+	countQ("how many workouts did you do this month?", "workouts", "this_month"),
+];
 /** "what's your bench?": the aliases the Data Worker knows, and the title each means. */
 const LIFT_QUESTIONS: { alias: string; title: string; q: Q }[] = [
 	["bench", "bench press (barbell)"],
 	["squat", "squat (barbell)"],
 	["deadlift", "deadlift (barbell)"],
 ].map(([alias, title]) => ({ alias: alias!, title: title!, q: { label: `what's your ${alias}?`, input: { view: "progress", exercise: alias! } } }));
-const QUESTIONS: Q[] = [Q_LATELY, Q_WEEKS, Q_FOCUS, Q_LEGS, Q_TODAY, Q_BEFORE, Q_LIFTS, ...LIFT_QUESTIONS.map((l) => l.q)];
+const QUESTIONS: Q[] = [Q_LATELY, Q_WEEKS, Q_FOCUS, Q_LEGS, Q_TODAY, Q_BEFORE, Q_LIFTS, ...LIFT_QUESTIONS.map((l) => l.q), ...COUNT_QUESTIONS];
 
 /** "what's your bench?", "what is your ohp", "what's your overhead press max?". */
 const LIFT_ASKED = /^what(?:'s| is) your (bench|squat|deadlift|ohp|overhead press)(?: max)?$/i;
 
 export const lifting = defineCapability({
 	name: "lifting",
-	partOf: "activity",
 	topic: "how his lifting is going",
 	hint: "how my lifting is going",
-	route:
-		"Lifting at the gym: a count of days or workouts in one week goes to activity (source gym); everything else goes to lifting: how consistent he's been over weeks (view weeks), what he trains most or leg day (focus, by region), a workout today or the last one (session), how the gym is going lately (lately), an exercise's max or his lifts over time (progress, exercise for one lift). Answer in one short line: the card shows the figures.",
 	description:
-		"Tristan's lifting, from his Hevy log, one card per view. weeks: whole calendar weeks before this one (weeks, 2 to 25, default 8): days trained a week, planned days hit (his plan is Tuesday to Saturday) and weeks on plan in a row. focus: work sets by muscle group over the last weeks (1 to 12, default 4), the top five and the lightest; by \"region\" for upper body, legs and core. session: one workout, ago 0 the newest (today's included once saved, \"just finished\" within the hour), 1 the one before; its muscles, work sets and total lb lifted. lately: how the gym is going: what he's worked recently (as his homepage's muscle figure), any new best estimated max in the last 14 days, the last 4 calendar weeks day by day against his plan, planned days hit and weeks on plan in a row. progress: estimated one-rep max a week in lb over weeks (4 to 52, default 26); exercise names one lift (\"bench\", \"squat\", \"deadlift\", \"ohp\" or a Hevy title like \"Lat Pulldown (Cable)\"), null for his four most trained. Never clock times.",
+		"Everything about Tristan's lifting at the gym, from his Hevy log, one card per view. count: how many days he trained (measure \"days\") or workouts he logged (\"workouts\") this or last calendar week or month (period), through yesterday, against his plan. weeks: whole calendar weeks before this one (weeks, 2 to 25, default 8): days trained a week, planned days hit (his plan is Tuesday to Saturday) and weeks on plan in a row. focus: work sets by muscle group over the last weeks (1 to 12, default 4), the top five and the lightest; by \"region\" for upper body, legs and core. session: one workout, ago 0 the newest (today's included once saved, \"just finished\" within the hour), 1 the one before; its muscles, work sets and total lb lifted. lately: how the gym is going: what he's worked recently (as his homepage's muscle figure), any new best estimated max in the last 14 days, the last 4 calendar weeks day by day against his plan, planned days hit and weeks on plan in a row. progress: estimated one-rep max a week in lb over weeks (4 to 52, default 26); exercise names one lift (\"bench\", \"squat\", \"deadlift\", \"ohp\" or a Hevy title like \"Lat Pulldown (Cable)\"), null for his four most trained. Never clock times.",
 	input: z
 		.object({
-			view: z.enum(VIEWS).describe('"weeks" (consistency), "focus" (what he trains), "session" (one workout), "lately" (how the gym is going) or "progress" (estimated max by week).'),
+			view: z.enum(VIEWS).describe('"count" (days or workouts in a week or month), "weeks" (consistency), "focus" (what he trains), "session" (one workout), "lately" (how the gym is going) or "progress" (estimated max by week).'),
 			exercise: z.string().min(1).max(60).nullable().default(null).describe('progress only: one lift by name ("bench", "squat", "deadlift", "ohp", or a Hevy title); null for his main lifts.'),
 			weeks: z.number().int().min(1).max(52).nullable().default(null).describe("How many weeks back: weeks 2 to 25, focus 1 to 12, progress 4 to 52; null for the view's default. Not for session or lately."),
 			ago: z.number().int().min(0).max(30).default(0).describe("session only: 0 the newest workout, 1 the one before, and so on."),
 			by: z.enum(["group", "region"]).default("group").describe('focus only: "group" (muscle groups) or "region" (upper body, legs, core).'),
+			measure: z.enum(MEASURES).nullable().default(null).describe('count only: "days" (days trained) or "workouts"; null for days.'),
+			period: z.enum(PERIODS).nullable().default(null).describe('count only, from today\'s date: "this_week" (Monday on), "last_week", "this_month" or "last_month"; null for this week.'),
 		})
 		.strict(),
 	trust: "own",
@@ -578,6 +716,8 @@ export const lifting = defineCapability({
 		const ask = (x: Q) => ({ label: x.label, input: x.input });
 		const lifts = (except: string | null) => LIFT_QUESTIONS.filter((l) => l.title !== except && l.alias !== except).map((l) => ask(l.q));
 		switch (q.view) {
+			case "count":
+				return [...COUNT_QUESTIONS.filter((x) => x.input.measure === (q.measure ?? "days")), ...COUNT_QUESTIONS, Q_WEEKS, Q_LATELY].map(ask);
 			case "weeks":
 				return [ask(Q_FOCUS), ask(Q_LATELY), ask(Q_LIFTS)];
 			case "focus":

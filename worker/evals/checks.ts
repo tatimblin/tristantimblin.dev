@@ -23,6 +23,13 @@ import { addressesVisitor, misquoted, ungrounded, unknownNames } from "../src/ai
 import { sentences } from "../src/ai/sentences";
 import { dataLoader, type Data } from "./data";
 
+/** What a reply with no tool behind it (a greeting, a thanks) may name
+ *  beyond the tools: what the model is told it can talk about, as the help
+ *  answer says it ("Ask about my Bay Wheels rides…"). So "Hey there! Ask me
+ *  about my rides, music or lifting." isn't read as naming someone called
+ *  "Ask". The eval's reading only: the Worker's check is ai/grounding.ts. */
+const TOLD = [REGISTRY.help(), ...REGISTRY.topics()];
+
 /** How a turn was answered:
  *  - `model`: the model's checked words;
  *  - `template`: the tools' template sentences (the model's words failed a
@@ -334,7 +341,7 @@ export function grade({ view: v, expect: x, ran, earlier, today, logged }: Grade
 		const sources = [...ran.flatMap((r) => [...r.facts, r.text]), ...v.widgets.map((w) => w.text), ...earlier, today];
 		const miss = ungrounded(text, sources);
 		const named = v.tools.some((t) => REGISTRY.checksNames(t.name));
-		if (!v.tools.length || named) miss.push(...unknownNames(text, [...sources, "Tristan Timblin"]));
+		if (!v.tools.length || named) miss.push(...unknownNames(text, [...sources, ...(v.tools.length ? [] : TOLD), "Tristan Timblin"]));
 		if (!v.tools.length || v.tools.some((t) => REGISTRY.checksQuotes(t.name))) miss.push(...misquoted(text, sources).map((q) => `"${q}"`));
 		check("grounded", miss.length === 0, `not in the tool results: ${miss.join(", ")}`);
 	}

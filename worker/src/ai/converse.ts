@@ -299,7 +299,7 @@ function start(q: string, t: Turn, opts: ConverseOptions): State {
 		idleMs: opts.idleMs ?? IDLE_MS,
 		deadline: Date.now() + (opts.deadlineMs ?? DEADLINE_MS),
 		base: request(t.today, reg, opts.model ?? MODEL),
-		messages: [...historyMessages(t.history), { role: "user", content: `Today is ${t.today}.\n\n${fenced(q)}` }],
+		messages: [...historyMessages(t.history, reg.defines), { role: "user", content: `Today is ${t.today}.\n\n${fenced(q)}` }],
 		earlier: historySources(t.history),
 		ran: [],
 		shown: "",

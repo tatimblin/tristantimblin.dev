@@ -509,6 +509,13 @@ describe("tools", () => {
 		expect(out.weeks[0]).toMatchObject({ from: "2026-11-23", through: "2026-11-29", daysElapsed: 7, daysTrained: 3, workouts: 3, plannedDays: 5, plannedDaysHit: 3 });
 		// This week: Monday to Thursday so far; Tuesday's and Thursday's workouts.
 		expect(out.weeks[1]).toMatchObject({ from: "2026-11-30", daysElapsed: 4, daysTrained: 2, workouts: 2, plannedDays: 3, plannedDaysHit: 2 });
+		// Each day trained, for counting a calendar month: Tuesday's and Thursday's.
+		expect(out.weeks[1]!.days!.map((d) => [d.day, d.workouts])).toEqual([
+			["2026-12-01", 1],
+			["2026-12-03", 1],
+		]);
+		expect(out.weeks[0]!.days!.map((d) => d.day)).toEqual(["2026-11-24", "2026-11-26", "2026-11-28"]);
+		expect(out.weeks[1]!.days!.reduce((s, d) => s + d.workSets, 0)).toBe(out.weeks[1]!.workSets);
 		// The card's effort for the same week.
 		const card = (await snapshot(db, NOW)) as { weeks: { effort: number }[] };
 		expect(out.weeks[1]!.effort).toBe(card.weeks.at(-1)!.effort);

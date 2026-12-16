@@ -10,6 +10,12 @@
 // up from their place (`toolu_h<turn>_<round>_<call>`): stable for the same
 // transcript, and never one a model makes. No thinking blocks.
 //
+// A call to a tool the registry no longer has (a conversation that began
+// before `activity` was retired) is left out with its result: the request
+// must not name a tool it doesn't define. A round left with no calls goes
+// altogether; the turn's words still say what it found, and
+// historySources still grounds a follow-up in its result.
+//
 // CACHING: a cache breakpoint on the last block of the history (the last
 // turn's words), so the next turn reads every earlier turn from cache. With
 // the one on the system prompt that's two of the four allowed. The bytes of
@@ -24,19 +30,21 @@ import { fenced } from "./grounding";
 /** What an empty answer goes back as: the API refuses empty text. */
 const NOTHING = "(no answer)";
 
-export function historyMessages(transcript: Transcript): Anthropic.Beta.BetaMessageParam[] {
+export function historyMessages(transcript: Transcript, known: (tool: string) => boolean = () => true): Anthropic.Beta.BetaMessageParam[] {
 	const out: Anthropic.Beta.BetaMessageParam[] = [];
 	transcript.forEach((turn, t) => {
 		out.push({ role: "user", content: fenced(turn.q) });
 		turn.rounds.forEach((round, r) => {
 			const id = (c: number) => `toolu_h${t}_${r}_${c}`;
+			const kept = round.calls.flatMap((call, c) => (known(call.name) && round.results[c] ? [{ call, res: round.results[c]!, c }] : []));
+			if (!kept.length) return;
 			out.push({
 				role: "assistant",
-				content: round.calls.map((call, c) => ({ type: "tool_use" as const, id: id(c), name: call.name, input: call.input })),
+				content: kept.map(({ call, c }) => ({ type: "tool_use" as const, id: id(c), name: call.name, input: call.input })),
 			});
 			out.push({
 				role: "user",
-				content: round.results.map((res, c) => ({
+				content: kept.map(({ res, c }) => ({
 					type: "tool_result" as const,
 					tool_use_id: id(c),
 					content: res.content,
