@@ -41,7 +41,8 @@
 // turn ends: with the sentences already shown if there are any; otherwise
 // with the template sentences of the tools that ran (each capability's
 // `toText`), or, with no tools run, the fixed shrug (or "couldn't answer"
-// when the model failed). Nothing unchecked ever reaches the visitor.
+// when the model failed). An API error before any tool or word is asked
+// once more first. Nothing unchecked ever reaches the visitor.
 //
 // Logs: one `claude_usage` line per request (its step), and one
 // `claude_reply` per turn. Never the question, the reply or visitor data:
@@ -201,6 +202,13 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 			const buf = sentences();
 			const final = yield* streamStep(st, step, last, buf);
 			if (!final) {
+				// An API error before any tool ran or word showed (overloaded, a
+				// dropped stream): ask once more rather than "couldn't answer".
+				if (st.reason === "error" && !st.retried && !st.ran.length && !st.shown) {
+					st.retried = true;
+					st.reason = undefined;
+					continue;
+				}
 				// Stopped short (a sentence failed, the visitor left, a timeout,
 				// an error): what was checked stays, as it would have streamed.
 				if (st.reason !== "left") {
@@ -277,6 +285,8 @@ interface State {
 	declined?: string;
 	rounds: number;
 	steps: number;
+	/** The first step failed with an API error and was asked again. */
+	retried?: boolean;
 	/** This turn's tool results that carry a cache breakpoint (at most one). */
 	marked: Anthropic.Beta.BetaToolResultBlockParam[];
 	totals: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number };
@@ -513,6 +523,7 @@ function replyLine(st: State): string {
 		steps: st.steps,
 		rounds: st.rounds,
 		tools: st.ran.length,
+		...(st.retried ? { retried: true } : {}),
 		...st.totals,
 	});
 }

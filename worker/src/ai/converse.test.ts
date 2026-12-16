@@ -304,10 +304,15 @@ describe("converse", () => {
 		expect(words(ev)).toBe("My log doesn't go back that far.");
 	});
 
-	test("an API error before anything: \"couldn't answer\"; after tools: the template", async () => {
-		let r = await run("hello", [{ error: new Error("overloaded") }]);
+	test("an API error before anything is asked once more; twice: \"couldn't answer\"; after tools: the template", async () => {
+		let r = await run("hello", [{ error: new Error("overloaded") }, { content: [text("Hi there.")] }]);
+		expect(words(r.ev)).toBe("Hi there.");
+		expect(r.fake.sent).toHaveLength(2);
+		expect(r.reply).toEqual([expect.objectContaining({ used: "model", retried: true, steps: 2 })]);
+		r = await run("hello", [{ error: new Error("overloaded") }, { error: new Error("overloaded") }]);
 		expect(words(r.ev)).toBe(NO_ANSWER);
-		expect(r.reply).toEqual([expect.objectContaining({ used: "template", reason: "error" })]);
+		expect(r.fake.sent).toHaveLength(2);
+		expect(r.reply).toEqual([expect.objectContaining({ used: "template", reason: "error", retried: true })]);
 		r = await run("how far?", [{ content: [use("rides", ALL)] }, { error: new Error("overloaded") }]);
 		expect(words(r.ev)).toBe(await template(ALL));
 	});
