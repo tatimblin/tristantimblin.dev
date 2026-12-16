@@ -133,7 +133,7 @@ later), the next run clears the tables and counts everything again, up to
 `DELETE FROM music_state` and the next run starts over.
 
 Tools (`src/music/tools.ts`), over RPC (`call("music", <name>, input)`) and
-as `GET /v1/music/<name>?<input>`. /ask reads none of them yet. Every
+as `GET /v1/music/<name>?<input>`. /ask reads none of these rollup tools. Every
 rollup answer carries `through`, the Pacific day of the newest listen
 counted; an empty DB answers the same keys with `through` null.
 
@@ -146,6 +146,22 @@ counted; an empty DB answers the same keys with `through` null.
 | `habits` | | busiest hour and day (null with no plays), share by time of day |
 | `day` | `date` (`YYYY-MM-DD`, Pacific, before today) | every play that day, each time rounded down to the hour, from the scrobbler (BadInput without it, or for today or later) |
 | `status` | | listens counted, newest listen, last run, the source and the scrobbler's health |
+
+The history tools (`src/music/history.ts`) don't read D1: each passes one
+question through to the scrobbler's RPC of the same name, which holds every
+play and answers from SQL. Input and answer are checked with
+`@whois/domain/music` (the contract's shapes, snake_case keys kept as the
+scrobbler writes them), with a 4s timeout. A scrobbler deployed without the
+method answers `no tool music.<name>` (a 400 over GET); its `TypeError` (a
+bad input) is a 400 too. Questions outside the history answer zeros and
+empty lists with `complete: false`. /ask reads these (`worker/src/sources/music.ts`).
+
+| Tool | Input | Answers |
+|---|---|---|
+| `wrapped` | `year` (default this year, Pacific) | totals, top 5 artists and tracks, top album, late-night share, peak hour, `from`/`through`, `complete` |
+| `stats` | `metric` (top, count, first, last), `kind` (artist, track, album; total with count), `period` (`all`, `2025`, `2025-03`, `2025-01-01..2025-03-31`; an object over RPC), `artist`, `track`, `limit` 1 to 20 | `rows`, or `plays`/`minutes`, or `first`/`last` |
+| `moments` | `year`, `kinds` (discoveries, streaks, obsession, comebacks, late_night; comma-separated over GET), `limit` 1 to 10 | the asked moments, `from`/`to`, `complete` |
+| `history` | `track_id` or `track`, `artist`, `year` | a track's plays and first and last day, its artist's plays, first day and rank in the year |
 
 ## Daily sources (13:47 UTC)
 

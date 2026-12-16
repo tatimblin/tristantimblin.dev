@@ -3,6 +3,7 @@
 
 import type { Ctx, Env, Source } from "../source";
 import { collect } from "./collect";
+import { musicHistory, musicMoments, musicStats, musicWrapped } from "./history";
 import { scrobblerClient, type Scrobbler } from "./scrobbler";
 import { musicArtist, musicDay, musicHabits, musicRecent, musicStatus, musicTop, musicTrends } from "./tools";
 
@@ -28,5 +29,11 @@ export const music: Source = {
 		habits: (db) => musicHabits(db),
 		day: (db, i, ctx, env) => musicDay(db, { date: i.date }, withScrobbler(ctx, env)),
 		status: (db, _i, ctx, env) => musicStatus(db, withScrobbler(ctx, env)),
+		// The history, answered by the scrobbler (history.ts).
+		wrapped: (_db, i, ctx, env) => musicWrapped({ year: i.year }, withScrobbler(ctx, env)),
+		stats: (_db, i, ctx, env) =>
+			musicStats({ metric: i.metric, kind: i.kind, period: i.period, artist: i.artist, track: i.track, limit: i.limit }, withScrobbler(ctx, env)),
+		moments: (_db, i, ctx, env) => musicMoments({ year: i.year, kinds: i.kinds, limit: i.limit }, withScrobbler(ctx, env)),
+		history: (_db, i, ctx, env) => musicHistory({ track_id: i.track_id, track: i.track, artist: i.artist, year: i.year }, withScrobbler(ctx, env)),
 	},
 };

@@ -9,6 +9,7 @@
 
 import { addDays } from "@whois/domain/time";
 import { TIME_ZONE } from "./aggregate";
+import type { HistoryRpc } from "./history";
 
 /** The most plays one page asks for. */
 export const PAGE = 1000;
@@ -47,8 +48,9 @@ export interface Play {
 	album?: string;
 }
 
-/** The scrobbler's RPC, as bound. */
-export interface Scrobbler {
+/** The scrobbler's RPC, as bound: the raw plays, and the history's
+ *  questions (history.ts), which an older scrobbler hasn't got. */
+export interface Scrobbler extends HistoryRpc {
 	plays(afterSec: number, limit: number): Promise<{ plays: Play[]; next: number | null }>;
 	count(): Promise<{ count: number }>;
 	status(): Promise<Record<string, unknown>>;
