@@ -230,6 +230,16 @@ describe("liveTracks", () => {
 		f.send({ track: "Man I Need", playing: false, progress: 4_000, duration: 200_000 });
 		expect(p.shown(slot).card.textContent).toContain("spotify · last played");
 	});
+	test("the history line stays while the same track plays, and goes with a skip", () => {
+		const p = setup();
+		const slot = p.draw({ ...DIVE, history: { plays: 42, firstHeard: "2021-03-04" } });
+		expect(p.shown(slot).card.textContent).toContain("42nd play · first heard Mar 2021");
+		const f = p.feeds[0]!;
+		f.send({ progress: 70_000, time: new Date(p.now()).toISOString() });
+		expect(p.shown(slot).card.textContent).toContain("42nd play");
+		f.send({ track: "Man I Need", progress: 0, duration: 200_000, time: new Date(p.now()).toISOString() });
+		expect(p.shown(slot).card.textContent).not.toContain("42nd play");
+	});
 	test("a stream that never answers in time takes the card out of the chat", () => {
 		const p = setup();
 		const slot = p.draw(DIVE);

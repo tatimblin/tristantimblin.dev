@@ -12,6 +12,7 @@ import type { TallyData } from "./tally";
 import type { PromptData } from "./prompt";
 import type { ThemeData } from "./theme";
 import type { TrackData } from "./track";
+import type { WrappedData } from "./wrapped";
 
 interface Fixture<T> {
 	full: T;
@@ -48,6 +49,7 @@ export const FIXTURES = {
 			progressMs: 72_000,
 			durationMs: 231_000,
 			at: 1_797_000_000_000,
+			history: { plays: 214, firstHeard: "2021-03-04", artistRank: 1, year: 2026 },
 		},
 		minimal: { title: "spotify · last played", track: "New Slang", playing: false },
 	} satisfies Fixture<TrackData>,
@@ -142,4 +144,36 @@ export const FIXTURES = {
 		full: { style: "rainbow", shared: true, expiresAt: 1797292800000 },
 		minimal: { style: "lean" },
 	} satisfies Fixture<z.input<typeof PromptData>>,
+	"wrapped@1": {
+		full: {
+			name: "spotify",
+			title: "spotify · 2026 wrapped",
+			display: "41,280",
+			value: 41280,
+			unit: "min",
+			items: [
+				{ label: "plays", value: "12,904" },
+				{ label: "artists", value: "1,021" },
+				{ label: "new", value: "312" },
+			],
+			artists: [
+				{ name: "The Shins", plays: 612 },
+				{ name: "Mitski", plays: 540 },
+				{ name: "Big Thief", plays: 411 },
+				{ name: "Olivia Dean", plays: 380 },
+				{ name: "Lorde", plays: 301 },
+			],
+			tracks: [
+				{ name: "New Slang", artist: "The Shins", plays: 98 },
+				{ name: "Nobody", artist: "Mitski", plays: 77 },
+				{ name: "Dive", artist: "Olivia Dean", plays: 70 },
+				{ name: "Simulation Swarm", artist: "Big Thief", plays: 64 },
+				{ name: "Supercut", artist: "Lorde", plays: 51 },
+			],
+			album: { name: "Oh, Inverted World", artist: "The Shins", plays: 402 },
+			lateNight: 0.18,
+			caption: "Jan 1 – Dec 15",
+		},
+		minimal: { title: "spotify · since Dec 12", display: "0", artists: [], tracks: [] },
+	} satisfies Fixture<WrappedData>,
 } satisfies Record<string, Fixture<unknown>>;

@@ -28,6 +28,10 @@ exports[`prompt@1 text: written, deterministic, pinned 1`] = `"prompt: rainbow (
 
 exports[`prompt@1 text: written, deterministic, pinned 2`] = `"prompt: lean"`;
 
-exports[`track@1 text: written, deterministic, pinned 1`] = `"spotify · now playing: New Slang (The Shins · Oh, Inverted World)"`;
+exports[`track@1 text: written, deterministic, pinned 1`] = `"spotify · now playing: New Slang (The Shins · Oh, Inverted World). 214th play · first heard Mar 2021 · #1 artist in 2026"`;
 
 exports[`track@1 text: written, deterministic, pinned 2`] = `"spotify · last played: New Slang"`;
+
+exports[`wrapped@1 text: written, deterministic, pinned 1`] = `"spotify · 2026 wrapped: 41,280 min. plays: 12,904, artists: 1,021, new: 312. top artists: 1. The Shins (612 plays), 2. Mitski (540 plays), 3. Big Thief (411 plays), 4. Olivia Dean (380 plays), 5. Lorde (301 plays). top songs: 1. New Slang by The Shins (98 plays), 2. Nobody by Mitski (77 plays), 3. Dive by Olivia Dean (70 plays), 4. Simulation Swarm by Big Thief (64 plays), 5. Supercut by Lorde (51 plays). top album: Oh, Inverted World by The Shins. late nights: 18% after midnight. Jan 1 – Dec 15"`;
+
+exports[`wrapped@1 text: written, deterministic, pinned 2`] = `"spotify · since Dec 12: 0. top artists: none. top songs: none"`;

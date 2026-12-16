@@ -47,6 +47,9 @@ const daysOf = (first: string | undefined, more: string | undefined): (number | 
 /** What the sources allow: their dates, their spans of days, and their other numbers. */
 interface Known {
 	dates: DateParts[];
+	/** Ordinals the sources state as such ("42nd" play): fine in a reply
+	 *  even when no date has that day. */
+	ordinals: Set<string>;
 	spans: Set<string>;
 	numbers: Set<string>;
 }
@@ -54,6 +57,7 @@ interface Known {
 /** Splits a source into the dates it names, the spans of days it states,
  *  and its other numbers. */
 function readSource(s: string, k: Known) {
+	for (const o of s.match(ORDINAL_DAY) ?? []) k.ordinals.add(o.toLowerCase());
 	const rest = s
 		.replace(ISO_DATE, (_, y, m, d) => (k.dates.push({ y: +y, m: +m, d: d ? +d : undefined }), " "))
 		.replace(NAMED_DATE, (_, name, d, more, y) => {
@@ -92,7 +96,7 @@ const knownDate = (date: DateParts, dates: DateParts[]) =>
  *  never the visitor's question. Spelled-out numbers ("seven", "third")
  *  aren't checked: this catches made-up figures, it isn't a guarantee. */
 export function ungrounded(text: string, sources: string[]): string[] {
-	const k: Known = { dates: [], spans: new Set(), numbers: new Set() };
+	const k: Known = { dates: [], ordinals: new Set(), spans: new Set(), numbers: new Set() };
 	for (const s of sources) readSource(s, k);
 	const bad: string[] = [];
 	const rest = text
@@ -108,7 +112,7 @@ export function ungrounded(text: string, sources: string[]): string[] {
 			return " ";
 		})
 		.replace(ORDINAL_DAY, (match, d) => {
-			if (!k.dates.some((x) => x.d === +d)) bad.push(match);
+			if (!k.dates.some((x) => x.d === +d) && !k.ordinals.has(match.toLowerCase())) bad.push(match);
 			return " ";
 		})
 		.replace(SPAN, (match, n) => {

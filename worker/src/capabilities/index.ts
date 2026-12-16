@@ -7,6 +7,7 @@ import { defineRegistry } from "../core/capability";
 import { activity } from "./activity";
 import { bikeRides } from "./rides";
 import { movies } from "./movies";
+import { musicMomentsCap, musicStatsCap, musicWrappedCap } from "./music-history";
 import { nowPlaying } from "./now-playing";
 import { posts } from "./posts";
 import { profile } from "./profile";
@@ -15,4 +16,4 @@ import { quote } from "./quote";
 import { setTheme } from "./theme";
 import { writing } from "./writing";
 
-export const REGISTRY = defineRegistry([bikeRides, nowPlaying, profile, activity, movies, posts, writing, quote, setTheme, configurePrompt]);
+export const REGISTRY = defineRegistry([bikeRides, nowPlaying, musicWrappedCap, musicStatsCap, musicMomentsCap, profile, activity, movies, posts, writing, quote, setTheme, configurePrompt]);

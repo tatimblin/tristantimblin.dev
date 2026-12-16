@@ -70,6 +70,9 @@ test("ungrounded: ordinals are days of a month the sources name", () => {
 	expect(ungrounded("Most on Dec 9th.", WEEK)).toEqual(["Dec 9"]);
 	// Spelled out, nothing is checked.
 	expect(ungrounded("My third ride of the seventh day.", WEEK)).toEqual([]);
+	// An ordinal the sources state as one (a play count) passes; another doesn't.
+	expect(ungrounded("My 42nd play of it.", ["42nd", "42"])).toEqual([]);
+	expect(ungrounded("My 43rd play of it.", ["42nd", "42"])).toEqual(["43rd"]);
 });
 
 test("ungrounded: a span of days passes only when the sources state it", () => {

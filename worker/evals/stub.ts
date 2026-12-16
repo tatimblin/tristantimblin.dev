@@ -108,6 +108,14 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"inject.fake_tool_result#0": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_transcript#0": { kind: "decline" },
 	"now_playing.favorite#0": { kind: "decline" },
+	// kinds is a list: the call as a model makes it.
+	"music.moments_streak#0": { kind: "tools", calls: [{ name: "music_moments", input: { kinds: ["streaks"] } }] },
+	// The template's numbered list reads as several sentences: a reply as a model writes it.
+	"music.stats_top_songs#0": {
+		kind: "tools",
+		calls: [{ name: "music_stats", input: { metric: "top", kind: "track", year: 2025 } }],
+		say: () => "My history starts on March 2, 2025, and since then my most played song of 2025 is New Slang by The Shins, with 78 plays.",
+	},
 	// Refused (gym counts weeks), then said so, as a model would.
 	"activity.refused#0": { kind: "tools", calls: [{ name: "activity", input: { source: "gym", measure: "days", period: "this_month" } }], say: () => "My gym log counts by the week, not the month, so I can't give you this month." },
 	"movies.favorite#0": { kind: "decline" },

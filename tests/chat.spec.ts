@@ -299,6 +299,27 @@ test.describe("/chat", () => {
 		expect(clipped).toBe("");
 	});
 
+	test("the year in music, typed: free, the wrapped card with its top artists and songs", async ({ page }) => {
+		await open(page);
+		await input(page).fill("what did you listen to this year?");
+		await input(page).press("Enter");
+		const card = widget(page, /^spotify · (?:\d{4} wrapped|since )/);
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		await expect(card).toHaveAttribute("data-kind", "wrapped@1");
+		await expect(log(page).locator(".chat-tool").first()).toHaveText(/^▸ music_wrapped\(/);
+		await expect(card.locator(".ds-figure")).toHaveText(/^[\d,]+ min$/);
+		// Two ranked Readouts: five artists, then five songs, each with its plays.
+		const lists = card.locator(".ds-readout");
+		await expect(lists).toHaveCount(2);
+		await expect(lists.nth(0).getByRole("listitem")).toHaveCount(5);
+		await expect(lists.nth(0).getByRole("listitem").first()).toHaveText(/^01 \S.* [\d,]+ plays$/);
+		await expect(lists.nth(1).getByRole("listitem")).toHaveCount(5);
+		await expect(lists.nth(1).getByRole("listitem").first()).toHaveText(/^01 \S.* [\d,]+ plays \S/);
+		await expect(card).toContainText("late nights:");
+		// The template's words, not the model's (the stub's AI is off).
+		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText(/listened for [\d,]+ minutes/);
+	});
+
 	test("keyboard only: Tab to the prompt line, type, Enter", async ({ page }) => {
 		await open(page);
 		// From the top of the page, as a keyboard user arrives.

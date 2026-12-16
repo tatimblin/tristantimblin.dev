@@ -8,15 +8,54 @@
 //   ┆ ▓▓▓  New Slang                         ┆
 //   ┆ ▓▓▓  The Shins · Oh, Inverted World    ┆
 //   ┆ [■■■■■■■■··················] 1:12 / 3:51┆
+//   ┆ 214th play · first heard Mar 2021       ┆
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import * as z from "zod/mini";
 import { cleanLine } from "../sanitize";
 import { defineCard } from "./define";
-import { HttpsUrl, WidgetName } from "./schema";
+import { HttpsUrl, IsoDate, WidgetName } from "./schema";
 import { isHttpsUrl } from "../url";
 
 const Ms = z.number().check(z.int(), z.nonnegative());
+const Whole = z.number().check(z.int(), z.positive());
+
+/** The track's plays all time (this one counted), the day he first heard
+ *  it, and its artist's rank by plays in `year`. `since` is the day the
+ *  history starts, when it starts this year: the figures count from it
+ *  (and a first-heard day isn't one). */
+export const TrackHistory = z.object({
+	plays: Whole,
+	firstHeard: z.optional(IsoDate),
+	artistRank: z.optional(Whole),
+	year: z.optional(z.number().check(z.int(), z.minimum(2000), z.maximum(2100))),
+	since: z.optional(IsoDate),
+});
+export type TrackHistory = z.infer<typeof TrackHistory>;
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** 1 → "1st", 42 → "42nd", 113 → "113th". */
+export function ordinal(n: number): string {
+	const teen = n % 100 >= 11 && n % 100 <= 13;
+	const suffix = teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+	return `${n}${suffix}`;
+}
+
+/** "Mar 2021"; with the day, "Dec 12, 2026". */
+const monthYear = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+const dayMonthYear = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;
+
+/** "214th play · first heard Mar 2021 · #1 artist in 2026"; while the
+ *  history starts this year, "2nd play · #3 artist · since Dec 12, 2026". */
+export function historyLine(h: TrackHistory): string {
+	return [
+		`${ordinal(h.plays)} play`,
+		...(h.firstHeard && !h.since ? [`first heard ${monthYear(h.firstHeard)}`] : []),
+		...(h.artistRank ? [`#${h.artistRank} artist${h.year && !h.since ? ` in ${h.year}` : ""}`] : []),
+		...(h.since ? [`since ${dayMonthYear(h.since)}`] : []),
+	].join(" · ");
+}
 
 export const TrackData = z.object({
 	name: z.optional(WidgetName),
@@ -37,6 +76,10 @@ export const TrackData = z.object({
 	durationMs: z.optional(z.number().check(z.int(), z.positive())),
 	/** Unix milliseconds: when progressMs was true. */
 	at: z.optional(z.number().check(z.int(), z.positive())),
+	/** His history with it, when the scrobbler answered in time: drawn as
+	 *  one caption line. Optional and added later: z.object strips keys it
+	 *  doesn't know, so a tab from before it reads the card without it. */
+	history: z.optional(TrackHistory),
 });
 export type TrackData = z.infer<typeof TrackData>;
 
@@ -48,7 +91,7 @@ export const track = defineCard({
 	// "spotify · now playing: New Slang (The Shins · Oh, Inverted World)", as stat@1 said it.
 	text: (d) => {
 		const caption = [d.artists, d.album].filter(Boolean).join(" · ");
-		return `${d.title}: ${d.track}${caption ? ` (${caption})` : ""}`;
+		return `${d.title}: ${d.track}${caption ? ` (${caption})` : ""}${d.history ? `. ${historyLine(d.history)}` : ""}`;
 	},
 });
 

@@ -13,13 +13,14 @@ import { tally } from "./tally";
 import { prompt } from "./prompt";
 import { theme } from "./theme";
 import { track } from "./track";
+import { wrapped } from "./wrapped";
 
-export { film, list, prompt, quote, stat, tally, theme, track };
+export { film, list, prompt, quote, stat, tally, theme, track, wrapped };
 export type { DefinedCard, Widget } from "./define";
 
 export const CARDS: ReadonlyMap<string, DefinedCard> = (() => {
 	const m = new Map<string, DefinedCard>();
-	for (const w of [stat, list, quote, tally, film, theme, prompt, track] as DefinedCard[]) {
+	for (const w of [stat, list, quote, tally, film, theme, prompt, track, wrapped] as DefinedCard[]) {
 		if (m.has(w.key)) throw new Error(`duplicate widget ${w.key}`);
 		m.set(w.key, w);
 	}

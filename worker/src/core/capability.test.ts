@@ -127,7 +127,7 @@ describe("dispatch", () => {
 
 describe("suggestions", () => {
 	test("offered interleaved, help last, with stable ids", () => {
-		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["rides.lifetime", "music.now", "profile.work", "activity.gym", "movies.next", "posts.latest", "rides.last_month", "help"]);
+		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["rides.lifetime", "music.now", "music.wrapped", "profile.work", "activity.gym", "movies.next", "posts.latest", "rides.last_month", "help"]);
 	});
 	test("every suggestion id resolves to a fixed step, and every next id is a suggestion", () => {
 		for (const s of REGISTRY.suggestions) {
