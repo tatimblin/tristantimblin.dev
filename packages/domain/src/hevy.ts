@@ -33,6 +33,16 @@ export const HevyWeeks = z.object({
 });
 export type HevyWeeks = z.infer<typeof HevyWeeks>;
 
+/** hevy `muscles`: work sets by Hevy muscle group over the last `days` days
+ *  (primary in full, secondaries half), each with its share of the whole. */
+export const HevyMuscles = z.object({
+	/** The window's first and last days; null before the first sync. */
+	from: IsoDay.nullable(),
+	through: IsoDay.nullable(),
+	groups: z.array(z.object({ group: z.string(), sets: z.number().min(0), percent: z.number().int().min(0).max(100) })),
+});
+export type HevyMuscles = z.infer<typeof HevyMuscles>;
+
 /** hevy `latest`: the newest workout for the hour after it ends, else null. */
 export const HevyLatest = z.object({
 	workout: z
@@ -59,6 +69,9 @@ export const HevySession = z.object({
 			minutes: z.number().int().min(0),
 			exercises: z.number().int().min(0),
 			workSets: z.number().int().min(0),
+			/** Total lifted, whole lb: weight × reps over the work sets with a
+			 *  weight; bodyweight and duration sets add nothing. */
+			volume: z.number().int().min(0),
 			/** Work sets by Hevy muscle group, most first, as `latest`; role is
 			 *  the group's strongest credit in it. */
 			groups: z.array(z.object({ group: z.string(), sets: z.number(), role: z.enum(["primary", "secondary"]) })),

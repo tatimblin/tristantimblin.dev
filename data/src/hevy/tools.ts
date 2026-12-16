@@ -108,10 +108,15 @@ const liveMinutes = (endTime: string, now: number) => {
 
 const workSets = (e: { sets?: { type?: string | null }[] }) => (e.sets ?? []).filter((s) => s.type !== "warmup").length;
 
+/** The total lifted, in whole lb: weight × reps over the work sets that
+ *  have both (bodyweight and duration sets add nothing). A total, never a set. */
+const volume = (exercises: { sets?: { type?: string | null; weight_kg?: number | null; reps?: number | null }[] }[]) =>
+	lb(exercises.flatMap((e) => e.sets ?? []).reduce((kg, s) => (s.type === "warmup" || !s.weight_kg || !s.reps ? kg : kg + s.weight_kg * s.reps), 0));
+
 /** One workout, `ago` back from the newest that has ended (0, today's
  *  included): its day, how long it took, its work sets by group (as
- *  `latest`, each with its strongest role in it) and its lifts in order by
- *  exercise name. `endedMinutesAgo` while it's live (as `latest`), else null.
+ *  `latest`, each with its strongest role in it), its lifts in order by
+ *  exercise name, and its volume (lb lifted). `endedMinutesAgo` while it's live (as `latest`), else null.
  *  None that far back: `session` is null. */
 export async function hevySession(db: DB, input: { ago?: unknown }, ctx: Ctx) {
 	const ago = wholeNumber(input.ago, "ago", { min: 0, max: 30, dflt: 0 });
@@ -145,6 +150,7 @@ export async function hevySession(db: DB, input: { ago?: unknown }, ctx: Ctx) {
 			minutes: Math.round((Date.parse(w.end_time) - Date.parse(w.start_time)) / 60000),
 			exercises: workout.exercises?.length ?? 0,
 			workSets: (workout.exercises ?? []).reduce((n, e) => n + workSets(e), 0),
+			volume: volume(workout.exercises ?? []),
 			groups: [...groups]
 				.sort((a, b) => b[1].sets - a[1].sets || a[0].localeCompare(b[0]))
 				.map(([group, g]) => ({ group, sets: round(g.sets, 1), role: g.primary ? ("primary" as const) : ("secondary" as const) })),

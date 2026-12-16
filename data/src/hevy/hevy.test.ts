@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
-import { HevyLatest, HevyProgress, HevySession, HevySore, HevyWeeks } from "@whois/domain/hevy";
+import { HevyLatest, HevyMuscles, HevyProgress, HevySession, HevySore, HevyWeeks } from "@whois/domain/hevy";
 import { addDays } from "@whois/domain/time";
 import { type AnySet, localDate, summarise, windowStart } from "./rules";
 import { testDB } from "../db.test-helper";
@@ -279,6 +279,8 @@ describe("session", () => {
 				minutes: 60,
 				exercises: 2,
 				workSets: 3,
+				// 70 × 8 twice and 14 × 10 = 1,260 kg; the warmup adds nothing.
+				volume: 2778,
 				groups: [
 					{ group: "chest", sets: 2, role: "primary" },
 					{ group: "biceps", sets: 1, role: "primary" },
@@ -305,6 +307,17 @@ describe("session", () => {
 		expect(await hevySession(db, { ago: 0 }, { now: at("2026-06-01T00:00:00Z") })).toEqual({ session: null });
 		expect(await hevySession(testDB(), {}, CTX)).toEqual({ session: null });
 		for (const ago of ["-1", "x"]) await expect(hevySession(db, { ago }, CTX)).rejects.toBeInstanceOf(BadInput);
+	});
+
+	test("volume: a session with no weighted work sets lifted 0 lb", async () => {
+		const db = testDB();
+		const plank: HevyWorkout = {
+			...FRIDAY,
+			id: "wplank",
+			exercises: [{ index: 0, title: "Plank", exercise_template_id: "PLANK", sets: [set(null, null, "normal", 60), set(20, 10, "warmup")] }],
+		};
+		await collect(db, fakeHevy([plank, ...history()]).client(), NOW);
+		expect((await hevySession(db, {}, { now: LIVE })).session).toMatchObject({ day: "2026-12-04", workSets: 1, volume: 0 });
 	});
 });
 
@@ -472,6 +485,9 @@ describe("tools", () => {
 		expect(out.groups.find((g) => g.group === "chest")?.sets).toBe(6);
 		expect(out.groups.find((g) => g.group === "triceps")?.sets).toBe(3);
 		expect(out.groups.reduce((s, g) => s + g.percent, 0)).toBeGreaterThan(97);
+		// The contract's shape (/chat's lifting reads it), and on an empty DB.
+		expect(HevyMuscles.parse(out)).toEqual(out);
+		expect(HevyMuscles.parse(await hevyMuscles(testDB(), {}, CTX))).toEqual({ from: null, through: null, groups: [] });
 	});
 
 	test("status: workouts held and the last run", async () => {
