@@ -54,7 +54,8 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
       # ── Data Worker ────────────────────────────────────────────────────────
-      # Sources the Data Worker (data/) collects at 13:47 UTC: their snapshots
+      # Sources the Data Worker (data/) collects each morning (05:20-05:45
+      # Pacific, data/README.md "The schedule"): their snapshots
       # are pulled into src/data and committed with the rest. A stale or
       # failed snapshot leaves the committed file alone and fails this step.
       # Bay Wheels, Volo and AMC (Cinemoo) live there because the Worker owns
