@@ -136,7 +136,10 @@ export function liveTracks(o: LiveTrackOptions) {
 			if (!d) return;
 			latest = d;
 			if (!live) return;
-			live.data = d;
+			// The stream knows nothing of his history with the track: the
+			// card keeps the Worker's line while the same track plays.
+			const same = live.data.history && live.data.track === d.track && live.data.artists === d.artists;
+			live.data = same ? { ...d, history: live.data.history } : d;
 			paint(true);
 			tick();
 		};

@@ -65,6 +65,8 @@ import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 import { mediumDate } from "@whois/chat-protocol/format";
 import { SHARED_FOR } from "@whois/chat-protocol/session";
 import { ART_PX, clock, position } from "../chat/cards/track";
+import { historyLine } from "@whois/chat-protocol/cards/track";
+import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -122,6 +124,7 @@ const twinView = (t: { kind: string; data: unknown }) => {
 			display: d.track,
 			href: d.href,
 			caption: by || undefined,
+			history: d.history && historyLine(d.history),
 			art: d.art,
 			bar: d.durationMs && {
 				playing: d.playing,
@@ -133,6 +136,8 @@ const twinView = (t: { kind: string; data: unknown }) => {
 			},
 		};
 	}
+	// The ranked lists and the lines under them, as the renderer builds them.
+	if (t.kind === "wrapped@1") return { ...d, lists: wrappedLists(d), lines: wrappedLines(d) };
 	if (t.kind === "prompt@1") return { title: "prompt", display: d.style, caption: d.shared ? SHARED_FOR : undefined };
 	return t.kind === "theme@1" ? { title: "theme", display: d.preset, caption: d.shared ? SHARED_FOR : undefined } : d;
 };
@@ -145,6 +150,8 @@ const chatTwins = [
 	},
 	{ key: "track-playing", kind: "track@1", data: (({ at: _at, ...d }) => d)(FIXTURES["track@1"].full) },
 	{ key: "track-last", kind: "track@1", data: FIXTURES["track@1"].minimal },
+	{ key: "wrapped-year", kind: "wrapped@1", data: FIXTURES["wrapped@1"].full },
+	{ key: "wrapped-empty", kind: "wrapped@1", data: FIXTURES["wrapped@1"].minimal },
 	{ key: "list-byDay", kind: "list@1", data: FIXTURES["list@1"].full },
 	{
 		key: "list-links",
@@ -1429,6 +1436,11 @@ assertions:
 											<Figure unit={d.unit} href={d.href} newTab>{d.display}</Figure>
 										)}
 										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
+										{d.lists?.flatMap((l: { label: string; rows: unknown[] }) => [
+											<Mono as="p" variant="text" size={1} tone="secondary">{l.label}</Mono>,
+											<Readout items={l.rows} empty="none" />,
+										])}
+										{d.lines?.map((line: string) => <Mono as="p" variant="text" size={1} tone="secondary">{line}</Mono>)}
 										{d.caption && t.kind !== "track@1" && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
 										{d.bar && (
 											<div class={d.bar.playing ? "chat-track is-playing" : "chat-track"}>
@@ -1447,6 +1459,7 @@ assertions:
 												<Mono variant="value" size={1} tone="secondary" class="chat-track__time">{d.bar.time}</Mono>
 											</div>
 										)}
+										{d.history && <Mono as="p" variant="text" size={1} tone="secondary">{d.history}</Mono>}
 									</CardBody>
 								</Card>
 							</div>

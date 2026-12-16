@@ -10,7 +10,7 @@
 // ../live-track.ts, which redraws the card with this.
 
 import { h, mono } from "@whois/design-system/dom";
-import { track, type TrackData } from "@whois/chat-protocol/cards/track";
+import { historyLine, track, type TrackData } from "@whois/chat-protocol/cards/track";
 import { caption, headline, renderer, widgetCard } from "./card";
 
 /** The cover tile's side, in CSS pixels. */
@@ -57,7 +57,8 @@ export function drawTrack(d: TrackData, now = Date.now()): HTMLElement {
 	// Decorative: the album is named in the caption.
 	const art = d.art ? h("img", { class: "chat-track__art", src: d.art, alt: "", width: ART_PX, height: ART_PX, loading: "lazy", decoding: "async" }) : null;
 	const meta = h("div", { class: "chat-track__meta" }, headline(d.track, undefined, d.href), by ? caption(by) : null);
-	return widgetCard(d.title, h("div", { class: "chat-track__head" }, art, meta), progress(d, now));
+	// His history with the track, when the Worker had it in time: a plain line.
+	return widgetCard(d.title, h("div", { class: "chat-track__head" }, art, meta), progress(d, now), d.history ? caption(historyLine(d.history)) : null);
 }
 
 export const trackCard = renderer(track, (d) => drawTrack(d));

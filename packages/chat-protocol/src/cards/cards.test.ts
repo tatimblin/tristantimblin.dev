@@ -3,9 +3,11 @@
 // rules every kind keeps are in conformance.test.ts.
 
 import { describe, expect, test } from "bun:test";
-import { CARDS, cardKind, film, list, quote, stat, tally } from ".";
+import * as z from "zod/mini";
+import { CARDS, cardKind, film, list, quote, stat, tally, track, wrapped } from ".";
 import { FIXTURES } from "./fixtures";
-import { albumArt, isAlbumArt } from "./track";
+import { albumArt, historyLine, isAlbumArt, ordinal } from "./track";
+import { wrappedLines, wrappedLists } from "./wrapped";
 import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
 
@@ -123,5 +125,44 @@ describe("track@1's cover", () => {
 		expect(albumArt(A, covers.slice(1, 2))).toBe("https://i.scdn.co/image/64");
 		expect(albumArt(A, "nope")).toBe(A);
 		expect(albumArt("https://evil.com/x")).toBeUndefined();
+	});
+});
+
+describe("track@1's history line", () => {
+	const SONG = FIXTURES["track@1"].full;
+	test("one line: the play as an ordinal, the month first heard, the artist's rank", () => {
+		expect(["1", "2", "3", "4", "11", "12", "13", "21", "42", "111", "214"].map((n) => ordinal(Number(n)))).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "42nd", "111th", "214th"]);
+		expect(historyLine({ plays: 42 })).toBe("42nd play");
+		expect(historyLine({ plays: 214, firstHeard: "2021-03-04", artistRank: 1, year: 2026 })).toBe("214th play · first heard Mar 2021 · #1 artist in 2026");
+	});
+	test("an old tab ignores it: zod/mini's object strips a key it doesn't know", () => {
+		const { history: _, ...before } = SONG;
+		const oldTrackData = z.object(Object.fromEntries(Object.entries(track.schema.def.shape).filter(([k]) => k !== "history")));
+		expect(oldTrackData.parse(SONG)).toEqual(before);
+		expect(track.schema.parse({ ...SONG, future: { x: 1 } })).toEqual(SONG);
+	});
+	test("rejects a history it can't draw", () => {
+		const ok = (h: unknown) => track.schema.safeParse({ ...SONG, history: h }).success;
+		expect(ok({ plays: 0 })).toBe(false);
+		expect(ok({ plays: 1.5 })).toBe(false);
+		expect(ok({ plays: 3, firstHeard: "March 2021" })).toBe(false);
+		expect(ok({ plays: 3, artistRank: 0 })).toBe(false);
+	});
+});
+
+describe("wrapped@1", () => {
+	const ok = (d: unknown) => wrapped.schema.safeParse(d).success;
+	const YEAR = FIXTURES["wrapped@1"].full;
+	test("rejects what it can't draw", () => {
+		expect(ok({ ...YEAR, artists: [...YEAR.artists, { name: "a sixth", plays: 1 }] })).toBe(false);
+		expect(ok({ ...YEAR, tracks: [{ name: "", plays: 1 }] })).toBe(false);
+		expect(ok({ ...YEAR, lateNight: 1.2 })).toBe(false);
+		expect(ok({ ...YEAR, artists: [{ name: "x", plays: -1 }] })).toBe(false);
+	});
+	test("the lists, numbered, and the lines under them", () => {
+		const [artists, songs] = wrappedLists(YEAR);
+		expect(artists!.rows[0]).toEqual({ label: "01 The Shins", value: "612 plays" });
+		expect(songs!.rows[4]).toEqual({ label: "05 Supercut", value: "51 plays", detail: "Lorde" });
+		expect(wrappedLines(YEAR)).toEqual(["top album: Oh, Inverted World by The Shins", "late nights: 18% after midnight"]);
 	});
 });
