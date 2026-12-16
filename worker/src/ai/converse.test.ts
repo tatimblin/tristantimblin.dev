@@ -773,10 +773,10 @@ describe("reading his writing", () => {
 		);
 		const sent = two.fake.sent[0]!;
 		// What the model read on turn 2 before choosing: the abbreviated
-		// record, the system prompt's rule not to take back an answer, and
-		// quote's own description, both pointing at writing again.
+		// record (with its rule not to take back an answer) and quote's own
+		// description, both pointing at writing again.
 		expect(JSON.stringify(sent.messages)).toContain("Abbreviated:");
-		expect(sent.system[0]!.text).toContain("never take it back or correct it");
+		expect(JSON.stringify(sent.messages)).toContain("never take it back");
 		expect(sent.tools.find((t) => t.name === "quote")!.description).toContain("call writing with it again first");
 		// Re-read: the whole post is in the next request, Tailscale and all.
 		expect(JSON.stringify(two.fake.sent[1]!.messages.at(-1))).toContain("Tailscale");

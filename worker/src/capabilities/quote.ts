@@ -96,10 +96,8 @@ export const quote = defineCapability({
 	partOf: "posts",
 	topic: "what he's written",
 	hint: "what I've written",
-	route:
-		"After writing, call quote with the line that answers best, its post's slug and its exact words: the card is the quote. Then write one short line of your own with no quotation marks. A quote refused comes back with the reason: fix it and call quote again. Say only what the posts say.",
 	description:
-		"Shows lines from Tristan's posts as cards, after writing read them: each card is the post's own words with a link to read it there. Pass each line's post slug and its exact words (one unbroken run of at least five words, no ellipsis inside, never someone else's words the post quotes). A line that isn't the post's own words comes back as an error with the reason: fix it and call again. For another line of a post read in an earlier turn (kept abbreviated), call writing with it again first.",
+		"Shows lines from Tristan's posts as cards, after writing read them: each card is the post's own words with a link to read it there. Pass each line's post slug and its exact words (one unbroken run of at least five words, no ellipsis inside, never someone else's words the post quotes). A line that isn't the post's own words comes back as an error with the reason: fix it and call again. Then write one short line of your own, with no quotation marks: the card is the quote. For another line of a post read in an earlier turn (kept abbreviated), call writing with it again first.",
 	input,
 	trust: "own",
 	sources: [postsIndex],

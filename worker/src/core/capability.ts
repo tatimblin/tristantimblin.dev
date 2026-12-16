@@ -93,9 +93,6 @@ interface Capability<I extends Input = Input, R = unknown> {
 	hint: string;
 	/** For the model: when to call it, what it returns, the data's range. */
 	description: string;
-	/** The system prompt's sentence on which questions go to it, joined in
-	 *  the registry's order (ai/claude.ts system). */
-	route?: string;
 	/** A strict zod object, or one built from today's date (a closed list of
 	 *  recent months). Presentation fields are enums with defaults. */
 	input: I | ((today: string) => I);
@@ -118,7 +115,7 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  something: "view", the session's view (@whois/chat-protocol/session),
 	 *  which every page on its link shows. Not a topic: it isn't named in
 	 *  the opening, help or the prompt's topics, and needs no suggestion.
-	 *  Its route says when to call it. */
+	 *  Its description says when to call it. */
 	effect?: "view";
 	/** "third-party" when results carry strings Tristan didn't write (song
 	 *  titles): `run`'s result is cleaned (@whois/chat-protocol/sanitize) before anything
@@ -622,8 +619,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		checksQuotes: (name: string) => caps.get(name)?.quotes === true,
 		/** The capability topics, for a system prompt. */
 		topics: () => topical.map((c) => c.topic),
-		/** Each capability's `route`, in order, for a system prompt. */
-		routes: () => capabilities.flatMap((c) => (c.route ? [c.route] : [])),
 		/** The drawings capabilities stick on their widgets. */
 		stickers: new Set(capabilities.flatMap((c) => (c.sticker ? [c.sticker] : []))),
 	};

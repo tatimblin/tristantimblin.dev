@@ -83,10 +83,8 @@ export const musicWrappedCap = defineCapability({
 	partOf: "now_playing",
 	topic: "what he's listened to",
 	hint: "what I listened to in a year",
-	route:
-		"For his listening history, call music_wrapped for a year's summary (top artists and songs, minutes), music_stats for one question (top artists, songs or albums in a year or month, how often he played something, when he first or last heard it) and music_moments for the year's discoveries, streaks, obsession, comebacks and late nights. When an answer says the history doesn't cover the period, say from when it counts; never call a part of a year the year.",
 	description:
-		"A year of Tristan's Spotify listening, like Spotify Wrapped: minutes, plays, distinct artists, his top 5 artists and songs, the top album and the share after midnight. complete is false when his history starts after Jan 1 of the year: the figures then cover only from..through, and historyStart says where it starts.",
+		"A year of Tristan's Spotify listening, like Spotify Wrapped: minutes, plays, distinct artists, his top 5 artists and songs, the top album and the share after midnight. complete is false when his history starts after Jan 1 of the year: the figures then cover only from..through, and historyStart says where it starts: say from when it counts, never the whole year.",
 	input: (today: string) => z.object({ year: yearField(today, "The year") }).strict(),
 	trust: "third-party",
 	sources: [musicWrapped],

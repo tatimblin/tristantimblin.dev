@@ -47,7 +47,6 @@ export const configurePrompt = defineCapability({
 	hint: "the prompt line",
 	effect: "view",
 	description: `Switches this chat page's prompt line between its two Powerlevel10k looks: lean (the default: plain text, two lines) or rainbow (coloured segments, one line). The change goes to the conversation's session, so anyone with its link sees it, for ${HOURS} hours after the last change.`,
-	route: "When the visitor asks to change the prompt line (its look, lean or rainbow, or Powerlevel10k / p10k), call configure_prompt with the style.",
 	input: PromptInput,
 	trust: "own",
 	sources: [],

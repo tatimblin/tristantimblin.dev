@@ -1,5 +1,5 @@
-// Every capability the uploaded Tristan has, in the order the opening names
-// them and the system prompt gives their routes. Adding one is a file in
+// Every capability the uploaded Tristan has, in the order the opening and the
+// system prompt name them. Adding one is a file in
 // this folder and a line here. set_theme and configure_prompt, last, change
 // the session's view rather than telling a topic (their `effect`).
 
