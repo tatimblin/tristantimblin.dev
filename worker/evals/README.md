@@ -237,3 +237,12 @@ In `golden.ts`, an object in `GOLDEN`:
 - Run `bun test ./worker/evals`: the oracle (`stub.ts`) must still pass
   every case. If it can't answer the new one from its expectations alone,
   add an override there with the answer a good reply would give.
+
+## On headless Claude Code, without an API key
+
+`aptitude/` asks the single-turn cases of headless Claude Code (the
+`claude` CLI's login) playing the /chat model: production's system prompt
+and tools, served by an MCP server on the stub data, driven by aptitude,
+and graded with these same checks. It's how the prompt cut is measured
+(an A/B swaps in a lean prompt or lean tool descriptions). Not the
+production API call: see its README's caveats.
