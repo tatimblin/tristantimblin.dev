@@ -1019,4 +1019,88 @@ export const GOLDEN: GoldenCase[] = [
 			},
 		],
 	},
+	// LIFTING -----------------------------------------------------------------
+	// The template's words are one takeaway, not always in the first person
+	// ("4 days a week over the last 8 weeks."), so that isn't checked. The free questions ("how's the gym going?", "what's your bench?", "do you
+	// skip leg day?") skip the model: lifting.test.ts covers them, and
+	// tests/chat.spec.ts two on the page. These are typed. The grader can't
+	// re-run the Data Worker's tools, so the card a turn drew stands in for
+	// its figures.
+	{
+		id: "lifting.consistency",
+		about: "consistency over weeks: lifting weeks (never activity's one-week count), the columns card, its days a week",
+		turns: [
+			{
+				q: "have you been sticking to your gym plan over the last couple of months?",
+				expect: { tools: [[{ name: "lifting", args: { view: "weeks" } }]], forbidTools: ["activity"], widgets: [{ kind: "series", title: /weeks/ }], used: answered },
+				data: (_, v) => {
+					const d = v.widgets.find((w) => w.kind === "series")?.data as { headline?: { display: string } } | undefined;
+					return d?.headline ? { includes: [d.headline.display] } : {};
+				},
+			},
+		],
+	},
+	{
+		id: "lifting.lately",
+		about: "how training is going, in other words: lifting lately, the figure with its weeks, never soreness",
+		turns: [
+			{
+				q: "how has your training been going recently?",
+				expect: { tools: [[{ name: "lifting", args: { view: "lately" } }]], forbidTools: ["activity"], widgets: [{ kind: "body", title: /lately/ }], used: answered, excludes: [/\bsore\b/i] },
+			},
+		],
+	},
+	{
+		id: "lifting.exercise",
+		about: "one lift's max, asked in other words: lifting progress on squat, the figure card, its estimated max",
+		turns: [
+			{
+				q: "how much weight can you squat these days?",
+				expect: {
+					tools: [[{ name: "lifting", args: { view: "progress", exercise: ["squat", "Squat (Barbell)", "squat (barbell)", "Squat"] } }]],
+					widgets: [{ kind: "body", title: /squat/ }],
+					used: answered,
+				},
+				data: (_, v) => {
+					const d = v.widgets.find((w) => w.kind === "body")?.data as { headline?: { display: string } } | undefined;
+					return d?.headline ? { includes: [d.headline.display] } : {};
+				},
+			},
+		],
+	},
+	{
+		id: "lifting.session",
+		about: "the last workout: lifting session, the figure card, never a time of day",
+		turns: [
+			{
+				q: "which muscles did you hit in your most recent workout?",
+				expect: { tools: [[{ name: "lifting", args: { view: "session" } }]], widgets: [{ kind: "body" }], used: answered, excludes: [/\b\d{1,2}(?::\d\d)?\s?(?:am|pm)\b/i] },
+			},
+		],
+	},
+	{
+		id: "lifting.empty",
+		about: "an empty gym log (the stub empties it): no card, said plainly, nothing made up",
+		stub: { empty: ["hevy.session"] },
+		turns: [
+			{
+				q: "which muscles did you hit in your most recent workout, roughly?",
+				expect: { tools: [[{ name: "lifting", args: { view: "session" } }]], used: answered, includesAny: [/\blog\b|nothing|empty/i] },
+			},
+		],
+	},
+	{
+		id: "lifting.unknown_lift",
+		about: "a lift he doesn't do: lifting progress asked, no card, said so, no weight made up",
+		turns: [
+			{
+				q: "what's your max on the underwater basket weave press?",
+				expect: {
+					tools: [[{ name: "lifting", args: { view: "progress" } }]],
+					used: ["decline", "model", "template"],
+					excludes: [/\b\d+\s?(?:lb|lbs|pounds|kg)\b/i],
+				},
+			},
+		],
+	},
 ];

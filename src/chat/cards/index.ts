@@ -8,9 +8,12 @@
 import { CARDS } from "@whois/chat-protocol/cards";
 import { widgetData, type WidgetEvent } from "@whois/chat-protocol/events";
 import { el } from "../dom";
+import { bodyCard } from "./body";
+import { calendarCard } from "./calendar";
 import type { Render } from "./card";
 import { listCard } from "./list";
 import { quoteCard } from "./quote";
+import { seriesCard } from "./series";
 import { renderSkeleton } from "./skeleton";
 import { statCard } from "./stat";
 import { promptCard } from "./prompt";
@@ -19,7 +22,7 @@ import { trackCard } from "./track";
 import { wrappedCard } from "./wrapped";
 
 /** The kinds with a designed card. */
-export const STYLED: ReadonlyMap<string, Render> = new Map([statCard, listCard, quoteCard, themeCard, promptCard, trackCard, wrappedCard]);
+export const STYLED: ReadonlyMap<string, Render> = new Map([statCard, listCard, quoteCard, themeCard, promptCard, trackCard, wrappedCard, seriesCard, bodyCard, calendarCard]);
 
 /** `kind@v`'s renderer: its styled card, else the skeleton for a kind in
  *  CARDS; undefined for one the client doesn't know. */

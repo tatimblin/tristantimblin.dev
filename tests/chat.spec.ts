@@ -320,6 +320,53 @@ test.describe("/chat", () => {
 		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText(/listened for [\d,]+ minutes/);
 	});
 
+	test("how's the gym going, typed: free, the figure, then four weeks a row each in glyphs", async ({ page }) => {
+		await open(page);
+		await input(page).fill("how's the gym going?");
+		await input(page).press("Enter");
+		const card = widget(page, /^gym · worked lately/);
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		await expect(card).toHaveAttribute("data-kind", "body@1");
+		await expect(card.getByRole("img", { name: /^Muscle figure/ })).toBeVisible();
+		const cal = widget(page, /^gym · last 4 weeks/);
+		await expect(cal).toHaveAttribute("data-kind", "calendar@1");
+		const grid = cal.getByRole("img", { name: /^\d+ trained/ });
+		await expect(grid.locator(".chat-cal__row")).toHaveCount(5);
+		await expect(grid.locator(".chat-cal__row").first()).toHaveText("MTWTFSS");
+		// The heads sit over their cells: Monday's head and the first row's Monday share a left edge.
+		const head = await grid.locator(".chat-cal__row").nth(0).locator(".chat-cal__cell").first().boundingBox();
+		const day = await grid.locator(".chat-cal__row").nth(1).locator(".chat-cal__cell").first().boundingBox();
+		expect(Math.abs(head!.x - day!.x)).toBeLessThan(0.5);
+		await expect(cal).toContainText("weeks on plan");
+		await expect(turns(page).nth(0).locator(".chat-text").last()).not.toContainText(/sore/i);
+	});
+
+	test("a lift, typed: free, the muscle figure lit with its estimated max and line", async ({ page }) => {
+		await open(page);
+		await input(page).fill("what's your bench?");
+		await input(page).press("Enter");
+		const card = widget(page, /^gym · bench press/);
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		await expect(card).toHaveAttribute("data-kind", "body@1");
+		await expect(log(page).locator(".chat-tool").first()).toHaveText(/^▸ lifting\(/);
+		await expect(card.getByRole("img", { name: /^Muscle figure, worked: chest/ })).toBeVisible();
+		await expect(card.locator(".ds-figure")).toHaveText(/^\d+ lb$/);
+		await expect(card).toContainText("best set");
+		// The template's one line, not the model's (the stub's AI is off).
+		await expect(turns(page).nth(0).locator(".chat-text").last()).toHaveText(/^Estimated \d+ lb, from \d+ for \d+\.$/);
+	});
+
+	test("consistency, typed: free, a column a week out of five planned days", async ({ page }) => {
+		await open(page);
+		await input(page).fill("how consistent have you been at the gym?");
+		await input(page).press("Enter");
+		const card = widget(page, /^gym · last 8 weeks/);
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		await expect(card).toHaveAttribute("data-kind", "series@1");
+		await expect(card).toContainText("planned days");
+		await expect(turns(page).nth(0).locator(".chat-text").last()).toHaveText(/^[\d.]+ days a week over the last 8 weeks\.$/);
+	});
+
 	test("keyboard only: Tab to the prompt line, type, Enter", async ({ page }) => {
 		await open(page);
 		// From the top of the page, as a keyboard user arrives.

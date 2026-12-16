@@ -61,12 +61,18 @@ import KnobGroup from "@whois/design-system/KnobGroup";
 import Knob from "@whois/design-system/Knob";
 import ThemePage from "@whois/design-system/ThemePage";
 import { articlePath } from "../chat/sheet";
-import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
+import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import { mediumDate } from "@whois/chat-protocol/format";
 import { SHARED_FOR } from "@whois/chat-protocol/session";
 import { ART_PX, clock, position } from "../chat/cards/track";
 import { historyLine } from "@whois/chat-protocol/cards/track";
 import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
+import { columnHeight, seriesWords } from "@whois/chat-protocol/cards/series";
+import { figureLabel, lineEnds, liveLine } from "@whois/chat-protocol/cards/body";
+import { calendarWords, cellGlyph, cellOpacity, columnsOf, GLYPHS, labelWidth } from "@whois/chat-protocol/cards/calendar";
+import { columnLabel } from "../chat/cards/series";
+import { figureImg, figureLayers, layerStyle } from "../chat/cards/body";
+import { SPARK_H, SPARK_W, sparkGeometry } from "../chat/cards/spark";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -138,6 +144,36 @@ const twinView = (t: { kind: string; data: unknown }) => {
 	}
 	// The ranked lists and the lines under them, as the renderer builds them.
 	if (t.kind === "wrapped@1") return { ...d, lists: wrappedLists(d), lines: wrappedLines(d) };
+	// series@1 and body@1: the lines' geometry and words, the columns'
+	// squares, the figure's layers, as their renderers work them out.
+	if (t.kind === "series@1")
+		return {
+			...d,
+			rows: d.series.map((s: any) => ({ ...s, geo: sparkGeometry(s.points), words: seriesWords(s, d) })),
+			height: columnHeight(d),
+			words: seriesWords(d.series[0], d),
+		};
+	// calendar@1: its words, its labels' width, its heads, each cell's glyph and strength.
+	if (t.kind === "calendar@1")
+		return {
+			...d,
+			words: calendarWords(d),
+			labelStyle: `--cal-label:${labelWidth(d)}ch`,
+			heads: columnsOf(d),
+			grid: d.rows.map((r: any) => ({ label: r.label, cells: r.cells.map((c: any) => ({ state: c.state, glyph: cellGlyph(c), opacity: cellOpacity(c) })) })),
+		};
+	if (t.kind === "body@1") {
+		const ends = d.line && lineEnds(d.line);
+		return {
+			...d,
+			figLabel: figureLabel(d),
+			layers: figureLayers(d.groups),
+			liveText: d.live && liveLine(d.live.endedMinutesAgo),
+			ends,
+			geo: d.line && sparkGeometry(d.line.points),
+			lineWords: ends && `${ends[0]} to ${ends[1]}`,
+		};
+	}
 	if (t.kind === "prompt@1") return { title: "prompt", display: d.style, caption: d.shared ? SHARED_FOR : undefined };
 	return t.kind === "theme@1" ? { title: "theme", display: d.preset, caption: d.shared ? SHARED_FOR : undefined } : d;
 };
@@ -154,6 +190,19 @@ const chatTwins = [
 	{ key: "track-last", kind: "track@1", data: FIXTURES["track@1"].minimal },
 	{ key: "wrapped-year", kind: "wrapped@1", data: FIXTURES["wrapped@1"].full },
 	{ key: "wrapped-empty", kind: "wrapped@1", data: FIXTURES["wrapped@1"].minimal },
+	{ key: "series-lifts", kind: "series@1", data: FIXTURES["series@1"].full },
+	{ key: "series-weeks", kind: "series@1", data: VARIANTS["series@1"].weeks },
+	{ key: "series-one", kind: "series@1", data: VARIANTS["series@1"].oneLift },
+	{ key: "series-minimal", kind: "series@1", data: FIXTURES["series@1"].minimal },
+	{ key: "body-exercise", kind: "body@1", data: FIXTURES["body@1"].full },
+	{ key: "body-session", kind: "body@1", data: VARIANTS["body@1"].session },
+	{ key: "body-lately", kind: "body@1", data: VARIANTS["body@1"].lately },
+	{ key: "body-squat", kind: "body@1", data: VARIANTS["body@1"].squat },
+	{ key: "body-minimal", kind: "body@1", data: FIXTURES["body@1"].minimal },
+	{ key: "calendar-gym", kind: "calendar@1", data: FIXTURES["calendar@1"].full },
+	{ key: "calendar-minimal", kind: "calendar@1", data: FIXTURES["calendar@1"].minimal },
+	{ key: "calendar-softball", kind: "calendar@1", data: VARIANTS["calendar@1"].softball },
+	{ key: "calendar-bike", kind: "calendar@1", data: VARIANTS["calendar@1"].bike },
 	{ key: "list-byDay", kind: "list@1", data: FIXTURES["list@1"].full },
 	{
 		key: "list-links",
@@ -1426,6 +1475,117 @@ assertions:
 											</Blockquote>
 										) : t.kind === "list@1" ? (
 											<Readout items={d.items} empty="none" newTab />
+										) : t.kind === "series@1" ? (
+											<>
+												{(d.headline || d.stats?.length) && (
+													<div class="chat-hero">
+														{d.headline && <Figure unit={d.headline.unit} newTab>{d.headline.display}</Figure>}
+														{d.stats?.length && <Stats items={d.stats.map((s: { label: string; display: string }) => ({ label: s.label, value: s.display }))} />}
+													</div>
+												)}
+												{d.mode === "columns" ? (
+													<div class="chat-cols" role="img" aria-label={d.words}>
+														{d.series[0].points.map((p: { x: string; y: number }) => (
+															<span class="chat-cols__col">
+																{Array.from({ length: d.height }, (_, i) => <span class={i < p.y ? "chat-cols__cell is-on" : "chat-cols__cell"} />)}
+																<Mono variant="text" tone="tertiary" class="chat-cols__label">{columnLabel(p.x)}</Mono>
+															</span>
+														))}
+													</div>
+												) : (
+													<ul class="chat-lines ds-list-bare">
+														{d.rows.map((s: any) => (
+															<li class="chat-lines__row">
+																<span class="chat-lines__name">
+																	<Mono variant="text" tone="primary">{s.label}</Mono>
+																	{s.sub && <Mono variant="text" tone="secondary">{s.sub}</Mono>}
+																</span>
+																<svg class="chat-spark" viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" role="img" aria-label={s.words}>
+																	<line class="chat-spark__base" x1="0" x2={String(SPARK_W)} y1={s.geo.base} y2={s.geo.base} vector-effect="non-scaling-stroke" />
+																	<polyline class="chat-spark__line" points={s.geo.line} fill="none" vector-effect="non-scaling-stroke" />
+																	<path class="chat-spark__dot" d={s.geo.dot} vector-effect="non-scaling-stroke" />
+																</svg>
+																{s.gain && (
+																	<span class="chat-lines__gain">
+																		<Mono variant="value" tone="accent">{s.gain.display}</Mono>
+																		<Mono variant="text" tone="secondary">{`${s.gain.from} → ${s.gain.to}`}</Mono>
+																	</span>
+																)}
+															</li>
+														))}
+													</ul>
+												)}
+											</>
+										) : t.kind === "calendar@1" ? (
+											<>
+												<div class="chat-cal" role="img" aria-label={d.words} style={d.labelStyle}>
+													<p class="chat-cal__row">
+														<span class="chat-cal__label" />
+														{d.heads.map((c: string) => <span class="chat-cal__cell is-head">{c}</span>)}
+													</p>
+													{d.grid.map((r: { label: string; cells: { state: string; glyph: string; opacity?: number }[] }) => (
+														<p class="chat-cal__row">
+															<span class="chat-cal__label">{r.label}</span>
+															{r.cells.map((c) => <span class={`chat-cal__cell is-${c.state}`} style={c.opacity !== undefined ? `opacity:${c.opacity}` : undefined}>{c.glyph}</span>)}
+														</p>
+													))}
+												</div>
+												{d.legend?.length && (
+													<p class="chat-cal__legend">
+														{d.legend.map((l: { state: keyof typeof GLYPHS; label: string }) => (
+															<span class="chat-cal__key"><span class={`chat-cal__cell is-${l.state}`}>{GLYPHS[l.state]}</span>{l.label}</span>
+														))}
+													</p>
+												)}
+												{d.stats?.length && (
+													<div class="chat-hero">
+														<Stats items={d.stats.map((s: { label: string; display: string }) => ({ label: s.label, value: s.display }))} />
+													</div>
+												)}
+											</>
+										) : t.kind === "body@1" ? (
+											<>
+												<div class="chat-body">
+													<div class="chat-figure" role="img" aria-label={d.figLabel}>
+														<img {...figureImg("base")} class="chat-figure__img chat-figure__base" />
+														{d.layers.map((l: { layer: string; opacity: number }) => (
+															<span class="chat-figure__layer" style={layerStyle(l.layer, l.opacity)} />
+														))}
+													</div>
+													<div class="chat-body__side">
+														{d.liveText && <Mono as="p" variant="text" tone="accent">{d.liveText}</Mono>}
+														{(d.headline || d.stats?.length) && (
+															<div class="chat-hero">
+																{d.headline && <Figure unit={d.headline.unit} newTab>{d.headline.display}</Figure>}
+																{d.stats?.length && <Stats items={d.stats.map((s: { label: string; display: string }) => ({ label: s.label, value: s.display }))} />}
+															</div>
+														)}
+														{d.legend?.length && (
+															<dl class="chat-legend">
+																{d.legend.map((l: { label: string; value: string; hot?: boolean }) => (
+																	<div>
+																		<Mono as="dt" tone="tertiary">{l.label}</Mono>
+																		<Mono as="dd" variant="text" tone={l.hot ? "accent" : undefined}>{l.value}</Mono>
+																	</div>
+																))}
+															</dl>
+														)}
+													</div>
+												</div>
+												{d.geo && (
+													<svg class="chat-spark chat-spark--wide" viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" role="img" aria-label={d.lineWords}>
+														<line class="chat-spark__base" x1="0" x2={String(SPARK_W)} y1={d.geo.base} y2={d.geo.base} vector-effect="non-scaling-stroke" />
+														<polyline class="chat-spark__line" points={d.geo.line} fill="none" vector-effect="non-scaling-stroke" />
+														<path class="chat-spark__dot" d={d.geo.dot} vector-effect="non-scaling-stroke" />
+													</svg>
+												)}
+												{d.ends && (
+													<p class="chat-axis">
+														<Mono variant="text" tone="tertiary">{d.ends[0]}</Mono>
+														<Mono variant="text" tone="tertiary">{d.ends[1]}</Mono>
+													</p>
+												)}
+											</>
 										) : t.kind === "track@1" ? (
 											<div class="chat-track__head">
 												{d.art && <img class="chat-track__art" src={d.art} alt="" width={ART_PX} height={ART_PX} loading="lazy" decoding="async" />}

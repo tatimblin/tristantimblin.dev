@@ -5,22 +5,9 @@
 import { addDays } from "@whois/domain/time";
 import { MONTHS } from "../../lib/format";
 
-/** The figure's layers, one image each over public/hevy/base.webp. */
-export const LAYERS = [
-	"biceps",
-	"triceps",
-	"shoulders",
-	"chest",
-	"traps",
-	"lats",
-	"abdominals",
-	"obliques",
-	"glutes",
-	"quadriceps",
-	"hamstrings",
-	"calves",
-] as const;
-export type Layer = (typeof LAYERS)[number];
+/** The figure's layers, one image each over public/hevy/base.webp: shared
+ *  with /chat's body@1 card. */
+export { LAYERS, type Layer } from "@whois/domain/hevy-figure";
 
 // ── Dates ────────────────────────────────────────────────────────────────
 

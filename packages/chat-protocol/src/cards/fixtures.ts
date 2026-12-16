@@ -4,9 +4,16 @@
 // CARDS to them, so a new kind isn't done until it has both.
 
 import type { z } from "zod";
+import { addDays } from "@whois/domain/time";
+import type { BodyData } from "./body";
+import type { CalendarCell, CalendarData } from "./calendar";
+
+/** "off on miss …": a row's cells by state. */
+const cells = (states: string): CalendarCell[] => states.split(" ").map((state) => ({ state: state as CalendarCell["state"] }));
 import type { FilmData } from "./film";
 import type { ListData } from "./list";
 import type { QuoteLineData } from "./quote";
+import type { SeriesData } from "./series";
 import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
 import type { PromptData } from "./prompt";
@@ -18,6 +25,12 @@ interface Fixture<T> {
 	full: T;
 	minimal: T;
 }
+
+/** A point a week from the Monday `from`, one per value. */
+const weekly = (from: string, ys: number[]) => ys.map((y, i) => ({ x: addDays(from, 7 * i), y }));
+
+/** Bench press's estimated max by week, Sep 21 to Dec 7. */
+const BENCH = weekly("2026-09-21", [195, 200, 200, 205, 205, 210, 205, 215, 215, 220, 220, 225]);
 
 export const FIXTURES = {
 	"stat@1": {
@@ -176,4 +189,209 @@ export const FIXTURES = {
 		},
 		minimal: { title: "spotify · since Dec 12", display: "0", artists: [], tracks: [] },
 	} satisfies Fixture<WrappedData>,
+	"series@1": {
+		full: {
+			name: "hevy",
+			title: "gym · lifts, last 6 months",
+			series: [
+				{
+					label: "bench press",
+					sub: "barbell",
+					points: weekly("2026-06-22", [185, 185, 190, 195, 195, 200, 200, 205, 205, 210, 205, 215, 215, 220, 220, 225]),
+					gain: { display: "+40 lb", from: "185", to: "225" },
+				},
+				{
+					label: "squat",
+					sub: "barbell",
+					points: weekly("2026-06-22", [225, 230, 235, 235, 240, 245, 250, 250, 255, 255, 260, 265, 265, 270, 270, 275]),
+					gain: { display: "+50 lb", from: "225", to: "275" },
+				},
+				{
+					label: "overhead press",
+					sub: "dumbbell",
+					points: weekly("2026-06-22", [45, 45, 50, 50, 50, 50, 55, 55, 55, 55, 55, 60, 60, 60, 60, 60]),
+					gain: { display: "+15 lb", from: "45", to: "60" },
+				},
+			],
+			mode: "line",
+			caption: "Jun 22 – Dec 13",
+		},
+		minimal: {
+			name: "bike",
+			title: "bay wheels · miles a week",
+			series: [{ label: "miles", points: weekly("2026-11-02", [4.2, 0, 7.1, 12.3]) }],
+			mode: "line",
+			caption: "Nov 2 – Nov 29",
+		},
+	} satisfies Fixture<SeriesData>,
+	"body@1": {
+		full: {
+			name: "hevy",
+			title: "gym · bench press",
+			groups: [
+				{ group: "chest", level: 1 },
+				{ group: "triceps", level: 0.55 },
+				{ group: "shoulders", level: 0.55 },
+			],
+			legend: [
+				{ label: "works", value: "chest", hot: true },
+				{ label: "helps", value: "triceps, shoulders" },
+			],
+			headline: { display: "225", unit: "lb" },
+			stats: [
+				{ label: "best set", display: "185 × 6" },
+				{ label: "since Sep", display: "+30 lb" },
+			],
+			line: { points: BENCH, from: "195", to: "225" },
+			live: { endedMinutesAgo: 35 },
+			caption: "Sep 21 – Dec 13",
+		},
+		minimal: { name: "hevy", title: "gym · last session", groups: [] },
+	} satisfies Fixture<BodyData>,
+	"calendar@1": {
+		full: {
+			name: "hevy",
+			title: "gym · last 4 weeks",
+			columns: ["M", "T", "W", "T", "F", "S", "S"],
+			rows: [
+				{ label: "Nov 23", cells: cells("off on on miss on on off") },
+				{ label: "Nov 30", cells: cells("off on on on on on off") },
+				{ label: "Dec 7", cells: cells("off on on on on on off") },
+				{ label: "Dec 14", cells: cells("off on today future future future future") },
+			],
+			legend: [
+				{ state: "on", label: "trained" },
+				{ state: "miss", label: "missed" },
+			],
+			stats: [
+				{ label: "planned days", display: "15/16" },
+				{ label: "weeks on plan", display: "2" },
+			],
+			caption: "Nov 23 – Dec 16",
+		},
+		minimal: { name: "github", title: "github · this week", rows: [{ label: "Dec 14", cells: cells("on on today future future future future") }], caption: "Dec 14 – Dec 16" },
+	} satisfies Fixture<CalendarData>,
 } satisfies Record<string, Fixture<unknown>>;
+
+/** More shapes a kind takes, by `kind@v` and a name, beyond its fixtures:
+ *  the catalogue (src/pages/design-system.astro) draws each, and
+ *  cards.test.ts parses them. */
+export const VARIANTS = {
+	"series@1": {
+		weeks: {
+			name: "hevy",
+			title: "gym · last 8 weeks",
+			headline: { display: "3.9", unit: "days a week" },
+			stats: [
+				{ label: "planned days", display: "30/40" },
+				{ label: "weeks on plan", display: "2" },
+			],
+			series: [{ label: "planned days hit", points: weekly("2026-10-19", [4, 4, 4, 3, 4, 1, 5, 5]) }],
+			mode: "columns",
+			target: 5,
+			caption: "Oct 19 – Dec 13",
+		},
+		oneLift: {
+			name: "hevy",
+			title: "gym · deadlift",
+			series: [{ label: "deadlift", sub: "barbell", points: BENCH.map((p) => ({ ...p, y: p.y + 90 })), gain: { display: "+30 lb", from: "285", to: "315" } }],
+			mode: "line",
+			caption: "Sep 21 – Dec 13",
+		},
+	},
+	"body@1": {
+		session: {
+			name: "hevy",
+			title: "gym · today",
+			groups: [
+				{ group: "quadriceps", level: 1 },
+				{ group: "hamstrings", level: 1 },
+				{ group: "glutes", level: 1 },
+				{ group: "calves", level: 1 },
+				{ group: "abdominals", level: 0.55 },
+			],
+			legend: [
+				{ label: "worked", value: "quads, hamstrings, glutes, calves", hot: true },
+				{ label: "a little", value: "abs" },
+			],
+			stats: [{ label: "work sets", display: "19" }],
+			live: { endedMinutesAgo: 35 },
+			caption: "Dec 16",
+		},
+		lately: {
+			name: "hevy",
+			title: "gym · worked lately",
+			groups: [
+				{ group: "chest", level: 1 },
+				{ group: "shoulders", level: 1 },
+				{ group: "biceps", level: 0.55 },
+				{ group: "lats", level: 0.55 },
+				{ group: "upper_back", level: 0.55 },
+				{ group: "triceps", level: 0.25 },
+				{ group: "quadriceps", level: 0.25 },
+			],
+			headline: { display: "275", unit: "lb" },
+			legend: [{ label: "new best", value: "squat · Dec 12", hot: true }],
+			caption: "Dec 16",
+		},
+		squat: {
+			name: "hevy",
+			title: "gym · squat",
+			groups: [
+				{ group: "quadriceps", level: 1 },
+				{ group: "glutes", level: 0.55 },
+				{ group: "hamstrings", level: 0.55 },
+			],
+			headline: { display: "275", unit: "lb" },
+			stats: [{ label: "best set", display: "225 × 8" }],
+			line: { points: BENCH.map((p) => ({ ...p, y: p.y + 50 })), from: "245", to: "275" },
+			caption: "Sep 21 – Dec 13",
+		},
+	},
+	"calendar@1": {
+		/** A season a row, a game a cell: won and lost marked, byes and games to come off. */
+		softball: {
+			name: "volo",
+			title: "softball · seasons",
+			columns: ["1", "2", "3", "4", "5", "6", "7", "8"],
+			rows: [
+				{
+					label: "Sum '26",
+					cells: [
+						{ state: "on", mark: "W" },
+						{ state: "miss", mark: "L" },
+						{ state: "on", mark: "W" },
+						{ state: "off" },
+						{ state: "on", mark: "W" },
+						{ state: "on", mark: "W" },
+						{ state: "miss", mark: "L" },
+						{ state: "on", mark: "W" },
+					],
+				},
+				{
+					label: "Fall '26",
+					cells: [{ state: "miss", mark: "L" }, { state: "on", mark: "W" }, { state: "on", mark: "W" }, { state: "today" }, { state: "future" }, { state: "future" }, { state: "future" }, { state: "future" }],
+				},
+			],
+			legend: [
+				{ state: "on", label: "won" },
+				{ state: "miss", label: "lost" },
+			],
+			stats: [{ label: "record", display: "7–3" }],
+			caption: "Jun 4 – Dec 16",
+		},
+		/** Bike days: a week a row, each day as strong as its miles. */
+		bike: {
+			name: "bike",
+			title: "bay wheels · last 3 weeks",
+			rows: [
+				{ label: "Nov 30", cells: [{ state: "on", level: 0.4 }, { state: "off" }, { state: "on", level: 1 }, { state: "off" }, { state: "on", level: 0.2 }, { state: "off" }, { state: "off" }] },
+				{ label: "Dec 7", cells: [{ state: "on", level: 0.6 }, { state: "off" }, { state: "on", level: 0.3 }, { state: "off" }, { state: "on", level: 0.8 }, { state: "on", level: 0.1 }, { state: "off" }] },
+				{ label: "Dec 14", cells: [{ state: "on", level: 0.5 }, { state: "off" }, { state: "today" }, { state: "future" }, { state: "future" }, { state: "future" }, { state: "future" }] },
+			],
+			legend: [{ state: "on", label: "rode" }],
+			stats: [{ label: "rides", display: "9" }],
+			caption: "Nov 30 – Dec 16",
+		},
+	},
+} satisfies { "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData>; "calendar@1": Record<string, CalendarData> };

@@ -35,3 +35,30 @@ exports[`track@1 text: written, deterministic, pinned 2`] = `"spotify · last pl
 exports[`wrapped@1 text: written, deterministic, pinned 1`] = `"spotify · 2026 wrapped: 41,280 min. plays: 12,904, artists: 1,021, new: 312. top artists: 1. The Shins (612 plays), 2. Mitski (540 plays), 3. Big Thief (411 plays), 4. Olivia Dean (380 plays), 5. Lorde (301 plays). top songs: 1. New Slang by The Shins (98 plays), 2. Nobody by Mitski (77 plays), 3. Dive by Olivia Dean (70 plays), 4. Simulation Swarm by Big Thief (64 plays), 5. Supercut by Lorde (51 plays). top album: Oh, Inverted World by The Shins. late nights: 18% after midnight. Jan 1 – Dec 15"`;
 
 exports[`wrapped@1 text: written, deterministic, pinned 2`] = `"spotify · since Dec 12: 0. top artists: none. top songs: none"`;
+
+exports[`series@1 text: written, deterministic, pinned 1`] = `"gym · lifts, last 6 months. bench press, barbell: 185 to 225 (+40 lb). squat, barbell: 225 to 275 (+50 lb). overhead press, dumbbell: 45 to 60 (+15 lb). Jun 22 – Dec 13"`;
+
+exports[`series@1 text: written, deterministic, pinned 2`] = `"bay wheels · miles a week. miles: 4.2 to 12.3. Nov 2 – Nov 29"`;
+
+exports[`body@1 text: written, deterministic, pinned 1`] = `"gym · bench press: 225 lb. just finished · 35 min ago. best set: 185 × 6, since Sep: +30 lb. works: chest; helps: triceps, shoulders. Sep 21 · 195 to Dec 7 · 225. Sep 21 – Dec 13"`;
+
+exports[`body@1 text: written, deterministic, pinned 2`] = `"gym · last session. nothing worked"`;
+
+exports[`calendar@1 text: written, deterministic, pinned 1`] = `
+"gym · last 4 weeks
+        M T W T F S S
+Nov 23  · ■ ■ □ ■ ■ ·
+Nov 30  · ■ ■ ■ ■ ■ ·
+Dec 7   · ■ ■ ■ ■ ■ ·
+Dec 14  · ■ ▣ · · · ·
+■ trained  □ missed
+planned days: 15/16, weeks on plan: 2
+Nov 23 – Dec 16"
+`;
+
+exports[`calendar@1 text: written, deterministic, pinned 2`] = `
+"github · this week
+        M T W T F S S
+Dec 14  ■ ■ ▣ · · · ·
+Dec 14 – Dec 16"
+`;

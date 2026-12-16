@@ -8,6 +8,7 @@
 // renders the last day's and hands the rest to ./client.ts, which only looks
 // it up as the chart is scrubbed.
 import { listOf } from "@whois/chat-protocol/format";
+import { GROUP_LAYERS, groupName, HEAT_FULL, HEAT_OFF, heatLevel, layerOpacity } from "@whois/domain/hevy-figure";
 import { addDays } from "@whois/domain/time";
 import data from "../../data/hevy.json";
 import {
@@ -24,23 +25,9 @@ import {
 
 export { LAYERS, type Layer };
 
-/** Hevy's muscle groups → the layers they light. Groups with no layer on the
- *  figure (forearms, lower back, full body, cardio…) are left out; so is
- *  their heat, in @whois/domain/hevy (FIGURE_GROUPS, the same keys). */
-export const GROUP_LAYERS: Record<string, readonly Layer[]> = {
-	shoulders: ["shoulders"],
-	chest: ["chest"],
-	biceps: ["biceps"],
-	triceps: ["triceps"],
-	lats: ["lats"],
-	upper_back: ["traps"],
-	traps: ["traps"],
-	abdominals: ["abdominals", "obliques"],
-	quadriceps: ["quadriceps"],
-	hamstrings: ["hamstrings"],
-	glutes: ["glutes"],
-	calves: ["calves"],
-};
+/** Hevy's muscle groups → the layers they light, shared with /chat's
+ *  body@1 card (@whois/domain/hevy-figure). */
+export { GROUP_LAYERS };
 
 // ── Heat ─────────────────────────────────────────────────────────────────
 // Each day's `heat` is each Hevy group's decayed work sets (rules.ts
@@ -48,19 +35,9 @@ export const GROUP_LAYERS: Record<string, readonly Layer[]> = {
 // lights a layer by it, in Hevy's own blue, fully at HEAT_FULL; a layer under
 // HEAT_OFF is left off, so a neglected muscle is just the grey body.
 
-/** About twenty fresh sets light a muscle fully: few enough that a trained
- *  group reads hot, enough that the upper body is not pinned at full every
- *  day and scrubbing the weeks visibly changes it. */
-export const HEAT_FULL = 20;
-/** Below this level a layer is not drawn at all. */
-export const HEAT_OFF = 0.06;
-/** Three steps, so a glance reads hot, warm and cooling apart: a layer is
- *  full from HEAT_HOT, half from HEAT_WARM, faint below that. */
-const HEAT_WARM = 0.2;
-const HEAT_HOT = 0.45;
-
-/** A heat as a layer's level, 0–1. */
-export const heatLevel = (heat: number) => (heat > 0 ? Math.min(1, heat / HEAT_FULL) : 0);
+// HEAT_FULL, HEAT_OFF, heatLevel and layerOpacity live with the figure
+// (@whois/domain/hevy-figure), so /chat's body@1 card lights the same steps.
+export { HEAT_FULL, HEAT_OFF, heatLevel, layerOpacity };
 
 /** Each layer's level, in LAYERS order. A layer two groups feed (traps:
  *  upper_back and traps) takes the hotter, not the sum: one set is often
@@ -76,11 +53,6 @@ export function heatLayers(heat: Record<string, number>): Partial<Record<Layer, 
 	);
 }
 
-/** A lit layer's opacity, in three steps: faint (cooling), half (warm),
- *  full (hot). A smooth ramp put every worked muscle near full. */
-export const layerOpacity = (level: number) =>
-	level >= HEAT_HOT ? 1 : level >= HEAT_WARM ? 0.55 : level >= HEAT_OFF ? 0.25 : 0;
-
 /** A day's figure: each layer's opacity, in LAYERS order (0 = off). */
 export const dayFigure = (heat: Record<string, number>): number[] => {
 	const levels = heatLayers(heat);
@@ -89,13 +61,6 @@ export const dayFigure = (heat: Record<string, number>): number[] => {
 
 // ── Words ────────────────────────────────────────────────────────────────
 
-/** Groups as a sentence says them. */
-const GROUP_NAMES: Record<string, string> = {
-	upper_back: "upper back",
-	abdominals: "abs",
-	quadriceps: "quads",
-};
-const groupName = (g: string) => GROUP_NAMES[g] ?? g.replace(/_/g, " ");
 /** "a", "a and b", "a, b and c". */
 
 /** The figure's regions, for the alt's "legs cooling". */
