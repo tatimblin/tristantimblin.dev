@@ -360,7 +360,7 @@ function liftingWidget(r: LiftingResult) {
 						/^[a-z][a-z_]*$/.test(g.group),
 					),
 					headline: { display: String(peak(e)), unit: "lb" },
-					stats: [{ label: "best set", display: `${e.best.weight} × ${e.best.reps}` }, ...(e.weeks.length > 1 ? [{ label: "gain", display: gainWords(e.gain) }] : [])],
+					stats: [{ label: "best set", display: `${e.best.weight} × ${e.best.reps}` }, ...(e.weeks.length > 1 ? [{ label: `since ${shortDate(e.weeks[0]!.from)}`, display: gainWords(e.gain) }] : [])],
 					line: { points: e.weeks.map((w) => ({ x: w.from, y: w.max })), from: String(first.max), to: String(last.max) },
 					caption: span(first.from, r.through),
 				});
