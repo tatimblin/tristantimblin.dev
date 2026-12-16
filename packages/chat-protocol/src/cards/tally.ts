@@ -1,8 +1,8 @@
 // kind "tally" v1: one count over a period (days at the gym this week, rides
 // last month, commits in the last 7 days, plays this year), its unit, the
 // window the source really covered, and optionally a like-for-like
-// comparison, a target and a few secondary figures. The generic card the
-// `activity` tool draws for every source.
+// comparison, a target and a few secondary figures. The generic count card:
+// lifting's count view and the code tool draw it (worker/src/capabilities/counts.ts).
 //
 // The count is kept twice: `value`, a number the page can draw from, and
 // `display`, the same figure formatted (format.ts), which the text,

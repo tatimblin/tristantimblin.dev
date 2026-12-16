@@ -46,6 +46,7 @@ function hevyWeeks(today: string, n: number) {
 			effort: trained.length * 1.5,
 			plannedDays: planned.length,
 			plannedDaysHit: planned.filter((d) => TRAINS.has(weekday(d))).length,
+			days: trained.map((day) => ({ day, workouts: 1, workSets: 18 })),
 		};
 	});
 	return { through, plan: "Tuesday to Saturday", weeks };

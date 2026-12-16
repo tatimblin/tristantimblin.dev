@@ -119,11 +119,11 @@ export function bestAnswer(d: Data, key: string): Expect {
 
 const answered: Expect["used"] = ["model", "template"];
 
-/** The activity tool's call: a source, its measures, its periods. */
-const act = (source: string, measure: string | string[], period: string | string[], view?: string | string[]): CallMatch => ({
-	name: "activity",
-	args: { source, measure, period, ...(view ? { view } : {}) },
-});
+/** A gym count: lifting's count view, its measures, its periods. */
+const gymCount = (measure: string | string[], period: string | string[]): CallMatch => ({ name: "lifting", args: { view: "count", measure, period } });
+
+/** A GitHub count: the code tool, its measures, its periods. */
+const codeCount = (measure: string | string[], period: string | string[]): CallMatch => ({ name: "code", args: { measure, period } });
 
 /** A count answered from the tally card it drew: its figure in the words.
  *  The Data Worker's figures aren't the eval's to work out, so the card the
@@ -424,42 +424,44 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 
-	// COUNTS (activity, the tally card) --------------------------------------
+	// COUNTS (the tally card: lifting's count view, code) ----------------------
+	// Each topic's own tool counts it: the gym is lifting's, GitHub is code's,
+	// Bay Wheels rides in a month are rides'.
 	{
-		id: "activity.gym_week",
-		about: "days at the gym this week: activity on gym, this week, the tally card and its figure",
+		id: "lifting.count_week",
+		about: "days at the gym this week: lifting count, this week, the tally card and its figure",
 		turns: [
 			{
 				q: "how often did you train this week?",
-				expect: { tools: [[act("gym", ["days", "workouts"], "this_week")]], used: answered, firstPerson: true },
+				expect: { tools: [[gymCount(["days", "workouts"], "this_week")]], used: answered, firstPerson: true },
 				data: (_, v) => tallyAnswer(v),
 			},
 		],
 	},
 	{
-		id: "activity.code_week",
-		about: "GitHub commits lately: activity on code, a week-ish period, the tally card and its figure",
+		id: "lifting.count_month",
+		about: "days at the gym this month: lifting count by the calendar month, the tally card and its figure",
+		turns: [
+			{
+				q: "how many days did you go to the gym this month?",
+				expect: { tools: [[gymCount("days", "this_month")]], used: answered, firstPerson: true },
+				data: (_, v) => tallyAnswer(v),
+			},
+		],
+	},
+	{
+		id: "code.week",
+		about: "GitHub commits lately: code, a week-ish period, the tally card and its figure",
 		turns: [
 			{
 				q: "how many commits did you push this week?",
-				expect: { tools: [[act("code", ["contributions", "days"], ["this_week", "last_7_days"])]], used: answered, firstPerson: true },
+				expect: { tools: [[codeCount(["contributions", "days"], ["this_week", "last_7_days"])]], used: answered, firstPerson: true },
 				data: (_, v) => tallyAnswer(v),
 			},
 		],
 	},
 	{
-		id: "activity.bike_month",
-		about: "Bay Wheels rides this month: activity on bike, this month, the tally card and its figure",
-		turns: [
-			{
-				q: "how many bike rides have you taken this month?",
-				expect: { tools: [[act("bike", "rides", "this_month")]], used: answered, firstPerson: true },
-				data: (_, v) => tallyAnswer(v),
-			},
-		],
-	},
-	{
-		id: "activity.none",
+		id: "code.none",
 		about: "an empty GitHub log (the stub empties it): no tally card, said plainly, no count made up; skipped when the log has the week",
 		// GitHub's, as its empty answer names no date: the grader can't re-run a
 		// Data Worker tool, so a date in the words would have nothing to ground it.
@@ -467,18 +469,22 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how many contributions did you make on github last week?",
-				expect: { tools: [[act("code", ["contributions", "days"], ["last_week", "last_7_days"])]], used: answered, firstPerson: true },
+				expect: { tools: [[codeCount(["contributions", "days"], ["last_week", "last_7_days"])]], used: answered, firstPerson: true },
 				data: (_, v) => (v.widgets.some((x) => x.kind === "tally") ? { skip: "the GitHub log has the week today" } : { includesAny: [/\blog\b|nothing|empty/i] }),
 			},
 		],
 	},
 	{
-		id: "activity.refused",
-		about: "a pair activity refuses (gym by the month): asked, refused, and said it counts weeks, never a month's figure",
+		id: "rides.month_count",
+		about: "Bay Wheels rides this month, as a count: rides for this month, its number of rides",
 		turns: [
 			{
-				q: "how many days did you go to the gym this month?",
-				expect: { tools: [[{ name: "activity", args: { source: "gym" } }]], used: answered, firstPerson: true, includesAny: [/\bweeks?\b/i] },
+				q: "how many bike rides have you taken this month?",
+				expect: { used: answered, firstPerson: true, forbidTools: ["lifting", "code"] },
+				data: (d) => {
+					const m = d.rides({ month: d.today.slice(0, 7) }).month;
+					return { tools: [[month(d.today.slice(0, 7))]], ...(m?.known ? { includes: [num(m.rides)] } : { includesAny: [/\blog\b|nothing|haven't/i] }) };
+				},
 			},
 		],
 	},
@@ -1028,11 +1034,11 @@ export const GOLDEN: GoldenCase[] = [
 	// its figures.
 	{
 		id: "lifting.consistency",
-		about: "consistency over weeks: lifting weeks (never activity's one-week count), the columns card, its days a week",
+		about: "consistency over weeks: lifting weeks (never a one-week count), the columns card, its days a week",
 		turns: [
 			{
 				q: "have you been sticking to your gym plan over the last couple of months?",
-				expect: { tools: [[{ name: "lifting", args: { view: "weeks" } }]], forbidTools: ["activity"], widgets: [{ kind: "series", title: /weeks/ }], used: answered },
+				expect: { tools: [[{ name: "lifting", args: { view: "weeks" } }]], widgets: [{ kind: "series", title: /weeks/ }], used: answered },
 				data: (_, v) => {
 					const d = v.widgets.find((w) => w.kind === "series")?.data as { headline?: { display: string } } | undefined;
 					return d?.headline ? { includes: [d.headline.display] } : {};
@@ -1046,7 +1052,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how has your training been going recently?",
-				expect: { tools: [[{ name: "lifting", args: { view: "lately" } }]], forbidTools: ["activity"], widgets: [{ kind: "body", title: /lately/ }], used: answered, excludes: [/\bsore\b/i] },
+				expect: { tools: [[{ name: "lifting", args: { view: "lately" } }]], widgets: [{ kind: "body", title: /lately/ }], used: answered, excludes: [/\bsore\b/i] },
 			},
 		],
 	},

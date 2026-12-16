@@ -9,7 +9,7 @@ Tristan's drawings, slapped on the widget its `target` names), from the shared c
 reducer, sanitizing and the card kinds, shared with the page) are the
 protocol, rules included.
 
-Eight capabilities, each one file in `src/capabilities/` (its tool,
+The capabilities, each one file in `src/capabilities/` (its tool,
 template sentence, card, suggestions and sticker), listed in
 `src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
 the tool definitions, dispatch, suggestions, the opening's links and the
@@ -19,9 +19,11 @@ in the opening (its first suggestion) and a line in help and the prompt.
 
 - **rides**: Bay Wheels totals, months, weeks and best days, from the Data
   Worker's bike tools (`totals`, `months`, `week`, `best`).
-- **activity**: how many times he did something over a period (the gym,
-  GitHub contributions, Bay Wheels rides a month), one `tally@1` card, an
-  adapter per Data Worker source.
+- **lifting**: the gym, from the Data Worker's hevy tools, one view a
+  question: `count` (days trained or workouts in a calendar week or month,
+  a `tally@1` card), `weeks`, `focus`, `session`, `lately`, `progress`.
+- **code**: GitHub contributions or active days in a week or a rolling 7 or
+  30 days, a `tally@1` card, from the Data Worker's github tools.
 - **movies**: what he's booked to see or has seen at AMC, a `film@1` card a
   film, from the Data Worker's amc tools.
 - **now_playing**: one read of the spotify-stream-player feed, a `track@1`
@@ -149,7 +151,9 @@ Rules:
 - A capability never touches `src/ai/claude.ts`.
 - Empty is `none(text, note, facts)`; `null` means only that a load threw
   (`toText(null)` says it can't reach it).
-- A count over a period is an `activity` adapter, not a new capability.
+- One tool per topic: a count over a period is a view of its topic's tool
+  (lifting `count`, code, rides' months), drawn with `tally@1` where it's a
+  count (`src/capabilities/counts.ts`); never a cross-topic tool.
 
 A new card kind: the recipe at the top of
 `packages/chat-protocol/src/cards/define.ts`.

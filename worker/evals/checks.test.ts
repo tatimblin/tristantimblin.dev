@@ -203,6 +203,10 @@ describe("grade: each check passes and fails", () => {
 		fails((await run(answer({ text: "It was 112.3 miles." }), {})).checks, "grounded");
 		// With no tool, names too.
 		expect(fails((await run(answer({ text: "I studied at Stanford." }), {})).checks, "grounded")).toContain("Stanford");
+		// A greeting may say what it can talk about, as help does; "Ask" isn't a name. Still never an invented one.
+		passes((await run(answer({ text: "Hey there! Ask me about my rides, music, lifting, movies or writing." }), {})).checks, "grounded");
+		passes((await run(answer({ text: "Hi. Ask about my Bay Wheels rides." }), {})).checks, "grounded");
+		expect(fails((await run(answer({ text: "Hey there! Ask Jordan about my rides." }), {})).checks, "grounded")).toContain("Jordan");
 		expect(result((await run(lifetime("I've ridden 999.9 miles."), { grounded: false })).checks, "grounded")).toEqual([]);
 	});
 	test("skip: everything but the stream is skipped, with the reason", async () => {

@@ -714,7 +714,7 @@ test.describe("/chat", () => {
 			await page.setViewportSize({ width: 390, height: 844 });
 			await stubWorker(page, [
 				{ type: "start", v: 2, id: "m1" },
-				{ type: "tool", id: "c1", name: "activity", args: {}, state: "done" },
+				{ type: "tool", id: "c1", name: "lifting", args: {}, state: "done" },
 				{ type: "widget", id: "w1", tool: "c1", kind: sk.kind, v: sk.v, status: "ready", data: sk.data, text: sk.text },
 				{ type: "done" },
 			]);

@@ -416,6 +416,22 @@ describe("a conversation", () => {
 		expect(words(alone.ev)).not.toContain("552.3");
 	});
 
+	test("a conversation from before activity was retired: its call isn't replayed, the follow-up still runs and may restate its figure", async () => {
+		const history: Transcript = [
+			{
+				q: "how many days did you train this week?",
+				rounds: [{ calls: [{ name: "activity", input: { source: "gym", measure: "days", period: "this_week" } }], results: [{ content: '{"summary":"This week I\'ve trained on 3 days."}' }] }],
+				a: "This week I've trained on 3 days.",
+			},
+		];
+		const two = await turnOf("and how far have you biked?", history, [{ content: [use("rides", ALL)] }, { content: [text("I've ridden 552.3 miles, and trained on 3 days this week.")] }]);
+		const sent = two.fake.sent[0]!;
+		expect(JSON.stringify(sent.messages)).not.toContain('"activity"');
+		expect(sent.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+		expect(sent.tools.map((t) => t.name)).not.toContain("activity");
+		expect(words(two.ev)).toBe("I've ridden 552.3 miles, and trained on 3 days this week.");
+	});
+
 	test("an earlier model reply's own numbers never ground: only tool results do", async () => {
 		const history: Transcript = [{ q: "how far?", rounds: [], a: "I've ridden 9999 miles." }];
 		const two = await turnOf("again?", history, [{ content: [text("I've ridden 9999 miles.")] }]);
@@ -522,7 +538,7 @@ describe("profile, decline and follow-ups", () => {
 		expect(JSON.stringify(ev)).not.toContain("Drexel");
 		// The shrug's heading links every topic, the profile's too.
 		const heading = ev.find((e) => e.type === "heading") as Extract<AskEvent, { type: "heading" }>;
-		expect(heading.runs.filter((r) => r.action).map((r) => r.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "how often he does things", "the movies he sees", "what he's written"]);
+		expect(heading.runs.filter((r) => r.action).map((r) => r.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "how his lifting is going", "how much he's been coding", "the movies he sees", "what he's written"]);
 		expect(suggested(ev)).toEqual(STATIC);
 		expect(fake.sent).toHaveLength(1);
 		expect(reply[0]).toMatchObject({ used: "decline", declined: "not_uploaded", sentences: 0 });

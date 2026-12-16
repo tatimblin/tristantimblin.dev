@@ -129,8 +129,9 @@ Worker tool empty.
   its default (a call may omit it); `grade.ts` checks every argument
   exactly, defaults filled in, as the golden runner does.
 - **Sampling.** Answers vary run to run, and the golden checks' grounding
-  and name checks have their own false positives (a capitalised "Ask"
-  read as an unknown name). Repeat before trusting a difference.
+  and name checks can have false positives of their own (a greeting's
+  "Ask me about…" was read as naming someone "Ask" until a reply with no
+  tool could name what help names). Repeat before trusting a difference.
 
 ## First baseline (Dec 16, 2026; Claude Code 2.1.296, aptitude 0.5.0)
 

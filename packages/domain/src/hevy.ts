@@ -19,6 +19,9 @@ export const HevyWeek = z.object({
 	/** Planned days (Tuesday to Saturday) among the days elapsed, and how many had a workout. */
 	plannedDays: z.number().int().min(0),
 	plannedDaysHit: z.number().int().min(0),
+	/** The days of it with a workout, oldest first: a calendar month is
+	 *  counted from these. Optional: a Data Worker deployed before it has none. */
+	days: z.array(z.object({ day: IsoDay, workouts: z.number().int().min(1), workSets: z.number().int().min(0) })).optional(),
 });
 export type HevyWeek = z.infer<typeof HevyWeek>;
 

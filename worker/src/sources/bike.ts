@@ -1,5 +1,5 @@
 // The Data Worker's bike tools (data/src/bike/tools.ts) as RPC sources
-// (core/source.ts), read by the rides and activity capabilities. Each
+// (core/source.ts), read by the rides capability. Each
 // answer is checked at the edge with its schema from @whois/domain/bike;
 // the rules behind them (a month's edges, a missed night, the best days)
 // are @whois/domain/bike-rules, so /ask only words them.

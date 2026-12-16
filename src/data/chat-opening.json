@@ -10,7 +10,7 @@
 			"id": "h1",
 			"runs": [
 				{
-					"text": "Hi, I'm an uploaded copy of Tristan. So far I know six things about him: "
+					"text": "Hi, I'm an uploaded copy of Tristan. So far I know seven things about him: "
 				},
 				{
 					"text": "his bike rides",
@@ -43,10 +43,20 @@
 					"text": ", "
 				},
 				{
-					"text": "how often he does things",
+					"text": "how his lifting is going",
 					"action": {
 						"type": "ask",
-						"prompt": "how many days did you train this week?"
+						"prompt": "how's the gym going?"
+					}
+				},
+				{
+					"text": ", "
+				},
+				{
+					"text": "how much he's been coding",
+					"action": {
+						"type": "ask",
+						"prompt": "how many GitHub contributions this week?"
 					}
 				},
 				{
