@@ -13,7 +13,7 @@ import { amcCounts, amcFilm, amcRecent, amcUpcoming } from "./tools";
 
 export const amc: Source = {
 	name: "amc",
-	cron: "47 13 * * *",
+	runs: [{ at: "05:35" }],
 	async collect(env, now) {
 		const tokens = tokensOf(env, "Cinemoo");
 		const tmdbToken = typeof env.TMDB_TOKEN === "string" ? env.TMDB_TOKEN : null;

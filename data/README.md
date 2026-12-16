@@ -4,8 +4,26 @@ Scheduled jobs that write one D1 database (`tristantimblin-data`), and the
 narrow tools that read it. It's the only Worker bound to D1: the /ask Worker
 and the MCP server call its tools over a service binding (RPC) and never see
 SQL. Seven sources, each a folder under `src/` listed once in
-`src/sources.ts`; `src/index.ts` derives the crons, the routes and the RPC
-from that list.
+`src/sources.ts`; `src/index.ts` derives the schedule, the routes and the
+RPC from that list.
+
+## The schedule
+
+One cron, `*/5 * * * *`, the only one in `wrangler.jsonc`. Each tick,
+`scheduled()` runs the source whose run is due on Pacific clock time (each
+source's `runs`, `src/source.ts` `Run`), so the times follow daylight
+saving. No two runs share a tick, so each source gets an invocation to
+itself: the free plan's 50 outside requests and 10 ms of CPU are per
+invocation, and it allows 5 crons per account. `src/index.test.ts` checks
+a winter and a summer week: every run on the 5-minute grid, never two at
+once, and the morning runs before the site's nightly pull (14:00 UTC).
+
+| Source | Runs (Pacific) |
+|---|---|
+| music | hourly at :05 |
+| github, bike, pageviews, amc | daily at 05:20, 05:25, 05:30, 05:35 |
+| volo | Wednesday and Thursday at 05:40 |
+| hevy | daily at 05:45 (everything); `recent` every 15 minutes Tue, Wed, Fri 17:00–21:00, Thu 14:00–18:00, Sat 11:00–16:00 |
 
 ## Adding a data source
 
@@ -26,8 +44,8 @@ file). Files, in `src/<s>/` unless named:
    transform; only a file that isn't JSON is its text, with `snapshotType`
    (bike's CSV).
 5. `tools.ts`: `<s><Tool>(db, input, ctx)`, under "Tool rules" below.
-6. `index.ts`: only the `Source` object (`src/source.ts`): `name`, `cron`,
-   `collect(env, now)` (checks secrets with `requireSecret`, builds the
+6. `index.ts`: only the `Source` object (`src/source.ts`): `name`, `runs`,
+   `collect(env, now, job?)` (checks secrets with `requireSecret`, builds the
    deps, returns `{ rows, note }`), `snapshot`, and `tools`, each
    `(db, i, ctx) => <s><Tool>(db, { days: i.days }, ctx)`, passing each
    input by name.
@@ -48,7 +66,8 @@ pure rules, with no D1 or network, that `collect`, `read` and `tools` share
 Then register it:
 
 - a line in `SOURCES` (`src/sources.ts`);
-- its cron in `wrangler.jsonc` `triggers.crons`, plus any binding or var
+- its `runs` on a free slot of the schedule (the test names any clash), plus
+  any binding or var in `wrangler.jsonc`
   (secrets: `bunx wrangler@4 secret put`); `bun run typecheck`
   regenerates `worker-configuration.d.ts` from it;
 - with a snapshot: a `PULLS` entry in `tools/data/lib.ts`, its `files`
@@ -58,8 +77,8 @@ Then register it:
   `.github/workflows/nightly.yml` (the `DATA_*` env and the `git add`);
 - a section in this README.
 
-`src/index.test.ts` fails when a source's cron isn't in `wrangler.jsonc`
-or its snapshot has no `PULLS` entry.
+`src/index.test.ts` fails when two runs share a tick or a snapshot has no
+`PULLS` entry.
 
 When /ask reads a tool: its answer's zod schema goes in
 `packages/domain/src/<s>.ts` (an export line in
@@ -165,7 +184,7 @@ older than the field). /ask reads these (`worker/src/sources/music.ts`).
 | `moments` | `year`, `kinds` (discoveries, streaks, obsession, comebacks, late_night; comma-separated over GET), `limit` 1 to 10 | the asked moments, `from`/`to`, `complete` |
 | `history` | `track_id` or `track`, `artist`, `year` | a track's plays and first and last day, its artist's plays, first day and rank in the year |
 
-## Daily sources (13:47 UTC)
+## Daily sources (05:20–05:45 Pacific)
 
 Each has a `snapshot` at `GET /v1/snapshot/<name>` in the shape of today's
 `src/data` file, rebuilt after every run: JSON, or the file itself when the
@@ -177,12 +196,19 @@ does.
   write). Private tables keep every workout and every set
   (`hevy_workouts`, `hevy_sets`, `hevy_templates`), for future cards; the
   snapshot runs `src/hevy/rules.ts` `summarise()` on them, aggregates
-  only. Tools (`src/hevy/tools.ts`), through yesterday so nothing says he's
-  at the gym today: `weeks` (`weeks`, 1 to 26; its answer's schema is
-  `packages/domain/src/hevy.ts`, which /ask parses it with), `muscles`
-  (`days`, 7 to 90, a `from`/`through` range) and `status`. An empty DB
-  answers the same keys with `through` null: `muscles` with no groups,
-  `weeks` with no weeks.
+  only. Tools (`src/hevy/tools.ts`), through yesterday: `weeks` (`weeks`, 1
+  to 26; its answer's schema is `packages/domain/src/hevy.ts`, which /ask
+  parses it with), `muscles` (`days`, 7 to 90, a `from`/`through` range)
+  and `status`. An empty DB answers the same keys with `through` null:
+  `muscles` with no groups, `weeks` with no weeks. The one tool that
+  reaches today is `latest` (schema `HevyLatest`): the newest workout for
+  the hour after it ends, as minutes ago, its length and its work sets by
+  muscle group, else `workout: null`.
+  The morning run reads the card's window (edits, deletions). While he's
+  likely at the gym (the table above) the `recent` job reads only Hevy's
+  newest page, writes what's new or edited and any template it lacks,
+  and skips the snapshot; once D1 holds a workout from today it stops
+  without a request.
 - **github** (`src/github/`, secret `GITHUB_TOKEN`). The GraphQL API
   (`api.ts`, which refuses an empty calendar: a broken token reads as one)
   gives two years of contribution days, commits by repository, the past
@@ -265,7 +291,7 @@ does.
   v3 key) is a Worker secret: `bunx wrangler@4 secret put TMDB_TOKEN`.
   Without it, posters come from Cinemoo only.
 
-## Volo (Wednesdays and Thursdays, 13:47 UTC)
+## Volo (Wednesdays and Thursdays, 05:40 Pacific)
 
 - **volo** (`src/volo/`, KV namespace `TOKENS`). Every season and game the
   account has played, from the player dashboard's Hasura GraphQL: a
@@ -274,8 +300,8 @@ does.
   history. **The refresh token rotates on every use**, as Bay Wheels' does:
   the new one is in KV before anything is written to D1, a failed KV write
   fails the run, and nothing else may spend it: Volo is collected only here,
-  on Cloudflare. Its own cron, `47 13 * * 3,4`: games are Tuesday
-  nights, and two runs a week spend the token two times, not seven.
+  on Cloudflare. Two runs a week (`runs` with `days`): games are Tuesday
+  nights, and two runs spend the token two times, not seven.
   `src/volo/lib.ts` builds the seasons, and each
   run replaces `volo_seasons` and `volo_games`; it fails rather than write
   with no registrations, not one recorded result, or fewer seasons or
@@ -294,7 +320,8 @@ does.
 cd data
 bunx wrangler@4 d1 migrations apply tristantimblin-data --local
 bun run dev                                   # wrangler dev --test-scheduled
-curl "http://localhost:8787/__scheduled?cron=7+*+*+*+*"
+# runs what's due at `time` (ms): here 05:45 Pacific on a Tuesday, hevy
+curl "http://localhost:8787/cdn-cgi/local/scheduled?time=$(date -j -f '%Y-%m-%d %H:%M %Z' '2027-01-05 05:45 PST' +%s)000"
 curl http://localhost:8787/v1/music/top
 bun run deploy                                # remote migrations, then deploy
 ```

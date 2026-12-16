@@ -25,7 +25,7 @@
 	//   needs TOKENS (the Cinemoo refresh token) and the TMDB_TOKEN secret.
 	// - "47 13 * * 3,4": volo, Wednesdays and Thursdays only (src/volo/index.ts):
 	//   every run rotates its refresh token, and games are Tuesday nights.
-	"triggers": { "crons": ["7 * * * *", "47 13 * * *", "47 13 * * 3,4"] },
+	"triggers": { "crons": ["*/5 * * * *"] },
 	// Rotating credentials, bound only here: the Lyft refresh token
 	// (lyft_refresh_token), seeded once by bike-handoff.yml, the Volo one
 	// (volo_refresh_token) and the Cinemoo one (cinemoo_refresh_token), by

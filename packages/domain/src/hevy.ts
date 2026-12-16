@@ -33,6 +33,21 @@ export const HevyWeeks = z.object({
 });
 export type HevyWeeks = z.infer<typeof HevyWeeks>;
 
+/** hevy `latest`: the newest workout for the hour after it ends, else null. */
+export const HevyLatest = z.object({
+	workout: z
+		.object({
+			endedMinutesAgo: z.number().int().min(0),
+			minutes: z.number().int().min(0),
+			exercises: z.number().int().min(0),
+			workSets: z.number().int().min(0),
+			/** Work sets by Hevy muscle group, most first: primary in full, secondaries half. */
+			groups: z.array(z.object({ group: z.string(), sets: z.number() })),
+		})
+		.nullable(),
+});
+export type HevyLatest = z.infer<typeof HevyLatest>;
+
 // The Hevy groups the card's figure can show (src/widgets/hevy/hevy.ts
 // GROUP_LAYERS, whose test holds the two together); the data Worker
 // publishes heat for these only (data/src/hevy/rules.ts). Forearms, lower back,

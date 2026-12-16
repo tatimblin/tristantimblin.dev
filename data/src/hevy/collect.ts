@@ -89,6 +89,34 @@ export async function collect(db: DB, hevy: Client, now = Math.floor(Date.now() 
 	return { workouts: fetched.length, sets: setRows(fetched).length, deleted: gone.length, templates: templates.length, full, requests: hevy.requests };
 }
 
+/** The newest workouts the light job reads: enough for a day's session or two. */
+export const RECENT = 5;
+
+/** The light job, run while he's likely at the gym: once D1 holds a workout
+ *  from today it stops, without a request; else it reads Hevy's newest page
+ *  and writes the workouts on it that are new or edited, each replaced whole,
+ *  with any template D1 doesn't hold. Deletions and older edits wait for the
+ *  morning's full read. `hevy` is made only when it's needed (the key). */
+export async function collectRecent(db: DB, hevy: () => Client, now: number) {
+	const today = dayOf(now);
+	const { results } = await db
+		.prepare("SELECT id, start_time, updated_at FROM hevy_workouts WHERE start_time >= ?1")
+		.bind(new Date((now - 2 * 86400) * 1000).toISOString())
+		.all<{ id: string; start_time: string; updated_at: string | null }>();
+	if (results.some((w) => localDate(w.start_time) === today)) return { skipped: true, workouts: 0, sets: 0, templates: 0, requests: 0 };
+	const api = hevy();
+	const { workouts } = await api.get<{ workouts: HevyWorkout[] }>(`/workouts?page=1&pageSize=${RECENT}`);
+	const stored = new Map((await db.prepare("SELECT id, updated_at FROM hevy_workouts").all<{ id: string; updated_at: string | null }>()).results.map((w) => [w.id, w.updated_at]));
+	const fresh = workouts.filter((w) => !stored.has(w.id) || stored.get(w.id) !== (w.updated_at ?? null));
+	if (!fresh.length) return { skipped: false, workouts: 0, sets: 0, templates: 0, requests: api.requests };
+	const held = new Set((await db.prepare("SELECT id FROM hevy_templates").all<{ id: string }>()).results.map((t) => t.id));
+	const ids = [...new Set(fresh.flatMap((w) => (w.exercises ?? []).map((e) => e.exercise_template_id)))].filter((id) => !held.has(id));
+	const read = await inBatches(ids, async (id) => [id, await api.get<HevyTemplate | null>(`/exercise_templates/${id}`, null)] as const);
+	const templates = read.flatMap(([, t]) => (t ? [t] : []));
+	await db.batch(writes(db, fresh, [], templates, []));
+	return { skipped: false, workouts: fresh.length, sets: setRows(fresh).length, templates: templates.length, requests: api.requests };
+}
+
 /** One row a set: [workout, exercise index, set index, template, title,
  *  superset, type, kg, reps, metres, seconds, rpe]. */
 function setRows(ws: HevyWorkout[]) {

@@ -1,9 +1,10 @@
 // The data Worker: the only thing that binds the D1 database. Everything
 // here is derived from the sources in src/sources.ts.
 //
-// - scheduled(): runs each source whose cron fired, logs it in the runs
-//   table, then rebuilds its snapshot. One source failing doesn't stop the
-//   others.
+// - scheduled(): one cron, every TICK minutes, runs the source whose run is
+//   due on Pacific clock time (src/source.ts Run), logs it in the runs
+//   table, then rebuilds its snapshot. The runs never share a tick, so each
+//   source has an invocation to itself.
 // - RPC: `call(source, tool, input)`, for the /ask Worker and the MCP server
 //   over a service binding. They never get SQL.
 // - fetch(), read-only:
@@ -13,7 +14,8 @@
 //                                 as the last run stored it
 
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { BadInput, type Ctx, type Env, type Input, type Source } from "./source";
+import { due } from "./schedule";
+import { BadInput, type Ctx, type Env, type Input, type Run, type Source } from "./source";
 import { SOURCES } from "./sources";
 
 const byName = new Map(SOURCES.map((s) => [s.name, s]));
@@ -34,7 +36,7 @@ async function sha256(text: string) {
 }
 
 /** Runs one source's job, logged in the runs table, then its snapshot. */
-export async function run(env: Env, s: Source, now = Math.floor(Date.now() / 1000)) {
+export async function run(env: Env, s: Source, now = Math.floor(Date.now() / 1000), r: Pick<Run, "job" | "snapshot"> = {}) {
 	const db = env.DB;
 	const { meta } = (await db.prepare("INSERT INTO runs (source, started_at) VALUES (?1, ?2)").bind(s.name, now).run()) as { meta: { last_row_id: number } };
 	const finish = (ok: boolean, rows: number | null, error: string | null) =>
@@ -43,18 +45,18 @@ export async function run(env: Env, s: Source, now = Math.floor(Date.now() / 100
 			.bind(Math.floor(Date.now() / 1000), ok ? 1 : 0, rows, error, meta.last_row_id)
 			.run();
 	try {
-		const r = await s.collect(env, now);
-		if (s.snapshot) {
+		const out = await s.collect(env, now, r.job);
+		if (s.snapshot && r.snapshot !== false) {
 			// A string is a non-JSON file (snapshotType); the column is still `json`.
-			const out = await s.snapshot(db, now);
-			const json = typeof out === "string" ? out : JSON.stringify(out);
+			const snap = await s.snapshot(db, now);
+			const json = typeof snap === "string" ? snap : JSON.stringify(snap);
 			await db
 				.prepare("INSERT OR REPLACE INTO snapshots (source, json, hash, built_at) VALUES (?1, ?2, ?3, ?4)")
 				.bind(s.name, json, await sha256(json), now)
 				.run();
 		}
-		await finish(true, r.rows, null);
-		console.log(JSON.stringify({ event: "collect", source: s.name, rows: r.rows, note: r.note }));
+		await finish(true, out.rows, null);
+		console.log(JSON.stringify({ event: "collect", source: s.name, job: r.job, rows: out.rows, note: out.note }));
 	} catch (e) {
 		await finish(false, null, String(e).slice(0, 500));
 		console.error(JSON.stringify({ event: "collect_failed", source: s.name, error: String(e) }));
@@ -63,10 +65,10 @@ export async function run(env: Env, s: Source, now = Math.floor(Date.now() / 100
 }
 
 export default class Data extends WorkerEntrypoint<Env> {
-	async scheduled(controller: { cron: string }) {
-		const due = SOURCES.filter((s) => s.cron === controller.cron);
+	async scheduled(controller: { scheduledTime: number }) {
+		const now = Math.floor(controller.scheduledTime / 1000);
 		const failed: string[] = [];
-		for (const s of due) await run(this.env, s).catch(() => failed.push(s.name));
+		for (const d of due(controller.scheduledTime)) await run(this.env, d.source, now, d.run).catch(() => failed.push(d.source.name));
 		if (failed.length) throw new Error(`failed: ${failed.join(", ")}`);
 	}
 

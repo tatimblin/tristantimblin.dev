@@ -9,7 +9,7 @@ import { githubContributions, githubStars, githubStreaks, githubUpstream } from 
 
 export const github: Source = {
 	name: "github",
-	cron: "47 13 * * *",
+	runs: [{ at: "05:20" }],
 	async collect(env) {
 		const r = await collect(env.DB, { token: requireSecret(env, "GITHUB_TOKEN") });
 		return { rows: r.rows, note: `${r.requests} requests` };

@@ -19,7 +19,7 @@ mock.module("cloudflare:workers", () => ({
 }));
 const { default: Data } = await import("../index");
 
-// 2026-12-12 05:47 Pacific, the cron's hour.
+// 2026-12-12 05:47 Pacific, around the morning run.
 const NOW = Date.parse("2026-12-12T13:47:00Z") / 1000;
 const ME = "me-the-viewer";
 const STARTED = "2025-12-12T08:00:00Z";
