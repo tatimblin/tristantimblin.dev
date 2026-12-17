@@ -1025,11 +1025,13 @@ test.describe("/chat", () => {
 				suggest: await page.locator("#chat-suggest").innerHTML(),
 				state: await page.evaluate(() => sessionStorage.getItem("chat-state")),
 			};
-			// Scroll the transcript off its bottom, so the scroll is worth restoring.
-			// The page scrolls (the browser's own scroll bar), not a box in it.
+			// Scroll the transcript off its bottom, so the scroll is worth restoring:
+			// past the follow's slack (src/chat/follow.ts, 48px), where the chat
+			// no longer follows the answer down. The page scrolls (the browser's
+			// own scroll bar), not a box in it.
 			const scrollTop = await page.evaluate(() => {
 				const el = document.scrollingElement!;
-				el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 40);
+				el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 120);
 				return el.scrollTop;
 			});
 			// A marker on the window: a full page load would lose it. And a

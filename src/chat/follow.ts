@@ -25,9 +25,16 @@ export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: Ab
 	// short of a bottom that grew again before its event came.
 	const page = scroller === document.scrollingElement;
 	let top = scroller.scrollTop;
+	// Carried behind the open tray, the chat scrolls inside its own column
+	// (chat.css): a reply that goes on there still follows down, and the
+	// window's scrolls (the tray's page, which doesn't scroll) aren't the
+	// visitor's in the chat.
+	const behind = () => (page ? log.closest<HTMLElement>(".chat-sheet-backdrop .chat-scroll") : null);
+	const box = () => behind() || scroller;
 	(page ? window : scroller).addEventListener(
 		"scroll",
 		() => {
+			if (behind()) return;
 			const up = scroller.scrollTop < top;
 			top = scroller.scrollTop;
 			if (size() !== seen) return;
@@ -36,9 +43,6 @@ export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: Ab
 		},
 		{ passive: true, signal },
 	);
-	// Carried behind the open tray, the chat scrolls inside its own column
-	// (chat.css): a reply that goes on there still follows down.
-	const box = () => (page && log.closest<HTMLElement>(".chat-sheet-backdrop .chat-scroll")) || scroller;
 	const changed = () => {
 		const b = box();
 		if (follow) b.scrollTop = b.scrollHeight;
