@@ -11,7 +11,9 @@ export interface Follow {
 	resume(): void;
 }
 
-/** Follows `scroller` as it or `log` grows, until `signal` aborts. */
+/** Follows `scroller` as it or `log` grows, until `signal` aborts. The
+ *  scroller is the page's (document.scrollingElement), whose scrolls the
+ *  window hears, or a box of its own. */
 export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: AbortSignal): Follow {
 	let follow = true;
 	// The column's size when last seen: a scroll the browser makes as the
@@ -21,10 +23,18 @@ export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: Ab
 	let seen = size();
 	// Only a scroll up leaves the answer: the page's own scroll down can be
 	// short of a bottom that grew again before its event came.
+	const page = scroller === document.scrollingElement;
 	let top = scroller.scrollTop;
-	scroller.addEventListener(
+	// Carried behind the open tray, the chat scrolls inside its own column
+	// (chat.css): a reply that goes on there still follows down, and the
+	// window's scrolls (the tray's page, which doesn't scroll) aren't the
+	// visitor's in the chat.
+	const behind = () => (page ? log.closest<HTMLElement>(".chat-sheet-backdrop .chat-scroll") : null);
+	const box = () => behind() || scroller;
+	(page ? window : scroller).addEventListener(
 		"scroll",
 		() => {
+			if (behind()) return;
 			const up = scroller.scrollTop < top;
 			top = scroller.scrollTop;
 			if (size() !== seen) return;
@@ -34,7 +44,8 @@ export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: Ab
 		{ passive: true, signal },
 	);
 	const changed = () => {
-		if (follow) scroller.scrollTop = scroller.scrollHeight;
+		const b = box();
+		if (follow) b.scrollTop = b.scrollHeight;
 	};
 	// The window resized (or the keyboard opened, or an image loaded): a
 	// visitor at the bottom stays there, with the prompt line in view.
@@ -45,6 +56,16 @@ export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: Ab
 	resized.observe(scroller);
 	resized.observe(log);
 	signal.addEventListener("abort", () => resized.disconnect());
+	// The page's box doesn't change when the window does (or the keyboard
+	// opens): the window says so.
+	if (page) {
+		const onResize = () => {
+			seen = size();
+			changed();
+		};
+		window.addEventListener("resize", onResize, { passive: true, signal });
+		window.visualViewport?.addEventListener("resize", onResize, { passive: true, signal });
+	}
 	return {
 		changed,
 		resume: () => {

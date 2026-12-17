@@ -644,7 +644,7 @@ test.describe("/chat", () => {
 		await expect
 			.poll(() =>
 				page.evaluate(() => {
-					const s = document.getElementById("chat-scroll")!;
+					const s = document.scrollingElement!;
 					return s.scrollHeight - s.scrollTop - s.clientHeight;
 				}),
 			)
@@ -1025,9 +1025,15 @@ test.describe("/chat", () => {
 				suggest: await page.locator("#chat-suggest").innerHTML(),
 				state: await page.evaluate(() => sessionStorage.getItem("chat-state")),
 			};
-			// Scroll the transcript off its bottom, so the scroll is worth restoring.
-			await page.locator("#chat-scroll").evaluate((el) => (el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 40)));
-			const scrollTop = await page.locator("#chat-scroll").evaluate((el) => el.scrollTop);
+			// Scroll the transcript off its bottom, so the scroll is worth restoring:
+			// past the follow's slack (src/chat/follow.ts, 48px), where the chat
+			// no longer follows the answer down. The page scrolls (the browser's
+			// own scroll bar), not a box in it.
+			const scrollTop = await page.evaluate(() => {
+				const el = document.scrollingElement!;
+				el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 120);
+				return el.scrollTop;
+			});
 			// A marker on the window: a full page load would lose it. And a
 			// watch for the sheet's own slide among the view transition's
 			// animations.
@@ -1078,7 +1084,7 @@ test.describe("/chat", () => {
 			expect(await log(page).innerHTML()).toBe(before.log);
 			expect(await page.locator("#chat-suggest").innerHTML()).toBe(before.suggest);
 			expect(await page.evaluate(() => sessionStorage.getItem("chat-state"))).toBe(before.state);
-			expect(await page.locator("#chat-scroll").evaluate((el) => el.scrollTop)).toBe(scrollTop);
+			expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(scrollTop);
 			// Focus is back on the link that was followed; the chat still answers.
 			await expect(cardLink(page)).toBeFocused();
 			await expect(turns(page)).toHaveCount(1);
