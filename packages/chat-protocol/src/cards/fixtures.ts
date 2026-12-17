@@ -20,6 +20,7 @@ import type { PromptData } from "./prompt";
 import type { ThemeData } from "./theme";
 import type { TrackData } from "./track";
 import type { WrappedData } from "./wrapped";
+import type { WritingData } from "./writing";
 
 interface Fixture<T> {
 	full: T;
@@ -189,6 +190,33 @@ export const FIXTURES = {
 		},
 		minimal: { title: "spotify · since Dec 12", display: "0", artists: [], tracks: [] },
 	} satisfies Fixture<WrappedData>,
+	"writing@1": {
+		full: {
+			name: "posts",
+			title: "writing · cars",
+			rows: [
+				{
+					title: "Connected Vehicles as a Health Device",
+					date: "2023-11-14",
+					href: "https://tristantimblin.dev/txt/why-i-joined-fisker/#intro",
+					slug: "why-i-joined-fisker",
+					anchor: "intro",
+					line: "That logger saw speed, distance and hard braking.",
+					next: "The car I work on sees far more, on every trip, and nobody has to install anything.",
+				},
+				{
+					title: "No Honey, We Have a Dashboard at Home",
+					date: "2023-05-22",
+					href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/",
+					slug: "no-honey-we-have-a-dashboard-at-home",
+				},
+			],
+		},
+		minimal: {
+			title: "demos · latest",
+			rows: [{ title: "Sutro", date: "2026-09-26", href: "https://tristantimblin.dev/demo/sutro/" }],
+		},
+	} satisfies Fixture<WritingData>,
 	"series@1": {
 		full: {
 			name: "hevy",

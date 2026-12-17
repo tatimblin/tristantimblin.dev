@@ -667,8 +667,8 @@ describe("posts", () => {
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "suggest", "done"]);
 		expect(ev.find((e) => e.type === "tool")).toMatchObject({ name: "posts", args: { query: "dashboards" } });
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({
-			kind: "list",
-			data: { title: "writing · dashboards", items: [{ label: "No Honey, We Have a Dashboard at Home", href: "https://tristantimblin.dev/txt/dash/" }] },
+			kind: "writing",
+			data: { title: "writing · dashboards", rows: [{ title: "No Honey, We Have a Dashboard at Home", href: "https://tristantimblin.dev/txt/dash/" }] },
 		});
 		expect(words(ev)).toBe(reply);
 		// The model read the note not to say more than the result.
@@ -699,6 +699,8 @@ describe("reading his writing", () => {
 	const LATEST = { query: "", kind: "txt", sort: "newest", limit: 1 };
 	const HOOKS = "It runs as a Claude Code hooks module";
 	const widgetsOf = (ev: AskEvent[]) => ev.filter((e): e is Extract<AskEvent, { type: "widget" }> => e.type === "widget");
+	/** A writing card's first row's line. */
+	const lineOf = (w: { data: unknown }) => (w.data as { rows: { line?: string }[] }).rows[0]!.line;
 
 	test("\"what's it about?\" after the latest post: writing on the slug it was shown, quote, a line of its own; the card is the quote", async () => {
 		const one = await turnOf("what's your latest post?", [], [{ content: [use("posts", LATEST)] }, { content: [text('My latest post is "Introducing sub-human: subagents, for humans".')] }], { load });
@@ -716,8 +718,8 @@ describe("reading his writing", () => {
 		expect(two.ev.filter((e) => e.type === "tool" && e.state === "done").map((e) => (e as { name: string }).name)).toEqual(["writing", "quote"]);
 		const cards = widgetsOf(two.ev);
 		expect(cards).toHaveLength(1);
-		expect(cards[0]).toMatchObject({ kind: "quote", v: 2, data: { slug: "subhumans", post: "Introducing sub-human: subagents, for humans", href: "https://tristantimblin.dev/txt/subhumans/" } });
-		expect((cards[0]!.data as { text: string }).text).toStartWith("sub-human puts coworkers and friends back in the loop");
+		expect(cards[0]).toMatchObject({ kind: "writing", v: 1, data: { rows: [{ slug: "subhumans", title: "Introducing sub-human: subagents, for humans", href: "https://tristantimblin.dev/txt/subhumans/" }] } });
+		expect(lineOf(cards[0]!)).toStartWith("sub-human puts coworkers and friends back in the loop");
 		expect(words(two.ev)).toBe(reply);
 		expect(texts(two.ev).every((t) => t.by === "model")).toBe(true);
 		// The transcript keeps which posts were read, not their text.
@@ -738,7 +740,7 @@ describe("reading his writing", () => {
 		expect(results).toContain('"is_error":true');
 		expect(results).toContain("Brace Sproul");
 		expect(widgetsOf(ev)).toHaveLength(1);
-		expect(widgetsOf(ev)[0]!.data).toMatchObject({ slug: "subhumans", anchor: "how-its-built" });
+		expect(widgetsOf(ev)[0]!.data).toMatchObject({ rows: [{ slug: "subhumans", anchor: "how-its-built" }] });
 		// Four requests: three rounds of tools (one past MAX_ROUNDS), then words.
 		expect(fake.sent).toHaveLength(4);
 	});
@@ -788,8 +790,8 @@ describe("reading his writing", () => {
 		expect(two.ev.filter((e) => e.type === "tool" && e.state === "done").map((e) => (e as { name: string }).name)).toEqual(["writing", "quote"]);
 		const cards = widgetsOf(two.ev);
 		expect(cards).toHaveLength(1);
-		expect((cards[0]!.data as { text: string }).text).toStartWith(NEW);
-		expect((cards[0]!.data as { text: string }).text).not.toContain("hooks module");
+		expect(lineOf(cards[0]!)).toStartWith(NEW);
+		expect(lineOf(cards[0]!)).not.toContain("hooks module");
 		expect(words(two.ev)).toBe(reply);
 	});
 
@@ -871,7 +873,7 @@ describe("reading his writing", () => {
 		expect(reply[0]).toMatchObject({ used: "template" });
 		expect(words(ev)).toStartWith('In "Introducing sub-human: subagents, for humans" I wrote: "');
 		expect(texts(ev).at(-1)!.by).toBe("template");
-		expect(widgetsOf(ev)[0]!.data).toMatchObject({ slug: "subhumans", anchor: "how-its-built" });
+		expect(widgetsOf(ev)[0]!.data).toMatchObject({ rows: [{ slug: "subhumans", anchor: "how-its-built" }] });
 	});
 
 	test("quote with nothing read this turn or before: refused, so the model reads first", async () => {

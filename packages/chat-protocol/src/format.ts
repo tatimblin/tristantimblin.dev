@@ -29,6 +29,9 @@ export const longDate = (date: string) => {
 	return `${MONTHS[(m ?? 1) - 1]} ${d}, ${y}`;
 };
 
+/** "2026-09-26" → "Sep 2026": a post's month, as the writing card dates it. */
+export const monthYear = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]!.slice(0, 3)} ${date.slice(0, 4)}`;
+
 /** "2026-02-02" → "Feb 2, 2026". */
 export const mediumDate = (date: string) => longDate(date).replace(/^([A-Z][a-z]{2})[a-z]*/, "$1");
 

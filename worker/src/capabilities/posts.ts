@@ -14,12 +14,13 @@
 
 import { z } from "zod";
 import { defineCapability, things } from "../core/capability";
-import { listOf, longDate, shortDate } from "@whois/chat-protocol/format";
+import { listOf, longDate } from "@whois/chat-protocol/format";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
-import type { PostKind } from "@whois/domain/posts";
-import { postsIndex, postUrl, queryTerms, stem, SITE_ORIGIN, words } from "../sources/posts";
+import type { Passage, PostEntry, PostKind } from "@whois/domain/posts";
+import { passageUrl, postsIndex, postUrl, queryTerms, stem, SITE_ORIGIN, words } from "../sources/posts";
 import { searchPosts, type Hit, type SearchResult } from "../sources/posts-search";
-import { list } from "@whois/chat-protocol/cards";
+import { writing } from "@whois/chat-protocol/cards";
+import type { WritingRow } from "@whois/chat-protocol/cards/writing";
 
 /** The longest query the tool searches with. */
 const MAX_QUERY = 80;
@@ -59,8 +60,17 @@ const forModel = (h: Hit) => ({
 	...(h.passage ? { passage: { section: h.passage.heading ?? "Intro", text: h.passage.text } } : {}),
 });
 
-/** "2026-09-26" → "Sep 2026": the card's date, short enough for 40 columns. */
-export const monthYear = (date: string) => `${shortDate(date).split(" ")[0]} ${date.slice(0, 4)}`;
+/** A post as a row of the writing card: its title, month and link, and
+ *  with `at`, a line of one passage (and the sentence after it), linked to
+ *  that section. */
+export const postRow = (e: PostEntry, at?: { passage: Passage; text: string; next?: string }): WritingRow => ({
+	title: e.title,
+	date: e.date,
+	href: at ? passageUrl(e, at.passage) : postUrl(e),
+	...(e.kind === "txt" ? { slug: e.slug } : {}),
+	...(at?.passage.anchor ? { anchor: at.passage.anchor } : {}),
+	...(at ? { line: at.text, ...(at.next ? { next: at.next } : {}) } : {}),
+});
 
 /** What a post is called in a sentence: "Title" (February 2, 2026). */
 const said = (h: Hit) => `"${h.entry.title}" (${longDate(h.entry.date)})`;
@@ -107,7 +117,6 @@ export function postsText(r: PostsResult | null): string {
 /** The card's title: "writing · dashboards", "demos · latest". */
 function cardTitle(r: PostsResult): string {
 	const what = r.kind === "demo" ? "demos" : "writing";
-	if (!r.hits.length) return `${what} · ${r.terms.length ? "no matches" : "none yet"}`;
 	if (r.terms.length && r.about) return `${what} · ${r.about}`;
 	return `${what} · latest`;
 }
@@ -193,16 +202,9 @@ export const posts = defineCapability({
 				]
 			: [],
 	toText: (r) => postsText(r),
-	toWidget: (r) =>
-		r
-			? list.make({
-					name: "posts",
-					title: cardTitle(r),
-					items: r.hits.length
-						? r.hits.map((h) => ({ label: h.entry.title, value: h.entry.number, detail: monthYear(h.entry.date), href: postUrl(h.entry) }))
-						: [{ label: "all my posts and demos", value: POSTS_HOME.text, href: POSTS_HOME.href }],
-				})
-			: null,
+	// The posts as the writing card, a row each; none found is said in words,
+	// with where everything is.
+	toWidget: (r) => (r && r.hits.length ? writing.make({ name: "posts", title: cardTitle(r), rows: r.hits.map((h) => postRow(h.entry)) }) : null),
 	suggestions: [{ id: "posts.latest", label: "what have you written lately?", input: { sort: "newest", limit: 3 } }],
 	// Free like a suggestion, offered as follow-ups: "show me a demo" (the
 	// newest), and "what have you written about developer tools?" for a
