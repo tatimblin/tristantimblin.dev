@@ -592,7 +592,7 @@ describe("tools", () => {
 		expect(await hevyMuscles(empty, {}, CTX)).toEqual({ from: null, through: null, groups: [] });
 		expect(keys(await hevyWeeks(empty, {}, CTX))).toEqual(keys(await hevyWeeks(db, {}, CTX)));
 		expect(await hevyWeeks(empty, { weeks: 2 }, CTX)).toEqual({ through: null, plan: "Tuesday to Saturday", weeks: [] });
-		expect(await hevyStatus(empty)).toEqual({ workouts: 0, firstMonth: null, lastRun: null });
+		expect(await hevyStatus(empty)).toEqual({ workouts: 0, firstMonth: null, lastRun: null, webhookAt: null });
 	});
 });
 

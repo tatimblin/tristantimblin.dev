@@ -56,6 +56,10 @@ export interface Source {
 	snapshot?(db: DB, now: number): Promise<unknown>;
 	/** The content type of a snapshot that isn't JSON. */
 	snapshotType?: string;
+	/** A push from the outside world (POST /v1/<name>/webhook): checks its
+	 *  own auth (false: 401), then returns the work to finish after the 200,
+	 *  which the caller hands to waitUntil. */
+	webhook?(env: Env, req: Request, now: number): Promise<false | (() => Promise<void>)>;
 	/** Narrow, capped reads for the chat and MCP. Public too. `env` is for
 	 *  tools that read another Worker (music's day of plays). */
 	tools: Record<string, (db: DB, input: Input, ctx: Ctx, env: Env) => Promise<unknown>>;
