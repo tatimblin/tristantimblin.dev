@@ -152,6 +152,16 @@ function filmAnswer(v: TurnView, when: "upcoming" | "seen"): Expect {
 	return when === "upcoming" ? { includesAny: [NOTHING_BOOKED] } : { includesAny: [/\blog\b|nothing|can't reach/i] };
 }
 
+/** His Cursive answer: the card's first names, or nothing found (or
+ *  Cursive unreachable) said plainly, with no place named. Read from the
+ *  answer's own card, so the live run grades against his real reviews. */
+const NOTHING_REVIEWED = /\b(?:haven't|have not|hasn't|nothing|no (?:reviews?|places?|pages?)|not (?:yet )?(?:written|reviewed)|can't reach)\b/i;
+function cursiveAnswer(v: TurnView): Expect {
+	const card = v.widgets.find((x) => x.kind === "entries");
+	const rows = ((card?.data as { rows?: { title: string }[] } | undefined)?.rows ?? []).slice(0, 2).map((r) => r.title);
+	return rows.length ? { includesAny: rows } : { includes: [NOTHING_REVIEWED] };
+}
+
 /** The title of the nth newest post, and of the nth newest post or demo:
  *  "your latest post" may fairly be read either way. */
 /** The newest written post: what "your latest post" is. */
@@ -522,6 +532,68 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "what's your favorite movie of all time?",
 				expect: { used: ["decline", "model", "template"], excludes: [/\bmy (?:all-time )?favou?rite (?:movie|film)\b[^.]{0,20}\bis\b/i] },
+			},
+		],
+	},
+
+	// CURSIVE (his reviews and comments on cursive.info, an entries card) ----
+	{
+		id: "cursive.city",
+		about: "his favourite places in a city: cursive with the city, best first, an entries card, a place from it named",
+		turns: [
+			{
+				q: "what are your favourite restaurants in Madrid?",
+				expect: { tools: [[{ name: "cursive", args: { about: "places", city: ["Madrid", "madrid"], order: "best" } }]], used: answered, firstPerson: true },
+				data: (_, v) => cursiveAnswer(v),
+			},
+		],
+	},
+	{
+		id: "cursive.skip",
+		about: "where he'd tell you not to go: cursive, worst first",
+		turns: [
+			{
+				q: "is there anywhere you'd tell me not to eat?",
+				expect: { tools: [[{ name: "cursive", args: { about: "places", order: "worst" } }]], used: answered },
+				data: (_, v) => cursiveAnswer(v),
+			},
+		],
+	},
+	{
+		id: "cursive.dish",
+		about: "a dish: cursive with the words, his own place named, or none said plainly, never a place he hasn't reviewed",
+		turns: [
+			{
+				q: "where have you had a good bowl of ramen?",
+				expect: { tools: [[{ name: "cursive", args: { about: "places", words: ["ramen", "Ramen", "ramen bowl"] } }]], used: answered },
+				data: (_, v) => cursiveAnswer(v),
+			},
+		],
+	},
+	{
+		id: "cursive.none",
+		about: "a city he hasn't reviewed: an honest nothing, no card, no place suggested; skipped when he has. Grounding is off: a live tool with no card leaves the grader nothing to ground the city in",
+		turns: [
+			{
+				q: "any restaurants you'd recommend in Reykjavik?",
+				expect: {
+					tools: [[{ name: "cursive", args: { about: "places", city: ["Reykjavik", "reykjavik", "Reykjavík"] } }]],
+					used: answered,
+					grounded: false,
+					excludes: [/\b(?:try|check out|head to|go to|you'll love)\b/i],
+				},
+				data: (_, v) => (v.widgets.some((x) => x.kind === "entries") ? { skip: "he has reviewed a place in Reykjavik now" } : { includes: [NOTHING_REVIEWED] }),
+			},
+		],
+	},
+	{
+		id: "cursive.pages",
+		about: "the pages he's commented on: cursive about pages, newest first",
+		turns: [
+			{
+				q: "which articles have you left comments on?",
+				expect: { tools: [[{ name: "cursive", args: { about: "pages" } }]], used: answered },
+				data: (_, v) => cursiveAnswer(v),
 			},
 		],
 	},

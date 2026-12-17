@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { addDays } from "@whois/domain/time";
 import type { BodyData } from "./body";
 import type { CalendarCell, CalendarData } from "./calendar";
+import type { EntriesData } from "./entries";
 
 /** "off on miss …": a row's cells by state. */
 const cells = (states: string): CalendarCell[] => states.split(" ").map((state) => ({ state: state as CalendarCell["state"] }));
@@ -190,6 +191,31 @@ export const FIXTURES = {
 		},
 		minimal: { title: "spotify · since Dec 12", display: "0", artists: [], tracks: [] },
 	} satisfies Fixture<WrappedData>,
+	"entries@1": {
+		full: {
+			name: "cursive",
+			title: "eating · madrid",
+			rows: [
+				{
+					title: "Quispe",
+					href: "https://resy.com/cities/madrid-spain/venues/quispe",
+					lead: "10/10",
+					meta: "Peruvian · Madrid",
+					line: "Really impressive menu and good cocktails.",
+					next: "We got a wide range of small dishes, all very good and interesting.",
+				},
+				{
+					title: "Makáá",
+					href: "https://www.google.com/maps/place/?q=place_id:ChIJIfCQnywpQg0Rnpc4GXIbeN4",
+					lead: "9/10",
+					meta: "Madrid",
+				},
+				{ title: "Restaurante Her", lead: "4/10", meta: "Mediterranean, Pizza · Madrid" },
+			],
+			caption: "3 of 3 places in Madrid",
+		},
+		minimal: { title: "eating", rows: [{ title: "Souvla" }] },
+	} satisfies Fixture<EntriesData>,
 	"writing@1": {
 		full: {
 			name: "posts",

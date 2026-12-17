@@ -216,6 +216,8 @@ const chatTwins = [
 	{ key: "quote-line", kind: "quote@2", data: FIXTURES["quote@2"].full },
 	{ key: "writing-lines", kind: "writing@1", data: FIXTURES["writing@1"].full },
 	{ key: "writing-demo", kind: "writing@1", data: FIXTURES["writing@1"].minimal },
+	{ key: "entries-places", kind: "entries@1", data: FIXTURES["entries@1"].full },
+	{ key: "entries-minimal", kind: "entries@1", data: FIXTURES["entries@1"].minimal },
 	{ key: "theme-shared", kind: "theme@1", data: FIXTURES["theme@1"].full },
 	{ key: "theme-local", kind: "theme@1", data: FIXTURES["theme@1"].minimal },
 	{ key: "prompt-shared", kind: "prompt@1", data: FIXTURES["prompt@1"].full },
@@ -1475,18 +1477,35 @@ assertions:
 													<Anchor href={articlePath(d) ?? d.href}>{`${d.post} · ${mediumDate(d.date)}`}</Anchor>
 												</Mono>
 											</Blockquote>
-										) : t.kind === "writing@1" ? (
-											<ol class="chat-writing">
+										) : t.kind === "writing@1" || t.kind === "entries@1" ? (
+											<ol class="chat-entries">
 												{d.rows.map((r: any) => {
-													const href = (r.slug && articlePath({ slug: r.slug, anchor: r.anchor, text: r.line })) || r.href;
+													const newTab = t.kind === "entries@1";
+													const lead = t.kind === "writing@1" ? monthYear(r.date) : (r.lead ?? "");
+													const tray = r.slug && articlePath({ slug: r.slug, anchor: r.anchor, text: r.line });
 													return (
-														<li class="chat-writing__row">
-															<Mono as="time" datetime={r.date} variant="text" tone="secondary" class="chat-writing__date">{monthYear(r.date)}</Mono>
-															<div class="chat-writing__post">
-																<Body as="span"><Anchor href={href}>{r.title}</Anchor></Body>
+														<li class="chat-entries__row">
+															{r.date ? (
+																<Mono as="time" datetime={r.date} variant="text" tone="secondary" class="chat-entries__lead">{lead}</Mono>
+															) : (
+																<Mono as="span" variant="text" tone="secondary" class="chat-entries__lead">{lead}</Mono>
+															)}
+															<div class="chat-entries__entry">
+																<Body as="span">
+																	{tray ? (
+																		<Anchor href={tray}>{r.title}</Anchor>
+																	) : !r.href ? (
+																		r.title
+																	) : newTab ? (
+																		<Anchor href={r.href} target="_blank" rel={NEW_TAB_REL}>{r.title}<VisuallyHidden as="span">{NEW_TAB_CUE}</VisuallyHidden></Anchor>
+																	) : (
+																		<Anchor href={r.href}>{r.title}</Anchor>
+																	)}
+																</Body>
+																{r.meta && <Mono as="span" variant="text" size={1} tone="tertiary" class="chat-entries__meta">{r.meta}</Mono>}
 																{r.line && (
-																	<Blockquote class="chat-writing__quote">
-																		<Body><em class="chat-writing__line">{r.line}</em>{r.next && <span class="chat-writing__next">{` ${r.next}`}</span>}</Body>
+																	<Blockquote class="chat-entries__quote">
+																		<Body><em class="chat-entries__line">{r.line}</em>{r.next && <span class="chat-entries__next">{` ${r.next}`}</span>}</Body>
 																	</Blockquote>
 																)}
 															</div>

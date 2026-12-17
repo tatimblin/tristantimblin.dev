@@ -17,6 +17,7 @@ import { FIGURE_GROUPS, heatLevel, layerOpacity } from "@whois/domain/hevy-figur
 import { bikeBest, bikeMonths, bikeTotals, bikeWeek, parseRides, type LogDay } from "@whois/domain/bike-rules";
 import { memoryLoader, type DataService, type Load } from "../src/core/source";
 import { ridesResult } from "../src/capabilities/rides";
+import { CURSIVE } from "./cursive-stub";
 
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
@@ -442,7 +443,10 @@ const STUB_TRACK = { playing: true, track: "New Slang", artists: "The Shins" };
 
 /** The live sources' stand-ins, by name: the feed plays STUB_TRACK, or
  *  answers with no track (null) when `empty` has "spotify". */
-export const stubLive = (empty: readonly string[] = []) => ({ spotify: async () => (empty.includes("spotify") ? null : STUB_TRACK) });
+export const stubLive = (empty: readonly string[] = []) => ({
+	spotify: async () => (empty.includes("spotify") ? null : STUB_TRACK),
+	cursive: async () => (empty.includes("cursive") ? [] : CURSIVE),
+});
 
 export interface StubOptions {
 	/** Tools ("amc.upcoming") that answer with nothing in them. */

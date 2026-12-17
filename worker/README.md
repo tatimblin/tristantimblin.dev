@@ -100,7 +100,11 @@ logs every load as `{"event":"chat_data","name":…,"from":…}`. Three kinds:
   (The posts index is also bundled at deploy, `BUNDLED_INDEX` in
   `src/capabilities/writing.ts`, only for the prompt's contents list.)
 - **Live**: read on demand (the Spotify feed, `spotify` in
-  `src/sources/spotify.ts`).
+  `src/sources/spotify.ts`; his Cursive reviews and comments, `cursive` in
+  `src/sources/cursive.ts`, from the cursive.info appview's public search,
+  scoped to his account, no secret). Tests stub them in `memoryLoader`'s
+  `live` (`test-support/cursive-stub.ts`, `stubLive` for the evals): a
+  live source left unstubbed reads the network.
 
 So a data change never needs a Worker deploy. `SITE_URL` (`wrangler.jsonc`)
 is production's for a deploy and plain `wrangler dev`, and
@@ -157,6 +161,37 @@ Rules:
 
 A new card kind: the recipe at the top of
 `packages/chat-protocol/src/cards/define.ts`.
+
+## Adding a Cursive kind
+
+The `cursive` tool (`src/capabilities/cursive.ts`) answers from everything
+Tristan writes on Cursive, one card for all of it (`entries@1`: a row each,
+his score out of 10 or the month on the left, the name a link, a dim line,
+the start of his words). Each kind of thing is one entry in `CURSIVE_KINDS`
+(`src/capabilities/cursive-types.ts`). When Cursive starts carrying a new
+type (hotels, books):
+
+1. Is it a collection `src/sources/cursive.ts` already reads (`COLLECTIONS`:
+   reviews and comments)? If not, add its NSID there; the read takes every
+   collection listed.
+2. An entry in `CURSIVE_KINDS`: its `collection`, the schema.org `types` of
+   what its records are about, the card's `label` ("staying"), its `noun`,
+   what it `means` (the tool's `about` input is described from it), its
+   `meta` line and its `link`. A field the subject doesn't carry yet (a
+   book's author) goes on `CursiveSubject` and in `subjectOf`.
+3. A record of it in `test-support/cursive-stub.ts` and a case in
+   `src/capabilities/cursive.test.ts` (picked by `about`, its row).
+4. An eval `cursive.<kind>` in `evals/golden.ts`, asked the way a visitor
+   would ("where have you stayed in Lisbon?"), graded from its card
+   (`cursiveAnswer`).
+5. Only if visitors should be offered it: a question in `QUESTIONS`, and
+   the `topic` and `hint` (which change the prompt and the opening, so
+   update their pins as in "Adding a capability" step 5).
+
+The card needs no change: a kind with something a row can't show (a cover
+image, a stay's dates) is a new field on `EntryRow`
+(`packages/chat-protocol/src/cards/entries.ts`), drawn in
+`src/chat/cards/entries.ts` and its twin in `src/pages/design-system.astro`.
 
 ## Who answers what
 
