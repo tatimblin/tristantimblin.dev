@@ -67,6 +67,33 @@ export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: Ab
 			changed();
 		};
 		window.addEventListener("resize", onResize, { passive: true, signal });
+		// A phone's keyboard opening: once it has settled, to the end (the
+		// prompt, chat.css), where Safari before 27.3 parks a focused input
+		// high. Only in the second after focus: following every visual
+		// viewport resize fought Safari as the visitor scrolled (#230).
+		const vv = globalThis.visualViewport;
+		if (vv && matchMedia("(pointer: coarse)").matches) {
+			let timer = 0;
+			let until = 0;
+			const settle = () => {
+				clearTimeout(timer);
+				timer = window.setTimeout(() => !behind() && (follow = true) && changed(), 150);
+			};
+			vv.addEventListener("resize", () => performance.now() < until && settle(), { passive: true, signal });
+			// The keyboard going: the suggestions are back under the prompt
+			// (chat.css), so to the new end, once they've laid out.
+			log.parentElement?.addEventListener("focusout", () => requestAnimationFrame(() => !behind() && changed()), { signal });
+			log.parentElement?.addEventListener(
+				"focusin",
+				(e) => {
+					if (!(e.target instanceof HTMLInputElement)) return;
+					until = performance.now() + 1000;
+					settle();
+				},
+				{ signal },
+			);
+			signal.addEventListener("abort", () => clearTimeout(timer));
+		}
 	}
 	return {
 		changed,
