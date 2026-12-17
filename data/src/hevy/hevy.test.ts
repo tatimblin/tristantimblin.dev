@@ -438,6 +438,29 @@ describe("progress", () => {
 		expect((await hevyProgress(db, { exercise: "bench press" }, CTX)).exercises.map((e) => e.name)).toEqual(["Bench Press"]);
 	});
 
+	test("a lift with no sets in the window falls back to its most trained variant, then the most recent", async () => {
+		const db = testDB();
+		await collect(db, fakeHevy(history()).client(), NOW);
+		// No barbell squats lately; Landmine Squat on two days, Front Squat on one, later.
+		await db.prepare("DELETE FROM hevy_sets WHERE exercise_template_id = 'SQUAT'").run();
+		await db
+			.prepare("INSERT INTO hevy_templates (id, title, type, primary_muscle_group, secondary_muscle_groups) VALUES ('LANDMINE', 'Landmine Squat', 'weight_reps', 'quadriceps', '[\"glutes\"]'), ('FRONT', 'Front Squat', 'weight_reps', 'quadriceps', '[]')")
+			.run();
+		const add = (workout: string, id: string, kg: number) =>
+			db.prepare("INSERT INTO hevy_sets (workout_id, exercise_index, set_index, exercise_template_id, set_type, weight_kg, reps) VALUES (?1, 9, 0, ?2, 'normal', ?3, 8)").bind(workout, id, kg).run();
+		await add("w2026-11-26", "LANDMINE", 60);
+		await add("w2026-12-01", "LANDMINE", 65);
+		await add("w2026-12-03", "FRONT", 70);
+		const out = await hevyProgress(db, { exercise: "squat", weeks: 4 }, CTX);
+		expect(out.exercises.map((e) => [e.name, e.weeks.length])).toEqual([["Landmine Squat", 2]]);
+		expect(out.unknown).toBeUndefined();
+		// A tie on weeks goes to the most recent: one more Front Squat week.
+		await add("w2026-11-19", "FRONT", 70);
+		expect((await hevyProgress(db, { exercise: "squat", weeks: 4 }, CTX)).exercises[0]!.name).toBe("Front Squat");
+		// An exact lift with sets still wins over its variants.
+		expect((await hevyProgress(db, { exercise: "landmine squat", weeks: 4 }, CTX)).exercises[0]!.name).toBe("Landmine Squat");
+	});
+
 	test("an unknown exercise is said back; today counts once he's trained", async () => {
 		const db = testDB();
 		await collect(db, fakeHevy([FRIDAY, ...history()]).client(), NOW);

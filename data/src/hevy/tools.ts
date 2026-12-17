@@ -275,9 +275,11 @@ const ALIASES: Record<string, string> = {
  *  he's trained today, else yesterday: each week's best estimated max
  *  (Epley, sets of up to MAX_REPS), the heaviest set by it, and the change
  *  from the first week to the last, in whole lb. `exercise` picks one by
- *  name (a Hevy title, with or without its "(Barbell)", or an alias), else
- *  the `limit` trained the most weeks. An `exercise` that names nothing
- *  comes back as `unknown`. Before the first sync, `from` and `through` are null. */
+ *  name (a Hevy title, with or without its "(Barbell)", or an alias); when
+ *  that lift has no sets in the window, the variant whose title has the
+ *  name's words ("squat": Landmine Squat, Front Squat) trained the most
+ *  weeks, then most recently. Without `exercise`, the `limit` trained the
+ *  most weeks. An `exercise` that names nothing comes back as `unknown`. Before the first sync, `from` and `through` are null. */
 export async function hevyProgress(db: DB, input: { exercise?: unknown; weeks?: unknown; limit?: unknown }, ctx: Ctx) {
 	const asked = typeof input.exercise === "string" ? input.exercise.trim() : "";
 	if ((input.exercise !== undefined && typeof input.exercise !== "string") || asked.length > 100)
@@ -292,52 +294,61 @@ export async function hevyProgress(db: DB, input: { exercise?: unknown; weeks?: 
 	const through = workouts.some((w) => localDate(w.start_time) === today) ? today : lastDay(today);
 	const from = addDays(mondayOf(through), -(n - 1) * WEEK_DAYS);
 	const templates = await loadTemplates(db);
+	const pick = (keep: (title: string) => boolean) => new Set([...templates].filter(([, t]) => keep((t.title ?? "").toLowerCase())).map(([id]) => id));
 	let ids: Set<string> | undefined;
+	let variants: Set<string> | undefined;
 	if (asked) {
 		const q = asked.toLowerCase();
 		const want = ALIASES[q] ?? q;
-		const named = (title = "") => [title.toLowerCase(), title.toLowerCase().replace(/ \(.*\)$/, "")].includes(want);
-		ids = new Set([...templates].filter(([, t]) => named(t.title)).map(([id]) => id));
-		if (!ids.size) return { from, through, exercises: [], unknown: asked };
+		ids = pick((title) => [title, title.replace(/ \(.*\)$/, "")].includes(want));
+		// The name's words, whole: "squat", or "ohp"'s "overhead press".
+		const words = want.replace(/ \(.*\)$/, "").split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+		variants = pick((title) => words.every((w) => new RegExp(`\\b${w}\\b`).test(title)));
+		if (!ids.size && !variants.size) return { from, through, exercises: [], unknown: asked };
 	}
-	const lifts = new Map<string, { weeks: Map<string, number>; best: { e1rm: number; kg: number; reps: number; day: string } }>();
-	// Oldest first: weeks in order, and the first of equal bests kept.
-	for (const w of [...workouts].reverse()) {
-		const day = localDate(w.start_time);
-		if (day < from || day > through) continue;
-		for (const e of w.exercises ?? []) {
-			const id = e.exercise_template_id;
-			if (templates.get(id)?.type !== "weight_reps" || (ids && !ids.has(id))) continue;
-			for (const s of e.sets ?? []) {
-				const kg = s.weight_kg ?? 0;
-				const reps = s.reps ?? 0;
-				if (s.type === "warmup" || kg <= 0 || reps < 1 || reps > MAX_REPS) continue;
-				const e1rm = estimatedMax(kg, reps);
-				const lift = lifts.get(id) ?? { weeks: new Map(), best: { e1rm, kg, reps, day } };
-				const week = mondayOf(day);
-				lift.weeks.set(week, Math.max(lift.weeks.get(week) ?? 0, e1rm));
-				if (e1rm > lift.best.e1rm) lift.best = { e1rm, kg, reps, day };
-				lifts.set(id, lift);
+	const exercises = lifted(ids);
+	return { from, through, exercises: exercises.length || !variants ? exercises : lifted(variants) };
+
+	/** Each lift's weeks, best set and change, of `ids` (all when none), most weeks first. */
+	function lifted(ids: Set<string> | undefined) {
+		const lifts = new Map<string, { weeks: Map<string, number>; best: { e1rm: number; kg: number; reps: number; day: string } }>();
+		// Oldest first: weeks in order, and the first of equal bests kept.
+		for (const w of [...workouts].reverse()) {
+			const day = localDate(w.start_time);
+			if (day < from || day > through) continue;
+			for (const e of w.exercises ?? []) {
+				const id = e.exercise_template_id;
+				if (templates.get(id)?.type !== "weight_reps" || (ids && !ids.has(id))) continue;
+				for (const s of e.sets ?? []) {
+					const kg = s.weight_kg ?? 0;
+					const reps = s.reps ?? 0;
+					if (s.type === "warmup" || kg <= 0 || reps < 1 || reps > MAX_REPS) continue;
+					const e1rm = estimatedMax(kg, reps);
+					const lift = lifts.get(id) ?? { weeks: new Map(), best: { e1rm, kg, reps, day } };
+					const week = mondayOf(day);
+					lift.weeks.set(week, Math.max(lift.weeks.get(week) ?? 0, e1rm));
+					if (e1rm > lift.best.e1rm) lift.best = { e1rm, kg, reps, day };
+					lifts.set(id, lift);
+				}
 			}
 		}
+		return [...lifts]
+			.map(([id, lift]) => {
+				const t = templates.get(id)!;
+				const weeks = [...lift.weeks].map(([from, kg]) => ({ from, max: lb(kg) }));
+				return {
+					name: t.title ?? "",
+					primary: t.primary_muscle_group ?? "other",
+					secondary: t.secondary_muscle_groups ?? [],
+					unit: "lb" as const,
+					weeks,
+					best: { weight: lb(lift.best.kg), reps: lift.best.reps, day: lift.best.day },
+					gain: weeks.at(-1)!.max - weeks[0]!.max,
+				};
+			})
+			.sort((a, b) => b.weeks.length - a.weeks.length || b.weeks.at(-1)!.from.localeCompare(a.weeks.at(-1)!.from) || a.name.localeCompare(b.name))
+			.slice(0, asked ? 1 : limit);
 	}
-	const exercises = [...lifts]
-		.map(([id, lift]) => {
-			const t = templates.get(id)!;
-			const weeks = [...lift.weeks].map(([from, kg]) => ({ from, max: lb(kg) }));
-			return {
-				name: t.title ?? "",
-				primary: t.primary_muscle_group ?? "other",
-				secondary: t.secondary_muscle_groups ?? [],
-				unit: "lb" as const,
-				weeks,
-				best: { weight: lb(lift.best.kg), reps: lift.best.reps, day: lift.best.day },
-				gain: weeks.at(-1)!.max - weeks[0]!.max,
-			};
-		})
-		.sort((a, b) => b.weeks.length - a.weeks.length || a.name.localeCompare(b.name))
-		.slice(0, asked ? 1 : limit);
-	return { from, through, exercises };
 }
 
 /** How fresh the data is: workouts held, the first one's month, the last run. */
