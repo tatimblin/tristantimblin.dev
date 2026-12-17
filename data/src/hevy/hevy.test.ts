@@ -13,8 +13,10 @@ import { heatLevel, layerOpacity } from "@whois/domain/hevy-figure";
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
 	WorkerEntrypoint: class {
+		ctx: unknown;
 		env: unknown;
-		constructor(_ctx: unknown, env: unknown) {
+		constructor(ctx: unknown, env: unknown) {
+			this.ctx = ctx;
 			this.env = env;
 		}
 	},
@@ -96,12 +98,17 @@ function fakeHevy(workouts: HevyWorkout[], opts: { count?: number; throttle?: nu
 			const size = Number(url.searchParams.get("pageSize"));
 			return json({ page, page_count: Math.ceil(h.workouts.length / size), workouts: h.workouts.slice((page - 1) * size, page * size) });
 		}
+		const one = path.match(/^\/workouts\/([^/]+)$/);
+		if (one) {
+			const w = h.workouts.find((x) => x.id === one[1]);
+			return w ? json(w) : json({ error: "not found" }, 404);
+		}
 		const t = path.match(/^\/exercise_templates\/(.+)$/);
 		const found = t && TEMPLATES.find((x) => x.id === t[1]);
 		if (found) return json({ ...found, equipment: "barbell", is_custom: false });
 		return json({ error: "not found" }, 404);
 	}) as typeof fetch;
-	return Object.assign(h, { client: () => client("key", f, async () => {}) });
+	return Object.assign(h, { fetch: f, client: () => client("key", f, async () => {}) });
 }
 
 /** What rules.ts makes of the same Hevy: the window's workouts,
@@ -593,6 +600,57 @@ describe("tools", () => {
 		expect(keys(await hevyWeeks(empty, {}, CTX))).toEqual(keys(await hevyWeeks(db, {}, CTX)));
 		expect(await hevyWeeks(empty, { weeks: 2 }, CTX)).toEqual({ through: null, plan: "Tuesday to Saturday", weeks: [] });
 		expect(await hevyStatus(empty)).toEqual({ workouts: 0, firstMonth: null, lastRun: null, webhookAt: null });
+	});
+});
+
+describe("the webhook", () => {
+	const TOKEN = "s3cret-token";
+	/** POSTs a delivery to the Worker; returns its response and the work it handed to waitUntil. */
+	async function deliver(db: ReturnType<typeof testDB>, hevy: ReturnType<typeof fakeHevy>, body: string, auth = TOKEN) {
+		const work: Promise<unknown>[] = [];
+		const worker = new Data({ waitUntil: (p: Promise<unknown>) => work.push(p) } as never, { DB: db, HEVY_API_KEY: "key", HEVY_WEBHOOK_TOKEN: TOKEN } as unknown as Env);
+		const real = globalThis.fetch;
+		globalThis.fetch = hevy.fetch;
+		try {
+			const res = await worker.fetch(new Request("https://d/v1/hevy/webhook", { method: "POST", headers: { authorization: auth, "content-type": "application/json" }, body }));
+			await Promise.all(work);
+			return res;
+		} finally {
+			globalThis.fetch = real;
+		}
+	}
+
+	test("a delivery with the token: 200 at once, then that workout in D1 and the delivery kept", async () => {
+		const db = testDB();
+		await collect(db, fakeHevy(history()).client(), NOW);
+		const hevy = fakeHevy([FRIDAY, ...history()]);
+		const res = await deliver(db, hevy, JSON.stringify({ workoutId: FRIDAY.id }));
+		expect([res.status, await res.text()]).toEqual([200, "OK"]);
+		expect(hevy.calls).toEqual([`/workouts/${FRIDAY.id}`]);
+		expect(await count(db, "hevy_workouts")).toBe(history().length + 1);
+		const last = await db.prepare("SELECT value FROM hevy_state WHERE key = 'webhook_last'").first<{ value: string }>();
+		expect(JSON.parse(last!.value).body).toBe(JSON.stringify({ workoutId: FRIDAY.id }));
+		expect((await hevyStatus(db)).webhookAt).not.toBeNull();
+		// Hevy may send an id twice: the same rows, not more.
+		const sets = await count(db, "hevy_sets");
+		await deliver(db, hevy, JSON.stringify({ workoutId: FRIDAY.id }));
+		expect(await count(db, "hevy_sets")).toBe(sets);
+	});
+
+	test("a wrong or missing token is 401 and does nothing", async () => {
+		const db = testDB();
+		const hevy = fakeHevy([FRIDAY]);
+		for (const auth of ["", "nope"]) expect((await deliver(db, hevy, JSON.stringify({ workoutId: FRIDAY.id }), auth)).status).toBe(401);
+		expect(hevy.calls).toEqual([]);
+		expect(await count(db, "hevy_workouts")).toBe(0);
+	});
+
+	test("still 200 when the body has no id or Hevy can't find the workout (a non-200 would get the hook dropped)", async () => {
+		const db = testDB();
+		const hevy = fakeHevy([]);
+		expect((await deliver(db, hevy, "not json")).status).toBe(200);
+		expect((await deliver(db, hevy, JSON.stringify({ workoutId: "missing" }))).status).toBe(200);
+		expect(await count(db, "hevy_workouts")).toBe(0);
 	});
 });
 
