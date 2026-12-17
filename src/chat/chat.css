@@ -43,8 +43,9 @@
 	display: flex;
 	flex-direction: column;
 	/* At least the screen: the page itself scrolls (the browser's own
-	   scroll bar), never a box inside it. */
-	min-height: 100dvh;
+	   scroll bar), never a box inside it. The small viewport, which holds
+	   still: a dynamic one grew and shrank with Safari's toolbar mid-scroll. */
+	min-height: 100svh;
 	background: var(--background);
 	color: var(--text-primary);
 	font-family: var(--font-terminal);
