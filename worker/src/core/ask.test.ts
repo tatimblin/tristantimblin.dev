@@ -4,6 +4,7 @@ import { REGISTRY } from "../capabilities";
 import { ask, NO_ANSWER, NOT_ON, opening, OPENING_SUGGESTIONS, runTools, shrug, help, templateText, type Model, type Ran } from "./ask";
 import { memoryLoader, type Load } from "./source";
 import { dataStub } from "../../test-support/data-stub";
+import { cursiveStub } from "../../test-support/cursive-stub";
 import { parseRides } from "@whois/domain/bike-rules";
 import type { NowPlaying } from "../sources/spotify";
 import { checkEvent, decodeEvents, encodeEvent, headingText, type AskEvent, type HeadingEvent } from "@whois/chat-protocol/events";
@@ -18,7 +19,7 @@ const CSV = `date,rides,distance,duration
 `;
 const INDEX = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");
 const src = (np: NowPlaying | null = null): Load =>
-	memoryLoader(() => INDEX, { live: { spotify: async () => np }, rpc: dataStub("2026-12-12", [], { rides: parseRides(CSV) }) });
+	memoryLoader(() => INDEX, { live: { spotify: async () => np, cursive: cursiveStub }, rpc: dataStub("2026-12-12", [], { rides: parseRides(CSV) }) });
 /** Every event the core emits, each checked against the protocol (a bad
  *  one throws), with ids unique per stream except where the rules allow. */
 const all = async (g: AsyncGenerator<AskEvent>) => {
@@ -167,6 +168,7 @@ describe("ask", () => {
 				{ type: "ask", prompt: "how many GitHub contributions this week?" },
 				{ type: "ask", prompt: "what movie are you seeing next?" },
 				{ type: "ask", prompt: "what have you written lately?" },
+				{ type: "ask", prompt: "where have you loved eating?" },
 			]);
 			expect(ev[3]).toEqual(SUGGEST);
 		}
@@ -240,7 +242,7 @@ test("opening", async () => {
 	expect(SUGGEST.items.map((i) => i.id)).toEqual(OPENING_SUGGESTIONS);
 	// Each clickable phrase asks a question the core answers with its widget.
 	const links = linksOf(ev[1] as HeadingEvent);
-	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "how his lifting is going", "how much he's been coding", "the movies he sees", "what he's written"]);
+	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "how his lifting is going", "how much he's been coding", "the movies he sees", "what he's written", "where he's eaten"]);
 	for (const l of links) {
 		const prompt = l.action?.type === "ask" ? l.action.prompt : "";
 		const answer = await all(ask(prompt, src({ playing: true, track: "New Slang", artists: "The Shins" }), TODAY));

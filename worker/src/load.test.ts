@@ -9,6 +9,8 @@ import { bikeTotals } from "./sources/bike";
 import { spotify, SPOTIFY_SSE_URL } from "./sources/spotify";
 import { postsIndex } from "./sources/posts";
 import { dataStub } from "../test-support/data-stub";
+import { cursiveStub, CURSIVE_REVIEWS_GRAPH } from "../test-support/cursive-stub";
+import { CURSIVE_SEARCH_URL } from "./sources/cursive";
 
 const SITE = "https://site.test";
 const INDEX = readFileSync(new URL("../../src/data/posts.json", import.meta.url), "utf8");
@@ -144,9 +146,11 @@ describe("capabilities answer the same on any loader", () => {
 		test(q, async () => {
 			// The Data Worker's stand-in over RPC, the posts index from the site.
 			const data = dataStub("2026-12-12");
-			const memory = memoryLoader(() => INDEX, { live: { spotify: async () => np }, rpc: data });
+			const memory = memoryLoader(() => INDEX, { live: { spotify: async () => np, cursive: cursiveStub }, rpc: data });
 			const sse = `data: ${JSON.stringify(np)}\n\n`;
-			const s = setup((url) => new Response(url.startsWith(SITE) ? INDEX : sse), { data });
+			// Cursive's search answers its reviews graph (for the comments too,
+			// which then repeat records already read and count once).
+			const s = setup((url) => (url === CURSIVE_SEARCH_URL ? Response.json(CURSIVE_REVIEWS_GRAPH) : new Response(url.startsWith(SITE) ? INDEX : sse)), { data });
 			expect(await all(ask(q, s.load, { today: "2026-12-12" }))).toEqual(await all(ask(q, memory, { today: "2026-12-12" })));
 		});
 	}

@@ -5,6 +5,7 @@ import { ask, opening, type Model } from "./ask";
 import { claudeModel } from "../ai/converse";
 import { fakeStream, use } from "../../test-support/fake-stream";
 import { memoryLoader } from "./source";
+import { cursiveStub } from "../../test-support/cursive-stub";
 import { stat } from "@whois/chat-protocol/cards";
 import { defineCapability, defineRegistry } from "./capability";
 import { checkEvent, type AskEvent, type HeadingEvent } from "@whois/chat-protocol/events";
@@ -12,7 +13,7 @@ import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
 const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";
-const src = memoryLoader(() => "", { rpc: rideStub(CSV), live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }) } });
+const src = memoryLoader(() => "", { rpc: rideStub(CSV), live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }), cursive: cursiveStub } });
 /** Claude on a fake stream, calling these tools and then saying nothing,
  *  so the templates speak. */
 const calling = (...calls: { name: string; input: Record<string, unknown> }[]): Model =>
@@ -127,7 +128,7 @@ describe("dispatch", () => {
 
 describe("suggestions", () => {
 	test("offered interleaved, help last, with stable ids", () => {
-		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["rides.lifetime", "music.now", "music.wrapped", "profile.work", "lifting.gym", "code.week", "movies.next", "posts.latest", "rides.last_month", "help"]);
+		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["rides.lifetime", "music.now", "music.wrapped", "profile.work", "lifting.gym", "code.week", "movies.next", "posts.latest", "cursive.best", "rides.last_month", "help"]);
 	});
 	test("every suggestion id resolves to a fixed step, and every next id is a suggestion", () => {
 		for (const s of REGISTRY.suggestions) {
@@ -219,11 +220,11 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 test("the site's opening and help copy, derived, read as before", async () => {
 	const open = await all(opening());
 	expect((open[1] as HeadingEvent).runs.map((r) => r.text).join("")).toBe(
-		"Hi, I'm an uploaded copy of Tristan. So far I know seven things about him: his bike rides, what he's listening to, who he is, how his lifting is going, how much he's been coding, the movies he sees and what he's written.",
+		"Hi, I'm an uploaded copy of Tristan. So far I know eight things about him: his bike rides, what he's listening to, who he is, how his lifting is going, how much he's been coding, the movies he sees, what he's written and where he's eaten.",
 	);
 	const help = await all(ask("help", src, { today: TODAY }));
 	expect(help[2]).toMatchObject({
-		delta: "Ask about my Bay Wheels rides, all time or a month like November, what I'm playing on Spotify, who I am, what I do and where to find me, how my lifting is going, how many GitHub contributions I've made lately, what I'm seeing next at the movies, or what I've written and the demos I've made. More of me is still uploading.",
+		delta: "Ask about my Bay Wheels rides, all time or a month like November, what I'm playing on Spotify, who I am, what I do and where to find me, how my lifting is going, how many GitHub contributions I've made lately, what I'm seeing next at the movies, what I've written and the demos I've made, or where I've eaten and what I thought, from my Cursive reviews. More of me is still uploading.",
 	});
 });
 

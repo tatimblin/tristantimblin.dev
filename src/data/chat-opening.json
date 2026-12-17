@@ -10,7 +10,7 @@
 			"id": "h1",
 			"runs": [
 				{
-					"text": "Hi, I'm an uploaded copy of Tristan. So far I know seven things about him: "
+					"text": "Hi, I'm an uploaded copy of Tristan. So far I know eight things about him: "
 				},
 				{
 					"text": "his bike rides",
@@ -70,13 +70,23 @@
 					}
 				},
 				{
-					"text": " and "
+					"text": ", "
 				},
 				{
 					"text": "what he's written",
 					"action": {
 						"type": "ask",
 						"prompt": "what have you written lately?"
+					}
+				},
+				{
+					"text": " and "
+				},
+				{
+					"text": "where he's eaten",
+					"action": {
+						"type": "ask",
+						"prompt": "where have you loved eating?"
 					}
 				},
 				{

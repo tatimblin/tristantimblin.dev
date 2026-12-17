@@ -66,3 +66,7 @@ Dec 14 – Dec 16"
 exports[`writing@1 text: written, deterministic, pinned 1`] = `"writing · cars: Connected Vehicles as a Health Device (Nov 2023): “That logger saw speed, distance and hard braking.” (https://tristantimblin.dev/txt/why-i-joined-fisker/#intro); No Honey, We Have a Dashboard at Home (May 2023, https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/)"`;
 
 exports[`writing@1 text: written, deterministic, pinned 2`] = `"demos · latest: Sutro (Sep 2026, https://tristantimblin.dev/demo/sutro/)"`;
+
+exports[`entries@1 text: written, deterministic, pinned 1`] = `"eating · madrid: Quispe (10/10, Peruvian · Madrid): “Really impressive menu and good cocktails.” (https://resy.com/cities/madrid-spain/venues/quispe); Makáá (9/10, Madrid): (https://www.google.com/maps/place/?q=place_id:ChIJIfCQnywpQg0Rnpc4GXIbeN4); Restaurante Her (4/10, Mediterranean, Pizza · Madrid). 3 of 3 places in Madrid"`;
+
+exports[`entries@1 text: written, deterministic, pinned 2`] = `"eating: Souvla"`;
