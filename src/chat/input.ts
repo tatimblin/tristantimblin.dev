@@ -123,6 +123,34 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 		{ signal },
 	);
 
+	// On a phone, the keyboard: once it has opened, the prompt line sits on
+	// it, everything above it in view (chat.css hides the suggestions while
+	// the line is focused). One scroll for each time the keyboard settles,
+	// in the second after focus: Safari parks a focused input high on the
+	// screen, past the page's end.
+	const vv = globalThis.visualViewport;
+	if (vv && matchMedia("(pointer: coarse)").matches) {
+		let timer = 0;
+		let until = 0;
+		const onKeyboard = () => {
+			clearTimeout(timer);
+			timer = window.setTimeout(() => {
+				if (document.activeElement !== input) return;
+				const bottom = form.getBoundingClientRect().bottom + window.scrollY;
+				window.scrollTo({ top: bottom - vv.height, behavior: "instant" });
+			}, 150);
+		};
+		vv.addEventListener("resize", () => performance.now() < until && onKeyboard(), { passive: true, signal });
+		input.addEventListener(
+			"focus",
+			() => {
+				until = performance.now() + 1000;
+				onKeyboard();
+			},
+			{ signal },
+		);
+	}
+
 	return {
 		input,
 		state(s) {

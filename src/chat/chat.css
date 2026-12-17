@@ -205,6 +205,14 @@
 		opacity: 0;
 	}
 }
+/* On a phone with the keyboard up: only the prompt line and what's above
+   it, the line on the keyboard (src/chat/input.ts). The suggestions come
+   back when the keyboard goes. */
+@media (pointer: coarse) {
+	.chat-page:has(.chat-input:focus) :is(.chat-intro-line, .chat-suggest) {
+		display: none;
+	}
+}
 @media (prefers-reduced-motion: reduce) {
 	.chat-page :is(.chat-art, .chat-title, .chat-about, .chat-motd__ln, .chat-form, .chat-intro-line, .chat-suggest) {
 		animation: none;
