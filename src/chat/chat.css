@@ -42,7 +42,9 @@
 	isolation: isolate;
 	display: flex;
 	flex-direction: column;
-	height: 100dvh;
+	/* At least the screen: the page itself scrolls (the browser's own
+	   scroll bar), never a box inside it. */
+	min-height: 100dvh;
 	background: var(--background);
 	color: var(--text-primary);
 	font-family: var(--font-terminal);
@@ -66,18 +68,32 @@
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .38 0 0 0 .18 0'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23p)'/%3E%3C/svg%3E");
 }
 
-/* The scrolling column: one quiet column, left-aligned in a centred
-   measure, near the top: the intro, the prompt line, the suggestions, then
-   the conversation. Text wraps at any width; nothing scrolls sideways. */
+/* The column: one quiet column, left-aligned in a centred measure, near
+   the top: the intro, the prompt line, the suggestions, then the
+   conversation. The page scrolls, not this box; text wraps at any width
+   and nothing scrolls sideways (clip, which makes no scroll box). */
 .chat-page .chat-scroll {
 	flex: 1;
-	min-height: 0;
-	overflow-x: hidden;
-	overflow-y: auto;
-	overscroll-behavior: contain;
+	overflow-x: clip;
 	display: grid;
 	justify-items: center;
 	align-content: start;
+}
+/* Carried behind the open tray (ChatTrayLayout's fixed backdrop): the
+   chat keeps the screen's height and scrolls inside itself, so it sits
+   where the visitor left it (src/chat/page.ts). Nobody scrolls it there
+   (it's inert), so it shows no bar. */
+.chat-sheet-backdrop .chat-page {
+	height: 100dvh;
+	min-height: 0;
+}
+.chat-sheet-backdrop .chat-page .chat-scroll {
+	min-height: 0;
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+.chat-sheet-backdrop .chat-page .chat-scroll::-webkit-scrollbar {
+	display: none;
 }
 .chat-page .chat-column {
 	width: var(--chat-column);
@@ -623,8 +639,11 @@
    up beside it; a dim meta line under a title, then a row's line in
    italics, the sentence after it a step lighter, at the body size, not the
    post's larger quote size, so a line never outweighs the titles. */
+/* One grid for the list, its rows on it (subgrid): the lead column is only
+   as wide as its widest lead ("8/10", "Dec 2026"), the same for every row. */
 .chat-page .chat-entries {
 	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
 	gap: var(--space-3);
 	margin: 0;
 	padding: 0;
@@ -632,7 +651,9 @@
 }
 .chat-page .chat-entries__row {
 	display: grid;
+	grid-column: 1 / -1;
 	grid-template-columns: 9ch minmax(0, 1fr);
+	grid-template-columns: subgrid;
 	column-gap: var(--space-3);
 	align-items: baseline;
 }
@@ -976,6 +997,25 @@
 @media (prefers-reduced-motion: reduce) {
 	.chat-page .chat-sticker {
 		animation: none;
+	}
+}
+/* A phone's column is narrow: the card and its rows give the words more of
+   it. */
+@media (max-width: 639px) {
+	.chat-page .chat-widget {
+		--card-header-pad: var(--space-3);
+	}
+	.chat-page .chat-widget .ds-card-body {
+		padding-inline: var(--space-3);
+	}
+	.chat-page .chat-entries {
+		column-gap: var(--space-2);
+	}
+	.chat-page .chat-entries__row {
+		column-gap: var(--space-2);
+	}
+	.chat-page .chat-entries__quote {
+		padding-inline-start: var(--space-2);
 	}
 }
 @media (max-width: 640px) {

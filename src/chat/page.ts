@@ -36,8 +36,23 @@ let restoring: Kept | null = null;
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
+/** The chat's column, when it's carried behind the open tray: there it
+ *  scrolls inside itself (chat.css). On /chat the page itself scrolls. */
+const behindTray = () => document.querySelector<HTMLElement>(".chat-sheet-backdrop #chat-scroll");
+
+/** How far the chat is scrolled, wherever it is. */
+const chatScrollTop = () => behindTray()?.scrollTop ?? window.scrollY;
+
+/** Scrolls the chat back to `top`, wherever it is. */
+function scrollChatTo(top: number) {
+	const inner = behindTray();
+	if (inner) inner.scrollTop = top;
+	else window.scrollTo({ top, behavior: "instant" });
+}
+
 function elements(): ChatElements | null {
-	const scroller = byId("chat-scroll");
+	// The page scrolls (chat.css): the follow watches the document.
+	const scroller = byId("chat-scroll") && (document.scrollingElement as HTMLElement | null);
 	const log = byId("chat-log");
 	const form = byId<HTMLFormElement>("chat-form");
 	const input = byId<HTMLInputElement>("chat-q");
@@ -63,8 +78,7 @@ export function boot() {
 		const back = restoring;
 		restoring = null;
 		if (back) {
-			const scroller = byId("chat-scroll");
-			if (scroller) scroller.scrollTop = back.scrollTop;
+			scrollChatTo(back.scrollTop);
 			if (back.focus?.isConnected) back.focus.focus({ preventScroll: true });
 			return;
 		}
@@ -79,7 +93,7 @@ export function boot() {
 			// Off to the tray (a card's link, or Forward to one): keep
 			// the chat as it is. Anywhere else: the chat ends.
 			if (sheetMove(ev.from, ev.to) === "up") {
-				kept = { main: here, scrollTop: byId("chat-scroll")?.scrollTop ?? 0, focus: document.activeElement as HTMLElement | null };
+				kept = { main: here, scrollTop: chatScrollTop(), focus: document.activeElement as HTMLElement | null };
 			} else {
 				const stop = running;
 				running = undefined;
@@ -91,7 +105,7 @@ export function boot() {
 		if (!kept) return;
 		// Where the kept chat was last seen scrolled (behind the tray, a reply
 		// may have moved it).
-		if (kept.main.isConnected) kept.scrollTop = byId("chat-scroll")?.scrollTop ?? kept.scrollTop;
+		if (kept.main.isConnected) kept.scrollTop = chatScrollTop();
 		if (isTray(ev.to.pathname)) {
 			// The tray's open: the chat behind it.
 			ev.newDocument.querySelector("[data-sheet-backdrop]")?.append(kept.main);
@@ -109,8 +123,7 @@ export function boot() {
 	// The scroll goes back as soon as the kept chat is in (a moved node
 	// forgets it), before the view transition's snapshot of it.
 	document.addEventListener("astro:after-swap", () => {
-		const scroller = restoring && byId("chat-scroll");
-		if (scroller && restoring) scroller.scrollTop = restoring.scrollTop;
+		if (restoring) scrollChatTo(restoring.scrollTop);
 		if (!isChat(location.pathname)) restoring = null;
 	});
 }
