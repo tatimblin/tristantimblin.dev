@@ -47,24 +47,26 @@ export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: Ab
 		const b = box();
 		if (follow) b.scrollTop = b.scrollHeight;
 	};
-	// The window resized (or the keyboard opened, or an image loaded): a
-	// visitor at the bottom stays there, with the prompt line in view.
+	// The answer grew (or an image loaded), or the scroller's box resized:
+	// a visitor at the bottom stays there, with the prompt line in view.
 	const resized = new ResizeObserver(() => {
 		seen = size();
 		changed();
 	});
-	resized.observe(scroller);
 	resized.observe(log);
+	if (!page) resized.observe(scroller);
 	signal.addEventListener("abort", () => resized.disconnect());
-	// The page's box doesn't change when the window does (or the keyboard
-	// opens): the window says so.
+	// The page's box doesn't change when the window does: the window says
+	// so. Not the visual viewport: on iOS it resizes all through the
+	// keyboard's slide and while the page scrolls under it, and each scroll
+	// to the bottom there fought Safari's own keeping of the focused prompt
+	// in view (the jumps). Safari keeps the prompt above the keyboard itself.
 	if (page) {
 		const onResize = () => {
 			seen = size();
 			changed();
 		};
 		window.addEventListener("resize", onResize, { passive: true, signal });
-		window.visualViewport?.addEventListener("resize", onResize, { passive: true, signal });
 	}
 	return {
 		changed,
