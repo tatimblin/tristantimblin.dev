@@ -317,6 +317,15 @@ describe("converse", () => {
 		expect(words(r.ev)).toBe(await template(ALL));
 	});
 
+	test("a failed step's log line says why: the API's status and message", async () => {
+		const refused = Object.assign(new Error("tools.4: Schema is too complex for compilation."), { status: 400 });
+		const r = await run("hello", [{ error: refused }, { error: new Error("overloaded") }]);
+		expect(words(r.ev)).toBe(NO_ANSWER);
+		expect(r.usage.map((l) => l.error)).toEqual(["400: tools.4: Schema is too complex for compilation.", "no status: overloaded"]);
+		const ok = await run("hello", [{ content: [text("Hi there.")] }]);
+		expect(ok.usage[0]).not.toHaveProperty("error");
+	});
+
 	test("a visitor who leaves mid-reply stops the model's stream", async () => {
 		const fake = fakeStream({ content: [use("rides", ALL)] }, { content: [text("One. Two. Three. Four.")], chunk: 2 });
 		const lines: string[] = [];

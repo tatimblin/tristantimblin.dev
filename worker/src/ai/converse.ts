@@ -362,6 +362,16 @@ function* release(st: State, last = ""): Generator<AskEvent> {
 	}
 }
 
+/** What stopped a step, for its log line: the API's status and message
+ *  (a 400 says which part of the request it refused), or the timeout. Cut
+ *  short: the line is for a person reading Workers Logs. */
+export function whyFailed(e: unknown): string {
+	if (e instanceof Timeout) return "timeout: no event within the idle limit or the turn's deadline";
+	const status = typeof e === "object" && e !== null && "status" in e ? (e as { status?: unknown }).status : undefined;
+	const message = e instanceof Error ? e.message : String(e);
+	return `${status ?? "no status"}: ${message}`.slice(0, 400);
+}
+
 /** Shows a checked sentence. */
 function say(st: State, s: string): AskEvent {
 	st.textId ??= st.t.id("t");
@@ -380,6 +390,7 @@ async function* streamStep(st: State, step: number, last: boolean, buf: ReturnTy
 	st.steps++;
 	const m = meter();
 	let aborted = false;
+	let failed: string | undefined;
 	let final: Anthropic.Beta.BetaMessage | undefined;
 	const hold = !st.ran.length;
 	st.held = [];
@@ -425,8 +436,9 @@ async function* streamStep(st: State, step: number, last: boolean, buf: ReturnTy
 		st.current?.abort();
 		st.current = undefined;
 		st.reason = e instanceof Timeout ? "timeout" : e instanceof Left || t.signal?.aborted ? "left" : "error";
+		if (st.reason !== "left") failed = whyFailed(e);
 	} finally {
-		const line = m.line(step, aborted);
+		const line = { ...m.line(step, aborted), ...(failed ? { error: failed } : {}) };
 		for (const k of Object.keys(st.totals) as (keyof State["totals"])[]) st.totals[k] += m.usage[k] ?? 0;
 		st.onCost?.(costMicros(line.model ?? st.base.model, m.charged(st.base.max_tokens)));
 		st.log(JSON.stringify(line));
