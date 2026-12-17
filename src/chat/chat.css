@@ -617,6 +617,42 @@
 	gap: var(--space-1);
 	min-inline-size: 0;
 }
+/* The writing card (cards/writing.ts): a post a row on one grid, the
+   month in a fixed column (Space Mono, so every "Sep 2026" is as wide) and
+   the titles lined up beside it; a row's line under its title, in italics,
+   the sentence after it a step lighter, at the body size, not the post's
+   larger quote size, so a line never outweighs the titles. */
+.chat-page .chat-writing {
+	display: grid;
+	gap: var(--space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.chat-page .chat-writing__row {
+	display: grid;
+	grid-template-columns: 9ch minmax(0, 1fr);
+	column-gap: var(--space-3);
+	align-items: baseline;
+}
+.chat-page .chat-writing__date {
+	white-space: nowrap;
+}
+.chat-page .chat-writing__post {
+	display: grid;
+	gap: var(--space-2);
+	min-inline-size: 0;
+}
+.chat-page .chat-writing__quote {
+	--font-body-size: var(--font-size-3);
+	padding-inline-start: var(--space-3);
+}
+.chat-page .chat-writing__line {
+	color: var(--text-primary);
+}
+.chat-page .chat-writing__next {
+	color: var(--text-tertiary);
+}
 .chat-page .chat-track {
 	display: flex;
 	align-items: center;

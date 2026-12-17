@@ -20,9 +20,10 @@ import { promptCard } from "./prompt";
 import { themeCard } from "./theme";
 import { trackCard } from "./track";
 import { wrappedCard } from "./wrapped";
+import { writingCard } from "./writing";
 
 /** The kinds with a designed card. */
-export const STYLED: ReadonlyMap<string, Render> = new Map([statCard, listCard, quoteCard, themeCard, promptCard, trackCard, wrappedCard, seriesCard, bodyCard, calendarCard]);
+export const STYLED: ReadonlyMap<string, Render> = new Map([statCard, listCard, quoteCard, themeCard, promptCard, trackCard, wrappedCard, seriesCard, bodyCard, calendarCard, writingCard]);
 
 /** `kind@v`'s renderer: its styled card, else the skeleton for a kind in
  *  CARDS; undefined for one the client doesn't know. */

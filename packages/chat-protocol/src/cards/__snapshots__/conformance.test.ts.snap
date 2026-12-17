@@ -62,3 +62,7 @@ exports[`calendar@1 text: written, deterministic, pinned 2`] = `
 Dec 14  ■ ■ ▣ · · · ·
 Dec 14 – Dec 16"
 `;
+
+exports[`writing@1 text: written, deterministic, pinned 1`] = `"writing · cars: Connected Vehicles as a Health Device (Nov 2023): “That logger saw speed, distance and hard braking.” (https://tristantimblin.dev/txt/why-i-joined-fisker/#intro); No Honey, We Have a Dashboard at Home (May 2023, https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/)"`;
+
+exports[`writing@1 text: written, deterministic, pinned 2`] = `"demos · latest: Sutro (Sep 2026, https://tristantimblin.dev/demo/sutro/)"`;

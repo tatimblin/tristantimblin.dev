@@ -38,8 +38,8 @@ import { passageUrl, postsIndex, postUrl } from "../sources/posts";
 import { bestSentence, sentencesOf } from "../sources/posts-search";
 import { articleText, readWriting, type WritingResult } from "../sources/posts-search";
 import { matchQuote } from "../sources/posts-quote";
-import { list, quote } from "@whois/chat-protocol/cards";
-import { DEMO_INPUT, DEMO_QUESTION, LATEST_ABOUT_INPUT, POSTS_HOME } from "./posts";
+import { writing as writingCard } from "@whois/chat-protocol/cards";
+import { DEMO_INPUT, DEMO_QUESTION, LATEST_ABOUT_INPUT, POSTS_HOME, postRow } from "./posts";
 
 /** The index as bundled at deploy: the posts the model can name (the
  *  input's slugs) and the contents list (ai/claude.ts) come from it, so the
@@ -59,20 +59,9 @@ const MAX_POSTS = 3;
 export const INTRO = "Intro";
 export const sectionOf = (p: Pick<Passage, "heading">) => p.heading ?? INTRO;
 
-/** A quote card for one passage of a post: `text` (words of the passage),
- *  under the post's number and the section, from the post's title and date,
- *  linked to the section. */
-export const quoteCard = (e: PostEntry, p: Passage, text: string) =>
-	quote.make({
-		name: "posts",
-		title: `${e.number} · ${sectionOf(p)}`,
-		text,
-		post: e.title,
-		date: e.date,
-		slug: e.slug,
-		...(p.anchor ? { anchor: p.anchor } : {}),
-		href: passageUrl(e, p),
-	});
+/** The writing card for a line of a post. */
+export const quoteCard = (e: PostEntry, p: Passage, text: string, next?: string) =>
+	writingCard.make({ name: "posts", title: "writing", rows: [postRow(e, { passage: p, text, next })] });
 
 /** Opens on a quotation mark: words quoted inline, maybe someone else's
  *  (dialogue, or a quote run into his own paragraph). */
@@ -84,15 +73,17 @@ const OPENS_QUOTED = /^["“‘«]/;
  *  opening on a quotation mark (whose words those are, the passage can't
  *  say: none of it is drawn). Returns the words as a card shows them, or
  *  null. */
-export function quotable(e: PostEntry, p: Passage, sentence: string): { passage: Passage; text: string } | null {
+type Quotable = { passage: Passage; text: string; next?: string };
+
+export function quotable(e: PostEntry, p: Passage, sentence: string): Quotable | null {
 	if (p.quoted || sentencesOf(p.text).some((x) => OPENS_QUOTED.test(x))) return null;
 	const m = matchQuote(e, sentence);
-	return m.ok ? { passage: m.passage, text: m.text } : null;
+	return m.ok ? { passage: m.passage, text: m.text, ...(m.next ? { next: m.next } : {}) } : null;
 }
 
 /** A passage's quotable sentence: its best for the terms first, then the
  *  rest in order. */
-function sentenceIn(e: PostEntry, p: Passage, terms: string[]): { passage: Passage; text: string } | null {
+function sentenceIn(e: PostEntry, p: Passage, terms: string[]): Quotable | null {
 	const best = terms.length ? bestSentence(p.text, terms) : undefined;
 	for (const s of [...(best ? [best] : []), ...sentencesOf(p.text).filter((x) => x !== best)]) {
 		const q = quotable(e, p, s);
@@ -106,19 +97,19 @@ function sentenceIn(e: PostEntry, p: Passage, terms: string[]): { passage: Passa
  *  the first quotable line's. Never someone else's words (a block quote, a
  *  `said_by` line) and never under five words: what the quote tool would
  *  refuse is never drawn as his. */
-export function bestLine(r: WritingResult): { entry: PostEntry; passage: Passage; sentence: string; passing: boolean } | null {
+export function bestLine(r: WritingResult): { entry: PostEntry; passage: Passage; sentence: string; next?: string; passing: boolean } | null {
 	const a = r.articles[0];
 	if (a) {
 		const order = a.best.length ? a.best : a.entry.passages.map((_, i) => i);
 		for (const i of order) {
 			const q = sentenceIn(a.entry, a.entry.passages[i]!, r.terms);
-			if (q) return { entry: a.entry, passage: q.passage, sentence: q.text, passing: a.passing };
+			if (q) return { entry: a.entry, passage: q.passage, sentence: q.text, next: q.next, passing: a.passing };
 		}
 	}
 	for (const l of r.lines) {
 		if (l.by) continue;
 		const q = quotable(l.entry, l.passage, l.sentence) ?? sentenceIn(l.entry, l.passage, r.terms);
-		if (q) return { entry: l.entry, passage: q.passage, sentence: q.text, passing: !l.about };
+		if (q) return { entry: l.entry, passage: q.passage, sentence: q.text, next: q.next, passing: !l.about };
 	}
 	return null;
 }
@@ -257,14 +248,12 @@ export const writing = defineCapability({
 				]
 			: [],
 	toText: (r) => writingText(r),
-	// The cards are the quotes (quote.ts); nothing found links everything.
-	toWidget: (r) =>
-		r && !r.articles.length && !r.lines.length
-			? list.make({ name: "posts", title: "writing · no matches", items: [{ label: "all my posts and demos", value: POSTS_HOME.text, href: POSTS_HOME.href }] })
-			: null,
+	// The cards are the quotes (quote.ts); nothing found is said in words,
+	// with where everything is.
+	toWidget: () => null,
 	lateWidget: (r) => {
 		const best = r ? bestLine(r) : null;
-		return best ? quoteCard(best.entry, best.passage, best.sentence) : null;
+		return best ? quoteCard(best.entry, best.passage, best.sentence, best.next) : null;
 	},
 	suggestions: [],
 	// "what's your latest post about?": the newest post, read for free.

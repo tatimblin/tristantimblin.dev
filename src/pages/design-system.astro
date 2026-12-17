@@ -62,7 +62,7 @@ import Knob from "@whois/design-system/Knob";
 import ThemePage from "@whois/design-system/ThemePage";
 import { articlePath } from "../chat/sheet";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
-import { mediumDate } from "@whois/chat-protocol/format";
+import { mediumDate, monthYear } from "@whois/chat-protocol/format";
 import { SHARED_FOR } from "@whois/chat-protocol/session";
 import { ART_PX, clock, position } from "../chat/cards/track";
 import { historyLine } from "@whois/chat-protocol/cards/track";
@@ -214,6 +214,8 @@ const chatTwins = [
 	},
 	{ key: "list-empty", kind: "list@1", data: FIXTURES["list@1"].minimal },
 	{ key: "quote-line", kind: "quote@2", data: FIXTURES["quote@2"].full },
+	{ key: "writing-lines", kind: "writing@1", data: FIXTURES["writing@1"].full },
+	{ key: "writing-demo", kind: "writing@1", data: FIXTURES["writing@1"].minimal },
 	{ key: "theme-shared", kind: "theme@1", data: FIXTURES["theme@1"].full },
 	{ key: "theme-local", kind: "theme@1", data: FIXTURES["theme@1"].minimal },
 	{ key: "prompt-shared", kind: "prompt@1", data: FIXTURES["prompt@1"].full },
@@ -1473,6 +1475,25 @@ assertions:
 													<Anchor href={articlePath(d) ?? d.href}>{`${d.post} · ${mediumDate(d.date)}`}</Anchor>
 												</Mono>
 											</Blockquote>
+										) : t.kind === "writing@1" ? (
+											<ol class="chat-writing">
+												{d.rows.map((r: any) => {
+													const href = (r.slug && articlePath({ slug: r.slug, anchor: r.anchor, text: r.line })) || r.href;
+													return (
+														<li class="chat-writing__row">
+															<Mono as="time" datetime={r.date} variant="text" tone="secondary" class="chat-writing__date">{monthYear(r.date)}</Mono>
+															<div class="chat-writing__post">
+																<Body as="span"><Anchor href={href}>{r.title}</Anchor></Body>
+																{r.line && (
+																	<Blockquote class="chat-writing__quote">
+																		<Body><em class="chat-writing__line">{r.line}</em>{r.next && <span class="chat-writing__next">{` ${r.next}`}</span>}</Body>
+																	</Blockquote>
+																)}
+															</div>
+														</li>
+													);
+												})}
+											</ol>
 										) : t.kind === "list@1" ? (
 											<Readout items={d.items} empty="none" newTab />
 										) : t.kind === "series@1" ? (

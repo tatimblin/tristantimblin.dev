@@ -194,28 +194,32 @@ test.describe("/chat", () => {
 		await expect(links).toHaveCount(3);
 		const index = JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { title: string; url: string }[];
 		for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute("href")!))) {
-			const url = new URL(href);
-			expect(url.origin).toBe("https://tristantimblin.dev");
-			expect(index.some((e) => e.url === url.pathname)).toBe(true);
+			// A post opens in the sheet over the chat (/chat/<slug>/), a demo
+			// on its own page.
+			const sheet = /^\/chat\/([a-z0-9-]+)\/$/.exec(href);
+			if (!sheet) expect(new URL(href).origin).toBe("https://tristantimblin.dev");
+			const path = sheet ? `/txt/${sheet[1]}/` : new URL(href).pathname;
+			expect(index.some((e) => e.url === path)).toBe(true);
 			// The same path on this build is a real page.
-			expect((await request.get(url.pathname)).status()).toBe(200);
+			expect((await request.get(path)).status()).toBe(200);
 		}
 		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText("My latest posts and demos are");
 	});
 
-	test("the latest post, read: a quote card of its opening, its footer a real link to the post's sheet", async ({ page }) => {
+	test("the latest post, read: a writing card with its opening, its title a real link to the post's sheet", async ({ page }) => {
 		await open(page);
 		// A template question (offered as a follow-up to the latest post):
 		// answered for free, no Worker.
 		await askTyped(page, "what's your latest post about?");
 		const latest = latestPost();
-		const card = widget(page, new RegExp(`^${latest.number} · `));
+		const card = widget(page, /^writing$/);
 		await expect(card).toBeVisible({ timeout: 15_000 });
 		await expect(card.locator("blockquote")).toHaveCount(1);
+		await expect(card.locator("blockquote em")).not.toBeEmpty();
 		// The post's sheet over the chat, at its opening line.
-		await expect(card.locator("blockquote footer a")).toHaveAttribute("href", new RegExp(`^/chat/${latest.slug}/\\?q=.+`));
-		await expect(card.locator("blockquote footer a")).toHaveText(new RegExp(`^${escapeRe(latest.title)} · `));
-		await expect(card.locator("blockquote footer a")).not.toHaveAttribute("target", /.+/);
+		const link = card.getByRole("link", { name: latest.title, exact: true });
+		await expect(link).toHaveAttribute("href", new RegExp(`^/chat/${latest.slug}/\\?q=.+`));
+		await expect(link).not.toHaveAttribute("target", /.+/);
 		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText(`"${latest.title}" opens: "`);
 	});
 
@@ -974,31 +978,27 @@ test.describe("/chat", () => {
 	// slides up over the chat (kept, dimmed, behind it); Back is the chat as
 	// left. The sheet is a page of its own: loaded directly it is the sheet.
 	test.describe("a quote card's post, as a sheet over the chat", () => {
-		/** A Worker answer: a quote@2 card of sub-human's How it's built, then
+		/** A Worker answer: a writing card with a line of sub-human's How it's built, then
 		 *  words long enough to still be typing when the card is clicked. */
 		const LINE = "It runs as a Claude Code hooks module and adds a networking layer between sessions.";
-		const QUOTE_CARD = {
+		const POST = "Introducing sub-human: subagents, for humans";
+		const WRITING_CARD = {
 			name: "posts",
-			title: "txt / 011 · How it's built",
-			text: LINE,
-			post: "Introducing sub-human: subagents, for humans",
-			date: "2026-10-13",
-			slug: "subhumans",
-			anchor: "how-its-built",
-			href: "https://tristantimblin.dev/txt/subhumans/#how-its-built",
+			title: "writing",
+			rows: [{ title: POST, date: "2026-10-13", href: "https://tristantimblin.dev/txt/subhumans/#how-its-built", slug: "subhumans", anchor: "how-its-built", line: LINE }],
 		};
 		const SHEET = `/chat/subhumans/?q=${encodeURIComponent(LINE)}#how-its-built`;
 		const SHEET_URL = new RegExp(`/chat/subhumans/\\?q=${escapeRe(encodeURIComponent(LINE))}#how-its-built$`);
 		const answer = (words: string) => [
 			{ type: "start", v: 2, id: "m1" },
 			{ type: "tool", id: "c1", name: "quote", args: {}, state: "done" },
-			{ type: "widget", id: "w1", tool: "c1", kind: "quote", v: 2, status: "ready", data: QUOTE_CARD, text: `“${LINE}” — ${QUOTE_CARD.post}` },
+			{ type: "widget", id: "w1", tool: "c1", kind: "writing", v: 1, status: "ready", data: WRITING_CARD, text: `writing: ${POST} (Oct 2026): “${LINE}”` },
 			{ type: "text", id: "t1", delta: words, by: "model" },
 			{ type: "state", id: "x1", state: { v: 3, issuedAt: 1, cid: "abcdefghijklmnop", turns: 1, transcript: [], sig: "A".repeat(43) } },
 			{ type: "done" },
 		];
-		const card = (page: Page) => widget(page, "txt / 011 · How it's built");
-		const cardLink = (page: Page) => card(page).locator("blockquote footer a");
+		const card = (page: Page) => widget(page, /^writing$/);
+		const cardLink = (page: Page) => card(page).getByRole("link", { name: POST, exact: true });
 		/** The words the sheet marked, joined. */
 		const marked = (page: Page) => page.evaluate(() => [...document.querySelectorAll("mark[data-chat-quote]")].map((m) => m.textContent).join("").replace(/\s+/g, " "));
 		const sheet = (page: Page) => page.locator("[data-sheet]");

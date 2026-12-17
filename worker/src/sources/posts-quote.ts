@@ -54,7 +54,7 @@ const QUOTE_MIN_WORDS = 5;
 export const QUOTE_MAX = 420;
 
 type QuoteMatch =
-	| { ok: true; passage: Passage; index: number; text: string }
+	| { ok: true; passage: Passage; index: number; text: string; next?: string }
 	| { ok: false; reason: string };
 
 /** Where a sentence of a passage starts and ends. */
@@ -91,14 +91,21 @@ export function matchQuote(e: PostEntry, quote: string, index?: PostEntry[]): Qu
 		}
 		const start = at[k]!;
 		const end = at[k + q.length - 1]! + 1;
-		const spans = sentenceSpans(p.text).filter(([s, t]) => t > start && s < end);
+		const all = sentenceSpans(p.text);
+		const spans = all.filter(([s, t]) => t > start && s < end);
 		const from = spans[0]?.[0] ?? start;
 		const to = spans.at(-1)?.[1] ?? end;
 		let text = p.text.slice(from, to);
+		const flat = (t: string) => t.replace(/\s*\n\s*/g, " ").trim();
 		if (text.length > QUOTE_MAX) {
 			text = `${start > from ? "… " : ""}${p.text.slice(start, end).trim()}${end < to ? " …" : ""}`;
+			return { ok: true, passage: p, index: i, text: flat(text) };
 		}
-		return { ok: true, passage: p, index: i, text: text.replace(/\s*\n\s*/g, " ").trim() };
+		// The sentence after the line, in the same passage, so the line reads
+		// in place; none at the passage's end or past a long one.
+		const after = all.find(([s]) => s >= to);
+		const next = after && flat(p.text.slice(after[0], after[1]));
+		return { ok: true, passage: p, index: i, text: flat(text), ...(next && next.length <= QUOTE_MAX ? { next } : {}) };
 	}
 	if (other) return { ok: false, reason: `those are ${other.by ?? "someone else"}'s words, quoted in the post, not Tristan's. Quote his own words.` };
 	const elsewhere = index?.find((x) => x !== e && x.passages.some((p) => !p.quoted && quoteIndex(p.text).norm.includes(q)));

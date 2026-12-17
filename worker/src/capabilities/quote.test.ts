@@ -4,6 +4,7 @@ import { REGISTRY } from ".";
 import type { TurnContext } from "../core/capability";
 import { memoryLoader } from "../core/source";
 import type { PostEntry } from "@whois/domain/posts";
+import type { WritingData } from "@whois/chat-protocol/cards/writing";
 import { MAX_QUOTES, readPosts } from "./quote";
 
 const TODAY = "2026-12-12";
@@ -19,7 +20,7 @@ describe("quote", () => {
 		const w = await run("writing", { question, posts });
 		return { ran: [{ ...READ[0]!, result: w.result }], history: [] };
 	};
-	test("the post's own words, snapped to whole sentences, one card each, the most relevant post's first", async () => {
+	test("the post's own words, snapped to whole sentences, with the sentence after, a row each on one card, the most relevant post's first", async () => {
 		const turn = await turnAfter("internal tools");
 		const o = await run(
 			"quote",
@@ -33,8 +34,11 @@ describe("quote", () => {
 			{ ...turn, ran: [...turn.ran, { name: "writing", ok: true, result: (await run("writing", { question: "", posts: ["subhumans"] })).result }] },
 		);
 		expect(o.ok).toBe(true);
-		expect(o.widgets.map((w) => (w.data as { slug: string }).slug)).toEqual(["no-honey-we-have-a-dashboard-at-home", "subhumans"]);
-		expect((o.widgets[1]!.data as { text: string }).text).toBe("It runs as a Claude Code hooks module and adds a networking layer between sessions.");
+		expect(o.widgets).toHaveLength(1);
+		const rows = (o.widgets[0]!.data as WritingData).rows;
+		expect(rows.map((r) => r.slug)).toEqual(["no-honey-we-have-a-dashboard-at-home", "subhumans"]);
+		expect(rows[1]!.line).toBe("It runs as a Claude Code hooks module and adds a networking layer between sessions.");
+		expect(rows[1]!.next).toBeString();
 	});
 	test("refused, with the reason, all or none: another's words, a post not read, an ellipsis, too short", async () => {
 		const turn = await turnAfter("", ["asserting-on-agent-behavior"]);
@@ -55,19 +59,28 @@ describe("quote", () => {
 		expect(readPosts({ ran: [], history: [] })).toEqual([]);
 		expect(readPosts(undefined)).toBeNull();
 	});
-	test("a card a quote (quote@2): the post's words, its ISO date, and a link to the line; the facts are the post's", async () => {
+	test("a row a line (writing@1): the post's words, its ISO date, and a link to the line; the facts are the post's", async () => {
 		const turn = await turnAfter("", ["subhumans"]);
 		const o = await run("quote", { quotes: [{ post: "subhumans", text: "It runs as a Claude Code hooks module" }] }, undefined, turn);
 		const post = POSTS.find((e) => e.slug === "subhumans")!;
 		const text = "It runs as a Claude Code hooks module and adds a networking layer between sessions.";
 		expect(o.widgets).toHaveLength(1);
-		expect(o.widgets[0]).toMatchObject({ kind: "quote", v: 2, data: { name: "posts", text, post: post.title, date: post.date, slug: "subhumans" } });
-		expect((o.widgets[0]!.data as { date: string }).date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-		expect((o.widgets[0]!.data as { href: string }).href).toStartWith("https://");
+		expect(o.widgets[0]).toMatchObject({ kind: "writing", v: 1, data: { name: "posts", rows: [{ line: text, title: post.title, date: post.date, slug: "subhumans" }] } });
+		const row = (o.widgets[0]!.data as WritingData).rows[0]!;
+		expect(row.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		expect(row.href).toStartWith("https://");
 		expect(o.text).toBe(`In "${post.title}" I wrote: "${text}"`);
 		expect(o.facts).toContain(text);
 		expect(o.facts).toContain(post.title);
 		expect(JSON.parse(o.content).data.quotes).toEqual([expect.objectContaining({ slug: "subhumans", text })]);
+	});
+	test("a post without a line needs no reading: the oldest, as a row with no line", async () => {
+		const o = await run("quote", { quotes: [{ post: "no-honey-we-have-a-dashboard-at-home", text: "" }] }, undefined, { ran: [], history: [] });
+		expect(o.ok).toBe(true);
+		expect((o.widgets[0]!.data as WritingData).rows).toEqual([
+			{ title: "No Honey, We Have a Dashboard at Home", date: "2023-05-22", href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/", slug: "no-honey-we-have-a-dashboard-at-home" },
+		]);
+		expect(o.text).toBe('"No Honey, We Have a Dashboard at Home" (May 22, 2023).');
 	});
 	test("nothing read this turn or before: refused, call writing first", async () => {
 		const o = await run("quote", { quotes: [{ post: "subhumans", text: "It runs as a Claude Code hooks module" }] }, undefined, { ran: [], history: [] });

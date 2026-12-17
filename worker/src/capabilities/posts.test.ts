@@ -6,7 +6,7 @@ import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader } from "../core/source";
 import type { PostEntry } from "@whois/domain/posts";
 import { postsIndex } from "../sources/posts";
-import { list } from "@whois/chat-protocol/cards";
+import { writing } from "@whois/chat-protocol/cards";
 import { unknownNames, ungrounded } from "../ai/grounding";
 import { DEMO_QUESTION, parseTagQuestion, postsText, tagQuestion } from "./posts";
 import { rideStub } from "../../test-support/data-stub";
@@ -39,18 +39,16 @@ const loader = (index: PostEntry[] | string = FIXTURE) =>
 const ctx = (index?: PostEntry[] | string) => ({ load: loader(index), today: TODAY });
 
 const run = async (input: Record<string, unknown>, index?: PostEntry[] | string) => REGISTRY.run(REGISTRY.call("posts", input, TODAY)!, ctx(index));
-const rows = (o: Awaited<ReturnType<typeof run>>) => list.schema.parse(o.widgets[0]!.data);
+const rows = (o: Awaited<ReturnType<typeof run>>) => writing.schema.parse(o.widgets[0]!.data);
 
 describe("posts", () => {
-	test("a topic: the matches, best first, as a list card linking each post", async () => {
+	test("a topic: the matches, best first, as the writing card, a row a post linking it", async () => {
 		const o = await run({ query: "dashboards" });
 		expect(o.ok).toBe(true);
 		expect(o.text).toBe('I\'ve written one thing about dashboards: "No Honey, We Have a Dashboard at Home" (May 22, 2023).');
 		const card = rows(o);
 		expect(card.title).toBe("writing · dashboards");
-		expect(card.items).toEqual([
-			{ label: "No Honey, We Have a Dashboard at Home", value: "txt / 001", detail: "May 2023", href: "https://tristantimblin.dev/txt/dash/" },
-		]);
+		expect(card.rows).toEqual([{ title: "No Honey, We Have a Dashboard at Home", date: "2023-05-22", href: "https://tristantimblin.dev/txt/dash/", slug: "dash" }]);
 	});
 
 	test("what the model reads: the facts it may say, and the note not to say more", async () => {
@@ -93,11 +91,11 @@ describe("posts", () => {
 		expect(unknownNames('I also wrote "Halftone Heroes" at tristantimblin.dev/txt/halftone/.', [...o.facts, o.text])).toEqual(["tristantimblin.dev/txt/halftone/", "Halftone Heroes"]);
 	});
 
-	test("nothing matches: an honest empty, the card linking everything instead", async () => {
+	test("nothing matches: an honest empty, said with where everything is, and no card", async () => {
 		const o = await run({ query: "sourdough baking" });
 		expect(o.text).toBe("Nothing I've written is about that yet. Everything I have is at tristantimblin.dev/txt.");
 		expect(o.text).not.toContain("sourdough");
-		expect(rows(o)).toMatchObject({ title: "writing · no matches", items: [{ label: "all my posts and demos", href: "https://tristantimblin.dev/txt/" }] });
+		expect(o.widgets).toEqual([]);
 		expect(JSON.parse(o.content).data.posts).toEqual([]);
 	});
 
@@ -106,7 +104,8 @@ describe("posts", () => {
 		expect((await run({ sort: "newest", limit: 2 })).text).toBe('My latest posts and demos are "Sutro" (September 26, 2026) and "Asserting on Agent Behavior" (February 2, 2026).');
 		const demo = await run({ kind: "demo", sort: "newest", limit: 1 });
 		expect(demo.text).toBe('My latest demo is "Sutro" (September 26, 2026).');
-		expect(rows(demo)).toMatchObject({ title: "demos · latest", items: [{ label: "Sutro", value: "demo / 002", href: "https://tristantimblin.dev/demo/sutro/" }] });
+		// A demo's row has no slug: it opens the demo's page, not the tray.
+		expect(rows(demo)).toEqual({ name: "posts", title: "demos · latest", rows: [{ title: "Sutro", date: "2026-09-26", href: "https://tristantimblin.dev/demo/sutro/" }] });
 		expect((await run({ kind: "demo", sort: "newest", limit: 1 }, [FIXTURE[1]!])).text).toBe("I haven't put up any demos yet.");
 	});
 
@@ -171,7 +170,7 @@ describe("free questions and follow-ups", () => {
 
 	test("after a demo: the latest writing, its tag, the lifetime miles", async () => {
 		const ev = await answer("show me a demo");
-		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "list", data: { title: "demos · latest" } });
+		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "writing", v: 1, data: { title: "demos · latest" } });
 		expect(await after({ kind: "demo", sort: "newest", limit: 1 })).toEqual(["what have you written lately?", "what have you written about webgl?"]);
 		// After the latest: a tag, then a demo (the latest is what ran).
 		expect(await after({ sort: "newest", limit: 3 })).toEqual(["what have you written about webgl?", "show me a demo"]);
@@ -181,7 +180,7 @@ describe("free questions and follow-ups", () => {
 describe("the card", () => {
 	test("its text, one plain line", async () => {
 		const o = await run({ sort: "newest", limit: 3 });
-		expect(o.widgets[0]!.text).toBe("writing · latest: Sutro: demo / 002 (Sep 2026), Asserting on Agent Behavior: txt / 002 (Feb 2026), Trie type-ahead: demo / 001 (Nov 2023)");
+		expect(o.widgets[0]!.text).toBe("writing · latest: Sutro (Sep 2026, https://tristantimblin.dev/demo/sutro/); Asserting on Agent Behavior (Feb 2026, https://tristantimblin.dev/txt/agents/); Trie type-ahead (Nov 2023, https://tristantimblin.dev/demo/trie/)");
 	});
 });
 
@@ -190,7 +189,7 @@ describe("on the repo's index", () => {
 	const index = postsIndex.parse(real);
 	test("a topic finds its post; every link is a page the site builds", async () => {
 		const o = await run({ query: "dashboards" }, real);
-		expect(rows(o).items[0]!.href).toBe("https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/");
+		expect(rows(o).rows[0]!.href).toBe("https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/");
 		for (const e of index) expect(e.url).toBe(`/${e.kind}/${e.slug}/`);
 	});
 	test("a topic with no posts: nothing, honestly", async () => {
