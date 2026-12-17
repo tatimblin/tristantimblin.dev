@@ -212,7 +212,9 @@ does.
   Sunday, planned and trained; planned days hit and weeks on plan; and `record`,
   the newest all-time best estimated max set in the last 14 days, in lb,
   else null); and `progress` (`exercise`, a
-  Hevy title or an alias like "bench"; `weeks`, 4 to 52; `limit`, 1 to 6:
+  Hevy title or an alias like "bench", falling back to its most trained
+  variant when it has no sets in the window, so "squat" finds Landmine
+  Squat; `weeks`, 4 to 52; `limit`, 1 to 6:
   weighted lifts' best Epley estimated max per week, the best set and the
   gain, in whole lb). Exercise names and those lb are public; times of
   day, workout titles and ids are not.
