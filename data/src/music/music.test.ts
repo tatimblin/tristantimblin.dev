@@ -10,8 +10,10 @@ import { musicArtist, musicDay, musicHabits, musicRecent, musicStatus, musicTop,
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
 	WorkerEntrypoint: class {
+		ctx: unknown;
 		env: unknown;
-		constructor(_ctx: unknown, env: unknown) {
+		constructor(ctx: unknown, env: unknown) {
+			this.ctx = ctx;
 			this.env = env;
 		}
 	},

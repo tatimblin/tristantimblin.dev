@@ -73,8 +73,18 @@ export default class Data extends WorkerEntrypoint<Env> {
 	}
 
 	async fetch(req: Request) {
-		if (req.method !== "GET") return new Response("Method not allowed", { status: 405 });
 		const url = new URL(req.url);
+		const hook = url.pathname.match(/^\/v1\/([a-z-]+)\/webhook$/);
+		const source = hook && req.method === "POST" ? byName.get(hook[1]!) : undefined;
+		if (source?.webhook) {
+			// Answer at once (Hevy wants a 200 within 5 s, and drops a hook that
+			// keeps failing); the work, and any failure of it, comes after.
+			const work = await source.webhook(this.env, req, Math.floor(Date.now() / 1000));
+			if (!work) return new Response("Unauthorized", { status: 401 });
+			this.ctx.waitUntil(work().catch((e) => console.error(JSON.stringify({ event: "webhook_failed", source: source.name, error: String(e) }))));
+			return new Response("OK");
+		}
+		if (req.method !== "GET") return new Response("Method not allowed", { status: 405 });
 		const snap = url.pathname.match(/^\/v1\/snapshot\/([a-z-]+)$/);
 		if (snap) {
 			const row = await this.env.DB.prepare("SELECT json, hash, built_at FROM snapshots WHERE source = ?1")

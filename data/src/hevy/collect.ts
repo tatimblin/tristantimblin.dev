@@ -117,6 +117,24 @@ export async function collectRecent(db: DB, hevy: () => Client, now: number) {
 	return { skipped: false, workouts: fresh.length, sets: setRows(fresh).length, templates: templates.length, requests: api.requests };
 }
 
+/** A webhook's workout (Hevy calls on every save, with its id): that one
+ *  workout, replaced whole, with any template D1 doesn't hold, and the
+ *  delivery's time in hevy_state. Safe to repeat: Hevy may send an id twice. */
+export async function collectOne(db: DB, hevy: Client, id: string, now: number) {
+	const body = await hevy.get<HevyWorkout | { workout: HevyWorkout } | null>(`/workouts/${encodeURIComponent(id)}`, null);
+	const w = body && "workout" in body ? body.workout : body;
+	if (!w?.id) return { workouts: 0, sets: 0, templates: 0, requests: hevy.requests };
+	const held = new Set((await db.prepare("SELECT id FROM hevy_templates").all<{ id: string }>()).results.map((t) => t.id));
+	const ids = [...new Set((w.exercises ?? []).map((e) => e.exercise_template_id))].filter((t) => !held.has(t));
+	const read = await inBatches(ids, async (t) => [t, await hevy.get<HevyTemplate | null>(`/exercise_templates/${t}`, null)] as const);
+	const templates = read.flatMap(([, t]) => (t ? [t] : []));
+	await db.batch([
+		...writes(db, [w], [], templates, []),
+		db.prepare("INSERT OR REPLACE INTO hevy_state (key, value) VALUES ('webhook_at', ?1)").bind(String(now)),
+	]);
+	return { workouts: 1, sets: setRows([w]).length, templates: templates.length, requests: hevy.requests };
+}
+
 /** One row a set: [workout, exercise index, set index, template, title,
  *  superset, type, kg, reps, metres, seconds, rpe]. */
 function setRows(ws: HevyWorkout[]) {

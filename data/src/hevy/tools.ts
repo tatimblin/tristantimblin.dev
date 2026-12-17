@@ -357,9 +357,11 @@ export async function hevyStatus(db: DB) {
 	const run = await db
 		.prepare("SELECT started_at, ok, error FROM runs WHERE source = 'hevy' ORDER BY id DESC LIMIT 1")
 		.first<{ started_at: number; ok: number | null; error: string | null }>();
+	const hook = await db.prepare("SELECT value FROM hevy_state WHERE key = 'webhook_at'").first<{ value: string }>();
 	return {
 		workouts: held?.n ?? 0,
 		firstMonth: held?.first ? localDate(held.first).slice(0, 7) : null,
 		lastRun: run ? { at: new Date(run.started_at * 1000).toISOString(), ok: run.ok === 1, error: run.error } : null,
+		webhookAt: hook?.value ? new Date(Number(hook.value) * 1000).toISOString() : null,
 	};
 }
