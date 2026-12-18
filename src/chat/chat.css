@@ -341,7 +341,11 @@
 	position: relative;
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
-	align-items: baseline;
+	/* Centred, not on a baseline, and the input a plain block in its field:
+	   Firefox otherwise lays the input out 0 wide each time the prompt
+	   hides (an answer running, the opening's fade) until something else
+	   reflows the page. */
+	align-items: center;
 	column-gap: 1ch;
 	margin-block-start: var(--space-4);
 	margin-inline: calc(-1 * var(--space-2));
@@ -393,7 +397,6 @@
 .chat-page .chat-field {
 	grid-column: 2;
 	position: relative;
-	display: flex;
 	min-width: 0;
 }
 /* The ghost: over the input, in its font; what's typed hidden, the rest
@@ -450,8 +453,8 @@
 	display: none;
 }
 .chat-page .chat-input {
-	flex: 1;
-	min-width: 0;
+	display: block;
+	width: 100%;
 	margin: 0;
 	padding: 0;
 	border: 0;
