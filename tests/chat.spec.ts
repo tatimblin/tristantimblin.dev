@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { CARDS } from "@whois/chat-protocol/cards";
-import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
+import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import { encodeEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { test, expect, type Page } from "./fixtures/test";
 
@@ -125,12 +125,9 @@ const FILM = FIXTURES["film@1"].full;
 /** Kinds drawn as skeleton cards (src/chat/cards/skeleton.ts): each as
  *  one widget event of its full fixture, and a field of its data the dump
  *  shows. */
-const SKELETONS = [
-	{ key: "tally@1", field: "display", value: "3" },
-	{ key: "film@1", field: "date", value: "2026-11-21" },
-].map(({ key, ...rest }) => {
+const SKELETONS = [{ key: "film@1", field: "date", value: "2026-11-21" }].map(({ key, ...rest }) => {
 	const [kind, v] = key.split("@");
-	const data = FIXTURES[key as "tally@1" | "film@1"].full;
+	const data = FIXTURES[key as "film@1"].full;
 	return { kind: kind!, v: Number(v), data, text: CARDS.get(key)!.text(data as never), ...rest };
 });
 
@@ -764,6 +761,28 @@ test.describe("/chat", () => {
 			// Inside the column: no sideways scroll at a phone's width.
 			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 		});
+
+	test("a tally@1 widget draws as stat's card: the record and its unit, the figures, the window across years; no skeleton", async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const data = VARIANTS["tally@1"].softballRecord;
+		const text = CARDS.get("tally@1")!.text(data as never);
+		await stubWorker(page, [
+			{ type: "start", v: 2, id: "m1" },
+			{ type: "tool", id: "c1", name: "softball", args: { view: "record" }, state: "done" },
+			{ type: "widget", id: "w1", tool: "c1", kind: "tally", v: 1, status: "ready", data, text },
+			{ type: "done" },
+		]);
+		await open(page);
+		await askTyped(page, "what's your softball record?");
+		const card = widget(page, data.title);
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		await expect(card).toHaveAttribute("data-kind", "tally@1");
+		await expect(card.locator(".chat-skeleton-data")).toHaveCount(0);
+		await expect(card.locator(".ds-figure")).toHaveText("58–27–1 record");
+		await expect(card.locator(".ds-stats > li")).toHaveText(["11 seasons", "1 titles", "7 finals", "+450 run differential"].map((t) => new RegExp(t.replace("+", "\\+").replace(" ", "\\s*"))));
+		await expect(card).toContainText("Jun 7, 2022 – Dec 15, 2026");
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+	});
 
 	test("a film@1 skeleton draws its poster first: an image named for the film, lazy, 2:3, its size set before it loads", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });

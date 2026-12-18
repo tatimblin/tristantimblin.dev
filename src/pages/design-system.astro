@@ -62,6 +62,7 @@ import Knob from "@whois/design-system/Knob";
 import ThemePage from "@whois/design-system/ThemePage";
 import { articlePath } from "../chat/sheet";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
+import { tallyFigures, tallyWindow, unitFor } from "@whois/chat-protocol/cards/tally";
 import { mediumDate, monthYear } from "@whois/chat-protocol/format";
 import { SHARED_FOR } from "@whois/chat-protocol/session";
 import { ART_PX, clock, position } from "../chat/cards/track";
@@ -167,6 +168,9 @@ const twinView = (t: { kind: string; data: unknown }) => {
 			lineWords: ends && `${ends[0]} to ${ends[1]}`,
 		};
 	}
+	// tally@1 as stat's shape: the count and its unit, the target, comparison
+	// and items as the Stats, the window as a line under them.
+	if (t.kind === "tally@1") return { title: d.title, display: d.display, unit: unitFor(d), href: d.href, items: tallyFigures(d), lines: [tallyWindow(d)], caption: d.caption };
 	if (t.kind === "prompt@1") return { title: "prompt", display: d.style, caption: d.shared ? SHARED_FOR : undefined };
 	return t.kind === "theme@1" ? { title: "theme", display: d.preset, caption: d.shared ? SHARED_FOR : undefined } : d;
 };
@@ -179,6 +183,11 @@ const chatTwins = [
 		kind: "stat@1",
 		data: { title: "spotify · now playing", display: "Everything In Its Right Place", caption: "Radiohead · Kid A", href: "https://open.spotify.com/" },
 	},
+	{ key: "tally-gym", kind: "tally@1", data: FIXTURES["tally@1"].full },
+	{ key: "tally-code-week", kind: "tally@1", data: VARIANTS["tally@1"].codeWeek },
+	{ key: "tally-code-30", kind: "tally@1", data: VARIANTS["tally@1"].code30 },
+	{ key: "tally-softball", kind: "tally@1", data: VARIANTS["tally@1"].softballRecord },
+	{ key: "tally-minimal", kind: "tally@1", data: FIXTURES["tally@1"].minimal },
 	{ key: "track-playing", kind: "track@1", data: (({ at: _at, ...d }) => d)(FIXTURES["track@1"].full) },
 	{ key: "track-last", kind: "track@1", data: FIXTURES["track@1"].minimal },
 	{ key: "wrapped-year", kind: "wrapped@1", data: FIXTURES["wrapped@1"].full },
