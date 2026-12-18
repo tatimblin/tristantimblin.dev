@@ -12,7 +12,7 @@ import { lineChange, seriesWords } from "./series";
 import { albumArt, historyLine, isAlbumArt, ordinal } from "./track";
 import { wrappedLines, wrappedLists } from "./wrapped";
 import type { StatData } from "./stat";
-import type { TallyData } from "./tally";
+import { tallyFigures, tallyWindow, type TallyData } from "./tally";
 
 const SONG: StatData = {
 	name: "music",
@@ -89,6 +89,24 @@ describe("tally@1", () => {
 		expect(tally.text(RIDES_MONTH)).toBe(
 			"bay wheels · November 2026, a title long enough to be cut at forty columns: 1 ride (Nov 1 – Nov 30, not exact). October 2026: 4 (3 fewer). covers Nov 1 – Nov 29: gaps in my log",
 		);
+	});
+	test("parses each variant", () => {
+		for (const d of Object.values(VARIANTS["tally@1"])) expect(tally.schema.safeParse(d).success).toBe(true);
+	});
+	test("the window line: so far, rolling, not exact; a span across years says them", () => {
+		expect(tallyWindow(GYM_WEEK)).toBe("Dec 7 – Dec 13, through Dec 11");
+		expect(tallyWindow(tally.schema.parse(VARIANTS["tally@1"].code30))).toBe("Nov 18 – Dec 17, rolling");
+		expect(tallyWindow(RIDES_MONTH)).toBe("Nov 1 – Nov 30, not exact");
+		expect(tallyWindow(tally.schema.parse(VARIANTS["tally@1"].softballRecord))).toBe("Jun 7, 2022 – Dec 15, 2026");
+		expect(tallyWindow({ ...RIDES_MONTH, metric: "rides out", exact: true })).toBe("rides out · Nov 1 – Nov 30");
+	});
+	test("the figures: the target, the comparison and its delta, then the items", () => {
+		expect(tallyFigures(GYM_WEEK)).toEqual([{ label: "planned so far", value: "4" }, ...GYM_WEEK.items!]);
+		expect(tallyFigures(VARIANTS["tally@1"].code30)).toEqual([
+			{ label: "the 30 days before", value: "204 (35 fewer)" },
+			{ label: "active days", value: "21" },
+		]);
+		expect(tallyFigures({})).toEqual([]);
 	});
 	test("rejects what it can't draw", () => {
 		for (const bad of [

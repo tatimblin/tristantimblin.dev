@@ -454,4 +454,52 @@ export const VARIANTS = {
 			caption: "Nov 30 – Dec 16",
 		},
 	},
-} satisfies { "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData>; "calendar@1": Record<string, CalendarData> };
+	"tally@1": {
+		/** The code tool's count: a calendar week so far, its busiest day. */
+		codeWeek: {
+			name: "github",
+			title: "github · this week",
+			metric: "contributions",
+			value: 23,
+			display: "23",
+			unit: { one: "contribution", other: "contributions" },
+			window: { label: "this week", from: "2026-12-14", to: "2026-12-20", through: "2026-12-17", rolling: false, partial: true },
+			exact: true,
+			items: [
+				{ label: "active days", value: "4" },
+				{ label: "busiest day", value: "Dec 16 (11)" },
+			],
+		},
+		/** A rolling 30 days against the 30 before, linked. */
+		code30: {
+			name: "github",
+			title: "github · the last 30 days",
+			metric: "contributions",
+			value: 169,
+			display: "169",
+			unit: { one: "contribution", other: "contributions" },
+			window: { label: "the last 30 days", from: "2026-11-18", to: "2026-12-17", through: "2026-12-17", rolling: true, partial: false },
+			exact: true,
+			compare: { label: "the 30 days before", value: 204, display: "204", delta: -35 },
+			items: [{ label: "active days", value: "21" }],
+			href: "https://github.com/tatimblin",
+		},
+		/** The softball tool's record over every season: a span across years. */
+		softballRecord: {
+			name: "volo",
+			title: "softball · every season",
+			metric: "record",
+			value: 58,
+			display: "58–27–1",
+			unit: { one: "record", other: "record" },
+			window: { label: "every season", from: "2022-06-07", to: "2026-12-15", through: "2026-12-15", rolling: false, partial: false },
+			exact: true,
+			items: [
+				{ label: "seasons", value: "11" },
+				{ label: "titles", value: "1" },
+				{ label: "finals", value: "7" },
+				{ label: "run differential", value: "+450" },
+			],
+		},
+	},
+} satisfies { "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData>; "calendar@1": Record<string, CalendarData>; "tally@1": Record<string, z.input<typeof TallyData>> };

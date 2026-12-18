@@ -54,15 +54,18 @@ export const TallyData = z.object({
 });
 export type TallyData = z.infer<typeof TallyData>;
 /** "day" or "days", for a value. */
-const unitFor = (d: Pick<TallyData, "value" | "unit">) => (d.value === 1 ? d.unit.one : d.unit.other);
+export const unitFor = (d: Pick<TallyData, "value" | "unit">) => (d.value === 1 ? d.unit.one : d.unit.other);
 
 /** The metric, when the unit doesn't already say it ("rides" after "rides" doesn't repeat). */
-const metricAfter = (d: Pick<TallyData, "metric" | "unit">) => (d.metric === d.unit.one || d.metric === d.unit.other ? "" : d.metric);
+export const metricAfter = (d: Pick<TallyData, "metric" | "unit">) => (d.metric === d.unit.one || d.metric === d.unit.other ? "" : d.metric);
 
-/** "Dec 7 – Dec 13, through Dec 11" (rolling, not exact: said). */
-function windowLine(d: Pick<TallyData, "window" | "exact">): string {
+/** "Dec 7 – Dec 13, through Dec 11" (rolling, not exact: said). A span
+ *  across years says them: "Jun 7, 2022 – Dec 15, 2026". */
+export function windowLine(d: Pick<TallyData, "window" | "exact">): string {
 	const w = d.window;
-	const span = w.from === w.to ? shortDate(w.from) : `${shortDate(w.from)} – ${shortDate(w.to)}`;
+	const years = w.from.slice(0, 4) !== w.to.slice(0, 4);
+	const day = (date: string) => (years ? `${shortDate(date)}, ${date.slice(0, 4)}` : shortDate(date));
+	const span = w.from === w.to ? shortDate(w.from) : `${day(w.from)} – ${day(w.to)}`;
 	const parts = [span];
 	if (w.partial && w.through < w.to) parts.push(`through ${shortDate(w.through)}`);
 	if (w.rolling) parts.push("rolling");
@@ -73,6 +76,18 @@ function windowLine(d: Pick<TallyData, "window" | "exact">): string {
 /** "1 more", "2 fewer", "the same". */
 export const deltaWords = (delta: number, display = (n: number) => String(n)) =>
 	delta === 0 ? "the same" : `${display(Math.abs(delta))} ${delta > 0 ? "more" : "fewer"}`;
+
+/** The figures under the headline, as label and value: the target, the
+ *  comparison ("204 (35 fewer)" over "the 30 days before"), then the items. */
+export const tallyFigures = (d: Pick<TallyData, "target" | "compare" | "items">) => [
+	...(d.target ? [{ label: d.target.label, value: d.target.display }] : []),
+	...(d.compare ? [{ label: d.compare.label, value: `${d.compare.display} (${deltaWords(d.compare.delta)})` }] : []),
+	...(d.items ?? []),
+];
+
+/** The line under the figures: the window, after the metric when the unit
+ *  doesn't say it. */
+export const tallyWindow = (d: Pick<TallyData, "metric" | "unit" | "window" | "exact">) => [metricAfter(d), windowLine(d)].filter(Boolean).join(" · ");
 
 export const tally = defineCard({
 	kind: "tally",

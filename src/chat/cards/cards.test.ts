@@ -99,6 +99,27 @@ test("a kind the client doesn't know, or data that doesn't fit, is the widget's 
 	}
 });
 
+describe("tally@1", () => {
+	const draw = (data: unknown) => (renderWidget(event("tally@1", data)) as unknown as FakeElement).all();
+	const text = (els: FakeElement[], cls: string) => els.filter((e) => (e.getAttribute("class") ?? "").split(" ").includes(cls)).map((e) => e.textContent);
+
+	test("stat's shape: the count and its unit, the figures as Stats, the window under them", () => {
+		const els = draw(VARIANTS["tally@1"].softballRecord);
+		expect(text(els, "ds-figure")).toEqual(["58–27–1 record"]);
+		expect(els.filter((e) => e.tagName === "li").map((e) => e.textContent)).toEqual(["11 seasons", "1 titles", "7 finals", "+450 run differential"]);
+		expect(els.some((e) => e.textContent === "Jun 7, 2022 – Dec 15, 2026" && e.tagName === "p")).toBe(true);
+		expect(els.some((e) => (e.getAttribute("class") ?? "").includes("chat-skeleton"))).toBe(false);
+	});
+
+	test("the comparison as a Stat with its delta; the headline a link when it has one; one or other by the value", () => {
+		const els = draw(VARIANTS["tally@1"].code30);
+		expect(els.find((e) => e.tagName === "a")!.getAttribute("href")).toBe("https://github.com/tatimblin");
+		expect(els.filter((e) => e.tagName === "li")[0]!.textContent).toBe("204 (35 fewer) the 30 days before");
+		expect(els.some((e) => e.textContent === "Nov 18 – Dec 17, rolling")).toBe(true);
+		expect(text(draw(FIXTURES["tally@1"].minimal), "ds-figure")).toEqual(["1 ride"]);
+	});
+});
+
 describe("series@1 and body@1", () => {
 	const draw = (key: string, data: unknown) => (renderWidget(event(key, data)) as unknown as FakeElement).all();
 	const imgs = (els: FakeElement[]) => els.filter((e) => e.getAttribute("role") === "img");
