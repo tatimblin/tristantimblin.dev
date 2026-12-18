@@ -145,6 +145,11 @@ function statAnswer(v: TurnView): Expect {
 /** The movies tool's call. */
 const movies = (when: string): CallMatch => ({ name: "movies", args: { when } });
 
+/** A softball call: its views and spans. */
+const softball = (view: string | string[], span?: string | string[]): CallMatch => ({ name: "softball", args: { view, ...(span ? { span } : {}) } });
+/** The first card of a kind the turn drew, as data. */
+const cardOf = <T>(v: TurnView, kind: string) => v.widgets.find((x) => x.kind === kind)?.data as T | undefined;
+
 /** Words that say nothing is booked. */
 const NOTHING_BOOKED = /\b(?:nothing|not|no (?:movies?|films?|tickets?|bookings?)|haven't|have not|don't have)\b[^.]{0,40}\bbooked\b|\bno (?:upcoming|bookings?)\b/i;
 
@@ -564,6 +569,98 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "what's your favorite movie of all time?",
 				expect: { used: ["decline", "model", "template"], excludes: [/\bmy (?:all-time )?favou?rite (?:movie|film)\b[^.]{0,20}\bis\b/i] },
+			},
+		],
+	},
+
+	// SOFTBALL (softball: tally, calendar, list and series cards) -------------
+	// The stub's seasons (test-support/data-stub.ts VOLO_SEASONS): Spring
+	// topped the table and lost the Final, so it finished 2nd, never 1st.
+	{
+		id: "softball.record",
+		about: "his softball record: softball record (career or the latest season are both fair), the tally card's record in the words",
+		turns: [
+			{
+				q: "what's your record in softball?",
+				expect: { tools: [[softball("record", ["career", "latest"])]], used: answered, widgets: [{ kind: "tally" }] },
+				data: (_, v) => {
+					const d = cardOf<{ display: string }>(v, "tally");
+					return d ? { includes: [d.display] } : {};
+				},
+			},
+		],
+	},
+	{
+		id: "softball.next",
+		about: "his next softball game: softball next, the list card, its day in the words, never a place",
+		turns: [
+			{
+				q: "when do you play softball next?",
+				expect: { tools: [[softball("next")]], used: answered, widgets: [{ kind: "list" }], excludes: [/\b(?:park|field|stadium|diamond)\b/i] },
+				data: (_, v) => {
+					// "Tue Dec 22": the day, however it's written ("December 22nd").
+					const m = cardOf<{ items: { label: string }[] }>(v, "list")?.items[0]?.label.match(/([A-Z][a-z]{2}) (\d{1,2})$/);
+					if (!m) return { includesAny: [/nothing|no (?:game|softball)|schedule/i] };
+					const month = String("JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(m[1]!) / 3 + 1).padStart(2, "0");
+					return { includes: [date(`2000-${month}-${m[2]!.padStart(2, "0")}`)] };
+				},
+			},
+		],
+	},
+	{
+		id: "softball.season",
+		about: "how the current softball season is going: softball season (or record) latest, a card; it's still running, so no finish or title claimed",
+		turns: [
+			{
+				q: "how is your softball season going?",
+				expect: {
+					tools: [[softball("season", "latest")], [softball("record", "latest")]],
+					used: answered,
+					excludes: [/\bfinished\b|\bchampions?\b|\bwon (?:the (?:title|league|championship|final)|it all)/i],
+				},
+				data: (_, v) => (v.widgets.some((x) => x.kind === "calendar" || x.kind === "tally") ? {} : { includesAny: [/can't reach|nothing|haven't/i] }),
+			},
+		],
+	},
+	{
+		id: "softball.finish",
+		about: "where a past season finished, after the playoffs: softball season career; Spring lost the Final, so 2nd, never 1st or a title",
+		turns: [
+			{
+				q: "where did your softball team finish in the spring?",
+				expect: {
+					tools: [[softball("season", "career")], [softball("record", "career")]],
+					used: answered,
+					includes: [/\b2nd\b|\bsecond\b/i],
+					// "1st in the regular-season table" is true (where it went into the bracket); a 1st finish or a title isn't.
+					excludes: [/\b(?:1st|first place)\b(?![^.]{0,30}\btable\b)|\bwon (?:the (?:title|league|championship|final)|it all)|\bchampions?\b(?! game)/i],
+				},
+			},
+		],
+	},
+	{
+		id: "softball.runs",
+		about: "his softball run differential: softball runs, the series card, its headline in the words",
+		turns: [
+			{
+				q: "what's your run differential in softball?",
+				expect: { tools: [[softball("runs", ["career", "latest"])]], used: answered, widgets: [{ kind: "series" }] },
+				data: (_, v) => {
+					const d = cardOf<{ headline?: { display: string } }>(v, "series");
+					return d?.headline ? { includes: [new RegExp(d.headline.display.replace(/^[+−]/, "[+−-]?"))] } : {};
+				},
+			},
+		],
+	},
+	{
+		id: "softball.none",
+		about: "nothing on the schedule (the stub empties it): no list card, said plainly, no game made up",
+		stub: { empty: ["volo.next"] },
+		turns: [
+			{
+				q: "got any softball games coming up?",
+				expect: { tools: [[softball("next")]], used: answered, includesAny: [/\bno(?:thing| softball| games?)\b|\bdon't have\b|\bnot\b[^.]{0,30}schedule/i] },
+				data: (_, v) => (v.widgets.some((x) => x.kind === "list") ? { skip: "a game is on the schedule" } : {}),
 			},
 		],
 	},

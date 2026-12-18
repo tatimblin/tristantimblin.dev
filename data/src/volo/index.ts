@@ -24,8 +24,8 @@ export const volo: Source = {
 	},
 	snapshot,
 	tools: {
-		seasons: (db) => voloSeasons(db),
-		recent: (db, i, ctx) => voloRecent(db, { limit: i.limit }, ctx),
-		next: (db, _i, ctx) => voloNext(db, ctx),
+		seasons: (db, i) => voloSeasons(db, { sport: i.sport }),
+		recent: (db, i, ctx) => voloRecent(db, { limit: i.limit, sport: i.sport }, ctx),
+		next: (db, i, ctx) => voloNext(db, { sport: i.sport }, ctx),
 	},
 };

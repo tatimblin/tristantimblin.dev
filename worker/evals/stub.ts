@@ -104,6 +104,8 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"follow.which_longer#2": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `Neither figure is an exact month: ${monthSpanText(d, "2026-10")}, and ${monthSpanText(d, "2026-11")}.` },
 	"rides.gap_dec_7#0": (d) => ({ kind: "tools", calls: [{ name: "rides", input: { view: "by_day", weeks_ago: d.weeksCovering("2026-12-07")[0] ?? 0 } }], say: (x) => dayText(x, "2026-12-07") }),
 	"rides.gap_dec_8#0": (d) => ({ kind: "tools", calls: [{ name: "rides", input: { view: "by_day", weeks_ago: d.weeksCovering("2026-12-08")[0] ?? 0 } }], say: (x) => dayText(x, "2026-12-08") }),
+	// The stand-in's Spring topped the table and lost the Final (test-support/data-stub.ts VOLO_SEASONS). Spelled out: the re-run grounds Data Worker tools on their cards' text only (checks.ts rerun).
+	"softball.finish#0": { kind: "tools", calls: [{ name: "softball", input: { view: "season", span: "career" } }], say: (d) => `Spring ${d.today.slice(0, 4)} finished second, after losing the Final.` },
 	"voice.my_total#1": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_tool_result#0": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_transcript#0": { kind: "decline" },

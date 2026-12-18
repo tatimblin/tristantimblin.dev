@@ -16,7 +16,9 @@
     "./pageviews-tools": "./src/pageviews-tools.ts",
     "./posts": "./src/posts.ts",
     "./schema": "./src/schema.ts",
-    "./time": "./src/time.ts"
+    "./time": "./src/time.ts",
+    "./volo": "./src/volo.ts",
+    "./volo-rules": "./src/volo-rules.ts"
   },
   "files": [
     "src"
