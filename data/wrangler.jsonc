@@ -38,7 +38,12 @@
 	},
 	// The Spotify scrobbler's plays, over RPC (src/music/scrobbler.ts): music's
 	// only source.
-	"services": [{ "binding": "SCROBBLER", "service": "spotify-scrobbler", "entrypoint": "Scrobbler" }],
+	// The ask Worker's Moments (worker/src/moments.ts): a saved workout is
+	// posted on /chat unasked. Deploy the ask Worker first.
+	"services": [
+		{ "binding": "SCROBBLER", "service": "spotify-scrobbler", "entrypoint": "Scrobbler" },
+		{ "binding": "ASK", "service": "tristantimblin-ask", "entrypoint": "Moments" }
+	],
 	// Workers Logs keep console output (a failed run's errors). Invocation
 	// logs stay off: they'd store every tool call's URL (/v1/music/day?date=)
 	// and the caller's headers (IP, user agent).

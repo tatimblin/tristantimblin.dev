@@ -19,10 +19,13 @@
 	// session id, holding what a conversation shares with whoever has its
 	// link (the page's theme, an agent's conversation) and the open pages'
 	// live sockets. Each deletes itself a day after its last change.
+	// Moments (src/live/do.ts): one for the site, the moments still alive
+	// (a workout just saved) and /chat pages' sockets, to post them unasked.
 	"durable_objects": {
 		"bindings": [
 			{ "name": "BUDGET", "class_name": "Budget" },
-			{ "name": "SESSION", "class_name": "Session" }
+			{ "name": "SESSION", "class_name": "Session" },
+			{ "name": "LIVE", "class_name": "Live" }
 		]
 	},
 	// The Data Worker (data/, `tristantimblin-data`): its tools over RPC,
@@ -33,7 +36,8 @@
 	"services": [{ "binding": "DATA", "service": "tristantimblin-data" }],
 	"migrations": [
 		{ "tag": "v1", "new_sqlite_classes": ["Budget"] },
-		{ "tag": "v2", "new_sqlite_classes": ["Session"] }
+		{ "tag": "v2", "new_sqlite_classes": ["Session"] },
+		{ "tag": "v3", "new_sqlite_classes": ["Live"] }
 	],
 	// Workers Logs. Invocation logs stay off: they store the URL (?q= is the
 	// question) and headers (IP, user agent).
@@ -77,7 +81,8 @@
 			"durable_objects": {
 				"bindings": [
 					{ "name": "BUDGET", "class_name": "Budget" },
-					{ "name": "SESSION", "class_name": "Session" }
+					{ "name": "SESSION", "class_name": "Session" },
+					{ "name": "LIVE", "class_name": "Live" }
 				]
 			},
 			"services": [{ "binding": "DATA", "service": "tristantimblin-data", "remote": true }]

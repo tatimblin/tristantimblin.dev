@@ -12,8 +12,8 @@
 // state (conversation.ts); one that can't be reached says so (answer.ts).
 // The column follows the answer down (follow.ts) and each finished answer is
 // said once to a screen reader (announcer.ts). The newest now playing card
-// stays live (live-track.ts), and one is posted unasked when something is
-// playing and the visitor is quiet (unasked.ts). This file wires them: the
+// stays live (live-track.ts), and what just happened is posted unasked when
+// the visitor is quiet (moments.ts). This file wires them: the
 // turns, the queue, the page's own commands (`clear`, and `p10k`, which
 // switches the prompt line's look), and where the focus goes after an answer.
 
@@ -30,8 +30,10 @@ import { followScroll } from "./follow";
 import { promptLine } from "./input";
 import { transcript } from "./transcript";
 import { liveTracks } from "./live-track";
-import { unasked } from "./unasked";
-import { track as trackCard } from "@whois/chat-protocol/cards/track";
+import { FIRST_MS, moments, type Moment } from "./moments";
+import { liveMoments, type PushedMoment } from "./live-moments";
+import { track as trackCard, type TrackData } from "@whois/chat-protocol/cards/track";
+import { MOMENTS } from "@whois/chat-protocol/moments";
 import { SPOTIFY_SSE_URL } from "../widgets/now-playing/config";
 
 /** What typed at the prompt clears the screen and the conversation. */
@@ -83,6 +85,19 @@ const feedUrl = () => {
 	const t = testHook("__chatLiveFeed");
 	return typeof t === "string" ? t : null;
 };
+/** The tool line each pushed moment's card is drawn under, as if asked. */
+const TOOL_LINES: Record<string, { name: string; args: Record<string, string> }> = { workout: { name: "lifting", args: { view: "session" } } };
+
+/** A pushed card's "just finished" line, as of now, not when it was sent. */
+const asOfNow = (m: PushedMoment) => {
+	const data = m.widget.data as { live?: { endedMinutesAgo: number } } | undefined;
+	const hold = (MOMENTS[m.kind] as { holdMs?: number }).holdMs ?? 0;
+	const ago = Math.floor((hold - (m.until - performance.now())) / 60_000);
+	return data?.live ? { ...m.widget, data: { ...data, live: { endedMinutesAgo: Math.min(59, Math.max(0, ago)) } } } : m.widget;
+};
+
+/** How long the page watches the stream for music, after it opens it. */
+const WATCH_FOR = 30 * 60_000;
 const postsUnasked = () => !automated() || testHook("__chatUnasked") === true;
 
 /** The banner's last login: a day and a few hours ago, as a terminal
@@ -268,21 +283,40 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		log.replaceChildren();
 	};
 
-	// Now playing, unasked: a turn of its own with the tool's line and card,
-	// when something plays and the visitor is quiet.
-	if (postsUnasked() && feedUrl())
-		void unasked({
-			live,
+	// Moments, unasked: a turn of its own with the tool's line and card, when
+	// something just happened and the visitor is quiet. The track playing,
+	// while the stream is watched (WATCH_FOR) or its card is live, unless the
+	// visitor asked for one first; and what the Worker pushes (a workout).
+	const watchEnd = performance.now() + FIRST_MS + WATCH_FOR;
+	const asked = () => !!log.querySelector('.chat-turn:not(.chat-unasked) [data-kind="track@1"]');
+	const pushed = liveMoments({ url: askUrl() ? `${askUrl().replace(/^http/, "ws")}/live` : null, signal });
+	const playing = () => {
+		const d = live.latest();
+		const watched = performance.now() < watchEnd || !!live.current;
+		return d?.playing && watched && !asked() ? [{ kind: "track" as const, key: "track", at: 0, d }] : [];
+	};
+	if (postsUnasked())
+		void moments<Moment & ({ d: TrackData } | PushedMoment)>({
+			open: () => {
+				if (feedUrl()) live.hold(WATCH_FOR);
+				pushed.open();
+			},
+			alive: () => [...playing(), ...pushed.alive()],
+			settled: () => (!feedUrl() || !!live.latest() || live.failed()) && pushed.settled(),
 			quiet: () => !busy && input.value === "",
 			lastActive: () => lastActive,
-			shown: () => !!log.querySelector('[data-kind="track@1"]'),
 			hidden: () => document.hidden,
 			signal,
-			post: (d) => {
+			post: (m) => {
 				if (stopped) return;
 				const turn = chat.turn();
-				void turn.draw({ type: "tool", id: "now-c", name: "now_playing", args: {}, state: "done" });
-				void turn.draw({ type: "widget", id: "now-w", tool: "now-c", status: "ready", ...trackCard.make(d) });
+				if ("d" in m) {
+					void turn.draw({ type: "tool", id: "now-c", name: "now_playing", args: {}, state: "done" });
+					void turn.draw({ type: "widget", id: "now-w", tool: "now-c", status: "ready", ...trackCard.make(m.d) });
+				} else {
+					void turn.draw({ type: "tool", id: m.widget.tool!, ...(TOOL_LINES[m.kind] ?? { name: m.kind, args: {} }), state: "done" });
+					void turn.draw(asOfNow(m));
+				}
 				announce.say(turn.end());
 				changed();
 			},

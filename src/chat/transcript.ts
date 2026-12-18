@@ -87,7 +87,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 
 	/** Starts a turn: the question echoed after its prompt, then an empty
 	 *  answer. With no question, a turn nobody asked for (the now playing
-	 *  card the page posts by itself, unasked.ts): no echo. */
+	 *  card the page posts by itself, moments.ts): no echo. */
 	function turn(question?: string): Turn {
 		const section = el("section", question === undefined ? "chat-turn chat-unasked" : "chat-turn");
 		const answer = el("div", "chat-answer");

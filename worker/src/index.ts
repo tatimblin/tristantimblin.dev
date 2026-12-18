@@ -10,6 +10,9 @@ import { workerLoader } from "./load";
 export { Budget } from "./budget/do";
 /** The sessions' Durable Object class (wrangler.jsonc). */
 export { Session } from "./session/do";
+/** The site's moments' Durable Object, and their producers (wrangler.jsonc). */
+export { Live } from "./live/do";
+export { Moments } from "./moments";
 
 /** Values loaded in this isolate, shared across its requests. */
 const memo = new Map<string, { until: number; value: unknown }>();

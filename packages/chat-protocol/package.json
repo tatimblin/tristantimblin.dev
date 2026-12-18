@@ -9,6 +9,7 @@
     "./cards/*": "./src/cards/*.ts",
     "./events": "./src/events.ts",
     "./format": "./src/format.ts",
+    "./moments": "./src/moments.ts",
     "./sanitize": "./src/sanitize.ts",
     "./session": "./src/session.ts",
     "./transcript": "./src/transcript.ts",
