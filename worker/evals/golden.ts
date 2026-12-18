@@ -144,6 +144,8 @@ function statAnswer(v: TurnView): Expect {
 
 /** The movies tool's call. */
 const movies = (when: string): CallMatch => ({ name: "movies", args: { when } });
+/** The movies tool's call for one film, by any of the titles it may pass. */
+const filmLookup = (...titles: string[]): CallMatch => ({ name: "movies", args: { when: "film", film: titles } });
 
 /** A softball call: its views and spans. */
 const softball = (view: string | string[], span?: string | string[]): CallMatch => ({ name: "softball", args: { view, ...(span ? { span } : {}) } });
@@ -559,6 +561,33 @@ export const GOLDEN: GoldenCase[] = [
 					v.widgets.some((x) => x.kind === "film" && (x.data as { when?: string } | undefined)?.when === "upcoming")
 						? { skip: "something is booked today" }
 						: { includesAny: [NOTHING_BOOKED] },
+			},
+		],
+	},
+	{
+		id: "movies.seen",
+		about: "have you seen a film he has (twice, in the stub): movies film, its seen card, the film named",
+		turns: [
+			{
+				q: "have you seen Dune?",
+				expect: { tools: [[filmLookup("Dune", "dune", "Dune: Part Two")]], used: answered, firstPerson: true, widgets: [{ kind: "film" }] },
+				data: (_, v) => filmAnswer(v, "seen"),
+			},
+		],
+	},
+	{
+		id: "movies.not_seen",
+		about: "have you seen a film not in his AMC log: no seen card, and never that he's never seen it, only not at the theater",
+		turns: [
+			{
+				q: "did you watch Oppenheimer?",
+				expect: {
+					tools: [[filmLookup("Oppenheimer", "oppenheimer")]],
+					used: answered,
+					includesAny: [/theat(?:er|re)|\bAMC\b|\blog\b/i],
+					excludes: [/\bnever (?:seen|watched)\b/i],
+				},
+				data: (_, v) => (v.widgets.some((x) => x.kind === "film") ? { excludes: [/./] } : {}),
 			},
 		],
 	},

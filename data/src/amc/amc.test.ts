@@ -172,8 +172,23 @@ describe("tools", () => {
 		expect(dune).toMatchObject({ found: true, name: "Dune: Part Two", genre: "Sci-Fi", imdb: "tt15239678" });
 		expect(dune.found && dune.showings).toHaveLength(2);
 		expect(await amcFilm(db, { name: "booked ahead" }, { now: NOW })).toEqual({ name: "booked ahead", found: false, candidates: [] });
-		expect(await amcFilm(db, { name: "r" }, { now: NOW })).toEqual({ name: "r", found: false, candidates: ["Ferrari", "Dune: Part Two"] });
+		// Whole words only: a letter isn't a film.
+		expect(await amcFilm(db, { name: "r" }, { now: NOW })).toEqual({ name: "r", found: false, candidates: [] });
 		await expect(amcFilm(db, { name: "" }, { now: NOW })).rejects.toBeInstanceOf(BadInput);
+	});
+
+	test("film: a leading The, a year, or the film's first words find it, with its latest poster", async () => {
+		const db = small([{ id: null, name: "Dune", poster: null, theatre: "AMC Metreon 16", date: "October 22, 2021", time: "7:00pm", day: "Friday", iso: "2021-10-22", start: "2021-10-22T19:00" }]);
+		for (const name of ["THE Dune: Part Two", "Dune Part Two (2024)", "dune-part-two 2024"])
+			expect(await amcFilm(db, { name }, { now: NOW })).toMatchObject({ found: true, name: "Dune: Part Two", poster: "https://image.tmdb.org/t/p/w185/dune2.jpg" });
+		// An exact title wins over the films it begins.
+		expect(await amcFilm(db, { name: "Dune (2021)" }, { now: NOW })).toMatchObject({ found: true, name: "Dune", showings: [{ date: "2021-10-22" }] });
+		// Several films: the most recently seen first.
+		const spidey = small([
+			{ id: null, name: "Spider-Man: No Way Home", poster: null, theatre: "AMC Metreon 16", date: "December 18, 2021", time: "5:40pm", day: "Saturday", iso: "2021-12-18", start: "2021-12-18T17:40" },
+			{ id: null, name: "Spider-Man: Across the Spider-Verse", poster: null, theatre: "AMC Metreon 16", date: "June 3, 2023", time: "5:40pm", day: "Saturday", iso: "2023-06-03", start: "2023-06-03T17:40" },
+		]);
+		expect(await amcFilm(spidey, { name: "spider man" }, { now: NOW })).toEqual({ name: "spider man", found: false, candidates: ["Spider-Man: Across the Spider-Verse", "Spider-Man: No Way Home"] });
 	});
 
 	test("an empty DB answers with the same keys", async () => {
