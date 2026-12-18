@@ -120,6 +120,14 @@ describe("tally@1", () => {
 	});
 });
 
+test("writing@1: a row's lead, when set, takes its month's place", () => {
+	const els = (renderWidget(event("writing@1", VARIANTS["writing@1"].mostRead)) as unknown as FakeElement).all();
+	const leads = els.filter((e) => (e.getAttribute("class") ?? "").includes("chat-entries__lead")).map((e) => e.textContent);
+	expect(leads).toEqual(["30 reads", "under 10"]);
+	const plain = (renderWidget(event("writing@1", FIXTURES["writing@1"].minimal)) as unknown as FakeElement).all();
+	expect(plain.filter((e) => (e.getAttribute("class") ?? "").includes("chat-entries__lead")).map((e) => e.textContent)).toEqual(["Sep 2026"]);
+});
+
 describe("series@1 and body@1", () => {
 	const draw = (key: string, data: unknown) => (renderWidget(event(key, data)) as unknown as FakeElement).all();
 	const imgs = (els: FakeElement[]) => els.filter((e) => e.getAttribute("role") === "img");

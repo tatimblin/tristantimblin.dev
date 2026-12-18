@@ -13,6 +13,7 @@
     "./hevy-figure": "./src/hevy-figure.ts",
     "./music": "./src/music.ts",
     "./pageviews": "./src/pageviews.ts",
+    "./pageviews-tools": "./src/pageviews-tools.ts",
     "./posts": "./src/posts.ts",
     "./schema": "./src/schema.ts",
     "./time": "./src/time.ts"

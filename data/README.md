@@ -251,11 +251,12 @@ does.
   and demos with `forSite(snapshot, { posts, demos })` (`@whois/domain/pageviews`).
   The committed history imports once with `importSQL` (`src/pageviews/import.ts`).
   Tools (`tools.ts`; no clock: every window ends on the last day collected,
-  `through`): `top({ window, kind, limit })` and `trend({ days, by })` answer
-  `from`/`through`, and `page({ path })` (a slug or a path) answers reads,
+  `through`): `top({ window, kind, limit })` and `trend({ days, by })` (`days`
+  up to 366, or `"all"` from the first counted day; `by` day, week or month)
+  answer `from`/`through`, and `page({ path })` (a slug or a path) answers reads,
   `first`, `last` and `months`; a miss is `found: false` with `candidates`.
-  An empty DB answers the same keys, `through` null. /ask reads none of
-  them, so they have no domain schema.
+  An empty DB answers the same keys, `through` null. /ask reads `trend` and
+  `top` (its readers tool), with the schemas in `@whois/domain/pageviews-tools`.
 - **bike** (`src/bike/`, KV namespace `TOKENS`, secrets `LYFT_CLIENT_BASIC`
   and `LYFT_DEVICE_HEADERS`). Bay Wheels' lifetime totals, the way the Lyft
   app reads them (`src/bike/api.ts`): the refresh token in KV

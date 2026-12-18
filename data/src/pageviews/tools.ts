@@ -41,27 +41,33 @@ export async function pageviewsTop(db: DB, input: { window?: unknown; kind?: unk
 	return { window, kind, from, through: until, pages: results };
 }
 
-/** Site-wide visitors per day, or per week, over the last N days collected. */
+/** Site-wide visitors per day, week or month, over the last N days collected
+ *  (a year at most, leap day included), or every day since counting began
+ *  (`days: "all"`, from the first day with a visitor). Weeks count back from
+ *  the last day, each labelled by its first; months are calendar months. */
 export async function pageviewsTrend(db: DB, input: { days?: unknown; by?: unknown }) {
-	const days = wholeNumber(input.days, "days", { max: 365, dflt: 30 });
-	const by = enumOf(input.by, "by", ["day", "week"], days > 90 ? "week" : "day");
+	const all = input.days === "all";
+	const asked = all ? 0 : wholeNumber(input.days, "days", { max: 366, dflt: 30 });
 	const until = await updated(db);
+	const first = all && until ? ((await db.prepare("SELECT min(date) AS d FROM pageviews_days WHERE visitors > 0").first<{ d: string | null }>())?.d ?? until) : null;
+	const days = first && until ? Math.round((Date.parse(until) - Date.parse(first)) / 86400_000) + 1 : asked;
+	const by = enumOf(input.by, "by", ["day", "week", "month"], days > 90 ? "week" : "day");
 	if (!until) return { days, by, from: null, through: null, total: 0, series: [] };
-	const from = addDays(until, -(days - 1));
+	const from = first ?? addDays(until, -(days - 1));
 	const { results } = await db
 		.prepare("SELECT date, visitors FROM pageviews_days WHERE date >= ?1 AND date <= ?2 ORDER BY date")
 		.bind(from, until)
 		.all<{ date: string; visitors: number }>();
 	const total = results.reduce((s, r) => s + r.visitors, 0);
 	if (by === "day") return { days, by, from, through: until, total, series: results };
-	// Weeks counted back from the last day, each labelled by its first.
-	const weeks = new Map<string, number>();
+	const buckets = new Map<string, number>();
 	for (const r of results) {
 		const back = Math.floor((Date.parse(until) - Date.parse(r.date)) / (7 * 86400_000));
-		const start = addDays(until, -(back * 7 + 6));
-		weeks.set(start, (weeks.get(start) ?? 0) + r.visitors);
+		const key = by === "month" ? r.date.slice(0, 7) : addDays(until, -(back * 7 + 6));
+		buckets.set(key, (buckets.get(key) ?? 0) + r.visitors);
 	}
-	return { days, by, from, through: until, total, series: [...weeks].map(([week, visitors]) => ({ week, visitors })) };
+	const series = [...buckets].map(([k, visitors]) => (by === "month" ? { month: k, visitors } : { week: k, visitors }));
+	return { days, by, from, through: until, total, series };
 }
 
 /** One post or demo: all-time and last-30-days reads, first and last day

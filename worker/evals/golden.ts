@@ -132,6 +132,16 @@ function tallyAnswer(v: TurnView, n = 0): Expect {
 	return d?.value !== undefined ? { includes: [num(d.value)] } : { includesAny: [/\blog\b|yesterday|nothing|can't reach/i] };
 }
 
+/** A readers call: its view and the periods that fit. */
+const readers = (view: string, period: string | string[]): CallMatch => ({ name: "readers", args: { view, period } });
+
+/** A count answered from the stat card it drew: its figure in the words,
+ *  or, with no card, why. */
+function statAnswer(v: TurnView): Expect {
+	const d = v.widgets.find((x) => x.kind === "stat")?.data as { value?: number } | undefined;
+	return d?.value !== undefined ? { includes: [num(d.value)] } : { includesAny: [/nothing|empty|can't reach/i] };
+}
+
 /** The movies tool's call. */
 const movies = (when: string): CallMatch => ({ name: "movies", args: { when } });
 
@@ -456,6 +466,53 @@ export const GOLDEN: GoldenCase[] = [
 				q: "how many contributions did you make on github last week?",
 				expect: { tools: [[codeCount(["contributions", "days"], ["last_week", "last_7_days"])]], used: answered, firstPerson: true },
 				data: (_, v) => (v.widgets.some((x) => x.kind === "tally") ? { skip: "the GitHub log has the week today" } : { includesAny: [/\blog\b|nothing|empty/i] }),
+			},
+		],
+	},
+	// Readers (GoatCounter visitors): the readers tool, a view a card.
+	{
+		id: "readers.month",
+		about: "visitors this month: readers count, the stat card and its figure",
+		turns: [
+			{
+				q: "how many readers did your site get this month?",
+				expect: { tools: [[readers("count", ["this_month", "last_30_days"])]], used: answered, forbidTools: ["posts"], widgets: [{ kind: "stat", title: /^readers · / }] },
+				data: (_, v) => statAnswer(v),
+			},
+		],
+	},
+	{
+		id: "readers.all_time",
+		about: "visitors since counting began: readers count all_time, its figure",
+		turns: [
+			{
+				q: "how many people have visited your site in total?",
+				expect: { tools: [[readers("count", "all_time")]], used: answered, widgets: [{ kind: "stat", title: /^readers · all time/ }] },
+				data: (_, v) => statAnswer(v),
+			},
+		],
+	},
+	{
+		id: "readers.trend",
+		about: "how traffic's been: readers trend, a series card",
+		turns: [
+			{
+				q: "how's traffic to your site been lately?",
+				expect: { tools: [[readers("trend", ["last_7_days", "last_30_days", "this_month", "this_year", "all_time"])]], used: answered, widgets: [{ kind: "series", title: /^readers · / }] },
+			},
+		],
+	},
+	{
+		id: "readers.top",
+		about: "the most-read post: readers top, the posts card with reads, the top title in the words",
+		turns: [
+			{
+				q: "what's your most read post?",
+				expect: { tools: [[{ name: "readers", args: { view: "top" } }]], used: answered, widgets: [{ kind: "writing", title: /^readers · most read/ }] },
+				data: (_, v) => {
+					const w = v.widgets.find((x) => x.kind === "writing")?.data as { rows?: { title: string }[] } | undefined;
+					return w?.rows?.[0] ? { includes: [w.rows[0].title] } : { includesAny: [/nothing|can't reach/i] };
+				},
 			},
 		],
 	},
