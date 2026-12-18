@@ -116,7 +116,7 @@ describe("now_playing", () => {
 		expect(o.text).toBe("Spotify isn't showing anything I've played right now.");
 		expect(o.widgets).toEqual([]);
 		expect(o.facts).toEqual([]);
-		expect(JSON.parse(o.content).data).toEqual({ note: "No card: the Spotify feed answered with no track. Say so; never name a song." });
+		expect(JSON.parse(o.content).data).toEqual({ note: "No card: the Spotify feed answered with no track." });
 	});
 	test("the feed doesn't answer (the load threw): it can't hear it, no card", async () => {
 		const o = await run(feed(() => Promise.reject(new Error("spotify feed HTTP 503"))));

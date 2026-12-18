@@ -228,7 +228,7 @@ function bestModel(r: RidesResult, b: BikeBest) {
 			logStart: r.logStart,
 			asOf: r.through,
 			month: { key: b.scope, known: false, why: before ? "before the log starts" : "no record in the log" },
-			note: `There are no days to rank in ${monthLabel(b.scope)}: ${before ? "it is before the log starts on logStart" : "the log has no record of it"}. Say so; never name a best day for it.`,
+			note: `There are no days to rank in ${monthLabel(b.scope)}: ${before ? "it is before the log starts on logStart" : "the log has no record of it"}.`,
 		};
 	}
 	const entry = (e: BestDay) => ({ date: e.date, ...(e.from ? { from: e.from, days: e.days, span: true } : {}), miles: e.miles, rides: e.rides });
@@ -243,9 +243,9 @@ function bestModel(r: RidesResult, b: BikeBest) {
 			...(b.unranked ? { unrankedLongGaps: b.unranked } : {}),
 		},
 		note: [
-			`bestDays.top is the entries with the most miles, most first${b.scope === "all" ? ", since logStart only (not his whole account): say \"since\" logStart" : ""}.`,
-			"Each is a day's total from a nightly snapshot, often several rides: the log has no single-ride distances, so say \"day\", never \"ride\" (\"my furthest day\", not \"my longest ride\"), and if asked for the longest single ride, say the log can't tell.",
-			"An entry with span covers every day from `from` through `date` (`days` days) that the log missed, counted together: say it as a range and that it covers that many days, never as one day's riding; furthestSingleDay is the best single day.",
+			`bestDays.top is the entries with the most miles, most first${b.scope === "all" ? ", since logStart only, not his whole account" : ""}.`,
+			"Each is a day's total from a nightly snapshot, often several rides: a day, not a ride. The log has no single-ride distances, so it can't tell the longest single ride.",
+			"An entry with span covers every day from `from` through `date` (`days` days) that the log missed, counted together, a range, not one day's riding; furthestSingleDay is the best single day.",
 			...(b.unranked ? [`unrankedLongGaps stretches of more than ${MAX_BEST_SPAN} days the log missed are not ranked: their riding can't be split by day.`] : []),
 		].join(" "),
 	};
@@ -286,11 +286,9 @@ const mileage = (n: number) => ({ value: Math.round(n * 10) / 10, display: miles
 export function ridesText(r: RidesResult, input: { month?: string; view?: string } = {}): string {
 	if (r.best) return bestText(r, r.best);
 	if (input.view === "by_day") return weekText(r);
-	const week = weekTotals(r.week).miles;
-	const life = `I've ridden ${miles(r.miles)} miles on Bay Wheels bikes over ${count(r.rides)} rides.`;
-	const recent = week > 0 ? `In the last 7 days I rode ${miles(week)} miles.` : "I haven't ridden in the last 7 days.";
 	const m = r.month;
-	if (!m) return `${life} ${recent}`;
+	// The lifetime card shows the last 7 days: the totals only.
+	if (!m) return `I've ridden ${miles(r.miles)} miles on Bay Wheels bikes over ${count(r.rides)} rides.`;
 	if (!m.known)
 		return m.month < r.logStart
 			? `My ride log only starts on ${longDate(r.logStart)}, so I can't see ${monthLabel(m.month)}. ${sinceLogText(r)}`
@@ -346,7 +344,7 @@ export const bikeRides = defineCapability({
 		const m = months && (months.series.find((x) => x.month === month) ?? { month, known: false as const });
 		return (
 			ridesResult(totals, week, { ...(m ? { month: m } : {}), ...(best ? { best } : {}) }) ??
-			none("My ride log is empty right now, so I can't tell you about my riding.", "No card: the ride log has no rows. Say so; never give a figure.")
+			none("My ride log is empty right now, so I can't tell you about my riding.", "No card: the ride log has no rows.")
 		);
 	},
 	// The week's totals are worked out here, so the model reads the same
@@ -378,7 +376,7 @@ export const bikeRides = defineCapability({
 				logStart,
 				asOf: through,
 				month: { key: month.month, known: false, why: before ? "before the log starts" : "no record in the log" },
-				note: `There is no figure for ${monthLabel(month.month)}: ${before ? "it is before the log starts on logStart" : "the log has no record of it"}. Say so, then give the riding since logStart (sinceLogStart.miles over sinceLogStart.rides rides): that is the answer and what the card shows. lifetime is secondary context: never give it instead of sinceLogStart, and if you mention it at all, after sinceLogStart and as the whole account.`,
+				note: `There is no figure for ${monthLabel(month.month)}: ${before ? "it is before the log starts on logStart" : "the log has no record of it"}. Say so, then give the riding since logStart (sinceLogStart.miles): that is the answer and what the card shows. lifetime is his whole account, context only, never the month's figure.`,
 				lifetime: {
 					about: "Secondary context only: Tristan's whole Bay Wheels account, including riding from before logStart. Not the answer to a month question.",
 					miles: lifeMiles,
@@ -392,7 +390,7 @@ export const bikeRides = defineCapability({
 		const notes = [
 			...(noRecord.length
 				? [
-						`The log is one snapshot a night, and some nights are missing. The dates in ${weekKey}.noRecord have no snapshot: they are unknown, NOT days off, so never say I didn't ride on them. A week entry with \`from\` covers every day from \`from\` through \`date\` together: say it as a range ("Dec 7–8: N miles"), never split it or credit it to one day. daysRidden counts such a range once.`,
+						`The log is one snapshot a night, and some nights are missing. The dates in ${weekKey}.noRecord have no snapshot: they are unknown, not days off. A week entry with \`from\` covers every day from \`from\` through \`date\` together, a range ("Dec 7–8"), not one day's riding. daysRidden counts such a range once.`,
 					]
 				: []),
 			...(month?.known && span && !span.whole
@@ -401,7 +399,7 @@ export const bikeRides = defineCapability({
 							...(span.logStart ? ["the log starts then"] : []),
 							...(span.gapBefore || span.gapAfter ? ["the log is missing nights at the month's edge and riding across a gap can't be split by day"] : []),
 							...(span.ongoing ? ["the month isn't over"] : []),
-						])}. Say the figure covers those dates (\"${shortRange(span.start, span.end)}: N miles\"), never call it the month's total, and never compare it with another month as if either were exact.`,
+						])}. It isn't the month's total (\"${shortRange(span.start, span.end)}\"), nor exact against another month.`,
 					]
 				: []),
 		];

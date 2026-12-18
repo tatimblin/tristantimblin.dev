@@ -66,7 +66,8 @@ const fails = (checks: CheckResult[], name: string) => {
 	return r.find((c) => !c.ok)!.detail ?? "";
 };
 
-const LIFE = `I've ridden ${(112.25).toFixed(1)} miles on Bay Wheels bikes over 16 rides.`;
+// Not the template's words (a reply equal to them is read as the template).
+const LIFE = `My Bay Wheels total is ${(112.25).toFixed(1)} miles over 16 rides.`;
 const lifetime = (text = LIFE) => answer({ tools: [["rides", {}]], widgets: [{ kind: "stat", title: "bay wheels · lifetime", text: "112.3 mi" }], text });
 
 describe("observe", () => {

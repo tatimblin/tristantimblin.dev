@@ -179,7 +179,7 @@ export const writing = defineCapability({
 	toModel: (r) => {
 		if (!r) return null;
 		if (!r.articles.length && !r.lines.length)
-			return { note: "Nothing Tristan has written is about that: say so plainly, without suggesting other posts.", articles: [], lines: [] };
+			return { note: "Nothing Tristan has written is about that, and no other post is.", articles: [], lines: [] };
 		return {
 			note: WRITING_NOTE,
 			articles: r.articles.map((a) => ({

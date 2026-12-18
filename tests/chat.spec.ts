@@ -333,7 +333,7 @@ test.describe("/chat", () => {
 		await expect(lists.nth(1).getByRole("listitem").first()).toHaveText(/^01 \S.* [\d,]+ plays \S/);
 		await expect(card).toContainText("late nights:");
 		// The template's words, not the model's (the stub's AI is off).
-		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText(/listened for [\d,]+ minutes/);
+		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText(/my top artist (?:is|was) /);
 	});
 
 	test("how's the gym going, typed: free, the figure, then four weeks a row each in glyphs", async ({ page }) => {

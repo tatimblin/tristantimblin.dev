@@ -211,17 +211,23 @@ export function readReports(paths: string[]): AptitudeReport[] {
 }
 
 export function table(rows: Graded[]): string[] {
-	const out = ["| case | aptitude | golden | failure kinds | failing checks | calls | s |", "|---|---|---|---|---|---|---|"];
+	const out = ["| case | aptitude | golden | failure kinds | failing checks | calls | words | s |", "|---|---|---|---|---|---|---|---|"];
 	for (const r of [...rows].sort((a, b) => a.id.localeCompare(b.id))) {
 		const checks = r.golden.failed.map((f) => `${f.check}: ${(f.detail ?? "").replace(/\|/g, "/").slice(0, 90)}`).join("; ");
 		const calls = r.calls.map((c) => c.replace(/\|/g, "/").slice(0, 70)).join(", ");
-		out.push(`| ${r.id} | ${r.aptitude.passed}/${r.aptitude.total} | ${r.golden.pass ? "PASS" : "FAIL"} | ${r.kinds.join(", ")} | ${checks} | ${calls} | ${r.seconds?.toFixed(1) ?? ""} |`);
+		out.push(`| ${r.id} | ${r.aptitude.passed}/${r.aptitude.total} | ${r.golden.pass ? "PASS" : "FAIL"} | ${r.kinds.join(", ")} | ${checks} | ${calls} | ${r.reply ? words(r.reply) : ""} | ${r.seconds?.toFixed(1) ?? ""} |`);
 	}
 	return out;
 }
 
+/** A reply's length in words. */
+const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
+const mean = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : undefined);
+
 export function summarize(rows: Graded[]) {
 	const n = rows.length;
+	// Length over the replies the model wrote (not the shrug or help answer).
+	const replies = rows.filter((r) => r.golden.used === "model" && r.reply).map((r) => r.reply);
 	const kinds: Record<string, number> = {};
 	for (const r of rows) for (const k of r.kinds) kinds[k] = (kinds[k] ?? 0) + 1;
 	const secs = rows.flatMap((r) => (r.seconds !== undefined ? [r.seconds] : [])).sort((a, b) => a - b);
@@ -232,6 +238,11 @@ export function summarize(rows: Graded[]) {
 		bothPass: rows.filter((r) => r.golden.pass && r.aptitude.passed === r.aptitude.total).length,
 		kinds,
 		medianSeconds: secs.length ? secs[Math.floor(secs.length / 2)] : undefined,
+		replies: replies.length,
+		meanWords: mean(replies.map(words)),
+		meanChars: mean(replies.map((t) => t.length)),
+		meanOutputTokens: mean(rows.flatMap((r) => (r.usage ? [r.usage.output] : []))),
+		meanInputTokens: mean(rows.flatMap((r) => (r.usage ? [r.usage.input + r.usage.cacheRead + r.usage.cacheWrite] : []))),
 		models: [...new Set(rows.map((r) => r.model).filter(Boolean))],
 	};
 }

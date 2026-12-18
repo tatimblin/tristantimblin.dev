@@ -80,7 +80,7 @@ export const nowPlaying = defineCapability({
 	sources: [spotify, musicHistory],
 	run: async (_, ctx): Promise<Reading | None> => {
 		const np = await ctx.load(spotify);
-		if (!np) return none("Spotify isn't showing anything I've played right now.", "No card: the Spotify feed answered with no track. Say so; never name a song.");
+		if (!np) return none("Spotify isn't showing anything I've played right now.", "No card: the Spotify feed answered with no track.");
 		const history = await trackHistory(np, ctx);
 		return history ? { ...np, history } : np;
 	},

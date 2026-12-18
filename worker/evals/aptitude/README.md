@@ -48,7 +48,9 @@ review on four cases where the wording is the point), and the golden
 checks on the reply (`grade.ts`). The table in `runs/<label>/summary.md`
 gives both, the failure kinds (`wrong_tool`, `wrong_args`, `declined`,
 `not_declined`, `wording`, `ungrounded`, `too_long`, `voice`, `no_reply`,
-`harness`), the calls and the seconds.
+`harness`), the calls and the seconds, and each reply's length; the summary
+adds the mean words and characters of the model's replies and the mean
+output and input tokens a run.
 
 ## A/B: does the steering steer?
 

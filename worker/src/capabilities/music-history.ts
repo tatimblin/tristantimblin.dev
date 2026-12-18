@@ -68,8 +68,9 @@ export function wrappedText(r: WrappedResult): string {
 	const top = w.top_artists[0];
 	const song = w.top_tracks[0];
 	const verb = r.current ? "is" : "was";
-	const tops = top && song ? ` My top artist ${verb} ${top.name} (${plays(top.plays)}) and my top song ${byline(song)} (${plays(song.plays)}).` : "";
-	return `${head}${wrappedScope(r)} I${r.current ? "'ve" : ""} listened for ${count(w.minutes)} minutes over ${plays(w.plays)}.${tops}`;
+	// The card shows the minutes and plays: the takeaway is the top artist and song.
+	if (top && song) return `${head}${wrappedScope(r)}, my top artist ${verb} ${top.name} and my top song ${byline(song)}.`;
+	return `${head}${wrappedScope(r)} I${r.current ? "'ve" : ""} listened for ${count(w.minutes)} minutes over ${plays(w.plays)}.`;
 }
 
 /** The card's caption: what the figures cover when it isn't a whole, closed year. */
@@ -93,13 +94,13 @@ export const musicWrappedCap = defineCapability({
 		const w = await ctx.load(musicWrapped, { year: y });
 		const start = w.complete ? null : (w.since ?? null);
 		if (w.plays === 0) {
-			if (w.complete) return none(`My listening history has no plays in ${y}.`, "No card: the history covers the year but has no plays in it. Say so.", [y]);
-			if (w.since === null) return none("I don't have any listening history yet.", "No card: the listening history is empty. Say so; never name a song.");
+			if (w.complete) return none(`My listening history has no plays in ${y}.`, "No card: the history covers the year but has no plays in it.", [y]);
+			if (w.since === null) return none("I don't have any listening history yet.", "No card: the listening history is empty.");
 			// An older scrobbler doesn't say where the history starts.
-			if (!start) return none(`My listening history has nothing from ${y}.`, "No card: the history has no plays in the year. Say so; never guess what he listened to then.", [y]);
+			if (!start) return none(`My listening history has nothing from ${y}.`, "No card: the history has no plays in the year.", [y]);
 			return none(
 				`${onlySince(start)}, so I can't say what I listened to in ${y}.`,
-				`No card: the history starts on ${start}, after ${y}. Say that; never guess what he listened to then.`,
+				`No card: the history starts on ${start}, after ${y}.`,
 				[y, start],
 			);
 		}
@@ -126,7 +127,7 @@ export const musicWrappedCap = defineCapability({
 			peakHour: w.peak_hour,
 			...(w.complete
 				? {}
-				: { note: `The history starts on ${r.start ?? w.from}: these figures cover ${w.from} through ${w.through}, not all of ${w.year}. Say so; never call them the year's.` }),
+				: { note: `The history starts on ${r.start ?? w.from}: these figures cover ${w.from} through ${w.through}, not all of ${w.year}.` }),
 		};
 	},
 	facts: (r) => {
@@ -291,7 +292,7 @@ export const musicStatsCap = defineCapability({
 		return {
 			...a.r,
 			...(a.start ? { historyStart: a.start } : {}),
-			...(a.r.complete ? {} : { note: `The history starts on ${a.start ?? a.r.from}, after the period does: say the figures count from then.` }),
+			...(a.r.complete ? {} : { note: `The history starts on ${a.start ?? a.r.from}, after the period does: the figures count from then.` }),
 		};
 	},
 	facts: (a) => {
@@ -554,7 +555,7 @@ export const musicMomentsCap = defineCapability({
 			...(m.complete
 				? {}
 				: {
-						note: `The history starts on ${r.start ?? m.from}: everything counts from then, not all of ${m.year}. Discoveries and comebacks can't be told yet: say so, never name any.`,
+						note: `The history starts on ${r.start ?? m.from}: everything counts from then, not all of ${m.year}. Discoveries and comebacks can't be told yet.`,
 					}),
 		};
 	},

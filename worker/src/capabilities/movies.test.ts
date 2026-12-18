@@ -47,7 +47,8 @@ describe("movies", () => {
 	test("recent: the latest three, newest first, a card each; no theatre anywhere", async () => {
 		const o = await run({ when: "recent" });
 		expect(o.calls).toEqual([{ source: "amc", tool: "recent", input: { limit: 3 } }]);
-		expect(o.text).toBe("Lately I've seen Hamnet on Tuesday, Dec 8, Wake Up Dead Man on Tuesday, Dec 1 and A Film Nobody Indexed on Tuesday, Nov 17.");
+		// The cards show all three: the sentence names the last.
+		expect(o.text).toBe("The last movie I saw was Hamnet on Tuesday, Dec 8.");
 		expect(o.widgets.map((w) => [w.kind, (w.data as { title: string }).title, (w.data as { film: string }).film, (w.data as { when: string }).when])).toEqual([
 			["film", "AMC · seen", "Hamnet", "seen"],
 			["film", "AMC · seen", "Wake Up Dead Man", "seen"],
@@ -77,7 +78,7 @@ describe("movies", () => {
 		expect(o.ok).toBe(true);
 		expect(o.widgets).toEqual([]);
 		expect(o.text).toBe("My movie log has nothing in it yet.");
-		expect(JSON.parse(o.content).data).toEqual({ when: "recent", films: [], note: "Nothing seen yet: say so plainly, never guess a film." });
+		expect(JSON.parse(o.content).data).toEqual({ when: "recent", films: [], note: "Nothing seen yet." });
 	});
 	test("no Data Worker: it can't reach it, no card", async () => {
 		const call = REGISTRY.call("movies", { when: "next" }, TODAY)!;
