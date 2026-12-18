@@ -1,5 +1,5 @@
 {
-	"updated": "2026-12-13T08:37:23.000Z",
+	"updated": "2026-12-17T13:40:29.000Z",
 	"username": "tristimb",
 	"seasons": [
 		{
@@ -1788,7 +1788,7 @@
 			"seasonOrder": 5400,
 			"startDate": "2026-10-13T19:00:00+00:00",
 			"timezone": "America/Los_Angeles",
-			"status": "active",
+			"status": "completed",
 			"team": {
 				"name": "Who? cares",
 				"color": "#000000"
