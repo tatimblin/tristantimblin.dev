@@ -34,10 +34,6 @@ export interface Run {
 	until?: string;
 	every?: number;
 	days?: number[];
-	/** A lighter job `collect` takes by name (hevy's "recent"). */
-	job?: string;
-	/** false: don't rebuild the snapshot after it (the site's nightly reads the morning's). */
-	snapshot?: false;
 }
 
 export interface Source {
@@ -45,9 +41,8 @@ export interface Source {
 	name: string;
 	/** When `collect` runs. */
 	runs: Run[];
-	/** Fetches from the outside world and writes D1. Returns rows written.
-	 *  `job` is the run's, when it names one. */
-	collect(env: Env, now: number, job?: string): Promise<{ rows: number; note?: string }>;
+	/** Fetches from the outside world and writes D1. Returns rows written. */
+	collect(env: Env, now: number): Promise<{ rows: number; note?: string }>;
 	/** The widget data the site builds from, read from D1: JSON, which the
 	 *  nightly formats into its file (tools/data/lib.ts PULLS). Public:
 	 *  aggregates only, nothing the site doesn't already publish. A string is

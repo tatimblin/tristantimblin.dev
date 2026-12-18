@@ -86,18 +86,16 @@ describe("the schedule", () => {
 	});
 
 	test("each source runs as often as it says", () => {
-		const count = (name: string, job?: string) => WINTER.flatMap((t) => due(t)).filter((d) => d.source.name === name && d.run.job === job).length;
+		const count = (name: string) => WINTER.flatMap((t) => due(t)).filter((d) => d.source.name === name).length;
 		expect(count("music")).toBe(7 * 24);
 		for (const daily of ["github", "bike", "pageviews", "amc", "hevy"]) expect(count(daily)).toBe(7);
 		expect(count("volo")).toBe(2);
-		// Tue, Wed, Fri 17:00–21:00 and Thu 14:00–18:00 (17 ticks each), Sat 11:00–16:00 (21).
-		expect(count("hevy", "recent")).toBe(4 * 17 + 21);
 	});
 
 	test("the morning runs come before the site's nightly pull (14:00 UTC), winter and summer", () => {
 		for (const t of [...WINTER, ...SUMMER]) {
 			const utc = new Date(t).getUTCHours() * 60 + new Date(t).getUTCMinutes();
-			for (const d of due(t)) if (d.source.snapshot && d.run.snapshot !== false && !d.run.every) expect([d.source.name, utc < 14 * 60]).toEqual([d.source.name, true]);
+			for (const d of due(t)) if (d.source.snapshot && !d.run.every) expect([d.source.name, utc < 14 * 60]).toEqual([d.source.name, true]);
 		}
 	});
 });
