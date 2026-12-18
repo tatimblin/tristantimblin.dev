@@ -139,6 +139,16 @@ test.describe("/chat", () => {
 		await page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
 	});
 
+	test("shows one watercolor a day, in turn, by the date in San Francisco", async ({ page }) => {
+		// 4 AM UTC on the 19th is still the 18th in San Francisco.
+		for (const [at, id] of [["2026-12-19T04:00:00Z", "second-watercolor"], ["2026-12-19T20:00:00Z", "first-watercolor"], ["2026-12-20T20:00:00Z", "second-watercolor"]]) {
+			await page.clock.setFixedTime(new Date(at));
+			await open(page);
+			await expect(page.locator(".chat-art picture:not([hidden])")).toHaveAttribute("data-painting", id);
+			await expect(page.locator(`.chat-art [data-painting="${id}"] img`)).toBeVisible();
+		}
+	});
+
 	test("opens with the intro, the prompt line and the suggestions, and an empty log", async ({ page }) => {
 		await open(page);
 		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tristan & other stories");
@@ -150,12 +160,14 @@ test.describe("/chat", () => {
 		await expect(motd.getByRole("link", { name: "/txt" })).toHaveAttribute("href", "/txt/");
 		await expect(motd).toContainText(/Last login: \w{3}, \w{3} \d{1,2}, \d{2}:\d{2} from the Mission/);
 		expect((await motd.textContent())!.split("\n").filter((l) => !l.trim())).toEqual([]);
-		// The art is Tristan's watercolor, and a click on it focuses the prompt line.
-		// Through astro:assets: AVIF first, a WebP <img>, its 200x151 box set.
-		await expect(page.locator(".chat-art source")).toHaveAttribute("type", "image/avif");
-		await expect(page.locator(".chat-art img")).toHaveAttribute("src", /\.webp$/);
-		await expect(page.locator(".chat-art img")).toHaveAttribute("width", "200");
-		await expect(page.locator(".chat-art img")).toHaveAttribute("height", "151");
+		// The art is one of Tristan's watercolors, and a click on it focuses the prompt line.
+		// Through astro:assets: AVIF first, a WebP <img>, its 200px-wide box set.
+		const shown = page.locator(".chat-art picture:not([hidden])");
+		await expect(shown).toHaveCount(1);
+		await expect(shown.locator("source")).toHaveAttribute("type", "image/avif");
+		await expect(shown.locator("img")).toHaveAttribute("src", /\.webp$/);
+		await expect(shown.locator("img")).toHaveAttribute("width", "200");
+		await expect(shown.locator("img")).toBeVisible();
 		await page.locator(".chat-art").click();
 		await expect(input(page)).toBeFocused();
 		// No home link, no "skeleton" header; the log starts empty.

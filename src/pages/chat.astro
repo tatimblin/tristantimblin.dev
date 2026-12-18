@@ -10,11 +10,18 @@ import Heading from "@whois/design-system/Heading";
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import ChatLayout from "../layouts/ChatLayout.astro";
 import chatOpening from "../data/chat-opening.json";
-// THE ART: Tristan's first watercolor, cut out of a photo of the sketchbook
-// page onto a transparent background (the master, exports and the script
-// that cut it are kept outside the repo). Served as AVIF (WebP the fallback)
-// at 1x and 2x of its 200x151 box; the 600px PNG is only the source.
-import ART from "../assets/art/first-watercolor.png";
+// THE ART: Tristan's watercolors, each cut out of a photo of its sketchbook
+// page onto a transparent background (the masters, exports and the scripts
+// that cut them are kept outside the repo). One shows a day: all are in the
+// page, hidden but one, and the script under the button picks. Served as
+// AVIF (WebP the fallback) at 1x and 2x of a 200px-wide box; the 600px PNGs
+// are only the sources. Lazy, so only the one shown is fetched.
+import FIRST from "../assets/art/first-watercolor.png";
+import SECOND from "../assets/art/second-watercolor.png";
+const PAINTINGS = [
+	{ id: "first-watercolor", src: FIRST },
+	{ id: "second-watercolor", src: SECOND },
+];
 import "@whois/wobble-text/styles.css";
 
 // The opening's suggestions, written from the registry the Worker answers
@@ -36,8 +43,24 @@ const STICKERS = JSON.stringify(chatOpening.stickers);
 		<div class="chat-column">
 			<header class="chat-intro">
 				<button type="button" class="chat-art" data-chat-art aria-label="Ask a question">
-					<Picture src={ART} width={200} height={151} densities={[1, 2]} quality={50} formats={["avif"]} fallbackFormat="webp" alt="" loading="eager" decoding="async" />
+					{PAINTINGS.map((p, i) => (
+						<Picture src={p.src} width={200} densities={[1, 2]} quality={50} formats={["avif"]} fallbackFormat="webp" alt="" loading="lazy" decoding="async" pictureAttributes={{ "data-painting": p.id, hidden: i > 0 }} />
+					))}
 				</button>
+				<!-- Today's painting: one a day, by the date in San Francisco,
+				     in the list's turn. A schedule or an event (a date that
+				     names its painting) would go here, ahead of the turn. Run
+				     while the page parses, so the first paint shows the pick,
+				     and its image is fetched now rather than at layout. -->
+				<script is:inline>
+					{
+						const all = document.querySelectorAll("[data-chat-art] picture");
+						const day = Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format()) / 864e5;
+						all.forEach((p, i) => (p.hidden = i !== day % all.length));
+						const img = all[day % all.length]?.querySelector("img");
+						if (img) img.loading = "eager";
+					}
+				</script>
 				<Heading as="h1" size={3} class="chat-title"><wobble-text scale="5" speed="0.3">Tristan &amp; other stories</wobble-text></Heading>
 				<p class="chat-about">
 					<wobble-text scale="1.6" speed="0.12">Hi, I'm Tristan, an engineer at Amazon working on physical networking. Before that I've built a range of interesting software products at startups and big tech. Outside work I draw and paint, and lately I've started creative writing.</wobble-text>
