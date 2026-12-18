@@ -306,6 +306,16 @@ describe("session", () => {
 		for (const weekday of ["7", "-1", "x", 1.5]) await expect(hevySession(db, { weekday }, CTX)).rejects.toBeInstanceOf(BadInput);
 	});
 
+	test("id: that workout, whichever is newest; one not there, none", async () => {
+		const db = testDB();
+		await seed(db, [FRIDAY, ...history()]);
+		const thursday = await hevySession(db, { ago: 1 }, { now: LIVE });
+		const id = (await db.prepare("SELECT id FROM hevy_workouts ORDER BY start_time DESC LIMIT 1 OFFSET 1").first<{ id: string }>())!.id;
+		expect(await hevySession(db, { id }, { now: LIVE })).toEqual(thursday);
+		expect(await hevySession(db, { id: FRIDAY.id }, { now: LIVE })).toMatchObject({ session: { title: "Friday", endedMinutesAgo: 20 } });
+		expect(await hevySession(db, { id: "nope" }, { now: LIVE })).toEqual({ session: null });
+	});
+
 	test("`ago` steps back; past the hour it isn't live; one not yet ended isn't there", async () => {
 		const db = testDB();
 		await seed(db, [FRIDAY, ...history()]);

@@ -57,8 +57,9 @@ const volume = (exercises: { sets?: { type?: string | null; weight_kg?: number |
  *  strongest role in it), its lifts in order, its volume (lb lifted), and
  *  `best`: the lift it set a new all-time best estimated max on (Epley, as
  *  `progress`; the biggest gain), else null. `endedMinutesAgo` while it's
- *  live, else null. None that far back: `session` is null. */
-export async function hevySession(db: DB, input: { ago?: unknown; weekday?: unknown }, ctx: Ctx) {
+ *  live, else null. With `id`, that workout (the webhook's). None that far
+ *  back: `session` is null. */
+export async function hevySession(db: DB, input: { ago?: unknown; weekday?: unknown; id?: unknown }, ctx: Ctx) {
 	const ago = wholeNumber(input.ago, "ago", { min: 0, max: 30, dflt: 0 });
 	const weekday = input.weekday === undefined || input.weekday === "" ? null : Number(input.weekday);
 	if (weekday !== null && !(Number.isInteger(weekday) && weekday >= 0 && weekday <= 6)) throw new BadInput("weekday is a whole number from 0 (Sunday) to 6 (Saturday)");
@@ -66,7 +67,10 @@ export async function hevySession(db: DB, input: { ago?: unknown; weekday?: unkn
 		.prepare("SELECT id, title, start_time, end_time FROM hevy_workouts WHERE end_time IS NOT NULL AND unixepoch(end_time) <= ?1 ORDER BY start_time DESC")
 		.bind(ctx.now)
 		.all<{ id: string; title: string | null; start_time: string; end_time: string }>();
-	const w = (weekday === null ? results : results.filter((r) => weekdayOf(localDate(r.start_time)) === weekday))[ago];
+	const w =
+		typeof input.id === "string"
+			? results.find((r) => r.id === input.id)
+			: (weekday === null ? results : results.filter((r) => weekdayOf(localDate(r.start_time)) === weekday))[ago];
 	if (!w) return { session: null };
 	const day = localDate(w.start_time);
 	const workout = (await loadWorkouts(db, day)).find((x) => x.id === w.id)!;

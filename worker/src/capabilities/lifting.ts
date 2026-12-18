@@ -278,7 +278,7 @@ const workoutFigure = (s: Session, hot: string) => {
 /** " · leg day": a workout's title in a card's. */
 const titled = (s: Session) => (s.title ? ` · ${s.title.toLowerCase()}` : "");
 
-function liftingWidget(r: LiftingResult) {
+export function liftingWidget(r: LiftingResult) {
 	switch (r.view) {
 		case "focus":
 			return list.make({

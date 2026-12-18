@@ -49,6 +49,7 @@ import { anthropicStream, chooseModel, isLocalSite, type Log, type StreamMessage
 import { claudeModel } from "./ai/converse";
 import { budgeted, BUDGET_INSTANCE, type BudgetNamespace } from "./budget/gate";
 import { sessionFor, type SessionNamespace } from "./session/port";
+import type { StoredMoment } from "./live/core";
 import { parseSessionId } from "@whois/chat-protocol/session";
 import { a2a, CORS as OPEN_CORS } from "./a2a";
 import { agentCard } from "./agent-card";
@@ -100,6 +101,9 @@ export interface Env {
 	 *  no sessions: a tool that changes something changes only the page
 	 *  that asked, and an agent's turns stand alone. */
 	SESSION?: SessionNamespace;
+	/** The site's moments' Durable Object (live/do.ts, wrangler.jsonc).
+	 *  Without it /live is a 404 and nothing is posted unasked but music. */
+	LIVE?: { getByName(name: string): { put(m: StoredMoment): Promise<void>; fetch(req: Request): Promise<Response> } };
 }
 
 /** A loader made per request, so its log lines carry the conversation
@@ -287,6 +291,12 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
 		: {};
 	if (req.method === "OPTIONS")
 		return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET, POST", "access-control-max-age": "86400" } });
+	// The site's moments, live: a WebSocket for a page on an allowed origin.
+	if (url.pathname === "/live") {
+		if (req.method !== "GET" || !env.LIVE) return new Response("Not found", { status: 404, headers: cors });
+		if (!origin) return new Response("Forbidden", { status: 403 });
+		return env.LIVE.getByName("site").fetch(req).catch(() => new Response("Live unreachable", { status: 503 }));
+	}
 	const sess = /^\/session\/([^/]+)(\/live)?$/.exec(url.pathname);
 	if (sess) return session(req, env, sess[1]!, !!sess[2], origin, cors);
 	if (url.pathname !== "/ask") return new Response("Not found", { status: 404, headers: cors });
