@@ -90,7 +90,9 @@ const REGION: Record<string, "legs" | "core"> = {
 	obliques: "core",
 	lower_back: "core",
 };
+/** Hevy groups that aren't muscles: never named as what a workout worked. */
 const NOT_BODY = new Set(["full_body", "cardio", "other"]);
+const muscles = <T extends { group: string }>(groups: T[]) => groups.filter((g) => !NOT_BODY.has(g.group));
 const regionOf = (g: string) => REGION[g] ?? (NOT_BODY.has(g) ? "other" : "upper body");
 
 // RESULTS ----------------------------------------------------------------------
@@ -181,8 +183,8 @@ const run: Run = async (q, ctx) => {
 
 /** "legs", "back and biceps": what a session worked. */
 const sessionWords = (s: NonNullable<HevySession["session"]>) => {
-	const primary = s.groups.filter((g) => g.role === "primary");
-	return listOf(partsOf(carried(primary.length ? primary : s.groups)));
+	const primary = muscles(s.groups).filter((g) => g.role === "primary");
+	return listOf(partsOf(carried(primary.length ? primary : muscles(s.groups))));
 };
 
 const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
@@ -264,7 +266,7 @@ export function liftingText(r: LiftingResult): string {
 
 /** A workout's figure: primary groups lit, secondaries half; the legend says which. */
 const workoutFigure = (s: Session, hot: string) => {
-	const at = (role: "primary" | "secondary") => s.groups.filter((g) => g.role === role).map((g) => groupName(g.group));
+	const at = (role: "primary" | "secondary") => muscles(s.groups).filter((g) => g.role === role).map((g) => groupName(g.group));
 	return {
 		groups: s.groups.map((g) => ({ group: g.group, level: g.role === "primary" ? 1 : 0.55 })) as BodyData["groups"],
 		legend: [

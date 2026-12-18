@@ -55,6 +55,31 @@ describe("lifting: focus", () => {
 });
 
 describe("lifting: session", () => {
+	test("Hevy's non-muscle groups (full body, cardio) light nothing named: not in the legend or the line", async () => {
+		const session = {
+			day: "2026-12-15",
+			title: null,
+			endedMinutesAgo: 5,
+			minutes: 34,
+			exercises: 3,
+			workSets: 9,
+			volume: 4000,
+			groups: [
+				{ group: "quadriceps", sets: 4, role: "primary" },
+				{ group: "full_body", sets: 3, role: "primary" },
+				{ group: "cardio", sets: 1, role: "secondary" },
+				{ group: "glutes", sets: 2, role: "secondary" },
+			],
+			lifts: [{ name: "Front Squat", sets: 4 }],
+			best: null,
+		};
+		const o = await run({ view: "session" }, answering({ session }));
+		const legend = (o.widgets[0]!.data as { legend: { label: string; value: string }[] }).legend;
+		expect(legend.map((l) => l.value).join(" ")).not.toMatch(/full body|cardio/);
+		expect(legend[0]).toMatchObject({ label: "worked", value: "quads" });
+		expect(o.text).not.toMatch(/full body|cardio/);
+	});
+
 	test("the newest, not today: rest or not yet, the figure lit, total lifted", async () => {
 		const o = await run({ view: "session" });
 		// Tuesday is a planned day: he may yet go.
