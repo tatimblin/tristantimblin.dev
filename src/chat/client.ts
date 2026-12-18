@@ -12,8 +12,8 @@
 // state (conversation.ts); one that can't be reached says so (answer.ts).
 // The column follows the answer down (follow.ts) and each finished answer is
 // said once to a screen reader (announcer.ts). The newest now playing card
-// stays live (live-track.ts), and one is posted unasked when something is
-// playing and the visitor is quiet (unasked.ts). This file wires them: the
+// stays live (live-track.ts), and what just happened is posted unasked when
+// the visitor is quiet (moments.ts). This file wires them: the
 // turns, the queue, the page's own commands (`clear`, and `p10k`, which
 // switches the prompt line's look), and where the focus goes after an answer.
 
@@ -30,7 +30,7 @@ import { followScroll } from "./follow";
 import { promptLine } from "./input";
 import { transcript } from "./transcript";
 import { liveTracks } from "./live-track";
-import { unasked } from "./unasked";
+import { FIRST_MS, moments } from "./moments";
 import { track as trackCard } from "@whois/chat-protocol/cards/track";
 import { SPOTIFY_SSE_URL } from "../widgets/now-playing/config";
 
@@ -83,6 +83,8 @@ const feedUrl = () => {
 	const t = testHook("__chatLiveFeed");
 	return typeof t === "string" ? t : null;
 };
+/** How long the page watches the stream for music, after it opens it. */
+const WATCH_FOR = 30 * 60_000;
 const postsUnasked = () => !automated() || testHook("__chatUnasked") === true;
 
 /** The banner's last login: a day and a few hours ago, as a terminal
@@ -268,17 +270,26 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		log.replaceChildren();
 	};
 
-	// Now playing, unasked: a turn of its own with the tool's line and card,
-	// when something plays and the visitor is quiet.
+	// Moments, unasked: a turn of its own with the tool's line and card, when
+	// something just happened and the visitor is quiet. For now, the track
+	// playing, while the stream is watched (WATCH_FOR) or its card is live,
+	// unless the visitor asked for one first.
+	const watchEnd = performance.now() + FIRST_MS + WATCH_FOR;
+	const asked = () => !!log.querySelector('.chat-turn:not(.chat-unasked) [data-kind="track@1"]');
 	if (postsUnasked() && feedUrl())
-		void unasked({
-			live,
+		void moments({
+			open: () => live.hold(WATCH_FOR),
+			alive: () => {
+				const d = live.latest();
+				const watched = performance.now() < watchEnd || !!live.current;
+				return d?.playing && watched && !asked() ? [{ kind: "track", key: "track", at: 0, d }] : [];
+			},
+			settled: () => !!live.latest() || live.failed(),
 			quiet: () => !busy && input.value === "",
 			lastActive: () => lastActive,
-			shown: () => !!log.querySelector('[data-kind="track@1"]'),
 			hidden: () => document.hidden,
 			signal,
-			post: (d) => {
+			post: ({ d }) => {
 				if (stopped) return;
 				const turn = chat.turn();
 				void turn.draw({ type: "tool", id: "now-c", name: "now_playing", args: {}, state: "done" });

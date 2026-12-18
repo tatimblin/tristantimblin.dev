@@ -1,7 +1,7 @@
 // What's playing, live, from the spotify-stream-player server's stream
 // (@tristimb/spotify-stream-player/stream, the one the homepage's player
 // opens): one connection per page, open only while something on screen
-// wants it: the newest live track card, scrolled into view, or unasked.ts
+// wants it: the newest live track card, scrolled into view, or moments.ts
 // watching for music, with the tab in view. A card scrolled away, cleared
 // or frozen, with nothing else waiting, closes it at once. The server sends
 // a fresh reading to a visitor who opens it, then one each time the track,
@@ -67,7 +67,7 @@ export function liveTracks(o: LiveTrackOptions) {
 	let heard = false;
 	let failed = false;
 	let feed: { close(): void } | undefined;
-	/** unasked.ts wants the stream until then (unix ms). */
+	/** moments.ts wants the stream until then (unix ms). */
 	let watchUntil = 0;
 	let stopHold: (() => void) | undefined;
 	/** The live card, if any. */
@@ -89,7 +89,7 @@ export function liveTracks(o: LiveTrackOptions) {
 	/** Opens the stream if something wants it, closes it if nothing does. */
 	const settle = () => (wanted() ? connect() : closeFeed());
 	/** The live card stops being live: frozen, and the stream closes unless
-	 *  unasked.ts still waits on it. */
+	 *  moments.ts still waits on it. */
 	const drop = () => {
 		freeze();
 		settle();
@@ -163,7 +163,7 @@ export function liveTracks(o: LiveTrackOptions) {
 				});
 	};
 
-	/** unasked.ts wants the stream for `ms` more; 0 lets it go. */
+	/** moments.ts wants the stream for `ms` more; 0 lets it go. */
 	const hold = (ms: number) => {
 		if (o.signal.aborted) return;
 		watchUntil = now() + ms;

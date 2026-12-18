@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "./fixtures/test";
 
 /**
- * NOW PLAYING, UNASKED (src/chat/unasked.ts). /chat opens the
+ * NOW PLAYING, UNASKED (src/chat/moments.ts). /chat opens the
  * spotify-stream-player stream soon after it loads; when a track is playing
  * and the visitor has been quiet for a few seconds, it posts the track card
  * as a turn with no question. Off under automation unless
