@@ -8,14 +8,16 @@
 // on weekdays, more on Monday, and nothing on weekends (to three public
 // repositories, GH_REPOS); a 2.5-mile, 15-minute
 // Bay Wheels ride every Monday, Wednesday and Friday since the ride log began
-// on Sep 1, 2026; three films seen at AMC (the oldest with no poster or IMDb
-// id) and one booked six days ahead; a listening history from Mar 2, 2025
+// on Sep 1, 2026; three films seen at AMC lately (the oldest with no poster
+// or IMDb id), Dune: Part Two twice and Avatar: The Way of Water once before
+// them, among others (AMC_EARLIER, which only `film` reaches), and one booked six days ahead; a listening history from Mar 2, 2025
 // (MUSIC_SINCE), so this year is whole, last year is in part and 2009
 // isn't there at all; site visitors counted from Jul 30, 2026 (PV_SINCE),
 // the most on Mondays, through yesterday; three softball seasons on Volo
 // (VOLO_SEASONS).
 
 import { addDays, mondayOf } from "@whois/domain/time";
+import { titleKey, titleMatch } from "@whois/domain/amc-rules";
 import { isPlanned } from "@whois/domain/hevy";
 import { FIGURE_GROUPS, heatLevel, layerOpacity } from "@whois/domain/hevy-figure";
 import { bikeBest, bikeMonths, bikeTotals, bikeWeek, parseRides, type LogDay } from "@whois/domain/bike-rules";
@@ -385,6 +387,28 @@ const amcSeen = (today: string) =>
 		amcFilm(today, 25, "A Film Nobody Indexed", "Other", null, null),
 	].map((f) => ({ ...f, theatre: "AMC Metreon 16" }));
 
+/** Films seen before the recent three, oldest first: only amc `film` finds them. */
+const AMC_EARLIER: { name: string; date: string; day: string; genre: string; imdb: string; poster: string | null }[] = [
+	{ name: "Spider-Man: No Way Home", date: "2021-12-18", day: "Saturday", genre: "Action", imdb: "tt10872600", poster: null },
+	{ name: "Avatar: The Way of Water", date: "2022-12-17", day: "Saturday", genre: "Sci-Fi", imdb: "tt1630029", poster: "https://image.tmdb.org/t/p/w185/stub-avatar-2.jpg" },
+	{ name: "Spider-Man: Across the Spider-Verse", date: "2023-06-03", day: "Saturday", genre: "Animation", imdb: "tt9362722", poster: null },
+	{ name: "Dune: Part Two", date: "2024-03-01", day: "Friday", genre: "Sci-Fi", imdb: "tt15239678", poster: "https://image.tmdb.org/t/p/w185/stub-dune-2.jpg" },
+	{ name: "Dune: Part Two", date: "2024-03-09", day: "Saturday", genre: "Sci-Fi", imdb: "tt15239678", poster: "https://image.tmdb.org/t/p/w185/stub-dune-2.jpg" },
+];
+
+/** amc `film({ name })` as the real one answers it (data/src/amc/tools.ts),
+ *  over every film seen, oldest first. */
+function amcFilmLookup(name: string, today: string) {
+	const all = [...AMC_EARLIER.map((f) => ({ ...f, theatre: "AMC Metreon 16" })), ...amcSeen(today).reverse()];
+	const want = titleKey(name);
+	const exact = all.filter((f) => titleMatch(want, f.name) === "exact");
+	const hits = exact.length ? exact : all.filter((f) => titleMatch(want, f.name) === "part");
+	const names = [...new Set(hits.map((f) => f.name).reverse())];
+	if (!exact.length && names.length !== 1) return { name, found: false, candidates: names.slice(0, 10) };
+	const f = hits.at(-1)!;
+	return { name: f.name, found: true, genre: f.genre, imdb: f.imdb, poster: f.poster, showings: hits.slice(-20).map(({ date, day, theatre }) => ({ date, day, theatre })) };
+}
+
 /** The day the stand-in's listening history starts. */
 export const MUSIC_SINCE = "2025-03-02";
 
@@ -626,6 +650,7 @@ const TOOLS: Record<string, Tool> = {
 	},
 	"pageviews.trend": (i, today) => pageviewsTrend(today, i),
 	"pageviews.top": (i, today) => pageviewsTop(today, i),
+	"amc.film": (i, today) => amcFilmLookup(String(i.name ?? ""), today),
 	"amc.upcoming": (_, today) => ({ films: [amcFilm(today, -6, "Avatar: Fire and Ash", "Sci-Fi", "tt1757678", "https://image.tmdb.org/t/p/w185/stub-avatar.jpg")] }),
 	"volo.seasons": (_, today) => voloSeasonsTool(today),
 	"volo.recent": (i, today) => ({ through: addDays(today, -1), games: voloGames(today).filter((g) => g.date <= today).slice(0, Number(i.limit ?? 5)) }),
@@ -659,6 +684,7 @@ const EMPTY: Record<string, Tool> = {
 	...bikeTools(() => []),
 	"amc.recent": () => ({ total: 0, films: [] }),
 	"amc.upcoming": () => ({ films: [] }),
+	"amc.film": (i) => ({ name: String(i.name ?? ""), found: false, candidates: [] }),
 	"pageviews.trend": (i) => ({ days: i.days === "all" ? 0 : Number(i.days ?? 30), by: String(i.by ?? "day"), from: null, through: null, total: 0, series: [] }),
 	"pageviews.top": (i) => ({ window: i.window ?? "30d", kind: i.kind ?? "all", from: null, through: null, pages: [] }),
 	"volo.seasons": () => ({ through: null, sport: "softball", seasons: [], overall: { wins: 0, losses: 0, ties: 0, runs: { for: 0, against: 0, diff: 0 } }, unscored: 0 }),

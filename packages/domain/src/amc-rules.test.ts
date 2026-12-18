@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { asGenre, genreBucket, posterUrl, tmdbPosterUrl } from "./amc-rules";
+import { asGenre, genreBucket, posterUrl, tmdbPosterUrl, titleKey, titleMatch } from "./amc-rules";
 
 describe("genreBucket", () => {
 	test("IMDb's genres, by priority", () => {
@@ -62,5 +62,22 @@ describe("tmdbPosterUrl", () => {
 	test("TMDB's CDN at a size; anything but a path is refused", () => {
 		expect(tmdbPosterUrl("/x.jpg", "w342")).toBe("https://image.tmdb.org/t/p/w342/x.jpg");
 		expect(tmdbPosterUrl("https://evil.example/x.jpg")).toBeNull();
+	});
+});
+
+describe("titleKey and titleMatch: a title as asked for", () => {
+	test("case, punctuation, a leading The and a trailing year aside", () => {
+		for (const asked of ["the batman", "The Batman (2022)", "BATMAN", "batman 2022"]) expect(titleKey(asked)).toBe("batman");
+		// A title that is only "The", or only a year, keeps it.
+		expect(titleKey("The")).toBe("the");
+		expect(titleKey("1917")).toBe("1917");
+		expect(titleKey("!!")).toBe("");
+	});
+	test("exact, else the film's whole words in a row", () => {
+		expect(titleMatch(titleKey("dune"), "Dune")).toBe("exact");
+		expect(titleMatch(titleKey("dune"), "Dune: Part Two")).toBe("part");
+		expect(titleMatch(titleKey("the matrix"), "The Matrix - 25th Anniversary - DOLBY Exclusive")).toBe("part");
+		expect(titleMatch(titleKey("her"), "The Boy and the Heron")).toBeNull();
+		expect(titleMatch("", "Dune")).toBeNull();
 	});
 });

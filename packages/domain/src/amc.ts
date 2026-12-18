@@ -38,13 +38,17 @@ export const AmcCounts = z.object({
 	counts: z.array(z.object({ key: z.string(), films: z.number().int().min(1) })),
 });
 
-/** `film({ name })`: one film's showings, or a miss with the names it might mean. */
+/** `film({ name })`: one film's showings, oldest first, or a miss with the
+ *  names it might mean, the most recently seen first. */
 export const AmcFilmLookup = z.discriminatedUnion("found", [
 	z.object({
 		found: z.literal(true),
 		name: z.string().min(1),
 		genre: z.string(),
 		imdb: z.string().nullable(),
+		/** The latest showing's poster, as recent's (a full https URL); absent
+		 *  from a Data Worker older than it. */
+		poster: z.string().nullish(),
 		showings: z.array(z.object({ date: IsoDay, day: z.string().min(1), theatre: z.string().nullable() })),
 	}),
 	z.object({ found: z.literal(false), name: z.string().min(1), candidates: z.array(z.string()) }),

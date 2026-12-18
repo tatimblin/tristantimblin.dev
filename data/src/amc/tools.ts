@@ -2,7 +2,7 @@
 // already shows (name, date, theatre, genre, IMDb id, poster, and films
 // booked ahead by date): no prices, seats, times of a booking, order or AMC ids.
 
-import { asGenre, filmKey, filmPoster, type Genre } from "@whois/domain/amc-rules";
+import { asGenre, filmKey, filmPoster, type Genre, titleKey, titleMatch } from "@whois/domain/amc-rules";
 import { localDate } from "@whois/domain/time";
 import type { DB } from "../db";
 import { BadInput, type Ctx, enumOf, wholeNumber } from "../source";
@@ -94,18 +94,28 @@ export async function amcCounts(db: DB, input: { by?: unknown; from?: unknown; t
 	return { by, from: films[0]?.date ?? null, through: films.at(-1)?.date ?? null, total: films.length, counts: rows };
 }
 
-/** One film's showings, by name (case and punctuation aside, or a part). A
- *  miss is found: false with the names it might mean (none, or several parts). */
+/** One film's showings, by name: case, punctuation, a leading "The" and a
+ *  trailing year aside (titleKey), else its whole words within one name
+ *  ("dune" for "Dune: Part Two"). A miss is found: false with the names it
+ *  might mean, the most recently seen first (none, or several). Seen only:
+ *  a booking ahead is upcoming's. */
 export async function amcFilm(db: DB, input: { name?: unknown }, ctx: Ctx) {
 	const raw = typeof input.name === "string" ? input.name.trim() : "";
 	if (!raw || raw.length > 120) throw new BadInput('name is a film, like "Dune: Part Two"');
-	const want = filmKey(raw);
+	const want = titleKey(raw);
 	if (!want) throw new BadInput("name needs a letter or a digit");
 	const all = await seen(db, ctx.now);
-	const exact = all.filter((f) => filmKey(f.name) === want);
-	const hits = exact.length ? exact : all.filter((f) => filmKey(f.name).includes(want));
-	const names = [...new Set(hits.map((f) => f.name))];
+	const exact = all.filter((f) => titleMatch(want, f.name) === "exact");
+	const hits = exact.length ? exact : all.filter((f) => titleMatch(want, f.name) === "part");
+	const names = [...new Set(hits.map((f) => f.name).reverse())];
 	if (!exact.length && names.length !== 1) return { name: raw, found: false as const, candidates: names.slice(0, 10) };
-	const f = hits[0]!;
-	return { name: f.name, found: true as const, genre: f.genre, imdb: f.imdb, showings: hits.slice(-20).map(({ date, day, theatre }) => ({ date, day, theatre })) };
+	const f = hits.at(-1)!;
+	return {
+		name: f.name,
+		found: true as const,
+		genre: f.genre,
+		imdb: f.imdb,
+		poster: f.poster,
+		showings: hits.slice(-20).map(({ date, day, theatre }) => ({ date, day, theatre })),
+	};
 }

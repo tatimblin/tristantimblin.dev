@@ -50,6 +50,26 @@ export function filmKey(name: string): string {
 		.replace(/ /g, "-");
 }
 
+/** A title as asked for, or as AMC lists it, keyed for a lookup: filmKey,
+ *  then a leading "The" and a trailing year ("Dune (2021)") dropped, so "the
+ *  batman" finds "The Batman" and "Wicked 2024" finds "Wicked". Empty when
+ *  it has no letter or digit. */
+export function titleKey(name: string): string {
+	const k = filmKey(name);
+	const bare = k.replace(/^the-(?=.)/, "").replace(/(?<=.)-(?:19|20)\d\d$/, "");
+	return bare || k;
+}
+
+/** How a lookup's key (titleKey) matches a film's name: "exact", "part" (its
+ *  whole words, in a row: "dune" in "Dune: Part Two", never "her" in "The
+ *  Boy and the Heron"), or null. */
+export function titleMatch(want: string, name: string): "exact" | "part" | null {
+	const key = titleKey(name);
+	if (!want) return null;
+	if (key === want) return "exact";
+	return `-${filmKey(name)}-`.includes(`-${want}-`) ? "part" : null;
+}
+
 /** TMDB's image CDN; a poster is `<base><size><path>`. Hotlinked, as TMDB
  *  asks: nothing is downloaded or committed. */
 export const TMDB_IMAGES = "https://image.tmdb.org/t/p/";

@@ -6,9 +6,10 @@
 //
 // The A-List films (data/src/amc/tools.ts): `recent` the films seen, newest
 // first, and `upcoming` the bookings dated today or later, soonest first.
-// The movies capability makes them cards (capabilities/movies.ts filmCard).
+// `film` one film's showings by title, for "have you seen X?". The movies
+// capability makes them cards (capabilities/movies.ts filmCard).
 
-import { AmcRecent, AmcUpcoming } from "@whois/domain/amc";
+import { AmcFilmLookup, AmcRecent, AmcUpcoming } from "@whois/domain/amc";
 import { defineRpc, RPC_TTL } from "../core/source";
 
 /** amc `recent({ limit })`: the films seen, newest first, and how many in all. */
@@ -16,3 +17,8 @@ export const amcRecent = defineRpc({ source: "amc", tool: "recent", ttlSeconds: 
 
 /** amc `upcoming()`: the bookings dated today or later, soonest first. */
 export const amcUpcoming = defineRpc({ source: "amc", tool: "upcoming", ttlSeconds: RPC_TTL, parse: (raw) => AmcUpcoming.parse(raw) });
+
+/** amc `film({ name })`: one film's showings by title (case, punctuation, a
+ *  leading The and a year aside), or a miss with the films it might mean,
+ *  most recently seen first. Seen only, never a booking ahead. */
+export const amcFilm = defineRpc({ source: "amc", tool: "film", ttlSeconds: RPC_TTL, parse: (raw) => AmcFilmLookup.parse(raw) });
