@@ -129,9 +129,9 @@ function record(d: VoloSeasons, played: VoloSeason[], which: Span): SoftballResu
 	const first = played.at(-1)!.schedule[0]!.date;
 	const last = latest.schedule.at(-1)!.date;
 	const items = [
-		{ label: "seasons", value: count(played.length) },
-		{ label: "titles", value: count(titles(played)) },
-		{ label: "finals", value: count(finals(played)) },
+		{ label: played.length === 1 ? "season" : "seasons", value: count(played.length) },
+		{ label: titles(played) === 1 ? "title" : "titles", value: count(titles(played)) },
+		{ label: finals(played) === 1 ? "final" : "finals", value: count(finals(played)) },
 		{ label: "run differential", value: signed(o.runs.diff) },
 	];
 	const t = titles(played);
@@ -230,8 +230,8 @@ function season(d: VoloSeasons, played: VoloSeason[], which: Span, ctx: ToolCont
 				],
 				stats: [
 					{ label: "record", display },
-					{ label: "titles", display: count(titles(played)) },
-					{ label: "finals", display: count(finals(played)) },
+					{ label: titles(played) === 1 ? "title" : "titles", display: count(titles(played)) },
+					{ label: finals(played) === 1 ? "final" : "finals", display: count(finals(played)) },
 				],
 				caption: years(first, last),
 			},

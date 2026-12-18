@@ -35,7 +35,7 @@ describe("softball", () => {
 			display: "14–6–1",
 			items: [
 				{ label: "seasons", value: "3" },
-				{ label: "titles", value: "1" },
+				{ label: "title", value: "1" },
 				{ label: "finals", value: "2" },
 				{ label: "run differential", value: "+76" },
 			],
