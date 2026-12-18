@@ -56,11 +56,13 @@
 		background-color var(--duration-standard) var(--ease-standard),
 		color var(--duration-standard) var(--ease-standard);
 }
-/* The grain: fractal noise over the whole page, multiplied into paper
-   (screened onto a dark one). Decoration: it takes no pointer. */
+/* The grain: fractal noise over the whole screen, multiplied into paper
+   (screened onto a dark one). Decoration: it takes no pointer. Fixed, so it
+   covers what the screen shows past the page's end too (an overscroll, or
+   Safari's scroll to a focused prompt), not a second, bare shade there. */
 .chat-page::after {
 	content: "";
-	position: absolute;
+	position: fixed;
 	inset: 0;
 	z-index: 3;
 	pointer-events: none;
@@ -98,7 +100,7 @@
 }
 .chat-page .chat-column {
 	width: var(--chat-column);
-	padding-block: var(--chat-column-top) var(--space-10);
+	padding-block: var(--chat-column-top) var(--space-6);
 }
 /* A desktop's window has room above the column; a phone's doesn't. */
 @media (min-width: 768px) {
@@ -203,6 +205,19 @@
 @keyframes chat-line {
 	from {
 		opacity: 0;
+	}
+}
+/* With a phone's keyboard up, once there's a conversation, the page ends
+   at the prompt line: the suggestions would sit under the keyboard, and so
+   its end, where the page follows to (follow.ts), is the prompt on the
+   keyboard. Before one the page is too short to scroll that far (iOS never
+   sizes it under the screen's height): the suggestions fill under it. */
+@media (pointer: coarse) {
+	.chat-page:has(.chat-input:focus):has(.chat-log:not(:empty)) :is(.chat-intro-line, .chat-suggest) {
+		display: none;
+	}
+	.chat-page:has(.chat-input:focus):has(.chat-log:not(:empty)) .chat-column {
+		padding-block-end: var(--space-2);
 	}
 }
 @media (prefers-reduced-motion: reduce) {
@@ -391,17 +406,19 @@
 .chat-page .chat-ghost__typed {
 	visibility: hidden;
 }
-.chat-page .chat-form.is-running :is(.chat-status-line, .chat-ghost),
-.chat-page .chat-form.is-running::before {
-	display: none;
-}
 .chat-page .chat-form:focus-within {
 	background: var(--wash-1);
 }
-.chat-page .chat-form.is-running {
-	gap: 0;
+/* While an answer runs, as a terminal's: no prompt until it's done. Still
+   there, so nothing moves when it comes back, and still taking keys: what's
+   typed ahead shows it. */
+.chat-page .chat-form {
+	transition: opacity var(--duration-quick) var(--ease-standard);
 }
-.chat-page .chat-form.is-running .chat-label .chat-prompt {
+.chat-page .chat-form.is-running:has(.chat-input:placeholder-shown) {
+	opacity: 0;
+}
+.chat-page .chat-form.is-running .chat-ghost {
 	display: none;
 }
 .chat-page .chat-queued {

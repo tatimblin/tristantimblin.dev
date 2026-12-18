@@ -505,7 +505,8 @@ test.describe("/chat", () => {
 		await expect(tool).toBeVisible({ timeout: 5_000 });
 		expect(await tool.evaluate((n) => getComputedStyle(n, "::after").content)).toMatch(/^"(\.\.\.|…)"/);
 		await expect(log(page)).toHaveAttribute("aria-busy", "true");
-		await expect(page.locator(".chat-form .chat-prompt")).toBeHidden();
+		// The next prompt is clear (a terminal's, while it runs), in place.
+		await expect(page.locator(".chat-form")).toHaveCSS("opacity", "0");
 		// The prompt line still takes typing, and Enter queues the question:
 		// off the line, onto the "next" line over it.
 		await input(page).focus();
@@ -521,7 +522,7 @@ test.describe("/chat", () => {
 		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("who are you", { timeout: 15_000 });
 		await expect(turns(page).nth(1).locator(".chat-answer")).toContainText("it isn't switched on yet", { timeout: 15_000 });
 		await expect(log(page)).toHaveAttribute("aria-busy", "false");
-		await expect(page.locator(".chat-form .chat-prompt")).toBeVisible();
+		await expect(page.locator(".chat-form")).toHaveCSS("opacity", "1");
 		await expect(input(page)).toHaveValue("");
 		await expect(page.locator(".chat-form")).not.toHaveClass(/is-queued/);
 		await expect(page.locator(".chat-queued")).toBeHidden();
