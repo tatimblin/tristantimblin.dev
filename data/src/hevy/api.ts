@@ -4,8 +4,8 @@
 // makes GET requests.
 
 export const BASE = "https://api.hevyapp.com/v1";
-/** The API's maximum page size for /workouts. */
-export const PAGE_SIZE = 10;
+/** The API's maximum page size for /exercise_templates. */
+export const TEMPLATE_PAGE_SIZE = 100;
 
 export interface HevySet {
 	index?: number;
@@ -83,12 +83,4 @@ export function client(key: string, f: typeof fetch = fetch, sleep = wait): Clie
 		},
 	};
 	return c;
-}
-
-/** `fn` over `items`, BATCH at a time: Hevy rate-limits a burst. */
-const BATCH = 4;
-export async function inBatches<T, R>(items: T[], fn: (x: T) => Promise<R>): Promise<R[]> {
-	const out: R[] = [];
-	for (let i = 0; i < items.length; i += BATCH) out.push(...(await Promise.all(items.slice(i, i + BATCH).map(fn))));
-	return out;
 }

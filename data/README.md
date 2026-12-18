@@ -23,7 +23,7 @@ once, and the morning runs before the site's nightly pull (14:00 UTC).
 | music | hourly at :05 |
 | github, bike, pageviews, amc | daily at 05:20, 05:25, 05:30, 05:35 |
 | volo | Wednesday and Thursday at 05:40 |
-| hevy | daily at 05:45 (everything); `recent` every 15 minutes Tue, Wed, Fri 17:00–21:00, Thu 14:00–18:00, Sat 11:00–16:00 |
+| hevy | daily at 05:45: no Hevy request, only the homepage snapshot rebuilt from D1 (the webhook writes the workouts) |
 
 ## Adding a data source
 
@@ -45,7 +45,7 @@ file). Files, in `src/<s>/` unless named:
    (bike's CSV).
 5. `tools.ts`: `<s><Tool>(db, input, ctx)`, under "Tool rules" below.
 6. `index.ts`: only the `Source` object (`src/source.ts`): `name`, `runs`,
-   `collect(env, now, job?)` (checks secrets with `requireSecret`, builds the
+   `collect(env, now)` (checks secrets with `requireSecret`, builds the
    deps, returns `{ rows, note }`), `snapshot`, and `tools`, each
    `(db, i, ctx) => <s><Tool>(db, { days: i.days }, ctx)`, passing each
    input by name.
@@ -192,8 +192,21 @@ source names a `snapshotType` (bike's CSV); the nightly formats the JSON.
 Snapshots and tools are public, so they publish only what the site already
 does.
 
-- **hevy** (`src/hevy/`, secret `HEVY_API_KEY`, GET only: the key can
-  write). Private tables keep every workout and every set
+- **hevy** (`src/hevy/`, secrets `HEVY_API_KEY`, GET only: the key can
+  write, and `HEVY_WEBHOOK_TOKEN`). Webhook-only: Hevy POSTs `{"workoutId"}`
+  to `/v1/hevy/webhook` on every saved workout, with the Authorization
+  header set beside the URL on developers.hevy.com (else 401); the Worker
+  answers 200 at once, then `collect.ts` `collectOne` GETs that workout and
+  stores it as Hevy answered it (`hevy_workouts.json`) and set by set
+  (`hevy_sets`), replaced whole, so a repeat is harmless. A template D1
+  lacks is filled from the bulk `/exercise_templates` list, 100 a page
+  (every template on a page read is kept); the username and profile URL are
+  read once. Nothing reads Hevy on a schedule: edits and deletions after a
+  save aren't followed, and there is no reconcile. The 05:45 run makes no
+  request; it only rebuilds the snapshot. `scripts/hevy-backfill.ts` posts
+  every stored workout id to the webhook, 1.2 s apart (`--dry-run`,
+  `--limit N`, `--local` for `bun run dev`; `HEVY_WEBHOOK_TOKEN` in the
+  environment), as if it had always run. Private tables keep every workout and every set
   (`hevy_workouts`, `hevy_sets`, `hevy_templates`), for future cards; the
   snapshot runs `src/hevy/rules.ts` `summarise()` on them, aggregates
   only. Tools (`src/hevy/tools.ts`), through yesterday: `weeks` (`weeks`, 1
@@ -218,11 +231,6 @@ does.
   weighted lifts' best Epley estimated max per week, the best set and the
   gain, in whole lb). Exercise names and those lb are public; times of
   day, workout titles and ids are not.
-  The morning run reads the card's window (edits, deletions). While he's
-  likely at the gym (the table above) the `recent` job reads only Hevy's
-  newest page, writes what's new or edited and any template it lacks,
-  and skips the snapshot; once D1 holds a workout from today it stops
-  without a request.
 - **github** (`src/github/`, secret `GITHUB_TOKEN`). The GraphQL API
   (`api.ts`, which refuses an empty calendar: a broken token reads as one)
   gives two years of contribution days, commits by repository, the past
@@ -334,7 +342,7 @@ does.
 cd data
 bunx wrangler@4 d1 migrations apply tristantimblin-data --local
 bun run dev                                   # wrangler dev --test-scheduled
-# runs what's due at `time` (ms): here 05:45 Pacific on a Tuesday, hevy
+# runs what's due at `time` (ms): here 05:45 Pacific on a Tuesday, hevy's snapshot
 curl "http://localhost:8787/cdn-cgi/local/scheduled?time=$(date -j -f '%Y-%m-%d %H:%M %Z' '2027-01-05 05:45 PST' +%s)000"
 curl http://localhost:8787/v1/music/top
 bun run deploy                                # remote migrations, then deploy

@@ -1,36 +1,21 @@
-// Workouts from Hevy (collect.ts), set by set in D1; the card's JSON and the
-// tools are aggregates over them (read.ts, tools.ts).
+// Workouts from Hevy, pushed by its webhook (collect.ts collectOne), set by
+// set in D1; the card's JSON and the tools are aggregates over them (read.ts,
+// tools.ts).
 
 import { requireSecret, type Source } from "../source";
 import { client } from "./api";
-import { collect, collectOne, collectRecent } from "./collect";
+import { collectOne } from "./collect";
 import { snapshot } from "./read";
 import { hevyLatest, hevyMuscles, hevyProgress, hevySession, hevyLately, hevyStatus, hevyWeeks } from "./tools";
 
 export const hevy: Source = {
 	name: "hevy",
-	runs: [
-		// The whole window, every morning: edits, deletions, the card.
-		{ at: "05:45" },
-		// While he's likely at the gym (Tuesday, Wednesday and Friday evenings,
-		// Thursday afternoon, Saturday daytime), the newest page every 15
-		// minutes, until the day's workout is in, so /chat can show a session
-		// just finished.
-		{ at: "17:00", until: "21:00", every: 15, days: [2, 3, 5], job: "recent", snapshot: false },
-		{ at: "14:00", until: "18:00", every: 15, days: [4], job: "recent", snapshot: false },
-		{ at: "11:00", until: "16:00", every: 15, days: [6], job: "recent", snapshot: false },
-	],
-	async collect(env, now, job) {
-		const hevy = () => client(requireSecret(env, "HEVY_API_KEY"));
-		if (job === "recent") {
-			const r = await collectRecent(env.DB, hevy, now);
-			return { rows: r.sets, note: r.skipped ? "today's workout is in" : `${r.workouts} workouts, ${r.templates} templates, ${r.requests} requests` };
-		}
-		const r = await collect(env.DB, hevy(), now);
-		return {
-			rows: r.sets,
-			note: `${r.workouts} workouts${r.full ? " (all)" : ""}, ${r.deleted} deleted, ${r.templates} templates, ${r.requests} requests`,
-		};
+	// No Hevy request: the webhook has written everything. The morning run
+	// only rebuilds the homepage card's snapshot from D1, before the site's
+	// nightly pull.
+	runs: [{ at: "05:45" }],
+	async collect() {
+		return { rows: 0, note: "snapshot only" };
 	},
 	// Hevy calls on every saved workout with {workoutId}, and the
 	// Authorization header set beside the URL on developers.hevy.com.
