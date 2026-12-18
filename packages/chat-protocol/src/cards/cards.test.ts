@@ -44,6 +44,9 @@ test("the registry: every kind by kind@v", () => {
 
 describe("stat@1", () => {
 	const ok = (d: unknown) => stat.schema.safeParse(d).success;
+	test("every variant parses", () => {
+		for (const d of Object.values(VARIANTS["stat@1"])) expect(ok(d)).toBe(true);
+	});
 	test("text: the caption without figures", () => {
 		expect(stat.text(SONG)).toBe("spotify · now playing: New Slang (The Shins · Oh, Inverted World)");
 	});
@@ -58,6 +61,9 @@ describe("stat@1", () => {
 
 describe("list@1", () => {
 	const ok = (d: unknown) => list.schema.safeParse(d).success;
+	test("every variant parses", () => {
+		for (const d of Object.values(VARIANTS["list@1"])) expect(ok(d)).toBe(true);
+	});
 	test("text: rows with only a label", () => {
 		const posts = {
 			title: "recent posts",

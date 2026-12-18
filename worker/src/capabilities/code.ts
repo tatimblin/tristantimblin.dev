@@ -1,17 +1,44 @@
 // Tristan's GitHub contribution calendar (commits, pull requests, issues and
 // reviews, private repositories counted but never named), one count a day,
 // through the Data Worker's github tools (src/sources/github.ts): one tool,
-// `code({ measure, period })`, a count card (tally@1, counts.ts).
+// `code({ view, measure, period, weeks })`, five views.
+//
+//   count      contributions, or days with any, this or last week or a rolling 7 or 30 days (tally@1, counts.ts)
+//   days       the last few calendar weeks day by day, busier days darker, and the streak (calendar@1)
+//   trend      contributions a week over the span, the busiest week (series@1)
+//   projects   the public repositories committed to on the most days lately (list@1)
+//   languages  public repositories' commits by language (stat@1)
 //
 // The Data Worker's `contributions` sums the last N days through the last
 // day stored, so a span that ends earlier is the difference of two sums.
+// Projects and languages are PUBLIC repositories only: the Data Worker
+// never names (nor counts there) a private one.
 
 import { z } from "zod";
-import { askedBy, defineCapability, none, type ToolContext } from "../core/capability";
-import { addDays } from "@whois/domain/time";
-import { count, shortDate } from "@whois/chat-protocol/format";
-import { githubContributions } from "../sources/github";
+import { calendar, list, series, stat } from "@whois/chat-protocol/cards";
+import type { CalendarCell, CalendarData } from "@whois/chat-protocol/cards/calendar";
+import type { ListData } from "@whois/chat-protocol/cards/list";
+import type { SeriesData } from "@whois/chat-protocol/cards/series";
+import type { StatData } from "@whois/chat-protocol/cards/stat";
+import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
+import { addDays, mondayOf } from "@whois/domain/time";
+import { count, mediumDate, shortDate } from "@whois/chat-protocol/format";
+import { githubContributions, githubDays, githubLanguages, githubProjects, githubStreaks } from "../sources/github";
 import { compared, countFacts, countModel, countText, countWidget, mondayFor, soFar, weekWords, type Counted, type Say } from "./counts";
+
+export const VIEWS = ["count", "days", "trend", "projects", "languages"] as const;
+type View = (typeof VIEWS)[number];
+
+/** The weeks each view but count takes, and its default. */
+const WEEKS_OF: Record<Exclude<View, "count">, { min: number; max: number; dflt: number }> = {
+	days: { min: 2, max: 8, dflt: 4 },
+	trend: { min: 4, max: 52, dflt: 52 },
+	projects: { min: 1, max: 12, dflt: 2 },
+	languages: { min: 1, max: 52, dflt: 52 },
+};
+
+/** His GitHub profile: where the cards link. */
+const PROFILE = "https://github.com/tatimblin";
 
 const MEASURES = ["contributions", "days"] as const;
 type Measure = (typeof MEASURES)[number];
@@ -24,7 +51,7 @@ const SAY: Record<Measure, Say> = {
 	days: { past: "was active on", perfect: "been active on", one: "day", other: "days" },
 };
 
-type CodeResult = Counted & { measure: Measure; period: Period };
+type CountResult = Counted & { view: "count"; measure: Measure; period: Period };
 
 const DAY_MS = 864e5;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
@@ -107,11 +134,246 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 	};
 }
 
-/** The counts it answers free, offered after each other. */
-const QUESTIONS: { label: string; input: { measure: Measure; period: Period } }[] = [
-	{ label: "how many GitHub contributions this week?", input: { measure: "contributions", period: "this_week" } },
-	{ label: "how many GitHub contributions in the last 30 days?", input: { measure: "contributions", period: "last_30_days" } },
-	{ label: "how many days were you active on GitHub last week?", input: { measure: "days", period: "last_week" } },
+// THE OTHER VIEWS ----------------------------------------------------------------
+
+type Card = { kind: "calendar"; data: CalendarData } | { kind: "series"; data: SeriesData } | { kind: "list"; data: ListData } | { kind: "stat"; data: StatData };
+
+/** What a view but count answers: the card, the template sentence, what the model reads, and the facts. */
+type ViewResult = { view: Exclude<View, "count">; card: Card; text: string; model: unknown; facts: (string | number)[] };
+type Result = CountResult | ViewResult | (None & { view: Exclude<View, "count"> });
+
+/** "Nov 23 – Dec 20"; with the years when it runs across one: "Dec 19, 2025 – Dec 17, 2026". */
+const dates = (from: string, to: string) =>
+	from === to ? shortDate(from) : from.slice(0, 4) === to.slice(0, 4) ? `${shortDate(from)} – ${shortDate(to)}` : `${mediumDate(from)} – ${mediumDate(to)}`;
+/** "last year", "last 2 weeks", "last week". */
+const windowWords = (weeks: number) => (weeks === 52 ? "last year" : weeks === 1 ? "last week" : `last ${weeks} weeks`);
+const plural = (n: number, one: string, other: string) => `${count(n)} ${n === 1 ? one : other}`;
+/** A repository as the card names it: his own by its name, anyone else's as owner/name. */
+const repoName = (name: string) => name.replace(/^tatimblin\//i, "");
+
+/** Each count's strength by the quartiles of the counts given: the busiest
+ *  quarter 1, then 2/3 and 1/3, the quietest 0 (drawn faintest, never
+ *  blank); every count the same, all 1. */
+export function quartileLevels(counts: number[]): (n: number) => number {
+	const sorted = [...counts].sort((a, b) => a - b);
+	if (!sorted.length || sorted[0] === sorted.at(-1)) return () => 1;
+	const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)]!;
+	const cuts = [at(0.25), at(0.5), at(0.75)];
+	return (n) => Math.round((cuts.filter((c) => n > c).length / 3) * 100) / 100;
+}
+
+/** The last `weeks` calendar weeks day by day, busier days darker, and the
+ *  live streak. Today is on once it has a contribution, else today; a past
+ *  day with none is missed; a day not read yet is blank. */
+async function days(weeks: number, ctx: ToolContext): Promise<ViewResult | None> {
+	const monday = addDays(mondayOf(ctx.today), -7 * (weeks - 1));
+	const sunday = addDays(mondayOf(ctx.today), 6);
+	const [d, streaks] = await Promise.all([ctx.load(githubDays, { days: daysBetween(monday, ctx.today) + 1 }), ctx.load(githubStreaks, {})]);
+	if (!d.through) return none("My GitHub log is empty right now.", "No card: the Data Worker has no GitHub days stored.");
+	const through = d.through;
+	const counts = new Map(d.days.filter((x) => x.date >= monday).map((x) => [x.date, x.count]));
+	const level = quartileLevels([...counts.values()].filter((n) => n > 0));
+	const cellOf = (date: string): CalendarCell => {
+		const n = date <= through ? counts.get(date) : undefined;
+		if (n) {
+			const l = level(n);
+			return l < 1 ? { state: "on", level: l } : { state: "on" };
+		}
+		if (date === ctx.today) return { state: "today" };
+		if (date > ctx.today) return { state: "future" };
+		return { state: n === 0 ? "miss" : "off" };
+	};
+	const rows = Array.from({ length: weeks }, (_, w) => {
+		const start = addDays(monday, 7 * w);
+		return { label: shortDate(start), cells: Array.from({ length: 7 }, (_, i) => cellOf(addDays(start, i))) };
+	});
+	// The days that could have had one: those read, today only once it has.
+	const counted = [...counts].filter(([date, n]) => date < ctx.today || n > 0);
+	const active = counted.filter(([, n]) => n > 0).length;
+	const elapsed = counted.length;
+	const total = counted.reduce((s, [, n]) => s + n, 0);
+	const run = "through" in streaks.current ? streaks.current : null;
+	const streak = run?.days ?? 0;
+	const streakDisplay = plural(streak, "day", "days");
+	return {
+		view: "days",
+		card: {
+			kind: "calendar",
+			data: {
+				name: "github",
+				title: `GitHub · ${windowWords(weeks)}`,
+				rows,
+				legend: [
+					{ state: "on", label: "committed" },
+					{ state: "miss", label: "nothing" },
+				],
+				stats: [
+					{ label: "active days", display: `${count(active)} of ${count(elapsed)}` },
+					{ label: "streak", display: streakDisplay },
+				],
+				caption: dates(monday, sunday),
+			},
+		},
+		text: `I've contributed on GitHub on ${count(active)} of the last ${count(elapsed)} days${run ? `, ${streakDisplay} in a row through ${shortDate(run.through)}` : ""}.`,
+		model: {
+			from: monday,
+			to: sunday,
+			through,
+			activeDays: active,
+			days: elapsed,
+			contributions: total,
+			streak: streaks.current,
+			longestStreak: streaks.longest,
+			weeks: rows.map((r, w) => ({ monday: addDays(monday, 7 * w), contributions: Array.from({ length: 7 }, (_, i) => counts.get(addDays(monday, 7 * w + i)) ?? null) })),
+			note: `GitHub's contribution calendar, a calendar week a row (Monday first), private repositories counted. Busier days are darker (quartiles of the window's active days). The log is read once a day, early morning Pacific; its last day is ${through}${through === ctx.today ? ", which had barely begun" : ""}. streak: the current run of days with a contribution, over the whole log.`,
+		},
+		facts: [monday, sunday, through, shortDate(monday), shortDate(sunday), active, elapsed, total, streak, streakDisplay, `${weeks} weeks`, ...(run ? [run.from, run.through, shortDate(run.through)] : []), ...(streaks.longest ? [streaks.longest.days] : [])],
+	};
+}
+
+/** Contributions a week over the last `weeks` weeks, each week seven days
+ *  back from the last whole day (today has only the nightly read's first
+ *  hours), and the busiest week. */
+async function trend(weeks: number, ctx: ToolContext): Promise<ViewResult | None> {
+	const d = await ctx.load(githubDays, { days: weeks * 7 + 1 });
+	if (!d.through) return none("My GitHub log is empty right now.", "No card: the Data Worker has no GitHub days stored.");
+	const whole = d.days.filter((x) => x.date < ctx.today).slice(-weeks * 7);
+	const points = Array.from({ length: Math.floor(whole.length / 7) }, (_, w) => {
+		const week = whole.slice(whole.length - 7 * (w + 1), whole.length - 7 * w);
+		return { x: week[0]!.date, y: week.reduce((s, x) => s + x.count, 0) };
+	}).reverse();
+	const total = points.reduce((s, p) => s + p.y, 0);
+	const words = windowWords(weeks);
+	if (!points.length || !total) return none(`I haven't made any GitHub contributions in the ${words}.`, "No card: no contributions in the span.", [weeks]);
+	// The busiest week: the latest of any tie.
+	const busiest = points.reduce((b, p) => (p.y >= b.y ? p : b));
+	const from = points[0]!.x;
+	const to = whole.at(-1)!.date;
+	const busiestDisplay = `${shortDate(busiest.x)} (${count(busiest.y)})`;
+	return {
+		view: "trend",
+		card: {
+			kind: "series",
+			data: {
+				name: "github",
+				title: `GitHub · ${words}`,
+				headline: { display: count(total), unit: "contributions" },
+				stats: [{ label: "busiest week", display: busiestDisplay }],
+				series: [{ label: "a week", points }],
+				mode: "line",
+				caption: dates(from, to),
+			},
+		},
+		text: `I've made ${count(total)} GitHub contributions in the ${words}, the most in the week of ${shortDate(busiest.x)} (${count(busiest.y)}).`,
+		model: {
+			from,
+			to,
+			contributions: total,
+			busiestWeek: { from: busiest.x, contributions: busiest.y },
+			weeks: points.map((p) => ({ from: p.x, contributions: p.y })),
+			note: "GitHub's contribution calendar, private repositories counted, a point a week: seven days each, back from the last whole day stored (today has only the nightly read's first hours). A week is named by its first day.",
+		},
+		facts: [from, to, shortDate(from), shortDate(to), total, count(total), busiest.x, shortDate(busiest.x), busiest.y, busiestDisplay, weeks, `${weeks} weeks`, ...points.map((p) => p.y)],
+	};
+}
+
+/** The public repositories with commits on the most days over the last
+ *  `weeks` weeks, each one's last day. A private one is never named. */
+async function projects(weeks: number, ctx: ToolContext): Promise<ViewResult | None> {
+	const p = await ctx.load(githubProjects, { days: weeks * 7, limit: 5 });
+	const words = windowWords(weeks);
+	if (!p.through) return none("My GitHub log is empty right now.", "No card: the Data Worker has no GitHub days stored.");
+	if (!p.projects.length)
+		return none(
+			`I haven't committed to a public project in the ${words}.`,
+			"No card: no commits to a public repository in the span. Private repositories are never named, so any work there doesn't show.",
+			[weeks],
+		);
+	const top = p.projects[0]!;
+	return {
+		view: "projects",
+		card: {
+			kind: "list",
+			data: {
+				name: "github",
+				title: `GitHub · projects, ${words}`,
+				items: p.projects.map((x) => ({ label: repoName(x.name), value: plural(x.days, "day", "days"), detail: `last ${shortDate(x.last)}`, href: x.url })),
+				caption: dates(p.from!, p.through),
+			},
+		},
+		text: `In the ${words}, I've committed to ${repoName(top.name)} on ${plural(top.days, "day", "days")}, the most of any public project.`,
+		model: {
+			from: p.from,
+			through: p.through,
+			projects: p.projects.map((x) => ({ name: repoName(x.name), url: x.url, days: x.days, commits: x.commits, last: x.last })),
+			note: "Public repositories only, by days with a commit, then the latest: private ones are never named or counted here (say only that some work is private, if asked). days: days with a commit; last: the latest one.",
+		},
+		facts: [p.from!, p.through, shortDate(p.from!), shortDate(p.through), weeks, `${weeks} weeks`, ...p.projects.flatMap((x) => [x.name, repoName(x.name), x.days, plural(x.days, "day", "days"), x.commits, x.last, shortDate(x.last)])],
+	};
+}
+
+/** Public repositories' commits by language over the last `weeks` weeks:
+ *  the top one's share, and the next two's. */
+async function languages(weeks: number, ctx: ToolContext): Promise<ViewResult | None> {
+	const l = await ctx.load(githubLanguages, { days: weeks * 7 });
+	const words = windowWords(weeks);
+	if (!l.through) return none("My GitHub log is empty right now.", "No card: the Data Worker has no GitHub days stored.");
+	if (!l.commits || !l.languages.length) return none(`I haven't committed to a public project in the ${words}.`, "No card: no commits with a language to a public repository in the span.", [weeks]);
+	const share = (n: number) => Math.round((n / l.commits) * 100);
+	const [top, ...rest] = l.languages.map((x) => ({ ...x, percent: share(x.commits) }));
+	const next = rest.slice(0, 2);
+	return {
+		view: "languages",
+		card: {
+			kind: "stat",
+			data: {
+				name: "github",
+				title: `GitHub · languages, ${words}`,
+				display: `${top!.percent}%`,
+				value: top!.percent,
+				unit: top!.language,
+				items: next.map((x) => ({ label: x.language, value: `${x.percent}%` })),
+				caption: "by commits, public repos",
+				href: PROFILE,
+			},
+		},
+		text: `${top!.percent}% of my public commits in the ${words} were ${top!.language}${next.length ? `, then ${next.map((x) => `${x.language} (${x.percent}%)`).join(" and ")}` : ""}.`,
+		model: {
+			from: l.from,
+			through: l.through,
+			commits: l.commits,
+			languages: [top!, ...rest],
+			note: "Commits to public repositories, each by its repository's main language (GitHub's), as a share of those with a language. Private repositories are left out.",
+		},
+		facts: [l.from!, l.through, l.commits, weeks, `${weeks} weeks`, ...[top!, ...rest].flatMap((x) => [x.language, x.commits, x.percent, `${x.percent}%`])],
+	};
+}
+
+type Input = { view: View; measure: Measure; period: Period; weeks: number | null };
+
+async function read(q: Input, ctx: ToolContext): Promise<Result> {
+	if (q.view === "count") {
+		if (q.weeks !== null) throw new ToolRefusal('view "count" takes no weeks: its period is the span.');
+		return { view: "count", measure: q.measure, period: q.period, ...(await code(q.measure, q.period, ctx)) } as CountResult;
+	}
+	const range = WEEKS_OF[q.view];
+	if (q.weeks !== null && (q.weeks < range.min || q.weeks > range.max)) throw new ToolRefusal(`view "${q.view}" takes weeks from ${range.min} to ${range.max}, not ${q.weeks}.`);
+	const weeks = q.weeks ?? range.dflt;
+	const r = await (q.view === "days" ? days : q.view === "trend" ? trend : q.view === "projects" ? projects : languages)(weeks, ctx);
+	return { view: q.view, ...r } as Result;
+}
+
+const isCount = (r: Result): r is CountResult => r.view === "count";
+
+/** The questions it answers free, offered after each other. */
+const QUESTIONS: { label: string; input: { view: View; measure?: Measure; period?: Period } }[] = [
+	{ label: "how many GitHub contributions this week?", input: { view: "count", measure: "contributions", period: "this_week" } },
+	{ label: "have you been coding every day lately?", input: { view: "days" } },
+	{ label: "what have you been coding on lately?", input: { view: "projects" } },
+	{ label: "what languages do you code in most?", input: { view: "languages" } },
+	{ label: "how much have you coded over the last year?", input: { view: "trend" } },
+	{ label: "how many GitHub contributions in the last 30 days?", input: { view: "count", measure: "contributions", period: "last_30_days" } },
+	{ label: "how many days were you active on GitHub last week?", input: { view: "count", measure: "days", period: "last_week" } },
 ];
 
 export const codeCap = defineCapability({
@@ -119,24 +381,32 @@ export const codeCap = defineCapability({
 	topic: "how much he's been coding",
 	hint: "how many GitHub contributions I've made lately",
 	description:
-		"How much Tristan has been coding, from his GitHub contribution calendar (commits, pull requests, issues, reviews), as a count card with the busiest day: contributions, or days with any, this or last calendar week or a rolling last 7 or 30 days.",
+		'How much Tristan has been coding, from his GitHub contribution calendar (commits, pull requests, issues, reviews; private repositories counted, never named). view "count": contributions, or days with any (measure), this or last calendar week or a rolling last 7 or 30 days (period), with the busiest day; "days": the last few calendar weeks day by day (weeks 2 to 8, default 4), how consistent, and his streak; "trend": contributions a week (weeks 4 to 52, default 52, the last year), the busiest week; "projects": the public projects he\'s committed to on the most days lately (weeks 1 to 12, default 2); "languages": his public commits by language (weeks 1 to 52, default 52).',
 	input: z
 		.object({
-			measure: z.enum(MEASURES).default("contributions").describe('"contributions", or "days" (days with a contribution).'),
+			view: z.enum(VIEWS).default("count").describe('"count", "days" (day by day, consistency, streak), "trend" (a week at a time), "projects" (what he\'s coding on) or "languages".'),
+			measure: z.enum(MEASURES).default("contributions").describe('count only: "contributions", or "days" (days with a contribution).'),
 			period: z
 				.enum(PERIODS)
 				.default("this_week")
-				.describe('From today\'s date: "this_week" (Monday on), "last_week", or the rolling "last_7_days" or "last_30_days".'),
+				.describe('count only, from today\'s date: "this_week" (Monday on), "last_week", or the rolling "last_7_days" or "last_30_days".'),
+			weeks: z.number().int().min(1).max(52).nullable().default(null).describe("every view but count: days 2 to 8, trend 4 to 52, projects 1 to 12, languages 1 to 52; null for the default."),
 		})
 		.strict(),
 	trust: "own",
-	sources: [githubContributions],
-	run: async ({ measure, period }, ctx): Promise<CodeResult> => ({ measure, period, ...(await code(measure, period, ctx)) }) as CodeResult,
-	toModel: (r) => (r ? countModel(r) : null),
-	facts: (r) => (r ? countFacts(r) : []),
-	toText: (r) => (r ? countText(r, SAY[r.measure]) : "I can't reach my GitHub log right now."),
-	toWidget: (r) => (r ? countWidget(r, "github", "GitHub") : null),
+	sources: [githubContributions, githubDays, githubStreaks, githubProjects, githubLanguages],
+	run: (input, ctx) => read(input, ctx),
+	toModel: (r) => (r ? (isCount(r) ? countModel(r) : "none" in r ? { view: r.view, card: null, note: r.note } : { view: r.view, ...(r.model as object) }) : null),
+	facts: (r) => (r ? (isCount(r) ? countFacts(r) : r.facts) : []),
+	toText: (r) => (r ? (isCount(r) ? countText(r, SAY[r.measure]) : r.text) : "I can't reach my GitHub log right now."),
+	toWidget: (r) => {
+		if (!r) return null;
+		if (isCount(r)) return countWidget(r, "github", "GitHub");
+		const c = r.card;
+		return c.kind === "calendar" ? calendar.make(c.data) : c.kind === "series" ? series.make(c.data) : c.kind === "list" ? list.make(c.data) : stat.make(c.data);
+	},
 	suggestions: [{ id: "code.week", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
 	templates: [{ id: "code.ask", parse: askedBy(QUESTIONS) }],
-	followups: () => QUESTIONS,
+	// Stay on code: every question but the one just asked.
+	followups: (q) => QUESTIONS.filter((x) => x.input.view !== q.view || (q.view === "count" && (x.input.measure !== q.measure || x.input.period !== q.period))),
 });
