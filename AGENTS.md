@@ -106,7 +106,7 @@ entry in `tools/data/lib.ts`), commits and deploys the site.
 - **`@whois/domain`** (`packages/domain`) holds what more than one
   deployable shares: the zod schemas of the tool answers /ask reads (both
   sides parse with them), `IsoDay`, the Pacific-day helpers (`time.ts`) and
-  pure rules (AMC genres and posters, pageview paths). Keep zod out of a
+  pure rules (AMC genres and posters, pageview paths, Volo finishes). Keep zod out of a
   module the homepage imports.
 - **Adding a source or a tool:** `data/README.md` "Adding a data source"
   and its tool rules.

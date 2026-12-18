@@ -334,9 +334,14 @@ does.
   committed. A game with no recorded result is null, never 0–0. `raw`
   keeps the league's name and deep link (they name the place), so nothing public
   reads it. No import: every run rewrites the whole history. Tools:
-  `seasons`, `recent` (`limit`, 1 to 20) and `next` (the next fixture, or
-  `game: null`); each answers `through`, the Pacific day of the last run,
-  null before the first. The token: "Rotating tokens" above.
+  `seasons` (each season's record, `finish` where it ended after the
+  playoffs, its `runs` and its `schedule` with the running run
+  differential), `recent` (`limit`, 1 to 20) and `next` (the next fixture,
+  or `game: null`); each takes `sport` (`all`, the default, `softball` or
+  `volleyball`; /chat asks for softball) and answers `through`, the
+  Pacific day of the last run, null before the first. The finish rule is
+  `@whois/domain/volo-rules` `finalPlacement`, which the homepage's tile
+  uses too, so topping the table and losing the Final is 2nd in both. The token: "Rotating tokens" above.
 
 ## Run and deploy
 

@@ -513,7 +513,7 @@ export const VARIANTS = {
 			exact: true,
 			items: [
 				{ label: "seasons", value: "11" },
-				{ label: "titles", value: "1" },
+				{ label: "title", value: "1" },
 				{ label: "finals", value: "7" },
 				{ label: "run differential", value: "+450" },
 			],

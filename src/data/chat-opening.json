@@ -10,7 +10,7 @@
 			"id": "h1",
 			"runs": [
 				{
-					"text": "Hi, I'm an uploaded copy of Tristan. So far I know eight things about him: "
+					"text": "Hi, I'm an uploaded copy of Tristan. So far I know nine things about him: "
 				},
 				{
 					"text": "his bike rides",
@@ -67,6 +67,16 @@
 					"action": {
 						"type": "ask",
 						"prompt": "what movie are you seeing next?"
+					}
+				},
+				{
+					"text": ", "
+				},
+				{
+					"text": "his softball team",
+					"action": {
+						"type": "ask",
+						"prompt": "how did your last softball season go?"
 					}
 				},
 				{

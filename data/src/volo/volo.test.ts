@@ -9,6 +9,8 @@ import { collect, write, type Deps } from "./collect";
 import { PULLS } from "../../../tools/data/lib.ts";
 import { ENDPOINT, parseSeasons, type Season } from "./lib";
 import { snapshot } from "./read";
+import { finalPlacement } from "@whois/domain/volo-rules";
+import { VoloNext, VoloRecent, VoloSeasons } from "@whois/domain/volo";
 import { voloNext, voloRecent, voloSeasons } from "./tools";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
@@ -362,11 +364,72 @@ describe("tools", () => {
 		const db = await collected();
 		const out = await voloSeasons(db);
 		expect(out.through).toBe("2026-12-16");
-		expect(out.seasons[0]).toMatchObject({ season: "Fall 2026", status: "active", team: "Us", record: { wins: 2, losses: 1, ties: 0 }, games: 4, decided: 2 });
-		expect(out.seasons[1]).toMatchObject({ season: "Spring 2025", champion: true, seed: 2, finish: { rank: 2, of: 3 }, decided: 4 });
+		expect(out.sport).toBe("all");
+		// Still running: the finish is the live table position, not final.
+		expect(out.seasons[0]).toMatchObject({ name: "Fall 2026", season: "Fall 2026", status: "active", team: "Us", record: { wins: 2, losses: 1, ties: 0 }, finish: { place: 2, of: 3, final: false }, games: 4, decided: 2 });
+		// The title: 1st, though the table had it 2nd.
+		expect(out.seasons[1]).toMatchObject({ season: "Spring 2025", champion: true, seed: 2, finish: { place: 1, of: 3, final: true }, tableRank: 2, decided: 4 });
 		expect(out).toMatchObject({ overall: { wins: 3, losses: 2, ties: 1 }, unscored: 2 });
 		db.sqlite.exec("UPDATE volo_games SET result = NULL, points_for = NULL, points_against = NULL WHERE season_id = 'league-2'");
-		expect((await voloSeasons(db)).seasons[0]).toMatchObject({ record: null, finish: null, decided: 0 });
+		expect((await voloSeasons(db)).seasons[0]).toMatchObject({ record: null, finish: null, decided: 0, runs: null });
+	});
+
+	test("seasons: the finish is where the season ended, after the playoffs: topping the table and losing the Final is 2nd", async () => {
+		const regs = registrants();
+		const spring = regs[1]!;
+		// The table's top (5–0), the bracket's loser.
+		spring.leagueByLeague.standings[0] = { ...spring.leagueByLeague.standings[0]!, wins: 5, losses: 0 };
+		spring.leagueByLeague.tournaments = [{ winner: [{ _id: "team-a" }], participants: [{ seed: 1, team: { _id: ME } }] }];
+		spring.teams[0]!.game_teams[3] = game("g-15", "2025-06-10T03:00:00+00:00", { scores: [6, 8], winner: "team-a", round: "Finals" });
+		const db = testDB();
+		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1"), { registrants: regs }), NOW);
+		const season = (await voloSeasons(db)).seasons[1]!;
+		expect(season).toMatchObject({ champion: false, finish: { place: 2, of: 3, final: true }, tableRank: 1 });
+		// The tile says the same (src/widgets/volo/volo.ts formatFinish, from the same rule).
+		const [parsed] = (await snapshot(db)).seasons.filter((s) => s.seasonLabel === "Spring 2025");
+		expect(finalPlacement(parsed!)).toBe(2);
+	});
+
+	test("seasons: runs for and against each season, and the running differential game by game", async () => {
+		const out = await voloSeasons(await collected());
+		const [fall, spring] = out.seasons;
+		// 12–4, 3–9, a 0–0 forfeit, 8–6.
+		expect(spring!.runs).toEqual({ for: 23, against: 19, diff: 4 });
+		expect(spring!.schedule.map((g) => [g.result, g.for, g.against, g.running])).toEqual([
+			["W", 12, 4, 8],
+			["L", 3, 9, 2],
+			["W", 0, 0, 2],
+			["W", 8, 6, 4],
+		]);
+		expect(spring!.schedule[3]).toMatchObject({ date: "2025-06-09", opponent: "Alphas", playoff: true, round: "Finals", score: "8–6" });
+		// It runs on across seasons; a game with no result has no runs.
+		expect(fall!.runs).toEqual({ for: 17, against: 19, diff: -2 });
+		expect(fall!.schedule.map((g) => g.running)).toEqual([2, 2, null, null]);
+		expect(fall!.schedule[2]).toMatchObject({ result: null, score: null, for: null, against: null });
+		expect(out.overall.runs).toEqual({ for: 40, against: 38, diff: 2 });
+	});
+
+	test("sport: one sport's seasons, games and totals; bad input is BadInput", async () => {
+		const regs = registrants();
+		regs[0]!.leagueByLeague.sportBySport = { name: "Volleyball" };
+		const db = testDB();
+		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1"), { registrants: regs }), NOW);
+		const softball = await voloSeasons(db, { sport: "softball" });
+		expect(softball.seasons.map((s) => s.season)).toEqual(["Spring 2025"]);
+		expect(softball).toMatchObject({ sport: "softball", overall: { wins: 3, losses: 1, ties: 0, runs: { diff: 4 } }, unscored: 0 });
+		expect((await voloSeasons(db, { sport: "volleyball" })).seasons.map((s) => s.season)).toEqual(["Fall 2026"]);
+		expect((await voloRecent(db, { sport: "softball", limit: 20 }, MORNING)).games.every((g) => g.sport === "Softball")).toBe(true);
+		expect(await voloNext(db, { sport: "softball" }, MORNING)).toMatchObject({ game: null });
+		expect(await voloNext(db, { sport: "volleyball" }, MORNING)).toMatchObject({ game: { date: "2026-12-22" } });
+		for (const sport of ["Softball", "golf"]) await expect(voloSeasons(db, { sport })).rejects.toBeInstanceOf(BadInput);
+	});
+
+	test("seasons: two seasons with one label are told apart, as the tile names them", async () => {
+		const regs = registrants();
+		regs[0]!.leagueByLeague.seasonBySeason = { name: "Spring 2025", order: 5000 };
+		const db = testDB();
+		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1"), { registrants: regs }), NOW);
+		expect((await voloSeasons(db)).seasons.map((s) => s.name)).toEqual(["Late Spring 2025", "Early Spring 2025"]);
 	});
 
 	test("recent: played games newest first; one with no result says null, never 0–0", async () => {
@@ -389,7 +452,7 @@ describe("tools", () => {
 
 	test("next: the next fixture's day and kick-off, then null once the schedule runs out", async () => {
 		const db = await collected();
-		expect(await voloNext(db, MORNING)).toEqual({
+		expect(await voloNext(db, {}, MORNING)).toEqual({
 			through: "2026-12-16",
 			game: {
 				date: "2026-12-22",
@@ -402,13 +465,13 @@ describe("tools", () => {
 				timezone: "America/Los_Angeles",
 			},
 		});
-		expect(await voloNext(db, { now: Date.parse("2026-12-24T00:00:00Z") / 1000 })).toEqual({ through: "2026-12-16", game: null });
+		expect(await voloNext(db, {}, { now: Date.parse("2026-12-24T00:00:00Z") / 1000 })).toEqual({ through: "2026-12-16", game: null });
 	});
 
 	test("the clock is ctx.now, not the system's", async () => {
 		const db = await collected();
 		setSystemTime(new Date("2030-01-01T00:00:00Z"));
-		expect((await voloNext(db, MORNING)).game).toMatchObject({ date: "2026-12-22" });
+		expect((await voloNext(db, {}, MORNING)).game).toMatchObject({ date: "2026-12-22" });
 		expect((await voloRecent(db, { limit: 1 }, MORNING)).games[0]).toMatchObject({ date: "2026-12-15" });
 	});
 
@@ -418,9 +481,9 @@ describe("tools", () => {
 		const keys = (o: object) => Object.keys(o).sort();
 		const [full, none] = [await voloSeasons(db), await voloSeasons(empty)];
 		expect(keys(none)).toEqual(keys(full));
-		expect(none).toEqual({ through: null, seasons: [], overall: { wins: 0, losses: 0, ties: 0 }, unscored: 0 });
+		expect(none).toEqual({ through: null, sport: "all", seasons: [], overall: { wins: 0, losses: 0, ties: 0, runs: { for: 0, against: 0, diff: 0 } }, unscored: 0 });
 		expect(await voloRecent(empty, {}, MORNING)).toEqual({ through: null, games: [] });
-		expect(await voloNext(empty, MORNING)).toEqual({ through: null, game: null });
+		expect(await voloNext(empty, {}, MORNING)).toEqual({ through: null, game: null });
 	});
 });
 
@@ -440,6 +503,22 @@ describe("privacy", () => {
 	});
 });
 
+describe("contract", () => {
+	// What /ask parses each answer with (worker/src/sources/volo.ts).
+	test("every tool's answer parses with its @whois/domain/volo schema, full and empty", async () => {
+		const MORNING = { now: Date.parse("2026-12-16T12:00:00Z") / 1000 };
+		const full = testDB();
+		await collect(full, deps([], fakeKV(REFRESH_KEY, "refresh-1")), NOW);
+		for (const db of [full, testDB()])
+			for (const sport of ["all", "softball"]) {
+				VoloSeasons.parse(await voloSeasons(db, { sport }));
+				VoloRecent.parse(await voloRecent(db, { limit: 20, sport }, MORNING));
+				VoloNext.parse(await voloNext(db, { sport }, MORNING));
+			}
+		expect(VoloNext.parse(await voloNext(full, {}, MORNING)).game).not.toBeNull();
+	});
+});
+
 describe("the Worker", () => {
 	test("the tools are reachable by name over GET and RPC", async () => {
 		const db = testDB();
@@ -448,6 +527,8 @@ describe("the Worker", () => {
 		const worker = new Data({} as never, { DB: db } as Env);
 		expect(await (await worker.fetch(new Request("https://d/v1/volo/next"))).json()).toMatchObject({ game: { date: "2026-12-22" } });
 		expect(await worker.call("volo", "seasons")).toMatchObject({ overall: { wins: 3 } });
+		expect(await worker.call("volo", "seasons", { sport: "softball" })).toMatchObject({ sport: "softball" });
+		expect(await (await worker.fetch(new Request("https://d/v1/volo/next?sport=volleyball"))).json()).toMatchObject({ game: null });
 		expect((await worker.fetch(new Request("https://d/v1/volo/recent?limit=nope"))).status).toBe(400);
 	});
 });

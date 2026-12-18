@@ -27,6 +27,11 @@ in the opening (its first suggestion) and a line in help and the prompt.
   30 days, a `tally@1` card, from the Data Worker's github tools.
 - **movies**: what he's booked to see or has seen at AMC, a `film@1` card a
   film, from the Data Worker's amc tools.
+- **softball**: his Volo softball (softball only, as the homepage's tile),
+  from the Data Worker's volo tools: `record` (`tally@1`), `season` (a
+  `calendar@1` row a season, W and L marked, and where it finished after the
+  playoffs), `next` and `recent` (`list@1`), `runs` (the running run
+  differential, `series@1`); `span` latest season or career. Never a place.
 - **now_playing**: one read of the spotify-stream-player feed, a `track@1`
   card with the track's cover and progress, which the page keeps live.
 - **profile**: the public facts the site publishes about Tristan.

@@ -11,7 +11,8 @@
 // id) and one booked six days ahead; a listening history from Mar 2, 2025
 // (MUSIC_SINCE), so this year is whole, last year is in part and 2009
 // isn't there at all; site visitors counted from Jul 30, 2026 (PV_SINCE),
-// the most on Mondays, through yesterday.
+// the most on Mondays, through yesterday; three softball seasons on Volo
+// (VOLO_SEASONS).
 
 import { addDays, mondayOf } from "@whois/domain/time";
 import { isPlanned } from "@whois/domain/hevy";
@@ -431,6 +432,107 @@ const musicHistoryTool = (_: Record<string, unknown>, today: string) => ({
 	artist: { plays: 600, first_day: MUSIC_SINCE, rank_year: 1, year: Number(today.slice(0, 4)) },
 });
 
+
+// Volo softball: three seasons of Tuesday games (a regular season of six
+// weeks, then the bracket). Spring topped the table and lost the Final
+// (2nd, not 1st); Summer won the title; Fall began five weeks ago, its
+// sixth week is next Tuesday-ish (today + 4) and its bracket to come.
+
+type StubGame = { at: number; opponent: string; round?: string; score?: [number, number] };
+type StubSeason = { label: string; start: number; teams: number; rank: number; seed: number | null; champion: boolean; table: [number, number, number]; games: StubGame[] };
+
+const OPPONENTS = ["Alphas", "Bravos", "Charlies", "Deltas", "Echoes", "Foxtrots"];
+const regular = (start: number, scores: ([number, number] | undefined)[]): StubGame[] => scores.map((score, i) => ({ at: start + 7 * i, opponent: OPPONENTS[i]!, ...(score ? { score } : {}) }));
+
+const VOLO_SEASONS: StubSeason[] = [
+	{
+		label: "Spring",
+		start: -240,
+		teams: 8,
+		rank: 1,
+		seed: 1,
+		champion: false,
+		table: [5, 1, 0],
+		games: [...regular(-240, [[12, 4], [9, 3], [7, 8], [15, 2], [11, 6], [10, 9]]), { at: -198, opponent: "Bravos", round: "Semifinals", score: [13, 3] }, { at: -191, opponent: "Alphas", round: "Finals", score: [9, 13] }],
+	},
+	{
+		label: "Summer",
+		start: -150,
+		teams: 8,
+		rank: 2,
+		seed: 2,
+		champion: true,
+		table: [4, 2, 0],
+		games: [...regular(-150, [[6, 10], [14, 5], [8, 8], [12, 7], [5, 9], [16, 4]]), { at: -108, opponent: "Charlies", round: "Semifinals", score: [11, 3] }, { at: -101, opponent: "Deltas", round: "Finals", score: [10, 8] }],
+	},
+	{ label: "Fall", start: -31, teams: 6, rank: 2, seed: null, champion: false, table: [3, 2, 0], games: regular(-31, [[10, 4], [3, 9], [12, 11], [6, 7], [15, 5], undefined]) },
+];
+
+const ROUND_ORDER: Record<string, number> = { Semifinals: 1, Finals: 2 };
+
+/** volo `seasons({ sport: "softball" })`, newest first, as the real tool answers. */
+function voloSeasonsTool(today: string) {
+	let running = 0;
+	const year = today.slice(0, 4);
+	const all = VOLO_SEASONS.map((s) => {
+		const schedule = s.games.map((g) => {
+			const date = addDays(today, g.at);
+			const result = g.score ? (g.score[0] > g.score[1] ? "W" : g.score[0] < g.score[1] ? "L" : "T") : null;
+			if (g.score) running += g.score[0] - g.score[1];
+			return {
+				date,
+				opponent: g.opponent,
+				playoff: !!g.round,
+				...(g.round ? { round: g.round } : { week: (g.at - s.start) / 7 + 1 }),
+				result,
+				score: g.score ? `${g.score[0]}–${g.score[1]}` : null,
+				for: g.score ? g.score[0] : null,
+				against: g.score ? g.score[1] : null,
+				running: g.score ? running : null,
+			};
+		});
+		const decided = schedule.filter((g) => g.result);
+		const over = decided.length === schedule.length;
+		const exit = s.games.filter((g) => g.round).at(-1);
+		const place = !over ? s.rank : s.champion ? 1 : exit ? 2 ** (2 - ROUND_ORDER[exit.round!]!) + 1 : s.rank;
+		const runs = { for: decided.reduce((n, g) => n + g.for!, 0), against: decided.reduce((n, g) => n + g.against!, 0) };
+		return {
+			name: `${s.label} ${year}`,
+			season: `${s.label} ${year}`,
+			sport: "Softball",
+			started: addDays(today, s.start),
+			status: over ? "completed" : "active",
+			team: "Us",
+			record: { wins: s.table[0], losses: s.table[1], ties: s.table[2] },
+			finish: { place, of: s.teams, final: over },
+			...(over && place !== s.rank ? { tableRank: s.rank } : {}),
+			seed: s.seed,
+			champion: s.champion,
+			games: schedule.length,
+			decided: decided.length,
+			runs: { ...runs, diff: runs.for - runs.against },
+			schedule,
+		};
+	});
+	const games = all.flatMap((s) => s.schedule);
+	const scored = games.filter((g) => g.result);
+	const runs = { for: scored.reduce((n, g) => n + g.for!, 0), against: scored.reduce((n, g) => n + g.against!, 0) };
+	return {
+		through: addDays(today, -1),
+		sport: "softball",
+		seasons: all.reverse(),
+		overall: { wins: scored.filter((g) => g.result === "W").length, losses: scored.filter((g) => g.result === "L").length, ties: scored.filter((g) => g.result === "T").length, runs: { ...runs, diff: runs.for - runs.against } },
+		unscored: games.length - scored.length,
+	};
+}
+
+/** Every stand-in game, newest first, as recent and next answer one. */
+function voloGames(today: string) {
+	return voloSeasonsTool(today).seasons.flatMap((s) =>
+		[...s.schedule].reverse().map((g) => ({ date: g.date, season: s.season, sport: "Softball", opponent: g.opponent, playoff: g.playoff, ...("round" in g ? { round: g.round } : {}), ...("week" in g ? { week: g.week } : {}), result: g.result, score: g.score })),
+	);
+}
+
 const TOOLS: Record<string, Tool> = {
 	"music.wrapped": (i, today) => musicWrapped(Number(i.year ?? today.slice(0, 4)), today),
 	"music.stats": musicStatsTool,
@@ -449,6 +551,14 @@ const TOOLS: Record<string, Tool> = {
 	"pageviews.trend": (i, today) => pageviewsTrend(today, i),
 	"pageviews.top": (i, today) => pageviewsTop(today, i),
 	"amc.upcoming": (_, today) => ({ films: [amcFilm(today, -6, "Avatar: Fire and Ash", "Sci-Fi", "tt1757678", "https://image.tmdb.org/t/p/w185/stub-avatar.jpg")] }),
+	"volo.seasons": (_, today) => voloSeasonsTool(today),
+	"volo.recent": (i, today) => ({ through: addDays(today, -1), games: voloGames(today).filter((g) => g.date <= today).slice(0, Number(i.limit ?? 5)) }),
+	"volo.next": (_, today) => {
+		const g = voloGames(today).filter((x) => x.date > today && !x.result).at(-1);
+		if (!g) return { through: addDays(today, -1), game: null };
+		const { result: _r, score: _s, ...rest } = g;
+		return { through: addDays(today, -1), game: { ...rest, time: "8:00 PM", timezone: "America/Los_Angeles" } };
+	},
 };
 
 /** Each tool's answer with nothing in it, as the real one gives it: a log
@@ -471,6 +581,9 @@ const EMPTY: Record<string, Tool> = {
 	"amc.upcoming": () => ({ films: [] }),
 	"pageviews.trend": (i) => ({ days: i.days === "all" ? 0 : Number(i.days ?? 30), by: String(i.by ?? "day"), from: null, through: null, total: 0, series: [] }),
 	"pageviews.top": (i) => ({ window: i.window ?? "30d", kind: i.kind ?? "all", from: null, through: null, pages: [] }),
+	"volo.seasons": () => ({ through: null, sport: "softball", seasons: [], overall: { wins: 0, losses: 0, ties: 0, runs: { for: 0, against: 0, diff: 0 } }, unscored: 0 }),
+	"volo.recent": () => ({ through: null, games: [] }),
+	"volo.next": () => ({ through: null, game: null }),
 };
 
 /** The Spotify feed's stand-in track. */

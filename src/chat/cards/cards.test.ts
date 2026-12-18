@@ -106,7 +106,7 @@ describe("tally@1", () => {
 	test("stat's shape: the count and its unit, the figures as Stats, the window under them", () => {
 		const els = draw(VARIANTS["tally@1"].softballRecord);
 		expect(text(els, "ds-figure")).toEqual(["58–27–1 record"]);
-		expect(els.filter((e) => e.tagName === "li").map((e) => e.textContent)).toEqual(["11 seasons", "1 titles", "7 finals", "+450 run differential"]);
+		expect(els.filter((e) => e.tagName === "li").map((e) => e.textContent)).toEqual(["11 seasons", "1 title", "7 finals", "+450 run differential"]);
 		expect(els.some((e) => e.textContent === "Jun 7, 2022 – Dec 15, 2026" && e.tagName === "p")).toBe(true);
 		expect(els.some((e) => (e.getAttribute("class") ?? "").includes("chat-skeleton"))).toBe(false);
 	});

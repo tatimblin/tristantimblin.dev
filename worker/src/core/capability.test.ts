@@ -128,7 +128,7 @@ describe("dispatch", () => {
 
 describe("suggestions", () => {
 	test("offered interleaved, help last, with stable ids", () => {
-		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["rides.lifetime", "music.now", "music.wrapped", "profile.work", "lifting.gym", "code.week", "movies.next", "posts.latest", "cursive.best", "rides.last_month", "help"]);
+		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["rides.lifetime", "music.now", "music.wrapped", "profile.work", "lifting.gym", "code.week", "movies.next", "softball.season", "posts.latest", "cursive.best", "rides.last_month", "help"]);
 	});
 	test("every suggestion id resolves to a fixed step, and every next id is a suggestion", () => {
 		for (const s of REGISTRY.suggestions) {
@@ -220,11 +220,11 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 test("the site's opening and help copy, derived, read as before", async () => {
 	const open = await all(opening());
 	expect((open[1] as HeadingEvent).runs.map((r) => r.text).join("")).toBe(
-		"Hi, I'm an uploaded copy of Tristan. So far I know eight things about him: his bike rides, what he's listening to, who he is, how his lifting is going, how much he's been coding, the movies he sees, what he's written and where he's eaten.",
+		"Hi, I'm an uploaded copy of Tristan. So far I know nine things about him: his bike rides, what he's listening to, who he is, how his lifting is going, how much he's been coding, the movies he sees, his softball team, what he's written and where he's eaten.",
 	);
 	const help = await all(ask("help", src, { today: TODAY }));
 	expect(help[2]).toMatchObject({
-		delta: "Ask about my Bay Wheels rides, all time or a month like November, what I'm playing on Spotify, who I am, what I do and where to find me, how my lifting is going, how many GitHub contributions I've made lately, what I'm seeing next at the movies, what I've written and the demos I've made, or where I've eaten and what I thought, from my Cursive reviews. More of me is still uploading.",
+		delta: "Ask about my Bay Wheels rides, all time or a month like November, what I'm playing on Spotify, who I am, what I do and where to find me, how my lifting is going, how many GitHub contributions I've made lately, what I'm seeing next at the movies, how my softball team is doing, what I've written and the demos I've made, or where I've eaten and what I thought, from my Cursive reviews. More of me is still uploading.",
 	});
 });
 
