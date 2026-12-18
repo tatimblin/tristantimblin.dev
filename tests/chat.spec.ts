@@ -779,7 +779,7 @@ test.describe("/chat", () => {
 		await expect(card).toHaveAttribute("data-kind", "tally@1");
 		await expect(card.locator(".chat-skeleton-data")).toHaveCount(0);
 		await expect(card.locator(".ds-figure")).toHaveText("58–27–1 record");
-		await expect(card.locator(".ds-stats > li")).toHaveText(["11 seasons", "1 titles", "7 finals", "+450 run differential"].map((t) => new RegExp(t.replace("+", "\\+").replace(" ", "\\s*"))));
+		await expect(card.locator(".ds-stats > li")).toHaveText(["11 seasons", "1 title", "7 finals", "+450 run differential"].map((t) => new RegExp(t.replace("+", "\\+").replace(" ", "\\s*"))));
 		await expect(card).toContainText("Jun 7, 2022 – Dec 15, 2026");
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 	});
