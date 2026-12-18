@@ -56,16 +56,17 @@ function moviesText(r: Exclude<MoviesResult, None> | null): string {
 	if (!r) return "I can't reach my movie log right now.";
 	// Never empty: an empty answer is none.
 	const [first, ...rest] = r.films as [FilmCard, ...FilmCard[]];
-	if (r.when === "next") return `I'm booked to see ${on(first)}${rest.length ? `, then ${listOf(rest.map(on))}` : ""}.`;
-	return rest.length ? `Lately I've seen ${listOf(r.films.map(on))}.` : `The last movie I saw was ${on(first)}.`;
+	// The card shows every film: the next or the last is the answer.
+	if (r.when === "next") return `I'm booked to see ${on(first)}${rest.length ? " next" : ""}.`;
+	return `The last movie I saw was ${on(first)}.`;
 }
 
 async function read(when: When, limit: number, ctx: ToolContext): Promise<MoviesResult> {
 	const { films } = when === "next" ? await ctx.load(amcUpcoming) : await ctx.load(amcRecent, { limit });
 	if (films.length) return { when, films: films.slice(0, limit).map(filmCard) };
 	if (when === "next")
-		return { when, ...none("I don't have any movies booked right now.", "Nothing booked: say so plainly, never guess a film. You may offer the latest film he's seen (movies with when \"recent\").") };
-	return { when, ...none("My movie log has nothing in it yet.", "Nothing seen yet: say so plainly, never guess a film.") };
+		return { when, ...none("I don't have any movies booked right now.", "Nothing booked. movies with when \"recent\" has the latest film he's seen.") };
+	return { when, ...none("My movie log has nothing in it yet.", "Nothing seen yet.") };
 }
 
 /** The questions that run it free, offered after each other: what's

@@ -110,7 +110,7 @@ export type LiftingResult =
 
 type Input = { view: View; exercise: string | null; weeks: number | null; ago: number | null; by: "group" | "region" | null };
 
-const EMPTY = (note = "") => none("My gym log is empty right now.", `No card: the Data Worker has no gym log stored. Say so; never give a figure.${note}`);
+const EMPTY = (note = "") => none("My gym log is empty right now.", `No card: the Data Worker has no gym log stored.${note}`);
 
 type Run = (input: Input, ctx: ToolContext) => Promise<LiftingResult | None>;
 
@@ -130,7 +130,7 @@ const run: Run = async (q, ctx) => {
 		const m = await ctx.load(hevyMuscles, { days: weeks * 7 });
 		if (!m.from || !m.through) return EMPTY();
 		const groups = [...m.groups].filter((g) => g.sets > 0).sort((a, b) => b.sets - a.sets || a.group.localeCompare(b.group));
-		if (!groups.length) return none(`I haven't trained in the last ${weeks * 7} days.`, "No card: no work sets in the window. Say so.", [weeks * 7]);
+		if (!groups.length) return none(`I haven't trained in the last ${weeks * 7} days.`, "No card: no work sets in the window.", [weeks * 7]);
 		const total = groups.reduce((s, g) => s + g.sets, 0);
 		if (by === "region") {
 			const sums = new Map<string, number>();
@@ -147,7 +147,7 @@ const run: Run = async (q, ctx) => {
 	if (q.view === "session") {
 		const { session } = await ctx.load(hevySession, { ago });
 		if (!session)
-			return ago === 0 ? EMPTY() : none("My gym log doesn't go back that far.", `No card: there's no workout ${ago} back from the newest. Say so.`, [ago]);
+			return ago === 0 ? EMPTY() : none("My gym log doesn't go back that far.", `No card: there's no workout ${ago} back from the newest.`, [ago]);
 		return { view: "session", today: ctx.today, ago, s: session };
 	}
 
@@ -156,8 +156,8 @@ const run: Run = async (q, ctx) => {
 		const day = DAY_NAMES[weekdayOf(ctx.today)]!;
 		const { session } = await ctx.load(hevySession, { weekday: weekdayOf(ctx.today) });
 		if (session?.day === ctx.today) return { view: "session", today: ctx.today, ago: 0, s: session };
-		if (!isPlanned(ctx.today)) return none("Rest day today.", `No card: ${day} is a rest day in his plan (${PLAN}) and nothing's saved today. Say so in one line.`, [day]);
-		if (!session) return none(`I don't have a usual ${day} workout yet.`, `No card: his log has no workout on a ${day}. Say so; never make one up.`, [day]);
+		if (!isPlanned(ctx.today)) return none("Rest day today.", `No card: ${day} is a rest day in his plan (${PLAN}) and nothing's saved today.`, [day]);
+		if (!session) return none(`I don't have a usual ${day} workout yet.`, `No card: his log has no workout on a ${day}.`, [day]);
 		return { view: "usual", today: ctx.today, s: session };
 	}
 
@@ -173,7 +173,7 @@ const run: Run = async (q, ctx) => {
 	if (p.unknown !== undefined || !p.exercises.length)
 		return none(
 			exercise ? `I haven't done ${exercise} lately.` : `My gym log has no weighted lifts in the ${windowWords(weeks)}.`,
-			"No card: none of his lifts lately goes by that name. Say so briefly; never guess a weight.",
+			"No card: none of his lifts lately goes by that name.",
 			[weeks, ...(exercise ? [exercise] : [])],
 		);
 	return { view: "progress", from: p.from, through: p.through, weeks, one: exercise ? p.exercises[0]! : null, exercises: p.exercises };
@@ -463,7 +463,7 @@ function liftingModel(r: LiftingResult) {
 				through: r.through,
 				[r.by === "region" ? "regions" : "groups"]: r.rows,
 				...(r.lightest ? { lightest: r.lightest } : {}),
-				note: "Work sets by muscle group (an exercise's primary group in full, its secondaries half) and each one's share. The card lists them: one short line.",
+				note: "Work sets by muscle group (an exercise's primary group in full, its secondaries half) and each one's share.",
 			};
 		case "session":
 			return {
@@ -472,7 +472,7 @@ function liftingModel(r: LiftingResult) {
 				session: r.s,
 				note: [
 					r.s.endedMinutesAgo !== null ? `It ended ${r.s.endedMinutesAgo} minutes ago: "just finished".` : r.s.day === r.today ? "It was today." : `It was on ${r.s.day}, not today.`,
-					"title is his name for it; groups: primary is what it worked, secondary a little; volume is the total lb lifted; best, when not null, a new all-time best estimated max it set. Never say a time of day. The card shows it: one short line.",
+					"title is his name for it; groups: primary is what it worked, secondary a little; volume is the total lb lifted; best, when not null, a new all-time best estimated max it set. The log has no time of day.",
 				].join(" "),
 			};
 		case "usual":
@@ -480,7 +480,7 @@ function liftingModel(r: LiftingResult) {
 				view: "today",
 				today: r.today,
 				usual: r.s,
-				note: `Nothing saved today yet. usual is his last ${dayName(r.s)} workout (${r.s.day}): what he usually does on ${dayName(r.s)}s, not done today. One short line, as the usual: "${liftingText(r)}"`,
+				note: `Nothing saved today yet. usual is his last ${dayName(r.s)} workout (${r.s.day}): what he usually does on ${dayName(r.s)}s, not done today.`,
 			};
 		case "lately":
 			return {
@@ -494,7 +494,7 @@ function liftingModel(r: LiftingResult) {
 				weeksOnPlan: r.l.weeksOnPlan,
 				thisWeek: thisWeek(r.l, r.today),
 				record: r.l.record,
-				note: `How the gym is going: record, when not null, is a new all-time best estimated max (lb) from the last 14 days, over his previous best: worth a mention. groups are what he's worked recently, as the homepage's figure lights them (1 most, 0.55 some, 0.25 a little). days are the last few calendar weeks, his plan ${PLAN}; thisWeek counts this calendar week so far; plannedDaysHit counts planned days through yesterday, and today once trained. weeksOnPlan: whole weeks in a row with every planned day hit. One short line.`,
+				note: `How the gym is going: record, when not null, is a new all-time best estimated max (lb) from the last 14 days, over his previous best. groups are what he's worked recently, as the homepage's figure lights them (1 most, 0.55 some, 0.25 a little). days are the last few calendar weeks, his plan ${PLAN}; thisWeek counts this calendar week so far; plannedDaysHit counts planned days through yesterday, and today once trained. weeksOnPlan: whole weeks in a row with every planned day hit.`,
 			};
 		case "progress":
 			return {
@@ -502,7 +502,7 @@ function liftingModel(r: LiftingResult) {
 				from: r.from,
 				through: r.through,
 				exercises: r.exercises.map((e) => ({ ...e, estimatedMax: peak(e) })),
-				note: "Estimated one-rep max (Epley, sets of 12 reps or fewer), the best a week, in lb; estimatedMax is the window's peak, best the set it came from. Call it an estimated max, stated as given. One short line.",
+				note: "Estimated one-rep max (Epley, sets of 12 reps or fewer), the best a week, in lb; estimatedMax is the window's peak, best the set it came from. It's an estimate, not a max he lifted.",
 			};
 	}
 }

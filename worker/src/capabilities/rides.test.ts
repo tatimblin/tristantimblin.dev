@@ -69,7 +69,7 @@ describe("a night the log missed", () => {
 		expect(m.week[1]).toEqual({ date: "2026-12-08", from: "2026-12-07", miles: expect.any(Number), rides: 2 });
 		expect(m.week.map((d: { date: string }) => d.date)).not.toContain("2026-12-07");
 		expect(m.last7Days).toMatchObject({ rides: 10, daysOff: 1, noRecord: ["2026-12-07"] });
-		expect(m.note).toContain("NOT days off");
+		expect(m.note).toContain("unknown, not days off");
 	});
 	test("no gap, no note", () => {
 		const full = ridesOf(parseRides(CSV.replace("2026-12-08,", "2026-12-07,1126,1714.0,618000\n2026-12-08,")))!;
@@ -129,7 +129,7 @@ describe("a month the log's gaps spill over", () => {
 		const m = cap.toModel(oct);
 		expect(m.month.covers).toEqual({ from: "2026-09-15", to: "2026-10-31" });
 		expect(m.note).toContain("NOT exactly October 2026");
-		expect(m.note).toContain("never compare it with another month");
+		expect(m.note).toContain("nor exact against another month");
 	});
 	test("the span's dates ground", () => {
 		const src = [...cap.facts(oct).map(String), ridesText(oct, { month: "2026-10" })];
@@ -173,7 +173,7 @@ describe("lifetime totals and the log's own", () => {
 			expect(m.month).toEqual({ key, known: false, why });
 			expect(m.week).toBeUndefined();
 			expect(m.note).toContain("give the riding since logStart");
-			expect(m.note).toContain("never give it instead of sinceLogStart");
+			expect(m.note).toContain("never the month's figure");
 			expect(m.lifetime).toMatchObject({ miles: r.miles, rides: 1135 });
 			expect(m.lifetime.about).toMatch(/^Secondary context only/);
 		}
@@ -286,8 +286,8 @@ describe("view best: the days with the most miles", () => {
 		expect(out.data.bestDays.top[0]).toEqual({ date: "2026-09-05", from: "2026-09-03", days: 3, span: true, miles: 8, rides: 4 });
 		expect(out.data.bestDays).toMatchObject({ scope: "since logStart", furthestSingleDay: { date: "2026-09-06", miles: 5, rides: 1 }, daysRidden: 5, unrankedLongGaps: 1 });
 		expect(out.data.logStart).toBe("2026-09-01");
-		expect(out.data.note).toContain('never "ride"');
-		expect(out.data.note).toContain("never as one day's riding");
+		expect(out.data.note).toContain("a day, not a ride");
+		expect(out.data.note).toContain("not one day's riding");
 		expect(out.data.week).toBeUndefined();
 		expect(out.list).toEqual({
 			name: "bike",
@@ -371,7 +371,7 @@ describe("on the test loader: answered, empty, unreachable, refused", () => {
 		expect(out.text).toBe("My ride log is empty right now, so I can't tell you about my riding.");
 		expect(out.widgets).toEqual([]);
 		expect(out.facts).toEqual([]);
-		expect(JSON.parse(out.content).data).toEqual({ note: "No card: the ride log has no rows. Say so; never give a figure." });
+		expect(JSON.parse(out.content).data).toEqual({ note: "No card: the ride log has no rows." });
 	});
 	test("unreachable: the load threw, so the result is null and no card", async () => {
 		const out = await run({}, memoryLoader(() => ""));

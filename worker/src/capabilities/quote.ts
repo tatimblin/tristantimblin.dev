@@ -141,7 +141,7 @@ export const quote = defineCapability({
 	toModel: (r) =>
 		r
 			? {
-					note: "The card under your reply shows these posts, each linked, with its line. Write one short line of your own with no quotation marks: don't repeat them.",
+					note: "The card under your reply shows these lines in full, each linked to its post.",
 					quotes: r.quotes.map((q) => ({
 						slug: q.entry.slug,
 						title: q.entry.title,

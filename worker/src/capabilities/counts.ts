@@ -51,7 +51,7 @@ export function weekWords(period: Period, from: string, to: string, through: str
 export const compared = (c: { label: string; delta: number }) => (c.delta ? `That's ${deltaWords(c.delta, count)} than ${c.label}.` : `That's the same as ${c.label}.`);
 
 /** The note's line for a week or month that isn't over. */
-export const soFar = (unit: "week" | "month") => `The ${unit} isn't over: say "so far".`;
+export const soFar = (unit: "week" | "month") => `The ${unit} isn't over: the count is so far.`;
 
 type Some = Exclude<Counted, None>;
 

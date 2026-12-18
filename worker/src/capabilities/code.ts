@@ -53,7 +53,7 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 	// The last day stored: a one-day read names it.
 	const head = await ctx.load(githubContributions, { days: 1 });
 	const last = head.through;
-	if (!last) return none("My GitHub log is empty right now.", "No card: the Data Worker has no GitHub days stored. Say so; never give a count.");
+	if (!last) return none("My GitHub log is empty right now.", "No card: the Data Worker has no GitHub days stored.");
 	const rolling = period === "last_7_days" || period === "last_30_days";
 	const len = period === "last_30_days" ? 30 : 7;
 	const monday = mondayFor(period, ctx.today);
@@ -65,7 +65,7 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 	if (from > last)
 		return none(
 			`My GitHub log runs through ${shortDate(last)}, so there's nothing in it for ${period === "this_week" ? "this week yet" : `the week of ${shortDate(monday)}`}.`,
-			"No card: the week has no days in the log yet. Say so; never give a count for it.",
+			"No card: the week has no days in the log yet.",
 			[last, monday],
 		);
 	const through = last < to ? last : to;
@@ -99,7 +99,7 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 		...(compare ? { more: compared(compare) } : {}),
 		facts: [from, to, through, last, s.contributions, s.active, ...(s.busiest ? [s.busiest.date, s.busiest.contributions] : []), `${len} days`],
 		note: [
-			"GitHub's contribution calendar: commits, pull requests, issues and reviews, private repositories included. Call them contributions, not commits.",
+			"GitHub's contribution calendar: commits, pull requests, issues and reviews, private repositories included: contributions, not just commits.",
 			`The log is read once a day, early morning Pacific; its last day is ${last}${last === ctx.today ? ", which had barely begun" : ""}.`,
 			...(rolling ? [`A rolling ${len} days ending on the last day stored, compared with the ${len} days before.`] : ["Calendar week, Monday to Sunday."]),
 			...(partial ? [soFar("week")] : []),

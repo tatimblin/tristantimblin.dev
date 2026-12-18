@@ -82,7 +82,7 @@ describe("ask", () => {
 		expect(ev[5]).toEqual({
 			type: "text",
 			id: "t1",
-			delta: "I've ridden 552.3 miles on Bay Wheels bikes over 125 rides. In the last 7 days I rode 12.3 miles.",
+			delta: "I've ridden 552.3 miles on Bay Wheels bikes over 125 rides.",
 			by: "template",
 		});
 		expect(ev[3]).toMatchObject({

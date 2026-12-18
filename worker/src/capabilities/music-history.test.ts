@@ -22,7 +22,7 @@ describe("music_wrapped", () => {
 		const o = await run("music_wrapped", {});
 		expect(o.ok).toBe(true);
 		expect(o.text).toBe(
-			"So far in 2026 I've listened for 41,280 minutes over 12,904 plays. My top artist is The Shins (600 plays) and my top song New Slang by The Shins (98 plays).",
+			"So far in 2026, my top artist is The Shins and my top song New Slang by The Shins.",
 		);
 		expect(o.widgets).toHaveLength(1);
 		const w = o.widgets[0]!;
@@ -47,7 +47,7 @@ describe("music_wrapped", () => {
 	});
 	test("a year the history starts in: says so, never calls it the year", async () => {
 		const o = await run("music_wrapped", { year: 2025 });
-		expect(o.text).toStartWith("I only have my listening history since March 2, 2025, so this isn't all of 2025. From March 2, 2025 to December 31, 2025 I listened");
+		expect(o.text).toStartWith("I only have my listening history since March 2, 2025, so this isn't all of 2025. From March 2, 2025 to December 31, 2025, my top artist was");
 		expect(o.widgets[0]!.data).toMatchObject({ title: "spotify · since Mar 2, 2025", caption: "my listening history starts Mar 2, 2025" });
 		// Every artist is new before the history reaches back: left out.
 		expect((o.widgets[0]!.data as { items: { label: string }[] }).items.map((i) => i.label)).toEqual(["plays", "artists"]);
@@ -159,7 +159,7 @@ describe("music_moments", () => {
 		const o = await run("music_moments", { year: 2025, kinds: ["discoveries", "comebacks", "streaks"] });
 		expect(o.text).toStartWith("I only have my listening history since March 2, 2025, so this isn't all of 2025. I can't tell who's new to me until the rest of my history is in. I can't tell who came back");
 		expect(o.widgets.map((w) => w.kind)).toEqual(["stat"]);
-		expect(JSON.parse(o.content).data.note).toContain("never name any");
+		expect(JSON.parse(o.content).data.note).toContain("Discoveries and comebacks can't be told yet");
 	});
 	test("asks the Data Worker with flat inputs", async () => {
 		const calls: { source: string; tool: string; input: Record<string, unknown> }[] = [];
