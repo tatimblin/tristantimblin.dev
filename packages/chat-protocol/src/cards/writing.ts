@@ -1,6 +1,7 @@
 // kind "writing" v1: what Tristan has written, as one to five rows, the
 // one card for his posts (it replaces list@1 for posts and quote@2 for
-// lines). Each row is a post's month and its title, a link to it, on a
+// lines). Each row is a post's month (or a `lead` said in its place, a
+// read count) and its title, a link to it, on a
 // grid so the titles line up; a row may carry one line of the post, its
 // own words, with the sentence after it (lighter) so the line reads in
 // place. In the browser a row with a slug opens the post in a tray, at the
@@ -25,6 +26,9 @@ export const WritingRow = z.object({
 	/** The post's title, and its date ("2026-02-02", said "Feb 2026"). */
 	title: z.string().check(z.minLength(1)),
 	date: IsoDate,
+	/** Said in the month's place when set: "142 reads" (the readers tool's
+	 *  most-read posts). */
+	lead: z.optional(z.string().check(z.minLength(1))),
 	/** The post on the site, at the line's section when there is a line. */
 	href: HttpsUrl,
 	/** A post (/txt/<slug>/) to open in the tray, and the line's section. */
@@ -50,5 +54,5 @@ export const writing = defineCard({
 	schema: WritingData,
 	// "writing · cars: Connected Vehicles… (Nov 2023): “That logger saw…” (https://…); No Honey… (May 2023, https://…)"
 	text: (d) =>
-		`${d.title}: ${d.rows.map((r) => (r.line ? `${r.title} (${monthYear(r.date)}): “${r.line}” (${r.href})` : `${r.title} (${monthYear(r.date)}, ${r.href})`)).join("; ")}`,
+		`${d.title}: ${d.rows.map((r) => (r.line ? `${r.title} (${r.lead ?? monthYear(r.date)}): “${r.line}” (${r.href})` : `${r.title} (${r.lead ?? monthYear(r.date)}, ${r.href})`)).join("; ")}`,
 });

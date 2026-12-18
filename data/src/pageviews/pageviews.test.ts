@@ -7,6 +7,7 @@ import { client, dateRange, hitsPage, requestChunks, retryDelay, type Get } from
 import { importSQL } from "./import";
 import { snapshot } from "./read";
 import { forSite, knownPaths, type Ledger } from "@whois/domain/pageviews";
+import { PageviewsTop, PageviewsTrend } from "@whois/domain/pageviews-tools";
 import { pageviewsPage, pageviewsTop, pageviewsTrend } from "./tools";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
@@ -290,7 +291,25 @@ describe("tools", () => {
 			{ week: "2026-11-28", visitors: 0 },
 			{ week: "2026-12-05", visitors: 9 },
 		]);
-		expect((await pageviewsTrend(db, { days: "9999" })).days).toBe(365);
+		expect((await pageviewsTrend(db, { days: "9999" })).days).toBe(366);
+	});
+
+	test("all time runs from the first day with a visitor, by week or by month", async () => {
+		const db = await seeded();
+		const week = await pageviewsTrend(db, { days: "all" });
+		// The zero day before counting began (Jul 29) isn't the start.
+		expect(week).toMatchObject({ days: 135, by: "week", from: "2026-07-30", through: "2026-12-11", total: 46 });
+		expect(week.series.reduce((s, r) => s + r.visitors, 0)).toBe(46);
+		expect(await pageviewsTrend(db, { days: "all", by: "month" })).toMatchObject({
+			series: [
+				{ month: "2026-07", visitors: 10 },
+				{ month: "2026-08", visitors: 20 },
+				{ month: "2026-09", visitors: 0 },
+				{ month: "2026-10", visitors: 0 },
+				{ month: "2026-11", visitors: 7 },
+				{ month: "2026-12", visitors: 9 },
+			],
+		});
 	});
 
 	test("one page by path or slug; a miss names the pages it might mean", async () => {
@@ -320,7 +339,7 @@ describe("tools", () => {
 		await expect(pageviewsTop(db, { kind: "home" })).rejects.toBeInstanceOf(BadInput);
 		for (const limit of ["0", "-1", "1.5", "lots"]) await expect(pageviewsTop(db, { limit })).rejects.toBeInstanceOf(BadInput);
 		await expect(pageviewsTrend(db, { days: "abc" })).rejects.toBeInstanceOf(BadInput);
-		await expect(pageviewsTrend(db, { by: "month" })).rejects.toBeInstanceOf(BadInput);
+		await expect(pageviewsTrend(db, { by: "year" })).rejects.toBeInstanceOf(BadInput);
 		await expect(pageviewsPage(db, { path: "" })).rejects.toBeInstanceOf(BadInput);
 		await expect(pageviewsPage(db, { path: "/" })).rejects.toBeInstanceOf(BadInput);
 		await expect(pageviewsPage(db, { path: "/wp-admin/x" })).rejects.toBeInstanceOf(BadInput);
@@ -333,7 +352,21 @@ describe("tools", () => {
 		expect(keys(await pageviewsTrend(empty, {}))).toEqual(keys(await pageviewsTrend(full, {})));
 		expect(await pageviewsTop(empty, {})).toEqual({ window: "30d", kind: "all", from: null, through: null, pages: [] });
 		expect(await pageviewsTrend(empty, {})).toEqual({ days: 30, by: "day", from: null, through: null, total: 0, series: [] });
+		expect(await pageviewsTrend(empty, { days: "all" })).toEqual({ days: 0, by: "day", from: null, through: null, total: 0, series: [] });
 		expect(await pageviewsPage(empty, { path: "mega-desk" })).toEqual({ path: "/txt/mega-desk/", found: false, through: null, candidates: [] });
+	});
+});
+
+describe("contract", () => {
+	test("the tools /ask reads answer in @whois/domain/pageviews-tools' shapes, empty too", async () => {
+		for (const db of [await seeded(), testDB()]) {
+			for (const input of [{}, { days: "all" }, { days: "all", by: "month" }, { days: "366", by: "week" }]) {
+				const t = await pageviewsTrend(db, input);
+				expect(PageviewsTrend.parse(t)).toEqual(t);
+			}
+			const top = await pageviewsTop(db, { window: "all" });
+			expect(PageviewsTop.parse(top)).toEqual(top);
+		}
 	});
 });
 

@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 import * as z from "zod/mini";
-import { body, calendar, CARDS, cardKind, film, list, quote, series, stat, tally, track, wrapped } from ".";
+import { body, calendar, CARDS, cardKind, film, list, quote, series, stat, tally, track, wrapped, writing } from ".";
 import { figureLabel, lineEnds, liveLine } from "./body";
 import { calendarRows, calendarWords, cellOpacity, legendLine } from "./calendar";
 import { FIXTURES, VARIANTS } from "./fixtures";
@@ -274,5 +274,16 @@ describe("calendar@1", () => {
 		expect(calendarWords(VARIANTS["calendar@1"].softball)).toBe("7 won, 3 lost");
 		expect(calendarWords({ rows: [FULL.rows[1]!] })).toBe("5 on");
 		expect(VARIANTS["calendar@1"].bike.rows[1]!.cells.map(cellOpacity)).toEqual([0.7, undefined, 0.48, undefined, 0.85, 0.33, undefined]);
+	});
+});
+
+describe("writing@1", () => {
+	test("a row's lead, when set, is said in its month's place: the readers tool's read counts", () => {
+		const d = VARIANTS["writing@1"].mostRead;
+		expect(writing.schema.safeParse(d).success).toBe(true);
+		expect(writing.text(d)).toBe(
+			"readers · most read, all time: No Honey, We Have a Dashboard at Home (30 reads, https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/); Trie Autocomplete (under 10, https://tristantimblin.dev/demo/trie-autocomplete/)",
+		);
+		expect(writing.schema.safeParse({ ...d, rows: [{ ...d.rows[0], lead: "" }] }).success).toBe(false);
 	});
 });

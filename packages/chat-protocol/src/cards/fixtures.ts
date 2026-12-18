@@ -331,6 +331,23 @@ export const FIXTURES = {
  *  the catalogue (src/pages/design-system.astro) draws each, and
  *  cards.test.ts parses them. */
 export const VARIANTS = {
+	"writing@1": {
+		/** The readers tool's most-read posts: a read count in the month's place. */
+		mostRead: {
+			name: "pageviews",
+			title: "readers · most read, all time",
+			rows: [
+				{
+					title: "No Honey, We Have a Dashboard at Home",
+					date: "2023-05-22",
+					lead: "30 reads",
+					href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/",
+					slug: "no-honey-we-have-a-dashboard-at-home",
+				},
+				{ title: "Trie Autocomplete", date: "2026-11-14", lead: "under 10", href: "https://tristantimblin.dev/demo/trie-autocomplete/" },
+			],
+		},
+	},
 	"series@1": {
 		oneLift: {
 			name: "hevy",
@@ -502,4 +519,4 @@ export const VARIANTS = {
 			],
 		},
 	},
-} satisfies { "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData>; "calendar@1": Record<string, CalendarData>; "tally@1": Record<string, z.input<typeof TallyData>> };
+} satisfies { "writing@1": Record<string, WritingData>; "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData>; "calendar@1": Record<string, CalendarData>; "tally@1": Record<string, z.input<typeof TallyData>> };

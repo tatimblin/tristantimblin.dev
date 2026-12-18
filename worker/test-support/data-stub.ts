@@ -10,7 +10,8 @@
 // on Sep 1, 2026; three films seen at AMC (the oldest with no poster or IMDb
 // id) and one booked six days ahead; a listening history from Mar 2, 2025
 // (MUSIC_SINCE), so this year is whole, last year is in part and 2009
-// isn't there at all.
+// isn't there at all; site visitors counted from Jul 30, 2026 (PV_SINCE),
+// the most on Mondays, through yesterday.
 
 import { addDays, mondayOf } from "@whois/domain/time";
 import { isPlanned } from "@whois/domain/hevy";
@@ -209,6 +210,57 @@ function githubContributions(today: string, n: number) {
 	};
 }
 
+/** Site visitors a day by weekday (Sun–Sat), counted from PV_SINCE. */
+const VISITS = [2, 9, 6, 5, 6, 4, 3];
+const PV_SINCE = "2026-07-30";
+
+/** pageviews `trend`, as data/src/pageviews/tools.ts answers it: through
+ *  yesterday, the last `days` days or all of them, by day, week or month. */
+function pageviewsTrend(today: string, input: Record<string, unknown>) {
+	const until = addDays(today, -1);
+	const all = input.days === "all";
+	const days = all ? Math.round((Date.parse(until) - Date.parse(PV_SINCE)) / 864e5) + 1 : Math.min(Number(input.days ?? 30), 366);
+	const by = String(input.by ?? (days > 90 ? "week" : "day"));
+	const from = all ? PV_SINCE : addDays(until, -(days - 1));
+	const rows: { date: string; visitors: number }[] = [];
+	for (let d = from; d <= until; d = addDays(d, 1)) if (d >= PV_SINCE) rows.push({ date: d, visitors: VISITS[weekday(d)]! });
+	const total = rows.reduce((t, r) => t + r.visitors, 0);
+	if (by === "day") return { days, by, from, through: until, total, series: rows };
+	const buckets = new Map<string, number>();
+	for (const r of rows) {
+		const back = Math.floor((Date.parse(until) - Date.parse(r.date)) / (7 * 864e5));
+		const key = by === "month" ? r.date.slice(0, 7) : addDays(until, -(back * 7 + 6));
+		buckets.set(key, (buckets.get(key) ?? 0) + r.visitors);
+	}
+	return { days, by, from, through: until, total, series: [...buckets].map(([k, visitors]) => (by === "month" ? { month: k, visitors } : { week: k, visitors })) };
+}
+
+/** pageviews `top`: the stand-in's most-read posts and demos by window. */
+const TOP: Record<string, { path: string; reads: number }[]> = {
+	"7d": [
+		{ path: "/txt/subhumans/", reads: 4 },
+		{ path: "/txt/why-i-joined-fisker/", reads: 3 },
+	],
+	"30d": [
+		{ path: "/txt/why-i-joined-fisker/", reads: 12 },
+		{ path: "/txt/subhumans/", reads: 10 },
+		{ path: "/demo/trie-autocomplete/", reads: 7 },
+	],
+	all: [
+		{ path: "/txt/no-honey-we-have-a-dashboard-at-home/", reads: 30 },
+		{ path: "/txt/why-i-joined-fisker/", reads: 22 },
+		{ path: "/txt/subhumans/", reads: 16 },
+		{ path: "/demo/trie-autocomplete/", reads: 7 },
+	],
+};
+function pageviewsTop(today: string, input: Record<string, unknown>) {
+	const window = String(input.window ?? "30d");
+	const until = addDays(today, -1);
+	const pages = (TOP[window] ?? TOP["30d"]!).slice(0, Number(input.limit ?? 5));
+	const span = { "7d": 7, "30d": 30, "90d": 90, "365d": 365 }[window];
+	return { window, kind: input.kind ?? "all", from: span ? addDays(until, -(span - 1)) : PV_SINCE, through: until, pages };
+}
+
 /** Days he rides in the stand-in: Mon, Wed, Fri. The log's first day. */
 const RIDES = new Set([1, 3, 5]);
 const LOG_SINCE = "2026-09-01";
@@ -394,6 +446,8 @@ const TOOLS: Record<string, Tool> = {
 		const all = amcSeen(today);
 		return { total: all.length, films: all.slice(0, Number(i.limit ?? 10)) };
 	},
+	"pageviews.trend": (i, today) => pageviewsTrend(today, i),
+	"pageviews.top": (i, today) => pageviewsTop(today, i),
 	"amc.upcoming": (_, today) => ({ films: [amcFilm(today, -6, "Avatar: Fire and Ash", "Sci-Fi", "tt1757678", "https://image.tmdb.org/t/p/w185/stub-avatar.jpg")] }),
 };
 
@@ -415,6 +469,8 @@ const EMPTY: Record<string, Tool> = {
 	...bikeTools(() => []),
 	"amc.recent": () => ({ total: 0, films: [] }),
 	"amc.upcoming": () => ({ films: [] }),
+	"pageviews.trend": (i) => ({ days: i.days === "all" ? 0 : Number(i.days ?? 30), by: String(i.by ?? "day"), from: null, through: null, total: 0, series: [] }),
+	"pageviews.top": (i) => ({ window: i.window ?? "30d", kind: i.kind ?? "all", from: null, through: null, pages: [] }),
 };
 
 /** The Spotify feed's stand-in track. */

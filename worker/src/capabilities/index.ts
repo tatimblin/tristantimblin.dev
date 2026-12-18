@@ -15,7 +15,8 @@ import { posts } from "./posts";
 import { profile } from "./profile";
 import { configurePrompt } from "./prompt";
 import { quote } from "./quote";
+import { readersCap } from "./readers";
 import { setTheme } from "./theme";
 import { writing } from "./writing";
 
-export const REGISTRY = defineRegistry([bikeRides, nowPlaying, musicWrappedCap, musicStatsCap, musicMomentsCap, profile, lifting, codeCap, movies, posts, writing, quote, cursiveCap, setTheme, configurePrompt]);
+export const REGISTRY = defineRegistry([bikeRides, nowPlaying, musicWrappedCap, musicStatsCap, musicMomentsCap, profile, lifting, codeCap, movies, posts, writing, quote, readersCap, cursiveCap, setTheme, configurePrompt]);
