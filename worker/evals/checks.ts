@@ -39,7 +39,7 @@ const TOLD = [REGISTRY.help(), ...REGISTRY.topics()];
  *  - `limit`: a rate, budget or turns refusal, no model;
  *  - `error`: "couldn't come up with an answer", or the stream broke;
  *  - `off`: the Worker's AI isn't on. */
-export type Used = "model" | "template" | "decline" | "help" | "limit" | "error" | "off";
+export type Used = "model" | "template" | "card" | "decline" | "help" | "limit" | "error" | "off";
 
 /** A substring (any case) or a pattern. */
 export type Pattern = string | RegExp;
@@ -200,11 +200,12 @@ export function usedOf(v: TurnView, ran: Ran[], logged?: string): Used {
 	if (v.errors.length || !v.done) return "error";
 	if (v.text === NO_ANSWER) return "error";
 	if (v.headings.some((h) => HELP_HEADING.test(h))) return "help";
-	if (logged === "decline" || logged === "model" || logged === "template") return logged;
+	if (logged === "decline" || logged === "model" || logged === "template" || logged === "card") return logged;
 	if (v.headings.some((h) => SHRUG_HEADING.test(h))) return "decline";
 	// Every tool re-run, and the words are exactly their templates.
 	const all = v.tools.filter((t) => t.state === "done").length === ran.length;
 	if (ran.length && all && v.text === templateText(ran)) return "template";
+	if (ran.length && all && !v.text && v.widgets.length) return "card";
 	return "model";
 }
 

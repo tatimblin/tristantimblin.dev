@@ -38,7 +38,9 @@
 // may not call any), DEADLINE_MS for the whole turn, and IDLE_MS between
 // two events of a stream (the first token included). Past any of them, or
 // on a refusal, a cut-off (max_tokens), an empty reply or an API error, the
-// turn ends: with the sentences already shown if there are any; otherwise
+// turn ends: with the sentences already shown if there are any; with the
+// cards alone when the model chose no words after tools that all drew one;
+// otherwise
 // with the template sentences of the tools that ran (each capability's
 // `toText`), or, with no tools run, the fixed shrug (or "couldn't answer"
 // when the model failed). An API error before any tool or word is asked
@@ -523,11 +525,15 @@ function markCache(st: State, results: Anthropic.Beta.BetaToolResultBlockParam[]
 	st.marked = [b];
 }
 
+/** A reply the model ended with no words, after tools that all ran and
+ *  drew a card: the card is the answer, with no template under it. */
+const cardOnly = (st: State) => st.reason === "empty" && !st.released && st.t.drew === true && st.ran.length > 0 && st.ran.every((r) => r.ok);
+
 /** The turn's `claude_reply` log line: counts and reasons, never words. */
 function replyLine(st: State): string {
 	return JSON.stringify({
 		event: "claude_reply",
-		used: st.released ? "model" : st.declined ? "decline" : "template",
+		used: st.released ? "model" : st.declined ? "decline" : cardOnly(st) ? "card" : "template",
 		...(st.reason ? { reason: st.reason } : {}),
 		...(st.declined ? { declined: st.declined } : {}),
 		...(st.bad ? { ungrounded: st.bad } : {}),
@@ -554,6 +560,12 @@ async function* ending(st: State): AsyncGenerator<AskEvent> {
 	}
 	if (st.wantsHelp) return yield* help(t);
 	if (st.declined && !ran.length) return yield* shrug(t);
+	// The card says it all: no words, by choice, after tools that all ran
+	// and drew their cards.
+	if (cardOnly(st)) {
+		yield followups(t, ran);
+		return yield { type: "done" };
+	}
 	if (ran.some((r) => !r.refused)) {
 		// The template speaks: what it quotes, the late card shows.
 		yield* lateWidget(t, ran);

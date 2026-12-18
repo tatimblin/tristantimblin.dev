@@ -49,7 +49,7 @@ describe("historyMessages", () => {
 	test("questions fenced, the answers as shown, an empty one never empty, no thinking", () => {
 		expect(msgs[0]!.content).toBe(fenced("how far have you biked?"));
 		expect(blocks(msgs[3]!)).toMatchObject([{ type: "text", text: "I've ridden 1,731.8 miles." }]);
-		expect(blocks(msgs[7]!)[0]!.text).toBe("(no answer)");
+		expect(blocks(msgs[7]!)[0]!.text).toBe("(no words: the card answered)");
 		expect(JSON.stringify(msgs)).not.toContain("thinking");
 	});
 	test("one cache breakpoint, on the history's last block", () => {

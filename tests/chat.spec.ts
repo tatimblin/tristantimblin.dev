@@ -704,6 +704,16 @@ test.describe("/chat", () => {
 		expect(await page.evaluate(() => (window as { __said?: string[] }).__said)).toEqual(["Tristan: I rode 40 miles this year. bay wheels · lifetime: 40 mi."]);
 	});
 
+	test("an answer can be the card alone: no words, the card, and the prompt back", async ({ page }) => {
+		await stubWorker(page, STREAM.filter((e) => e.type !== "text"));
+		await open(page);
+		await askTyped(page, "how far have you biked?");
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(log(page).getByText("bay wheels · lifetime")).toBeVisible();
+		await expect(page.getByRole("status")).toHaveText("Tristan: bay wheels · lifetime: 40 mi.");
+		await expect(page.locator(".chat-input")).toBeEditable();
+	});
+
 	test("a hanging Worker: the page gives up within seconds, says so, and tries again on the next question", async ({ page }) => {
 		const asked: string[] = [];
 		// Never answered.
