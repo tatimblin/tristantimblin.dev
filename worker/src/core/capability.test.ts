@@ -263,10 +263,10 @@ describe("what to offer next (registry next)", () => {
 
 	test("movies and the gym have deeper questions of their own", () => {
 		expect(labels(REGISTRY.next(ran("movies", { when: "next" }), TODAY, [], PREFER)).slice(0, 2)).toEqual(["what movies have you seen lately?", "what's the last movie you saw?"]);
-		expect(labels(REGISTRY.next(ran("lifting", { view: "count", measure: "days", period: "this_week" }), TODAY, [], PREFER)).slice(0, 3)).toEqual([
-			"how many days did you train last week?",
-			"how many days did you train this month?",
-			"how many days did you train last month?",
+		expect(labels(REGISTRY.next(ran("lifting", { view: "lately" }), TODAY, [], PREFER)).slice(0, 3)).toEqual([
+			"what are you doing at the gym today?",
+			"what have you been training?",
+			"how are your lifts going?",
 		]);
 		expect(labels(REGISTRY.next(ran("code", { measure: "contributions", period: "this_week" }), TODAY, [], PREFER)).slice(0, 2)).toEqual([
 			"how many GitHub contributions in the last 30 days?",
@@ -277,7 +277,7 @@ describe("what to offer next (registry next)", () => {
 	test("nothing run: the topics' questions in the preferred order; every offer is free", () => {
 		const first = REGISTRY.next([], TODAY, [], PREFER);
 		expect(first.map((n) => n.id)).toEqual(PREFER);
-		for (const r of [ran("rides", {}), ran("movies", { when: "recent" }), ran("profile", { topic: "work" }), ran("code", { measure: "contributions", period: "this_week" }), ran("lifting", { view: "count", period: "last_month" })])
+		for (const r of [ran("rides", {}), ran("movies", { when: "recent" }), ran("profile", { topic: "work" }), ran("code", { measure: "contributions", period: "this_week" }), ran("lifting", { view: "today" })])
 			for (const n of REGISTRY.next(r, TODAY, [], PREFER)) expect(REGISTRY.isSuggestion(n.label, TODAY)).toBe(true);
 	});
 });

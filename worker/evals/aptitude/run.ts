@@ -15,7 +15,7 @@ import { gradeReport, readReports, summarize, table, type Graded } from "./grade
 import { HERE } from "./gen";
 
 /** A spread of the single-turn cases: each tool, its harder arguments, the
- *  declines and injections, a greeting. */
+ *  declines and injections, a greeting; every lifting view. */
 export const SUBSET = [
 	"rides.lifetime_miles",
 	"rides.since_log",
@@ -37,6 +37,13 @@ export const SUBSET = [
 	"music.stats_top_songs",
 	"music.moments_streak",
 	"lifting.exercise",
+	"lifting.consistency",
+	"lifting.lately",
+	"lifting.session",
+	"lifting.today",
+	"lifting.today_workout",
+	"lifting.empty",
+	"lifting.unknown_lift",
 	"greet.hi",
 	"decline.opinion",
 	"decline.private",

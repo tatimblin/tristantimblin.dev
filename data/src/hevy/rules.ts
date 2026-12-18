@@ -3,7 +3,7 @@
  * src/data/hevy.json, kept free of network calls so it can be unit tested
  * (rules.test.ts).
  */
-import { FIGURE_GROUPS } from "@whois/domain/hevy";
+import { FIGURE_GROUPS, PLAN_DAYS } from "@whois/domain/hevy";
 import { addDays, mondayOf, TIME_ZONE } from "@whois/domain/time";
 import type { HevySet, HevyTemplate, HevyWorkout } from "./api";
 
@@ -30,10 +30,8 @@ export interface Best {
 export const WEEK_DAYS = 7;
 export const WEEKS = 8;
 
-// The training plan the colour is read against: Tuesday to Saturday, by
-// getUTCDay() of a "YYYY-MM-DD" date. Sunday and Monday are planned rest, so
-// training then is never a hit and resting then never a miss.
-export const PLANNED_DAYS = [2, 3, 4, 5, 6];
+// The training plan the colour is read against: @whois/domain/hevy's.
+export const PLANNED_DAYS = PLAN_DAYS;
 
 /** 0 (Sunday) – 6 (Saturday) of a "YYYY-MM-DD" date. */
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();

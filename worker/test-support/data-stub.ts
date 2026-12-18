@@ -13,6 +13,7 @@
 // isn't there at all.
 
 import { addDays, mondayOf } from "@whois/domain/time";
+import { isPlanned } from "@whois/domain/hevy";
 import { FIGURE_GROUPS, heatLevel, layerOpacity } from "@whois/domain/hevy-figure";
 import { bikeBest, bikeMonths, bikeTotals, bikeWeek, parseRides, type LogDay } from "@whois/domain/bike-rules";
 import { memoryLoader, type DataService, type Load } from "../src/core/source";
@@ -26,33 +27,6 @@ type Tool = (input: Record<string, unknown>, today: string) => unknown;
 
 /** Days he trains in the stand-in: Tue, Wed, Thu, Sat. */
 const TRAINS = new Set([2, 3, 4, 6]);
-/** Planned days: Tuesday to Saturday (data/src/hevy: PLANNED_DAYS). */
-const PLANNED = new Set([2, 3, 4, 5, 6]);
-
-function hevyWeeks(today: string, n: number) {
-	const through = addDays(today, -1);
-	const first = addDays(mondayOf(through), -(n - 1) * 7);
-	const weeks = Array.from({ length: n }, (_, i) => {
-		const from = addDays(first, i * 7);
-		const days = Array.from({ length: 7 }, (_, k) => addDays(from, k)).filter((d) => d <= through);
-		const trained = days.filter((d) => TRAINS.has(weekday(d)));
-		const planned = days.filter((d) => PLANNED.has(weekday(d)));
-		return {
-			from,
-			through: addDays(from, 6),
-			daysElapsed: days.length,
-			daysTrained: trained.length,
-			workouts: trained.length,
-			workSets: trained.length * 18,
-			effort: trained.length * 1.5,
-			plannedDays: planned.length,
-			plannedDaysHit: planned.filter((d) => TRAINS.has(weekday(d))).length,
-			days: trained.map((day) => ({ day, workouts: 1, workSets: 18 })),
-		};
-	});
-	return { through, plan: "Tuesday to Saturday", weeks };
-}
-
 /** The stand-in's lifts by training weekday: Tuesday push, Wednesday pull,
  *  Thursday shoulders and abs, Saturday legs. Each lift: its Hevy title,
  *  groups, work sets, and (weighted ones) the first week's estimated max
@@ -103,14 +77,21 @@ function dayGroups(day: string) {
 	return [...sets].sort((a, b) => b[1].sets - a[1].sets || a[0].localeCompare(b[0]));
 }
 
-/** hevy `session({ ago })`: the `ago`th training day back from yesterday; never live. */
-function hevySession(today: string, ago: number) {
-	const day = trainedDays(today, addDays(today, -7 * 12))[ago];
+/** Each training weekday's workout title. */
+const TITLES: Record<number, string> = { 2: "Push day", 3: "Pull day", 4: "Shoulders and abs", 6: "Leg day" };
+
+/** hevy `session({ ago, weekday? })`: the `ago`th training day back from
+ *  yesterday (on `weekday` if given); never live. The newest Saturday's set
+ *  a new squat best (lately's record). */
+function hevySession(today: string, ago: number, wd: number | null) {
+	const days = trainedDays(today, addDays(today, -7 * 12));
+	const day = (wd === null ? days : days.filter((d) => weekday(d) === wd))[ago];
 	if (!day) return { session: null };
 	const lifts = LIFTS[weekday(day)]!;
 	return {
 		session: {
 			day,
+			title: TITLES[weekday(day)]!,
 			endedMinutesAgo: null,
 			minutes: 62,
 			exercises: lifts.length,
@@ -119,6 +100,7 @@ function hevySession(today: string, ago: number) {
 			volume: lifts.reduce((s, l) => s + (l.max ? l.sets * Math.round((l.max * 2) / 3) * 8 : 0), 0),
 			groups: dayGroups(day).map(([group, g]) => ({ group, sets: g.sets, role: g.primary ? ("primary" as const) : ("secondary" as const) })),
 			lifts: lifts.map((l) => ({ name: l.name, sets: l.sets })),
+			best: day === days.find((d) => weekday(d) === 6) ? { name: "Squat (Barbell)", max: 275, previous: 270 } : null,
 		},
 	};
 }
@@ -136,7 +118,7 @@ function hevyLately(today: string, weeks: number) {
 	const first = addDays(mondayOf(today), -(weeks - 1) * 7);
 	const days = Array.from({ length: weeks * 7 }, (_, i) => {
 		const day = addDays(first, i);
-		return { day, planned: PLANNED.has(weekday(day)), trained: day < today && TRAINS.has(weekday(day)) };
+		return { day, planned: isPlanned(day), trained: day < today && TRAINS.has(weekday(day)) };
 	});
 	const counted = days.filter((d) => d.planned && d.day < today);
 	return {
@@ -166,9 +148,6 @@ function hevyMuscles(today: string, days: number) {
 	return { from, through, groups: [...sets].map(([group, n]) => ({ group, sets: n, percent: Math.round((n / total) * 100) })) };
 }
 
-/** What "bench" and the like mean (data/src/hevy/tools.ts ALIASES). */
-const LIFT_ALIASES: Record<string, string> = { bench: "bench press (barbell)", squat: "squat (barbell)", deadlift: "deadlift (barbell)", ohp: "overhead press (barbell)", "overhead press": "overhead press (barbell)" };
-
 /** hevy `progress`: each weighted lift's weekly max, up 5 lb every 4 weeks;
  *  its best set the heaviest week's, for 6. Through yesterday. */
 function hevyProgress(today: string, i: Record<string, unknown>) {
@@ -177,11 +156,7 @@ function hevyProgress(today: string, i: Record<string, unknown>) {
 	const through = addDays(today, -1);
 	const from = addDays(mondayOf(through), -(n - 1) * 7);
 	const all = Object.entries(LIFTS).flatMap(([wd, ls]) => ls.filter((l) => l.max).map((l) => ({ ...l, wd: Number(wd) })));
-	const asked = typeof i.exercise === "string" ? i.exercise.trim().toLowerCase() : "";
-	const want = LIFT_ALIASES[asked] ?? asked;
-	const picked = asked ? all.filter((l) => [l.name.toLowerCase(), l.name.toLowerCase().replace(/ \(.*\)$/, "")].includes(want)) : all;
-	if (asked && !picked.length) return { from, through, exercises: [], unknown: String(i.exercise).trim() };
-	const exercises = picked
+	const exercises = all
 		.map((l) => {
 			const weeks: { from: string; max: number }[] = [];
 			for (let k = 0; k < n; k++) {
@@ -202,9 +177,15 @@ function hevyProgress(today: string, i: Record<string, unknown>) {
 			};
 		})
 		.filter((e) => e.weeks.length)
-		.sort((a, b) => b.weeks.length - a.weeks.length || a.name.localeCompare(b.name))
-		.slice(0, asked ? 1 : limit);
-	return { from, through, exercises };
+		.sort((a, b) => b.weeks.length - a.weeks.length || a.name.localeCompare(b.name));
+	// As data/src/hevy/tools.ts: the title, with or without its "(…)", else
+	// the first with the name's words; "ohp" spelled out.
+	const asked = typeof i.exercise === "string" ? i.exercise.trim().toLowerCase() : "";
+	if (!asked) return { from, through, exercises: exercises.slice(0, limit) };
+	const want = asked === "ohp" ? "overhead press" : asked;
+	const bare = (t: string) => t.toLowerCase().replace(/\s*\(.*\)$/, "");
+	const one = exercises.find((e) => [e.name.toLowerCase(), bare(e.name)].includes(want)) ?? exercises.find((e) => bare(want).split(/\s+/).every((w) => new RegExp(`\\b${w}\\b`).test(e.name.toLowerCase())));
+	return one ? { from, through, exercises: [one] } : { from, through, exercises: [], unknown: String(i.exercise).trim() };
 }
 
 /** Contributions on a day in the stand-in: weekdays only, by weekday
@@ -403,9 +384,8 @@ const TOOLS: Record<string, Tool> = {
 	"music.stats": musicStatsTool,
 	"music.moments": musicMomentsTool,
 	"music.history": musicHistoryTool,
-	"hevy.weeks": (i, today) => hevyWeeks(today, Number(i.weeks ?? 8)),
 	"hevy.muscles": (i, today) => hevyMuscles(today, Number(i.days ?? 28)),
-	"hevy.session": (i, today) => hevySession(today, Number(i.ago ?? 0)),
+	"hevy.session": (i, today) => hevySession(today, Number(i.ago ?? 0), i.weekday === undefined ? null : Number(i.weekday)),
 	"hevy.lately": (i, today) => hevyLately(today, Number(i.weeks ?? 4)),
 	"hevy.progress": (i, today) => hevyProgress(today, i),
 	"github.contributions": (i, today) => githubContributions(today, Number(i.days ?? 30)),
@@ -427,7 +407,6 @@ const EMPTY: Record<string, Tool> = {
 		return { ...musicMomentsTool({ ...i, year: 1999 }, today), year, from: `${year}-01-01`, to: `${year}-01-01`, since: null };
 	},
 	"music.history": () => ({ since: null, track: null, artist: null }),
-	"hevy.weeks": () => ({ through: null, plan: "Tuesday to Saturday", weeks: [] }),
 	"hevy.muscles": () => ({ from: null, through: null, groups: [] }),
 	"hevy.session": () => ({ session: null }),
 	"hevy.lately": (i) => ({ through: null, weeks: Number(i.weeks ?? 4), groups: [], days: [], plannedDays: 0, plannedDaysHit: 0, weeksOnPlan: 0, record: null }),

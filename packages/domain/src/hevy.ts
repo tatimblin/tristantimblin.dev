@@ -6,35 +6,15 @@
 import { z } from "zod";
 import { IsoDay } from "./schema";
 
-export const HevyWeek = z.object({
-	/** Monday and Sunday of the week. */
-	from: IsoDay,
-	through: IsoDay,
-	/** Days of it through the answer's `through` (7 for a past week). */
-	daysElapsed: z.number().int().min(0).max(7),
-	daysTrained: z.number().int().min(0),
-	workouts: z.number().int().min(0),
-	workSets: z.number().int().min(0),
-	effort: z.number(),
-	/** Planned days (Tuesday to Saturday) among the days elapsed, and how many had a workout. */
-	plannedDays: z.number().int().min(0),
-	plannedDaysHit: z.number().int().min(0),
-	/** The days of it with a workout, oldest first: a calendar month is
-	 *  counted from these. Optional: a Data Worker deployed before it has none. */
-	days: z.array(z.object({ day: IsoDay, workouts: z.number().int().min(1), workSets: z.number().int().min(0) })).optional(),
-});
-export type HevyWeek = z.infer<typeof HevyWeek>;
-
-/** hevy `weeks`. An empty DB answers the same keys, `through` null, no weeks. */
-export const HevyWeeks = z.object({
-	/** The last day counted: yesterday, Pacific (nothing says he's at the
-	 *  gym today); null before the first sync. */
-	through: IsoDay.nullable(),
-	plan: z.string(),
-	/** Calendar weeks, Monday to Sunday, oldest first; none before the first sync. */
-	weeks: z.array(HevyWeek),
-});
-export type HevyWeeks = z.infer<typeof HevyWeeks>;
+/** His training plan, the one definition (the homepage card, the tools,
+ *  /chat): Tuesday to Saturday, by getUTCDay() of a "YYYY-MM-DD" day.
+ *  Sunday and Monday are rest: training then is never a hit, resting never a miss. */
+export const PLAN_DAYS: readonly number[] = [2, 3, 4, 5, 6];
+export const PLAN = "Tuesday to Saturday";
+/** 0 (Sunday) to 6 (Saturday) of a "YYYY-MM-DD" day. */
+export const weekdayOf = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
+/** Whether a "YYYY-MM-DD" day is a planned one. */
+export const isPlanned = (day: string) => PLAN_DAYS.includes(weekdayOf(day));
 
 /** hevy `muscles`: work sets by Hevy muscle group over the last `days` days
  *  (primary in full, secondaries half), each with its share of the whole. */
@@ -46,28 +26,15 @@ export const HevyMuscles = z.object({
 });
 export type HevyMuscles = z.infer<typeof HevyMuscles>;
 
-/** hevy `latest`: the newest workout for the hour after it ends, else null. */
-export const HevyLatest = z.object({
-	workout: z
-		.object({
-			endedMinutesAgo: z.number().int().min(0),
-			minutes: z.number().int().min(0),
-			exercises: z.number().int().min(0),
-			workSets: z.number().int().min(0),
-			/** Work sets by Hevy muscle group, most first: primary in full, secondaries half. */
-			groups: z.array(z.object({ group: z.string(), sets: z.number() })),
-		})
-		.nullable(),
-});
-export type HevyLatest = z.infer<typeof HevyLatest>;
-
 /** hevy `session`: one workout, `ago` back from the newest (today's
- *  included), else null. */
+ *  included; with `weekday`, the newest on that weekday), else null. */
 export const HevySession = z.object({
 	session: z
 		.object({
 			day: IsoDay,
-			/** Minutes since it ended, for the hour after (as `latest`); else null. */
+			/** The workout's own title in Hevy ("Leg day"); null when it has none. */
+			title: z.string().nullable(),
+			/** Minutes since it ended, for the hour after; else null. */
 			endedMinutesAgo: z.number().int().min(0).nullable(),
 			minutes: z.number().int().min(0),
 			exercises: z.number().int().min(0),
@@ -75,11 +42,14 @@ export const HevySession = z.object({
 			/** Total lifted, whole lb: weight × reps over the work sets with a
 			 *  weight; bodyweight and duration sets add nothing. */
 			volume: z.number().int().min(0),
-			/** Work sets by Hevy muscle group, most first, as `latest`; role is
-			 *  the group's strongest credit in it. */
+			/** Work sets by Hevy muscle group, most first: primary in full,
+			 *  secondaries half; role is the group's strongest credit in it. */
 			groups: z.array(z.object({ group: z.string(), sets: z.number(), role: z.enum(["primary", "secondary"]) })),
 			/** Exercise names (Hevy titles) and their work sets, in order. */
 			lifts: z.array(z.object({ name: z.string(), sets: z.number().int().min(0) })),
+			/** A lift it set a new all-time best estimated max on (the biggest
+			 *  gain), in whole lb, over the best before it; else null. */
+			best: z.object({ name: z.string(), max: z.number().int(), previous: z.number().int() }).nullable(),
 		})
 		.nullable(),
 });

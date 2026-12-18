@@ -332,19 +332,6 @@ export const FIXTURES = {
  *  cards.test.ts parses them. */
 export const VARIANTS = {
 	"series@1": {
-		weeks: {
-			name: "hevy",
-			title: "gym · last 8 weeks",
-			headline: { display: "3.9", unit: "days a week" },
-			stats: [
-				{ label: "planned days", display: "30/40" },
-				{ label: "weeks on plan", display: "2" },
-			],
-			series: [{ label: "planned days hit", points: weekly("2026-10-19", [4, 4, 4, 3, 4, 1, 5, 5]) }],
-			mode: "columns",
-			target: 5,
-			caption: "Oct 19 – Dec 13",
-		},
 		oneLift: {
 			name: "hevy",
 			title: "gym · deadlift",
@@ -356,7 +343,7 @@ export const VARIANTS = {
 	"body@1": {
 		session: {
 			name: "hevy",
-			title: "gym · today",
+			title: "gym · today · leg day",
 			groups: [
 				{ group: "quadriceps", level: 1 },
 				{ group: "hamstrings", level: 1 },
@@ -367,10 +354,29 @@ export const VARIANTS = {
 			legend: [
 				{ label: "worked", value: "quads, hamstrings, glutes, calves", hot: true },
 				{ label: "a little", value: "abs" },
+				{ label: "new best", value: "landmine squat 187 lb", hot: true },
 			],
-			stats: [{ label: "work sets", display: "19" }],
+			stats: [
+				{ label: "work sets", display: "19" },
+				{ label: "time", display: "34 min" },
+			],
 			live: { endedMinutesAgo: 35 },
 			caption: "Dec 16",
+		},
+		/** What he usually does on today's weekday, not done: lifting `today` before it's saved. */
+		usual: {
+			name: "hevy",
+			title: "gym · thursdays · shoulders and abs",
+			groups: [
+				{ group: "shoulders", level: 1 },
+				{ group: "abdominals", level: 1 },
+				{ group: "triceps", level: 0.55 },
+			],
+			legend: [
+				{ label: "usually", value: "shoulders, abs", hot: true },
+				{ label: "a little", value: "triceps" },
+			],
+			caption: "Dec 10",
 		},
 		lately: {
 			name: "hevy",

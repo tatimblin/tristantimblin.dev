@@ -209,28 +209,29 @@ does.
   environment), as if it had always run. Private tables keep every workout and every set
   (`hevy_workouts`, `hevy_sets`, `hevy_templates`), for future cards; the
   snapshot runs `src/hevy/rules.ts` `summarise()` on them, aggregates
-  only. Tools (`src/hevy/tools.ts`), through yesterday: `weeks` (`weeks`, 1
-  to 26; each week with its days trained, so /chat counts a calendar month
-  from them; its answer's schema is `packages/domain/src/hevy.ts`, which /ask
-  parses it with), `muscles` (`days`, 7 to 90, a `from`/`through` range)
-  and `status`. An empty DB answers the same keys with `through` null:
-  `muscles` with no groups, `weeks` with no weeks. Four reach
-  today, schemas beside `HevyWeeks`: `latest` (`HevyLatest`), the newest
-  workout for the hour after it ends, as minutes ago, its length and its
-  work sets by muscle group, else `workout: null`; `session` (`ago`, 0 to 30: the newest workout that has ended
-  and back; its day, groups with their role, and its lifts by exercise
-  name; its volume, total lb lifted; `endedMinutesAgo` while live as `latest`), `lately` (`weeks`, 2 to 8,
-  default 4: the muscle figure as the homepage lights it today, in its
-  three heat steps; every day of those calendar weeks through this
-  Sunday, planned and trained; planned days hit and weeks on plan; and `record`,
-  the newest all-time best estimated max set in the last 14 days, in lb,
-  else null); and `progress` (`exercise`, a
-  Hevy title or an alias like "bench", falling back to its most trained
-  variant when it has no sets in the window, so "squat" finds Landmine
-  Squat; `weeks`, 4 to 52; `limit`, 1 to 6:
-  weighted lifts' best Epley estimated max per week, the best set and the
-  gain, in whole lb). Exercise names and those lb are public; times of
-  day, workout titles and ids are not.
+  only. Tools (`src/hevy/tools.ts`; their answers' schemas are
+  `packages/domain/src/hevy.ts`, which /ask parses them with, beside the
+  plan, Tuesday to Saturday): `muscles` (`days`, 7 to 90, through
+  yesterday) and `status`; `session` (`ago`, 0 to 30, from the newest
+  workout that has ended, today's included; `weekday`, 0 to 6, the newest
+  on that weekday: his usual for it; its day, title, minutes, groups with
+  their role, lifts, volume in lb, `best`, a new all-time best estimated max
+  it set, and `endedMinutesAgo` for the hour after), `lately` (`weeks`, 2
+  to 8, default 4: the muscle figure as the homepage lights it today;
+  every day of those calendar weeks, planned and trained; planned days hit
+  and weeks on plan; `record`, the newest new best in the last 14 days) and
+  `progress` (`exercise`, one of the lifts done in the window: its title,
+  with or without its "(…)", else the most trained whose title has the
+  name's words, "ohp" and "rdl" spelled out; `weeks`, 4 to 52; `limit`, 1
+  to 6: weighted lifts' best Epley estimated max per week, the best set
+  and the gain, in whole lb). An empty DB answers the same keys with
+  `through` (or `session`) null. Exercise names, workout titles and those
+  lb are public; times of day and ids are not.
+  The morning run reads the card's window (edits, deletions). While he's
+  likely at the gym (the table above) the `recent` job reads only Hevy's
+  newest page, writes what's new or edited and any template it lacks,
+  and skips the snapshot; once D1 holds a workout from today it stops
+  without a request.
 - **github** (`src/github/`, secret `GITHUB_TOKEN`). The GraphQL API
   (`api.ts`, which refuses an empty calendar: a broken token reads as one)
   gives two years of contribution days, commits by repository, the past

@@ -820,31 +820,6 @@
 	justify-items: end;
 	font-variant-numeric: tabular-nums;
 }
-/* Columns mode: each column bottom-up, its label under it. */
-.chat-page .chat-cols {
-	--cols-cell: 0.72em;
-	--cols-square: 0.56em;
-	display: flex;
-	gap: 1.4ch;
-	align-items: end;
-}
-.chat-page .chat-cols__col {
-	display: flex;
-	flex-direction: column-reverse;
-	align-items: center;
-	gap: calc(var(--cols-cell) - var(--cols-square));
-}
-.chat-page .chat-cols__cell {
-	inline-size: var(--cols-square);
-	block-size: var(--cols-square);
-	background: radial-gradient(circle, var(--text-tertiary) 0.09em, transparent 0.11em);
-}
-.chat-page .chat-cols__cell.is-on {
-	background: var(--accent);
-}
-.chat-page .chat-cols__label {
-	order: -1;
-}
 /* The figure: the homepage widget's, the base and its lit layers stacked
    in a box the images' shape, at most 12em wide, beside what it says. */
 .chat-page .chat-body {

@@ -6,7 +6,7 @@ import { requireSecret, type Source } from "../source";
 import { client } from "./api";
 import { collectOne } from "./collect";
 import { snapshot } from "./read";
-import { hevyLatest, hevyMuscles, hevyProgress, hevySession, hevyLately, hevyStatus, hevyWeeks } from "./tools";
+import { hevyMuscles, hevyProgress, hevySession, hevyLately, hevyStatus } from "./tools";
 
 export const hevy: Source = {
 	name: "hevy",
@@ -39,11 +39,9 @@ export const hevy: Source = {
 	},
 	snapshot,
 	tools: {
-		weeks: (db, i, ctx) => hevyWeeks(db, { weeks: i.weeks }, ctx),
 		muscles: (db, i, ctx) => hevyMuscles(db, { days: i.days }, ctx),
 		status: (db) => hevyStatus(db),
-		latest: (db, _, ctx) => hevyLatest(db, ctx),
-		session: (db, i, ctx) => hevySession(db, { ago: i.ago }, ctx),
+		session: (db, i, ctx) => hevySession(db, { ago: i.ago, weekday: i.weekday }, ctx),
 		lately: (db, i, ctx) => hevyLately(db, { weeks: i.weeks }, ctx),
 		progress: (db, i, ctx) => hevyProgress(db, { exercise: i.exercise, weeks: i.weeks, limit: i.limit }, ctx),
 	},

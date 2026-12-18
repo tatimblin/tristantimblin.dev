@@ -67,10 +67,9 @@ import { SHARED_FOR } from "@whois/chat-protocol/session";
 import { ART_PX, clock, position } from "../chat/cards/track";
 import { historyLine } from "@whois/chat-protocol/cards/track";
 import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
-import { columnHeight, seriesWords } from "@whois/chat-protocol/cards/series";
+import { seriesWords } from "@whois/chat-protocol/cards/series";
 import { figureLabel, lineEnds, liveLine } from "@whois/chat-protocol/cards/body";
 import { calendarWords, cellGlyph, cellOpacity, columnsOf, GLYPHS, labelWidth } from "@whois/chat-protocol/cards/calendar";
-import { columnLabel } from "../chat/cards/series";
 import { figureImg, figureLayers, layerStyle } from "../chat/cards/body";
 import { SPARK_H, SPARK_W, sparkGeometry } from "../chat/cards/spark";
 
@@ -144,15 +143,9 @@ const twinView = (t: { kind: string; data: unknown }) => {
 	}
 	// The ranked lists and the lines under them, as the renderer builds them.
 	if (t.kind === "wrapped@1") return { ...d, lists: wrappedLists(d), lines: wrappedLines(d) };
-	// series@1 and body@1: the lines' geometry and words, the columns'
-	// squares, the figure's layers, as their renderers work them out.
-	if (t.kind === "series@1")
-		return {
-			...d,
-			rows: d.series.map((s: any) => ({ ...s, geo: sparkGeometry(s.points), words: seriesWords(s, d) })),
-			height: columnHeight(d),
-			words: seriesWords(d.series[0], d),
-		};
+	// series@1 and body@1: the lines' geometry and words, the figure's
+	// layers, as their renderers work them out.
+	if (t.kind === "series@1") return { ...d, rows: d.series.map((s: any) => ({ ...s, geo: sparkGeometry(s.points), words: seriesWords(s) })) };
 	// calendar@1: its words, its labels' width, its heads, each cell's glyph and strength.
 	if (t.kind === "calendar@1")
 		return {
@@ -191,11 +184,11 @@ const chatTwins = [
 	{ key: "wrapped-year", kind: "wrapped@1", data: FIXTURES["wrapped@1"].full },
 	{ key: "wrapped-empty", kind: "wrapped@1", data: FIXTURES["wrapped@1"].minimal },
 	{ key: "series-lifts", kind: "series@1", data: FIXTURES["series@1"].full },
-	{ key: "series-weeks", kind: "series@1", data: VARIANTS["series@1"].weeks },
 	{ key: "series-one", kind: "series@1", data: VARIANTS["series@1"].oneLift },
 	{ key: "series-minimal", kind: "series@1", data: FIXTURES["series@1"].minimal },
 	{ key: "body-exercise", kind: "body@1", data: FIXTURES["body@1"].full },
 	{ key: "body-session", kind: "body@1", data: VARIANTS["body@1"].session },
+	{ key: "body-usual", kind: "body@1", data: VARIANTS["body@1"].usual },
 	{ key: "body-lately", kind: "body@1", data: VARIANTS["body@1"].lately },
 	{ key: "body-squat", kind: "body@1", data: VARIANTS["body@1"].squat },
 	{ key: "body-minimal", kind: "body@1", data: FIXTURES["body@1"].minimal },
@@ -1523,38 +1516,27 @@ assertions:
 														{d.stats?.length && <Stats items={d.stats.map((s: { label: string; display: string }) => ({ label: s.label, value: s.display }))} />}
 													</div>
 												)}
-												{d.mode === "columns" ? (
-													<div class="chat-cols" role="img" aria-label={d.words}>
-														{d.series[0].points.map((p: { x: string; y: number }) => (
-															<span class="chat-cols__col">
-																{Array.from({ length: d.height }, (_, i) => <span class={i < p.y ? "chat-cols__cell is-on" : "chat-cols__cell"} />)}
-																<Mono variant="text" tone="tertiary" class="chat-cols__label">{columnLabel(p.x)}</Mono>
+												<ul class="chat-lines ds-list-bare">
+													{d.rows.map((s: any) => (
+														<li class="chat-lines__row">
+															<span class="chat-lines__name">
+																<Mono variant="text" tone="primary">{s.label}</Mono>
+																{s.sub && <Mono variant="text" tone="secondary">{s.sub}</Mono>}
 															</span>
-														))}
-													</div>
-												) : (
-													<ul class="chat-lines ds-list-bare">
-														{d.rows.map((s: any) => (
-															<li class="chat-lines__row">
-																<span class="chat-lines__name">
-																	<Mono variant="text" tone="primary">{s.label}</Mono>
-																	{s.sub && <Mono variant="text" tone="secondary">{s.sub}</Mono>}
+															<svg class="chat-spark" viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" role="img" aria-label={s.words}>
+																<line class="chat-spark__base" x1="0" x2={String(SPARK_W)} y1={s.geo.base} y2={s.geo.base} vector-effect="non-scaling-stroke" />
+																<polyline class="chat-spark__line" points={s.geo.line} fill="none" vector-effect="non-scaling-stroke" />
+																<path class="chat-spark__dot" d={s.geo.dot} vector-effect="non-scaling-stroke" />
+															</svg>
+															{s.gain && (
+																<span class="chat-lines__gain">
+																	<Mono variant="value" tone="accent">{s.gain.display}</Mono>
+																	<Mono variant="text" tone="secondary">{`${s.gain.from} → ${s.gain.to}`}</Mono>
 																</span>
-																<svg class="chat-spark" viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" role="img" aria-label={s.words}>
-																	<line class="chat-spark__base" x1="0" x2={String(SPARK_W)} y1={s.geo.base} y2={s.geo.base} vector-effect="non-scaling-stroke" />
-																	<polyline class="chat-spark__line" points={s.geo.line} fill="none" vector-effect="non-scaling-stroke" />
-																	<path class="chat-spark__dot" d={s.geo.dot} vector-effect="non-scaling-stroke" />
-																</svg>
-																{s.gain && (
-																	<span class="chat-lines__gain">
-																		<Mono variant="value" tone="accent">{s.gain.display}</Mono>
-																		<Mono variant="text" tone="secondary">{`${s.gain.from} → ${s.gain.to}`}</Mono>
-																	</span>
-																)}
-															</li>
-														))}
-													</ul>
-												)}
+															)}
+														</li>
+													))}
+												</ul>
 											</>
 										) : t.kind === "calendar@1" ? (
 											<>

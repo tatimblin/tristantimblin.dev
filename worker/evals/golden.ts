@@ -119,9 +119,6 @@ export function bestAnswer(d: Data, key: string): Expect {
 
 const answered: Expect["used"] = ["model", "template"];
 
-/** A gym count: lifting's count view, its measures, its periods. */
-const gymCount = (measure: string | string[], period: string | string[]): CallMatch => ({ name: "lifting", args: { view: "count", measure, period } });
-
 /** A GitHub count: the code tool, its measures, its periods. */
 const codeCount = (measure: string | string[], period: string | string[]): CallMatch => ({ name: "code", args: { measure, period } });
 
@@ -434,31 +431,9 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 
-	// COUNTS (the tally card: lifting's count view, code) ----------------------
-	// Each topic's own tool counts it: the gym is lifting's, GitHub is code's,
-	// Bay Wheels rides in a month are rides'.
-	{
-		id: "lifting.count_week",
-		about: "days at the gym this week: lifting count, this week, the tally card and its figure",
-		turns: [
-			{
-				q: "how often did you train this week?",
-				expect: { tools: [[gymCount(["days", "workouts"], "this_week")]], used: answered, firstPerson: true },
-				data: (_, v) => tallyAnswer(v),
-			},
-		],
-	},
-	{
-		id: "lifting.count_month",
-		about: "days at the gym this month: lifting count by the calendar month, the tally card and its figure",
-		turns: [
-			{
-				q: "how many days did you go to the gym this month?",
-				expect: { tools: [[gymCount("days", "this_month")]], used: answered, firstPerson: true },
-				data: (_, v) => tallyAnswer(v),
-			},
-		],
-	},
+	// COUNTS (the tally card: code) --------------------------------------------
+	// Each topic's own tool counts it: GitHub is code's, Bay Wheels rides in a
+	// month are rides'. The gym's days are lately's calendar (LIFTING below).
 	{
 		id: "code.week",
 		about: "GitHub commits lately: code, a week-ish period, the tally card and its figure",
@@ -1105,16 +1080,22 @@ export const GOLDEN: GoldenCase[] = [
 	// re-run the Data Worker's tools, so the card a turn drew stands in for
 	// its figures.
 	{
+		id: "lifting.count_week",
+		about: "days at the gym this week: lifting lately (its calendar has the week day by day), never a made-up count",
+		turns: [
+			{
+				q: "how often did you train this week?",
+				expect: { tools: [[{ name: "lifting", args: { view: "lately" } }]], widgets: [{ kind: "calendar", title: /weeks/ }], used: answered },
+			},
+		],
+	},
+	{
 		id: "lifting.consistency",
-		about: "consistency over weeks: lifting weeks (never a one-week count), the columns card, its days a week",
+		about: "consistency over weeks: lifting lately, the figure and the calendar with weeks on plan",
 		turns: [
 			{
 				q: "have you been sticking to your gym plan over the last couple of months?",
-				expect: { tools: [[{ name: "lifting", args: { view: "weeks" } }]], widgets: [{ kind: "series", title: /weeks/ }], used: answered },
-				data: (_, v) => {
-					const d = v.widgets.find((w) => w.kind === "series")?.data as { headline?: { display: string } } | undefined;
-					return d?.headline ? { includes: [d.headline.display] } : {};
-				},
+				expect: { tools: [[{ name: "lifting", args: { view: "lately" } }]], widgets: [{ kind: "calendar", title: /weeks/ }], used: answered },
 			},
 		],
 	},
@@ -1155,6 +1136,26 @@ export const GOLDEN: GoldenCase[] = [
 				expect: { tools: [[{ name: "lifting", args: { view: "session" } }]], widgets: [{ kind: "body" }], used: answered, excludes: [/\b\d{1,2}(?::\d\d)?\s?(?:am|pm)\b/i] },
 			},
 		],
+	},
+	{
+		id: "lifting.today",
+		about: "what he's doing at the gym today: lifting today, the figure as the weekday's usual (nothing saved today in the stub), never said as done",
+		turns: [
+			{
+				q: "so what are you training at the gym today?",
+				expect: {
+					tools: [[{ name: "lifting", args: { view: "today" } }]],
+					used: ["model", "template"],
+					// The usual, not done: never "today was" or "just finished". Sunday and Monday are rest: no card then.
+					excludes: [/\btoday was\b|\bjust finished\b/i, /\b\d{1,2}(?::\d\d)?\s?(?:am|pm)\b/i],
+				},
+			},
+		],
+	},
+	{
+		id: "lifting.today_workout",
+		about: "today's workout, in other words: lifting today",
+		turns: [{ q: "what's the workout for today?", expect: { tools: [[{ name: "lifting", args: { view: "today" } }]], used: ["model", "template"] } }],
 	},
 	{
 		id: "lifting.empty",

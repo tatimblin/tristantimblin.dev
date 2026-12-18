@@ -8,7 +8,7 @@ import { body, calendar, CARDS, cardKind, film, list, quote, series, stat, tally
 import { figureLabel, lineEnds, liveLine } from "./body";
 import { calendarRows, calendarWords, cellOpacity, legendLine } from "./calendar";
 import { FIXTURES, VARIANTS } from "./fixtures";
-import { columnHeight, lineChange, seriesWords } from "./series";
+import { lineChange, seriesWords } from "./series";
 import { albumArt, historyLine, isAlbumArt, ordinal } from "./track";
 import { wrappedLines, wrappedLists } from "./wrapped";
 import type { StatData } from "./stat";
@@ -175,31 +175,20 @@ describe("wrapped@1", () => {
 describe("series@1", () => {
 	const ok = (d: unknown) => series.schema.safeParse(d).success;
 	const LIFTS = FIXTURES["series@1"].full;
-	const WEEKS = VARIANTS["series@1"].weeks;
 	test("every variant parses", () => {
 		for (const d of Object.values(VARIANTS["series@1"])) expect(ok(d)).toBe(true);
-	});
-	test("columns are one series of whole counts it can stack; target is theirs", () => {
-		expect(ok({ ...WEEKS, series: [...WEEKS.series, ...WEEKS.series] })).toBe(false);
-		expect(ok({ ...WEEKS, series: [{ label: "x", points: [{ x: "2026-12-07", y: 2.5 }] }] })).toBe(false);
-		expect(ok({ ...WEEKS, series: [{ label: "x", points: [{ x: "2026-12-07", y: -1 }] }] })).toBe(false);
-		expect(ok({ ...WEEKS, series: [{ label: "x", points: [{ x: "2026-12-07", y: 15 }] }] })).toBe(false);
-		expect(ok({ ...LIFTS, target: 5 })).toBe(false);
-		expect(ok({ ...WEEKS, target: 0 })).toBe(false);
 	});
 	test("rejects what it can't draw", () => {
 		expect(ok({ ...LIFTS, series: [] })).toBe(false);
 		expect(ok({ ...LIFTS, series: [{ label: "x", points: [] }] })).toBe(false);
 		expect(ok({ ...LIFTS, series: [{ label: "x", points: [{ x: "Dec 7", y: 1 }] }] })).toBe(false);
 		expect(ok({ ...LIFTS, mode: "pie" })).toBe(false);
+		// The retired columns mode.
+		expect(ok({ ...LIFTS, mode: "columns" })).toBe(false);
 		expect(ok({ ...LIFTS, stats: [1, 2, 3, 4].map((i) => ({ label: `s${i}`, display: "1" })) })).toBe(false);
 	});
-	test("a column series says its points out of the target; a line its ends", () => {
-		expect(seriesWords(WEEKS.series[0]!, WEEKS)).toBe(
-			"planned days hit: Oct 19 4 of 5, Oct 26 4 of 5, Nov 2 4 of 5, Nov 9 3 of 5, Nov 16 4 of 5, Nov 23 1 of 5, Nov 30 5 of 5, Dec 7 5 of 5",
-		);
-		expect(columnHeight(WEEKS)).toBe(5);
-		expect(columnHeight({ series: [{ label: "x", points: [{ x: "2026-12-07", y: 7 }] }] })).toBe(7);
+	test("a line says its ends", () => {
+		expect(seriesWords(LIFTS.series[0]!)).toBe("bench press, barbell: 185 to 225 (+40 lb)");
 		expect(lineChange({ label: "x", points: [{ x: "2026-12-07", y: 3.25 }] })).toBe("3.3");
 	});
 });
