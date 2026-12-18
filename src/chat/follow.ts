@@ -43,9 +43,12 @@ export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: Ab
 		},
 		{ passive: true, signal },
 	);
+	// Only a scroll that moves: any write, even to where it is, stops iOS's
+	// rubber band (and with it a pull to refresh, whose toolbar resizes the
+	// window, which follows here), as does one while it's pulled past the top.
 	const changed = () => {
 		const b = box();
-		if (follow) b.scrollTop = b.scrollHeight;
+		if (follow && b.scrollTop >= 0 && b.scrollHeight - b.clientHeight - b.scrollTop > 1) b.scrollTop = b.scrollHeight;
 	};
 	// The answer grew (or an image loaded), or the scroller's box resized:
 	// a visitor at the bottom stays there, with the prompt line in view.
