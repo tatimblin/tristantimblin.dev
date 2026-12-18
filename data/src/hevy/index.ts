@@ -35,13 +35,16 @@ export const hevy: Source = {
 			if (!id) return;
 			const r = await collectOne(env.DB, client(requireSecret(env, "HEVY_API_KEY")), id, now);
 			console.log(JSON.stringify({ event: "webhook", source: "hevy", ...r }));
+			// /chat posts it unasked while it's fresh (the ask Worker's Moments).
+			const ask = env.ASK as { workout(id: string): Promise<unknown> } | undefined;
+			await ask?.workout(id).catch((e: unknown) => console.log(JSON.stringify({ event: "moment", source: "hevy", error: String(e) })));
 		};
 	},
 	snapshot,
 	tools: {
 		muscles: (db, i, ctx) => hevyMuscles(db, { days: i.days }, ctx),
 		status: (db) => hevyStatus(db),
-		session: (db, i, ctx) => hevySession(db, { ago: i.ago, weekday: i.weekday }, ctx),
+		session: (db, i, ctx) => hevySession(db, { ago: i.ago, weekday: i.weekday, id: i.id }, ctx),
 		lately: (db, i, ctx) => hevyLately(db, { weeks: i.weeks }, ctx),
 		progress: (db, i, ctx) => hevyProgress(db, { exercise: i.exercise, weeks: i.weeks, limit: i.limit }, ctx),
 	},

@@ -6,7 +6,9 @@ import { test, expect, type Page } from "./fixtures/test";
  * and the visitor has been quiet for a few seconds, it posts the track card
  * as a turn with no question. Off under automation unless
  * `window.__chatUnasked` is true and `window.__chatLiveFeed` names the
- * stream, so the other specs never see it. The stream is routed here.
+ * stream, so the other specs never see it. The stream is routed here, and
+ * so is the Worker's /live socket (src/chat/live-moments.ts), which pushes
+ * the rest (a workout just saved).
  */
 
 const SSE = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/";
@@ -35,17 +37,65 @@ async function stream(page: Page, message: Partial<typeof TRACK> | null) {
 	});
 }
 
-test.describe("/chat's unasked now playing", () => {
+const ASK = "https://ask.test";
+/** A workout's card, as the Worker pushes it: ended 5 min ago, 25 left. */
+const LIFT = {
+	kind: "workout",
+	key: "workout:a",
+	at: 0,
+	leftMs: 25 * 60_000,
+	widget: { kind: "body", v: 1, text: "gym · today", data: { name: "hevy", title: "gym · today", groups: [{ group: "quadriceps", level: 1 }], live: { endedMinutesAgo: 5 } } },
+};
+
+/** The /live socket: `first` on connect; returns a way to push more. */
+async function moments(page: Page, first: unknown[] = []) {
+	const pushes: ((m: unknown[]) => void)[] = [];
+	await page.routeWebSocket(`${ASK.replace("https", "wss")}/live`, (ws) => {
+		ws.send(JSON.stringify({ moments: first }));
+		pushes.push((m) => ws.send(JSON.stringify({ moments: m })));
+	});
+	return (m: unknown[]) => pushes.forEach((p) => p(m));
+}
+
+test.describe("/chat's unasked moments", () => {
 	test.beforeEach(async ({ page }) => {
-		await page.addInitScript((url) => {
-			const w = window as { __chatLiveFeed?: string; __chatUnasked?: boolean };
-			w.__chatLiveFeed = url;
-			w.__chatUnasked = true;
-		}, SSE);
+		await page.addInitScript(
+			([url, ask]) => {
+				const w = window as { __chatLiveFeed?: string; __chatUnasked?: boolean; __chatAskUrl?: string };
+				w.__chatLiveFeed = url;
+				w.__chatUnasked = true;
+				w.__chatAskUrl = ask;
+			},
+			[SSE, ASK],
+		);
+	});
+
+	test("a workout saved mid-visit posts below the playing track", async ({ page }) => {
+		await stream(page, {});
+		const push = await moments(page);
+		await page.goto("/chat/");
+		await expect(log(page).getByRole("figure", { name: "spotify · now playing" })).toBeVisible({ timeout: 15_000 });
+		push([LIFT]);
+		const gym = log(page).getByRole("figure", { name: "gym · today" });
+		await expect(gym).toBeVisible({ timeout: 10_000 });
+		await expect(turns(page)).toHaveCount(2);
+		await expect(turns(page).last()).toHaveClass(/chat-unasked/);
+		await expect(gym).toContainText("just finished · 5 min ago");
+		await expect(turns(page).last()).toContainText("lifting");
+	});
+
+	test("music waits behind a workout: only the workout posts", async ({ page }) => {
+		await stream(page, {});
+		await moments(page, [LIFT]);
+		await page.goto("/chat/");
+		await expect(log(page).getByRole("figure", { name: "gym · today" })).toBeVisible({ timeout: 15_000 });
+		await page.waitForTimeout(4_000);
+		await expect(turns(page)).toHaveCount(1);
 	});
 
 	test("posts the playing track once, with no question, after a few quiet seconds", async ({ page }) => {
 		await stream(page, {});
+		await moments(page);
 		await page.goto("/chat/");
 		const card = log(page).getByRole("figure", { name: "spotify · now playing" });
 		await expect(card).toBeVisible({ timeout: 15_000 });
@@ -60,6 +110,7 @@ test.describe("/chat's unasked now playing", () => {
 
 	test("posts nothing while nothing is playing", async ({ page }) => {
 		await stream(page, { playing: false });
+		await moments(page);
 		await page.goto("/chat/");
 		await page.waitForTimeout(6_000);
 		await expect(turns(page)).toHaveCount(0);
