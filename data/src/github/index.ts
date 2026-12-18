@@ -5,7 +5,7 @@
 import { requireSecret, type Source } from "../source";
 import { collect } from "./collect";
 import { snapshot } from "./read";
-import { githubContributions, githubStars, githubStreaks, githubUpstream } from "./tools";
+import { githubContributions, githubDays, githubLanguages, githubProjects, githubStars, githubStreaks, githubUpstream } from "./tools";
 
 export const github: Source = {
 	name: "github",
@@ -17,6 +17,9 @@ export const github: Source = {
 	snapshot,
 	tools: {
 		contributions: (db, i) => githubContributions(db, { days: i.days }),
+		days: (db, i) => githubDays(db, { days: i.days }),
+		projects: (db, i) => githubProjects(db, { days: i.days, limit: i.limit }),
+		languages: (db, i) => githubLanguages(db, { days: i.days }),
 		streaks: (db) => githubStreaks(db),
 		stars: (db, i) => githubStars(db, { limit: i.limit }),
 		upstream: (db, i) => githubUpstream(db, { limit: i.limit }),

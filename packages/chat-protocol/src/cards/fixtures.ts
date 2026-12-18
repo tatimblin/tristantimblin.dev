@@ -349,6 +349,24 @@ export const VARIANTS = {
 		},
 	},
 	"series@1": {
+		/** The code tool's trend: contributions a week over the last year, the busiest week. */
+		codeTrend: {
+			name: "github",
+			title: "GitHub · last year",
+			headline: { display: "4,667", unit: "contributions" },
+			stats: [{ label: "busiest week", display: "Oct 9 (415)" }],
+			series: [
+				{
+					label: "a week",
+					points: weekly("2025-12-19", [
+						73, 52, 73, 91, 41, 87, 73, 53, 81, 55, 101, 61, 68, 102, 42, 80, 84, 81, 90, 63, 96, 72, 61, 108, 87, 75, 93, 74, 89, 74, 88, 114, 56, 102, 96, 67, 104, 77, 115, 83, 83, 126, 415,
+						95, 107, 62, 109, 86, 110, 94, 76, 122,
+					]),
+				},
+			],
+			mode: "line",
+			caption: "Dec 19, 2025 – Dec 17, 2026",
+		},
 		oneLift: {
 			name: "hevy",
 			title: "gym · deadlift",
@@ -426,6 +444,26 @@ export const VARIANTS = {
 		},
 	},
 	"calendar@1": {
+		/** The code tool's days: the last 4 weeks, busier days darker (quartiles), today on, the weekend to come. */
+		codeDays: {
+			name: "github",
+			title: "GitHub · last 4 weeks",
+			rows: [
+				{ label: "Nov 23", cells: [{ state: "on", level: 0.67 }, { state: "on" }, { state: "on", level: 0.33 }, { state: "on" }, { state: "on", level: 0 }, { state: "on", level: 0.33 }, { state: "on", level: 0 }] },
+				{ label: "Nov 30", cells: [{ state: "on" }, { state: "on", level: 0.67 }, { state: "on", level: 0.67 }, { state: "on", level: 0.33 }, { state: "on" }, { state: "on", level: 0 }, { state: "on", level: 0.33 }] },
+				{ label: "Dec 7", cells: [{ state: "on", level: 0.33 }, { state: "on" }, { state: "on", level: 0.67 }, { state: "on" }, { state: "on", level: 0.67 }, { state: "on", level: 0 }, { state: "on", level: 0 }] },
+				{ label: "Dec 14", cells: [{ state: "on", level: 0.67 }, { state: "on" }, { state: "on", level: 0.33 }, { state: "on", level: 0.67 }, { state: "on", level: 0 }, { state: "future" }, { state: "future" }] },
+			],
+			legend: [
+				{ state: "on", label: "committed" },
+				{ state: "miss", label: "nothing" },
+			],
+			stats: [
+				{ label: "active days", display: "26 of 26" },
+				{ label: "streak", display: "67 days" },
+			],
+			caption: "Nov 23 – Dec 20",
+		},
 		/** A season a row, a game a cell: won and lost marked, byes and games to come off. */
 		softball: {
 			name: "volo",
@@ -469,6 +507,35 @@ export const VARIANTS = {
 			legend: [{ state: "on", label: "rode" }],
 			stats: [{ label: "rides", display: "9" }],
 			caption: "Nov 30 – Dec 16",
+		},
+	},
+	"list@1": {
+		/** The code tool's projects: public repositories by days with a commit, linked, each one's last day. */
+		codeProjects: {
+			name: "github",
+			title: "GitHub · projects, last 2 weeks",
+			items: [
+				{ label: "whois.timblin.io", value: "7 days", detail: "last Dec 17", href: "https://github.com/tatimblin/whois.timblin.io" },
+				{ label: "sub-human", value: "4 days", detail: "last Dec 16", href: "https://github.com/tatimblin/sub-human" },
+				{ label: "dotgrid", value: "1 day", detail: "last Dec 9", href: "https://github.com/tatimblin/dotgrid" },
+			],
+			caption: "Dec 4 – Dec 17",
+		},
+	},
+	"stat@1": {
+		/** The code tool's languages: the top one's share of public commits, the next two. */
+		codeLanguages: {
+			name: "github",
+			title: "GitHub · languages, last year",
+			display: "71%",
+			value: 71,
+			unit: "TypeScript",
+			items: [
+				{ label: "Swift", value: "14%" },
+				{ label: "Shell", value: "6%" },
+			],
+			caption: "by commits, public repos",
+			href: "https://github.com/tatimblin",
 		},
 	},
 	"tally@1": {
@@ -519,4 +586,4 @@ export const VARIANTS = {
 			],
 		},
 	},
-} satisfies { "writing@1": Record<string, WritingData>; "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData>; "calendar@1": Record<string, CalendarData>; "tally@1": Record<string, z.input<typeof TallyData>> };
+} satisfies { "writing@1": Record<string, WritingData>; "list@1": Record<string, ListData>; "stat@1": Record<string, StatData>; "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData>; "calendar@1": Record<string, CalendarData>; "tally@1": Record<string, z.input<typeof TallyData>> };

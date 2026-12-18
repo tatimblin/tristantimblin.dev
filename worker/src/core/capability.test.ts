@@ -269,8 +269,8 @@ describe("what to offer next (registry next)", () => {
 			"how are your lifts going?",
 		]);
 		expect(labels(REGISTRY.next(ran("code", { measure: "contributions", period: "this_week" }), TODAY, [], PREFER)).slice(0, 2)).toEqual([
-			"how many GitHub contributions in the last 30 days?",
-			"how many days were you active on GitHub last week?",
+			"have you been coding every day lately?",
+			"what have you been coding on lately?",
 		]);
 	});
 

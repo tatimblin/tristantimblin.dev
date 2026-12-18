@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import { testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
-import { GithubContributions, GithubStars, GithubStreaks, GithubUpstream } from "@whois/domain/github";
+import { GithubContributions, GithubDays, GithubLanguages, GithubProjects, GithubStars, GithubStreaks, GithubUpstream } from "@whois/domain/github";
 import { client } from "./api";
 import { github } from "./index";
 import { DAYS, snapshot } from "./read";
 import { summarise } from "./summarise";
-import { githubContributions, githubStars, githubStreaks, githubUpstream } from "./tools";
+import { githubContributions, githubDays, githubLanguages, githubProjects, githubStars, githubStreaks, githubUpstream } from "./tools";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
@@ -209,6 +209,49 @@ describe("tools", () => {
 		expect((await githubContributions(db, {})).from).toBe("2026-11-13");
 	});
 
+	test("days: every day, oldest first, through the last stored", async () => {
+		const db = testDB();
+		await runOnce(db);
+		const r = await githubDays(db, { days: "7" });
+		expect(r.from).toBe("2026-12-06");
+		expect(r.through).toBe("2026-12-12");
+		expect(r.days.map((d) => d.date)).toEqual(["2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12"]);
+		// Today, barely begun: none yet.
+		expect(r.days.at(-1)).toEqual({ date: "2026-12-12", count: 0 });
+		expect(r.days.reduce((s, d) => s + d.count, 0)).toBe((await githubContributions(db, { days: "7" })).contributions);
+		expect((await githubDays(db, {})).days).toHaveLength(28);
+	});
+
+	test("projects: public repositories by days with a commit, each one's last day", async () => {
+		const db = testDB();
+		await runOnce(db);
+		// Dec 1, 2 and 3: public-site on two days, docs on two (the later last), the private ones never.
+		expect(await githubProjects(db, { days: "12" })).toEqual({
+			from: "2026-12-01",
+			through: "2026-12-12",
+			projects: [
+				{ name: "someone/docs", url: "https://github.com/someone/docs", days: 2, commits: 5, last: "2026-12-04" },
+				{ name: `${ME}/public-site`, url: `https://github.com/${ME}/public-site`, days: 2, commits: 8, last: "2026-12-02" },
+			],
+		});
+		expect((await githubProjects(db, { days: "12", limit: "1" })).projects.map((p) => p.name)).toEqual(["someone/docs"]);
+		expect((await githubProjects(db, {})).from).toBe("2026-11-29");
+	});
+
+	test("languages: public repositories' commits by language; a private one's never counted", async () => {
+		const db = testDB();
+		await runOnce(db);
+		// Rust and Go are only private (or unknown) here; docs has no language.
+		expect(await githubLanguages(db, { days: "12" })).toEqual({ from: "2026-12-01", through: "2026-12-12", commits: 8, languages: [{ language: "TypeScript", commits: 8 }] });
+		const year = await githubLanguages(db, {});
+		expect(year.from).toBe("2025-12-13");
+		expect(year.languages).toEqual([{ language: "TypeScript", commits: 14 }]);
+		expect((await githubLanguages(db, { days: "730" })).languages).toEqual([
+			{ language: "TypeScript", commits: 20 },
+			{ language: "Go", commits: 6 },
+		]);
+	});
+
 	test("streaks", async () => {
 		const db = testDB();
 		await runOnce(db);
@@ -232,6 +275,12 @@ describe("tools", () => {
 		const db = testDB();
 		for (const days of ["0", "abc", "1.5", -3]) await expect(githubContributions(db, { days })).rejects.toBeInstanceOf(BadInput);
 		await expect(githubUpstream(db, { limit: "x" })).rejects.toBeInstanceOf(BadInput);
+		for (const days of ["0", "abc"]) {
+			await expect(githubDays(db, { days })).rejects.toBeInstanceOf(BadInput);
+			await expect(githubProjects(db, { days })).rejects.toBeInstanceOf(BadInput);
+			await expect(githubLanguages(db, { days })).rejects.toBeInstanceOf(BadInput);
+		}
+		await expect(githubProjects(db, { limit: "x" })).rejects.toBeInstanceOf(BadInput);
 		// Too many is clamped, not refused; "" is the default.
 		await runOnce(db);
 		expect(await githubContributions(db, { days: "731" })).toEqual(await githubContributions(db, { days: "730" }));
@@ -244,6 +293,9 @@ describe("tools", () => {
 		expect(await githubStars(db, {})).toEqual({ stars: 0, repos: 0, top: [] });
 		expect(await githubUpstream(db, {})).toEqual({ pulls: [] });
 		expect(await githubContributions(db, {})).toEqual({ from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] });
+		expect(await githubDays(db, {})).toEqual({ from: null, through: null, days: [] });
+		expect(await githubProjects(db, {})).toEqual({ from: null, through: null, projects: [] });
+		expect(await githubLanguages(db, {})).toEqual({ from: null, through: null, commits: 0, languages: [] });
 	});
 });
 
@@ -254,6 +306,9 @@ describe("the Worker", () => {
 		const worker = new Data({} as never, { DB: db } as Env);
 		expect(await (await worker.fetch(new Request("https://d/v1/github/contributions?days=10"))).json()).toEqual(await githubContributions(db, { days: 10 }));
 		expect(await worker.call("github", "streaks")).toEqual(await githubStreaks(db));
+		expect(await worker.call("github", "days", { days: 7 })).toEqual(await githubDays(db, { days: 7 }));
+		expect(await worker.call("github", "projects", { days: 12, limit: 1 })).toEqual(await githubProjects(db, { days: 12, limit: 1 }));
+		expect(await worker.call("github", "languages", { days: 12 })).toEqual(await githubLanguages(db, { days: 12 }));
 		expect(await worker.call("github", "stars", { limit: 1 })).toEqual(await githubStars(db, { limit: 1 }));
 		expect(await worker.call("github", "upstream", { limit: 1 })).toEqual(await githubUpstream(db, { limit: 1 }));
 		expect((await worker.fetch(new Request("https://d/v1/github/contributions?days=nope"))).status).toBe(400);
@@ -270,6 +325,14 @@ describe("contract", () => {
 				expect(GithubContributions.parse(c)).toEqual(c);
 			}
 			GithubStreaks.parse(await githubStreaks(db));
+			for (const days of ["730", "1"]) {
+				const d = await githubDays(db, { days });
+				expect(GithubDays.parse(d)).toEqual(d);
+				const p = await githubProjects(db, { days, limit: "10" });
+				expect(GithubProjects.parse(p)).toEqual(p);
+				const l = await githubLanguages(db, { days });
+				expect(GithubLanguages.parse(l)).toEqual(l);
+			}
 			GithubStars.parse(await githubStars(db, { limit: "20" }));
 			GithubUpstream.parse(await githubUpstream(db, {}));
 		}

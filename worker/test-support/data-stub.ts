@@ -5,7 +5,8 @@
 //
 // The made-up life: gym on Tuesday (push), Wednesday (pull), Thursday
 // (shoulders and abs) and Saturday (legs), each saved by the next day; code
-// on weekdays, more on Monday, and nothing on weekends; a 2.5-mile, 15-minute
+// on weekdays, more on Monday, and nothing on weekends (to three public
+// repositories, GH_REPOS); a 2.5-mile, 15-minute
 // Bay Wheels ride every Monday, Wednesday and Friday since the ride log began
 // on Sep 1, 2026; three films seen at AMC (the oldest with no poster or IMDb
 // id) and one booked six days ahead; a listening history from Mar 2, 2025
@@ -208,6 +209,77 @@ function githubContributions(today: string, n: number) {
 		commits: 0,
 		languages: [],
 		projects: [],
+	};
+}
+
+/** github `days({ days })`: every day, oldest first, through today (the nightly read). */
+function githubDays(today: string, n: number) {
+	const from = addDays(today, -(n - 1));
+	return { from, through: today, days: Array.from({ length: n }, (_, i) => ({ date: addDays(from, i), count: CODES[weekday(addDays(from, i))]! })) };
+}
+
+/** The stand-in's calendar starts here. */
+const GH_SINCE = "2025-01-06";
+
+/** github `streaks()`: runs of weekdays, as data/src/github/tools.ts
+ *  finds them (today with none yet doesn't break the current one). */
+function githubStreaks(today: string) {
+	let longest = { days: 0, from: "", through: "" };
+	let run = { days: 0, from: "", through: "" };
+	let active = 0;
+	let contributions = 0;
+	for (let d = GH_SINCE; d <= today; d = addDays(d, 1)) {
+		const n = CODES[weekday(d)]!;
+		contributions += n;
+		if (!n) continue;
+		active++;
+		run = run.days && run.through === addDays(d, -1) ? { ...run, days: run.days + 1, through: d } : { days: 1, from: d, through: d };
+		if (run.days > longest.days) longest = run;
+	}
+	const live = run.through === today || (run.through === addDays(today, -1) && !CODES[weekday(today)]);
+	return { from: GH_SINCE, through: today, active, contributions, current: live ? run : { days: 0 }, longest };
+}
+
+/** The stand-in's public repositories by weekday (a commit a contribution):
+ *  the site Monday and Wednesday, sub-human Tuesday and Thursday, dotgrid
+ *  Friday. */
+const GH_REPOS: Record<number, { name: string; language: string }> = {
+	1: { name: "tatimblin/tristantimblin.dev", language: "TypeScript" },
+	2: { name: "tatimblin/sub-human", language: "Shell" },
+	3: { name: "tatimblin/tristantimblin.dev", language: "TypeScript" },
+	4: { name: "tatimblin/sub-human", language: "Shell" },
+	5: { name: "tatimblin/dotgrid", language: "JavaScript" },
+};
+
+/** Each day with a commit in the last `n` days through today, and its repository. */
+const ghCommitDays = (today: string, n: number) =>
+	Array.from({ length: n }, (_, k) => addDays(today, -k))
+		.filter((d) => GH_REPOS[weekday(d)])
+		.map((date) => ({ date, commits: CODES[weekday(date)]!, ...GH_REPOS[weekday(date)]! }));
+
+/** github `projects({ days, limit })`: by days with a commit, then the latest. */
+function githubProjects(today: string, n: number, limit: number) {
+	const by = new Map<string, { name: string; url: string; days: number; commits: number; last: string }>();
+	for (const c of ghCommitDays(today, n)) {
+		const p = by.get(c.name) ?? { name: c.name, url: `https://github.com/${c.name}`, days: 0, commits: 0, last: c.date };
+		p.days++;
+		p.commits += c.commits;
+		if (c.date > p.last) p.last = c.date;
+		by.set(c.name, p);
+	}
+	const projects = [...by.values()].sort((a, b) => b.days - a.days || b.last.localeCompare(a.last) || b.commits - a.commits);
+	return { from: addDays(today, -(n - 1)), through: today, projects: projects.slice(0, limit) };
+}
+
+/** github `languages({ days })`. */
+function githubLanguages(today: string, n: number) {
+	const by = new Map<string, number>();
+	for (const c of ghCommitDays(today, n)) by.set(c.language, (by.get(c.language) ?? 0) + c.commits);
+	return {
+		from: addDays(today, -(n - 1)),
+		through: today,
+		commits: [...by.values()].reduce((a, b) => a + b, 0),
+		languages: [...by].sort((a, b) => b[1] - a[1]).map(([language, commits]) => ({ language, commits })),
 	};
 }
 
@@ -543,6 +615,10 @@ const TOOLS: Record<string, Tool> = {
 	"hevy.lately": (i, today) => hevyLately(today, Number(i.weeks ?? 4)),
 	"hevy.progress": (i, today) => hevyProgress(today, i),
 	"github.contributions": (i, today) => githubContributions(today, Number(i.days ?? 30)),
+	"github.days": (i, today) => githubDays(today, Number(i.days ?? 28)),
+	"github.streaks": (_, today) => githubStreaks(today),
+	"github.projects": (i, today) => githubProjects(today, Number(i.days ?? 14), Number(i.limit ?? 5)),
+	"github.languages": (i, today) => githubLanguages(today, Number(i.days ?? 365)),
 	...bikeTools(rideLog),
 	"amc.recent": (i, today) => {
 		const all = amcSeen(today);
@@ -576,6 +652,10 @@ const EMPTY: Record<string, Tool> = {
 	"hevy.lately": (i) => ({ through: null, weeks: Number(i.weeks ?? 4), groups: [], days: [], plannedDays: 0, plannedDaysHit: 0, weeksOnPlan: 0, record: null }),
 	"hevy.progress": () => ({ from: null, through: null, exercises: [] }),
 	"github.contributions": () => ({ from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] }),
+	"github.days": () => ({ from: null, through: null, days: [] }),
+	"github.streaks": () => ({ from: null, through: null, active: 0, contributions: 0, current: { days: 0 }, longest: null }),
+	"github.projects": () => ({ from: null, through: null, projects: [] }),
+	"github.languages": () => ({ from: null, through: null, commits: 0, languages: [] }),
 	...bikeTools(() => []),
 	"amc.recent": () => ({ total: 0, films: [] }),
 	"amc.upcoming": () => ({ films: [] }),

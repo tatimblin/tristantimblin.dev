@@ -12,32 +12,45 @@ const dayBefore = (date: string, n: number) => addDays(date, -n);
 const login = async (db: DB) =>
 	(await db.prepare("SELECT value FROM github_state WHERE key = 'login'").first<{ value: string }>())?.value ?? "";
 
+/** Commits a Pacific day from `from` on (a day's margin before it, as
+ *  commit days sit at Pacific midnight, then the local date decides), with
+ *  each repository's name, URL and language: name and URL null for a
+ *  private one (D1 doesn't hold them). */
+async function commitDays(db: DB, from: string) {
+	const { results } = await db
+		.prepare(
+			`SELECT c.occurred_at, c.commits, r.name, r.url, r.private, r.lang FROM github_commits c JOIN github_repos r ON r.key = c.repo
+			 WHERE c.occurred_at >= ?1`,
+		)
+		.bind(Date.parse(`${from}T00:00:00Z`) / 1000 - 86400)
+		.all<{ occurred_at: number; commits: number; name: string | null; url: string | null; private: number; lang: string | null }>();
+	return results.map((c) => ({ ...c, date: localDate(new Date(c.occurred_at * 1000)) })).filter((c) => c.date >= from);
+}
+
+/** A public repository, named: a private one (or one of unknown
+ *  visibility) never is. */
+const isPublic = (c: { name: string | null; url: string | null; private: number }): c is { name: string; url: string; private: 0 } => c.private === 0 && !!c.name && !!c.url;
+
+/** The last day stored, or null. */
+const lastDay = async (db: DB) => (await db.prepare("SELECT max(date) AS d FROM github_days").first<{ d: string | null }>())?.d ?? null;
+
 /** Contributions over the last `days` days (default 30, up to 730): the
  *  total, active days, the busiest day, and commits by language and by
  *  public project. /ask reads this answer (@whois/domain/github). Nothing
  *  stored: the same keys, `from` and `through` null. */
 export async function githubContributions(db: DB, input: { days?: unknown }) {
 	const n = wholeNumber(input.days, "days", { max: 730, dflt: 30 });
-	const last = await db.prepare("SELECT max(date) AS d FROM github_days").first<{ d: string | null }>();
-	if (!last?.d) return { from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] };
-	const from = dayBefore(last.d, n - 1);
+	const last = await lastDay(db);
+	if (!last) return { from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] };
+	const from = dayBefore(last, n - 1);
 	const cal = await db
 		.prepare("SELECT date, count FROM github_days WHERE date >= ?1 ORDER BY count DESC, date DESC")
 		.bind(from)
 		.all<{ date: string; count: number }>();
-	// Commit days sit at Pacific midnight: a day's margin, then the local date decides.
-	const commits = await db
-		.prepare(
-			`SELECT c.occurred_at, c.commits, r.name, r.url, r.lang FROM github_commits c JOIN github_repos r ON r.key = c.repo
-			 WHERE c.occurred_at >= ?1`,
-		)
-		.bind(Date.parse(`${from}T00:00:00Z`) / 1000 - 86400)
-		.all<{ occurred_at: number; commits: number; name: string | null; url: string | null; lang: string | null }>();
 	const langs = new Map<string, number>();
 	const projects = new Map<string, { name: string; url: string | null; commits: number }>();
 	let total = 0;
-	for (const c of commits.results) {
-		if (localDate(new Date(c.occurred_at * 1000)) < from) continue;
+	for (const c of await commitDays(db, from)) {
 		total += c.commits;
 		if (c.lang) langs.set(c.lang, (langs.get(c.lang) ?? 0) + c.commits);
 		if (c.name) {
@@ -49,13 +62,77 @@ export async function githubContributions(db: DB, input: { days?: unknown }) {
 	const top = cal.results[0];
 	return {
 		from,
-		through: last.d,
+		through: last,
 		contributions: cal.results.reduce((s, d) => s + d.count, 0),
 		active: cal.results.filter((d) => d.count > 0).length,
 		busiest: top && top.count > 0 ? { date: top.date, contributions: top.count } : null,
 		commits: total,
 		languages: [...langs].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([language, commits]) => ({ language, commits })),
 		projects: [...projects.values()].sort((a, b) => b.commits - a.commits).slice(0, 5),
+	};
+}
+
+/** The calendar day by day over the last `days` days (default 28, up to
+ *  730) through the last day stored, oldest first: every day, a day not
+ *  stored 0. The counts are the calendar's, private repositories included
+ *  (the card shows them). Nothing stored: the same keys, `through` null. */
+export async function githubDays(db: DB, input: { days?: unknown }) {
+	const n = wholeNumber(input.days, "days", { max: 730, dflt: 28 });
+	const last = await lastDay(db);
+	if (!last) return { from: null, through: null, days: [] };
+	const from = dayBefore(last, n - 1);
+	const { results } = await db.prepare("SELECT date, count FROM github_days WHERE date >= ?1").bind(from).all<{ date: string; count: number }>();
+	const counts = new Map(results.map((d) => [d.date, d.count]));
+	return {
+		from,
+		through: last,
+		days: Array.from({ length: n }, (_, i) => {
+			const date = addDays(from, i);
+			return { date, count: counts.get(date) ?? 0 };
+		}),
+	};
+}
+
+/** PUBLIC repositories with commits over the last `days` days (default 14,
+ *  up to 730) through the last day stored, by days with a commit (then the
+ *  latest, then commits; default 5, up to 10): each one's name, URL, days,
+ *  commits and its last day. A private repository is never named nor
+ *  counted here. Nothing stored: the same keys, `through` null. */
+export async function githubProjects(db: DB, input: { days?: unknown; limit?: unknown }) {
+	const n = wholeNumber(input.days, "days", { max: 730, dflt: 14 });
+	const limit = wholeNumber(input.limit, "limit", { max: 10, dflt: 5 });
+	const last = await lastDay(db);
+	if (!last) return { from: null, through: null, projects: [] };
+	const from = dayBefore(last, n - 1);
+	const by = new Map<string, { name: string; url: string; days: Set<string>; commits: number }>();
+	for (const c of await commitDays(db, from)) {
+		if (!isPublic(c) || c.date > last) continue;
+		const p = by.get(c.name) ?? { name: c.name, url: c.url, days: new Set<string>(), commits: 0 };
+		p.days.add(c.date);
+		p.commits += c.commits;
+		by.set(c.name, p);
+	}
+	const projects = [...by.values()].map((p) => ({ name: p.name, url: p.url, days: p.days.size, commits: p.commits, last: [...p.days].sort().at(-1)! }));
+	projects.sort((a, b) => b.days - a.days || b.last.localeCompare(a.last) || b.commits - a.commits || a.name.localeCompare(b.name));
+	return { from, through: last, projects: projects.slice(0, limit) };
+}
+
+/** Commits by language to PUBLIC repositories over the last `days` days
+ *  (default 365, up to 730) through the last day stored: `commits` those
+ *  with a language, and the top five. Nothing stored: the same keys,
+ *  `through` null. */
+export async function githubLanguages(db: DB, input: { days?: unknown }) {
+	const n = wholeNumber(input.days, "days", { max: 730, dflt: 365 });
+	const last = await lastDay(db);
+	if (!last) return { from: null, through: null, commits: 0, languages: [] };
+	const from = dayBefore(last, n - 1);
+	const langs = new Map<string, number>();
+	for (const c of await commitDays(db, from)) if (isPublic(c) && c.lang && c.date <= last) langs.set(c.lang, (langs.get(c.lang) ?? 0) + c.commits);
+	return {
+		from,
+		through: last,
+		commits: [...langs.values()].reduce((a, b) => a + b, 0),
+		languages: [...langs].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([language, commits]) => ({ language, commits })),
 	};
 }
 

@@ -38,6 +38,49 @@ export const GithubStreaks = z.object({
 	longest: Run.nullable(),
 });
 
+export type GithubStreaks = z.infer<typeof GithubStreaks>;
+
+/** github `days({ days })`: the calendar day by day, oldest first, every
+ *  day through the last stored (today, barely begun). Nothing stored: the
+ *  same keys, `through` null, no days. */
+export const GithubDays = z.object({
+	from: IsoDay.nullable(),
+	through: IsoDay.nullable(),
+	/** The calendar's count, private repositories included. */
+	days: z.array(z.object({ date: IsoDay, count: z.number().int().min(0) })),
+});
+export type GithubDays = z.infer<typeof GithubDays>;
+
+/** github `projects({ days, limit })`: PUBLIC repositories only, by days
+ *  with a commit. A private one is never named nor counted. */
+export const GithubProjects = z.object({
+	from: IsoDay.nullable(),
+	through: IsoDay.nullable(),
+	projects: z.array(
+		z.object({
+			/** owner/name. */
+			name: z.string(),
+			url: z.string(),
+			/** Days with a commit to it. */
+			days: z.number().int().min(1),
+			commits: z.number().int().min(0),
+			/** Its latest day with a commit. */
+			last: IsoDay,
+		}),
+	),
+});
+export type GithubProjects = z.infer<typeof GithubProjects>;
+
+/** github `languages({ days })`: commits to PUBLIC repositories by their
+ *  language; `commits` those with one, the top five. */
+export const GithubLanguages = z.object({
+	from: IsoDay.nullable(),
+	through: IsoDay.nullable(),
+	commits: z.number().int().min(0),
+	languages: z.array(z.object({ language: z.string(), commits: z.number().int().min(0) })),
+});
+export type GithubLanguages = z.infer<typeof GithubLanguages>;
+
 /** github `stars({ limit })`: his own public, non-fork repositories. */
 export const GithubStars = z.object({
 	stars: z.number().int().min(0),
