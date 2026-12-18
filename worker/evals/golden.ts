@@ -117,7 +117,7 @@ export function bestAnswer(d: Data, key: string): Expect {
 	};
 }
 
-const answered: Expect["used"] = ["model", "template"];
+const answered: Expect["used"] = ["model", "template", "card"];
 
 /** A GitHub count: the code tool, its measures, its periods. */
 const codeCount = (measure: string | string[], period: string | string[]): CallMatch => ({ name: "code", args: { measure, period } });

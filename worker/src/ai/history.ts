@@ -27,8 +27,9 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import { fenced } from "./grounding";
 
-/** What an empty answer goes back as: the API refuses empty text. */
-const NOTHING = "(no answer)";
+/** What an answer with no words (the card alone) goes back as: the API
+ *  refuses empty text. */
+const NOTHING = "(no words: the card answered)";
 
 export function historyMessages(transcript: Transcript, known: (tool: string) => boolean = () => true): Anthropic.Beta.BetaMessageParam[] {
 	const out: Anthropic.Beta.BetaMessageParam[] = [];

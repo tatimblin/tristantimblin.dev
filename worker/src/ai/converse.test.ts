@@ -234,10 +234,12 @@ describe("converse", () => {
 		expect(words(r.ev)).toBe(NO_ANSWER);
 	});
 
-	test("an empty reply after tools gets the template; with none, the shrug", async () => {
+	test("no words after tools that drew their cards: the card alone; with none, the shrug", async () => {
 		let r = await run("how far?", [{ content: [use("rides", ALL)] }, { content: [] }]);
-		expect(words(r.ev)).toBe(await template(ALL));
-		expect(r.reply).toEqual([expect.objectContaining({ used: "template", reason: "empty" })]);
+		expect(words(r.ev)).toBe("");
+		expect(types(r.ev)).toContain("widget");
+		expect(types(r.ev).slice(-2)).toEqual(["suggest", "done"]);
+		expect(r.reply).toEqual([expect.objectContaining({ used: "card", reason: "empty" })]);
 		r = await run("favorite food?", [{ content: [] }]);
 		expect(types(r.ev)).toEqual(["start", "heading", "text", "suggest", "done"]);
 	});
