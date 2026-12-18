@@ -18,7 +18,7 @@ const ALIASES = new Map(
 		"👋": "what do you do?",
 		"👋📍": "where are you based?",
 		"👋🔗": "where can I find you online?",
-		"🏋️": "how many days did you train this week?",
+		"🏋️": "how's the gym going?",
 		"🎬": "what movie are you seeing next?",
 		"✍️": "what have you written lately?",
 		"🎨": "theme night",

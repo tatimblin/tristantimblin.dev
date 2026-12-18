@@ -14,7 +14,7 @@
 // An RPC source is one Data Worker tool, called over the DATA service
 // binding, its answer reused from memory for its TTL (per input). No
 // binding, or a call that fails, throws: the capability says it can't
-// reach it. Each call logs `{"event":"chat_data","name":"data:hevy.weeks","from":"rpc"}`
+// reach it. Each call logs `{"event":"chat_data","name":"data:hevy.muscles","from":"rpc"}`
 // (the source and tool only, never the input).
 
 import { loadKey, type Dataset, type DataService, type Live, type Load, type Rpc, type RpcInput, type Source } from "./core/source";

@@ -360,15 +360,21 @@ test.describe("/chat", () => {
 		await expect(turns(page).nth(0).locator(".chat-text").last()).toHaveText(/^Estimated \d+ lb, from \d+ for \d+\.$/);
 	});
 
-	test("consistency, typed: free, a column a week out of five planned days", async ({ page }) => {
+	test("today's workout, typed: free, the weekday's usual as the figure, never as done", async ({ page }) => {
 		await open(page);
-		await input(page).fill("how consistent have you been at the gym?");
+		await input(page).fill("what are you doing at the gym today?");
 		await input(page).press("Enter");
-		const card = widget(page, /^gym · last 8 weeks/);
+		const last = turns(page).nth(0).locator(".chat-text").last();
+		// The stand-in trains Tuesday, Wednesday, Thursday and Saturday; Sunday and Monday are rest.
+		const day = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "long" }).format(new Date());
+		if (day === "Sunday" || day === "Monday") return void (await expect(last).toHaveText("Rest day today.", { timeout: 15_000 }));
+		if (day === "Friday") return void (await expect(last).toHaveText("I don't have a usual Friday workout yet.", { timeout: 15_000 }));
+		const card = widget(page, new RegExp(`^gym · ${day.toLowerCase()}s · `));
 		await expect(card).toBeVisible({ timeout: 15_000 });
-		await expect(card).toHaveAttribute("data-kind", "series@1");
-		await expect(card).toContainText("planned days");
-		await expect(turns(page).nth(0).locator(".chat-text").last()).toHaveText(/^[\d.]+ days a week over the last 8 weeks\.$/);
+		await expect(card).toHaveAttribute("data-kind", "body@1");
+		await expect(card).toContainText("usually");
+		await expect(card).not.toContainText("just finished");
+		await expect(last).toHaveText(new RegExp(`^${day}s are usually .+\\.$`));
 	});
 
 	test("keyboard only: Tab to the prompt line, type, Enter", async ({ page }) => {

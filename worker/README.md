@@ -20,8 +20,9 @@ in the opening (its first suggestion) and a line in help and the prompt.
 - **rides**: Bay Wheels totals, months, weeks and best days, from the Data
   Worker's bike tools (`totals`, `months`, `week`, `best`).
 - **lifting**: the gym, from the Data Worker's hevy tools, one view a
-  question: `count` (days trained or workouts in a calendar week or month,
-  a `tally@1` card), `weeks`, `focus`, `session`, `lately`, `progress`.
+  question: `lately` (how it's going and how consistent), `today` (today's
+  workout once saved, else that weekday's usual), `session`, `focus`,
+  `progress`.
 - **code**: GitHub contributions or active days in a week or a rolling 7 or
   30 days, a `tally@1` card, from the Data Worker's github tools.
 - **movies**: what he's booked to see or has seen at AMC, a `film@1` card a
@@ -156,7 +157,7 @@ Rules:
 - Empty is `none(text, note, facts)`; `null` means only that a load threw
   (`toText(null)` says it can't reach it).
 - One tool per topic: a count over a period is a view of its topic's tool
-  (lifting `count`, code, rides' months), drawn with `tally@1` where it's a
+  (code, rides' months), drawn with `tally@1` where it's a
   count (`src/capabilities/counts.ts`); never a cross-topic tool.
 
 A new card kind: the recipe at the top of

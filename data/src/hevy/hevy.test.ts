@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
-import { HevyLatest, HevyMuscles, HevyProgress, HevyLately, HevySession, HevyWeeks } from "@whois/domain/hevy";
+import { HevyMuscles, HevyProgress, HevyLately, HevySession } from "@whois/domain/hevy";
 import { addDays } from "@whois/domain/time";
 import { type AnySet, localDate, summarise, windowStart } from "./rules";
 import { testDB } from "../db.test-helper";
@@ -7,7 +7,7 @@ import { BadInput, type Env } from "../source";
 import { client, type HevyTemplate, type HevyWorkout } from "./api";
 import { collectOne } from "./collect";
 import { snapshot } from "./read";
-import { hevyLatest, hevyLately, hevyMuscles, hevyProgress, hevySession, hevyStatus, hevyWeeks, LATELY_WEEKS } from "./tools";
+import { hevyLately, hevyMuscles, hevyProgress, hevySession, hevyStatus, LATELY_WEEKS } from "./tools";
 import { heatLevel, layerOpacity } from "@whois/domain/hevy-figure";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
@@ -261,42 +261,6 @@ describe("the morning run", () => {
 	});
 });
 
-describe("latest", () => {
-	test("the session for the hour after it ends: how long ago, its sets by group", async () => {
-		const db = testDB();
-		await seed(db, [FRIDAY, ...history()]);
-		expect(await hevyLatest(db, { now: at("2026-12-05T02:20:00Z") })).toEqual({
-			workout: {
-				endedMinutesAgo: 20,
-				minutes: 60,
-				exercises: 2,
-				workSets: 3,
-				groups: [
-					{ group: "chest", sets: 2 },
-					{ group: "biceps", sets: 1 },
-					{ group: "shoulders", sets: 1 },
-					{ group: "triceps", sets: 1 },
-				],
-			},
-		});
-	});
-
-	test("nothing after the hour, before it ends, or with no workouts", async () => {
-		const db = testDB();
-		await seed(db, [FRIDAY, ...history()]);
-		expect(await hevyLatest(db, { now: at("2026-12-05T03:01:00Z") })).toEqual({ workout: null });
-		expect(await hevyLatest(db, { now: at("2026-12-05T01:59:00Z") })).toEqual({ workout: null });
-		expect(await hevyLatest(testDB(), CTX)).toEqual({ workout: null });
-	});
-
-	test("says nothing but groups and counts: no times, titles, ids or weights", async () => {
-		const db = testDB();
-		await seed(db, [FRIDAY, ...history()]);
-		const json = JSON.stringify(await hevyLatest(db, { now: at("2026-12-05T02:20:00Z") }));
-		expect(json).not.toMatch(/T\d\d:\d\d|Friday|Bench|Curl|wfriday|weight|reps|kg/);
-	});
-});
-
 describe("session", () => {
 	const LIVE = at("2026-12-05T02:20:00Z");
 
@@ -306,6 +270,7 @@ describe("session", () => {
 		expect(await hevySession(db, {}, { now: LIVE })).toEqual({
 			session: {
 				day: "2026-12-04",
+				title: "Friday",
 				endedMinutesAgo: 20,
 				minutes: 60,
 				exercises: 2,
@@ -322,15 +287,30 @@ describe("session", () => {
 					{ name: "Bench Press", sets: 2 },
 					{ name: "Bicep Curl", sets: 1 },
 				],
+				// 70 × 8 beats every bench before it (66 × 8 at best); the curl doesn't.
+				best: { name: "Bench Press", max: Math.round(70 * (1 + 8 / 30) * 2.20462), previous: Math.round(66 * (1 + 8 / 30) * 2.20462) },
 			},
 		});
+	});
+
+	test("weekday: the newest on that weekday, Pacific, `ago` stepping back among them", async () => {
+		const db = testDB();
+		await seed(db, [FRIDAY, ...history()]);
+		// Friday evening Pacific is Saturday in UTC: still a Friday.
+		expect((await hevySession(db, { weekday: 5 }, { now: LIVE })).session).toMatchObject({ day: "2026-12-04", title: "Friday" });
+		expect((await hevySession(db, { weekday: 4 }, { now: LIVE })).session).toMatchObject({ day: "2026-12-03" });
+		expect((await hevySession(db, { weekday: "4", ago: 1 }, { now: LIVE })).session).toMatchObject({ day: "2026-11-26" });
+		// Before Friday's ends, no Friday at all.
+		expect(await hevySession(db, { weekday: 5 }, CTX)).toEqual({ session: null });
+		expect(await hevySession(db, { weekday: 1 }, CTX)).toEqual({ session: null });
+		for (const weekday of ["7", "-1", "x", 1.5]) await expect(hevySession(db, { weekday }, CTX)).rejects.toBeInstanceOf(BadInput);
 	});
 
 	test("`ago` steps back; past the hour it isn't live; one not yet ended isn't there", async () => {
 		const db = testDB();
 		await seed(db, [FRIDAY, ...history()]);
 		const thursday = await hevySession(db, { ago: "1" }, { now: LIVE });
-		expect(thursday.session).toMatchObject({ day: "2026-12-03", endedMinutesAgo: null, exercises: 3, workSets: 5 });
+		expect(thursday.session).toMatchObject({ day: "2026-12-03", title: expect.stringMatching(/^Workout \d+$/), endedMinutesAgo: null, exercises: 3, workSets: 5 });
 		// Misc counts as a lift though its group ("other") gets nothing.
 		expect(thursday.session!.lifts.map((l) => l.name)).toEqual(["Bench Press", "Bicep Curl", "Misc"]);
 		expect((await hevySession(db, {}, { now: at("2026-12-05T03:01:00Z") })).session).toMatchObject({ day: "2026-12-04", endedMinutesAgo: null });
@@ -466,9 +446,12 @@ describe("progress", () => {
 		// By title, any case, with or without its equipment.
 		for (const exercise of ["squat (barbell)", "Squat"]) expect(await hevyProgress(db, { exercise, weeks: 4 }, CTX)).toEqual(out);
 		expect((await hevyProgress(db, { exercise: "bench press" }, CTX)).exercises.map((e) => e.name)).toEqual(["Bench Press"]);
+		// A word of the title: "bench" is his Bench Press, "curl" his Bicep Curl.
+		expect((await hevyProgress(db, { exercise: "bench" }, CTX)).exercises.map((e) => e.name)).toEqual(["Bench Press"]);
+		expect((await hevyProgress(db, { exercise: "curl" }, CTX)).exercises.map((e) => e.name)).toEqual(["Bicep Curl"]);
 	});
 
-	test("a lift with no sets in the window falls back to its most trained variant, then the most recent", async () => {
+	test("a name resolves only against lifts done in the window: the exact one, else the most trained with its words, then the most recent", async () => {
 		const db = testDB();
 		await seed(db, history());
 		// No barbell squats lately; Landmine Squat on two days, Front Squat on one, later.
@@ -495,6 +478,8 @@ describe("progress", () => {
 		const db = testDB();
 		await seed(db, [FRIDAY, ...history()]);
 		expect(await hevyProgress(db, { exercise: "zercher squat" }, CTX)).toEqual({ from: "2026-06-08", through: "2026-12-03", exercises: [], unknown: "zercher squat" });
+		// A lift he has a template for but hasn't done in the window is unknown too.
+		expect((await hevyProgress(db, { exercise: "plank" }, CTX)).unknown).toBe("plank");
 		const live = await hevyProgress(db, { exercise: "Bench Press", weeks: 4 }, { now: at("2026-12-05T02:20:00Z") });
 		expect(live.through).toBe("2026-12-04");
 		expect(live.exercises[0]!.weeks.at(-1)).toEqual({ from: "2026-11-30", max: lb(70 * (1 + 8 / 30)) });
@@ -533,14 +518,14 @@ describe("privacy", () => {
 		await seed(db, history());
 		// status's webhookAt is the last delivery's time, by design.
 		const status = { ...(await hevyStatus(db)), webhookAt: null };
-		for (const out of [await hevyWeeks(db, {}, CTX), await hevyMuscles(db, {}, CTX), status, await hevyLately(db, {}, CTX)]) {
+		for (const out of [await hevyMuscles(db, {}, CTX), status, await hevyLately(db, {}, CTX)]) {
 			const json = JSON.stringify(out);
 			expect(json).not.toMatch(/T\d\d:\d\d/);
 			expect(json).not.toMatch(/Workout|Bench|Curl|Plank|w2026|secret-user-id|weight|reps|kg/);
 		}
 	});
 
-	test("progress and session name exercises and give lb, but no times, workout titles or ids", async () => {
+	test("progress and session name exercises and give lb; session its workout's title; no times or ids", async () => {
 		const db = testDB();
 		await seed(db, [FRIDAY, ...history()]);
 		const live = { now: at("2026-12-05T02:20:00Z") };
@@ -548,34 +533,13 @@ describe("privacy", () => {
 			const json = JSON.stringify(out);
 			expect(json).toContain("Bench Press");
 			expect(json).not.toMatch(/T\d\d:\d\d/);
-			expect(json).not.toMatch(/Workout|Friday|wfriday|w2026|secret-user-id|kg|Old Thing|GONE/);
+			expect(json).not.toMatch(/wfriday|w2026|secret-user-id|kg|Old Thing|GONE/);
 		}
+		expect(JSON.stringify(await hevyProgress(db, { weeks: 52, limit: 6 }, live))).not.toMatch(/Workout|Friday/);
 	});
 });
 
 describe("tools", () => {
-	test("weeks: Monday to Sunday, the newest ending yesterday", async () => {
-		const db = testDB();
-		await seed(db, history());
-		const out = await hevyWeeks(db, { weeks: "2" }, CTX);
-		expect(out.through).toBe("2026-12-03");
-		expect(out.weeks).toHaveLength(2);
-		// Last week: Tue, Thu, Sat trained, five planned days, three hit.
-		expect(out.weeks[0]).toMatchObject({ from: "2026-11-23", through: "2026-11-29", daysElapsed: 7, daysTrained: 3, workouts: 3, plannedDays: 5, plannedDaysHit: 3 });
-		// This week: Monday to Thursday so far; Tuesday's and Thursday's workouts.
-		expect(out.weeks[1]).toMatchObject({ from: "2026-11-30", daysElapsed: 4, daysTrained: 2, workouts: 2, plannedDays: 3, plannedDaysHit: 2 });
-		// Each day trained, for counting a calendar month: Tuesday's and Thursday's.
-		expect(out.weeks[1]!.days!.map((d) => [d.day, d.workouts])).toEqual([
-			["2026-12-01", 1],
-			["2026-12-03", 1],
-		]);
-		expect(out.weeks[0]!.days!.map((d) => d.day)).toEqual(["2026-11-24", "2026-11-26", "2026-11-28"]);
-		expect(out.weeks[1]!.days!.reduce((s, d) => s + d.workSets, 0)).toBe(out.weeks[1]!.workSets);
-		// The card's effort for the same week.
-		const card = (await snapshot(db, NOW)) as { weeks: { effort: number }[] };
-		expect(out.weeks[1]!.effort).toBe(card.weeks.at(-1)!.effort);
-	});
-
 	test("muscles: work sets by group, primary in full and secondaries half", async () => {
 		const db = testDB();
 		await seed(db, history());
@@ -598,20 +562,17 @@ describe("tools", () => {
 
 	test("inputs are checked", async () => {
 		const db = testDB();
-		for (const weeks of ["0", "abc", "1.5"]) await expect(hevyWeeks(db, { weeks }, CTX)).rejects.toBeInstanceOf(BadInput);
 		for (const days of ["6", "x"]) await expect(hevyMuscles(db, { days }, CTX)).rejects.toBeInstanceOf(BadInput);
 		await seed(db, history());
-		expect((await hevyWeeks(db, { weeks: 26 }, CTX)).weeks).toHaveLength(26);
 		// Too many is clamped, not refused; "" is the default.
-		expect((await hevyWeeks(db, { weeks: "27" }, CTX)).weeks).toHaveLength(26);
-		expect((await hevyWeeks(db, { weeks: "" }, CTX)).weeks).toHaveLength(8);
+		expect(await hevyMuscles(db, { days: "91" }, CTX)).toMatchObject({ from: "2026-09-05" });
+		expect(await hevyMuscles(db, { days: "" }, CTX)).toMatchObject({ from: "2026-11-06" });
 	});
 
 	test("the clock is ctx.now, not the system's", async () => {
 		const db = testDB();
 		await seed(db, history());
 		setSystemTime(new Date("2030-01-01T00:00:00Z"));
-		expect((await hevyWeeks(db, {}, CTX)).through).toBe("2026-12-03");
 		expect(await hevyMuscles(db, { days: "7" }, CTX)).toMatchObject({ through: "2026-12-03" });
 	});
 
@@ -622,8 +583,6 @@ describe("tools", () => {
 		const keys = (o: object) => Object.keys(o).sort();
 		expect(keys(await hevyMuscles(empty, {}, CTX))).toEqual(keys(await hevyMuscles(db, {}, CTX)));
 		expect(await hevyMuscles(empty, {}, CTX)).toEqual({ from: null, through: null, groups: [] });
-		expect(keys(await hevyWeeks(empty, {}, CTX))).toEqual(keys(await hevyWeeks(db, {}, CTX)));
-		expect(await hevyWeeks(empty, { weeks: 2 }, CTX)).toEqual({ through: null, plan: "Tuesday to Saturday", weeks: [] });
 		expect(await hevyStatus(empty)).toEqual({ workouts: 0, firstMonth: null, lastRun: null, webhookAt: null });
 	});
 });
@@ -685,10 +644,13 @@ describe("the Worker", () => {
 		await seed(db, history());
 		setSystemTime(new Date(NOW * 1000));
 		const worker = new Data({} as never, { DB: db } as Env);
-		expect(await (await worker.fetch(new Request("https://d/v1/hevy/weeks?weeks=2"))).json()).toEqual(await hevyWeeks(db, { weeks: 2 }, CTX));
+		expect(await (await worker.fetch(new Request("https://d/v1/hevy/muscles?days=7"))).json()).toEqual(await hevyMuscles(db, { days: 7 }, CTX));
 		expect(await worker.call("hevy", "muscles", { days: 7 })).toEqual(await hevyMuscles(db, { days: 7 }, CTX));
 		expect(await worker.call("hevy", "status")).toMatchObject({ workouts: history().length });
-		expect((await worker.fetch(new Request("https://d/v1/hevy/weeks?weeks=nope"))).status).toBe(400);
+		expect((await worker.fetch(new Request("https://d/v1/hevy/muscles?days=nope"))).status).toBe(400);
+		expect(await (await worker.fetch(new Request("https://d/v1/hevy/session?weekday=4"))).json()).toEqual(await hevySession(db, { weekday: 4 }, CTX));
+		// Retired: weeks (lately counts weeks on plan) and latest (session says live).
+		for (const tool of ["weeks", "latest"]) expect((await worker.fetch(new Request(`https://d/v1/hevy/${tool}`))).status).toBe(404);
 		expect(await (await worker.fetch(new Request("https://d/v1/hevy/progress?exercise=squat&weeks=8&limit=1"))).json()).toEqual(
 			await hevyProgress(db, { exercise: "squat", weeks: 8 }, CTX),
 		);
@@ -701,27 +663,12 @@ describe("the Worker", () => {
 });
 
 describe("contract", () => {
-	test("weeks parses with the schema /ask reads it with (@whois/domain/hevy), empty and full", async () => {
-		const db = testDB();
-		expect(HevyWeeks.parse(await hevyWeeks(db, {}, CTX))).toEqual(await hevyWeeks(db, {}, CTX));
-		await seed(db, history());
-		const full = await hevyWeeks(db, { weeks: 26 }, CTX);
-		expect(full.weeks.some((w) => w.workouts > 0)).toBe(true);
-		expect(HevyWeeks.parse(full)).toEqual(full);
-	});
-
-	test("latest parses with @whois/domain/hevy's schema, empty and live", async () => {
-		const db = testDB();
-		expect(HevyLatest.parse(await hevyLatest(db, CTX))).toEqual({ workout: null });
-		await seed(db, [FRIDAY, ...history()]);
-		const live = await hevyLatest(db, { now: at("2026-12-05T02:20:00Z") });
-		expect(HevyLatest.parse(live)).toEqual(live);
-	});
-
 	test("session, lately and progress parse with @whois/domain/hevy's schemas, empty and full", async () => {
 		const db = testDB();
 		const all = async (ctx: typeof CTX) => [
 			[HevySession, await hevySession(db, {}, ctx)],
+			[HevySession, await hevySession(db, { weekday: 4 }, ctx)],
+			[HevyMuscles, await hevyMuscles(db, {}, ctx)],
 			[HevyLately, await hevyLately(db, {}, ctx)],
 			[HevyProgress, await hevyProgress(db, {}, ctx)],
 			[HevyProgress, await hevyProgress(db, { exercise: "nope" }, ctx)],

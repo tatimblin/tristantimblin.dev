@@ -1,7 +1,6 @@
-// A count over a period, as the lifting tool's count view and the code tool
-// answer one: days at the gym this week, GitHub contributions in the last
-// 30 days. Not a capability: what those two say alike, drawn as one generic
-// card, tally@1 (@whois/chat-protocol/cards/tally.ts). The model picks only
+// A count over a period, as the code tool answers one: GitHub contributions
+// this week or in the last 30 days. Not a capability: what a count says,
+// drawn as one generic card, tally@1 (@whois/chat-protocol/cards/tally.ts). The model picks only
 // closed enums; the tool works out the period and says what the source
 // really covered.
 //
@@ -36,7 +35,7 @@ export type Counted =
 /** How a measure is said: the verb (past and perfect) and the noun. */
 export type Say = { past: string; perfect: string; one: string; other: string };
 
-export const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
+const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
 
 /** The Monday of the calendar week a period names. */
 export const mondayFor = (period: Period, today: string) => addDays(mondayOf(today), period === "last_week" ? -7 : 0);
@@ -82,5 +81,5 @@ export function countFacts(r: Some): (string | number)[] {
 	];
 }
 
-/** The tally card: "gym · this week". */
+/** The tally card: "github · this week". */
 export const countWidget = (r: Some, name: string, title: string) => tally.make({ name, title: `${title} · ${r.card.window.label}`, ...r.card });

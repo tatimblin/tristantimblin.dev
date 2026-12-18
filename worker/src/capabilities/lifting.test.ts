@@ -24,53 +24,6 @@ const unreachable = memoryLoader(() => "");
 const answering = (answer: unknown): Load => memoryLoader(() => "", { rpc: { call: async () => answer } });
 const labels = (o: Awaited<ReturnType<typeof run>>) => REGISTRY.next([{ call: o.call, result: o.result }], TODAY).map((x) => x.label);
 
-describe("lifting: weeks", () => {
-	test("whole weeks as columns out of five, days a week, planned days hit", async () => {
-		const calls: Calls = [];
-		const o = await run({ view: "weeks" }, testLoader({ today: TODAY, calls }));
-		// One week more than shown: this week, not over, is left out.
-		expect(calls).toEqual([{ source: "hevy", tool: "weeks", input: { weeks: 9 } }]);
-		expect(o.text).toBe("4 days a week over the last 8 weeks.");
-		expect(o.widgets[0]).toMatchObject({
-			kind: "series",
-			data: {
-				name: "hevy",
-				title: "gym · last 8 weeks",
-				headline: { display: "4", unit: "days a week" },
-				stats: [
-					{ label: "planned days", display: "32/40" },
-					{ label: "weeks on plan", display: "0" },
-				],
-				mode: "columns",
-				target: 5,
-				caption: "Oct 19 – Dec 13",
-			},
-		});
-		const pts = (o.widgets[0]!.data as { series: { points: { x: string; y: number }[] }[] }).series[0]!.points;
-		expect(pts).toHaveLength(8);
-		expect(pts.at(-1)).toEqual({ x: "2026-12-07", y: 4 });
-		expect(grounded(o)).toEqual([]);
-		expect(cardGrounded(o)).toEqual([]);
-	});
-	test("weeks on plan count back from the newest whole week", async () => {
-		const week = (from: string, hit: number) => ({ from, through: from, daysElapsed: 7, daysTrained: hit, workouts: hit, workSets: 0, effort: 0, plannedDays: 5, plannedDaysHit: hit });
-		const o = await run({ view: "weeks", weeks: 3 }, answering({ through: "2026-12-14", plan: "Tuesday to Saturday", weeks: [week("2026-11-23", 3), week("2026-11-30", 5), week("2026-12-07", 5)] }));
-		expect(o.text).toBe("4.3 days a week over the last 3 weeks.");
-		expect((o.widgets[0]!.data as { stats: { display: string }[] }).stats).toEqual([
-			{ label: "planned days", display: "13/15" },
-			{ label: "weeks on plan", display: "2" },
-		]);
-	});
-	test("an empty log: said, no card", async () => {
-		const o = await run({ view: "weeks" }, testLoader({ today: TODAY, empty: ["hevy.weeks"] }));
-		expect(o.text).toBe("My gym log is empty right now.");
-		expect(o.widgets).toEqual([]);
-	});
-	test("follow-ups stay on lifting", async () => {
-		expect(labels(await run({ view: "weeks" })).slice(0, 3)).toEqual(["what have you been training?", "how's the gym going?", "how are your lifts going?"]);
-	});
-});
-
 describe("lifting: focus", () => {
 	test("the top five groups with their share and sets, and the lightest", async () => {
 		const calls: Calls = [];
@@ -105,17 +58,22 @@ describe("lifting: session", () => {
 	test("the newest, not today: rest or not yet, the figure lit, total lifted", async () => {
 		const o = await run({ view: "session" });
 		// Tuesday is a planned day: he may yet go.
-		expect(o.text).toBe("Nothing yet today. Saturday was legs.");
+		expect(o.text).toBe("Nothing yet today. Saturday was legs, and a new squat best.");
 		expect(o.widgets[0]).toMatchObject({
 			kind: "body",
 			data: {
 				name: "hevy",
-				title: "gym · saturday",
+				// Its title in the header; its time beside the sets; the news in the legend.
+				title: "gym · saturday · leg day",
 				headline: { display: "19,856", unit: "lb lifted" },
-				stats: [{ label: "work sets", display: "13" }],
+				stats: [
+					{ label: "work sets", display: "13" },
+					{ label: "time", display: "62 min" },
+				],
 				legend: [
 					{ label: "worked", value: "quads, hamstrings, calves", hot: true },
 					{ label: "a little", value: "glutes, lower back" },
+					{ label: "new best", value: "squat 275 lb", hot: true },
 				],
 				caption: "Dec 12",
 			},
@@ -126,7 +84,7 @@ describe("lifting: session", () => {
 		expect(grounded(o)).toEqual([]);
 		expect(cardGrounded(o)).toEqual([]);
 		// Monday is no planned day: a rest day.
-		expect((await run({ view: "session" }, testLoader({ today: "2026-12-14" }), "2026-12-14")).text).toBe("Rest day today. Saturday was legs.");
+		expect((await run({ view: "session" }, testLoader({ today: "2026-12-14" }), "2026-12-14")).text).toBe("Rest day today. Saturday was legs, and a new squat best.");
 	});
 	test("live: just finished, with the total", async () => {
 		const o = await run(
@@ -134,6 +92,7 @@ describe("lifting: session", () => {
 			answering({
 				session: {
 					day: TODAY,
+					title: null,
 					endedMinutesAgo: 35,
 					minutes: 60,
 					exercises: 2,
@@ -144,6 +103,7 @@ describe("lifting: session", () => {
 						{ group: "glutes", sets: 2, role: "secondary" },
 					],
 					lifts: [{ name: "Squat (Barbell)", sets: 4 }],
+					best: null,
 				},
 			}),
 		);
@@ -157,6 +117,7 @@ describe("lifting: session", () => {
 		const o = await run({ view: "session", ago: 1 }, testLoader({ today: TODAY, calls }));
 		expect(calls[0]).toEqual({ source: "hevy", tool: "session", input: { ago: 1 } });
 		expect(o.text).toBe("Thursday was shoulders and abs.");
+		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · thursday · shoulders and abs" });
 		expect((await run({ view: "session", ago: 30 }, answering({ session: null }))).text).toBe("My gym log doesn't go back that far.");
 		const empty = await run({ view: "session" }, testLoader({ today: TODAY, empty: ["hevy.session"] }));
 		expect(empty.text).toBe("My gym log is empty right now.");
@@ -165,11 +126,12 @@ describe("lifting: session", () => {
 		expect(down.ok).toBe(false);
 		expect(down.text).toBe("I can't reach my gym log right now.");
 	});
-	test("names lifts to the model, never a time or a workout title", async () => {
+	test("names lifts and its title to the model, never a time or an id", async () => {
 		const o = await run({ view: "session" });
 		expect(o.content).toContain("Squat (Barbell)");
-		expect(o.content).not.toMatch(/T\d\d:\d\d|\bid\b|title/);
-		expect(labels(o).slice(0, 3)).toEqual(["and the workout before that?", "how's the gym going?", "how consistent have you been at the gym?"]);
+		expect(o.content).toContain("Leg day");
+		expect(o.content).not.toMatch(/T\d\d:\d\d|\bid\b/);
+		expect(labels(o).slice(0, 3)).toEqual(["and the workout before that?", "how's the gym going?", "what are you doing at the gym today?"]);
 	});
 });
 
@@ -222,7 +184,7 @@ describe("lifting: lately", () => {
 		expect(o.widgets[1]!.text).toContain("Dec 7   · ■ ■ ■ □ ■ ·");
 		expect(grounded(o)).toEqual([]);
 		expect(cardGrounded(o)).toEqual([]);
-		expect(labels(o).slice(0, 3)).toEqual(["what did you do at the gym today?", "what have you been training?", "how are your lifts going?"]);
+		expect(labels(o).slice(0, 3)).toEqual(["what are you doing at the gym today?", "what have you been training?", "how are your lifts going?"]);
 	});
 	test("on plan: weeks running, and the region the heat sits in", async () => {
 		const day = (d: string, planned: boolean, trained: boolean) => ({ day: d, planned, trained });
@@ -263,6 +225,52 @@ describe("lifting: lately", () => {
 	test("no word of soreness anywhere it answers", async () => {
 		const o = await run({ view: "lately" });
 		expect(`${o.text} ${o.content} ${o.widgets.map((w) => w.text).join(" ")}`).not.toMatch(/sore|feeling it/i);
+	});
+});
+
+describe("lifting: today", () => {
+	test("nothing saved yet: the newest on this weekday, as the usual, never as done", async () => {
+		const calls: Calls = [];
+		// A Thursday: the stand-in hasn't saved today's yet.
+		const THU = "2026-12-17";
+		const o = await run({ view: "today" }, testLoader({ today: THU, calls }), THU);
+		expect(calls).toEqual([{ source: "hevy", tool: "session", input: { weekday: 4 } }]);
+		expect(o.text).toBe("Thursdays are usually Shoulders and abs.");
+		expect(o.widgets[0]).toMatchObject({
+			kind: "body",
+			data: {
+				title: "gym · thursdays · shoulders and abs",
+				legend: [{ label: "usually", value: "shoulders, abs", hot: true }, { label: "a little", value: "triceps" }],
+				caption: "Dec 10",
+			},
+		});
+		const d = o.widgets[0]!.data as { live?: unknown; headline?: unknown };
+		expect(d.live).toBeUndefined();
+		expect(d.headline).toBeUndefined();
+		const data = JSON.parse(o.content).data;
+		expect(data).toMatchObject({ view: "today", usual: { day: "2026-12-10" } });
+		expect(data.note).toContain("not done today");
+		expect(grounded(o)).toEqual([]);
+		expect(cardGrounded(o)).toEqual([]);
+		expect(labels(o).slice(0, 3)).toEqual(["how's the gym going?", "how are your lifts going?", "what have you been training?"]);
+	});
+	test("today's saved: the session as now, live within the hour", async () => {
+		const today = { day: TODAY, title: "Leg day", endedMinutesAgo: 5, minutes: 41, exercises: 1, workSets: 4, volume: 9000, groups: [{ group: "quadriceps", sets: 4, role: "primary" }], lifts: [{ name: "Squat (Barbell)", sets: 4 }], best: null };
+		const o = await run({ view: "today" }, answering({ session: today }));
+		expect(o.text).toBe("Just finished legs: 9,000 lb.");
+		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · today · leg day", live: { endedMinutesAgo: 5 }, stats: [{ label: "work sets", display: "4" }, { label: "time", display: "41 min" }] });
+	});
+	test("Sunday and Monday: a rest day, no card; a weekday he's never trained on, said", async () => {
+		for (const day of ["2026-12-13", "2026-12-14"]) {
+			const o = await run({ view: "today" }, testLoader({ today: day }), day);
+			expect(o.text).toBe("Rest day today.");
+			expect(o.widgets).toEqual([]);
+		}
+		// The stand-in never trains on Fridays.
+		const fri = await run({ view: "today" }, testLoader({ today: "2026-12-18" }), "2026-12-18");
+		expect(fri.text).toBe("I don't have a usual Friday workout yet.");
+		expect(fri.widgets).toEqual([]);
+		expect((await run({ view: "today" }, unreachable)).ok).toBe(false);
 	});
 });
 
@@ -311,9 +319,18 @@ describe("lifting: progress", () => {
 		expect(cardGrounded(o)).toEqual([]);
 		expect(labels(o).slice(0, 3)).toEqual(["what's your bench?", "what's your squat?", "what's your deadlift?"]);
 	});
+	test("names resolve against his own lifts: the title first, then the words, then the most trained; ohp spelled out", async () => {
+		const one = async (exercise: string) => ((await run({ view: "progress", exercise })).widgets[0]!.data as { title: string }).title;
+		expect(await one("squat")).toBe("gym · squat");
+		expect(await one("Bench Press (Barbell)")).toBe("gym · bench press");
+		// "press": the most trained of the presses (bench, every week).
+		expect(await one("press")).toBe("gym · bench press");
+		expect(await one("incline bench")).toBe("gym · incline bench press");
+		expect(await one("ohp")).toBe("gym · overhead press");
+	});
 	test("an unknown lift: said briefly, no card; empty; unreachable", async () => {
 		const o = await run({ view: "progress", exercise: "underwater basket weaving" });
-		expect(o.text).toBe("I don't have underwater basket weaving in my gym log.");
+		expect(o.text).toBe("I haven't done underwater basket weaving lately.");
 		expect(o.widgets).toEqual([]);
 		expect((await run({ view: "progress" }, testLoader({ today: TODAY, empty: ["hevy.progress"] }))).text).toBe("My gym log is empty right now.");
 		expect((await run({ view: "progress", exercise: "bench" }, unreachable)).ok).toBe(false);
@@ -323,11 +340,11 @@ describe("lifting: progress", () => {
 describe("lifting: input", () => {
 	test("refused: a field the view doesn't take, weeks out of its range", async () => {
 		for (const bad of [
-			{ view: "weeks", exercise: "bench" },
+			{ view: "lately", exercise: "bench" },
 			{ view: "lately", ago: 2 },
-			{ view: "weeks", by: "region" },
+			{ view: "today", by: "region" },
 			{ view: "session", weeks: 4 },
-			{ view: "weeks", weeks: 30 },
+			{ view: "focus", weeks: 30 },
 			{ view: "progress", weeks: 2 },
 		]) {
 			const o = await run(bad);
@@ -336,7 +353,7 @@ describe("lifting: input", () => {
 		}
 	});
 	test("not even a call: unknown views and fields", () => {
-		for (const bad of [{ view: "month" }, { view: "weeks", extra: 1 }, { view: "session", ago: 31 }, { view: "progress", exercise: "x".repeat(61) }])
+		for (const bad of [{ view: "weeks" }, { view: "count" }, { view: "lately", extra: 1 }, { view: "lately", period: "this_week" }, { view: "session", ago: 31 }, { view: "progress", exercise: "x".repeat(61) }])
 			expect(REGISTRY.call("lifting", bad, TODAY), JSON.stringify(bad)).toBeNull();
 	});
 	test("free questions, as typed", () => {
@@ -347,115 +364,9 @@ describe("lifting: input", () => {
 		expect(ask("do you skip leg day?")).toMatchObject({ calls: [{ input: { view: "focus", by: "region" } }] });
 		// Not a lift: the model's.
 		expect(ask("what's your name?")).toBeNull();
-		// Counts are lifting's too.
-		expect(ask("how many days did you train this week?")).toMatchObject({ calls: [{ name: "lifting", input: { view: "count", measure: "days", period: "this_week" } }] });
-		expect(ask("How many workouts did you do this month?")).toMatchObject({ calls: [{ name: "lifting", input: { view: "count", measure: "workouts", period: "this_month" } }] });
-	});
-});
-
-// COUNT: moved from activity (source gym), with months added. A Saturday:
-// the log runs through Friday Dec 11.
-describe("lifting: count", () => {
-	const SAT = "2026-12-12";
-	const count = (input: Record<string, unknown>, today = SAT, load: Load = testLoader({ today })) => run({ view: "count", ...input }, load, today);
-	/** The words are grounded in the facts and the card's own text. */
-	const groundedCard = (o: Awaited<ReturnType<typeof run>>) => ungrounded(o.text, [...o.facts, ...o.widgets.map((w) => w.text)]);
-	/** No card, and the model told why (`none`): never a count. */
-	function expectNone(o: Awaited<ReturnType<typeof run>>, text: string) {
-		expect(o.ok).toBe(true);
-		expect(o.text).toBe(text);
-		expect(o.widgets).toEqual([]);
-		expect(JSON.parse(o.content).data).toMatchObject({ card: null, note: expect.stringContaining("No card") });
-	}
-
-	test("this week, partial: days trained so far, out of those planned, a tally card", async () => {
-		const o = await count({ measure: "days", period: "this_week" });
-		expect(o.ok).toBe(true);
-		expect(o.text).toBe("This week, through Dec 11, I've trained on 3 days. I'd planned 4 days so far.");
-		expect(o.widgets).toHaveLength(1);
-		const w = o.widgets[0]!;
-		expect(w.kind).toBe("tally");
-		expect(w.data).toMatchObject({
-			name: "hevy",
-			title: "gym · this week",
-			value: 3,
-			display: "3",
-			window: { from: "2026-12-07", to: "2026-12-13", through: "2026-12-11", partial: true, rolling: false },
-			target: { label: "planned so far", value: 4, display: "4" },
-		});
-		expect(JSON.parse(o.content).data).toMatchObject({ view: "count", card: { value: 3 }, note: expect.stringContaining("so far") });
-		expect(groundedCard(o)).toEqual([]);
-	});
-	test("null measure and period: days, this week", async () => {
-		const o = await count({});
-		expect(o.text).toBe("This week, through Dec 11, I've trained on 3 days. I'd planned 4 days so far.");
-	});
-	test("last week, whole: workouts", async () => {
-		const o = await count({ measure: "workouts", period: "last_week" });
-		expect(o.text).toBe("Last week (Nov 30 – Dec 6), I logged 4 workouts.");
-		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · last week", value: 4, window: { partial: false } });
-		expect(groundedCard(o)).toEqual([]);
-	});
-	test("this month, partial: from the weeks' days, the 1st through yesterday", async () => {
-		const calls: Calls = [];
-		const o = await count({ measure: "days", period: "this_month" }, SAT, testLoader({ today: SAT, calls }));
-		// The week Dec 1 is in through the week yesterday is in.
-		expect(calls).toEqual([{ source: "hevy", tool: "weeks", input: { weeks: 2 } }]);
-		// Tue–Thu and Sat of Dec 1–5, Tue–Thu of Dec 8–10; planned Tue–Sat.
-		expect(o.text).toBe("This month, through Dec 11, I've trained on 7 days. I'd planned 9 days so far.");
-		expect(o.widgets[0]!.data).toMatchObject({
-			title: "gym · this month",
-			value: 7,
-			window: { from: "2026-12-01", to: "2026-12-31", through: "2026-12-11", partial: true, rolling: false },
-			target: { label: "planned so far", value: 9 },
-			items: [
-				{ label: "workouts", value: "7" },
-				{ label: "work sets", value: "126" },
-				{ label: "planned days hit", value: "7" },
-			],
-		});
-		expect(groundedCard(o)).toEqual([]);
-	});
-	test("last month, whole: workouts in November", async () => {
-		const calls: Calls = [];
-		const o = await count({ measure: "workouts", period: "last_month" }, SAT, testLoader({ today: SAT, calls }));
-		expect(calls[0]!.input).toEqual({ weeks: 7 });
-		expect(o.text).toBe("In November 2026, I logged 16 workouts.");
-		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · last month", value: 16, window: { from: "2026-11-01", to: "2026-11-30", through: "2026-11-30", partial: false } });
-		expect(groundedCard(o)).toEqual([]);
-	});
-	test("on the 1st this month has nothing in the log yet: no card, and why", async () => {
-		expectNone(await count({ period: "this_month" }, "2026-12-01"), "This month only began today, and my gym log runs through yesterday, so there's nothing in it yet.");
-	});
-	test("a Data Worker whose weeks don't list their days can't count a month: no card, never a guess", async () => {
-		const old = { through: "2026-12-11", plan: "Tuesday to Saturday", weeks: [{ from: "2026-11-30", through: "2026-12-06", daysElapsed: 7, daysTrained: 4, workouts: 4, workSets: 72, effort: 6, plannedDays: 5, plannedDaysHit: 4 }] };
-		expectNone(await count({ period: "this_month" }, SAT, answering(old)), "My gym log can't count by the month right now.");
-	});
-	test("on a Monday this week has nothing in the log yet: no card, and why", async () => {
-		expectNone(await count({ period: "this_week" }, "2026-12-14"), "This week only began today, and my gym log runs through yesterday, so there's nothing in it yet.");
-	});
-	test("an empty log: no card, and why", async () => {
-		expectNone(await count({ period: "last_week" }, SAT, testLoader({ today: SAT, empty: ["hevy.weeks"] })), "My gym log is empty right now.");
-		expectNone(await count({ period: "last_month" }, SAT, testLoader({ today: SAT, empty: ["hevy.weeks"] })), "My gym log is empty right now.");
-	});
-	test("no Data Worker: it can't reach it, no card", async () => {
-		const o = await count({ period: "this_week" }, SAT, unreachable);
-		expect(o.ok).toBe(false);
-		expect(o.text).toBe("I can't reach my gym log right now.");
-		expect(o.widgets).toEqual([]);
-	});
-	test("measure and period go only with count; rolling days aren't a gym period", async () => {
-		const o = await run({ view: "weeks", period: "this_week" });
-		expect(o.refused).toBe('measure and period go only with view "count".');
-		for (const bad of [{ view: "count", period: "last_7_days" }, { view: "count", measure: "rides" }])
-			expect(REGISTRY.call("lifting", bad, SAT), JSON.stringify(bad)).toBeNull();
-	});
-	test("after a count: the same measure's other periods, then the gym's other questions", async () => {
-		const o = await count({ measure: "days", period: "this_week" });
-		expect(REGISTRY.next([{ call: o.call, result: o.result }], SAT).map((x) => x.label).slice(0, 3)).toEqual([
-			"how many days did you train last week?",
-			"how many days did you train this month?",
-			"how many days did you train last month?",
-		]);
+		// Consistency is lately's; today's plan, today's.
+		expect(ask("how consistent have you been at the gym?")).toMatchObject({ calls: [{ name: "lifting", input: { view: "lately" } }] });
+		expect(ask("What are you doing at the gym today?")).toMatchObject({ calls: [{ name: "lifting", input: { view: "today" } }] });
+		expect(ask("what's your workout today?")).toMatchObject({ calls: [{ name: "lifting", input: { view: "today" } }] });
 	});
 });

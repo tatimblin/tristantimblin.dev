@@ -109,17 +109,6 @@ describe("series@1 and body@1", () => {
 		expect(lines[0]!.getAttribute("aria-label")).toBe("bench press, barbell: 185 to 225 (+40 lb)");
 	});
 
-	test("columns: a column a point, lit up to its value out of the target, the day under it", () => {
-		const els = draw("series@1", VARIANTS["series@1"].weeks);
-		const cols = els.filter((e) => e.getAttribute("class") === "chat-cols__col");
-		expect(cols).toHaveLength(8);
-		const cells = (c: FakeElement) => c.all().filter((e) => (e.getAttribute("class") ?? "").startsWith("chat-cols__cell"));
-		expect(cells(cols[5]!)).toHaveLength(5);
-		expect(cells(cols[5]!).filter((e) => e.getAttribute("class")!.includes("is-on"))).toHaveLength(1);
-		expect(cols[0]!.textContent).toBe("19");
-		expect(imgs(els)[0]!.getAttribute("aria-label")).toStartWith("planned days hit: Oct 19 4 of 5");
-	});
-
 	test("the figure: one image named by its groups; a layer a lit muscle, masked in the accent at its level", () => {
 		const els = draw("body@1", VARIANTS["body@1"].lately);
 		const fig = els.find((e) => e.getAttribute("class") === "chat-figure")!;
