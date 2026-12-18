@@ -123,6 +123,9 @@
 .chat-page .chat-art picture {
 	display: contents;
 }
+.chat-page .chat-art picture[hidden] {
+	display: none;
+}
 .chat-page .chat-art img {
 	display: block;
 	width: var(--chat-art-width);
