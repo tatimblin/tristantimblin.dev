@@ -17,6 +17,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { unfit } from "../../src/core/capability";
 import { pacificToday, session, toolDefs, type ToolDef } from "./chat";
 
 const today = process.env.CHAT_TODAY || pacificToday();
@@ -52,7 +53,7 @@ async function handle(m: { id?: Id; method?: string; params?: Record<string, unk
 				return reply(id, { content: [{ type: "text", text: a.text }], isError: a.isError });
 			} catch {
 				// run throws only for a call that doesn't parse, answered above.
-				return reply(id, { content: [{ type: "text", text: `That call didn't fit ${name}'s input, so it didn't run.` }], isError: true });
+				return reply(id, { content: [{ type: "text", text: unfit(name) }], isError: true });
 			}
 		}
 		default:

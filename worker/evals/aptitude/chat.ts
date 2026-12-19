@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { localDate } from "@whois/domain/time";
 import { tools as apiTools } from "../../src/ai/claude";
 import { REGISTRY } from "../../src/capabilities";
-import { DECLINE_TOOL, DeclineInput, type TurnContext } from "../../src/core/capability";
+import { DECLINE_TOOL, DeclineInput, unfit, type TurnContext } from "../../src/core/capability";
 import type { Ran } from "../../src/core/ask";
 import { dataLoader, makeData, type Data } from "../data";
 import { DEFAULT_DATA } from "../run";
@@ -38,7 +38,6 @@ export const evalData = (today: string): Data => makeData(readFileSync(DEFAULT_D
 
 /** converse.ts's words for what isn't a capability's own result. */
 export const DECLINED = "Declined: the visitor was shown the fixed answer listing what I know.";
-const UNFIT = (name: string) => `That call didn't fit ${name}'s input, so it didn't run.`;
 /** Production ends the turn on `about` with the fixed help answer and never
  *  hands the model a result; a headless session needs one, so it says so. */
 export const HELP_SHOWN = "Shown: the fixed help answer (who I am and what I can answer).";
@@ -63,12 +62,12 @@ export function session(today: string, empty: string[] = [], data: Data = evalDa
 		if (name === "about") return { text: HELP_SHOWN, isError: false };
 		if (name === DECLINE_TOOL.name) {
 			const r = DeclineInput.safeParse(input);
-			return r.success ? { text: DECLINED, isError: false } : { text: UNFIT(name), isError: true };
+			return r.success ? { text: DECLINED, isError: false } : { text: unfit(name), isError: true };
 		}
-		const parsed = REGISTRY.call(name, input, today);
-		if (!parsed) return { text: UNFIT(name), isError: true };
+		const u = REGISTRY.use(name, input, today);
+		if (!u || !("call" in u)) return { text: unfit(name, u?.error), isError: true };
 		const turn: TurnContext = { ran: ran.map((r) => ({ name: r.call.name, ok: r.ok, result: r.result })), history: [] };
-		const out = { ...(await REGISTRY.run(parsed, { load, today, turn })), line: `c${++line}` };
+		const out = { ...(await REGISTRY.run(u.call, { load, today, turn })), line: `c${++line}` };
 		ran.push(out);
 		return { text: out.content, isError: !out.ok, ran: out };
 	}

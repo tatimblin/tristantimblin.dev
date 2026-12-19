@@ -54,7 +54,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { followups, help, lateWidget, NO_ANSWER, record, runTools, shrug, closing, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
-import { DECLINE_TOOL, DeclineInput, type Registry } from "../core/capability";
+import { DECLINE_TOOL, DeclineInput, unfit, type Registry } from "../core/capability";
 import type { AskEvent } from "@whois/chat-protocol/events";
 import { cleanText } from "@whois/chat-protocol/sanitize";
 import { costMicros } from "../budget/pricing";
@@ -314,7 +314,7 @@ function start(q: string, t: Turn, opts: ConverseOptions): State {
 		idleMs: opts.idleMs ?? IDLE_MS,
 		deadline: Date.now() + (opts.deadlineMs ?? DEADLINE_MS),
 		base: request(t.today, reg, opts.model ?? MODEL),
-		messages: [...historyMessages(t.history, reg.defines), { role: "user", content: `Today is ${t.today}.\n\n${fenced(q)}` }],
+		messages: [...historyMessages(t.history, reg.toolUse), { role: "user", content: `Today is ${t.today}.\n\n${fenced(q)}` }],
 		earlier: historySources(t.history),
 		ran: [],
 		shown: "",
@@ -463,14 +463,11 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
 	const answers = new Map<string, Anthropic.Beta.BetaToolResultBlockParam>();
 	const declines: Anthropic.Beta.BetaToolUseBlock[] = [];
 	for (const u of uses) {
-		const c = reg.call(u.name, u.input, t.today, u.id);
-		if (c) calls.push(c);
+		const c = reg.use(u.name, u.input, t.today, u.id);
+		if (c && "call" in c) calls.push(c.call);
 		else if (u.name === "about") st.wantsHelp = true;
 		else if (u.name === DECLINE_TOOL.name) declines.push(u);
-		else {
-			const why = reg.misfit(u.name, u.input, t.today);
-			answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: `That call didn't fit ${u.name}'s input, so it didn't run.${why ? ` ${why}` : ""}` });
-		}
+		else answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: unfit(u.name, c?.error) });
 	}
 	// "who are you": the fixed answer, with nothing more from the model.
 	if (st.wantsHelp && !calls.length && !declines.length) return false;

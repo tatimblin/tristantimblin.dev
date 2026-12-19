@@ -3,6 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import { historyMessages, historySources } from "./history";
 import { fenced } from "./grounding";
+import { REGISTRY } from "../capabilities";
 
 const T: Transcript = [
 	{
@@ -84,7 +85,7 @@ describe("historyMessages", () => {
 				a: "Some.",
 			},
 		];
-		const m = historyMessages(retired, (name) => name !== "activity");
+		const m = historyMessages(retired, REGISTRY.toolUse);
 		expect(m.map((x) => x.role)).toEqual(["user", "assistant", "user", "assistant", "user", "assistant"]);
 		const all = m.flatMap(blocks);
 		expect(all.filter((b) => b.type === "tool_use").map((b) => (b as { name?: string }).name)).toEqual(["rides"]);

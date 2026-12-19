@@ -66,9 +66,9 @@ describe("set_theme", () => {
 		expect(r.widgets[0]!.data).not.toHaveProperty("only");
 	});
 	test("a custom palette that doesn't fit says why, for the model", () => {
-		expect(REGISTRY.misfit("set_theme", { preset: "custom", name: "x" }, TODAY)).toContain("custom needs a name");
-		expect(REGISTRY.misfit("set_theme", { ...LATTE, paper: "red" }, TODAY)).toMatch(/^paper: /);
-		expect(REGISTRY.misfit("set_theme", LATTE, TODAY)).toBeNull();
+		expect(REGISTRY.use("set_theme", { preset: "custom", name: "x" }, TODAY)).toMatchObject({ error: expect.stringContaining("custom needs a name") });
+		expect(REGISTRY.use("set_theme", { ...LATTE, paper: "red" }, TODAY)).toMatchObject({ error: expect.stringMatching(/^paper: /) });
+		expect(REGISTRY.use("set_theme", LATTE, TODAY)).toHaveProperty("call");
 	});
 	test("no union-typed parameters: strict tool use caps them across every tool", () => {
 		const t = REGISTRY.tools(TODAY).find((x) => x.name === "set_theme")!;

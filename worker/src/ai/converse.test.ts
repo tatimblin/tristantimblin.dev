@@ -303,8 +303,8 @@ describe("converse", () => {
 		expect(ev.some((e) => e.type === "tool")).toBe(false);
 		const results = fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
 		expect(results.map((r) => [r.tool_use_id, r.is_error])).toEqual([["toolu_rides", true], ["w", true]]);
-		// The model hears why (zod's issues, by path), so it can fix the call; an unknown tool just didn't fit.
-		expect(results[0]!.content).toMatch(/^That call didn't fit rides's input, so it didn't run\. \S+: /);
+		// Why, for the model to fix: the input's issues; an unknown tool has none.
+		expect(results[0]!.content).toMatch(/^That call didn't fit rides's input \(month: .+\), so it didn't run\.$/);
 		expect(results[1]!.content).toBe("That call didn't fit weather's input, so it didn't run.");
 		expect(words(ev)).toBe("My log doesn't go back that far.");
 	});
