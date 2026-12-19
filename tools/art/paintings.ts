@@ -120,7 +120,7 @@ if (import.meta.main) {
 	const entries: Entry[] = JSON.parse(await readFile(`${DIR}/paintings.json`, "utf8"));
 	const only = process.argv[2];
 	await mkdir(`${DIR}/made`, { recursive: true });
-	const since = Math.max(await mtime(`${DIR}/paintings.json`), await mtime(import.meta.path));
+	const since = Math.max(await mtime(`${DIR}/paintings.json`), await mtime(new URL(import.meta.url).pathname));
 	for (const e of entries.filter((e) => !only || e.id === only)) {
 		const made = `${DIR}/made/${e.id}`;
 		if (!only && (await mtime(`${made}-paper.png`)) > Math.max(since, await mtime(`${DIR}/photos/${e.photo}`))) continue;
