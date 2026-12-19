@@ -28,12 +28,12 @@ const all = async (g: AsyncGenerator<AskEvent>) => {
 
 describe("the registry's tool definitions", () => {
 	const tools = REGISTRY.tools(TODAY);
-	test("sorted by name, every one strict with no extra properties", () => {
+	test("sorted by name, no extra properties; only about and decline strict", () => {
 		const names = tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
 		expect(names).toContain("about");
 		for (const t of tools) {
-			expect(t.strict).toBe(true);
+			expect("strict" in t && t.strict).toBe(t.name === "about" || t.name === "decline");
 			expect(t.input_schema.additionalProperties).toBe(false);
 			expect(t.input_schema.$schema).toBeUndefined();
 			// Strict: every property is required, and none carries a default.
