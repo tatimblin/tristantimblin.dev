@@ -11,23 +11,26 @@ import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import ChatLayout from "../layouts/ChatLayout.astro";
 import chatOpening from "../data/chat-opening.json";
 // THE ART: Tristan's watercolors, each cut out of a photo of its sketchbook
-// page onto a transparent background (the masters, exports and the scripts
-// that cut them are kept outside the repo). One shows a day: all are in the
+// page onto a transparent background (the masters are kept outside the
+// repo). Adding one is dropping its PNG in src/assets/art/. The build
+// readies each into art/made/ (tools/art/paper.ts): its paper levelled to
+// white, and a mask of its paper, through which a dark page shows (chat.css
+// .chat-art::after). One shows a day, in file-name order: all are in the
 // page, hidden but one, and the script under the button picks. Served as
-// AVIF (WebP the fallback) at 1x and 2x of a 200px-wide box; the 600px PNGs
-// are only the sources. Lazy, so only the one shown is fetched. Each
-// has a paper mask, how much of each pixel is unpainted paper, through
-// which a dark page shows (chat.css .chat-art::after); the paper is
-// levelled to white and the mask made by scripts kept with the masters.
-import FIRST from "../assets/art/first-watercolor.png";
-import FIRST_PAPER from "../assets/art/first-watercolor-paper.png";
-import SECOND from "../assets/art/second-watercolor.png";
-import SECOND_PAPER from "../assets/art/second-watercolor-paper.png";
-const paper = async (src: ImageMetadata) => (await getImage({ src, width: 200, format: "webp", quality: 50 })).src;
-const PAINTINGS = [
-	{ id: "first-watercolor", src: FIRST, paper: await paper(FIRST_PAPER) },
-	{ id: "second-watercolor", src: SECOND, paper: await paper(SECOND_PAPER) },
-];
+// AVIF (WebP the fallback) at 1x and 2x of a 200px-wide box; the PNGs are
+// only the sources. Lazy, so only the one shown is fetched.
+type Png = { default: ImageMetadata };
+const ORIGINALS = Object.keys(import.meta.glob("../assets/art/*.png")).sort();
+const MADE = import.meta.glob<Png>("../assets/art/made/*.png", { eager: true });
+const PAINTINGS = await Promise.all(
+	ORIGINALS.map(async (path) => {
+		const id = path.slice(path.lastIndexOf("/") + 1, -".png".length);
+		const made = (suffix: string) => MADE[`../assets/art/made/${id}${suffix}.png`]?.default;
+		const src = made(""), paper = made("-paper");
+		if (!src || !paper) throw new Error(`${id} isn't readied: bun run art:paper`);
+		return { id, src, paper: (await getImage({ src: paper, width: 200, format: "webp", quality: 50 })).src };
+	}),
+);
 import "@whois/wobble-text/styles.css";
 
 // The opening's suggestions, written from the registry the Worker answers
