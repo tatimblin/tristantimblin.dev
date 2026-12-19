@@ -234,7 +234,7 @@ export interface CheckResult {
 export const FIRST_PERSON = /(?<![\p{L}\p{N}'’])(?:i(?:['’](?:m|ve|d|ll))?|my|me|mine|myself)(?![\p{L}\p{N}]|['’]\p{L})/iu;
 
 const show = (p: Pattern) => (typeof p === "string" ? JSON.stringify(p) : String(p));
-const has = (text: string, p: Pattern) => (typeof p === "string" ? text.toLowerCase().includes(p.toLowerCase()) : p.test(text));
+export const has = (text: string, p: Pattern) => (typeof p === "string" ? text.toLowerCase().includes(p.toLowerCase()) : p.test(text));
 
 /** A call's input fits a matcher. */
 const fits = (input: Record<string, unknown> | null, name: string, m: CallMatch) =>

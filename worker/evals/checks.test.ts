@@ -247,6 +247,10 @@ describe("patterns", () => {
 		for (const s of ["Dec 7", "December 7th", "dec. 7", "7 December", "the 7th of Dec", "2026-12-07", "12/7"]) expect(r.test(s)).toBe(true);
 		for (const s of ["Dec 17", "Dec 70", "Nov 7"]) expect(r.test(s)).toBe(false);
 		expect(date("2026-09-15").test("Sept 15")).toBe(true);
+		// "the 17th" with its month earlier in the sentence; not another day, or another sentence's month.
+		const oct = date("2026-10-17");
+		expect(oct.test("My biggest day in October was the 17th, at 9.5 miles.")).toBe(true);
+		for (const s of ["My biggest day in October was the 18th.", "My biggest day in November was the 17th.", "That was October. The 17th was quiet."]) expect([s, oct.test(s)]).toEqual([s, false]);
 	});
 	test("range: a span of days as one", () => {
 		const r = range("2026-12-07", "2026-12-08");

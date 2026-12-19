@@ -34,7 +34,7 @@ import bundled from "../../../src/data/posts.json";
 import { defineCapability } from "../core/capability";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
 import { PostsIndex, type Passage, type PostEntry } from "@whois/domain/posts";
-import { passageUrl, postsIndex, postUrl } from "../sources/posts";
+import { postsIndex, postUrl } from "../sources/posts";
 import { bestSentence, sentencesOf } from "../sources/posts-search";
 import { articleText, readWriting, type WritingResult } from "../sources/posts-search";
 import { matchQuote } from "../sources/posts-quote";
