@@ -25,7 +25,7 @@ mock.module("cloudflare:workers", () => ({
 const { run, default: Data } = await import("../index");
 const { bike } = await import("./index");
 
-const CSV = readFileSync(new URL("../../../src/2026/data/bike-stats.csv", import.meta.url), "utf8");
+const CSV = readFileSync(new URL("../../../src/data/bike-stats.csv", import.meta.url), "utf8");
 // 2026-12-14 13:47 UTC.
 const NOW = Date.parse("2026-12-14T13:47:00Z") / 1000;
 

@@ -298,7 +298,7 @@ does.
   every use**: the new one is in KV before anything is written to D1, a
   failed KV write fails the run, and nothing else may spend it (moved here
   from the nightly by `.github/workflows/bike-handoff.yml`). `bike_daily` is
-  `src/2026/data/bike-stats.csv` row for row, and the snapshot is that CSV,
+  `src/data/bike-stats.csv` row for row, and the snapshot is that CSV,
   served as `text/csv`. The committed CSV imports once with `importSQL`
   (`src/bike/import.ts`). Tools (`src/bike/tools.ts`, each a rule from
   `packages/domain/src/bike-rules.ts`; /ask reads all four, with the schemas

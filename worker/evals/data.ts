@@ -1,5 +1,5 @@
 // What the golden set's data-dependent expectations are computed from: the
-// ride log the Worker answers from (src/2026/data/bike-stats.csv by default),
+// ride log the Worker answers from (src/data/bike-stats.csv by default),
 // read at run time with the Data Worker's own rules (@whois/domain/bike-rules,
 // through the stand-in's ridesOf), so a nightly data change moves the
 // expected figures with it and never breaks a case. Also the patterns that match a figure or a date however a reply

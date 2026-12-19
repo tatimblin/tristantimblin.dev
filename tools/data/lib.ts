@@ -262,7 +262,7 @@ export async function pageviewsText(text: string, content?: { posts: string[]; d
  * hour's slack), so a failed run still shows.
  */
 export const PULLS: Record<string, Pull> = {
-	bike: { files: [{ file: "src/2026/data/bike-stats.csv", check: checkBike }] },
+	bike: { files: [{ file: "src/data/bike-stats.csv", check: checkBike }] },
 	github: { files: [{ file: "src/2026/data/github.json", check: checkGithub }], transform: async (text) => pretty(JSON.parse(text)) },
 	// Always 8 weeks; `days` is not grow-only (it runs from the first week's
 	// Monday, so it drops by six every Monday).

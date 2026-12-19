@@ -1,9 +1,9 @@
-// A one-time import of the committed ledger (src/2026/data/bike-stats.csv), the
+// A one-time import of the committed ledger (src/data/bike-stats.csv), the
 // history from before the Worker. Imported rows never overwrite what a run
 // has read: a run is the newer read.
 //
 // Run once, after `migrations apply`:
-//   bun -e 'import { importSQL } from "./data/src/bike/import.ts"; await Bun.write("/tmp/bike.sql", importSQL(await Bun.file("src/2026/data/bike-stats.csv").text()))'
+//   bun -e 'import { importSQL } from "./data/src/bike/import.ts"; await Bun.write("/tmp/bike.sql", importSQL(await Bun.file("src/data/bike-stats.csv").text()))'
 //   cd data && bunx wrangler@4 d1 execute tristantimblin-data --remote --file /tmp/bike.sql
 // (--local first to check it.) Re-running it is harmless.
 

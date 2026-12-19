@@ -112,6 +112,13 @@ test("the home page's graph: the Person, the WebSite and the ProfilePage", async
 	expect(node(nodes, "ProfilePage")).toMatchObject({ mainEntity: { "@id": PERSON } });
 });
 
+test("/2026, the old homepage kept as a reference: noindex, its own canonical, no ProfilePage", async ({ page }) => {
+	await page.goto("/2026/");
+	await expect(meta(page, "robots")).toHaveAttribute("content", /noindex/);
+	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tristantimblin.dev/2026/");
+	expect(node(await graph(page), "ProfilePage")).toBeUndefined();
+});
+
 test("a post's graph: the Person and a BlogPosting by them", async ({ page }) => {
 	await page.goto("/txt/asserting-on-agent-behavior/");
 	const nodes = await graph(page);
@@ -172,6 +179,7 @@ test("the sitemap dates the posts and the demos", async ({ request }) => {
 			.filter((f) => !/^draft:\s*true\s*$/m.test(readFileSync(`src/content/${dir}/${f}`, "utf8")))
 			.map((f) => `https://tristantimblin.dev/${base}/${f.replace(/\.mdx?$/, "")}/`)
 			.filter((loc) => !unlisted.has(loc));
+	expect([...lastmod.keys()].filter((loc) => loc.includes("/2026/"))).toEqual([]);
 	const dated = [...pages("txt", "txt"), ...pages("demos", "demo")];
 	expect(dated.length).toBeGreaterThan(2);
 	for (const loc of dated) {

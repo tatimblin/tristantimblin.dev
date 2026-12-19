@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import committed from "../../data/bike-stats.csv?raw";
+import committed from "../../../data/bike-stats.csv?raw";
 import { getBikeStats, longDays, monthCuts, recentDays } from "./bike-stats";
 
 const csv = (...rows: string[]) => ["date,rides,distance,duration", ...rows].join("\n");

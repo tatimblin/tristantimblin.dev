@@ -1,5 +1,8 @@
 # How to add a widget
 
+This runtime's only consumer is the sealed 2026 page (`src/2026/`, see its
+README), so this is a record of how that page works: new cards don't go there.
+
 A homepage card is a `<Widget>` (markup, rendered at build time) plus, if it
 does anything in the browser, one script: `src/2026/widgets/<name>/client.ts`. The
 runtime here (`widgets.ts`, `activity.ts`, `frame.ts`) decides when that script

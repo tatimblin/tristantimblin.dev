@@ -22,7 +22,7 @@ concurrency:
 
 # The files the pull writes.
 env:
-  DATA_BIKE: src/2026/data/bike-stats.csv
+  DATA_BIKE: src/data/bike-stats.csv
   DATA_GITHUB: src/2026/data/github.json
   DATA_HEVY: src/2026/data/hevy.json
   DATA_PAGEVIEWS: src/data/pageviews.json

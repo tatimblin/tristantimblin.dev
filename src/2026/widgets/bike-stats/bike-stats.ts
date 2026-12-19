@@ -1,5 +1,5 @@
 // Baywheels stats — read at build time (frontmatter runs in Node) from
-// src/2026/data/bike-stats.csv, which the nightly's tools/data/pull.ts writes from
+// src/data/bike-stats.csv, which the nightly's tools/data/pull.ts writes from
 // the Data Worker's snapshot. BikeStats.astro consumes the normalized shape
 // returned by getBikeStats().
 //
@@ -12,7 +12,7 @@
 // difference between two rows is what was ridden between them.
 // Vite inlines the CSV contents as a string at build time, so the data is
 // bundled with the page — no filesystem read at render time.
-import csv from "../../data/bike-stats.csv?raw";
+import csv from "../../../data/bike-stats.csv?raw";
 import { parseRides } from "@whois/domain/bike-rules";
 
 export interface Row {

@@ -20,7 +20,7 @@ const CSV = `date,rides,distance,duration
 2026-12-12,1135,1731.8,623219
 `;
 /** The repo's ride log. */
-const DEFAULT_CSV = new URL("../../../src/2026/data/bike-stats.csv", import.meta.url);
+const DEFAULT_CSV = new URL("../../../src/data/bike-stats.csv", import.meta.url);
 const r = ridesOf(parseRides(CSV))!;
 const cap = bikeRides as unknown as {
 	toWidget: (r: unknown, input: { view: string }) => { data: { items: { label: string; value?: string; detail?: string }[]; caption?: string } };

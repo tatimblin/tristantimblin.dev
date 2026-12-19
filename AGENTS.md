@@ -11,9 +11,9 @@ Guidance for AI agents working in this repo.
   2026 homepage (served at `/` and `/2026`) is sealed off in `src/2026/` (its
   README): its layout, its tiles in `src/2026/widgets/` (each a `<Name>.astro`
   and a `client.ts` that the design system's widget runtime mounts:
-  `theme/design-system/src/lib/WIDGETS.md`) and their JSON/CSV in
-  `src/2026/data/`. Nothing outside it imports from it. Shared data lives in
-  `src/data/` (pageviews, posts, the media manifests). The data files are
+  `theme/design-system/src/lib/WIDGETS.md`) and their JSON in
+  `src/2026/data/`. No site code outside it imports from it. Shared data lives in
+  `src/data/` (pageviews, posts, `bike-stats.csv`, the media manifests). The data files are
   collected by the Data Worker, `data/`, into D1 and pulled in by the nightly's
   `tools/data/pull.ts`; see `.github/workflows/nightly.yml` and `data/README.md`. A change to only content, data or docs skips the
   full Playwright suite in CI (build, smoke, deploy only). CI's Bun version
