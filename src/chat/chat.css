@@ -119,6 +119,21 @@
 	background: none;
 	cursor: pointer;
 	transition: transform var(--duration-standard) var(--ease-standard);
+	position: relative;
+}
+/* On a dark page the painting's unpainted paper lets the page through a
+   little (--whisper-art-show), so it sits in the page rather than as a
+   white cutout; the paint stays as painted. --paper is the day's mask. */
+.chat-page .chat-art::after {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 0;
+	width: var(--chat-art-width);
+	background: var(--background);
+	mask: var(--paper) 0 0 / 100% 100% no-repeat;
+	opacity: var(--whisper-art-show, 0);
+	pointer-events: none;
 }
 .chat-page .chat-art picture {
 	display: contents;
@@ -131,6 +146,7 @@
 	width: var(--chat-art-width);
 	height: auto;
 	mix-blend-mode: var(--whisper-art-blend);
+	filter: brightness(var(--whisper-art-dim, 1));
 }
 .chat-page .chat-art:hover,
 .chat-page .chat-art:focus-visible {

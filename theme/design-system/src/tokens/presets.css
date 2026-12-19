@@ -35,6 +35,8 @@
 	--whisper-line: #2a2f3b;
 	--whisper-blend: screen;
 	--whisper-art-blend: normal;
+	--whisper-art-show: 0.35;
+	--whisper-art-dim: 0.92;
 }
 
 [data-theme][data-preset="sky"] {
@@ -46,6 +48,8 @@
 	--whisper-line: #cbd8e2;
 	--whisper-blend: multiply;
 	--whisper-art-blend: multiply;
+	--whisper-art-show: 0;
+	--whisper-art-dim: 1;
 }
 
 [data-theme][data-preset="matcha"] {
@@ -57,4 +61,6 @@
 	--whisper-line: #d5dac2;
 	--whisper-blend: multiply;
 	--whisper-art-blend: multiply;
+	--whisper-art-show: 0;
+	--whisper-art-dim: 1;
 }

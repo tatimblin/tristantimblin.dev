@@ -22,6 +22,8 @@
 	--whisper-line: #ddd5c6;
 	--whisper-blend: multiply;
 	--whisper-art-blend: multiply;
+	--whisper-art-show: 0;
+	--whisper-art-dim: 1;
 
 	/* SURFACES. The page, a panel on it, the tint a panel fades into. */
 	--background: #fff8eb;

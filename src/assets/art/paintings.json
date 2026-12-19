@@ -1,0 +1,4 @@
+[
+	{ "id": "first-watercolor", "photo": "first-watercolor.jpg", "rotate": 270, "crop": [230, 585, 2033, 1520] },
+	{ "id": "second-watercolor", "photo": "second-watercolor.jpg", "rotate": 270, "crop": [180, 830, 1815, 1270] }
+]
