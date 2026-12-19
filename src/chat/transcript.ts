@@ -164,7 +164,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					return;
 				}
 				case "widget": {
-					const node = renderWidget(e);
+					const node = renderWidget(e, act);
 					drawn = true;
 					if (e.status === "ready") said.set(node, e.text);
 					const track = opts.track && node.classList.contains("chat-slot") ? trackOf(e) : null;

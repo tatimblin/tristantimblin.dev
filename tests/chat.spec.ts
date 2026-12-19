@@ -417,14 +417,42 @@ test.describe("/chat", () => {
 		await expect(input(page)).toHaveValue("who are you");
 	});
 
-	test("a heading phrase asks its question", async ({ page }) => {
+	test("help draws the topics tree: a list, each topic's question a button that asks it", async ({ page }) => {
 		await open(page);
 		await input(page).fill("help");
 		await input(page).press("Enter");
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
-		await log(page).locator(".th").getByRole("button", { name: "his bike rides" }).click();
+		const tree = log(page).locator(".chat-topics");
+		await expect(tree).toBeVisible();
+		// No 404 on help, no heading, and the names aren't links.
+		await expect(tree.locator(".chat-topics__404")).toHaveCount(0);
+		await expect(log(page).locator(".th")).toHaveCount(0);
+		const list = tree.getByRole("list", { name: "what I know so far" });
+		await expect(list.getByRole("listitem")).toHaveCount(10);
+		await expect(list.getByRole("button")).toHaveCount(10);
+		await expect(tree.locator(".chat-topics__name").first()).toHaveText("rides:");
+		await expect(tree.locator(".chat-topics__progress")).toContainText("uploading · 9 things so far, plus the paint");
+		// No chip repeats a row's question (the opening's five are all rows).
+		await expect(suggestBar(page).getByRole("button")).toHaveCount(0);
+		// A screen reader hears the words, not the tree's drawing.
+		for (const sel of [".chat-topics__glyph", ".chat-topics__emoji", ".chat-topics__bar", ".chat-topics__root"])
+			for (const n of await tree.locator(sel).all()) await expect(n).toHaveAttribute("aria-hidden", "true");
+		await list.getByRole("button", { name: "how far have you biked?" }).click();
 		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("how far have you biked?");
 		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
+	});
+
+	test("the topics tree reads at 390px with no sideways scroll", async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await open(page);
+		await input(page).fill("help");
+		await input(page).press("Enter");
+		await expect(log(page).locator(".chat-topics")).toBeVisible({ timeout: 15_000 });
+		const overflow = await page.evaluate(() => ({
+			page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+			past: [...document.querySelectorAll<HTMLElement>(".chat-topics, .chat-topics *")].filter((n) => n.getBoundingClientRect().right > innerWidth).map((n) => `${n.localName}.${n.className}`),
+		}));
+		expect(overflow).toEqual({ page: 0, past: [] });
 	});
 
 	test("the Worker's stream updates in place by id", async ({ page }) => {

@@ -145,12 +145,14 @@ its schema in `packages/domain/src/<s>.ts`):
    object of closed enums and ranges; `description` says what it answers
    (the system prompt doesn't route to tools); `sources` lists what `run` loads;
    `toWidget` builds cards with a kind's `make` (`name: "<s>"`, `title` the
-   header); its first suggestion is the opening's link.
+   header); its first suggestion is the opening's link. A topic needs a
+   `tree` line (one-word `name`, `emoji`, a `brief` of what it covers): the
+   help and shrug answers' tree (topics@1) lists it and counts it.
 4. A line in `REGISTRY` (`src/capabilities/index.ts`). Its place is the
    order of the opening and of the prompt's topics.
 5. The prompt and the opening change on purpose, so update what pins
-   them: `SYSTEM_TEXT` in `src/ai/claude.test.ts`, the opening copy and
-   suggestion ids in `src/core/capability.test.ts` and `src/core/ask.test.ts`,
+   them: `SYSTEM_TEXT` in `src/ai/claude.test.ts`, the opening copy, the
+   help tree and suggestion ids in `src/core/capability.test.ts` and `src/core/ask.test.ts`,
    and `bun run chat:opening` (the page's `src/data/chat-opening.json`).
 6. `src/capabilities/<name>.test.ts`, on `testLoader({ today, empty })`:
    the happy path, the empty one (`empty: ["<s>.<tool>"]`), unreachable (a
@@ -216,8 +218,8 @@ image, a stay's dates) is a new field on `EntryRow`
   the conversation has already asked (its signed transcript's calls). A
   clicked suggestion gets them too.
 - **Typed questions** go to the model, and only the model. It picks the
-  tools (or the fixed "who am I" answer, or the fixed "still uploading"
-  shrug) and writes one line about the results. There is no keyword guessing.
+  tools (or the fixed "who am I" answer, or the fixed 404
+  shrug, the topics tree) and writes one line about the results. There is no keyword guessing.
   - With the AI off (`AI_ENABLED` isn't `"true"`, or the `ANTHROPIC_API_KEY`
     secret isn't set), a typed question gets "Typed questions need the AI, and
     it isn't switched on yet."

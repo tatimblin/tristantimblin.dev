@@ -25,17 +25,17 @@ import { dataLoader, type Data } from "./data";
 
 /** What a reply with no tool behind it (a greeting, a thanks) may name
  *  beyond the tools: what the model is told it can talk about, as the help
- *  answer says it ("Ask about my Bay Wheels rides…"). So "Hey there! Ask me
+ *  answer's tree says it ("Bay Wheels trips, miles, best days"). So "Hey there! Ask me
  *  about my rides, music or lifting." isn't read as naming someone called
  *  "Ask". The eval's reading only: the Worker's check is ai/grounding.ts. */
-const TOLD = [REGISTRY.help(), ...REGISTRY.topics()];
+const TOLD = [`Ask about ${REGISTRY.topics().join(", ")}`, ...REGISTRY.tree().items.map((i) => i.brief)];
 
 /** How a turn was answered:
  *  - `model`: the model's checked words;
  *  - `template`: the tools' template sentences (the model's words failed a
  *    check, or never came);
- *  - `decline`: the fixed "I don't know about that yet" shrug;
- *  - `help`: the fixed "I'm an uploaded copy of Tristan" answer;
+ *  - `decline`: the fixed shrug, the topics tree under its 404 line;
+ *  - `help`: the fixed "I'm an uploaded copy of Tristan" answer and tree;
  *  - `limit`: a rate, budget or turns refusal, no model;
  *  - `error`: "couldn't come up with an answer", or the stream broke;
  *  - `off`: the Worker's AI isn't on. */
@@ -188,8 +188,20 @@ export async function rerun(v: TurnView, d: Pick<Data, "postsText" | "rows" | "t
 	return out;
 }
 
+/** The fixed answers' tree (topics@1): the shrug's carries its 404 line
+ *  (`missing`), help's doesn't. A report saved before the tree has their
+ *  old headings instead. */
 const SHRUG_HEADING = /^I don't know about that yet/;
 const HELP_HEADING = /^I'm an uploaded copy of Tristan, and so far I know/;
+const treeOf = (v: TurnView) => v.widgets.find((w) => w.kind === "topics");
+const isShrug = (v: TurnView) => {
+	const t = treeOf(v);
+	return t ? (t.data as { missing?: unknown } | undefined)?.missing !== undefined : v.headings.some((h) => SHRUG_HEADING.test(h));
+};
+const isHelp = (v: TurnView) => {
+	const t = treeOf(v);
+	return t ? (t.data as { missing?: unknown } | undefined)?.missing === undefined : v.headings.some((h) => HELP_HEADING.test(h));
+};
 
 /** How a turn was answered, from its events, the tools re-run, and (when
  *  the Worker's log was read) its claude_reply line's `used`, which wins
@@ -199,9 +211,9 @@ export function usedOf(v: TurnView, ran: Ran[], logged?: string): Used {
 	if (v.text === NOT_ON) return "off";
 	if (v.errors.length || !v.done) return "error";
 	if (v.text === NO_ANSWER) return "error";
-	if (v.headings.some((h) => HELP_HEADING.test(h))) return "help";
+	if (isHelp(v)) return "help";
 	if (logged === "decline" || logged === "model" || logged === "template" || logged === "card") return logged;
-	if (v.headings.some((h) => SHRUG_HEADING.test(h))) return "decline";
+	if (isShrug(v)) return "decline";
 	// Every tool re-run, and the words are exactly their templates.
 	const all = v.tools.filter((t) => t.state === "done").length === ran.length;
 	if (ran.length && all && v.text === templateText(ran)) return "template";

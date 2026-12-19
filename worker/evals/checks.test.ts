@@ -29,6 +29,8 @@ function answer(o: {
 	widgets?: { kind: string; title?: string; text?: string }[];
 	text?: string;
 	heading?: string;
+	/** The fixed answers' tree: "help", or "shrug" (its 404 line). */
+	tree?: "help" | "shrug";
 	limit?: "rate" | "budget" | "turns";
 	error?: string;
 	done?: boolean;
@@ -41,6 +43,7 @@ function answer(o: {
 	);
 	if (o.limit) ev.push({ type: "limit", reason: o.limit, text: "slow down" });
 	if (o.heading) ev.push({ type: "heading", id: "h1", runs: [{ text: o.heading }] });
+	if (o.tree) ev.push({ type: "widget", id: "w0", kind: "topics", v: 1, status: "ready", data: o.tree === "shrug" ? { missing: { slug: "x" } } : {}, text: "rides, Bay Wheels trips" });
 	if (o.text) ev.push({ type: "text", id: "t1", delta: o.text });
 	if (o.error) ev.push({ type: "error", text: o.error });
 	if (o.state) ev.push({ type: "state", id: "x1", state: o.state });
@@ -97,6 +100,9 @@ describe("usedOf", () => {
 		expect(await u(answer({ limit: "rate" }))).toBe("limit");
 		expect(await u(answer({ text: NOT_ON }))).toBe("off");
 		expect(await u(answer({ text: "x", done: false }))).toBe("error");
+		expect(await u(answer({ tree: "help", text: "I'm an uploaded copy of Tristan." }))).toBe("help");
+		expect(await u(answer({ tree: "shrug" }))).toBe("decline");
+		// A report saved before the tree: the old headings.
 		expect(await u(answer({ heading: "I'm an uploaded copy of Tristan, and so far I know two things", text: "More." }))).toBe("help");
 		expect(await u(answer({ heading: "I don't know about that yet. So far I only know", text: "More of me is still uploading." }))).toBe("decline");
 		expect(await u(lifetime(`${LIFE} I haven't ridden in the last 7 days.`))).toBe("model");
@@ -127,7 +133,7 @@ describe("grade: each check passes and fails", () => {
 		expect(fails((await run(answer({ limit: "budget" }), {})).checks, "no_limit")).toContain("budget");
 	});
 	test("used", async () => {
-		const shrug = answer({ heading: "I don't know about that yet. So far I only know", text: "More of me is still uploading." });
+		const shrug = answer({ tree: "shrug" });
 		passes((await run(shrug, { used: "decline" })).checks, "used");
 		expect(fails((await run(shrug, { used: ["model", "template"] })).checks, "used")).toBe("used decline, wanted model or template");
 		passes((await run(lifetime(), { used: ["model", "template"] })).checks, "used");
@@ -216,7 +222,7 @@ describe("grade: each check passes and fails", () => {
 		expect(g.checks.every((c) => c.ok)).toBe(true);
 	});
 	test("fixed copy (a decline) isn't held to the reply checks", async () => {
-		const g = await run(answer({ heading: "I don't know about that yet. So far I only know", text: "Your 999 things." }), { used: "decline" });
+		const g = await run(answer({ tree: "shrug", text: "Your 999 things." }), { used: "decline" });
 		expect(g.checks.map((c) => c.check)).toEqual(["stream", "no_limit", "used"]);
 	});
 	test("merge adds lists and lets the second win otherwise", () => {

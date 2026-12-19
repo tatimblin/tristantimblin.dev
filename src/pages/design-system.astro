@@ -70,6 +70,7 @@ import { historyLine } from "@whois/chat-protocol/cards/track";
 import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
 import { seriesWords } from "@whois/chat-protocol/cards/series";
 import { figureLabel, lineEnds, liveLine } from "@whois/chat-protocol/cards/body";
+import { MISSING_TAIL, progressBar, progressLine, type TopicsData } from "@whois/chat-protocol/cards/topics";
 import { calendarWords, cellGlyph, cellOpacity, columnsOf, GLYPHS, labelWidth } from "@whois/chat-protocol/cards/calendar";
 import { figureImg, figureLayers, layerStyle } from "../chat/cards/body";
 import { SPARK_H, SPARK_W, sparkGeometry } from "../chat/cards/spark";
@@ -229,6 +230,13 @@ const chatTwins = [
 	{ key: "theme-local", kind: "theme@1", data: FIXTURES["theme@1"].minimal },
 	{ key: "prompt-shared", kind: "prompt@1", data: FIXTURES["prompt@1"].full },
 	{ key: "prompt-local", kind: "prompt@1", data: FIXTURES["prompt@1"].minimal },
+];
+
+// The topics tree (topics@1): no Card, so drawn by its own markup, not
+// the template above. The shrug's (a 404) and help's.
+const topicsTwins = [
+	{ key: "topics-shrug", data: FIXTURES["topics@1"].full as TopicsData },
+	{ key: "topics-help", data: FIXTURES["topics@1"].minimal as TopicsData },
 ];
 
 // A sixteen-step sequencer row: which steps are on.
@@ -1663,6 +1671,42 @@ assertions:
 							</div>
 							<div data-from="dom" />
 							<script is:inline type="application/json" data-twin-data set:html={JSON.stringify({ kind: t.kind, data: t.data })} />
+						</div>
+					);
+				})}
+				{topicsTwins.map((t) => {
+					const d = t.data;
+					const last = d.items.length - 1;
+					return (
+						<div class="ds-demo__twin" data-twin={t.key}>
+							<Mono>{t.key} · build time</Mono>
+							<Mono>{t.key} · runtime</Mono>
+							<div data-from="astro">
+								<div class="chat-topics">
+									{d.missing &&
+										(d.missing.slug ? (
+											<p class="chat-topics__404"><span class="chat-topics__code">404</span> <span class="chat-topics__slug">{d.missing.slug}</span>{` not found. ${MISSING_TAIL}`}</p>
+										) : (
+											<p class="chat-topics__404"><span class="chat-topics__code">404</span> · that part of me hasn't uploaded yet.</p>
+										))}
+									<p class="chat-topics__root" aria-hidden="true">tristan/</p>
+									<ul class="chat-topics__tree" aria-label="what I know so far">
+										{d.items.map((it, i) => (
+											<li class="chat-topics__item">
+												<span class="chat-topics__glyph" aria-hidden="true">{i === last ? "└──" : "├──"}</span>
+												<span class="chat-topics__emoji" aria-hidden="true">{it.emoji}</span>
+												<span class="chat-topics__name">{it.name}<span class="ds-visually-hidden">:</span></span>
+												<span class="chat-topics__brief">{it.brief}</span>
+												<span class="chat-topics__glyph" aria-hidden="true">{i === last ? "" : "│"}</span>
+												<span class="chat-topics__ask"><span class="chat-topics__glyph" aria-hidden="true">{"└── "}</span><button type="button" class="chat-topics__link">{it.ask}</button></span>
+											</li>
+										))}
+									</ul>
+									<p class="chat-topics__progress"><span class="chat-topics__bar" aria-hidden="true">{progressBar(d.known)}</span> {progressLine(d)}</p>
+								</div>
+							</div>
+							<div data-from="dom" />
+							<script is:inline type="application/json" data-twin-data set:html={JSON.stringify({ kind: "topics@1", data: t.data })} />
 						</div>
 					);
 				})}

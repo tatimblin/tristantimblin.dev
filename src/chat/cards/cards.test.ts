@@ -36,6 +36,10 @@ class FakeElement {
 	get firstElementChild() {
 		return this.children.find((c) => c instanceof FakeElement) ?? null;
 	}
+	listeners: Record<string, ((e: unknown) => void)[]> = {};
+	addEventListener(type: string, fn: (e: unknown) => void) {
+		(this.listeners[type] ??= []).push(fn);
+	}
 	append(...cs: (FakeElement | string)[]) {
 		this.children.push(...cs);
 	}
@@ -72,7 +76,8 @@ for (const key of CARDS.keys())
 				const slot = renderWidget(event(key, data)) as unknown as FakeElement;
 				const card = slot.firstElementChild as FakeElement;
 				expect(slot.getAttribute("class")).toBe("chat-slot");
-				expect(card.tagName).toBe("figure");
+				// Every card is a figure but the topics tree, terminal output with no box.
+				expect(card.tagName).toBe(key === "topics@1" ? "div" : "figure");
 				expect(card.dataset.kind).toBe(key);
 				expect(card.dataset.name).toBe(data.name as string);
 				// Styled or a skeleton, never both.
@@ -172,5 +177,43 @@ describe("series@1 and body@1", () => {
 		expect(text).toContain("just finished · 35 min ago");
 		expect(text).toContain("Sep 21 · 195");
 		expect(draw("body@1", FIXTURES["body@1"].minimal).some((e) => e.tagName === "svg")).toBe(false);
+	});
+});
+
+describe("topics@1, the help and shrug tree", () => {
+	const draw = (data: unknown, act?: (a: unknown) => void) =>
+		(renderWidget(event("topics@1", data), act as never) as unknown as FakeElement).all();
+	const cls = (e: FakeElement) => (e.getAttribute("class") ?? "").split(" ");
+
+	test("the 404 line: the code, the slug dim, or the plain line without one", () => {
+		const full = draw(FIXTURES["topics@1"].full);
+		const line = full.find((e) => cls(e).includes("chat-topics__404"))!;
+		expect(line.textContent).toBe("404 favorite-color not found. That part of me hasn't uploaded yet.");
+		expect(full.find((e) => cls(e).includes("chat-topics__slug"))!.textContent).toBe("favorite-color");
+		const plain = draw({ ...FIXTURES["topics@1"].full, missing: {} }).find((e) => cls(e).includes("chat-topics__404"))!;
+		expect(plain.textContent).toBe("404 · that part of me hasn't uploaded yet.");
+		// Help's tree has none.
+		expect(draw(FIXTURES["topics@1"].minimal).some((e) => cls(e).includes("chat-topics__404"))).toBe(false);
+	});
+
+	test("a list item a topic: its name plain words, its question the one button, the glyphs and emoji hidden", () => {
+		const els = draw(FIXTURES["topics@1"].full);
+		const items = els.filter((e) => e.tagName === "li");
+		expect(items).toHaveLength(4);
+		const buttons = els.filter((e) => e.tagName === "button");
+		expect(buttons.map((b) => b.textContent)).toEqual(["how far have you biked?", "what are you listening to?", "where have you loved eating?", "switch to night"]);
+		for (const e of els.filter((x) => cls(x).some((c) => c === "chat-topics__glyph" || c === "chat-topics__emoji" || c === "chat-topics__bar")))
+			expect(e.getAttribute("aria-hidden")).toBe("true");
+		const glyphs = els.filter((e) => cls(e).includes("chat-topics__glyph")).map((e) => e.textContent);
+		expect(glyphs.filter((g) => g.startsWith("├") || g.startsWith("└──") && g.length === 3)).toEqual(["├──", "├──", "├──", "└──"]);
+		expect(els.find((e) => cls(e).includes("chat-topics__name"))!.textContent).toBe("rides:");
+		expect(els.find((e) => cls(e).includes("chat-topics__progress"))!.textContent).toBe("███░░░░░░ uploading · 3 things so far, plus the paint");
+	});
+
+	test("a question asks its prompt when clicked", () => {
+		const asked: unknown[] = [];
+		const button = draw(FIXTURES["topics@1"].full, (a) => asked.push(a)).find((e) => e.tagName === "button")!;
+		button.listeners.click![0]!({ detail: 0 });
+		expect(asked).toEqual([{ type: "ask", prompt: "how far have you biked?" }]);
 	});
 });

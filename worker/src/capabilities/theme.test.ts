@@ -37,6 +37,9 @@ describe("set_theme", () => {
 	});
 	test("free questions: named presets, dark, reset and clear", () => {
 		expect(parseTheme("theme night")).toEqual({ preset: "night" });
+		// The help tree's question for the paint.
+		expect(parseTheme("switch to night")).toEqual({ preset: "night" });
+		expect(parseTheme("switch to the moon")).toBeNull();
 		expect(parseTheme("Set the theme to sky.")).toEqual({ preset: "sky" });
 		expect(parseTheme("change colours to matcha")).toEqual({ preset: "matcha" });
 		expect(parseTheme("dark mode")).toEqual({ preset: "night" });

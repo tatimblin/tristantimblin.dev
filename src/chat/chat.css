@@ -513,7 +513,7 @@
 }
 
 /* The page's own controls take the DS focus ring (control.css's). */
-.chat-page :is(.th-link, .chat-suggestion, .chat-queued-cancel):focus-visible {
+.chat-page :is(.th-link, .chat-topics__link, .chat-suggestion, .chat-queued-cancel):focus-visible {
 	outline: var(--focus-ring);
 	outline-offset: var(--control-ring-offset, var(--focus-ring-offset));
 }
@@ -630,6 +630,88 @@
 	max-width: var(--chat-widget-max);
 	margin: 0;
 	overflow-wrap: anywhere;
+}
+/* The topics tree (cards/topics.ts): what I know, as terminal output in
+   the column, no box. One grid for the list, each topic's two rows on it
+   (subgrid): its glyph, emoji, name and brief, then under the emoji its
+   question. The briefs line up after the longest name, and wrap in their
+   own column on a phone, as the questions do, so nothing scrolls
+   sideways. The glyphs are drawn in the system's mono, as one font, so
+   "├──" and "│" stack (the page's face has no box drawing). */
+.chat-page .chat-topics {
+	display: grid;
+	gap: var(--space-2);
+	max-width: var(--chat-widget-max);
+	overflow-wrap: anywhere;
+}
+.chat-page .chat-topics__404 {
+	margin: 0 0 var(--space-2);
+}
+.chat-page .chat-topics__code {
+	color: var(--accent);
+}
+.chat-page .chat-topics__slug {
+	color: var(--text-tertiary);
+}
+.chat-page .chat-topics__root {
+	margin: 0;
+	color: var(--text-secondary);
+}
+.chat-page .chat-topics__tree {
+	display: grid;
+	grid-template-columns: max-content max-content max-content minmax(0, 1fr);
+	column-gap: 1ch;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.chat-page .chat-topics__item {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: baseline;
+}
+.chat-page .chat-topics__glyph {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	color: var(--text-tertiary);
+	white-space: pre;
+}
+.chat-page .chat-topics__brief {
+	color: var(--text-secondary);
+}
+.chat-page .chat-topics__ask {
+	display: flex;
+	grid-column: 2 / -1;
+	align-items: baseline;
+	min-inline-size: 0;
+}
+.chat-page .chat-topics__link {
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: start;
+	cursor: pointer;
+	text-decoration: underline;
+	text-decoration-color: var(--border-color);
+	text-underline-offset: 0.2em;
+}
+.chat-page .chat-topics__link:hover,
+.chat-page .chat-topics__link:focus-visible {
+	color: var(--link-color);
+	text-decoration-color: currentColor;
+}
+.chat-page .chat-topics__progress {
+	margin: var(--space-2) 0 0;
+	color: var(--text-secondary);
+}
+.chat-page .chat-topics__bar {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	color: var(--accent);
+	white-space: pre;
 }
 /* A track (cards/track.ts), in the terminal's face: the cover as a flat
    square tile beside the track and its artists, then the bar as text, the

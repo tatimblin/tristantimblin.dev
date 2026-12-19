@@ -171,6 +171,7 @@ export const movies = defineCapability({
 	name: "movies",
 	topic: "the movies he sees",
 	hint: "what I'm seeing next at the movies",
+	tree: { name: "movies", emoji: "🍿", brief: "AMC tickets, seen and upcoming" },
 	description:
 		"The movies Tristan sees at the theater with his AMC A-List, one card a film with its poster. when \"next\": what he's booked to see, soonest first (nothing booked is an empty answer: say so). when \"recent\": the films he's seen, newest first. limit: how many films, 1 to 3. when \"film\" with film: one film by title, for \"have you seen / did you watch / what did you think of <film>?\": when he saw it at AMC, how many times, and a booking ahead; no match means he hasn't seen it at the theater (the log is only AMC visits), not that he's never seen it.",
 	input: z

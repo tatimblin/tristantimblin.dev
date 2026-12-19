@@ -217,7 +217,7 @@ describe("the per-visitor limit", () => {
 	test("suggestions, an empty question and the AI being off never count", async () => {
 		const ASK_LIMIT = limiter(0);
 		expect((await askAs({ ...ON, ASK_LIMIT }, "how far have you biked?"))!.type).toBe("tool");
-		expect((await askAs({ ...ON, ASK_LIMIT }, ""))!.type).toBe("heading");
+		expect((await askAs({ ...ON, ASK_LIMIT }, ""))!.type).toBe("text");
 		expect(await askAs({ ASK_LIMIT }, "did you ride today")).toEqual(said(NOT_ON));
 		expect(ASK_LIMIT.seen).toEqual([]);
 	});

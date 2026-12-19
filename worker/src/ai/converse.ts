@@ -285,6 +285,9 @@ interface State {
 	bad?: string[];
 	wantsHelp: boolean;
 	declined?: string;
+	/** What the declined question asked about, as the model put it (the
+	 *  shrug's 404 slug, ask.ts slugOf). */
+	missing?: string;
 	rounds: number;
 	steps: number;
 	/** The first step failed with an API error and was asked again. */
@@ -473,6 +476,10 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
 	if (declines.length && !calls.length && !st.wantsHelp) {
 		const r = DeclineInput.safeParse(declines[0]!.input);
 		st.declined = r.success ? r.data.reason : "off_topic";
+		// Named in the 404 only when it's data I don't have: a private,
+		// opinion, off-topic or rule-changing question's subject is what
+		// the visitor chose, so it isn't echoed.
+		if (r.success && r.data.reason === "not_uploaded") st.missing = r.data.subject;
 		record(
 			t,
 			uses.map((u) => ({ name: u.name, input: u.name === DECLINE_TOOL.name && r.success ? { reason: r.data.reason } : {} })),
@@ -559,7 +566,7 @@ async function* ending(st: State): AsyncGenerator<AskEvent> {
 		return yield { type: "done" };
 	}
 	if (st.wantsHelp) return yield* help(t);
-	if (st.declined && !ran.length) return yield* shrug(t);
+	if (st.declined && !ran.length) return yield* shrug(t, st.missing);
 	// The card says it all: no words, by choice, after tools that all ran
 	// and drew their cards.
 	if (cardOnly(st)) {
