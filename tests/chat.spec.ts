@@ -459,15 +459,14 @@ test.describe("/chat", () => {
 		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
 	});
 
-	test("on a short phone the opening loads at the top, the site header in view", async ({ page }) => {
+	test("on a short phone the opening loads at the top, the art in view and no site header", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 600 });
 		await open(page);
 		expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
 		expect(await page.evaluate(() => scrollY)).toBe(0);
-		await expect(page.locator(".site-header")).toBeInViewport();
-		// The bar is the site's height here too, at the site's leading.
-		const bar = await headerBar(page, ".chat-page");
-		expect(Math.abs(bar.height - bar.stated)).toBeLessThanOrEqual(0.5);
+		// A phone has no bar: the intro links to /txt and /about itself.
+		await expect(page.locator(".chat-page > .site-header")).toBeHidden();
+		await expect(page.locator(".chat-art")).toBeInViewport();
 		// The window resizing (a toolbar collapsing) doesn't scroll to the end.
 		await page.mouse.wheel(0, 20);
 		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
@@ -475,7 +474,23 @@ test.describe("/chat", () => {
 		await page.setViewportSize({ width: 390, height: 640 });
 		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 		expect(await page.evaluate(() => scrollY)).toBeLessThanOrEqual(y);
-		await expect(page.locator(".site-header")).toBeInViewport();
+	});
+
+	test("on a wide window the site header is quiet: its links in the faintest ink, the bar the site's height", async ({ page }) => {
+		await open(page);
+		const header = page.locator(".chat-page > .site-header");
+		await expect(header).toBeVisible();
+		const [ink, faint] = await header.evaluate((el) => {
+			const probe = document.createElement("span");
+			probe.style.color = "var(--text-tertiary)";
+			el.append(probe);
+			const out = [getComputedStyle(el.querySelector(".site-header__link")!).color, getComputedStyle(probe).color];
+			probe.remove();
+			return out;
+		});
+		expect(ink).toBe(faint);
+		const bar = await headerBar(page, ".chat-page");
+		expect(Math.abs(bar.height - bar.stated)).toBeLessThanOrEqual(0.5);
 	});
 
 	test("the topics tree reads at 390px with no sideways scroll", async ({ page }) => {

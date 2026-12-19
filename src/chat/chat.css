@@ -99,11 +99,25 @@
 .chat-sheet-backdrop .chat-page .chat-scroll::-webkit-scrollbar {
 	display: none;
 }
-/* The site header (ChatLayout) sits above the column: the column starts
-   where it did without one, or a step under the bar on a short window. */
+/* The site header (ChatLayout) sits above the column, quiet: its links in
+   the page's faintest ink, the accent only on hover. The column starts
+   where it did without it, or a step under the bar on a short window. */
+.chat-page .site-header :is(.site-header__brand, .site-header__link) {
+	--link-color: var(--text-tertiary);
+}
 .chat-page .chat-column {
 	width: var(--chat-column);
 	padding-block: max(var(--space-4), var(--chat-column-top) - var(--site-header-h)) var(--space-6);
+}
+/* On a phone the intro's own links (/txt, [more] to /about) are the way
+   out, so the bar goes and the column starts at the top again. */
+@media (max-width: 639px) {
+	.chat-page .site-header {
+		display: none;
+	}
+	.chat-page .chat-column {
+		padding-block-start: max(var(--space-4), var(--chat-column-top));
+	}
 }
 /* A desktop's window has room above the column; a phone's doesn't. */
 @media (min-width: 768px) {
