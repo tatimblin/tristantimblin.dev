@@ -169,8 +169,10 @@ test.describe("/chat", () => {
 		await expect(shown.locator("img")).toBeVisible();
 		await page.locator(".chat-art").click();
 		await expect(input(page)).toBeFocused();
-		// No home link, no "skeleton" header; the log starts empty.
-		await expect(page.locator(".chat-page a[href='/']")).toHaveCount(0);
+		// The site header, first in the page: home and the nav. The log starts empty.
+		const header = page.locator(".chat-page > .site-header");
+		await expect(header.getByRole("link", { name: "tristantimblin.dev" })).toHaveAttribute("href", "/");
+		await expect(header.getByRole("navigation", { name: "Primary" }).getByRole("link")).toHaveText(["Writing", "About Me"]);
 		await expect(page.getByRole("log", { name: "Conversation" })).toBeAttached();
 		await expect(turns(page)).toHaveCount(0);
 		const suggestions = suggestBar(page).getByRole("button");
@@ -443,6 +445,14 @@ test.describe("/chat", () => {
 		await list.getByRole("button", { name: "how far have you biked?" }).click();
 		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("how far have you biked?");
 		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
+	});
+
+	test("on a short phone the opening loads at the top, the site header in view", async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 600 });
+		await open(page);
+		expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
+		expect(await page.evaluate(() => scrollY)).toBe(0);
+		await expect(page.locator(".site-header")).toBeInViewport();
 	});
 
 	test("the topics tree reads at 390px with no sideways scroll", async ({ page }) => {

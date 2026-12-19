@@ -52,9 +52,11 @@ export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: Ab
 	};
 	// The answer grew (or an image loaded), or the scroller's box resized:
 	// a visitor at the bottom stays there, with the prompt line in view.
+	// Not while the log is empty: on a short phone the opening runs past
+	// the screen, and its first sizing would scroll the site header away.
 	const resized = new ResizeObserver(() => {
 		seen = size();
-		changed();
+		if (log.firstChild) changed();
 	});
 	resized.observe(log);
 	if (!page) resized.observe(scroller);

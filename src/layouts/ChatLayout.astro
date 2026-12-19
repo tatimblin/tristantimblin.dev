@@ -14,8 +14,15 @@
 // unseen line that shares the open tray's view-transition-name (chat-sheet),
 // so the tray rises from the foot of the screen and goes back down to it.
 // Outside the <main>: that's what's carried behind the open tray.
+//
+// The site header (SiteHeader) is the <main>'s first row, above the intro:
+// inside it, so it's carried behind the open tray with the chat (the chat
+// sits there where it was left, header and all, rather than jumping up by
+// the bar's height), it's on the chat's paper under its grain, and the
+// page's min-height counts it.
 import type { ComponentProps } from "astro/types";
 import Layout from "./Layout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
 import ChatPreset from "../components/chat/ChatPreset.astro";
 import "../chat/chat.css";
 
@@ -27,6 +34,7 @@ const props = Astro.props;
 <Layout {...props} textFace="terminal">
 	<ChatPreset />
 	<main class="chat-page">
+		<SiteHeader />
 		<slot />
 	</main>
 	<div class="chat-tray-origin" data-tray-origin aria-hidden="true"></div>

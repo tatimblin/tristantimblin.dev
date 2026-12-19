@@ -24,7 +24,8 @@
 	--sticker-slap-duration: 320ms;
 	--sticker-slap-ease: cubic-bezier(0.2, 1.4, 0.4, 1);
 	--chat-dots-duration: 1.2s;
-	/* WHISPER. The quiet column's width and how far down it starts; the
+	/* WHISPER. The quiet column's width and how far down the window it
+	   starts (the site header counts toward it, .chat-column); the
 	   art's width; the heading's tracking; the login banner's small mono
 	   (a step under --font-size-0, as a terminal's banner sits under its
 	   prompt) and how its lines come in; the grain's strength. */
@@ -98,9 +99,11 @@
 .chat-sheet-backdrop .chat-page .chat-scroll::-webkit-scrollbar {
 	display: none;
 }
+/* The site header (ChatLayout) sits above the column: the column starts
+   where it did without one, or a step under the bar on a short window. */
 .chat-page .chat-column {
 	width: var(--chat-column);
-	padding-block: var(--chat-column-top) var(--space-6);
+	padding-block: max(var(--space-4), var(--chat-column-top) - var(--site-header-h)) var(--space-6);
 }
 /* A desktop's window has room above the column; a phone's doesn't. */
 @media (min-width: 768px) {
