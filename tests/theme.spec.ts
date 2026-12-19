@@ -167,9 +167,14 @@ test("a Clear on another page is what /chat knows next: p10k after it asks for t
 	await ask(page, "rainbow prompt");
 	await expect(html(page)).toHaveAttribute("data-p10k-style", "rainbow", { timeout: 15_000 });
 	await expect(page.locator("#chat-log")).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
-	// To /about by a swap, Clear there, and back to the chat by a swap.
-	await page.locator(".site-header").getByRole("link", { name: "About Me" }).click();
-	await expect(page).toHaveURL(/\/about\/$/);
+	// To a page with the footer by a swap (/about and /txt open in the
+	// chat's tray now, which has none), Clear there, and back by a swap.
+	await page.evaluate(() => {
+		const a = Object.assign(document.createElement("a"), { href: "/credits/" });
+		document.body.append(a);
+		a.click();
+	});
+	await expect(page).toHaveURL(/\/credits\/$/);
 	await clearChip(page).click();
 	expect(await saved(page)).toBeNull();
 	await page.locator(".site-header__brand").click();

@@ -868,7 +868,8 @@ test.describe("/txt/<slug> — the post page", () => {
 			];
 		});
 		expect(linkInk).toBe(token);
-		expect(linkInk).toBe(ink);
+		// The accent leaned toward the ink, not the ink itself.
+		expect(linkInk).not.toBe(ink);
 		await expect(link).toHaveCSS("text-decoration-line", "underline");
 		await expect(link).toHaveCSS("text-underline-offset", "2px");
 		await expect(link).toHaveCSS("border-bottom-width", "0px");
@@ -1017,7 +1018,7 @@ test.describe("/txt/<slug> — the post page", () => {
 		expect(await luminance(page, ".post-more .ds-card-header__title", "color")).toBeLessThan(0.3);
 	});
 
-	test("a night theme: the foot card is a dark panel with light header ink, the code block edged, the link the ink", async ({ page }) => {
+	test("a night theme: the foot card is a dark panel with light header ink, the code block edged, the link the accent", async ({ page }) => {
 		await saveTheme(page, PRESETS.night);
 		await page.goto(NEWEST);
 		// A fill, not a hole: transparent would read back as black (0) too.
@@ -1031,9 +1032,9 @@ test.describe("/txt/<slug> — the post page", () => {
 		await expect(page.locator(".ds-prose-section__body figure.ds-prose-code")).toHaveCSS("border-top-style", "dashed");
 		await expect(page.locator(preSel)).toHaveCSS("border-top-width", "0px");
 		expect(await luminance(page, preSel)).toBeLessThan(0.05);
-		// Links are the theme's ink, still the link token.
+		// Links are the theme's accent leaned toward its ink, still the link token.
 		const link = await tokenOf(page, "--link-color");
-		expect(link).toBe(rgb(PRESETS.night.ink));
+		expect(link).not.toBe(rgb(PRESETS.night.ink));
 		await expect(page.locator(".ds-prose-section__body a").first()).toHaveCSS("color", link);
 	});
 

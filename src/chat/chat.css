@@ -571,6 +571,8 @@
    starts (the ❯ and its gap: 2ch). */
 .chat-page {
 	--chat-suggest-indent: 2ch;
+	/* The chat's links are the ink, underlined, not the site's accent. */
+	--link-color: var(--text-primary);
 }
 .chat-page .chat-intro-line {
 	margin: var(--space-3) 0 0;
