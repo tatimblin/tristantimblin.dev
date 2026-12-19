@@ -36,10 +36,12 @@ const WORD = `(${Object.keys(WORDS).join("|")})`;
 const NAMED = [
 	new RegExp(`^(?:please )?(?:(?:set|change|switch|make) )?(?:the )?(?:theme|colou?rs?|look)(?: to)? ${WORD}$`),
 	new RegExp(`^${WORD} (?:theme|mode)$`),
+	new RegExp(`^(?:switch|change) to ${WORD}$`),
 ];
 
 /** The questions that run it free: "theme night", "set the theme to sky",
- *  "matcha theme", "night mode", "reset the theme", "clear theme". */
+ *  "matcha theme", "night mode", "switch to night", "reset the theme",
+ *  "clear theme". */
 export function parseTheme(q: string): { preset: Preset } | null {
 	const n = q.trim().toLowerCase().replace(/[?.!\s]+$/, "").replace(/\s+/g, " ");
 	if (/^(?:reset|clear) (?:the )?(?:theme|colou?rs?|look)$/.test(n)) return { preset: DEFAULT_PRESET };
@@ -59,6 +61,7 @@ export const setTheme = defineCapability({
 	name: "set_theme",
 	topic: "the page's colours",
 	hint: "the page's colours",
+	tree: { name: "theme", emoji: "🎨", brief: "page colors: paper, night, sky, matcha", ask: "switch to night", plus: "the paint" },
 	effect: "view",
 	description: `Changes this chat page's colours to a preset: paper (the default), night, sky or matcha. The change goes to the conversation's session, so anyone with its link sees it, and it lasts ${HOURS} hours after the last change. paper resets it. Draws a small card with the preset.`,
 	input: ThemeInput,

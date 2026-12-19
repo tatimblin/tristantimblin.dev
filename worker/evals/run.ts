@@ -502,13 +502,13 @@ function finish(report: Report, o: Pick<RunOptions, "out">, io: Io): { report: R
 
 /** A saved turn's events: as recorded, or (a report from before they were
  *  kept) rebuilt from what it kept: its tool lines, widget kinds and
- *  titles, words, limit, and a heading for the fixed help and decline
- *  copy. */
+ *  titles, words, limit, and the tree for the fixed help and decline
+ *  answers. */
 function savedEvents(t: TurnReport): AskEvent[] {
 	if (t.events) return t.events;
 	const ev: AskEvent[] = [{ type: "start", v: 2, id: "m1" }];
-	if (t.used === "help") ev.push({ type: "heading", id: "h1", runs: [{ text: "I'm an uploaded copy of Tristan, and so far I know" }] } as AskEvent);
-	if (t.used === "decline") ev.push({ type: "heading", id: "h1", runs: [{ text: "I don't know about that yet" }] } as AskEvent);
+	if (t.used === "help" || t.used === "decline")
+		ev.push({ type: "widget", id: "w0", kind: "topics", v: 1, status: "ready", data: t.used === "decline" ? { missing: {} } : {}, text: "" } as AskEvent);
 	t.tools.forEach((x, i) => ev.push({ type: "tool", id: `c${i + 1}`, name: x.name, args: x.args, state: x.state } as AskEvent));
 	t.widgets.forEach((w, i) => ev.push({ type: "widget", id: `w${i + 1}`, kind: w.kind, v: 1, status: "ready", data: w.title === undefined ? {} : { title: w.title }, text: "" } as AskEvent));
 	if (t.text) ev.push({ type: "text", id: "t1", delta: t.text } as AskEvent);

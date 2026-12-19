@@ -533,6 +533,7 @@ export const lifting = defineCapability({
 	name: "lifting",
 	topic: "how his lifting is going",
 	hint: "how my lifting is going",
+	tree: { name: "lifting", emoji: "🏋️", brief: "Hevy workouts, muscles, bests" },
 	description: `Tristan's lifting at the gym, from his Hevy log, one card per view. lately: how the gym is going and how consistent he's been: what he's worked recently, any new best in the last 14 days, the last 4 calendar weeks day by day against his plan (${PLAN}), weeks on plan in a row. today: what he's doing at the gym today: today's workout once saved, else the one he usually does on this weekday (his last); Sunday and Monday are rest. session: one workout, ago 0 the newest (today's included, "just finished" within the hour), 1 the one before: its title, muscles, minutes, lb lifted, any new best. focus: work sets by muscle group over weeks (1 to 12, default 4); by "region" for upper body, legs and core. progress: estimated one-rep max a week in lb over weeks (4 to 52, default 26); exercise is one lift he does ("bench", "squat", "ohp", a Hevy title), null for his four most trained. Never clock times.`,
 	input: z
 		.object({

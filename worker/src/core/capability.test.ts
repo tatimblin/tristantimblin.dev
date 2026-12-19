@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { REGISTRY } from "../capabilities";
-import { ask, opening, type Model } from "./ask";
+import { ask, HELP_TEXT, opening, slugOf, type Model } from "./ask";
 import { claudeModel } from "../ai/converse";
 import { fakeStream, use } from "../../test-support/fake-stream";
 import { memoryLoader } from "./source";
 import { cursiveStub } from "../../test-support/cursive-stub";
-import { stat } from "@whois/chat-protocol/cards";
+import { stat, topics } from "@whois/chat-protocol/cards";
 import { defineCapability, defineRegistry } from "./capability";
-import { checkEvent, type AskEvent, type HeadingEvent } from "@whois/chat-protocol/events";
+import { checkEvent, type AskEvent, type HeadingEvent, type WidgetEvent } from "@whois/chat-protocol/events";
 import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
@@ -18,6 +18,8 @@ const src = memoryLoader(() => "", { rpc: rideStub(CSV), live: { spotify: async 
  *  so the templates speak. */
 const calling = (...calls: { name: string; input: Record<string, unknown> }[]): Model =>
 	claudeModel(fakeStream({ content: calls.map((c, i) => use(c.name, c.input, `toolu_${i}`)) }, { content: [] }).stream, () => {});
+/** A model that declines, naming the subject. */
+const declining = (subject?: string): Model => calling({ name: "decline", input: { reason: "not_uploaded", subject: subject ?? "" } });
 const all = async (g: AsyncGenerator<AskEvent>) => {
 	const out: AskEvent[] = [];
 	for await (const e of g) out.push(checkEvent(e));
@@ -73,7 +75,7 @@ describe("dispatch", () => {
 		const model = calling({ name: "rides", input: { month: "1999-01", view: "total" } });
 		const ev = await all(ask("rides in 1999?", src, { today: TODAY, model }));
 		expect(ev.some((e) => e.type === "tool")).toBe(false);
-		expect((ev.find((e) => e.type === "heading") as HeadingEvent).runs[0]!.text).toStartWith("I don't know about that yet");
+		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "topics", data: { missing: {} } });
 	});
 	test("two calls to one tool with different args both run and both render", async () => {
 		const model = calling({ name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 } }, { name: "rides", input: { month: "2026-10", view: "total" } });
@@ -142,7 +144,7 @@ describe("suggestions", () => {
 		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.suggestions.some((s) => s.id === id)).toBe(true);
 	});
 	test("a registry with a next id that doesn't resolve, or a duplicate id, won't load", () => {
-		const base = { topic: "t", hint: "h", description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const base = { topic: "t", hint: "h", tree: { name: "t", emoji: "•", brief: "b" }, description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
 		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: [{ id: "a.x", label: "a?", input: {} }], next: ["nope"] })])).toThrow();
 		expect(() =>
 			defineRegistry([
@@ -152,7 +154,7 @@ describe("suggestions", () => {
 		).toThrow();
 	});
 	test("a second tool for a topic (partOf): no suggestion needed, not a topic of its own, a follow-up target", () => {
-		const base = { topic: "t", hint: "h", description: "d", trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const base = { topic: "t", hint: "h", tree: { name: "t", emoji: "•", brief: "b" }, description: "d", trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
 		const read = defineCapability({
 			...base,
 			name: "read",
@@ -170,7 +172,7 @@ describe("suggestions", () => {
 		});
 		const reg = defineRegistry([a, read]);
 		expect(reg.topical.map((c) => c.name)).toEqual(["a"]);
-		expect(reg.help()).toBe("Ask about h.");
+		expect(reg.tree().items.map((i) => i.name)).toEqual(["t"]);
 		expect(reg.tools(TODAY).map((t) => t.name)).toContain("read");
 		// A label for another tool's template: offered only when it parses to that call.
 		expect(reg.followups([{ call: { name: "a", input: {} } }], TODAY).map((f) => f.label)).toEqual(["read one"]);
@@ -185,6 +187,7 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 		name: "coffee",
 		topic: "his coffee",
 		hint: "how many coffees I've had",
+		tree: { name: "coffee", emoji: "☕", brief: "cups today" },
 		description: "How many coffees Tristan has had today.",
 		input: z.object({ size: z.enum(["cup", "pot"]).default("cup") }).strict(),
 		trust: "own",
@@ -211,7 +214,11 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 	expect(ev[6]).toMatchObject({ items: [{ id: "help" }] });
 	expect(ev[4]).toMatchObject({ sticker: "mug" });
 	const help = await all(ask("help", src, { today: TODAY, registry: reg }));
-	expect(help.find((e) => e.type === "text")).toMatchObject({ delta: "Ask about how many coffees I've had. More of me is still uploading." });
+	expect(help.find((e) => e.type === "text")).toMatchObject({ delta: HELP_TEXT });
+	expect(help.find((e) => e.type === "widget")).toMatchObject({
+		kind: "topics",
+		data: { items: [{ name: "coffee", emoji: "☕", brief: "cups today", ask: "how much coffee?" }], known: 1 },
+	});
 	const model = calling({ name: "coffee", input: { size: "pot" } });
 	const typed = await all(ask("a pot?", src, { today: TODAY, registry: reg, model }));
 	expect(typed.find((e) => e.type === "tool")).toMatchObject({ name: "coffee", args: { size: "pot" } });
@@ -223,8 +230,99 @@ test("the site's opening and help copy, derived, read as before", async () => {
 		"Hi, I'm an uploaded copy of Tristan. So far I know nine things about him: his bike rides, what he's listening to, who he is, how his lifting is going, how much he's been coding, the movies he sees, his softball team, what he's written and where he's eaten.",
 	);
 	const help = await all(ask("help", src, { today: TODAY }));
-	expect(help[2]).toMatchObject({
-		delta: "Ask about my Bay Wheels rides, all time or a month like November, what I'm playing on Spotify, who I am, what I do and where to find me, how my lifting is going, how many GitHub contributions I've made lately, what I'm seeing next at the movies, how my softball team is doing, what I've written and the demos I've made, or where I've eaten and what I thought, from my Cursive reviews. More of me is still uploading.",
+	expect(help.map((e) => e.type)).toEqual(["start", "text", "widget", "suggest", "done"]);
+	expect(help[1]).toMatchObject({ delta: HELP_TEXT });
+	const tree = help[2] as WidgetEvent;
+	expect(tree).toMatchObject({ kind: "topics", v: 1 });
+	expect(tree.tool).toBeUndefined();
+	expect(tree.data).not.toHaveProperty("missing");
+	expect(tree.text).toBe(
+		"What I know so far: rides, Bay Wheels trips, miles, best days; music, Spotify: now playing, top artists; about, work, home city, links; lifting, Hevy workouts, muscles, bests; code, GitHub activity and projects; movies, AMC tickets, seen and upcoming; softball, Volo seasons, games, record; writing, posts, essays, most read; places, restaurant reviews on Cursive; theme, page colors: paper, night, sky, matcha. uploading · 9 things so far, plus the paint",
+	);
+});
+
+describe("the topics tree (help and the shrug)", () => {
+	const data = () => REGISTRY.tree();
+
+	test("every topic, in the registry's order, then the paint, which isn't counted", () => {
+		const d = data();
+		expect(d.items.map((i) => i.name)).toEqual(["rides", "music", "about", "lifting", "code", "movies", "softball", "writing", "places", "theme"]);
+		expect(d.known).toBe(REGISTRY.topical.length);
+		expect(d.known).toBe(9);
+		expect(d.plus).toBe("the paint");
+		expect(d.items.at(-1)).toMatchObject({ name: "theme", emoji: "🎨", ask: "switch to night" });
+	});
+
+	test("every topical capability has a line: one word, an emoji, a brief that isn't its question", () => {
+		for (const c of REGISTRY.topical) {
+			expect(c.tree, c.name).toBeDefined();
+			expect(c.tree!.name, c.name).toMatch(/^[a-z]{1,16}$/);
+			expect(c.tree!.emoji.length, c.name).toBeGreaterThan(0);
+			expect(c.tree!.brief.length, c.name).toBeGreaterThan(0);
+			expect(c.tree!.brief, c.name).not.toContain("?");
+		}
+		const names = data().items.map((i) => i.name);
+		expect(new Set(names).size).toBe(names.length);
+	});
+
+	test("each line's question answers for free (no model): a suggestion or a template", () => {
+		for (const i of data().items) expect(REGISTRY.isSuggestion(i.ask, TODAY), i.ask).toBe(true);
+		// The opening's link for each topic, unless the capability names a better one.
+		expect(data().items.find((i) => i.name === "rides")!.ask).toBe("how far have you biked?");
+		expect(data().items.find((i) => i.name === "code")!.ask).toBe("what have you been coding on lately?");
+	});
+
+	test("its data fits topics@1", () => {
+		expect(() => topics.schema.parse(data())).not.toThrow();
+		expect(() => topics.schema.parse({ missing: { slug: "favorite-color" }, ...data() })).not.toThrow();
+	});
+
+	test("a registry won't load with a topic missing its line, or a line that isn't one word", () => {
+		const base = { topic: "t", hint: "h", description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const sug = [{ id: "a.x", label: "a?", input: {} }];
+		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: sug })])).toThrow("no tree line");
+		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: sug, tree: { name: "two words", emoji: "•", brief: "b" } })])).toThrow("one word");
+		// An effect's line is listed after the topics, not counted, and needs its question and what it adds.
+		const paint = { ...base, name: "paint", effect: "view" as const, suggestions: [] };
+		const a = defineCapability({ ...base, name: "a", suggestions: sug, tree: { name: "a", emoji: "•", brief: "b" } });
+		expect(() => defineRegistry([a, defineCapability({ ...paint, tree: { name: "paint", emoji: "🎨", brief: "b" } })])).toThrow("ask and plus");
+		const reg = defineRegistry([defineCapability({ ...paint, tree: { name: "paint", emoji: "🎨", brief: "b", ask: "paint it", plus: "the paint" } }), a]);
+		expect(reg.tree()).toEqual({
+			items: [
+				{ name: "a", emoji: "•", brief: "b", ask: "a?" },
+				{ name: "paint", emoji: "🎨", brief: "b", ask: "paint it" },
+			],
+			known: 1,
+			plus: "the paint",
+		});
+		// An effect without a line isn't listed (the prompt line).
+		expect(defineRegistry([a]).tree()).toEqual({ items: [{ name: "a", emoji: "•", brief: "b", ask: "a?" }], known: 1 });
+	});
+
+	test("the shrug's 404 names what was asked, as a slug, or says it plainly", async () => {
+		const shrugWith = async (subject?: string) => {
+			const model = declining(subject);
+			const ev = await all(ask("what's your favorite color?", src, { today: TODAY, model }));
+			return ev.find((e) => e.type === "widget") as WidgetEvent;
+		};
+		const named = await shrugWith("favorite-color");
+		expect(named.data).toMatchObject({ missing: { slug: "favorite-color" }, known: 9 });
+		expect(named.text).toStartWith("404 favorite-color not found. That part of me hasn't uploaded yet. What I know so far: rides,");
+		const plain = await shrugWith("");
+		expect(plain.data).toMatchObject({ missing: {} });
+		expect(plain.text).toStartWith("404 · that part of me hasn't uploaded yet. What I know so far:");
+	});
+
+	test("slugOf: one to three plain words, or nothing", () => {
+		expect(slugOf("favorite-color")).toBe("favorite-color");
+		expect(slugOf(" Favorite Color ")).toBe("favorite-color");
+		expect(slugOf("high_school")).toBe("high-school");
+		expect(slugOf("")).toBeUndefined();
+		expect(slugOf(undefined)).toBeUndefined();
+		expect(slugOf("one-two-three-four")).toBeUndefined();
+		expect(slugOf("<script>")).toBeUndefined();
+		expect(slugOf("café")).toBeUndefined();
+		expect(slugOf("a".repeat(40))).toBeUndefined();
 	});
 });
 

@@ -14,6 +14,8 @@
 import { REGISTRY } from "../capabilities";
 import { things, type Outcome, type Registry, type ToolCall, type Widget } from "./capability";
 import { headingText, ids, MAX_QUESTION, type AskEvent, type HeadingRun } from "@whois/chat-protocol/events";
+import { topics } from "@whois/chat-protocol/cards";
+import { Slug, type TopicsData } from "@whois/chat-protocol/cards/topics";
 import { localDate } from "@whois/domain/time";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
 import { turnRecord } from "./transcript";
@@ -112,19 +114,15 @@ export const NO_ANSWER = "I couldn't come up with an answer just now. Try again 
 // (a bulleted list is fine) under it. Everyday data (bike stats, what's
 // playing) never gets one: no "My bike stats are" above a widget. So at most
 // one heading per answer, never on an answer with a widget, and always with
-// body text under it. The "I don't know about that yet" answer gets one too,
-// so a dead end links to what I do know.
+// body text under it. Help and the shrug ("404 … not found") have none:
+// they draw the topics tree (topics@1), each topic's question a link, so a
+// dead end leads to what I do know.
 
-/** The opening, help and shrug copy, from what the registry knows. */
-function copy(reg: Registry) {
-	const knows = reg.knows();
-	return {
-		opening: [{ text: `Hi, I'm an uploaded copy of Tristan. So far I know ${things(reg.topical.length)} about him: ` }, ...knows],
-		help: [{ text: "I'm an uploaded copy of Tristan, and so far I know " }, ...knows],
-		shrug: [{ text: "I don't know about that yet. So far I only know " }, ...knows],
-		helpText: `${reg.help()} More of me is still uploading.`,
-	} satisfies Record<string, HeadingRun[] | string>;
-}
+/** The opening's heading, from what the registry knows. */
+const openingHeading = (reg: Registry): HeadingRun[] => [{ text: `Hi, I'm an uploaded copy of Tristan. So far I know ${things(reg.topical.length)} about him: ` }, ...reg.knows()];
+
+/** The help answer's line over its tree. */
+export const HELP_TEXT = "I'm an uploaded copy of Tristan. Ask about any of these.";
 
 /** The opening's plain line, which the page shows over its first
  *  suggestions. */
@@ -133,8 +131,6 @@ const OPENING_TEXT = "Hi, I'm an uploaded copy of Tristan. Ask me something, or 
 /** The opening's suggestions: five, one a topic, so the first paint stays
  *  short. */
 export const OPENING_SUGGESTIONS = ["rides.lifetime", "music.now", "profile.work", "movies.next", "posts.latest"];
-
-const SHRUG = "More of me is still uploading.";
 
 export type Ids = ReturnType<typeof ids>;
 
@@ -167,16 +163,14 @@ function suggest(t: Turn, ran: Ran[] = []): AskEvent {
 export async function* opening(reg: Registry = REGISTRY): AsyncGenerator<AskEvent> {
 	const id = ids();
 	yield start(id);
-	yield { type: "heading", id: id("h"), runs: copy(reg).opening };
+	yield { type: "heading", id: id("h"), runs: openingHeading(reg) };
 	yield { type: "text", id: id("t"), delta: OPENING_TEXT };
 	yield suggestEvent(id, reg.suggestions.filter((s) => (reg === REGISTRY ? OPENING_SUGGESTIONS.includes(s.id) : true)));
 	yield { type: "done" };
 }
 
-/** Ends an answer with words of its own (and a heading over them), then
- *  the suggestions. */
-export async function* closing(t: Turn, text: string, heading?: HeadingRun[]): AsyncGenerator<AskEvent> {
-	if (heading) yield { type: "heading", id: t.id("h"), runs: heading };
+/** Ends an answer with words of its own, then the suggestions. */
+export async function* closing(t: Turn, text: string): AsyncGenerator<AskEvent> {
 	yield { type: "text", id: t.id("t"), delta: text };
 	yield suggest(t);
 	yield { type: "done" };
@@ -190,14 +184,40 @@ export async function* limited(t: Turn, l: Limit): AsyncGenerator<AskEvent> {
 	yield { type: "done" };
 }
 
-/** The fixed answer to "who are you" and "help". */
-export const help = (t: Turn) => {
-	const words = copy(t.registry);
-	return closing(t, words.helpText, words.help);
-};
+/** What's known, as the topics@1 tree: the help and shrug answers' card.
+ *  A fixed answer's, so no tool line. */
+function tree(t: Turn, missing?: TopicsData["missing"]): AskEvent {
+	const w = topics.make({ ...(missing ? { missing } : {}), ...t.registry.tree() });
+	return { type: "widget", id: t.id("w"), kind: w.kind, v: w.v, status: "ready", data: w.data, text: w.text };
+}
 
-/** The fixed answer to anything the tools don't cover. */
-export const shrug = (t: Turn) => closing(t, SHRUG, copy(t.registry).shrug);
+/** The fixed answer to "who are you" and "help": a line, then the tree. */
+export async function* help(t: Turn): AsyncGenerator<AskEvent> {
+	yield { type: "text", id: t.id("t"), delta: HELP_TEXT };
+	yield tree(t);
+	yield suggest(t);
+	yield { type: "done" };
+}
+
+/** `subject` as the 404's slug ("favorite-color"), or undefined when it
+ *  makes no sensible one: one to three plain words, nothing else. */
+export function slugOf(subject: string | undefined): string | undefined {
+	const s = (subject ?? "")
+		.trim()
+		.toLowerCase()
+		.replace(/[\s_]+/g, "-")
+		.replace(/^-+|-+$/g, "");
+	return Slug.safeParse(s).success && s.split("-").length <= 3 ? s : undefined;
+}
+
+/** The fixed answer to anything the tools don't cover: the tree, under a
+ *  404 for what was asked (its slug, when the model gave a sensible one). */
+export async function* shrug(t: Turn, subject?: string): AsyncGenerator<AskEvent> {
+	const slug = slugOf(subject);
+	yield tree(t, slug ? { slug } : {});
+	yield suggest(t);
+	yield { type: "done" };
+}
 
 /** What to ask next, after an answer that ran tools: mostly the deeper
  *  questions of the topic that answered, then other topics, never one the
@@ -273,6 +293,9 @@ export function shown(also: readonly AskEvent["type"][] = ["limit"], sep = " ") 
 		see(e: AskEvent) {
 			if (e.type === "text") parts.set(e.id, (parts.get(e.id) ?? "") + e.delta);
 			else if (e.type === "heading") parts.set(e.id, headingText(e));
+			// A fixed answer's card (the help and shrug tree, no tool behind
+			// it) is its words.
+			else if (e.type === "widget" && !e.tool && e.kind === "topics") parts.set(e.id, e.text);
 			else if (also.includes(e.type) && "text" in e) parts.set(`${e.type}${parts.size}`, e.text);
 		},
 		text: () => [...parts.values()].map((p) => p.trim()).filter(Boolean).join(sep),

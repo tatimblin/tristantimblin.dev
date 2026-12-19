@@ -10,13 +10,16 @@ import type * as z from "zod/mini";
 import type { DefinedCard } from "@whois/chat-protocol/cards";
 import { card, cardBody, figure, mono, type Child } from "@whois/design-system/dom";
 import { safeHref } from "../format";
+import type { Act } from "../dom";
 
-/** A kind's card from its data (as its schema read it) and the widget's text. */
-export type Render = (data: unknown, text?: string) => HTMLElement;
+/** A kind's card from its data (as its schema read it), the widget's
+ *  text, and what its questions do when clicked (a kind that asks one:
+ *  topics@1), absent where nothing should ask (the catalogue). */
+export type Render = (data: unknown, text?: string, act?: Act) => HTMLElement;
 
 /** A styled renderer, as a STYLED entry (./index.ts): `fn` takes the data
  *  `kind`'s schema reads, so a renderer can't drift from its card. */
-export const renderer = <S extends z.ZodMiniType>(kind: DefinedCard<S>, fn: (data: z.output<S>, text?: string) => HTMLElement): readonly [string, Render] => [
+export const renderer = <S extends z.ZodMiniType>(kind: DefinedCard<S>, fn: (data: z.output<S>, text?: string, act?: Act) => HTMLElement): readonly [string, Render] => [
 	kind.key,
 	fn as Render,
 ];

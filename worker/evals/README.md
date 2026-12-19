@@ -46,7 +46,7 @@ And whatever the case asks for:
   sections) too, when given;
 - `used`: how it was answered: `model` (its checked words), `template`
   (the tools' sentences, when the model's words failed a check), `decline`
-  (the fixed "I don't know about that yet"), `help`, and never `off`,
+  (the fixed 404 tree), `help`, and never `off`,
   `limit` or `error`. The Worker's `claude_reply` log line decides it when
   the log is read; otherwise it's worked out from the events;
 - `includes` (every one), `includes_any` (one of), `excludes` (none):

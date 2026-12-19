@@ -435,6 +435,7 @@ export const codeCap = defineCapability({
 	name: "code",
 	topic: "how much he's been coding",
 	hint: "how many GitHub contributions I've made lately",
+	tree: { name: "code", emoji: "💻", brief: "GitHub activity and projects", ask: "what have you been coding on lately?" },
 	description:
 		'How much Tristan has been coding and what he\'s shipped, from GitHub (his contribution calendar: commits, pull requests, issues, reviews; private repositories counted, never named). view "count": contributions, or days with any (measure), this or last calendar week or a rolling last 7 or 30 days (period), with the busiest day; "days": the last few calendar weeks day by day (weeks 2 to 8, default 4), how consistent, and his streak; "trend": contributions a week (weeks 4 to 52, default 52, the last year), the busiest week; "projects": the public projects he\'s committed to on the most days lately (weeks 1 to 12, default 2); "languages": his public commits by language (weeks 1 to 52, default 52); "releases": what he\'s shipped, his public projects\' GitHub releases (versions) newest first, for "what have you shipped lately?" or "any new releases?" (weeks 1 to 52 for a window, default null: the latest 10).',
 	input: z

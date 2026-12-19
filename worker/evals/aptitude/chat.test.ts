@@ -27,7 +27,7 @@ describe("the chat MCP tools", () => {
 		const got = await s.call("rides", { month: "all", view: "total" });
 		expect(got).toMatchObject({ text: want.content, isError: false });
 		expect(await s.call("rides", { month: "never" })).toMatchObject({ isError: true });
-		expect(await s.call("decline", { reason: "opinion" })).toEqual({ text: DECLINED, isError: false });
+		expect(await s.call("decline", { reason: "opinion", subject: "best-pizza" })).toEqual({ text: DECLINED, isError: false });
 	});
 });
 

@@ -379,6 +379,7 @@ export const softball = defineCapability({
 	name: "softball",
 	topic: "his softball team",
 	hint: "how my softball team is doing",
+	tree: { name: "softball", emoji: "🥎", brief: "Volo seasons, games, record" },
 	description:
 		'Tristan\'s rec softball (Volo): view "record" the win–loss record; "season" how a season went game by game, W/L marked, and where it finished after the playoffs; "next" the next game; "recent" the latest results (limit); "runs" the running run differential. span "latest" (the latest season) or "career" (every season; use it for a past season by name, "last spring"), for record, season and runs.',
 	input: z

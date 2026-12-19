@@ -144,6 +144,7 @@ describe("follow-ups", () => {
 			name: "tea",
 			topic: "his tea",
 			hint: "tea",
+			tree: { name: "tea", emoji: "🍵", brief: "cups" },
 			description: "Tea.",
 			input: z.object({ kind: z.enum(["green", "black"]).default("green") }).strict(),
 			trust: "own",

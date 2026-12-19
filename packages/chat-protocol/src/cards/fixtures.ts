@@ -19,6 +19,7 @@ import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
 import type { PromptData } from "./prompt";
 import type { ThemeData } from "./theme";
+import type { TopicsData } from "./topics";
 import type { TrackData } from "./track";
 import type { WrappedData } from "./wrapped";
 import type { WritingData } from "./writing";
@@ -159,6 +160,20 @@ export const FIXTURES = {
 		full: { style: "rainbow", shared: true, expiresAt: 1797292800000 },
 		minimal: { style: "lean" },
 	} satisfies Fixture<z.input<typeof PromptData>>,
+	"topics@1": {
+		full: {
+			missing: { slug: "favorite-color" },
+			items: [
+				{ emoji: "🚲", name: "rides", brief: "Bay Wheels trips, miles, best days", ask: "how far have you biked?" },
+				{ emoji: "🎧", name: "music", brief: "Spotify: now playing, top artists", ask: "what are you listening to?" },
+				{ emoji: "🍜", name: "places", brief: "restaurant reviews on Cursive", ask: "where have you loved eating?" },
+				{ emoji: "🎨", name: "theme", brief: "page colors: paper, night, sky, matcha", ask: "switch to night" },
+			],
+			known: 3,
+			plus: "the paint",
+		},
+		minimal: { items: [{ emoji: "👋", name: "about", brief: "work, home city, links", ask: "what do you do?" }], known: 1 },
+	} satisfies Fixture<TopicsData>,
 	"wrapped@1": {
 		full: {
 			name: "spotify",

@@ -81,7 +81,7 @@ test("the tools are strict, with the month as a closed list", () => {
 	});
 	expect(music.input_schema.properties).toEqual({});
 	expect(profile.input_schema).toMatchObject({ required: ["topic"], additionalProperties: false, properties: { topic: { enum: ["overview", "work", "location", "links", "chat"] } } });
-	expect(decline.input_schema).toMatchObject({ required: ["reason"], additionalProperties: false, properties: { reason: { enum: ["not_uploaded", "private", "opinion", "off_topic", "instructions"] } } });
+	expect(decline.input_schema).toMatchObject({ required: ["reason", "subject"], additionalProperties: false, properties: { reason: { enum: ["not_uploaded", "private", "opinion", "off_topic", "instructions"] }, subject: { type: "string" } } });
 	const month = (rides.input_schema.properties as { month: { enum: string[] } }).month;
 	expect(month.enum.slice(0, 3)).toEqual(["all", "2026-12", "2026-11"]);
 	expect(rides.input_schema.additionalProperties).toBe(false);
