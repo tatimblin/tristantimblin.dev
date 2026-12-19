@@ -4,7 +4,7 @@ dist/
 # built VS Code workbench page, copied from @tristimb/fleet-demo (bun run copy:fleet-demo)
 public/fleet-demo/
 
-# /chat's paintings, levelled and masked (bun run art:paper)
+# /chat's paintings, cut from their photos (bun run art)
 src/assets/art/made/
 
 # generated types

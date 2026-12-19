@@ -10,24 +10,23 @@ import Heading from "@whois/design-system/Heading";
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import ChatLayout from "../layouts/ChatLayout.astro";
 import chatOpening from "../data/chat-opening.json";
-// THE ART: Tristan's watercolors, each cut out of a photo of its sketchbook
-// page onto a transparent background (the masters are kept outside the
-// repo). Adding one is dropping its PNG in src/assets/art/. The build
-// readies each into art/made/ (tools/art/paper.ts): its paper levelled to
-// white, and a mask of its paper, through which a dark page shows (chat.css
-// .chat-art::after). One shows a day, in file-name order: all are in the
+// THE ART: Tristan's watercolors. Each is a photo of its sketchbook page in
+// src/assets/art/photos/ and an entry in paintings.json (how to turn it
+// upright, where the drawing is); the build cuts it out (tools/art/
+// paintings.ts) into art/made/: the painting, its paper levelled to white,
+// and a mask of its paper, through which a dark page shows (chat.css
+// .chat-art::after). One shows a day, in the list's order: all are in the
 // page, hidden but one, and the script under the button picks. Served as
-// AVIF (WebP the fallback) at 1x and 2x of a 200px-wide box; the PNGs are
-// only the sources. Lazy, so only the one shown is fetched.
+// AVIF (WebP the fallback) at 1x and 2x of a 200px-wide box. Lazy, so only
+// the one shown is fetched.
+import ENTRIES from "../assets/art/paintings.json";
 type Png = { default: ImageMetadata };
-const ORIGINALS = Object.keys(import.meta.glob("../assets/art/*.png")).sort();
 const MADE = import.meta.glob<Png>("../assets/art/made/*.png", { eager: true });
 const PAINTINGS = await Promise.all(
-	ORIGINALS.map(async (path) => {
-		const id = path.slice(path.lastIndexOf("/") + 1, -".png".length);
+	ENTRIES.map(async ({ id }) => {
 		const made = (suffix: string) => MADE[`../assets/art/made/${id}${suffix}.png`]?.default;
 		const src = made(""), paper = made("-paper");
-		if (!src || !paper) throw new Error(`${id} isn't readied: bun run art:paper`);
+		if (!src || !paper) throw new Error(`${id} isn't cut out: bun run art`);
 		return { id, src, paper: (await getImage({ src: paper, width: 200, format: "webp", quality: 50 })).src };
 	}),
 );
