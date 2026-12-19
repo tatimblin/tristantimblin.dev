@@ -22,9 +22,11 @@
 // catch-up sends the rest. A view with a theme only paints: the visitor's
 // saved theme changes when they set, edit or restore one, not when a link
 // shows them someone's; a session with no theme of its own leaves the
-// visitor's look alone. An expired session is a 404: the page leaves it
+// visitor's look alone, but for a prompt style it was given (shown over
+// the visitor's own colours). An expired session is a 404: the page leaves it
 // (the address loses ?s, the look goes back to the visitor's saved theme).
-// `clear` leaves it too, keeping the look.
+// `clear` leaves it too, keeping the look. Leaving one, or joining
+// another, forgets the turns' numbering (shared.ts).
 
 import { widgetData, type AskEvent } from "@whois/chat-protocol/events";
 import type { ThemeData } from "@whois/chat-protocol/cards/theme";
@@ -69,9 +71,12 @@ export interface Look {
  *  on opening a link; each turn message from the socket; and the newest
  *  turn the page has whole, for the socket's catch-up. */
 export interface Turns {
-	replay(turns: SessionTurn[]): void;
+	replay(turns: SessionTurn[], born?: number): void;
 	heard(m: TurnMessage): void;
 	after(): number;
+	/** The page left its session, or joined another: turn numbers start
+	 *  over. */
+	forget(): void;
 }
 
 /** The page's look, on the Worker at `base`. `signal`: the page is gone;
@@ -95,7 +100,8 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 	let again = false;
 
 	const show = (v: SessionView) => {
-		const t = v.view.theme;
+		// A session with a prompt but no theme: the page's own colours, its prompt.
+		const t = v.view.theme ?? (v.view.prompt ? { ...themeOnPage(), prompt: v.view.prompt } : undefined);
 		if (!t || (pending && !sameTheme(pending, t))) return;
 		if (id) showView(t, id);
 	};
@@ -123,7 +129,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 			const v = parseSessionMessage(await res.json());
 			if (v?.type === "view") {
 				show(v);
-				if (v.turns) turns?.replay(v.turns);
+				if (v.turns) turns?.replay(v.turns, v.born);
 			}
 		} catch {
 			return;
@@ -163,6 +169,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 
 	function leave() {
 		id = null;
+		turns?.forget();
 		pending = null;
 		again = false;
 		clearTimeout(settle);
@@ -236,6 +243,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 	function join(next: string) {
 		if (next === id || !parseSessionId(next)) return;
 		close();
+		turns?.forget();
 		id = next;
 		tries = 0;
 		address(next);

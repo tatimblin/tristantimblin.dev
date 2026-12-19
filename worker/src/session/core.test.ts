@@ -8,7 +8,7 @@ import { memorySessions } from "../../test-support/memory-session";
 
 describe("session rules", () => {
 	test("a new session has no theme of its own and lives a day", () => {
-		expect(fresh(1000)).toEqual({ view: DEFAULT_VIEW, expiresAt: 1000 + SESSION_TTL_MS });
+		expect(fresh(1000)).toEqual({ view: DEFAULT_VIEW, expiresAt: 1000 + SESSION_TTL_MS, born: 1000 });
 		expect(DEFAULT_VIEW).toEqual({});
 	});
 	test("expired is gone", () => {
@@ -19,13 +19,19 @@ describe("session rules", () => {
 	});
 	test("a change merges, is checked, and pushes the expiry a full day from now", () => {
 		const r = changed(fresh(0), { theme: PRESETS.night }, 5000);
-		expect(r).toEqual({ view: { theme: PRESETS.night }, expiresAt: 5000 + SESSION_TTL_MS });
+		expect(r).toEqual({ view: { theme: PRESETS.night }, expiresAt: 5000 + SESSION_TTL_MS, born: 0 });
 		expect(() => changed(r, { theme: { paper: "red" } }, 6000)).toThrow();
 		expect(() => changed(r, { theme: { name: "<b>" } }, 6000)).toThrow();
 		expect(changed(null, { theme: PRESETS.sky }, 0).view.theme).toEqual(PRESETS.sky);
 	});
-	test("a partial theme merges over the session's (paper's, while it has none): the prompt alone keeps the colours, the colours alone keep the prompt", () => {
-		expect(changed(null, { theme: { prompt: "rainbow" } }, 0).view.theme).toEqual({ ...PRESETS.paper, prompt: "rainbow" });
+	test("the prompt alone on a session with no theme is kept beside it, never as paper; a palette after takes it", () => {
+		const p = changed(null, { theme: { prompt: "rainbow" } }, 0);
+		expect(p.view).toEqual({ prompt: "rainbow" });
+		const { prompt: _, ...night } = PRESETS.night;
+		expect(changed(p, { theme: night }, 1).view).toEqual({ theme: { ...PRESETS.night, prompt: "rainbow" } });
+		expect(() => changed(null, { theme: { prompt: "neon" as never } }, 0)).toThrow();
+	});
+	test("a partial theme merges over the session's: the prompt alone keeps the colours, the colours alone keep the prompt", () => {
 		const a = changed(changed(null, { theme: PRESETS.night }, 0), { theme: { prompt: "rainbow" } }, 1);
 		expect(a.view.theme).toEqual({ ...PRESETS.night, prompt: "rainbow" });
 		expect(() => changed(a, { theme: { prompt: "neon" as never } }, 2)).toThrow();
@@ -81,10 +87,11 @@ describe("SessionState: one turn at a time, kept and relayed", () => {
 		const id = newSessionId();
 		const stub = ns.getByName(id);
 		expect(await stub.begin("how far?")).toMatchObject({ n: 1, state: null, view: { view: {} } });
-		expect(heard).toEqual([{ type: "turn", n: 1, q: "how far?", events: [], start: true }]);
+		const born = records.get(id)!.born;
+		expect(heard).toEqual([{ type: "turn", n: 1, q: "how far?", events: [], start: true, born }]);
 		await stub.apply({ theme: PRESETS.night });
 		expect((await stub.finish(1, { turn: 1 }))?.view.theme).toEqual(PRESETS.night);
-		expect(heard.at(-1)).toEqual({ type: "turn", n: 1, q: "how far?", events: [], end: true });
+		expect(heard.at(-1)).toEqual({ type: "turn", n: 1, q: "how far?", events: [], end: true, born });
 		expect(records.get(id)).toMatchObject({ last: 1, state: { turn: 1 } });
 		expect(records.get(id)).not.toHaveProperty("lock");
 		expect(await stub.begin("and then?")).toMatchObject({ n: 2, state: { turn: 1 } });
@@ -168,19 +175,21 @@ describe("SessionState: one turn at a time, kept and relayed", () => {
 			{ n: 2, q: "two", events: [{ type: "text", id: "t1", delta: "Tw" }], done: false },
 		]);
 		const hello = (await state(id).hello(1))!;
-		expect(hello.slice(1)).toEqual([{ type: "turn", n: 2, q: "two", events: [{ type: "text", id: "t1", delta: "Tw" }], start: true }]);
+		expect(hello.slice(1)).toMatchObject([{ type: "turn", n: 2, q: "two", events: [{ type: "text", id: "t1", delta: "Tw" }], start: true }]);
 		const all = (await state(id).hello(0))!;
 		expect(all.map((m) => m.type)).toEqual(["view", "turn", "turn"]);
 		expect(all[1]).toMatchObject({ n: 1, start: true, end: true });
 	});
-	test("a session started again after it expired replays nothing of the old one", async () => {
-		const { ns, clock } = sessions();
+	test("a session started again after it expired replays nothing of the old one, and is born again", async () => {
+		const { ns, clock, records } = sessions();
 		const id = newSessionId();
 		await ns.getByName(id).begin("old");
 		await ns.getByName(id).finish(1, { old: true });
+		const first = records.get(id)!.born;
 		clock.now += SESSION_TTL_MS + 1;
 		expect(await ns.getByName(id).replay()).toBeNull();
-		expect(await ns.getByName(id).begin("new")).toMatchObject({ n: 1, state: null });
+		expect(await ns.getByName(id).begin("new")).toMatchObject({ n: 1, state: null, view: { born: clock.now } });
+		expect(records.get(id)!.born).not.toBe(first);
 		expect((await ns.getByName(id).replay())!.turns!.map((t) => t.q)).toEqual(["new"]);
 	});
 	test("finish keeps nothing in a session that has expired", async () => {
@@ -207,7 +216,7 @@ describe("SessionState: one turn at a time, kept and relayed", () => {
 		expect(a.status).toBe(101);
 		expect(got.map((m) => (m as { type: string }).type)).toEqual(["view", "turn"]);
 		await s.ns.getByName(id).relay(1, [{ type: "text", id: "t1", delta: "hi" }]);
-		expect(got.at(-1)).toEqual({ type: "turn", n: 1, q: "q", events: [{ type: "text", id: "t1", delta: "hi" }] });
+		expect(got.at(-1)).toEqual({ type: "turn", n: 1, q: "q", events: [{ type: "text", id: "t1", delta: "hi" }], born: s.records.get(id)!.born });
 		for (let i = 1; i < MAX_SOCKETS; i++) expect((await s.attach(id, { send() {} })).status).toBe(101);
 		expect((await s.attach(id, { send() {} })).status).toBe(429);
 		expect((await s.attach(newSessionId(), { send() {} })).status).toBe(404);

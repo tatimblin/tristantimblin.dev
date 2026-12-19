@@ -46,6 +46,8 @@ export interface SessionRecord {
 	state?: unknown;
 	last?: number;
 	lock?: { n: number; until: number };
+	/** When it (re)started: the pages' sign that turn numbers began again. */
+	born?: number;
 	agent?: unknown;
 }
 
@@ -56,7 +58,7 @@ export interface StoredTurn extends SessionTurn {
 }
 
 /** A new session's record. */
-export const fresh = (now: number): SessionRecord => ({ view: { ...DEFAULT_VIEW }, expiresAt: now + SESSION_TTL_MS });
+export const fresh = (now: number): SessionRecord => ({ view: { ...DEFAULT_VIEW }, expiresAt: now + SESSION_TTL_MS, born: now });
 
 /** The record, or null once it has expired (or never was). A record
  *  whose view no longer parses (one an older Worker kept, from before
@@ -66,15 +68,30 @@ export const alive = (r: SessionRecord | undefined | null, now: number): Session
 /** A change to the view: the theme's fields merged over what's there (the
  *  default's, if the session has none yet, or a fresh record), checked by
  *  the view's schema, and the expiry pushed back to a full TTL from now.
- *  Throws for a patch the schema refuses. */
+ *  The prompt alone on a session with no theme is kept beside it, not as
+ *  a theme. Throws
+ *  for a patch the schema refuses. */
 export function changed(r: SessionRecord | null, patch: ViewPatch, now: number): SessionRecord {
 	const base = r ?? fresh(now);
-	const view = patch.theme ? View.parse({ ...base.view, theme: { ...(base.view.theme ?? DEFAULT_THEME), ...patch.theme } }) : base.view;
+	// The prompt alone, on a session with no theme: nothing to merge it
+	// into but paper, which would paint over every visitor's own palette.
+	// Kept as the view's `prompt` (no page paints it), for a palette set
+	// later; the asker's page alone takes it now (theme.ts).
+	const promptOnly = !!patch.theme && Object.keys(patch.theme).every((k) => k === "prompt");
+	let view = base.view;
+	if (promptOnly && !base.view.theme) view = View.parse({ prompt: patch.theme!.prompt });
+	else if (patch.theme) {
+		const { prompt, theme } = base.view;
+		view = View.parse({ theme: { ...(theme ?? { ...DEFAULT_THEME, ...(prompt ? { prompt } : {}) }), ...patch.theme } });
+	}
 	return { ...base, view, expiresAt: now + SESSION_TTL_MS };
 }
 
 /** What a page is told: the view and when it expires. */
-export const shown = (r: SessionRecord): SessionView => ({ type: "view", view: r.view, expiresAt: r.expiresAt });
+export const shown = (r: SessionRecord): SessionView => ({ type: "view", view: r.view, expiresAt: r.expiresAt, ...(r.born !== undefined ? { born: r.born } : {}) });
+
+/** The session's start, for a turn message. */
+const bornOf = (r: SessionRecord) => (r.born !== undefined ? { born: r.born } : {});
 
 /** A kept turn as a page replays it. */
 const replayed = ({ n, q, events, done, cut }: StoredTurn): SessionTurn => ({ n, q, events, done, ...(cut ? { cut } : {}) });
@@ -156,7 +173,7 @@ export class SessionState {
 		const r = await this.record();
 		if (!r) return null;
 		const turns = (await this.store.turns()).filter((t) => t.n > after).sort((a, b) => a.n - b.n);
-		return [shown(r), ...turns.map((t): TurnMessage => ({ type: "turn", n: t.n, q: t.q, events: t.events, start: true, ...(t.done ? { end: true } : {}) }))];
+		return [shown(r), ...turns.map((t): TurnMessage => ({ type: "turn", n: t.n, q: t.q, events: t.events, start: true, ...(t.done ? { end: true } : {}), ...bornOf(r) }))];
 	}
 
 	/** A turn begins: the question `q` takes the session (starting it if it
@@ -170,7 +187,7 @@ export class SessionState {
 		if (!had) for (const t of await this.store.turns()) await this.store.deleteTurn(t.n);
 		let r = had ?? fresh(now);
 		if (r.lock && r.lock.until > now) return { busy: true, view: shown(r) };
-		if (r.lock) await this.end(r.lock.n, true);
+		if (r.lock) await this.end(r, r.lock.n, true);
 		const n = (r.last ?? 0) + 1;
 		const { agent, ...rest } = r;
 		const state = r.state ?? agent ?? null;
@@ -178,7 +195,7 @@ export class SessionState {
 		await this.store.put(r);
 		await this.store.putTurn({ n, q, events: [], done: false, bytes: 2 });
 		if (n > KEPT_TURNS) await this.store.deleteTurn(n - KEPT_TURNS);
-		this.store.told?.({ type: "turn", n, q, events: [], start: true });
+		this.store.told?.({ type: "turn", n, q, events: [], start: true, ...bornOf(r) });
 		return { n, view: shown(r), state };
 	}
 
@@ -195,7 +212,7 @@ export class SessionState {
 			const bytes = JSON.stringify(log).length;
 			await this.store.putTurn(bytes <= MAX_TURN_BYTES ? { ...t, events: log, bytes } : { ...t, cut: true });
 		}
-		this.store.told?.({ type: "turn", n, q: t.q, events });
+		this.store.told?.({ type: "turn", n, q: t.q, events, ...bornOf(r) });
 	}
 
 	/** Turn `n` ends: the conversation's newest `state` kept (when given,
@@ -211,17 +228,17 @@ export class SessionState {
 		if (state != null && r.last === n) next.state = state;
 		else if (rest.state == null && r.agent != null) next.state = r.agent;
 		await this.store.put(next);
-		await this.end(n, false);
+		await this.end(next, n, false);
 		return shown(next);
 	}
 
 	/** Marks turn `n` over (`cut`: its Worker never finished it) and tells
 	 *  the open pages. */
-	private async end(n: number, cut: boolean): Promise<void> {
+	private async end(r: SessionRecord, n: number, cut: boolean): Promise<void> {
 		const t = await this.store.getTurn(n);
 		if (!t || t.done) return;
 		await this.store.putTurn({ ...t, done: true, ...(cut ? { cut: true } : {}) });
-		this.store.told?.({ type: "turn", n, q: t.q, events: [], end: true });
+		this.store.told?.({ type: "turn", n, q: t.q, events: [], end: true, ...bornOf(r) });
 	}
 
 	/** Changes the view (a new session if there was none), and tells every

@@ -376,6 +376,41 @@ describe("POST /ask: a conversation, kept by its session", () => {
 		expect(s.turns.get(id)!.get(2)).toMatchObject({ q: "hello?", done: true, cut: true });
 		expect((s.records.get(id)!.state as SignedState).transcript).toHaveLength(2);
 	});
+	test("TURN_LIMIT is checked first: over it, a limit line, and no turn begun or session made; the IP never logged", async () => {
+		const s = memorySessions();
+		const keys: string[] = [];
+		let ok = true;
+		const TURN_LIMIT = { limit: async ({ key }: { key: string }) => (keys.push(key), { success: ok }) };
+		const env: Env = { CHAT_SIGNING_KEY: KEY, SESSION: s.ns, TURN_LIMIT };
+		const ip = { headers: { "cf-connecting-ip": "203.0.113.9", origin: "https://tristantimblin.dev" } };
+		const id = sessionOf(await events(await post(env, { q: "how far have you biked?" }, ip)));
+		ok = false;
+		const lines: string[] = [];
+		const res = await handle(new Request("https://w/ask", { method: "POST", ...ip, body: JSON.stringify({ q: "how far have you biked?", session: id }) }), env, { load: src, log: (l) => lines.push(l) });
+		expect((await events(res)).map((e) => e.type)).toEqual(["start", "limit", "done"]);
+		expect(s.records.get(id)?.last).toBe(1);
+		await events(await post(env, { q: "help" }, ip));
+		expect(s.records.size).toBe(1);
+		expect(keys).toEqual(["203.0.113.9", "203.0.113.9", "203.0.113.9"]);
+		// Unreachable: fails open, logged without the IP.
+		const down: Env = { ...env, TURN_LIMIT: { limit: async () => { throw new Error("down"); } } };
+		const ev = await events(await handle(new Request("https://w/ask", { method: "POST", ...ip, body: JSON.stringify({ q: "help" }) }), down, { load: src, log: (l) => lines.push(l) }));
+		expect(ev[1]).toMatchObject({ type: "session" });
+		expect(lines.join("\n")).toContain('"limit":"turns"');
+		expect(lines.join("\n")).not.toContain("203.0.113.9");
+	});
+	test("a throw after the turn began, before its stream: the session is let go at once, not at the lock's deadline", async () => {
+		const s = memorySessions();
+		const env: Env = { CHAT_SIGNING_KEY: KEY, SESSION: s.ns };
+		const id = sessionOf(await events(await post(env, { q: "how far have you biked?" })));
+		const broken = { forLog: () => { throw new Error("no loader"); } };
+		const res = await handle(new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q: "help", session: id }) }), env, { load: broken, log: quiet }).catch((e: Error) => e);
+		expect(res).toBeInstanceOf(Error);
+		expect(s.records.get(id)?.lock).toBeUndefined();
+		expect(s.turns.get(id)!.get(2)).toMatchObject({ done: true });
+		const next = await events(await post(env, { q: "how much did you ride last month?", session: id }));
+		expect(next[1]).toMatchObject({ type: "session", turn: 3 });
+	});
 	test("every turn is relayed to the open pages and kept for replay: GET /session/<id> returns them", async () => {
 		const told: { id: string; m: unknown }[] = [];
 		const s = memorySessions(undefined, (m, id) => told.push({ id, m }));
@@ -383,8 +418,8 @@ describe("POST /ask: a conversation, kept by its session", () => {
 		const ev = await events(await post(env, { q: "how far have you biked?" }));
 		const id = sessionOf(ev);
 		const turnMsgs = told.filter((t) => t.id === id).map((t) => t.m as { type: string; n: number; start?: boolean; end?: boolean; events: AskEvent[] });
-		expect(turnMsgs[0]).toEqual({ type: "turn", n: 1, q: "how far have you biked?", events: [], start: true });
-		expect(turnMsgs.at(-1)).toEqual({ type: "turn", n: 1, q: "how far have you biked?", events: [], end: true });
+		expect(turnMsgs[0]).toMatchObject({ type: "turn", n: 1, q: "how far have you biked?", events: [], start: true });
+		expect(turnMsgs.at(-1)).toMatchObject({ type: "turn", n: 1, q: "how far have you biked?", events: [], end: true });
 		// Every event the page draws, none of the frame, never the state.
 		const relayedTypes = turnMsgs.flatMap((m) => m.events.map((e) => e.type));
 		expect(relayedTypes).toEqual(["tool", "tool", "widget", "doodle", "text", "suggest"]);

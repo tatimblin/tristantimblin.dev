@@ -84,6 +84,10 @@ export interface Env {
 	/** Caps typed questions per visitor (wrangler.jsonc `ratelimits`). Missing
  *  in tests and `wrangler dev --env local`, where nothing is capped. */
 	ASK_LIMIT?: RateLimit;
+	/** Caps every question per visitor, suggestions included, before it
+	 *  touches a session (a turn begun, or a session made): looser than
+	 *  ASK_LIMIT, and missing where it is. */
+	TURN_LIMIT?: RateLimit;
 	/** The Data Worker (`tristantimblin-data`), a service binding
 	 *  (wrangler.jsonc): its tools over RPC, for the RPC sources. Unbound,
 	 *  those capabilities say they can't reach it. */
@@ -266,6 +270,30 @@ async function limited(env: Env, req: Request, q: string, log: Log): Promise<boo
 	}
 }
 
+/** Every question, suggestions included, is capped per visitor, keyed by
+ *  IP, by the TURN_LIMIT binding (wrangler.jsonc), before it begins a turn
+ *  or makes a session: a turn takes the session's lock, is kept and sent
+ *  to every page on the link, and a session is a Durable Object with an
+ *  alarm. Fails open, as `limited` does; never logs the IP. */
+async function overTurns(env: Env, req: Request, log: Log): Promise<boolean> {
+	if (!env.TURN_LIMIT) return false;
+	const key = req.headers.get("cf-connecting-ip") ?? "unknown";
+	try {
+		return !(await env.TURN_LIMIT.limit({ key })).success;
+	} catch {
+		log(JSON.stringify({ event: "rate_limit", limit: "turns", error: "unreachable" }));
+		return false;
+	}
+}
+
+/** A question over TURN_LIMIT: the plain limit line, and nothing asked,
+ *  kept or sent to the session. */
+async function* tooFast(): AsyncGenerator<AskEvent> {
+	yield { type: "start", v: 2, id: "m1" };
+	yield { type: "limit", reason: "rate", text: SLOW_DOWN };
+	yield { type: "done" };
+}
+
 /** A POST /ask body: the question, and the session it runs in. Anything
  *  else is ignored: the `state` a page from before sessions held the
  *  conversation still sends, the `step` one from before the emoji steps. */
@@ -422,6 +450,8 @@ export const BUSY = "Someone else on this link is asking right now. Ask again on
 export async function converse(req: Request, env: Env, { load, connect = anthropicStream, log = console.log, waitUntil }: Deps, { q, session, signal }: Asked): Promise<Conversed> {
 	// A conversation: only with a key to sign it, and a session to keep it.
 	const key = signingKey(env, log);
+	// Over the visitor's rate for questions of any kind: no turn, no session.
+	if (env.SESSION && (await overTurns(env, req, log))) return { events: tooFast() };
 	// The session: the one named, or a new one; its turn begun.
 	const id = env.SESSION ? (parseSessionId(session) ?? newSessionId()) : null;
 	const stub = id ? env.SESSION!.getByName(id) : undefined;
@@ -432,6 +462,30 @@ export async function converse(req: Request, env: Env, { load, connect = anthrop
 		// The session can't be reached: this question stands alone.
 	}
 	if (begun && "busy" in begun) return { events: busy(id!, begun.view.expiresAt), session: { id: id!, stub: stub! } };
+	try {
+		return await answerIn(req, env, { load, connect, log, waitUntil }, q, signal, key, begun, id, stub);
+	} catch (err) {
+		// Broken between the turn's start and its stream: let the session go
+		// now, not at the lock's deadline.
+		if (begun) await stub!.finish(begun.n).catch(() => {});
+		throw err;
+	}
+}
+
+/** The turn, begun (or with no session): the conversation's state checked,
+ *  the model behind its limits and the day's budget, the answer relayed to
+ *  the session as it streams. */
+async function answerIn(
+	req: Request,
+	env: Env,
+	{ load, connect = anthropicStream, log = console.log, waitUntil }: Deps,
+	q: string,
+	signal: AbortSignal,
+	key: Promise<CryptoKey> | null,
+	begun: Exclude<Begun, { busy: true }> | null,
+	id: string | null,
+	stub: SessionStub | undefined,
+): Promise<Conversed> {
 	// The conversation: its id and the turns before this one (a new one
 	// unless the session's state verifies). The session keeps it as long
 	// as the session lasts.

@@ -176,6 +176,26 @@ test.describe("a shared conversation", () => {
 		await a.context.close();
 	});
 
+	test("the prompt alone, first in a conversation: the asker keeps their palette, and the link paints no paper over anyone's", async ({ browser }) => {
+		const a = await person(browser);
+		await a.page.evaluate((t) => localStorage.setItem("theme", JSON.stringify({ theme: t })), PRESETS.night);
+		await a.page.reload();
+		await ready(a.page);
+		await ask(a.page, "p10k");
+		await expect(a.page.locator("html")).toHaveAttribute("data-p10k-style", "rainbow", { timeout: 15_000 });
+		await ready(a.page);
+		expect(await themeVar(a.page)).toBe(PRESETS.night.paper);
+		await expect(a.page).toHaveURL(LINK);
+		const b = await person(browser);
+		await b.page.evaluate((t) => localStorage.setItem("theme", JSON.stringify({ theme: t })), PRESETS.sky);
+		await b.page.goto(a.page.url());
+		await expect(turns(b.page)).toHaveCount(1, { timeout: 15_000 });
+		await ready(b.page);
+		expect(await themeVar(b.page)).toBe(PRESETS.sky.paper);
+		await a.context.close();
+		await b.context.close();
+	});
+
 	test("clear leaves the session: the next question starts a new one, and the old link keeps the old conversation", async ({ browser, request }) => {
 		const a = await person(browser);
 		await ask(a.page, "help");

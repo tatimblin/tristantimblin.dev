@@ -65,6 +65,14 @@ describe("set_theme", () => {
 		expect(o.ok).toBe(true);
 		expect([...records.values()][0]!.view.theme).toEqual({ name: "fog", paper: "#dddddd", ink: "#141414", accent: "#141414", prompt: "rainbow" });
 	});
+	test("the prompt alone in a session with no theme: a prompt-only card, and no paper palette kept for the link", async () => {
+		const { ns, records } = memorySessions();
+		const s = sessionIn(ns);
+		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "keep", prompt: "rainbow" }, TODAY)!, { load, today: TODAY, session: s.open });
+		expect(o.widgets[0]!.data).toMatchObject({ theme: { ...DEFAULT_THEME, prompt: "rainbow" }, shared: true, only: "prompt" });
+		expect(o.text).toBe("Prompt: rainbow. It stays on this link for 24 hours.");
+		expect([...records.values()][0]!.view).toEqual({ prompt: "rainbow" });
+	});
 	test("without a session it changes only the page that asked, and only the palette unless a style was given", async () => {
 		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "paper" }, TODAY)!, { load, today: TODAY });
 		expect(o.text).toBe("Back to paper.");

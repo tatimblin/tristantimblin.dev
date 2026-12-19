@@ -18,16 +18,32 @@
 //
 // One turn at a time holds the session: `running` says another page's is
 // in flight, and `idle` waits for it to end (or, if the socket never
-// says, for a while), for a question that has to wait its turn.
+// says, for a while), for a question that has to wait its turn. A page
+// that can't hear the session (its socket gave up, or was refused) backs
+// off: each wait in a row with no turn known running is longer.
+//
+// Turns are numbered per session, so the page forgets them (`forget`)
+// when it leaves one or joins another (look.ts), and when the session it
+// is in starts over (an expired id asked in again restarts at turn 1): the
+// session's `born` changes, or its own turn comes back lower than one it
+// knows. What's drawn stays in the log; only the numbering is forgotten.
 
 import { parseEvent } from "@whois/chat-protocol/events";
 import type { SessionTurn, TurnMessage } from "@whois/chat-protocol/session";
 import type { Transcript, Turn } from "./transcript";
 
 /** How long a question waits for another turn's end it never hears of,
- *  and the least it waits when none is known to be running. */
+ *  and the least it waits when none is known to be running. Past the
+ *  least, with still none known (the page can't hear the session), it
+ *  waits IDLE_FALLBACK_MS, doubling with each wait in a row, up to
+ *  IDLE_MAX_MS. */
 export const IDLE_FALLBACK_MS = 15_000;
 export const IDLE_MIN_MS = 750;
+export const IDLE_MAX_MS = 60_000;
+
+/** The wait past IDLE_MIN_MS for the `tries`th wait in a row (0: the
+ *  first) with no turn known running. */
+export const backoff = (tries: number) => Math.min(IDLE_MAX_MS, IDLE_FALLBACK_MS * 2 ** Math.max(0, tries));
 
 interface Drawn {
 	turn: Turn;
@@ -37,8 +53,9 @@ interface Drawn {
 }
 
 export interface Shared {
-	/** The turns GET /session/<id> kept, drawn at once. */
-	replay(turns: SessionTurn[]): void;
+	/** The turns GET /session/<id> kept, drawn at once; `born`, when the
+	 *  session started. */
+	replay(turns: SessionTurn[], born?: number): void;
 	/** A turn message from the socket. */
 	heard(m: TurnMessage): void;
 	/** The page asked turn `n`: skipped on the socket; `done` once its own
@@ -55,8 +72,13 @@ export interface Shared {
 	running(): boolean;
 	/** Resolves when another page's turn ends, or after IDLE_MIN_MS with
 	 *  none running (the socket may not have told of it yet: then it waits
-	 *  on), and after IDLE_FALLBACK_MS at the most. */
-	idle(signal: AbortSignal): Promise<void>;
+	 *  on, IDLE_FALLBACK_MS at the most). `tries`: the waits in a row
+	 *  before this one; with none running known it waits `backoff(tries)`
+	 *  past IDLE_MIN_MS, unless a turn's end is heard first. */
+	idle(signal: AbortSignal, tries?: number): Promise<void>;
+	/** Forgets the turns' numbering (another session, or this one started
+	 *  over); what's drawn stays. */
+	forget(): void;
 	/** Forgets everything (`clear`: the log is cleared, the session left). */
 	reset(): void;
 }
@@ -65,7 +87,26 @@ export function shared(chat: Pick<Transcript, "turn">, opts: { changed: () => vo
 	const turns = new Map<number, Drawn>();
 	const own = new Map<number, boolean>();
 	let held: TurnMessage[] | null = null;
+	let born: number | undefined;
 	const waiters = new Set<() => void>();
+
+	function forget() {
+		turns.clear();
+		own.clear();
+		born = undefined;
+		// Still waiting for the page's own turn: keep holding, but nothing
+		// heard of the old session.
+		if (held) held = [];
+	}
+	/** The session's start, as a message says it: another than known, and
+	 *  its turns are another conversation's. */
+	const epoch = (b: number | undefined) => {
+		if (b === undefined) return;
+		if (born !== undefined && b !== born) forget();
+		born = b;
+	};
+	/** The highest turn known, this page's or another's. */
+	const highest = () => Math.max(0, ...turns.keys(), ...own.keys());
 
 	const draw = (d: Drawn, events: unknown[], instant: boolean) => {
 		const list = events.flatMap((e) => parseEvent(e) ?? []);
@@ -93,6 +134,7 @@ export function shared(chat: Pick<Transcript, "turn">, opts: { changed: () => vo
 
 	function heard(m: TurnMessage) {
 		if (held) return void held.push(m);
+		epoch(m.born);
 		if (own.has(m.n)) return;
 		const had = turns.get(m.n);
 		const d = open(m.n, m.q);
@@ -107,7 +149,8 @@ export function shared(chat: Pick<Transcript, "turn">, opts: { changed: () => vo
 	}
 
 	return {
-		replay(list) {
+		replay(list, b) {
+			epoch(b);
 			for (const t of [...list].sort((a, b) => a.n - b.n)) {
 				if (own.has(t.n) || turns.has(t.n)) continue;
 				const d = open(t.n, t.q);
@@ -118,6 +161,9 @@ export function shared(chat: Pick<Transcript, "turn">, opts: { changed: () => vo
 		},
 		heard,
 		mine(n, done = false) {
+			// A turn number this page has seen before, new: the session
+			// started over.
+			if (!done && !own.has(n) && n <= highest()) forget();
 			own.set(n, done);
 		},
 		hold() {
@@ -138,7 +184,8 @@ export function shared(chat: Pick<Transcript, "turn">, opts: { changed: () => vo
 			return upTo;
 		},
 		running,
-		idle(signal) {
+		forget,
+		idle(signal, tries = 0) {
 			return new Promise<void>((resolve) => {
 				let timer: ReturnType<typeof setTimeout> | undefined;
 				const go = () => {
@@ -149,12 +196,11 @@ export function shared(chat: Pick<Transcript, "turn">, opts: { changed: () => vo
 				};
 				waiters.add(go);
 				signal.addEventListener("abort", go, { once: true });
-				timer = setTimeout(() => (running() ? (timer = setTimeout(go, IDLE_FALLBACK_MS - IDLE_MIN_MS)) : go()), IDLE_MIN_MS);
+				timer = setTimeout(() => (timer = setTimeout(go, running() ? IDLE_FALLBACK_MS - IDLE_MIN_MS : tries > 0 ? backoff(tries - 1) : 0)), IDLE_MIN_MS);
 			});
 		},
 		reset() {
-			turns.clear();
-			own.clear();
+			forget();
 			held = null;
 			for (const w of [...waiters]) w();
 		},

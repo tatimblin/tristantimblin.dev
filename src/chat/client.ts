@@ -232,16 +232,19 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 			others.hold();
 			try {
 				drawn = await drawAnswer(turn, ask(q, looks.session()), isStopped, (e) => {
+					// The session first (joining another forgets the old one's
+					// turns), then which turn is this page's.
+					looks.see(e);
 					if (e.type === "session") {
 						if (e.turn) others.mine((mine = e.turn));
 						others.release();
 					}
-					looks.see(e);
 				});
 			} finally {
 				others.release();
 				if (drawn === "busy") turn.remove();
 				else {
+					busyTries = 0;
 					if (mine) others.mine(mine, true);
 					const words = turn.end();
 					if (!stopped) {
@@ -252,18 +255,21 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 			}
 		} finally {
 			if (!stopped) {
-				if (drawn === "busy") void waitFor(q, clicked);
+				if (drawn === "busy") void waitFor(q, clicked, busyTries++);
 				else after(clicked);
 			}
 		}
 	};
+	/** Busy answers in a row: a page that can't hear the session (its
+	 *  socket gave up, or was refused) waits longer each time. */
+	let busyTries = 0;
 	/** Someone else on the link is asking: `q` waits in the "next" line
 	 *  (where it can still be changed or cancelled) until their turn ends,
 	 *  then goes as a queued question does. */
-	const waitFor = async (q: string, clicked?: HTMLElement) => {
+	const waitFor = async (q: string, clicked?: HTMLElement, tries = 0) => {
 		line.queue(q, WAITING);
 		announce.now("Someone else on this link is asking. Yours goes next.");
-		await others.idle(signal);
+		await others.idle(signal, tries);
 		if (!stopped) after(clicked);
 	};
 	/** A turn is over: the question queued meanwhile runs, if any, or the
@@ -291,6 +297,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const clear = () => {
 		looks.leave();
 		others.reset();
+		busyTries = 0;
 		log.replaceChildren();
 		live.drop();
 		announce.now("Cleared. A new conversation starts with the next question.");

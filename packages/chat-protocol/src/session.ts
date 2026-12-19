@@ -14,15 +14,16 @@
 // socket. DOM-free and Worker-safe.
 
 import * as z from "zod/mini";
-import { Theme } from "./theme";
+import { PromptStyle, Theme } from "./theme";
 
 export { PROMPT_STYLES, PromptStyle } from "./theme";
 
 /** What a session shows: everything a tool may change about the page,
  *  which is its theme (./theme.ts). None until one is set: a page then
  *  keeps its visitor's own look (a conversation doesn't paint everyone
- *  paper just by starting). */
-export const View = z.strictObject({ theme: z.optional(Theme) });
+ *  paper just by starting). `prompt`: a prompt style set while there's no
+ *  theme, which no page paints; a palette set later takes it. */
+export const View = z.strictObject({ theme: z.optional(Theme), prompt: z.optional(PromptStyle) });
 export type View = z.infer<typeof View>;
 export const DEFAULT_VIEW: View = {};
 
@@ -50,6 +51,11 @@ export const SESSION_PARAM = "s";
 
 const TurnNumber = z.int().check(z.positive());
 
+/** When the session (re)started, ms since the epoch: an id that expired
+ *  and is asked in again starts over at turn 1, and a page that knew the
+ *  old one forgets its turns when this changes. */
+const Born = z.int().check(z.nonnegative());
+
 /** One turn as the session keeps it for replay: its number (1 for the
  *  conversation's first), the question as asked, and the events its answer
  *  drew, in the protocol's shape (./events.ts; each one checked again by
@@ -63,7 +69,7 @@ export type SessionTurn = z.infer<typeof SessionTurn>;
  *  view: the view, and when the session expires (ms since the epoch). GET
  *  /session/<id> answers the same with the turns kept, oldest first, for
  *  a page opening the link to replay. */
-export const SessionView = z.object({ type: z.literal("view"), view: View, expiresAt: z.int().check(z.positive()), turns: z.optional(z.array(SessionTurn)) });
+export const SessionView = z.object({ type: z.literal("view"), view: View, expiresAt: z.int().check(z.positive()), born: z.optional(Born), turns: z.optional(z.array(SessionTurn)) });
 export type SessionView = z.infer<typeof SessionView>;
 
 /** A turn, live, as the socket sends it to every page on the link:
@@ -78,6 +84,7 @@ export const TurnMessage = z.object({
 	events: z.array(z.unknown()),
 	start: z.optional(z.boolean()),
 	end: z.optional(z.boolean()),
+	born: z.optional(Born),
 });
 export type TurnMessage = z.infer<typeof TurnMessage>;
 
