@@ -1,5 +1,5 @@
 /* ThemePage — a piece of a theme's page in a hairline box: the page colour,
- * the primary ink, the surface radius. The data-theme on the same element
+ * the primary ink, the surface radius. The palette on the same element
  * re-resolves every themed token inside. */
 /* Imported by its component, not by styles/index.css, so it ships only
  * on the pages that render one; in ds.components as if it were. */

@@ -396,7 +396,9 @@ test.describe("desktop", () => {
 		expect(await el.locator("[data-gh-layer]").evaluate((s) => s.style.transform)).toBe("");
 	});
 
-	test("the day fills take the card's colours in each theme", async ({ page }) => {
+	// The homepage widgets keep their light/dark palettes (out of the site
+	// theme's scope), and nothing switches data-theme any more.
+	test.skip("the day fills take the card's colours in each theme", async ({ page }) => {
 		// One load, the theme switched as the page's own toggle does.
 		const el = await open(page);
 		for (const theme of THEMES) {

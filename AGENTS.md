@@ -262,17 +262,26 @@ ad-hoc.
 — usage, the gate in detail, when to edit which token file, and authoring
 conventions for extending the package.
 
-**Themes:** one attribute, `data-theme="light|dark"` on `<html>` — light by
-default; the inline init in `Layout.astro` applies `localStorage.theme` before
-first paint (`window.__setTheme`), and the `SiteFooter` toggle writes both. Never
-key styles off a class or `prefers-color-scheme`; scope with `[data-theme]` (a
-`ThemePage` wrapper sets it too, so derived tokens must be declared on
-`[data-theme]`, not `:root`, to re-resolve inside one). The token files, in
+**Themes:** one theme, site-wide, and no light/dark switch. A theme is three
+registered colours on `<html>`, `--theme-paper`, `--theme-ink` and
+`--theme-accent` (`@property` in `theme/design-system/src/tokens/theme.css`,
+paper's as the initial values), and every other colour derives from them in
+CSS. /chat sets one (set_theme, the theme card) and saves it in
+`localStorage.theme` (`{ theme }`, `src/chat/theme-page.ts`); the painter, an
+inline script in `Layout.astro`'s `<head>`, puts the saved one on every page
+before first paint and after every swap, and is the only JS the look has. The
+footer's (and a demo panel's) **Clear** chip (`ThemeClear.astro`) shows while
+one is saved. Never key styles off a class, an attribute or
+`prefers-color-scheme`: a value that must differ on a dark paper is colour
+math on the paper's lightness (`oklch(from var(--theme-paper) …)` with
+`clamp(a, (0.5 - l) * 1000, b)`, alpha included), never a blend mode, a filter
+or an opacity that flips. Derived tokens are declared on `:root, [data-palette]`
+so they re-resolve inside an element carrying its own palette (a past theme
+card, a `ThemePage`). The token files, in
 `theme/design-system/src/tokens/`, load in this order:
 `tokens.generated.css` (generated — never edit) → `tokens.overrides.css` (type
-roles, motion, the EDGES and INSTRUMENT UI blocks) → `themes/light.css` /
-`themes/dark.css` (every value that differs between the themes, the same set in
-each) → `bridge.css` (the `--color-*` names the web components read).
+roles, motion, the EDGES and INSTRUMENT UI blocks) → `theme.css` (the theme and
+every colour) → `bridge.css` (the `--color-*` names the web components read).
 
 **Edges:** every box is `var(--border)` (1px **dashed** `--border-color`) at
 `var(--radius-box)` (2.5px), panels add `--shadow-panel` and a
@@ -286,11 +295,11 @@ links `--link-color` / `--link-decoration*`, transitions `--duration-standard` +
 `--dg-gamma`, `--dg-contrast`, `--dg-cutoff`, `--dg-feather`, `--dg-dot-scale`,
 `--dg-levels`, `--dg-bloom`, `--dg-crosshatch`, `--dg-denoise`,
 `--dg-dot-shape`); precedence is **attribute → CSS variable → default**, and it
-re-reads them whenever `<html>`'s `class` / `data-theme` / `style` changes. The
-per-theme presets (section hero, videos card) live in
-`src/styles/halftone.css` under `[data-theme=…]`, inked from `--halftone-ink` /
-`--halftone-ink-soft`. Keep tuning out of the markup: an attribute pins its
-setting in both themes and silently beats the preset. Tune it live in the dotgrid repo's demo.
+re-reads them whenever `<html>`'s `class` / `style` changes (the theme's
+colours are inline style there). The presets (section hero, videos card) live
+in `src/styles/halftone.css`, one set for every theme, inked from
+`--halftone-ink` / `--halftone-ink-soft`. Keep tuning out of the markup: an
+attribute pins its setting and silently beats the preset. Tune it live in the dotgrid repo's demo.
 The full attribute and variable reference is in the
 [dotgrid README](https://github.com/tatimblin/dotgrid#readme).
 

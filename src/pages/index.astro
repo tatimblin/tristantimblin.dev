@@ -4,8 +4,9 @@
 // the ways out, then the prompt line, and the conversation under it. Notes:
 // worker/README.md. The shell and the CSS are ChatLayout's (src/chat/chat.css);
 // the client is src/chat/client.ts. The look (a preset, or a palette the
-// model made) is inline vars and data-look on <html>, set by the set_theme
-// tool through the session and edited on its card.
+// model made) is the site's theme, three colours inline on <html>, set by the
+// set_theme tool through the session, edited on its card and saved for the
+// whole site (src/chat/theme-page.ts).
 import { getImage, Picture } from "astro:assets";
 import Heading from "@whois/design-system/Heading";
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";

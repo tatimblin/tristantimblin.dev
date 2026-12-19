@@ -246,7 +246,8 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		}
 	};
 	/** `clear`: the screen and the conversation, as a terminal's clear does,
-	 *  and the session: the look goes back to paper. */
+	 *  and the session. The look stays: it's the visitor's saved theme
+	 *  ("reset the theme" is what goes back to paper). */
 	const clear = () => {
 		talk.set(null);
 		looks.leave();

@@ -85,7 +85,7 @@ const LENSES = [
     key: 'visual',
     port: 4511,
     prompt: `Lens: VISUAL. Judge how /chat looks.
-Capture at 1280x900 and 390x844, in light and dark (set localStorage.theme then reload, or <html data-theme>): the opening; after clicking "bike rides"; after clicking "what he's listening to"; a by_day list answer (stub the Worker); a long answer with a very long unbroken token (stub).
+Capture at 1280x900 and 390x844, on paper and a dark theme (set localStorage.theme to {"theme":{"name":"night","paper":"#10131a","ink":"#e3e6ee","accent":"#e0a95a","prompt":"lean"}} then reload): the opening; after clicking "bike rides"; after clicking "what he's listening to"; a by_day list answer (stub the Worker); a long answer with a very long unbroken token (stub).
 Check: nothing clipped or overflowing (document.scrollingElement.scrollWidth <= innerWidth at 390); stickers fully visible and not covering text; headings, tool lines, text and widgets share one left edge; widgets' dashed border/radius match the design system (var(--border), --radius-box); colours and fonts follow the theme in both modes (no hardcoded light colour in dark); the prompt line and caret look like a terminal; spacing between turns is even. Compare against the old xterm look described in worker/docs/PLAN.md and ChatLayout.astro: the same terminal feel should survive.`,
   },
   {

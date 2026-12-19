@@ -19,6 +19,8 @@ import SiteFooter from "../components/SiteFooter.astro";
 import Seo from "../components/Seo.astro";
 import { MEDIA_BASE } from "../lib/media";
 import { normalisePath } from "@whois/domain/pageviews";
+import { DEFAULT_THEME, HEX, PROMPT_STYLES } from "@whois/chat-protocol/theme";
+import { THEME_KEY } from "../chat/theme-page";
 
 type Props = ComponentProps<typeof Seo> & {
 	/** The site footer; a full-screen page (a demo) leaves it out. */
@@ -38,12 +40,11 @@ if (!hit) throw new Error(`Layout: "${hitPath ?? Astro.url.pathname}" is not a c
 ---
 
 <!doctype html>
-{/* Light is the site default. The theme is the data-theme attribute on <html>
-     (light | dark), which the token layer keys off (tokens/themes/*.css). The
-     server renders light and the inline head script below re-applies any stored
-     choice before first paint, so tokens resolve with no JS dependency and no
-     FOUC. */}
-<html lang="en" data-theme="light">
+{/* Paper is the site default: the theme is three registered colours
+     (tokens/theme.css), whose initial values are paper's, so the server
+     renders paper with nothing set. The painter below puts a saved theme on
+     before first paint. */}
+<html lang="en">
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
@@ -92,28 +93,52 @@ if (!hit) throw new Error(`Layout: "${hitPath ?? Astro.url.pathname}" is not a c
 			href="/feed.json"
 		/>
 		<Seo {...seo} />
-		{/* No-FOUC theme init: apply the stored choice before first paint, and
-		     re-apply after each view-transition swap. Light is the fallback.
-		     window.__setTheme is the one attribute write; the footer toggle calls
-		     it too (inline, so it cannot be an import). */}
-		<script is:inline>
-			(function () {
-				window.__setTheme = function (t) {
-					document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "light");
-				};
-				function stored() {
-					try {
-						return localStorage.getItem("theme");
-					} catch (e) {
-						return null;
-					}
+		{/* THE PAINTER, the theme's one script (the look itself is all CSS,
+		     tokens/theme.css). CSS can't read storage, so this copies the saved
+		     theme (localStorage THEME_KEY, `{ theme }`, which /chat writes:
+		     src/chat/theme-page.ts) onto <html> before first paint: its three
+		     colours as --theme-paper / --theme-ink / --theme-accent, each a
+		     checked hex (the property's <color> registration checks again),
+		     the prompt's style as data-p10k-style, and data-themed while one is
+		     saved (the footer's clear chip shows off it, ThemeClear.astro).
+		     Anything else, an old "light" or "dark" included, is paper: the
+		     properties removed. It paints again after every swap (the swap
+		     replaces <html>'s attributes; but for the chat's look carried into
+		     its tray), and a click on [data-theme-clear]
+		     removes the saved theme and paints again. Inline, so it is no
+		     module of its own on any page. */}
+		<script is:inline define:vars={{ key: THEME_KEY, hex: HEX.source, styles: PROMPT_STYLES, lean: DEFAULT_THEME.prompt }}>
+			var html = document.documentElement;
+			var colours = ["paper", "ink", "accent"];
+			var isHex = new RegExp(hex);
+			function paint() {
+				var t = null;
+				try {
+					var kept = JSON.parse(localStorage.getItem(key) || "null");
+					t = kept && typeof kept.theme === "object" ? kept.theme : null;
+				} catch (e) {}
+				for (var i = 0; t && i < colours.length; i++) if (!(typeof t[colours[i]] === "string" && isHex.test(t[colours[i]]))) t = null;
+				for (var j = 0; j < colours.length; j++) {
+					if (t) html.style.setProperty("--theme-" + colours[j], t[colours[j]]);
+					else html.style.removeProperty("--theme-" + colours[j]);
 				}
-				function apply() {
-					window.__setTheme(stored() === "dark" ? "dark" : "light");
-				}
-				apply();
-				document.addEventListener("astro:after-swap", apply);
-			})();
+				html.setAttribute("data-p10k-style", t && styles.indexOf(t.prompt) >= 0 ? t.prompt : lean);
+				html.toggleAttribute("data-themed", !!t);
+			}
+			paint();
+			document.addEventListener("astro:after-swap", function () {
+				// The chat's look carried into its tray and back (src/chat/sheet.ts)
+				// stays as carried.
+				if (html.hasAttribute("data-sheet-look")) html.removeAttribute("data-sheet-look");
+				else paint();
+			});
+			document.addEventListener("click", function (e) {
+				if (!(e.target instanceof Element && e.target.closest("[data-theme-clear]"))) return;
+				try {
+					localStorage.removeItem(key);
+				} catch (e) {}
+				paint();
+			});
 		</script>
 		<slot name="head" />
 		<ClientRouter />
@@ -129,13 +154,6 @@ if (!hit) throw new Error(`Layout: "${hitPath ?? Astro.url.pathname}" is not a c
 
 			startCounting();
 			pauseHalftonesWhileHidden();
-
-			declare global {
-				interface Window {
-					/** Set data-theme on <html> (defined inline in <head>). */
-					__setTheme: (theme: "light" | "dark") => void;
-				}
-			}
 		</script>
 	</body>
 </html>

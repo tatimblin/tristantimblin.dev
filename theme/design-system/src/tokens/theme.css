@@ -1,0 +1,198 @@
+/* THE THEME — the site's whole look, from three colours.
+ *
+ * A theme is a paper, the ink on it and one accent
+ * (@whois/chat-protocol/theme): three registered custom properties. The
+ * paper preset is their initial value, so a page with no theme saved is on
+ * paper with nothing set, and clearing a theme is removing the three. The
+ * one script that sets them is the painter in Layout.astro's <head>, which
+ * copies the saved theme (localStorage "theme") onto <html>; /chat's
+ * set_theme and theme card change and save it (src/chat/theme-page.ts).
+ * Registered as <color>, a value that isn't one is thrown out for the
+ * initial value, behind the painter's own hex check.
+ *
+ * Every other colour derives from the three here, in CSS. Nothing branches
+ * on light or dark outside this colour math: where a value used to differ
+ * between a light and a dark page, it is worked out from the paper's
+ * lightness. `oklch(from var(--theme-paper) …)` reads the paper's `l`, and
+ * `clamp(a, (0.5 - l) * 1000, b)` is a switch on it: `a` on a light paper,
+ * `b` on a dark one, flipping at mid-lightness. It works in any channel,
+ * the alpha too, so "how much" becomes a colour's alpha rather than an
+ * opacity or a blend mode. The two poles below are that switch as black or
+ * white, for a color-mix to lean toward.
+ *
+ * Declared on :root and again on [data-palette]: an element inside the page
+ * can carry a theme of its own (its three properties set on it: a past
+ * theme card on /chat, the catalogue's preset gallery), and a custom
+ * property resolves where it is declared, so the whole set is declared
+ * again there to re-derive in its colours. */
+
+@property --theme-paper {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #f5f1e8;
+}
+@property --theme-ink {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #2c2722;
+}
+@property --theme-accent {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #c9762a;
+}
+
+/* The colours a canvas reads (<dotted-grid> samples --color-fg / --color-bg
+   and its --dg-* inks through a canvas fillStyle, bridge.css): registered
+   too, so what it reads is a resolved colour, not a color-mix() a canvas
+   might not parse. The initial values are paper's. */
+@property --background {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #f5f1e8;
+}
+@property --text-primary {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #2c2722;
+}
+@property --text-tertiary {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #b6afa3;
+}
+@property --halftone-ink {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #2c2722;
+}
+@property --halftone-ink-soft {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #b6afa3;
+}
+
+:root {
+	/* No color-scheme (it was a light/dark keyword): the scroll bar and the
+	   native controls take the theme's colours instead. */
+	scrollbar-color: var(--hairline-strong) var(--background);
+	accent-color: var(--accent);
+}
+
+:root,
+[data-palette] {
+	/* WHISPER — the palette's five colours, the names the rest of the
+	   design reads: the paper, the ink, the soft ink of an aside (the ink
+	   55% into the paper), the accent, and a hairline (15%). */
+	--whisper-paper: var(--theme-paper);
+	--whisper-ink: var(--theme-ink);
+	--whisper-soft: color-mix(in oklab, var(--theme-ink) 55%, var(--theme-paper));
+	--whisper-accent: var(--theme-accent);
+	--whisper-line: color-mix(in oklab, var(--theme-ink) 15%, var(--theme-paper));
+
+	/* THE POLES: black on a light paper, white on a dark one (the ink's
+	   side), and the other way round (the paper's side). */
+	--pole-ink: oklch(from var(--theme-paper) clamp(0, (0.5 - l) * 1000, 1) 0 0);
+	--pole-paper: oklch(from var(--theme-paper) clamp(0, (l - 0.5) * 1000, 1) 0 0);
+
+	/* SURFACES, INK, EDGES, WASHES. The palette IS the page: the paper is the
+	   page and a panel on it, the ink every heading and line of text, the
+	   soft ink the quieter ones, the hairline every edge, and the washes the
+	   ink a few percent into the paper. */
+	--background: var(--whisper-paper);
+	--card-background: var(--whisper-paper);
+	--text-primary: var(--whisper-ink);
+	--text-body: var(--whisper-ink);
+	--text-secondary: var(--whisper-soft);
+	--text-subtle: var(--whisper-soft);
+	--text-tertiary: color-mix(in oklab, var(--whisper-soft) 60%, var(--whisper-paper));
+	--border-color: var(--whisper-line);
+	--panel-outline: var(--whisper-line);
+	--wash-1: color-mix(in oklab, var(--whisper-ink) 4%, var(--whisper-paper));
+	--wash-2: color-mix(in oklab, var(--whisper-ink) 7%, var(--whisper-paper));
+	--wash-3: color-mix(in oklab, var(--whisper-ink) 12%, var(--whisper-paper));
+
+	/* THE ACCENT. Links are the ink (underlined); the accent is the one lit
+	   thing. Type on it is black or white, whichever its lightness takes;
+	   under the pointer it leans toward the ink's pole (darker on a light
+	   paper, lighter on a dark one). */
+	--hyperlink: var(--whisper-ink);
+	--accent: var(--whisper-accent);
+	--on-accent: oklch(from var(--accent) clamp(0, (0.65 - l) * 1000, 1) 0 0);
+	--accent-hover: color-mix(in oklab, var(--accent) 88%, var(--pole-ink));
+
+	/* SIGNAL. The colours that carry a sign (up and down, a win and a loss),
+	   GitHub's contribution greens, the Bay Wheels violet and the Hevy blue:
+	   data, not chrome, so off-palette on purpose, one value each at a
+	   lightness that reads on a light paper and a dark one. */
+	--positive: #2f9a4a;
+	--negative: #dc3b3b;
+	--contrib-2: #40c463;
+	--contrib-4: #216e39;
+	--baywheels: #7f74d4;
+	--baywheels-track: #d9d4f5;
+	--hevy: #5592c8;
+
+	/* GENRES. The A-List card's eight genre buckets, one colour each, at
+	   matched chroma with their lightness spread so neighbours part in value
+	   too. A bucket that is not current is muted --genre-mute of the way from
+	   the card to it. */
+	--genre-animation: oklch(0.64 0.17 345);
+	--genre-action: oklch(0.6 0.17 28);
+	--genre-comedy: oklch(0.76 0.14 88);
+	--genre-sci-fi: oklch(0.66 0.11 195);
+	--genre-biopic: oklch(0.7 0.14 58);
+	--genre-thriller: oklch(0.54 0.15 298);
+	--genre-drama: oklch(0.6 0.14 145);
+	--genre-other: oklch(0.62 0.03 70);
+	--genre-mute: 34%;
+
+	/* COMPANIES. Webography's dots: who each site was made for. */
+	--company-personal: oklch(0.6 0.14 145);
+	--company-yext: oklch(0.54 0.15 298);
+	--company-cohere: oklch(0.62 0.15 28);
+	--company-drexel: oklch(0.74 0.14 88);
+
+	/* POSTERS AND SHADOWS. A poster's ring is the ink, faint; the shadows
+	   are a warm near-black whose alpha the paper switches: light on a light
+	   paper, deeper on a dark one, which needs more to lift. --poster-dim
+	   was a brightness for the dark page: one value now, none. */
+	--poster-ring: oklch(from var(--theme-ink) l c h / 0.14);
+	--poster-shadow: 0 6px 14px -8px oklch(from var(--theme-paper) 0.24 0.03 75 / clamp(0.45, (0.5 - l) * 1000, 0.8));
+	--poster-dim: 1;
+	--poster-badge-shadow: 0 1px 6px -1px oklch(from var(--theme-paper) 0 0 0 / clamp(0.35, (0.5 - l) * 1000, 0.5));
+
+	/* THE SHEET. A post read from /chat slides up over the chat: the ink of
+	   the shadow it casts up over the chat, and the scrim the chat dims
+	   under while it's up; warm, so paper stays paper, and deeper on a dark
+	   paper. */
+	--sheet-shadow-ink: oklch(from var(--theme-paper) 0.24 0.03 75 / clamp(0.22, (0.5 - l) * 1000, 0.6));
+	--sheet-scrim: oklch(from var(--theme-paper) 0.24 0.03 75 / clamp(0.16, (0.5 - l) * 1000, 0.45));
+
+	/* The few things that float (--shadow-3, tokens.overrides.css): the
+	   paper taken down a sixth, faint. */
+	--shadow-ink: oklch(from var(--theme-paper) calc(l * 0.83) 0.005 260 / 0.2);
+
+	/* CODE. Inline code and a fenced block on the first wash, the block with
+	   the dashed edge round it (prose.css); the ink on it, and the
+	   highlight colours from the accent: the keyword the accent taken a
+	   third toward the ink, the others its hue turned. */
+	--code-bg: var(--wash-1);
+	--code-fg: var(--text-primary);
+	--code-token-comment: var(--text-subtle);
+	--code-token-keyword: color-mix(in oklab, var(--accent) 65%, var(--theme-ink));
+	--code-token-string: oklch(from var(--code-token-keyword) l c calc(h + 110));
+	--code-token-constant: oklch(from var(--code-token-keyword) l c calc(h + 220));
+	--code-token-parameter: var(--code-fg);
+	--code-token-function: oklch(from var(--code-token-keyword) l c calc(h + 290));
+	--code-token-punctuation: var(--text-secondary);
+
+	/* HALFTONE. The ink the halftones print in, handed to <dotted-grid> /
+	   <video-carousel> as --color-fg (bridge.css), and a softer one. */
+	--halftone-ink: var(--text-primary);
+	--halftone-ink-soft: var(--text-tertiary);
+}
+
+[data-palette] {
+	color: var(--text-primary);
+}

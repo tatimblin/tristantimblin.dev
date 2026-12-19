@@ -2,15 +2,13 @@
  *   1. tokens.generated.css  — the base set: a frozen snapshot of the former
  *                              upstream package's output, now hand-owned.
  *   2. tokens.overrides.css  — this site's hand-owned retunes, and the tokens
- *                              derived from a theme's palette ([data-theme]).
- *   3. themes/light.css,     — the two palettes, [data-theme="light|dark"]:
- *      themes/dark.css         every value that differs between the themes.
- *   4. presets.css           — a page's own theme, [data-look] on <html>.
- *   5. bridge.css            — legacy site/Web-Component names → DS tokens.
+ *                              derived from the theme's colours.
+ *   3. theme.css             — the theme: three registered colours
+ *                              (--theme-paper, --theme-ink, --theme-accent)
+ *                              and every colour derived from them.
+ *   4. bridge.css            — legacy site/Web-Component names → DS tokens.
  */
 @import "./tokens.generated.css";
 @import "./tokens.overrides.css";
-@import "./themes/light.css";
-@import "./themes/dark.css";
-@import "./presets.css";
+@import "./theme.css";
 @import "./bridge.css";

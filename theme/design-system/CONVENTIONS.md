@@ -13,10 +13,13 @@ system](https://github.com/MaximeHeckel/design-system), pruned to what this
 site uses and extended with what it needed. It has two parts:
 
 - **A token layer** — CSS custom properties (spacing, type, color, radii, fonts,
-  motion) applied globally. The theme is set via `data-theme="light"` (the
-  default) or `"dark"` on `<html>` (see `src/layouts/Layout.astro`), so tokens
-  resolve at first paint with no JS; any wrapper may carry its own
-  `data-theme` (ThemePage) and every themed token re-resolves inside it.
+  motion) applied globally. The theme is three registered colours on `<html>`
+  (`--theme-paper`, `--theme-ink`, `--theme-accent`; paper's by default, a
+  saved one put on by the painter in `src/layouts/Layout.astro`), and every
+  other colour derives from them in CSS (`src/tokens/theme.css`); there is no
+  light/dark switch. Any element may carry its own palette (`data-palette`
+  and the three colours: ThemePage) and every themed token re-resolves inside
+  it.
 - **Presentational components** — `.astro` components (`Text`, `Grid`, `Button`,
   `Card`, …) that render fixed markup + a CSS class, consuming those tokens.
 
@@ -138,8 +141,8 @@ Work top-down. Stop at the first rule that matches.
 | File | Rule |
 |------|------|
 | `src/tokens/tokens.generated.css` | The base token set: a frozen snapshot of what the former upstream package (`@maximeheckel/design-system`) generated, now hand-owned — there is no generator. Edit in place only to change a base value; a site retune belongs in `tokens.overrides.css`. |
-| `src/tokens/tokens.overrides.css` | Where the site's own theme-independent tokens live (it wins over generated): the type roles and scale steps, the motion vocabulary, the EDGES block (border, radius, link tokens on `:root`; the composites `--border`, `--shadow-panel`, `--panel-header-bg`, `--link-color` on `[data-theme]`), the INSTRUMENT UI block (on `[data-theme]`). |
-| `src/tokens/themes/light.css`, `themes/dark.css` | The two palettes, on `[data-theme="light"]` / `[data-theme="dark"]`: every value that differs between the themes (page, panel, edge colour, inks, washes, accent and `--on-accent`, code block, halftone ink). Edit both together — they name the same set. |
+| `src/tokens/tokens.overrides.css` | Where the site's own theme-independent tokens live (it wins over generated): the type roles and scale steps, the motion vocabulary, the EDGES block (border, radius, link tokens on `:root`; the composites `--border`, `--shadow-panel`, `--panel-header-bg`, `--link-color` on `:root, [data-palette]`), the INSTRUMENT UI block (on `:root, [data-palette]`). |
+| `src/tokens/theme.css` | The theme: the three registered colours (`@property`, paper's as the initial values) and every colour derived from them (page, panel, edge, inks, washes, accent and `--on-accent`, code block, halftone ink, shadows, data colours), on `:root, [data-palette]`. Nothing branches on light or dark: a value that must differ on a dark paper is colour math on the paper's lightness (`oklch(from var(--theme-paper) …)` with `clamp(a, (0.5 - l) * 1000, b)`, in any channel, alpha included; `--pole-ink` / `--pole-paper` are that switch as black or white). |
 | `src/tokens/bridge.css` | Edit to add a legacy-name alias (e.g. mapping a site/Web-Component `--color-*` name onto a DS token). |
 | `src/components/*.astro`, `src/styles/*.css` | Edit freely: the package is this site's. For a component that is still a port (`Grid`, `List`, `Anchor`, `Icon`, `VisuallyHidden`) keep the prop names. New component ⇒ add its `@import` to `src/styles/index.css` (in a layer) — or, while only the catalogue renders it, import the file from the component wrapped in `@layer ds.components` — **and** a section to the catalogue page. |
 | `src/lib/*.ts` | Client helpers a widget's script imports; keep them DOM-free at import time. |
@@ -159,8 +162,8 @@ structure, and a big regular-weight **numeral** for values. `Card`,
 are restyled (no shadows, no glass, caps labels), and the components below have
 no upstream at all.
 
-**Tokens** (`tokens.overrides.css` → EDGES and INSTRUMENT UI, on `[data-theme]`
-unless noted; the per-theme values in `themes/*.css`):
+**Tokens** (`tokens.overrides.css` → EDGES and INSTRUMENT UI, on `:root,
+[data-palette]` unless noted; the colours in `theme.css`, from the theme's three):
 
 | Token | What it is for |
 | --- | --- |
@@ -168,13 +171,13 @@ unless noted; the per-theme values in `themes/*.css`):
 | `--radius-box` (2.5px), `--radius-square` (0) — `:root` | the one corner of anything boxed, and a corner square on purpose. `--border-radius-0..3` all resolve to `--radius-box`. |
 | `--shadow-panel`, `--panel-outline` | a panel's 1px tinted ring under its edge, and its colour. |
 | `--panel-header-bg` | a panel header's fill: the card fading into `--wash-1` (also the primary Button's and the outline Pill's). |
-| `--code-bg`, `--code-fg`, `--code-token-*` | a fenced block: the slab, its ink, and the highlight colours (all per theme). Its edge is `--border`; inline code sits on `--wash-1`. |
+| `--code-bg`, `--code-fg`, `--code-token-*` | a fenced block: the slab (the first wash), its ink, and the highlight colours (mixed from the accent). Its edge is `--border`; inline code sits on `--wash-1`. |
 | `--link-color`, `--link-hover-color`, `--link-decoration(-hover)`, `--link-underline-offset/-thickness` | every link: the colour, underlined at rest, plain under the pointer. |
 | `--duration-standard` (250ms), `--ease-standard` — `:root` | the chrome's own transition (a chip, a pill, a button washing in). |
-| `--halftone-ink`, `--halftone-ink-soft` | the halftones' dot ink per theme, handed to `<dotted-grid>` / `<video-carousel>` as `--color-fg` (bridge.css). |
-| `--accent`, `--accent-hover` | the one accent (the link blue, re-tuned lighter on the dark page), and the accent under the pointer. |
-| `--on-accent` | type ON the accent — white on the light theme's blue, the dark ink on the dark theme's. |
-| `--wash-1/2/3` | three solid tints (the pale blue-grey tag fill, then the panel ring's blue): unlit tile & subtle pill fill; two stronger steps. |
+| `--halftone-ink`, `--halftone-ink-soft` | the halftones' dot ink (the theme's ink, and its tertiary), handed to `<dotted-grid>` / `<video-carousel>` as `--color-fg` (bridge.css). |
+| `--accent`, `--accent-hover` | the one accent (the theme's), and the accent under the pointer (leaning toward the ink's pole: darker on a light paper, lighter on a dark one). |
+| `--on-accent` | type ON the accent — black or white, whichever its lightness takes. |
+| `--wash-1/2/3` | three solid tints (the ink 4, 7 and 12% into the paper): unlit tile & subtle pill fill; two stronger steps. |
 | `--tone-1..5` | the rank ramp: accent, primary, secondary, tertiary, `--wash-3`. For ranked things (a share ruler). |
 | `--text-subtle` | a quiet label ink between secondary and tertiary — a tag's, a toggle's. |
 | `--hairline`, `--hairline-strong` | the edge colour alone (a drawn stripe, a ring); a stronger edge for under the pointer. A whole edge is `--border`. |
@@ -183,9 +186,9 @@ unless noted; the per-theme values in `themes/*.css`):
 | `--ticks-image`, `--ticks-image-ink` | the tick ruler as a gradient (hairlines on `--tick-pitch`) in currentColor, and in the ink — for a box that should read as a ruler and cannot take the classes (the player's progress bar). TickRuler draws its own on the same pitch. |
 | `--focus-ring`, `--focus-ring-color`, `--focus-ring-offset`, `--focus-ring-inset` | the focus ring for everything focusable that is not a native control, drawn by `control.css` for every `ds-control`; its colour alone, for a web component that draws its own ring (`--ct-focus`); the offset, and the inset form of it for a control that rings inside its box (set `--control-ring-offset: var(--focus-ring-inset)` in scope). |
 | `--positive`, `--negative`, `--contrib-2`, `--contrib-4`, `--baywheels`, `--baywheels-track`, `--hevy` | DATA colours a widget borrows from a chart people already read: a win and a loss, GitHub's contribution greens (Volo's wins), the Bay Wheels violet and its pale track, the blue Hevy paints a muscle. Not chrome. |
-| `--genre-animation`, `-action`, `-comedy`, `-sci-fi`, `-biopic`, `-thriller`, `-drama`, `-other`; `--genre-mute` | the A-List card's eight genre buckets, one data colour each (none the accent's blue), and how far a bucket that is not current is mixed back towards the card (`color-mix(in oklab, var(--genre-x) var(--genre-mute), var(--card-background))`; less muting on the dark card). |
-| `--poster-ring`, `--poster-shadow`, `--poster-dim`, `--poster-badge-shadow` | a film poster on a card: its 1px ring, the shadow it lifts on, the brightness of a poster off the centre (1 on paper), and the shadow under a disc laid on a poster. |
-| `--shadow-3` | the upstream shadow scale's step 3 on the theme's `--shadow-color`, for the few things that float — a control panel. Cards take `--shadow-panel`. |
+| `--genre-animation`, `-action`, `-comedy`, `-sci-fi`, `-biopic`, `-thriller`, `-drama`, `-other`; `--genre-mute` | the A-List card's eight genre buckets, one data colour each (none the accent's blue), and how far a bucket that is not current is mixed back towards the card (`color-mix(in oklab, var(--genre-x) var(--genre-mute), var(--card-background))`). |
+| `--poster-ring`, `--poster-shadow`, `--poster-dim`, `--poster-badge-shadow` | a film poster on a card: its 1px ring, the shadow it lifts on, the brightness of a poster off the centre (1: one value for every theme), and the shadow under a disc laid on a poster. |
+| `--shadow-3` | the upstream shadow scale's step 3 on the theme's `--shadow-ink` (the paper taken down, faint), for the few things that float — a control panel. Cards take `--shadow-panel`. |
 | `--voice-mono-*`, `--voice-figure-*` | the label voice (family, size, tracking) and the figure voice (family, weight, tracking, size) as custom properties, for a shadow-DOM consumer styled through `::part()`. Mono and Figure read them; a WidgetGrid redefines the sizes on its scale. |
 | `--duration-reveal / -settle / -swap / -quick / -loop`, `--ease-reveal` | the motion vocabulary; all `0s` under `prefers-reduced-motion: reduce`, so a transition timed by a token is a cut for that visitor and no component needs a reduced-motion block of its own. |
 
@@ -410,10 +413,10 @@ title at 44px, the hero full width (the Fig collapses itself).
 
 ## Catalogue tooling
 
-- `ThemePage theme="light|dark"` — a piece of one theme's page inside the
-  other: `data-theme`, the page colour, the ink, a hairline box, labelled.
-  Every themed token re-resolves inside it (which is why the instrument tokens
-  sit on `[data-theme]`, not `:root`).
+- `ThemePage name paper ink accent` — a piece of a page in another theme:
+  `data-palette` and the three colours, the page colour, the ink, a hairline
+  box, labelled. Every themed token re-resolves inside it (which is why the
+  derived tokens sit on `[data-palette]` as well as `:root`).
 - `Knobs` / `KnobGroup` / `Knob` — a playground's control panel: a card
   surface with `--shadow-3`; a title row (`title`, the `meta` slot), a `note`
   slot, a scrolling body of `Knob` rows (`label`, `type="range|color|checkbox|

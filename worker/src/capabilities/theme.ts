@@ -1,4 +1,5 @@
-// set_theme: changes how the /chat page looks. A theme is a palette
+// set_theme: changes how the site looks (the page saves the theme for every
+// page of it, src/chat/theme-page.ts). A theme is a palette
 // (@whois/chat-protocol/theme): a name, three colours (paper, ink, accent)
 // and the prompt line's style; the page works out the rest. The model
 // names one of four presets (paper, the default, and night, sky and
@@ -22,7 +23,7 @@
 // session changed. One road, so a tool and a hand-edit can't drift.
 //
 // "clear" and "reset" are paper. Typing `clear` alone is the page's own
-// command (a new conversation, the default look), never this tool.
+// command (a new conversation; the look stays), never this tool.
 //
 // Free: the presets by name ("theme night"), and the prompt by style ("p10k
 // rainbow", "prompt lean", "rainbow prompt", "set the prompt to lean"). The

@@ -292,8 +292,8 @@ function drawTheme(d: ThemeData): HTMLElement {
 		fill = (t) => {
 			// The card's own palette, for what it draws in it (the prompt's
 			// sample): every value a checked hex. A past card is drawn wholly
-			// in the theme it recorded, not the page's: its --whisper-* too,
-			// which presets.css maps to the card's tokens ([data-palette]).
+			// in the theme it recorded, not the page's: its three colours too,
+			// which theme.css derives the card's tokens from ([data-palette]).
 			const own = state === "past" ? Object.entries(themeVars(t)).map(([k, v]) => `${k}: ${v}`) : [];
 			root.setAttribute("style", [...COLOURS.map((c) => `--sheet-${c}: ${t[c]}`), ...own].join("; "));
 			if (own.length) root.dataset.palette = "";

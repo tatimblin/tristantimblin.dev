@@ -60,6 +60,7 @@ import Knobs from "@whois/design-system/Knobs";
 import KnobGroup from "@whois/design-system/KnobGroup";
 import Knob from "@whois/design-system/Knob";
 import ThemePage from "@whois/design-system/ThemePage";
+import { PRESET_NAMES, PRESETS } from "@whois/chat-protocol/theme";
 import { articlePath } from "../chat/sheet";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import { tallyFigures, tallyWindow, unitFor } from "@whois/chat-protocol/cards/tally";
@@ -269,9 +270,9 @@ const iconVariants = ["default", "primary", "secondary", "tertiary"] as const;
 // ── Token control panel ─────────────────────────────────────────────────────
 // A three.js/lil-gui-style panel that live-edits the DS tokens driving every
 // component below. Utility tokens (--space-*, --border-radius-*, --font-*) are
-// defined on :root; color tokens are defined per-theme on [data-theme="…"]
-// (tokens/themes/*.css). The `scope` field tells the copy-config export (and
-// the agent applying it) which file and selector each token belongs under.
+// defined on :root; color tokens derive from the theme's three colours in
+// tokens/theme.css. The `scope` field tells the copy-config export (and the
+// agent applying it) which file each token belongs under.
 type TokenControl = {
 	var: string; // CSS custom property, e.g. "--accent"
 	label: string;
@@ -283,7 +284,7 @@ type TokenControl = {
 };
 type TokenGroup = {
 	title: string;
-	scope: "root" | "themed"; // :root vs [data-theme="<theme>"]
+	scope: "root" | "themed"; // tokens.overrides.css vs tokens/theme.css
 	controls: TokenControl[];
 };
 
@@ -442,8 +443,8 @@ const faces = [
 	<Knobs title="tokens" floating data-token-controls aria-label="design token controls">
 		<Mono slot="meta" tone="accent" data-theme-name />
 		<Fragment slot="note">
-			Colour edits apply to the current theme (data-theme on &lt;html&gt;) and
-			re-seed when it flips. Drag to preview; Copy config exports changed
+			Colour edits apply over the current theme (its three colours on &lt;html&gt;)
+			and re-seed when it changes. Drag to preview; Copy config exports changed
 			tokens as JSON.
 		</Fragment>
 		{TOKEN_GROUPS.map((group) => (
@@ -595,7 +596,7 @@ const faces = [
 				The vocabulary the cards, widgets and controls are drawn in (tokens.overrides.css
 				→ INSTRUMENT UI): one blue accent used once per card; the ink at three
 				washes; a five-step rank ramp for things ordered by importance; one hairline
-				colour and its strong step; one bar width. Declared on <code>[data-theme]</code>, so a <code>ThemePage</code> re-resolves them.
+				colour and its strong step; one bar width. Declared on <code>:root</code> and <code>[data-palette]</code>, so a <code>ThemePage</code> re-resolves them.
 			</p>
 			<div class="ds-demo__swatches">
 				{instrumentTokens.map(([name, note]) => (
@@ -630,8 +631,8 @@ const faces = [
 				(<code>--panel-header-bg</code>). Compose the edge — <code>border-block-start:
 				var(--border)</code> — rather than typing <code>1px solid</code>; a side that must
 				stay invisible takes the parts with a transparent colour. <code>--radius-square</code> is a 0 on purpose. The width, dash and corner sit on <code>:root</code>; the
-				composites read a theme's colours, so they sit on <code>[data-theme]</code> and
-				re-resolve under any wrapper carrying one. The editor's Edges groups drive them live.
+				composites read the theme's colours, so they sit on <code>:root</code> and
+				<code>[data-palette]</code> and re-resolve under an element carrying its own. The editor's Edges groups drive them live.
 			</p>
 			<div class="ds-demo__swatches">
 				{edgeTokens.map(([name, note]) => (
@@ -654,17 +655,16 @@ const faces = [
 					</div>
 				))}
 			</div>
-			<Heading as="h2" size={1} variant="secondary" class="ds-demo__h ds-demo__h--sub">Both themes — the same box on each page</Heading>
+			<Heading as="h2" size={1} variant="secondary" class="ds-demo__h ds-demo__h--sub">The presets — the same box in each theme</Heading>
 			<p class="ds-demo__note">
-				The theme is one attribute, <code>data-theme="light|dark"</code> on <code>&lt;html&gt;</code> (light by default, the footer toggle stores the choice
-				in <code>localStorage.theme</code>); each palette is a file
-				(<code>tokens/themes/light.css</code>, <code>dark.css</code>) naming the same set. <code>ThemePage</code> sets the attribute on a wrapper, so both pages show here
-				whichever the site is on: cream with a near-black code slab, and the warm night
-				with the slab sunk below the page and the dashed edge drawn round it.
+				The theme is three registered colours, <code>--theme-paper</code>, <code>--theme-ink</code> and <code>--theme-accent</code>
+				(paper by default; /chat sets and saves one, the painter in Layout puts it on every page), and every other colour
+				derives from them in <code>tokens/theme.css</code>, light or dark included. <code>ThemePage</code> sets the three on a
+				wrapper, so each preset shows here whichever theme the site is on.
 			</p>
 			<div class="ds-demo__themes">
-				{(["light", "dark"] as const).map((t) => (
-					<ThemePage theme={t}>
+				{PRESET_NAMES.map((t) => (
+					<ThemePage name={t} paper={PRESETS[t].paper} ink={PRESETS[t].ink} accent={PRESETS[t].accent}>
 						<Card title={`panel · ${t}`} data-edge-demo={t}>
 							<Mono slot="meta" tone="accent">--border</Mono>
 							<CardBody>
@@ -1761,7 +1761,9 @@ assertions:
 					?.closest<HTMLElement>("[data-scope]");
 				return (fs?.dataset.scope as "root" | "themed") ?? "themed";
 			};
-			const currentTheme = () => (root.dataset.theme === "dark" ? "dark" : "light");
+			// The theme on <html>: its three colours, inline (the painter's), or paper.
+			const themeKey = () => ["--theme-paper", "--theme-ink", "--theme-accent"].map((p) => root.style.getPropertyValue(p)).join(" ");
+			const currentTheme = () => themeKey().trim() || "paper";
 
 			// Resolve any CSS color (incl. oklch) to #rrggbb by painting a pixel and
 			// reading its bytes — canvas serializes oklch as "oklch(...)", not hex, so
@@ -1861,7 +1863,7 @@ assertions:
 				const config = {
 					// :root tokens go in the overrides; themed ones in the theme's file.
 					target: "theme/design-system/src/tokens/tokens.overrides.css",
-					themeTarget: `theme/design-system/src/tokens/themes/${currentTheme()}.css`,
+					themeTarget: "theme/design-system/src/tokens/theme.css",
 					theme: currentTheme(),
 					root: rootTokens,
 					themed,
@@ -1883,11 +1885,16 @@ assertions:
 				?.addEventListener("click", () => seed(), { signal });
 
 			seed();
-			// Re-seed when the theme flips. Watch the attribute itself rather than the
-			// footer's toggle: data-theme on <html> IS the theme, and any
-			// writer (the toggle, the init script after a swap, a test) moves it.
-			const themeWatch = new MutationObserver(() => seed());
-			themeWatch.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+			// Re-seed when the theme changes: its three colours in <html>'s style,
+			// whoever writes them (the painter after a swap or a clear, a test).
+			// The editor writes that style too, so only a change of the three counts.
+			let seen = themeKey();
+			const themeWatch = new MutationObserver(() => {
+				if (themeKey() === seen) return;
+				seen = themeKey();
+				seed();
+			});
+			themeWatch.observe(root, { attributes: true, attributeFilter: ["style"] });
 			signal.addEventListener("abort", () => themeWatch.disconnect());
 		}
 

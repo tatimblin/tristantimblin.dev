@@ -49,8 +49,7 @@ fleet-demo[data-prose-bleed="window"],
 }
 
 /* The page colour on the root too, so an overscroll or a page shorter than the
-   viewport shows the theme's page rather than the UA's white. (Each theme's
-   color-scheme is set with its palette, tokens/themes/*.css.) */
+   viewport shows the theme's page rather than the UA's white. */
 html {
   background: var(--background);
 }

@@ -87,14 +87,18 @@ function dress(doc: Document) {
 	for (const style of document.head.querySelectorAll("link[rel=stylesheet], style")) if (!own.has(key(style))) doc.head.append(style.cloneNode(true));
 }
 
-/** The chat's look (ChatPreset's vars and data-look on <html>, set once per
- *  load: the swap doesn't run it again) carried onto the arriving <html>
- *  where it sets none, into the tray and back down to the chat. */
+/** The chat's look (its theme's colours, inline on <html>, and
+ *  data-p10k-style) carried onto the arriving <html> where it sets none,
+ *  into the tray and back down to the chat: the look the chat shows, which
+ *  a session's link may have painted over the saved theme. data-sheet-look
+ *  tells the painter (Layout.astro) to leave it, once, rather than paint
+ *  the saved theme after the swap. */
 function carryLook(doc: Document) {
 	const root = doc.documentElement;
 	for (const { name, value } of document.documentElement.attributes) {
 		if (!name.startsWith("data-sheet") && !root.hasAttribute(name)) root.setAttribute(name, value);
 	}
+	root.setAttribute("data-sheet-look", "");
 }
 
 export interface SwapEvent extends Event {

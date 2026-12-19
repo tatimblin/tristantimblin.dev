@@ -1,29 +1,35 @@
 ---
-// ThemePage — a piece of one theme's page inside the other's (styles/
-// theme-page.css): a box carrying data-theme, the page colour, the
-// primary ink and a hairline, labelled with the theme's name. The catalogue
-// shows the same specimen on both pages side by side with two of these;
-// every themed token — the edges, the washes, the accent — re-resolves
-// in scope under the wrapper's attribute (which is why the instrument tokens sit
-// on [data-theme] rather than :root).
+// ThemePage — a piece of a page in another theme (styles/theme-page.css): a
+// box carrying a palette of its own (data-palette, and the theme's three
+// colours set on it as --theme-paper / --theme-ink / --theme-accent), the
+// page colour, the primary ink and a hairline, labelled with the theme's
+// name. The catalogue shows the same specimen in several themes side by
+// side with these; every themed token — the edges, the washes, the accent —
+// re-resolves in scope, since the derived tokens are declared on
+// [data-palette] as well as :root (tokens/theme.css).
 //
-//   <ThemePage theme="light"><Card title="panel">…</Card></ThemePage>
+//   <ThemePage name="night" paper="#10131a" ink="#e3e6ee" accent="#e0a95a">…</ThemePage>
 import "../styles/theme-page.css";
 import { cx } from "../lib/cx";
 import Mono from "./Mono.astro";
 
 interface Props {
-	theme: "light" | "dark";
-	/** The label; none hides it. Default `<theme> page`. */
+	/** The theme's name, the label's. */
+	name: string;
+	/** Its three colours, as hexes. */
+	paper: string;
+	ink: string;
+	accent: string;
+	/** The label; none hides it. Default `<name>`. */
 	label?: string | false;
 	class?: string;
 	[key: string]: unknown;
 }
 
-const { theme, label = `${theme} page`, class: className, ...rest } = Astro.props;
+const { name, paper, ink, accent, label = name, class: className, ...rest } = Astro.props;
 ---
 
-<div data-theme={theme} class={cx("ds-theme-page", className)} {...rest}>
+<div data-palette class={cx("ds-theme-page", className)} style={`--theme-paper: ${paper}; --theme-ink: ${ink}; --theme-accent: ${accent}`} {...rest}>
 	{label && <Mono>{label}</Mono>}
 	<slot />
 </div>
