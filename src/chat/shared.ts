@@ -87,7 +87,7 @@ export function shared(chat: Pick<Transcript, "turn">, opts: { changed: () => vo
 	const running = () => [...turns.values()].some((d) => !d.done);
 	const open = (n: number, q: string) => {
 		let d = turns.get(n);
-		if (!d) turns.set(n, (d = { turn: chat.turn(q), chain: Promise.resolve(), done: false }));
+		if (!d) turns.set(n, (d = { turn: chat.turn(q, true), chain: Promise.resolve(), done: false }));
 		return d;
 	};
 

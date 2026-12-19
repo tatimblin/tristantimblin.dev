@@ -96,15 +96,17 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 
 	/** Starts a turn: the question echoed after its prompt, then an empty
 	 *  answer. With no question, a turn nobody asked for (the now playing
-	 *  card the page posts by itself, moments.ts): no echo. */
-	function turn(question?: string): Turn {
+	 *  card the page posts by itself, moments.ts): no echo. `relayed`: a
+	 *  turn this page didn't ask (shared.ts: someone else on the link, or a
+	 *  replay), whose asker isn't known, so it's "Asked:", not "You asked:". */
+	function turn(question?: string, relayed = false): Turn {
 		const section = el("section", question === undefined ? "chat-turn chat-unasked" : "chat-turn");
 		const answer = el("div", "chat-answer");
 		if (question === undefined) section.append(hiddenText("Tristan, unasked:", "p"), answer);
 		else {
 			const echo = el("p", "chat-echo");
 			const q = el("span", "chat-question");
-			echo.append(hiddenText("You asked: "), promptElement(), " ", q);
+			echo.append(hiddenText(relayed ? "Asked: " : "You asked: "), promptElement(), " ", q);
 			section.append(echo, hiddenText("Tristan:", "p"), answer);
 			q.textContent = question;
 		}
