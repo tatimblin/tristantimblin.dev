@@ -1,8 +1,8 @@
 // The chat's life across the site's ClientRouter: the chat starts on
 // every arrival at / (Back and Forward too) and is torn down before the
 // page is swapped away, EXCEPT when it's left for the writing tray opened
-// over it: a post, /txt/<slug>/, from a quote card (or the index, /txt/, by
-// a link to it), dressed as the tray on the swap (sheet.ts, tray.ts). Then the chat is
+// over it: a post, /txt/<slug>/, from a quote card (or the index, /txt/, or
+// /about/, by a link to it), dressed as the tray on the swap (sheet.ts, tray.ts). Then the chat is
 // kept as it is: its whole <main>, live (the transcript as drawn,
 // the follow-up chips, the prompt line and what's typed in it, the client
 // running behind them, the signed state), with where it was scrolled to and

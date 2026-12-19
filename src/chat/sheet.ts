@@ -1,17 +1,17 @@
 // The writing tray on the chat (/): unseen until it's opened, then a sheet over
 // the chat holding one of the main site's reading pages: the writing index,
-// /txt/, or a post, /txt/<slug>/. A quote card's link goes straight to the
+// /txt/, a post, /txt/<slug>/, or /about/. A quote card's link goes straight to the
 // post, `/txt/<slug>/?q=<the line>#<section>`; same-origin, so the site's
 // ClientRouter takes the click and the move is a client-side swap. The page
 // arriving is dressed as the tray on the swap (`dress`, below): its body is
 // moved into the sheet the chat's page keeps as a <template> (ChatLayout),
 // and the chat's look and styles come along with it. Only a move from the
-// chat, on from a page already in the tray, or Back onto one, is dressed; a /txt page
+// chat, on from a page already in the tray, or Back onto one, is dressed; a page
 // loaded directly (a middle click, a new tab, no JS, a reload) is the plain
 // page, as served.
 //
 // The moves are told apart by their two ends and whether the page left is
-// the open tray, never by history state: the chat → a /txt page is the tray
+// the open tray, never by history state: the chat → a tray page is the tray
 // coming UP from the foot of the screen, and the open tray → the chat is it
 // going DOWN to it. `data-sheet-motion` = up | down on <html> picks the view
 // transition's animation for those moves only (src/chat/chat.css); every
@@ -33,7 +33,7 @@ export const isWriting = (path: string) => /^\/txt\/?$/.test(path);
 /** The post a path is, for `/txt/<slug>/`. */
 export const articleSlug = (path: string) => ARTICLE.exec(path)?.[1] ?? null;
 /** Whether a path is one the tray can hold. */
-export const isTray = (path: string) => isWriting(path) || articleSlug(path) !== null;
+export const isTray = (path: string) => isWriting(path) || articleSlug(path) !== null || /^\/about\/?$/.test(path);
 /** Whether a path is the chat. */
 export const isChat = (path: string) => path === "/";
 

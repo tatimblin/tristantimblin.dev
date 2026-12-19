@@ -1,4 +1,4 @@
-// The open tray (a /txt page dressed as the sheet over the chat, sheet.ts):
+// The open tray (a /txt page or /about dressed as the sheet over the chat, sheet.ts):
 // on every arrival at a post, the line it was opened at (`?q=`) found in its
 // section (the URL's #hash), else anywhere in the post, wrapped in <mark>s
 // and scrolled to the tray's upper third; and the ways it closes to the

@@ -176,6 +176,7 @@ test.describe("the chat (/)", () => {
 		await open(page);
 		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tristan & other stories");
 		await expect(page.locator(".chat-about")).toContainText("Hi, I'm Tristan, an engineer at Amazon working on physical networking.");
+		await expect(page.locator(".chat-about")).toContainText("Outside work I draw and paint, and lately write stories. [more]");
 		await expect(page.locator(".chat-about").getByRole("link", { name: "[more]" })).toHaveAttribute("href", "/about/");
 		// The login banner: tight rows, its links, and a last login a day and a bit ago.
 		const motd = page.locator(".chat-motd");
@@ -466,6 +467,22 @@ test.describe("the chat (/)", () => {
 		await list.getByRole("button", { name: "how far have you biked?" }).click();
 		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("how far have you biked?");
 		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
+	});
+
+	test("[more] ends the intro's last line, on its baseline", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await open(page);
+		const [line, more] = await page.locator(".chat-about").evaluate((p) => {
+			const text = p.querySelector("wobble-text")!.firstChild!;
+			const range = document.createRange();
+			range.setStart(text, text.textContent!.trimEnd().length - 1);
+			range.setEnd(text, text.textContent!.trimEnd().length);
+			const box = (r: DOMRect) => ({ top: Math.round(r.top), bottom: Math.round(r.bottom), right: Math.round(r.right), left: Math.round(r.left) });
+			return [box(range.getBoundingClientRect()), box(p.querySelector(".chat-more")!.getBoundingClientRect())];
+		});
+		expect(more.bottom).toBe(line.bottom);
+		expect(more.top).toBe(line.top);
+		expect(more.left).toBeGreaterThan(line.right);
 	});
 
 	test("on a short phone the opening loads at the top, the art in view and no site header", async ({ page }) => {
@@ -1451,6 +1468,27 @@ test.describe("the chat (/)", () => {
 			await expect(page.locator("html")).toHaveAttribute("data-look", "light");
 			expect(await kept(page)).toBe(true);
 			expect(await log(page).innerHTML()).toBe(before);
+		});
+
+		test("[more] opens /about in the tray over the chat; Esc closes to the chat as left", async ({ page }) => {
+			await open(page);
+			await keep(page);
+			await page.locator(".chat-more").click();
+			await expect(page).toHaveURL(/\/about\/$/);
+			await settled(page, true);
+			await expect(sheet(page).getByRole("heading", { level: 1, name: "About Me" })).toBeVisible();
+			await expect(sheet(page).locator(".about__copy")).toBeVisible();
+			await expect(sheet(page).locator(".site-header, .site-footer")).toHaveCount(0);
+			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(1);
+			expect(await kept(page)).toBe(true);
+			await page.keyboard.press("Escape");
+			await expect(page).toHaveURL(HOME);
+			await closed(page);
+			expect(await kept(page)).toBe(true);
+			// Loaded directly, it's the plain page.
+			await page.goto("/about/");
+			await expect(sheet(page)).toHaveCount(0);
+			await expect(page.locator(".site-header")).toBeVisible();
 		});
 
 		test("a post picked from the index: × and Esc close to the chat as left", async ({ page }) => {
