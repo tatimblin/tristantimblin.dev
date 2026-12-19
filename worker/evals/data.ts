@@ -126,11 +126,11 @@ const ordinal = (d: number) => `${d}(?:st|nd|rd|th)?(?!\\d)`;
 
 /** A day as a reply may name it: "Dec 7", "December 7th", "7 December",
  *  "2026-12-07", "12/7", or "the 7th" with its month earlier in the
- *  sentence ("my best day in December was the 7th"). */
+ *  clause ("my best day in December was the 7th"). */
 export function date(iso: string): RegExp {
 	const [, m, d] = iso.split("-").map(Number) as [number, number, number];
 	return new RegExp(
-		[`\\b${monthWord(m)}\\s+${ordinal(d)}`, `\\b${ordinal(d)}\\s+(?:of\\s+)?${monthWord(m)}`, `\\b${escape(iso)}\\b`, `\\b${m}/${d}\\b`, `\\b${monthWord(m)}\\b[^.;!?]{0,60}?\\bthe\\s+${d}(?:st|nd|rd|th)\\b`].join("|"),
+		[`\\b${monthWord(m)}\\s+${ordinal(d)}`, `\\b${ordinal(d)}\\s+(?:of\\s+)?${monthWord(m)}`, `\\b${escape(iso)}\\b`, `\\b${m}/${d}\\b`, `\\b${monthWord(m)}\\b[^.,;!?]{0,60}?\\bthe\\s+${d}(?:st|nd|rd|th)\\b`].join("|"),
 		"i",
 	);
 }

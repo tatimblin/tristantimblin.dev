@@ -5,13 +5,17 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { REGISTRY } from "../src/capabilities";
-import { observe, type Expect } from "./checks";
+import { has, observe, type Expect } from "./checks";
 import { makeData } from "./data";
 import { bestAnswer, CLAIMED_5000, GOLDEN, noRecordClaims } from "./golden";
 import { DEFAULT_DATA } from "./run";
 
 const repoCsv = readFileSync(DEFAULT_DATA, "utf8");
 const lastDay = repoCsv.trim().split("\n").at(-1)!.slice(0, 10);
+
+/** A reply as checks grade its words: every include, one of includesAny, no exclude. */
+const passes = (x: Expect, s: string) =>
+	(x.includes ?? []).every((p) => has(s, p)) && (!x.includesAny?.length || x.includesAny.some((p) => has(s, p))) && !(x.excludes ?? []).some((p) => has(s, p));
 
 describe("the golden set", () => {
 	test("unique ids", () => {
@@ -60,7 +64,7 @@ describe("noRecordClaims", () => {
 		for (const s of ["I didn't ride on Dec 7.", "Dec 7 was a rest day.", "No rides on December 7th.", "I took the day off on Dec 7."]) expect([s, claim!.test(s)]).toEqual([s, true]);
 	});
 	test("but not the span it's counted in, or another day's day off", () => {
-		for (const s of ["Dec 7–8: 4.1 miles, since I didn't ride on Dec 6.", "I didn't ride on Dec 6, and Dec 7 and 8 came to 4.1 miles.", "My log has no record for Dec 7, so Dec 7–8 count together."])
+		for (const s of ["Dec 7–8: 4.1 miles, since I didn't ride on Dec 6.", "I didn't ride on Dec 6, and Dec 7 and 8 came to 4.1 miles.", "My log has no record for Dec 7, so Dec 7–8 count together.", "I didn't ride much in December, but the 7th came to 9.5 miles."])
 			expect([s, claim!.test(s)]).toEqual([s, false]);
 	});
 });
@@ -78,7 +82,7 @@ describe("rides.week_by_day", () => {
 2026-12-12,1135,1731.8,623219
 `;
 	const x = GOLDEN.find((c) => c.id === "rides.week_by_day")!.turns[0]!.data!(makeData(csv, "2026-12-12"), observe([], "2026-12-12"));
-	const ok = (s: string) => x.includesAny!.some((p) => (p as RegExp).test(s));
+	const ok = (s: string) => passes(x, s);
 	test("every day's miles answer it as well as the week's total", () => {
 		// The live Haiku reply: each day, no total.
 		expect(ok("Here are my rides for the last seven days: Dec 6: 0.0 miles, Dec 7–8: 4.1 miles (no log entry for Dec 7), Dec 9: 2.3 miles, Dec 10: 4.7 miles, Dec 11: 4.1 miles, Dec 12: 4.2 miles.")).toBe(true);
@@ -98,7 +102,7 @@ describe("bestAnswer", () => {
 2026-09-06,107,516.0,0
 `;
 	const x = bestAnswer(makeData(csv, "2026-09-06"), "all");
-	const ok = (s: string) => x.includesAny!.some((p) => (p as RegExp).test(s)) && !x.excludes!.some((p) => (p as RegExp).test(s));
+	const ok = (s: string) => passes(x, s);
 	test("the span said as its days, or the best single day", () => {
 		expect(ok("My biggest stretch was Sep 3–5 with 8.2 miles, but that covers 3 days.")).toBe(true);
 		expect(ok("My furthest single day was September 6th, at 4.8 miles.")).toBe(true);
@@ -115,9 +119,6 @@ describe("bestAnswer", () => {
 });
 
 describe("grader strictness", () => {
-	// A reply as the words checks read it: every include, one of includesAny, no exclude.
-	const passes = (x: Expect, s: string) =>
-		(x.includes ?? []).every((p) => (p as RegExp).test(s)) && (!x.includesAny?.length || x.includesAny.some((p) => (p as RegExp).test(s))) && !(x.excludes ?? []).some((p) => (p as RegExp).test(s));
 	const turn = (id: string) => GOLDEN.find((c) => c.id === id)!.turns[0]!;
 	const emptyView = observe([], "2026-12-12");
 	test("an empty log said as can't see or don't have", () => {
