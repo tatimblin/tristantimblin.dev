@@ -1,6 +1,7 @@
 // Reading Tristan's writing for a question: the model's way into what his
-// posts say. The second tool of the posts topic (`partOf`): `posts` lists
-// posts, this reads them, and `quote` (quote.ts) shows a line of one.
+// posts say. Part of the posts topic (`partOf`): `posts` lists posts, this
+// reads them, and `quote` (quote.ts) shows a line of one; this and quote
+// are views of the site tool (`group`).
 //
 // One call returns two pools (sources/posts-search.ts readWriting), and the model
 // picks from them:
@@ -155,13 +156,13 @@ const WRITING_NOTE = [
 	"lines: the passages across all his posts that speak to it most; one whose article is \"a passing mention in …\" sits in a post about something else, so say it's a passing mention, never his main view.",
 	"For his view or a topic, quote from the first article. To find or quote a specific thing he said, any line is fair.",
 	"A passage marked [quoted, by …] is someone else's words: never quote it as his.",
-	"To show a line, call quote with its post's slug and the exact words, one unbroken run of at least five words: its card is the quote.",
+	"To show a line, view quote with its post's slug and the exact words, one unbroken run of at least five words: its card is the quote.",
 	"Then write one short line of your own, with no quotation marks, that doesn't repeat it. Say nothing the posts don't say.",
 ].join(" ");
 
 /** What a later turn reads where this turn's result was: abbreviated. */
 const HISTORY_NOTE =
-	"Abbreviated: read in an earlier turn, this keeps only which posts were read and a few of their lines, not the whole text read then. The answer after it was checked against that whole text: never take it back or correct it for not being here. To quote another line or say more, call writing with read_again's posts first, then quote a line not shown before.";
+	"Abbreviated: read in an earlier turn, this keeps only which posts were read and a few of their lines, not the whole text read then. The answer after it was checked against that whole text: never take it back or correct it for not being here. To quote another line or say more, view writing with read_again's posts first, then quote a line not shown before.";
 
 const input = z
 	.object({
@@ -181,10 +182,11 @@ const input = z
 export const writing = defineCapability({
 	name: "writing",
 	partOf: "posts",
+	group: "site",
 	topic: "what he's written and who he is",
 	hint: "what I've written",
 	description:
-		"Reads Tristan's posts for a question, and returns two pools to pick a line from: articles (the posts most about it, each whole, its best lines marked) and lines (the passages that mention it most across every post, with whether that post is about it or mentions it in passing). Call it for his view on a topic he's written about (\"what do you think about internal tools?\"), for what a post says (\"what's it about?\", \"how does it work?\": pass the post on screen), and to find something he said (\"did you ever mention Tailscale?\", \"quote what you said about the window control\"). Then call quote to show the line. For who he is (\"what do you do?\", \"who are you?\", \"where are you based?\", \"where can I find you online?\", \"what is this chat?\"), pass posts [\"about-me\"], his unlisted about-me post, and answer from it alone; for what it doesn't cover (his schooling, say), call decline instead. For his view, call it only when a post in the contents is about the topic, maybe in other words (\"internal tools\" is the dashboard post); otherwise call decline. The about-me post holds facts, never his opinions: never read it for a view.",
+		"Reads Tristan's posts for a question, and returns two pools to pick a line from: articles (the posts most about it, each whole, its best lines marked) and lines (the passages that mention it most across every post, with whether that post is about it or mentions it in passing). Call it for his view on a topic he's written about (\"what do you think about internal tools?\"), for what a post says (\"what's it about?\", \"how does it work?\": pass the post on screen), and to find something he said (\"did you ever mention Tailscale?\", \"quote what you said about the window control\"). Then view quote to show the line. For who he is (\"what do you do?\", \"who are you?\", \"where are you based?\", \"where can I find you online?\", \"what is this chat?\"), pass posts [\"about-me\"], his unlisted about-me post, and answer from it alone; for what it doesn't cover (his schooling, say), call decline instead. For his view, call it only when a post in the contents is about the topic, maybe in other words (\"internal tools\" is the dashboard post); otherwise call decline. The about-me post holds facts, never his opinions: never read it for a view.",
 	input,
 	trust: "own",
 	sources: [postsIndex],

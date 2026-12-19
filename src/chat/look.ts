@@ -2,8 +2,8 @@
 //
 // The look is the page's theme (@whois/chat-protocol/theme: a palette and
 // the prompt line's style), applied and kept for the tab by theme-page.ts.
-// set_theme and configure_prompt change it two ways, both through here:
-// their theme card, in the answer that ran them (`see`), and the session's
+// set_theme (the colours, the prompt, or both) changes it two ways, both
+// through here: its theme card, in the answer that ran it (`see`), and the session's
 // live socket, which every page open on the session's link (`?s=<id>`)
 // hears, an agent's change included. The theme card changes it a third
 // way: edited in place, or a past one restored (cards/theme.ts), through

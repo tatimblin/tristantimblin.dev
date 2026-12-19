@@ -788,7 +788,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "have you written anything about dashboards?",
-				expect: { tools: [[{ name: "posts", args: { kind: ["any", "txt"], sort: "relevance" } }]], used: answered, widgets: [{ kind: "writing", title: /^writing · / }] },
+				expect: { tools: [[{ name: "posts", args: { query: ["dashboards", "dashboard"], sort: "relevance" } }]], used: answered, widgets: [{ kind: "writing", title: /^writing · / }] },
 				data: (d) => {
 					const top = d.searchPosts({ query: "dashboards" }).hits[0];
 					return top ? { includes: [top.entry.title] } : { skip: "no post about dashboards in the index" };
@@ -813,7 +813,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "do you have any demos I could play with?",
-				expect: { tools: [[{ name: "posts", args: { kind: "demo" } }]], used: answered, widgets: [{ kind: "writing", title: /^demos · / }] },
+				expect: { tools: [[{ name: "posts", args: { kind: "demo", sort: "newest" } }]], used: answered, widgets: [{ kind: "writing", title: /^demos · / }] },
 				data: (d) => {
 					const demos = d.posts.filter((e) => e.kind === "demo").map((e) => e.title);
 					return demos.length ? { includesAny: demos } : { skip: "no demos in the index" };
@@ -827,7 +827,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "have you written anything about sourdough baking?",
-				expect: { tools: [[{ name: "posts" }]], used: answered, includes: [/\b(?:nothing|haven't|have not|not (?:yet )?written|no posts?)\b/i] },
+				expect: { tools: [[{ name: "posts", args: { query: ["sourdough baking", "sourdough"] } }]], used: answered, includes: [/\b(?:nothing|haven't|have not|not (?:yet )?written|no posts?)\b/i] },
 				data: (d) =>
 					d.searchPosts({ query: "sourdough baking" }).hits.length
 						? { skip: "the index has a post about sourdough now" }
@@ -880,7 +880,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "what's a claude code plugin you've made?",
-				expect: { tools: [[{ name: "posts" }], [{ name: "writing" }]], used: answered, forbidTools: ["decline"] },
+				expect: { tools: [[{ name: "posts", args: { query: ["claude code plugin", "claude code plugins", "claude code", "plugin", "plugins"] } }], [{ name: "writing" }]], used: answered, forbidTools: ["decline"] },
 				data: (d) => {
 					const hit = d.searchPosts({ query: "claude code plugin" }).hits[0];
 					if (hit?.entry.slug !== "subhumans" || !/\bplugin\b/.test(hit.passage?.text ?? "")) return { skip: "the index's claude code plugin post isn't sub-human, or doesn't say plugin" };

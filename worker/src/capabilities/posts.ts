@@ -4,6 +4,9 @@
 // are about it, best first; no topic finds the newest. A topic nothing
 // matches finds nothing, and the answer says so: never a near miss.
 //
+// The model asks it through the verbs (core/capability.ts), as the source
+// posts: list for the newest, of either kind or both, and find for a topic.
+//
 // What a post says here is what the index carries for a search: its title,
 // number, date, one-line description, and the passage the search matched
 // best, word for word. The model is told to say no more than those
@@ -26,6 +29,9 @@ import type { WritingRow } from "@whois/chat-protocol/cards/writing";
 const MAX_QUERY = 80;
 
 const POST_LIMITS = [1, 2, 3, 4, 5] as const;
+
+/** list's sorts, by the kind each lists. */
+const KIND_SORTS = { any: "newest", txt: "newest_posts", demo: "newest_demos" } as const;
 
 /** "show me a demo": the newest one. */
 export const DEMO_QUESTION = "show me a demo";
@@ -152,9 +158,29 @@ export const posts = defineCapability({
 	topic: "what he's written",
 	hint: "what I've written and the demos I've made",
 	tree: { name: "writing", emoji: "✍️", brief: "posts, essays, most read" },
-	description:
-		"Searches Tristan's own posts (written pieces at /txt) and demos (interactive experiments at /demo) on his site. Call it for \"what have you written about…\", \"do you have a post on…\", \"any demos?\", \"show me a demo\", \"your latest post\" or \"what did you write recently?\". Returns each match's slug, title, kind, number (\"txt / 005\"), date, one-line description and the passage of it that matched best, word for word: say nothing about a post beyond them, and for more of what one says (\"what's it about?\", \"how does it work?\") call writing with its slug in posts. No matches means nothing he's written is about that: say so, and don't offer unrelated posts.",
+	description: "Tristan's own posts (written pieces at /txt) and demos (interactive experiments at /demo) on his site: the newest, or the ones about a topic, one card a list.",
 	input,
+	source: "posts",
+	tool: false,
+	verbs: {
+		list: {
+			answers: "his newest posts and demos, 1 to 5 (3 unless the question asks for one: \"your latest post\"): newest for both, newest_posts for written pieces, newest_demos for the interactive demos",
+			example: "what have you written lately?",
+			takes: { sort: Object.values(KIND_SORTS) },
+			in: ({ sort, limit }) => ({
+				kind: (Object.keys(KIND_SORTS) as (keyof typeof KIND_SORTS)[]).find((k) => KIND_SORTS[k] === sort)!,
+				sort: "newest" as const,
+				limit: Math.min(limit ?? 3, 5) as (typeof POST_LIMITS)[number],
+			}),
+			out: (q) => (q.query ? null : { sort: KIND_SORTS[q.kind], limit: q.limit }),
+		},
+		find: {
+			answers: "his posts and demos about a topic, best match first, each with the passage that matched; no match means he hasn't written about it",
+			example: "have you written about dashboards?",
+			in: ({ query }) => ({ query }),
+			out: (q) => (q.query ? { query: q.query } : null),
+		},
+	},
 	trust: "own",
 	sources: [postsIndex],
 	// A reply after it may name only the posts it returned, and quote only
@@ -169,7 +195,7 @@ export const posts = defineCapability({
 	toModel: (r) =>
 		r
 			? {
-					note: "Say nothing about a post beyond its title, number, date, description and passage below; quote a short phrase of a passage exactly, in quotation marks, or put it in your own words. Don't write a post's url: the card under your reply links each one. For more of what a post says, call writing with its slug in posts. An empty posts list means nothing Tristan has written matches: say that, without suggesting other posts.",
+					note: "Say nothing about a post beyond its title, number, date, description and passage below; quote a short phrase of a passage exactly, in quotation marks, or put it in your own words. Don't write a post's url: the card under your reply links each one. For more of what a post says, call site with view writing and its slug in posts. An empty posts list means nothing Tristan has written matches: say that, without suggesting other posts.",
 					kind: r.kind,
 					sort: r.sort,
 					searched_for: r.terms,

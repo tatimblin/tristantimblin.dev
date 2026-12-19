@@ -73,6 +73,14 @@ describe("gen", () => {
 		expect(first("rides.best_october")).toEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:rides)$", sort: "^(?:top)$", period: "^(?:all_time|null)$", month: "^(?:2026-10)$" } });
 		expect(first("lifting.lately")).toEqual({ id: "calls-stats", tool: "mcp__chat__stats", params: { source: "^(?:lifting)$", metric: "^(?:workouts)$", by: "^(?:day)$" } });
 		expect(first("music.stats_top_songs")).toMatchObject({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:music)$", sort: "^(?:top_songs)$", year: "^(?:2025)$" } });
+		// Posts: the newest by kind a list, a topic a find.
+		expect(first("posts.latest")).toEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:posts)$", sort: "^(?:newest|newest_posts)$" } });
+		expect(first("posts.demo")).toEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:posts)$", sort: "^(?:newest_demos)$" } });
+		expect(first("posts.topic")).toEqual({ id: "calls-find", tool: "mcp__chat__find", params: { source: "^(?:posts)$", query: "^(?:dashboards|dashboard)$" } });
+		// The site's views: the view, then the call's own args; a forbidden one, its view.
+		expect(first("writing.internal_tools")).toEqual({ id: "calls-site", tool: "mcp__chat__site", params: { view: "^(?:writing)$" } });
+		expect(assertionsOf("x", { tools: [[{ name: "writing", args: { posts: ["subhumans"] } }]] }, defs, today)[0]).toEqual({ id: "calls-site", tool: "mcp__chat__site", params: { view: "^(?:writing)$", posts: '"(?:subhumans)"' } });
+		expect(assertionsOf("x", { used: "decline", forbidTools: ["set_theme"] }, defs, today)[0]).toEqual({ id: "never-set_theme", tool: "mcp__chat__site", params: { view: "^theme$" }, called: false });
 	});
 });
 

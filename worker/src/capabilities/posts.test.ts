@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { REGISTRY } from ".";
+import type { ToolCall } from "../core/capability";
 import { ask } from "../core/ask";
 import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader } from "../core/source";
@@ -107,6 +108,15 @@ describe("posts", () => {
 		// A demo's row has no slug: it opens the demo's page, not the tray.
 		expect(rows(demo)).toEqual({ name: "posts", title: "demos · latest", rows: [{ title: "Sutro", date: "2026-09-26", href: "https://tristantimblin.dev/demo/sutro/" }] });
 		expect((await run({ kind: "demo", sort: "newest", limit: 1 }, [FIXTURE[1]!])).text).toBe("I haven't put up any demos yet.");
+	});
+
+	test("an unlisted post (about me) is in no list and no find, newest though it is", async () => {
+		const about = entry({ slug: "about-me", title: "About me", description: "Who I am.", date: "2026-12-01", unlisted: true, number: undefined, tags: ["dashboards"] });
+		for (const [verb, args] of [["list", { source: "posts", sort: "newest_posts", limit: 5 }], ["find", { source: "posts", query: "dashboards" }]] as const) {
+			const u = REGISTRY.use(verb, args, TODAY) as { call: ToolCall };
+			const o = await REGISTRY.run(u.call, ctx([about, ...FIXTURE]));
+			expect(rows(o).rows.map((r) => r.title)).not.toContain("About me");
+		}
 	});
 
 	test("the template says only the query's words that found something", async () => {

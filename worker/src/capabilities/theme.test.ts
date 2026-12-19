@@ -5,6 +5,7 @@ import { memoryLoader } from "../core/source";
 import { sessionFor } from "../session/port";
 import { memorySessions } from "../../test-support/memory-session";
 import { parseTheme } from "./theme";
+import type { ToolCall } from "../core/capability";
 
 const TODAY = "2026-12-14";
 const load = memoryLoader(() => "");
@@ -14,7 +15,17 @@ describe("set_theme", () => {
 	test("is an effect, not a topic: not in the opening, help or the prompt's topics", () => {
 		expect(REGISTRY.topical.map((c) => c.name)).not.toContain("set_theme");
 		expect(REGISTRY.topics()).not.toContain("the page's colours");
-		expect(REGISTRY.tools(TODAY).map((t) => t.name)).toContain("set_theme");
+		expect(REGISTRY.tools(TODAY).map((t) => t.name)).not.toContain("set_theme");
+	});
+	test("the site tool's theme view: in as set_theme, its other views' fields left out, and back", () => {
+		const u = REGISTRY.use("site", { view: "theme", preset: "night", question: "", quotes: [] }, TODAY, "x");
+		expect(u).toEqual({ call: REGISTRY.call("set_theme", { preset: "night" }, TODAY, "x")! });
+		const back = REGISTRY.toolUse((u as { call: ToolCall }).call)!;
+		expect(back).toMatchObject({ name: "site", input: { view: "theme", preset: "night" }, id: "x" });
+		expect(REGISTRY.use(back.name, back.input, TODAY, "x")).toEqual(u);
+		expect(REGISTRY.use("set_theme", { preset: "night" }, TODAY)).toBeNull();
+		// Its description makes it a request to change the page, never a question about it.
+		expect(REGISTRY.tools(TODAY).find((t) => t.name === "site")!.description).toMatch(/only when the visitor asks to change the look .+never to answer a question about it/);
 	});
 	test("a preset, or a whole palette: never half of one, never both, nothing extra", () => {
 		expect(REGISTRY.call("set_theme", { preset: "night" }, TODAY)).not.toBeNull();
@@ -82,15 +93,19 @@ describe("set_theme", () => {
 	});
 	test("configure_prompt is gone: its stored calls replay as set_theme's", () => {
 		expect(REGISTRY.tools(TODAY).map((t) => t.name)).not.toContain("configure_prompt");
-		expect(REGISTRY.toolUse({ name: "configure_prompt", input: { style: "rainbow" }, id: "x" })).toEqual(REGISTRY.toolUse({ name: "set_theme", input: { preset: "keep", prompt: "rainbow" }, id: "x" }));
+		const back = REGISTRY.toolUse({ name: "configure_prompt", input: { style: "rainbow" }, id: "x" })!;
+		expect(back).toEqual({ name: "site", input: { view: "theme", preset: "keep", prompt: "rainbow" }, id: "x" });
+		expect(REGISTRY.use(back.name, back.input, TODAY)).toMatchObject({ call: { name: "set_theme", input: { preset: "keep", prompt: "rainbow" } } });
 	});
 	test("a custom palette that doesn't fit says why, for the model", () => {
-		expect(REGISTRY.use("set_theme", { preset: "custom", name: "x" }, TODAY)).toMatchObject({ error: expect.stringContaining("custom needs a name") });
-		expect(REGISTRY.use("set_theme", { ...LATTE, paper: "red" }, TODAY)).toMatchObject({ error: expect.stringMatching(/^paper: /) });
-		expect(REGISTRY.use("set_theme", LATTE, TODAY)).toHaveProperty("call");
+		const theme = (i: Record<string, unknown>) => REGISTRY.use("site", { view: "theme", ...i }, TODAY);
+		expect(theme({ preset: "custom", name: "x" })).toMatchObject({ error: expect.stringContaining("custom needs a name") });
+		expect(theme({ ...LATTE, paper: "red" })).toMatchObject({ error: expect.stringMatching(/^paper: /) });
+		expect(theme(LATTE)).toHaveProperty("call");
+		expect(REGISTRY.use("site", { view: "colours", preset: "night" }, TODAY)).toEqual({ error: "view: one of writing, quote, theme" });
 	});
 	test("no union-typed parameters: strict tool use caps them across every tool", () => {
-		const t = REGISTRY.tools(TODAY).find((x) => x.name === "set_theme")!;
+		const t = REGISTRY.tools(TODAY).find((x) => x.name === "site")!;
 		expect(JSON.stringify(t.input_schema)).not.toContain("anyOf");
 		expect(JSON.stringify(t.input_schema)).not.toContain("null");
 	});

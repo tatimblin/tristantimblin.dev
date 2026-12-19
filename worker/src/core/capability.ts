@@ -185,6 +185,10 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  calls it with (views moved to a verb): a narrower input, its calls
 	 *  parsed by it, then by `input`; false for no tool of its own. */
 	tool?: Input | false;
+	/** The one tool it's a view of (`GROUPS`: site), when it has no tool of
+	 *  its own: the model calls that tool with `view` its source name
+	 *  (`sourceOf`) and its fields. */
+	group?: keyof typeof GROUPS;
 	/** A retired tool whose calls, kept in earlier turns, replay as this
 	 *  one's (configure_prompt's, as set_theme's): its name, and its input
 	 *  as this one's. */
@@ -257,6 +261,13 @@ const VERBS = {
 	},
 } as const satisfies Record<keyof VerbArgs, { description: string; args: z.ZodRawShape; closed: Partial<Record<Closed, string>> }>;
 type VerbName = keyof typeof VERBS;
+
+/** Tools that are views of several capabilities (`group`), each its
+ *  sentence: the site's own things, its writing and its look. Not strict:
+ *  a view's fields are optional to the others. */
+const GROUPS = {
+	site: "This site's own things, a view at a time: pick the view, then give only its fields. writing and quote read Tristan's posts and show a line of one. theme changes how this chat page looks: only when the visitor asks to change the look (\"switch to night\", \"make it look like a matcha latte\", \"p10k rainbow\"), never to answer a question about it.",
+} as const;
 const VERB_NAMES = Object.keys(VERBS) as VerbName[];
 
 /** A capability as a verb's source names it: its tree line's name (music,
@@ -428,7 +439,7 @@ export type Registry = ReturnType<typeof defineRegistry>;
 export function defineRegistry(list: Capability<any, any>[]) {
 	const caps = new Map<string, Capability>();
 	for (const c of list) {
-		if (caps.has(c.name) || c.name === DECLINE_TOOL.name || c.name in VERBS) throw new Error(`duplicate tool ${c.name}`);
+		if (caps.has(c.name) || c.name === DECLINE_TOOL.name || c.name in VERBS || c.name in GROUPS) throw new Error(`duplicate tool ${c.name}`);
 		caps.set(c.name, c);
 	}
 	const capabilities = [...caps.values()];
@@ -469,6 +480,10 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		return [{ name: v, by, input }];
 	});
 	const verbOf = (name: string) => verbs.find((v) => v.name === name);
+
+	/** Each group's views, in the registry's order. */
+	const groups = new Map<string, Capability[]>();
+	for (const c of capabilities) if (c.group) groups.set(c.group, [...(groups.get(c.group) ?? []), c]);
 
 	// Sources by name: one definition per name, shared by whoever reads it.
 	const sources = new Map<string, Source<unknown>>();
@@ -542,7 +557,16 @@ export function defineRegistry(list: Capability<any, any>[]) {
 				if (e instanceof ToolRefusal) return { error: e.message };
 				throw e;
 			}
-		} else if (!cap || cap.tool === false) return null;
+		} else if (groups.has(tool)) {
+			// The view picks the capability, which takes its own fields: the
+			// other views' are left out.
+			const { view, ...rest } = (raw ?? {}) as Record<string, unknown>;
+			const views = groups.get(tool)!;
+			cap = views.find((c) => sourceOf(c) === view);
+			if (!cap) return { error: `view: one of ${views.map(sourceOf).join(", ")}` };
+			const shape = inputOf(cap, today).shape;
+			raw = Object.fromEntries(Object.entries(rest).filter(([k]) => k in shape));
+		} else if (!cap || cap.tool === false || cap.group) return null;
 		else if (cap.tool) {
 			const t = cap.tool.safeParse(raw ?? {});
 			if (!t.success) {
@@ -582,6 +606,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 			if (args) return { name: v.name, input: { source: sourceOf(cap), ...args }, ...(c.id ? { id: c.id } : {}) };
 		}
 		if (cap.tool === false) return null;
+		if (cap.group) return { ...c, name: cap.group, input: { view: sourceOf(cap), ...c.input } };
 		if (!cap.tool) return c;
 		const keep = cap.tool.shape;
 		return { ...c, input: Object.fromEntries(Object.entries(c.input).filter(([k]) => k in keep)) };
@@ -795,7 +820,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	 *  its sentence, then a line a source. */
 	function tools(today: string) {
 		const defs = [
-			...capabilities.flatMap((c) => (c.tool === false ? [] : [{ name: c.name, description: c.description, input_schema: toolSchema(c.tool ?? inputOf(c, today)) }])),
+			...capabilities.flatMap((c) => (c.tool === false || c.group ? [] : [{ name: c.name, description: c.description, input_schema: toolSchema(c.tool ?? inputOf(c, today)) }])),
+			...[...groups].map(([name, cs]) => groupTool(name as keyof typeof GROUPS, cs, today)),
 			...verbs.map((v) => ({
 				name: v.name,
 				description: [VERBS[v.name].description, ...[...v.by].flatMap(([source, cs]) => cs.map((c) => line(source, c.verbs![v.name]!)))].join("\n"),
@@ -805,6 +831,23 @@ export function defineRegistry(list: Capability<any, any>[]) {
 			{ ...DECLINE_TOOL, strict: true as const, input_schema: toolSchema(DeclineInput, true) },
 		];
 		return defs.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+	}
+
+	/** A group's tool: `view` picks one, and the fields are all of the
+	 *  views', each said to be whose; its description the group's sentence,
+	 *  then a line a view. Only `view` is required. */
+	function groupTool(name: keyof typeof GROUPS, cs: Capability[], today: string) {
+		const props: Record<string, unknown> = { view: { type: "string", enum: cs.map(sourceOf), description: "Which view." } };
+		for (const c of cs)
+			for (const [k, p] of Object.entries(toolSchema(inputOf(c, today)).properties as Record<string, { description?: string }>)) {
+				if (k in props) throw new Error(`${name}: two views take ${k}`);
+				props[k] = { ...p, description: `${sourceOf(c)} only: ${p.description ?? ""}` };
+			}
+		return {
+			name,
+			description: [GROUPS[name], ...cs.map((c) => `view "${sourceOf(c)}": ${c.description}`)].join("\n"),
+			input_schema: { type: "object", properties: props, required: ["view"], additionalProperties: false },
+		};
 	}
 
 	/** A source's line in a verb's description: what it answers, the closed

@@ -28,55 +28,35 @@ const shownText = (ev: AskEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.
 
 test("the tools are strict, the month a string the schema doesn't pattern", () => {
 	const all = tools(TODAY);
-	// Every capability's with a tool of its own, the verbs and decline, sorted so the bytes are stable.
-	expect(all.map((t) => t.name)).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "list", "stats", "decline"].sort());
+	// The site's own things are one tool, the verbs and decline the rest; sorted so the bytes are stable.
+	expect(all.map((t) => t.name)).toEqual(["cursive", "decline", "find", "lifting", "list", "music_stats", "now", "site", "stats"]);
 	const tool = (name: string) => all.find((t) => t.name === name) as Anthropic.Beta.BetaTool;
-	const [decline, music, posts, quote, stats, writing] = ["decline", "now", "posts", "quote", "stats", "writing"].map(tool) as [
-		Anthropic.Beta.BetaTool,
-		Anthropic.Beta.BetaTool,
-		Anthropic.Beta.BetaTool,
-		Anthropic.Beta.BetaTool,
-		Anthropic.Beta.BetaTool,
-		Anthropic.Beta.BetaTool,
-	];
-	// Lists and nested objects, strict: no size bounds (strict tool use
-	// takes none: zod checks them when a call is parsed); slugs a closed list.
+	const [decline, music, site, stats] = ["decline", "now", "site", "stats"].map(tool) as [Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool, Anthropic.Beta.BetaTool];
+	// Lists and nested objects: no size bounds (zod checks them when a call
+	// is parsed); slugs a closed list. A view's fields say whose they are,
+	// and only the view is required.
 	const SLUG = { type: "string", enum: expect.arrayContaining(["subhumans", "no-honey-we-have-a-dashboard-at-home"]) };
-	expect(writing.input_schema).toEqual({
-		type: "object",
-		required: ["question", "posts"],
-		additionalProperties: false,
-		properties: { question: { type: "string", description: expect.any(String) }, posts: { type: "array", items: SLUG, description: expect.any(String) } },
-	});
-	expect(quote.input_schema).toEqual({
-		type: "object",
-		required: ["quotes"],
-		additionalProperties: false,
-		properties: {
-			quotes: {
-				type: "array",
-				description: expect.any(String),
-				items: {
-					type: "object",
-					required: ["post", "text"],
-					additionalProperties: false,
-					properties: { post: { ...SLUG, description: expect.any(String) }, text: { type: "string", description: expect.any(String) } },
-				},
-			},
+	const whose = (view: string) => expect.stringMatching(new RegExp(`^${view} only: `));
+	expect(site.strict).toBeUndefined();
+	expect(site.input_schema).toMatchObject({ type: "object", required: ["view"], additionalProperties: false });
+	const props = site.input_schema.properties as Record<string, unknown>;
+	expect(Object.keys(props)).toEqual(["view", "question", "posts", "quotes", "preset", "name", "paper", "ink", "accent", "prompt"]);
+	expect(props.view).toEqual({ type: "string", enum: ["writing", "quote", "theme"], description: "Which view." });
+	expect(props.question).toEqual({ type: "string", description: whose("writing") });
+	expect(props.posts).toEqual({ type: "array", items: SLUG, description: whose("writing") });
+	expect(props.quotes).toEqual({
+		type: "array",
+		description: whose("quote"),
+		items: {
+			type: "object",
+			required: ["post", "text"],
+			additionalProperties: false,
+			properties: { post: { ...SLUG, description: expect.any(String) }, text: { type: "string", description: expect.any(String) } },
 		},
 	});
+	expect(props.preset).toMatchObject({ enum: ["paper", "night", "sky", "matcha", "custom", "keep"], description: whose("theme") });
+	expect(site.description.split("\n").slice(1).map((l) => l.split(":")[0])).toEqual(['view "writing"', 'view "quote"', 'view "theme"']);
 	expect(JSON.stringify(all)).not.toMatch(/"(?:minItems|maxItems|minLength|maxLength|minimum|maximum)"/);
-	expect(posts.input_schema).toEqual({
-		type: "object",
-		required: ["query", "kind", "sort", "limit"],
-		additionalProperties: false,
-		properties: {
-			query: { type: "string", description: expect.any(String) },
-			kind: { type: "string", enum: ["any", "txt", "demo"], description: expect.any(String) },
-			sort: { type: "string", enum: ["relevance", "newest"], description: expect.any(String) },
-			limit: { type: "number", enum: [1, 2, 3, 4, 5], description: expect.any(String) },
-		},
-	});
 	expect(music.input_schema).toEqual({
 		type: "object",
 		properties: { source: { type: "string", enum: ["music", "lifting", "movies", "softball"] } },
