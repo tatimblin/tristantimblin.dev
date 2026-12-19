@@ -162,7 +162,7 @@ describe("dispatch", () => {
 		expect(REGISTRY.use("stats", { source: "code", metric: "contributions", by: "day", period: "last_7_days" }, TODAY)).toMatchObject({ call: { input: { view: "days", weeks: null } } });
 		expect(error("stats", { source: "code", metric: "languages", by: "week" })).toBe('by: languages answers "total", not "week"');
 		// A source that doesn't answer the verb isn't one of its sources.
-		expect(error("find", { source: "rides", query: "october" })).toMatch(/^source: /);
+		expect(error("list", { source: "posts", sort: "newest" })).toMatch(/^source: /);
 		expect(error("stats", { source: "movies", metric: "record", by: "total" })).toMatch(/^source: /);
 	});
 	test("calls stored before the verbs replay as them; the rest as the narrower tool", () => {
@@ -224,37 +224,18 @@ describe("dispatch", () => {
 		expect(REGISTRY.use("list", { source: "lifting", sort: "newest", limit: 2 }, TODAY)).toEqual({ error: "limit: lifting answers 1, its newest workout, not 2" });
 		expect(REGISTRY.use("list", { source: "softball", sort: "newest", limit: 15 }, TODAY)).toMatchObject({ call: { name: "softball", input: { view: "recent", limit: 10 } } });
 	});
-	test("posts: the newest by kind is list, a topic find, and back; stored calls replay as them", () => {
-		const cases: [string, Record<string, unknown>, ToolCall][] = [
-			["list", { source: "posts", sort: "newest", limit: 3 }, { name: "posts", input: { query: "", kind: "any", sort: "newest", limit: 3 } }],
-			["list", { source: "posts", sort: "newest_posts", limit: 1 }, { name: "posts", input: { query: "", kind: "txt", sort: "newest", limit: 1 } }],
-			["list", { source: "posts", sort: "newest_demos", limit: 1 }, { name: "posts", input: { query: "", kind: "demo", sort: "newest", limit: 1 } }],
-			["find", { source: "posts", query: "dashboards" }, { name: "posts", input: { query: "dashboards", kind: "any", sort: "relevance", limit: 3 } }],
-		];
-		for (const [verb, args, want] of cases) {
-			const u = REGISTRY.use(verb, args, TODAY);
-			expect(u).toEqual({ call: want });
-			expect(REGISTRY.toolUse(want)).toEqual({ name: verb, input: args });
-		}
-		// A limit past five is five; posts has no tool of its own.
-		expect(REGISTRY.use("list", { source: "posts", sort: "newest", limit: 12 }, TODAY)).toMatchObject({ call: { input: { limit: 5 } } });
-		expect(REGISTRY.use("posts", { query: "dashboards" }, TODAY)).toBeNull();
-		// Stored before: a topic as find, whatever its kind or order; none as list.
-		expect(REGISTRY.toolUse({ name: "posts", input: { query: "webgl", kind: "demo", sort: "newest", limit: 2 } })).toEqual({ name: "find", input: { source: "posts", query: "webgl" } });
-		expect(REGISTRY.toolUse({ name: "posts", input: { query: "", kind: "txt", sort: "relevance", limit: 2 } })).toEqual({ name: "list", input: { source: "posts", sort: "newest_posts", limit: 2 } });
-	});
 	test("each verb's description is its sentence and a line a source; its enum only the sources that answer it", () => {
 		const tool = (name: string) => REGISTRY.tools(TODAY).find((t) => t.name === name)!;
 		const sources = (name: string) => (tool(name).input_schema.properties as { source: { enum: string[] } }).source.enum;
 		expect(sources("now")).toEqual(["music", "lifting", "movies", "softball"]);
-		expect(sources("find")).toEqual(["lifting", "movies", "posts"]);
-		expect(sources("list")).toEqual(["rides", "music", "lifting", "code", "movies", "softball", "posts", "readers"]);
+		expect(sources("find")).toEqual(["lifting", "movies"]);
+		expect(sources("list")).toEqual(["rides", "music", "lifting", "code", "movies", "softball", "readers"]);
 		expect(sources("stats")).toEqual(["rides", "music", "lifting", "code", "softball", "readers"]);
 		// Several capabilities a source: a line each.
 		expect(tool("stats").description).toMatch(/\nmusic: wrapped: .+\nmusic: plays total: .+; metric plays; by total; period .+; month; year \(/);
 		// A closed arg's enum is what its sources take, and each source's line says its own.
 		const enumOf = (name: string, arg: string) => (tool(name).input_schema.properties as Record<string, { enum?: string[] }>)[arg]!.enum;
-		expect(enumOf("list", "sort")).toEqual(["top", "top_artists", "top_songs", "top_albums", "moments", "discoveries", "streaks", "obsession", "comebacks", "late_night", "newest", "newest_posts", "newest_demos"]);
+		expect(enumOf("list", "sort")).toEqual(["top", "top_artists", "top_songs", "top_albums", "moments", "discoveries", "streaks", "obsession", "comebacks", "late_night", "newest"]);
 		expect(enumOf("stats", "metric")).toEqual(["miles", "wrapped", "plays", "workouts", "focus", "e1rm", "contributions", "active_days", "languages", "record", "runs", "visitors"]);
 		expect(enumOf("stats", "by")).toEqual(["total", "day", "week", "group", "region", "game"]);
 		expect(tool("stats").description).toContain("softball: ");

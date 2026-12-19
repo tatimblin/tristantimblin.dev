@@ -31,7 +31,8 @@ test("the tools are strict, the month a string the schema doesn't pattern", () =
 	// Every capability's with a tool of its own, the verbs and decline, sorted so the bytes are stable.
 	expect(all.map((t) => t.name)).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "list", "stats", "decline"].sort());
 	const tool = (name: string) => all.find((t) => t.name === name) as Anthropic.Beta.BetaTool;
-	const [decline, music, quote, stats, writing] = ["decline", "now", "quote", "stats", "writing"].map(tool) as [
+	const [decline, music, posts, quote, stats, writing] = ["decline", "now", "posts", "quote", "stats", "writing"].map(tool) as [
+		Anthropic.Beta.BetaTool,
 		Anthropic.Beta.BetaTool,
 		Anthropic.Beta.BetaTool,
 		Anthropic.Beta.BetaTool,
@@ -65,6 +66,17 @@ test("the tools are strict, the month a string the schema doesn't pattern", () =
 		},
 	});
 	expect(JSON.stringify(all)).not.toMatch(/"(?:minItems|maxItems|minLength|maxLength|minimum|maximum)"/);
+	expect(posts.input_schema).toEqual({
+		type: "object",
+		required: ["query", "kind", "sort", "limit"],
+		additionalProperties: false,
+		properties: {
+			query: { type: "string", description: expect.any(String) },
+			kind: { type: "string", enum: ["any", "txt", "demo"], description: expect.any(String) },
+			sort: { type: "string", enum: ["relevance", "newest"], description: expect.any(String) },
+			limit: { type: "number", enum: [1, 2, 3, 4, 5], description: expect.any(String) },
+		},
+	});
 	expect(music.input_schema).toEqual({
 		type: "object",
 		properties: { source: { type: "string", enum: ["music", "lifting", "movies", "softball"] } },

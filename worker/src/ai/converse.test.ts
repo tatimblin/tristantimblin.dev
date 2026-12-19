@@ -715,11 +715,11 @@ describe("posts", () => {
 		{ kind: "txt", slug: "dash", title: "No Honey, We Have a Dashboard at Home", description: "Most dashboards are worse versions of what VS Code provides.", date: "2023-05-22", tags: ["vscode"], url: "/txt/dash/", number: "txt / 001", headings: [], passages: [] },
 	]);
 	const load = memoryLoader(() => INDEX, { live: { spotify: async () => null }, rpc: rideStub(CSV) });
-	const SEARCH = { source: "posts", query: "dashboards" };
+	const SEARCH = { query: "dashboards", kind: "any", sort: "relevance", limit: 3 };
 
 	test("a topic: the search, its card linking the post, a reply citing it, then follow-ups", async () => {
 		const reply = 'I wrote "No Honey, We Have a Dashboard at Home" on May 22, 2023: most dashboards are worse versions of what VS Code provides.';
-		const { ev, fake } = await run("have you written anything about dashboards?", [{ content: [use("find", SEARCH)] }, { content: [text(reply)] }], { load });
+		const { ev, fake } = await run("have you written anything about dashboards?", [{ content: [use("posts", SEARCH)] }, { content: [text(reply)] }], { load });
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "suggest", "done"]);
 		expect(ev.find((e) => e.type === "tool")).toMatchObject({ name: "posts", args: { query: "dashboards" } });
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({
@@ -735,14 +735,14 @@ describe("posts", () => {
 
 	test("a post, a date or a link the search didn't return: the template instead", async () => {
 		for (const bad of ['I also wrote "Halftone Heroes" last spring.', "I wrote it on May 3, 2023.", "Read it at tristantimblin.dev/txt/halftone/."]) {
-			const { ev, reply } = await run("posts on dashboards?", [{ content: [use("find", SEARCH)] }, { content: [text(bad)] }], { load });
+			const { ev, reply } = await run("posts on dashboards?", [{ content: [use("posts", SEARCH)] }, { content: [text(bad)] }], { load });
 			expect(words(ev)).toBe('I\'ve written one thing about dashboards: "No Honey, We Have a Dashboard at Home" (May 22, 2023).');
 			expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
 		}
 	});
 
 	test("nothing matches: the honest template stands, and a reply naming a near miss doesn't show", async () => {
-		const { ev, reply } = await run("anything on sourdough?", [{ content: [use("find", { ...SEARCH, query: "sourdough" })] }, { content: [text('Not sourdough, but try "Asserting on Agent Behavior".')] }], { load });
+		const { ev, reply } = await run("anything on sourdough?", [{ content: [use("posts", { ...SEARCH, query: "sourdough" })] }, { content: [text('Not sourdough, but try "Asserting on Agent Behavior".')] }], { load });
 		expect(words(ev)).toBe("Nothing I've written is about that yet. Everything I have is at tristantimblin.dev/txt.");
 		expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
 	});
@@ -840,8 +840,6 @@ describe("reading his writing", () => {
 		expect(JSON.stringify(sent.messages)).toContain("Abbreviated:");
 		expect(JSON.stringify(sent.messages)).toContain("never take it back");
 		expect(sent.tools.find((t) => t.name === "quote")!.description).toContain("call writing with it again first");
-		// The earlier read replays as the model made it: writing.
-		expect(sent.messages[1]).toMatchObject({ content: [{ type: "tool_use", name: "writing", input: { posts: ["subhumans"] } }] });
 		// Re-read: the whole post is in the next request, Tailscale and all.
 		expect(JSON.stringify(two.fake.sent[1]!.messages.at(-1))).toContain("Tailscale");
 		expect(two.ev.filter((e) => e.type === "tool" && e.state === "done").map((e) => (e as { name: string }).name)).toEqual(["writing", "quote"]);

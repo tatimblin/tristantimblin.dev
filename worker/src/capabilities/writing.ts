@@ -1,6 +1,6 @@
 // Reading Tristan's writing for a question: the model's way into what his
 // posts say. The second tool of the posts topic (`partOf`): `posts` lists
-// posts (through the list and find verbs), this reads them, and `quote` (quote.ts) shows a line of one.
+// posts, this reads them, and `quote` (quote.ts) shows a line of one.
 //
 // One call returns two pools (sources/posts-search.ts readWriting), and the model
 // picks from them:
@@ -184,7 +184,7 @@ export const writing = defineCapability({
 	topic: "what he's written and who he is",
 	hint: "what I've written",
 	description:
-		"Reads Tristan's posts for a question, and returns two pools to pick a line from: articles (the posts most about it, each whole, its best lines marked) and lines (the passages that mention it most across every post, with whether that post is about it or mentions it in passing). Call it for his view on a topic he's written about (\"what do you think about internal tools?\"), for what a post says (\"what's it about?\", \"how does it work?\": pass the post on screen), and to find something he said (\"did you ever mention Tailscale?\", \"quote what you said about the window control\"). It is for what he said or thinks; to list which posts are about a topic (\"have you written about dashboards?\"), call find with source posts instead. Then call quote to show the line. For who he is (\"what do you do?\", \"who are you?\", \"where are you based?\", \"where can I find you online?\", \"what is this chat?\"), pass posts [\"about-me\"], his unlisted about-me post, and answer from it alone; for what it doesn't cover (his schooling, say), call decline instead. For his view, call it only when a post in the contents is about the topic, maybe in other words (\"internal tools\" is the dashboard post); otherwise call decline. The about-me post holds facts, never his opinions: never read it for a view.",
+		"Reads Tristan's posts for a question, and returns two pools to pick a line from: articles (the posts most about it, each whole, its best lines marked) and lines (the passages that mention it most across every post, with whether that post is about it or mentions it in passing). Call it for his view on a topic he's written about (\"what do you think about internal tools?\"), for what a post says (\"what's it about?\", \"how does it work?\": pass the post on screen), and to find something he said (\"did you ever mention Tailscale?\", \"quote what you said about the window control\"). Then call quote to show the line. For who he is (\"what do you do?\", \"who are you?\", \"where are you based?\", \"where can I find you online?\", \"what is this chat?\"), pass posts [\"about-me\"], his unlisted about-me post, and answer from it alone; for what it doesn't cover (his schooling, say), call decline instead. For his view, call it only when a post in the contents is about the topic, maybe in other words (\"internal tools\" is the dashboard post); otherwise call decline. The about-me post holds facts, never his opinions: never read it for a view.",
 	input,
 	trust: "own",
 	sources: [postsIndex],
