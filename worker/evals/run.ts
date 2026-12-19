@@ -74,7 +74,7 @@ export interface RunOptions {
 
 export const DEFAULTS = { repeat: 1, paceMs: 7000, maxRequests: 60, failThreshold: 0.1, timeoutMs: 60_000, rateWaitMs: 61_000 } as const;
 
-export const DEFAULT_DATA = fileURLToPath(new URL("../../src/data/bike-stats.csv", import.meta.url));
+export const DEFAULT_DATA = fileURLToPath(new URL("../../src/2026/data/bike-stats.csv", import.meta.url));
 
 export interface Io {
 	fetch: typeof fetch;

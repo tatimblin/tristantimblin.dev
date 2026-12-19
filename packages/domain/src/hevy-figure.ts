@@ -1,6 +1,6 @@
 // The muscle figure ("the guy"): public/hevy/base.webp with one transparent
 // layer per muscle over it, and which of Hevy's muscle groups light which
-// layers. Shared by the homepage widget (src/widgets/hevy) and /chat's
+// layers. Shared by the homepage widget (src/2026/widgets/hevy) and /chat's
 // body@1 card (src/chat/cards/body.ts), so the two light the same muscles.
 // No zod here: both halves run in the browser, and ./hevy.ts (which
 // re-exports these) carries the schemas.
@@ -59,7 +59,7 @@ export const groupName = (g: string) => GROUP_NAMES[g] ?? g.replace(/_/g, " ");
 // ── Heat ─────────────────────────────────────────────────────────────────
 // A group's heat is its decayed work sets (data/src/hevy/rules.ts
 // muscleHeat: a set counts in full that day, half three days on). The
-// homepage figure (src/widgets/hevy) and /chat's "how's the gym going?"
+// homepage figure (src/2026/widgets/hevy) and /chat's "how's the gym going?"
 // (the data Worker's hevy `lately`) light it in the same three steps.
 
 /** About twenty fresh sets light a muscle fully: few enough that a trained

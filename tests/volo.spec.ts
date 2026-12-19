@@ -4,7 +4,7 @@ import { test, expect } from "./fixtures/test";
 // settles (see the same note in reveal.spec.ts), so waiting for a stable box
 // times out on a CI runner.
 const open = async (page: import("@playwright/test").Page) => {
-	await page.goto("/");
+	await page.goto("/2026/");
 	const widget = page.locator(".wx-volo");
 	await widget.waitFor({ state: "attached" });
 	await page.evaluate(() =>

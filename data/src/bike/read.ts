@@ -1,5 +1,5 @@
-// The snapshot: src/data/bike-stats.csv, byte for byte, from bike_daily. The
-// homepage card (src/widgets/bike-stats) parses this CSV, so it's served as
+// The snapshot: src/2026/data/bike-stats.csv, byte for byte, from bike_daily. The
+// homepage card (src/2026/widgets/bike-stats) parses this CSV, so it's served as
 // text/csv, not JSON (index.ts).
 
 import type { DB } from "../db";

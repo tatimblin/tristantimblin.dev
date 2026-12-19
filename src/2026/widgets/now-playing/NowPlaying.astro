@@ -1,0 +1,26 @@
+---
+// Now Playing — a 1×1 card in the instrument UI (theme/design-system/
+// CONVENTIONS.md → Instrument UI) around the live Spotify player
+// (@tristimb/spotify-stream-player). The card chrome and header are design-
+// system components: `now playing` in the caps voice, and a state pill that
+// reads LIVE while the track is running and PAUSED when it isn't. The player
+// itself is a web component, so its insides take the DS voices through its
+// --ssp-* properties and ::part()s (now-playing.css): the cover as a flat
+// tile, the title in the figure voice, the artist in dim mono, and the
+// progress bar redrawn as a hairline tick ruler with the accent playhead.
+import Widget from "@whois/design-system/Widget";
+import CardBody from "@whois/design-system/CardBody";
+import Pill from "@whois/design-system/Pill";
+import { SPOTIFY_SSE_URL } from "../../../lib/spotify";
+import "./now-playing.css";
+---
+
+<Widget size="1x1" title="now playing" name="now-playing" load="idle" class="wx-nowplaying">
+	{/* Hidden until the player has told us which state it is in (./client.ts,
+	     which the runtime mounts once the page has loaded: the player and its
+	     stream come with it); the placeholder text only reserves the pill's width. */}
+	<Pill slot="meta" class="wx-np-state">paused</Pill>
+	<CardBody class="wx-np-body">
+		<spotify-player src={SPOTIFY_SSE_URL} layout="cover"></spotify-player>
+	</CardBody>
+</Widget>

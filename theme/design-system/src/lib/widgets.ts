@@ -4,7 +4,7 @@
  *
  * A card is a <Widget name="…">, which renders `data-widget="<name>"` and
  * `data-widget-load="near|idle|eager"`. The site hands startWidgets() a registry of
- * name → lazy module (import.meta.glob of src/widgets/<name>/client.ts, each
+ * name → lazy module (import.meta.glob of src/2026/widgets/<name>/client.ts, each
  * its own chunk), and on every page load (onPage: the first, and each
  * view-transition navigation) the runtime:
  *

@@ -137,6 +137,6 @@ export const BLOCKING_LISTENERS: Array<{ target: RegExp; type: string; why: stri
 		why:
 			"The A-List fan scrubs on a HORIZONTAL wheel and must preventDefault it (or a trackpad swipe " +
 			"navigates back). Scoped to the fan's own box, and vertical wheels return at once; " +
-			"src/widgets/amc/fan.ts.",
+			"src/2026/widgets/amc/fan.ts.",
 	},
 ];

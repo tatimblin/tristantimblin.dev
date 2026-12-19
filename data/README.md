@@ -298,7 +298,7 @@ does.
   every use**: the new one is in KV before anything is written to D1, a
   failed KV write fails the run, and nothing else may spend it (moved here
   from the nightly by `.github/workflows/bike-handoff.yml`). `bike_daily` is
-  `src/data/bike-stats.csv` row for row, and the snapshot is that CSV,
+  `src/2026/data/bike-stats.csv` row for row, and the snapshot is that CSV,
   served as `text/csv`. The committed CSV imports once with `importSQL`
   (`src/bike/import.ts`). Tools (`src/bike/tools.ts`, each a rule from
   `packages/domain/src/bike-rules.ts`; /ask reads all four, with the schemas
@@ -362,7 +362,7 @@ does.
   `src/volo/lib.ts` builds the seasons, and each
   run replaces `volo_seasons` and `volo_games`; it fails rather than write
   with no registrations, not one recorded result, or fewer seasons or
-  results than D1 holds. The snapshot is `src/data/volo.json`'s data,
+  results than D1 holds. The snapshot is `src/2026/data/volo.json`'s data,
   which the nightly's pull writes tab-indented, byte for byte as
   committed. A game with no recorded result is null, never 0–0. `raw`
   keeps the league's name and deep link (they name the place), so nothing public

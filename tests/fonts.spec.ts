@@ -34,7 +34,7 @@ const unquote = (s: string) => s.split(",")[0].trim().replace(/^["']|["']$/g, ""
 
 /** page → its roles, each [name, selector, expected first family in the stack, weight it is used at] */
 const ROLES: Record<string, Array<[string, string, string, number]>> = {
-	"/": [
+	"/2026/": [
 		["wordmark (hero)", ".sh__outline", "DM Sans", 500],
 		["& other stories", ".sh__tagline", "DM Sans", 500],
 		["hero lede", ".sh__sub > :last-child", "DM Sans", 500],
@@ -112,7 +112,7 @@ test("every cut is declared at its real weight, and loads", async ({ page }) => 
 	// loaded by hand — which is exactly why nothing else would notice them going
 	// missing. The weight is the declared one, not a range: a 100–900 face would
 	// answer every request with one file.
-	await page.goto("/");
+	await page.goto("/2026/");
 	await page.waitForFunction(() => document.fonts.status === "loaded", undefined, {
 		timeout: 15_000,
 	});

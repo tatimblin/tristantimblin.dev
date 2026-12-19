@@ -76,7 +76,7 @@ export async function loadHistory(db: DB): Promise<Map<string, HevySet[]>> {
 	return out;
 }
 
-/** The card's JSON, src/data/hevy.json: rules.ts summarise() over D1. */
+/** The card's JSON, src/2026/data/hevy.json: rules.ts summarise() over D1. */
 export async function snapshot(db: DB, now: number) {
 	const today = dayOf(now);
 	const state = await db.prepare("SELECT key, value FROM hevy_state").all<{ key: string; value: string }>();

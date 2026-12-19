@@ -3,7 +3,7 @@ import type { BrowserContext, Page, Route } from "@playwright/test";
 
 /**
  * The cursive card loads <cursive-terminal> from the agent's host
- * (src/widgets/cursive/config.ts's CURSIVE_TERMINAL), and the element then
+ * (src/2026/widgets/cursive/config.ts's CURSIVE_TERMINAL), and the element then
  * talks to the agent. CI must not depend on either, so every context answers
  * both agent hosts here (tests/fixtures/test.ts):
  *   - by default the bundle is tests/fixtures/cursive-terminal-stub.js and an

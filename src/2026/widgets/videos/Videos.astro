@@ -1,0 +1,81 @@
+---
+// Videos — the video carousel adopted into the widget grid as a 1×2 cell in
+// the grid's last column. The carousel's true layout home is this cell; a
+// scroll-driven lift (a CSS scroll-progress animation in ./videos.css) parks it at
+// rest centred in the homepage's opener, the row above
+// (src/2026/HomeLayout.astro), and brings it down into the cell a little
+// faster than the page scrolls. The generic
+// carousel lives in ../../components; this module owns only its grid placement
+// and docking behaviour.
+//
+// The runtime mounts it `eager`, at page load and before every other card: it
+// is on screen from the first frame.
+// `contain="layout"`: the ruler overhangs the cell, which paint containment
+// (content-visibility) would clip.
+//
+// `reveal="eager"`: on screen from
+// the first frame, parked above its cell, so it comes in at once rather than
+// with the row it docks into. NB the reveal writes `translate` while the dock lift writes `transform`
+// — two independent properties, so they compose instead of overwriting each
+// other.
+import Widget from "@whois/design-system/Widget";
+import { WIDGET_COMPACT_MQ, WIDGET_WIDE_MQ } from "@whois/design-system/lib/breakpoints";
+import Deferred from "../../../components/Deferred.astro";
+import VideoCarousel from "../../VideoCarousel.astro";
+import VideoChrome from "./VideoChrome.astro";
+import "./videos.css";
+
+const carousel = {
+	fill: true,
+	rulerSide: "right",
+	xfade: 1600,
+	xfadeMode: "threshold",
+	xfadeLive: true,
+} as const;
+---
+
+<Widget
+	size="1x2"
+	name="videos"
+	load="eager"
+	reveal="eager"
+	contain="layout"
+	class="wx-videos"
+	chrome={false}
+>
+	{/* Clip changes get the threshold transition, so the carousel behaves the
+	    same wherever it appears. No `intro`: the dock is its entrance. */}
+	{/* The tone is tuned once per theme, in src/styles/halftone.css (.wx-videos). */}
+	{/* No card chrome on the Widget: the halftone sits straight on the page,
+	    between the empty bands the chrome will take, and the card it wears once
+	    docked is VideoChrome, an overlay in the carousel's caption slot that
+	    fades in over those bands as the dock ends (./videos.css). */}
+	{/* TWO VARIANTS, one per grid step, each Deferred to the widths that show it
+	    (videos.css): the other is never created, so it costs no WebGL context
+	    and no video download.
+	    Four columns: the date ruler beside the cell, out in the page gutter.
+	    Two columns: a horizontal ruler laid over the footer, one tick per clip
+	    (the even axis: ~28 clips bunched by date would be under 7px each, and
+	    the footer's line says when), usable only once docked (./videos.css,
+	    ./client.ts). Rendered at 1× (the halftone's cost is per pixel) on a
+	    finer lattice, so the picture still reads at a phone tile's width. */}
+	<Deferred media={WIDGET_WIDE_MQ}>
+		<VideoCarousel {...carousel} class="wx-videos__wide" cellSize={5}>
+			{/* What fades on the wide card: the frame and the bands (./videos.css). */}
+			<div slot="caption" class="wx-videos__surface" aria-hidden="true"></div>
+			<VideoChrome slot="caption" />
+		</VideoCarousel>
+	</Deferred>
+	<Deferred media={WIDGET_COMPACT_MQ}>
+		<VideoCarousel
+			{...carousel}
+			class="wx-videos__compact"
+			orientation="horizontal"
+			axis="even"
+			cellSize={4}
+			maxDpr={1}
+		>
+			<VideoChrome slot="caption" scrub />
+		</VideoCarousel>
+	</Deferred>
+</Widget>

@@ -1,4 +1,4 @@
-// The A-List's pure rules, shared by the homepage card (src/widgets/amc) and
+// The A-List's pure rules, shared by the homepage card (src/2026/widgets/amc) and
 // the data Worker (data/src/amc): the eight genre buckets and how a film's
 // genre labels (IMDb's "Animation", Wikidata's "animated feature film", …)
 // fall into one, a film's cache key, and its poster URL. No data imports:

@@ -1,6 +1,6 @@
 /**
  * Hevy's rules: everything that turns Hevy API responses into
- * src/data/hevy.json, kept free of network calls so it can be unit tested
+ * src/2026/data/hevy.json, kept free of network calls so it can be unit tested
  * (rules.test.ts).
  */
 import { FIGURE_GROUPS, PLAN_DAYS } from "@whois/domain/hevy";

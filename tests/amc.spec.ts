@@ -35,7 +35,7 @@ type FilmJson = { n: string; d: string; g: string; h: string; p: string | null; 
 /** The built home page with the card's films rewritten by `edit`. */
 const withFilms = async (page: Page, edit: (films: FilmJson[]) => FilmJson[]) => {
 	await page.route(
-		(url) => url.pathname === "/" && url.origin === new URL(test.info().project.use.baseURL ?? "http://localhost").origin,
+		(url) => url.pathname === "/2026/" && url.origin === new URL(test.info().project.use.baseURL ?? "http://localhost").origin,
 		async (route) => {
 			const res = await route.fetch();
 			const html = (await res.text()).replace(
@@ -57,7 +57,7 @@ const saveData = (page: Page) =>
 const withBookings = async (page: Page) => {
 	await page.route(
 		// The page itself, not another host's root (the player's stream, the agent).
-		(url) => url.pathname === "/" && url.origin === new URL(test.info().project.use.baseURL ?? "http://localhost").origin,
+		(url) => url.pathname === "/2026/" && url.origin === new URL(test.info().project.use.baseURL ?? "http://localhost").origin,
 		async (route) => {
 			const res = await route.fetch();
 			const html = await res.text();
@@ -87,7 +87,7 @@ const withBookings = async (page: Page) => {
 
 const open = async (page: Page, requested?: Set<string>) => {
 	await routePosters(page, requested);
-	await page.goto("/");
+	await page.goto("/2026/");
 	const widget = page.locator(".wx-amc");
 	await widget.waitFor({ state: "attached" });
 	await page.evaluate(() => document.querySelector(".wx-amc")?.scrollIntoView({ block: "center" }));
@@ -188,7 +188,7 @@ test("the fan recycles a few cards, and requests only the posters on it", async 
 	// A long history: the real films padded to 400, each with its own poster.
 	const FILMS = 400;
 	await page.route(
-		(url) => url.pathname === "/" && url.origin === new URL(test.info().project.use.baseURL ?? "http://localhost").origin,
+		(url) => url.pathname === "/2026/" && url.origin === new URL(test.info().project.use.baseURL ?? "http://localhost").origin,
 		async (route) => {
 			const res = await route.fetch();
 			const html = (await res.text()).replace(

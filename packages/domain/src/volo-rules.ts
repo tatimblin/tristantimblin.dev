@@ -1,4 +1,4 @@
-// Volo's pure rules: what the homepage's Volo tile (src/widgets/volo/volo.ts)
+// Volo's pure rules: what the homepage's Volo tile (src/2026/widgets/volo/volo.ts)
 // and the Data Worker's tools (data/src/volo/tools.ts) both say about a
 // season, so the tile and /chat agree. No zod (the homepage imports this);
 // the tools' answer schemas are ./volo.ts.

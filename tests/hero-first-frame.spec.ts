@@ -7,7 +7,7 @@ import { openHome } from "./fixtures/opener";
  * The homepage's opener has no script in its layout: "tristan" is sized to its
  * column from a constant of the face (--sh-wordmark-em), the opener row's height
  * and the parked carousel's lift come from the widget grid's own sizes, and the
- * pin is plain sticky (src/layouts/HomeLayout.astro). So nothing can move once
+ * pin is plain sticky (src/2026/HomeLayout.astro). So nothing can move once
  * a script runs — and these hold it to that:
  *   1. With JavaScript OFF the opener lays out exactly as with it on, within a
  *      pixel (a pixel and a half on phones, where the engine rounds the line
@@ -74,7 +74,7 @@ test.describe("opener first frame", () => {
 
 			const context = await browser.newContext({ viewport: vp, javaScriptEnabled: false });
 			const p = await context.newPage();
-			await p.goto("/");
+			await p.goto("/2026/");
 			const off = await readOpener(p);
 			await context.close();
 

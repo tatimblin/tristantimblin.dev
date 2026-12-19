@@ -1,7 +1,7 @@
 import { test, expect } from "./fixtures/test";
 import type { Locator, Page } from "@playwright/test";
-import { centre, R, spiral, VIEW_W } from "../src/widgets/github/shared";
-import { THEME, THEMES } from "../src/widgets/github/palette";
+import { centre, R, spiral, VIEW_W } from "../src/2026/widgets/github/shared";
+import { THEME, THEMES } from "../src/2026/widgets/github/palette";
 
 /**
  * THE GITHUB CARD. Two years of days as a hex spiral round today, coloured
@@ -30,7 +30,7 @@ const stubGithub = (page: Page) =>
  *  (which use `armed`) and the drift's need the real thing. */
 const open = async (page: Page, { replay = false } = {}) => {
 	await stubGithub(page);
-	await page.goto("/");
+	await page.goto("/2026/");
 	const el = card(page);
 	await el.scrollIntoViewIfNeeded();
 	await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 30_000 });
@@ -53,7 +53,7 @@ const label = (el: Locator) => el.locator("[data-gh-label]");
 const armed = async (page: Page) => {
 	for (let k = 0; k < 5; k++) {
 		if (k) await page.waitForTimeout(1000);
-		await page.goto("/");
+		await page.goto("/2026/");
 		const el = card(page);
 		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 30_000 });
 		// Wait for the reveal's coordinator to decide the card's fate, not just
@@ -74,7 +74,7 @@ const labelText = async (el: Locator) =>
 const prRepo = async (el: Locator, i: number) =>
 	((await el.locator(`a[data-i="${i}"]`).getAttribute("data-repo")) ?? "").toLowerCase();
 
-/** The page's own day data (./src/widgets/github/shared.ts ClientData):
+/** The page's own day data (./src/2026/widgets/github/shared.ts ClientData):
  *  each drawn day's project, as [full name, url, language, swatch, short
  *  name], or null; and the PR days' indexes. */
 type Project = [string, string, string, string, string];
@@ -508,7 +508,7 @@ test.describe("the entrance", () => {
 
 	test("under reduced motion there is no replay", async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: "reduce" });
-		await page.goto("/");
+		await page.goto("/2026/");
 		const el = card(page);
 		await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 30_000 });
 		await el.scrollIntoViewIfNeeded();
@@ -728,7 +728,7 @@ test.describe("without JavaScript", () => {
 
 	test("the stars render, a named link, and the PR days are plain links", async ({ page }) => {
 		await stubGithub(page);
-		await page.goto("/");
+		await page.goto("/2026/");
 		const el = card(page);
 		await expect(label(el)).toBeVisible();
 		expect(await labelText(el)).toMatch(STARS);

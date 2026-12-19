@@ -4,10 +4,10 @@
  * always 22 and 28 days out. Shaped as data/src/amc/api.ts writes amc.json,
  * with the cache entries data/src/amc/enrich.ts would add.
  *
- * Used by src/widgets/amc/amc.test.ts and tests/amc.spec.ts (which swaps it
+ * Used by src/2026/widgets/amc/amc.test.ts and tests/amc.spec.ts (which swaps it
  * into the built page's film list).
  */
-import type { CacheEntry, Movie } from "../../src/widgets/amc/amc";
+import type { CacheEntry, Movie } from "../../src/2026/widgets/amc/amc";
 
 const iso = (today: Date, days: number) => {
 	const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);

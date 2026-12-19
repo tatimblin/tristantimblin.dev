@@ -1,6 +1,6 @@
 // The Spotify live feed, for the now_playing capability: what Tristan is
 // playing, read from the same live feed the homepage's now-playing card opens
-// (src/widgets/now-playing/config.ts). The feed is server-sent events; each
+// (src/lib/spotify.ts). The feed is server-sent events; each
 // message is a JSON snapshot of the player. The tool takes the first one and
 // hangs up. The scrobbler plays no part: it keeps the history.
 

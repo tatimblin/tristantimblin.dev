@@ -1,4 +1,4 @@
-// The snapshot: src/data/volo.json's data, from volo_seasons and volo_games.
+// The snapshot: src/2026/data/volo.json's data, from volo_seasons and volo_games.
 // The nightly's pull formats it (tools/data/lib.ts PULLS) into the committed
 // bytes, so its `-I updated` diff still sees a run that changed nothing.
 

@@ -40,7 +40,7 @@ async function measure(el: Locator) {
 async function openHome(page: Page, theme: "light" | "dark") {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
-	await page.goto("/");
+	await page.goto("/2026/");
 	const grid = page.locator(".wx-videos dotted-grid");
 	await expect(grid).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
 	await page.waitForTimeout(500); // the first frame's one-shot paint

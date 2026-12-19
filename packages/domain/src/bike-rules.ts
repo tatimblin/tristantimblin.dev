@@ -15,7 +15,7 @@ export interface LogDay {
 	seconds: number;
 }
 
-/** src/data/bike-stats.csv (`date,rides,distance,duration`), header and
+/** src/2026/data/bike-stats.csv (`date,rides,distance,duration`), header and
  *  all, into rows sorted by date. Bad lines are skipped. */
 export function parseRides(text: string): LogDay[] {
 	return text

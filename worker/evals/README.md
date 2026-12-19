@@ -105,7 +105,7 @@ Options:
 | `--out file` | (none) | The JSON report: every turn's words, tools, widgets, checks, latency, cost |
 | `--pace-ms` | 7000 | Between requests: the deployed Worker allows 10 a minute per IP. `0` is fine under `--env local` |
 | `--max-requests` | 60 | Refuses a bigger run before asking anything |
-| `--data path\|url` | `src/data/bike-stats.csv` | The ride log the Worker reads. The Data Worker's copy: `--data https://tristantimblin-data.tatimblin.workers.dev/v1/snapshot/bike` |
+| `--data path\|url` | `src/2026/data/bike-stats.csv` | The ride log the Worker reads. The Data Worker's copy: `--data https://tristantimblin-data.tatimblin.workers.dev/v1/snapshot/bike` |
 | `--worker-log file` | (none) | wrangler's output: each turn's real cost, the model that answered, and the Worker's own verdict on its words |
 | `--fail-threshold` | 0.1 | The share of case runs that may fail; any error (no answer, a lost conversation, a limit) fails the run |
 | `--timeout-ms` | 60000 | Per request |

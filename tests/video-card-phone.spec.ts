@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "./fixtures/test";
 import { VIDEOS, dockTravel, openHome } from "./fixtures/opener";
-import clips from "../src/data/video-clips.json" with { type: "json" };
+import clips from "../src/2026/data/video-clips.json" with { type: "json" };
 
 /**
- * THE COMPACT VIDEOS CARD (src/widgets/videos): on a touch phone the footer is a
+ * THE COMPACT VIDEOS CARD (src/2026/widgets/videos): on a touch phone the footer is a
  * scrubber, the ruler laid over it, one tick per clip, over one line that shows
  * the date as a clip changes and held through a scrub, then the location. It
  * takes input only once docked. Real touch through CDP: a vertical pan starting
