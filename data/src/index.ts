@@ -7,11 +7,14 @@
 //   source has an invocation to itself.
 // - RPC: `call(source, tool, input)`, for the /ask Worker and the MCP server
 //   over a service binding. They never get SQL.
-// - fetch(), read-only:
+// - fetch(), read-only but for the webhooks:
 //   GET /v1/<source>/<tool>?...   a tool, for checking by hand
 //   GET /v1/snapshot/<source>     the widget file the site build pulls
 //                                 (JSON, or the source's snapshotType),
 //                                 as the last run stored it
+//   POST /v1/<source>/webhook     a push from outside (hevy's workouts,
+//                                 github's releases): the source checks
+//                                 its own auth, 200 at once, work after
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { due } from "./schedule";

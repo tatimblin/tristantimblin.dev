@@ -38,8 +38,9 @@
 	},
 	// The Spotify scrobbler's plays, over RPC (src/music/scrobbler.ts): music's
 	// only source.
-	// The ask Worker's Moments (worker/src/moments.ts): a saved workout is
-	// posted on /chat unasked. Deploy the ask Worker first.
+	// The ask Worker's Moments (worker/src/moments.ts): a saved workout or a
+	// published release (the hevy and github webhooks) is posted on /chat
+	// unasked. Deploy the ask Worker first.
 	"services": [
 		{ "binding": "SCROBBLER", "service": "spotify-scrobbler", "entrypoint": "Scrobbler" },
 		{ "binding": "ASK", "service": "tristantimblin-ask", "entrypoint": "Moments" }

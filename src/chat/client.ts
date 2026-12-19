@@ -33,7 +33,8 @@ import { liveTracks } from "./live-track";
 import { FIRST_MS, moments, type Moment } from "./moments";
 import { liveMoments, type PushedMoment } from "./live-moments";
 import { track as trackCard, type TrackData } from "@whois/chat-protocol/cards/track";
-import { MOMENTS } from "@whois/chat-protocol/moments";
+import { agoText, MOMENTS } from "@whois/chat-protocol/moments";
+import { stat as statCard, type StatData } from "@whois/chat-protocol/cards/stat";
 import { SPOTIFY_SSE_URL } from "../widgets/now-playing/config";
 
 /** What typed at the prompt clears the screen and the conversation. */
@@ -86,13 +87,19 @@ const feedUrl = () => {
 	return typeof t === "string" ? t : null;
 };
 /** The tool line each pushed moment's card is drawn under, as if asked. */
-const TOOL_LINES: Record<string, { name: string; args: Record<string, string> }> = { workout: { name: "lifting", args: { view: "session" } } };
+const TOOL_LINES: Record<string, { name: string; args: Record<string, string> }> = {
+	workout: { name: "lifting", args: { view: "session" } },
+	release: { name: "code", args: { view: "releases" } },
+};
 
-/** A pushed card's "just finished" line, as of now, not when it was sent. */
+/** A pushed card's "just finished" line, or a release's "released 2 hours
+ *  ago", as of now, not when it was sent. */
 const asOfNow = (m: PushedMoment) => {
 	const data = m.widget.data as { live?: { endedMinutesAgo: number } } | undefined;
 	const hold = (MOMENTS[m.kind] as { holdMs?: number }).holdMs ?? 0;
-	const ago = Math.floor((hold - (m.until - performance.now())) / 60_000);
+	const agoMs = hold - (m.until - performance.now());
+	if (m.kind === "release" && m.widget.kind === "stat") return { ...m.widget, ...statCard.make({ ...(m.widget.data as StatData), caption: `released ${agoText(agoMs)}` }) };
+	const ago = Math.floor(agoMs / 60_000);
 	return data?.live ? { ...m.widget, data: { ...data, live: { endedMinutesAgo: Math.min(59, Math.max(0, ago)) } } } : m.widget;
 };
 

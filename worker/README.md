@@ -24,7 +24,12 @@ in the opening (its first suggestion) and a line in help and the prompt.
   workout once saved, else that weekday's usual), `session`, `focus`,
   `progress`.
 - **code**: GitHub contributions or active days in a week or a rolling 7 or
-  30 days, a `tally@1` card, from the Data Worker's github tools.
+  30 days, a `tally@1` card, from the Data Worker's github tools; views
+  `days`, `trend`, `projects`, `languages`, and `releases` (his public
+  repositories' GitHub releases, newest first, a `list@1`). A release just
+  published is also a moment (`src/moments.ts` `release()`, called by the
+  Data Worker's GitHub webhook): a `stat@1` card, posted unasked for 12
+  hours, replaced by a newer one.
 - **movies**: what he's booked to see or has seen at AMC, a `film@1` card a
   film, from the Data Worker's amc tools.
 - **softball**: his Volo softball (softball only, as the homepage's tile),

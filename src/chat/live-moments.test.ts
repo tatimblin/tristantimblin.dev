@@ -27,7 +27,19 @@ describe("readMoments", () => {
 	});
 });
 
+const STAT = { kind: "stat", v: 1, text: "release", data: { name: "github", title: "GitHub · new release", display: "v0.1.6", unit: "dotgrid", caption: "released just now" } };
+const release = (key: string, at: number) => ({ kind: "release", key, at, leftMs: 60_000, widget: STAT });
+
 describe("liveMoments", () => {
+	test("a newer release replaces the older one; other kinds stay", () => {
+		const ws = fakeSocket();
+		const feed = liveMoments({ url: "wss://w/live", signal: new AbortController().signal, now: () => 0, connect: () => ws as unknown as WebSocket });
+		feed.open();
+		ws.send({ moments: [LIFT, release("release:a@v1", 1)] });
+		ws.send({ moments: [release("release:b@v2", 2)] });
+		expect(feed.alive().map((m) => m.key)).toEqual(["workout:a", "release:b@v2"]);
+	});
+
 	test("opened: settled once it answers; alive until its time is up", () => {
 		let t = 0;
 		const ws = fakeSocket();

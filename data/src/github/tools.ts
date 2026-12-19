@@ -5,7 +5,8 @@
 
 import { addDays, localDate } from "@whois/domain/time";
 import type { DB } from "../db";
-import { wholeNumber } from "../source";
+import { wholeNumber, type Ctx } from "../source";
+import { version } from "./releases";
 
 const dayBefore = (date: string, n: number) => addDays(date, -n);
 
@@ -185,4 +186,35 @@ export async function githubUpstream(db: DB, input: { limit?: unknown }) {
 		.bind(await login(db), limit)
 		.all<{ repo: string; number: number; url: string; occurred_at: number }>();
 	return { pulls: results.map((r) => ({ date: localDate(new Date(r.occurred_at * 1000)), repo: r.repo, number: r.number, url: r.url })) };
+}
+
+/** His public repositories' releases, newest first (default 10, up to 20),
+ *  over the last `days` days (up to 366, through today) if given: each
+ *  one's day, repository (owner/name and its name), tag, version (the tag
+ *  without a crate prefix: "v0.15.2"), title, URL, language and when.
+ *  One a repository a day (releases.ts). `from` the window's first day
+ *  (null without one), `through` the newest release's day (null: none). */
+export async function githubReleases(db: DB, input: { limit?: unknown; days?: unknown }, ctx: Ctx) {
+	const limit = wholeNumber(input.limit, "limit", { max: 20, dflt: 10 });
+	const days = input.days === undefined || input.days === "" ? null : wholeNumber(input.days, "days", { max: 366, dflt: 30 });
+	const from = days === null ? null : dayBefore(localDate(new Date(ctx.now * 1000)), days - 1);
+	const { results } = await db
+		.prepare("SELECT repo, day, tag, name, url, published_at, lang FROM github_releases WHERE ?1 IS NULL OR day >= ?1 ORDER BY published_at DESC, repo LIMIT ?2")
+		.bind(from, limit)
+		.all<{ repo: string; day: string; tag: string; name: string | null; url: string; published_at: number; lang: string | null }>();
+	return {
+		from,
+		through: results[0]?.day ?? null,
+		releases: results.map((r) => ({
+			date: r.day,
+			repo: r.repo,
+			name: r.repo.split("/").pop()!,
+			tag: r.tag,
+			version: version(r.tag),
+			title: r.name,
+			url: r.url,
+			language: r.lang,
+			publishedAt: new Date(r.published_at * 1000).toISOString(),
+		})),
+	};
 }

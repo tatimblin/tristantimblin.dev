@@ -92,3 +92,31 @@ export const GithubStars = z.object({
 export const GithubUpstream = z.object({
 	pulls: z.array(z.object({ date: IsoDay, repo: z.string(), number: z.number().int(), url: z.string() })),
 });
+
+/** github `releases({ limit, days })`: his PUBLIC repositories' releases,
+ *  newest first, one a repository a day. Nothing stored: no releases,
+ *  `through` null. */
+export const GithubReleases = z.object({
+	/** The window's first day; null without a window. */
+	from: IsoDay.nullable(),
+	/** The newest release's day. */
+	through: IsoDay.nullable(),
+	releases: z.array(
+		z.object({
+			/** The Pacific day it was published. */
+			date: IsoDay,
+			/** owner/name, and its name alone. */
+			repo: z.string(),
+			name: z.string(),
+			tag: z.string(),
+			/** The tag without a crate prefix: "v0.15.2" for "sonos-sdk-v0.15.2". */
+			version: z.string(),
+			/** The release's title, if it has one. */
+			title: z.string().nullable(),
+			url: z.string().url(),
+			language: z.string().nullable(),
+			publishedAt: z.string().datetime(),
+		}),
+	),
+});
+export type GithubReleases = z.infer<typeof GithubReleases>;

@@ -107,6 +107,8 @@ describe("code", () => {
 			["how much have you coded over the last year?", "trend"],
 			["what have you been coding on lately?", "projects"],
 			["what languages do you code in most?", "languages"],
+			["what have you shipped lately?", "releases"],
+			["Any new releases?", "releases"],
 		] as const)
 			expect(REGISTRY.suggestion(q, "2026-12-12")).toMatchObject({ calls: [{ name: "code", input: { view, weeks: null } }] });
 		// Months, gym measures, stars, more than a year: not a call.
@@ -237,6 +239,52 @@ describe("code views", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 
+	test("releases: the latest 10, newest first, dated, each linked to its release, its version dim", async () => {
+		const o = await view({ view: "releases" });
+		expect(o.calls).toEqual([{ source: "github", tool: "releases", input: { limit: 10 } }]);
+		expect(o.widgets.map((w) => w.kind)).toEqual(["list"]);
+		expect(valid(o.widgets)).toBe(true);
+		expect(data<unknown>(o)).toEqual({
+			name: "github",
+			title: "GitHub · releases",
+			items: [
+				{ label: "Dec 15 · dotgrid", detail: "v0.1.6", href: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.6" },
+				{ label: "Dec 9 · sub-human", detail: "v0.8.0", href: "https://github.com/tatimblin/sub-human/releases/tag/v0.8.0" },
+				// A crate's tag, shown without its crate.
+				{ label: "Nov 28 · sonos-sdk", detail: "v0.15.2", href: "https://github.com/tatimblin/sonos-sdk/releases/tag/sonos-sdk-v0.15.2" },
+				{ label: "Nov 8 · dotgrid", detail: "v0.1.5", href: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.5" },
+			],
+			caption: "Nov 8 – Dec 15",
+		});
+		expect(o.text).toBe("My latest release is dotgrid v0.1.6, on Dec 15.");
+		const model = JSON.parse(o.content).data;
+		expect(model.releases[2]).toMatchObject({ repo: "sonos-sdk", version: "v0.15.2", tag: "sonos-sdk-v0.15.2", language: "Rust" });
+		expect(model.note).toContain("Private repositories never appear");
+		expect(grounded(o)).toEqual([]);
+	});
+
+	test("releases over a window: those in it, and how many", async () => {
+		const o = await view({ view: "releases", weeks: 2 });
+		expect(o.calls).toEqual([{ source: "github", tool: "releases", input: { days: 14, limit: 20 } }]);
+		expect(data<{ title: string; items: { label: string }[]; caption: string }>(o)).toMatchObject({
+			title: "GitHub · releases, last 2 weeks",
+			items: [{ label: "Dec 15 · dotgrid" }, { label: "Dec 9 · sub-human" }],
+			caption: "Dec 5 – Dec 18",
+		});
+		expect(o.text).toBe("I've published 2 releases in the last 2 weeks, the latest dotgrid v0.1.6 on Dec 15.");
+		expect(grounded(o)).toEqual([]);
+	});
+
+	test("releases with none: no card, and why", async () => {
+		const empty = await view({ view: "releases" }, ["github.releases"]);
+		expect(empty.widgets).toEqual([]);
+		expect(empty.text).toBe("My GitHub release log is empty right now.");
+		expect(JSON.parse(empty.content).data).toMatchObject({ view: "releases", card: null, note: expect.stringContaining("No card") });
+		const quiet = await view({ view: "releases", weeks: 1 }, ["github.releases"]);
+		expect(quiet.text).toBe("I haven't published a release in the last week.");
+		expect(quiet.widgets).toEqual([]);
+	});
+
 	test("an empty log: no card, a plain sentence, for every view", async () => {
 		const empty = ["github.days", "github.streaks", "github.projects", "github.languages"];
 		for (const v of ["days", "trend", "projects", "languages"]) {
@@ -258,7 +306,7 @@ describe("code views", () => {
 	});
 
 	test("no Data Worker: it can't reach it, no card, for every view", async () => {
-		for (const v of ["days", "trend", "projects", "languages"]) {
+		for (const v of ["days", "trend", "projects", "languages", "releases"]) {
 			const o = await REGISTRY.run(REGISTRY.call("code", { view: v }, FRIDAY)!, { load: memoryLoader(() => ""), today: FRIDAY });
 			expect(o.ok).toBe(false);
 			expect(o.text).toBe("I can't reach my GitHub log right now.");
@@ -271,6 +319,8 @@ describe("code views", () => {
 		const asked = (input: Record<string, unknown>) => cap.followups!(REGISTRY.call("code", input, FRIDAY)!.input as never, null, FRIDAY).map((q) => q.label);
 		expect(asked({ view: "projects" })).not.toContain("what have you been coding on lately?");
 		expect(asked({ view: "projects" })).toContain("what languages do you code in most?");
+		expect(asked({ view: "projects" })).toContain("what have you shipped lately?");
+		expect(asked({ view: "releases" })).not.toContain("any new releases?");
 		expect(asked({ view: "count", measure: "contributions", period: "this_week" })).not.toContain("how many GitHub contributions this week?");
 		expect(asked({ view: "count", measure: "contributions", period: "this_week" })).toContain("how many GitHub contributions in the last 30 days?");
 	});

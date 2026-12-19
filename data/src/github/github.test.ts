@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import { testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
-import { GithubContributions, GithubDays, GithubLanguages, GithubProjects, GithubStars, GithubStreaks, GithubUpstream } from "@whois/domain/github";
+import { GithubContributions, GithubDays, GithubLanguages, GithubProjects, GithubReleases, GithubStars, GithubStreaks, GithubUpstream } from "@whois/domain/github";
 import { client } from "./api";
+import { releasesOf } from "./collect";
 import { github } from "./index";
 import { DAYS, snapshot } from "./read";
 import { summarise } from "./summarise";
-import { githubContributions, githubDays, githubLanguages, githubProjects, githubStars, githubStreaks, githubUpstream } from "./tools";
+import { better, signed, storeReleases, version, type Release } from "./releases";
+import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStars, githubStreaks, githubUpstream } from "./tools";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
@@ -50,6 +52,8 @@ const TS = { name: "TypeScript", color: "#3178c6" };
 const GO = { name: "Go", color: "#00ADD8" };
 const c = (occurredAt: string, commitCount: number) => ({ occurredAt, commitCount });
 const page = (nodes: unknown[], next: string | null = null) => ({ pageInfo: { hasNextPage: !!next, endCursor: next ?? "end" }, nodes });
+/** A release node, as the stars query reads it. */
+const rel = (repo: string, tagName: string, publishedAt: string | null, isDraft = false) => ({ tagName, name: null, url: `https://github.com/${repo}/releases/tag/${tagName}`, publishedAt, isDraft });
 
 /** The GraphQL API, as the fixtures hold it: the past year (paged once),
  *  the year before, and the stars (two pages). */
@@ -97,8 +101,34 @@ function fakeGitHub(opts: { empty?: boolean; drop?: boolean } = {}) {
 		},
 	});
 	const starPages = [
-		{ pageInfo: { hasNextPage: true, endCursor: "s1" }, nodes: [{ nameWithOwner: `${ME}/public-site`, url: `https://github.com/${ME}/public-site`, primaryLanguage: TS, stargazerCount: 30 }] },
-		{ pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ nameWithOwner: `${ME}/old-go`, url: `https://github.com/${ME}/old-go`, primaryLanguage: GO, stargazerCount: 8 }] },
+		{
+			pageInfo: { hasNextPage: true, endCursor: "s1" },
+			nodes: [
+				{
+					nameWithOwner: `${ME}/public-site`,
+					url: `https://github.com/${ME}/public-site`,
+					isPrivate: false,
+					primaryLanguage: TS,
+					stargazerCount: 30,
+					// A draft is never kept.
+					releases: { nodes: [rel(`${ME}/public-site`, "v2.0.0", null, true), rel(`${ME}/public-site`, "v1.1.0", "2026-12-10T20:00:00Z"), rel(`${ME}/public-site`, "v1.0.0", "2026-11-02T18:00:00Z")] },
+				},
+			],
+		},
+		{
+			pageInfo: { hasNextPage: false, endCursor: null },
+			nodes: [
+				{
+					nameWithOwner: `${ME}/old-go`,
+					url: `https://github.com/${ME}/old-go`,
+					isPrivate: false,
+					primaryLanguage: GO,
+					stargazerCount: 8,
+					// Two crates tagged the same day: the repository's own is kept.
+					releases: { nodes: [rel(`${ME}/old-go`, "go-api-v0.3.0", "2026-12-05T19:01:00Z"), rel(`${ME}/old-go`, "old-go-v0.3.0", "2026-12-05T19:00:00Z")] },
+				},
+			],
+		},
 	];
 	const fetcher = (async (_url: string, init: RequestInit) => {
 		const { query, variables } = JSON.parse(String(init.body));
@@ -311,6 +341,7 @@ describe("the Worker", () => {
 		expect(await worker.call("github", "languages", { days: 12 })).toEqual(await githubLanguages(db, { days: 12 }));
 		expect(await worker.call("github", "stars", { limit: 1 })).toEqual(await githubStars(db, { limit: 1 }));
 		expect(await worker.call("github", "upstream", { limit: 1 })).toEqual(await githubUpstream(db, { limit: 1 }));
+		expect((await worker.call("github", "releases", { limit: 1 })) as unknown).toMatchObject({ releases: [{ tag: "v1.1.0" }] });
 		expect((await worker.fetch(new Request("https://d/v1/github/contributions?days=nope"))).status).toBe(400);
 	});
 });
@@ -335,6 +366,180 @@ describe("contract", () => {
 			}
 			GithubStars.parse(await githubStars(db, { limit: "20" }));
 			GithubUpstream.parse(await githubUpstream(db, {}));
+			for (const input of [{}, { days: "7" }, { limit: "1" }]) {
+				const r = await githubReleases(db, input, { now: NOW });
+				expect(GithubReleases.parse(r)).toEqual(r);
+			}
 		}
+	});
+});
+
+const rows = (db: ReturnType<typeof testDB>) => db.sqlite.query("SELECT repo, day, tag, url, published_at, lang FROM github_releases ORDER BY published_at").all();
+
+describe("releases", () => {
+	test("the daily run keeps the public repositories' published releases, one a repository a day, and backfills once", async () => {
+		const db = testDB();
+		const first = await runOnce(db);
+		const releasesAsked = (calls: typeof first.calls) => calls.filter((c) => c.query.includes("repositories(")).map((c) => c.variables.releases);
+		// Nothing stored yet: further back, on both pages of the one query.
+		expect(releasesAsked(first.calls)).toEqual([50, 50]);
+		expect(first.note).toBe("5 requests");
+		const kept = [
+			{ repo: `${ME}/public-site`, day: "2026-11-02", tag: "v1.0.0", url: `https://github.com/${ME}/public-site/releases/tag/v1.0.0`, published_at: Date.parse("2026-11-02T18:00:00Z") / 1000, lang: "TypeScript" },
+			// Two crates the same day: the repository's own tag, not the later one.
+			{ repo: `${ME}/old-go`, day: "2026-12-05", tag: "old-go-v0.3.0", url: `https://github.com/${ME}/old-go/releases/tag/old-go-v0.3.0`, published_at: Date.parse("2026-12-05T19:00:00Z") / 1000, lang: "Go" },
+			{ repo: `${ME}/public-site`, day: "2026-12-10", tag: "v1.1.0", url: `https://github.com/${ME}/public-site/releases/tag/v1.1.0`, published_at: Date.parse("2026-12-10T20:00:00Z") / 1000, lang: "TypeScript" },
+		];
+		expect(rows(db)).toEqual(kept);
+		// Then only the newest few, and the same rows.
+		const again = await runOnce(db);
+		expect(releasesAsked(again.calls)).toEqual([10, 10]);
+		expect(rows(db)).toEqual(kept);
+	});
+
+	test("never a private repository's, someone else's, a draft's or an unpublished one's", () => {
+		const r = (nameWithOwner: string, isPrivate: boolean | undefined, nodes: unknown[]) => ({ nameWithOwner, isPrivate, stargazerCount: 0, primaryLanguage: null, releases: { nodes } }) as never;
+		const ok = rel(`${ME}/a`, "v1", "2026-12-01T00:00:00Z");
+		expect(
+			releasesOf([r(`${ME}/secret`, true, [ok]), r(`${ME}/unknown`, undefined, [ok]), r("corp/thing", false, [ok]), r(`${ME}/a`, false, [rel(`${ME}/a`, "v2", "2026-12-02T00:00:00Z", true), rel(`${ME}/a`, "v3", null), ok])], ME).map((x) => x.tag),
+		).toEqual(["v1"]);
+	});
+
+	test("the version is the tag without a crate prefix; the repository's own tag wins a day", () => {
+		expect(["sonos-sdk-v0.15.2", "sonos-api-v0.15.2", "v0.1.6", "0.8.0", "v1.2.0-rc.1", "release-2026.1"].map(version)).toEqual(["v0.15.2", "v0.15.2", "v0.1.6", "0.8.0", "v1.2.0-rc.1", "2026.1"]);
+		const at = (tag: string, publishedAt = 100): Release => ({ repo: "tatimblin/sonos-sdk", tag, name: null, url: "https://x", publishedAt, lang: null });
+		expect(better(at("sonos-sdk-v0.15.2"), at("sonos-api-v0.15.2", 200))).toBeGreaterThan(0);
+		expect(better(at("sonos-api-v0.15.2", 200), at("sonos-sdk-v0.15.2"))).toBeLessThan(0);
+		expect(better(at("v2", 200), at("v1"))).toBeGreaterThan(0);
+	});
+
+	test("the tool: newest first, capped, in a window; nothing stored is no releases", async () => {
+		const db = testDB();
+		await runOnce(db);
+		const all = await githubReleases(db, {}, { now: NOW });
+		expect(all).toMatchObject({ from: null, through: "2026-12-10" });
+		expect(all.releases.map((r) => [r.date, r.name, r.version])).toEqual([
+			["2026-12-10", "public-site", "v1.1.0"],
+			["2026-12-05", "old-go", "v0.3.0"],
+			["2026-11-02", "public-site", "v1.0.0"],
+		]);
+		expect(all.releases[1]).toEqual({
+			date: "2026-12-05",
+			repo: `${ME}/old-go`,
+			name: "old-go",
+			tag: "old-go-v0.3.0",
+			version: "v0.3.0",
+			title: null,
+			url: `https://github.com/${ME}/old-go/releases/tag/old-go-v0.3.0`,
+			language: "Go",
+			publishedAt: "2026-12-05T19:00:00.000Z",
+		});
+		expect((await githubReleases(db, { limit: "1" }, { now: NOW })).releases).toHaveLength(1);
+		// The last 7 days through Dec 12: from Dec 6.
+		const week = await githubReleases(db, { days: "7" }, { now: NOW });
+		expect([week.from, week.releases.map((r) => r.tag)]).toEqual(["2026-12-06", ["v1.1.0"]]);
+		expect(await githubReleases(testDB(), {}, { now: NOW })).toEqual({ from: null, through: null, releases: [] });
+		for (const bad of [{ limit: "0" }, { days: "x" }]) await expect(githubReleases(db, bad, { now: NOW })).rejects.toBeInstanceOf(BadInput);
+	});
+});
+
+describe("the release webhook", () => {
+	const SECRET = "a-long-random-test-secret";
+	const enc = new TextEncoder();
+	async function sign(body: string, secret = SECRET) {
+		const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+		const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(body)));
+		return `sha256=${[...mac].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+	}
+	const payload = (o: { action?: string; repo?: string; tag?: string; private?: boolean; draft?: boolean; at?: string } = {}) => {
+		const repo = o.repo ?? "tatimblin/dotgrid";
+		const tag = o.tag ?? "v0.1.6";
+		return JSON.stringify({
+			action: o.action ?? "published",
+			release: { tag_name: tag, name: tag, html_url: `https://github.com/${repo}/releases/tag/${tag}`, published_at: o.at ?? "2026-12-16T03:00:00Z", draft: o.draft ?? false },
+			repository: { full_name: repo, private: o.private ?? false, language: "JavaScript", owner: { login: repo.split("/")[0] } },
+		});
+	};
+	/** POSTs a delivery; returns the response, the work handed to waitUntil
+	 *  done, and how often the moment was asked for. */
+	async function deliver(db: ReturnType<typeof testDB>, body: string, o: { event?: string; sig?: string | null; secret?: string | null; askFails?: boolean } = {}) {
+		const work: Promise<unknown>[] = [];
+		let asked = 0;
+		const ASK = { release: async () => (asked++, o.askFails ? Promise.reject(new Error("down")) : true) };
+		const env = { DB: db, ASK, ...(o.secret === null ? {} : { GITHUB_WEBHOOK_SECRET: o.secret ?? SECRET }) } as unknown as Env;
+		const worker = new Data({ waitUntil: (p: Promise<unknown>) => work.push(p) } as never, env);
+		const headers: Record<string, string> = { "content-type": "application/json", "x-github-event": o.event ?? "release" };
+		const sig = o.sig === undefined ? await sign(body) : o.sig;
+		if (sig !== null) headers["x-hub-signature-256"] = sig;
+		const res = await worker.fetch(new Request("https://d/v1/github/webhook", { method: "POST", headers, body }));
+		await Promise.all(work);
+		return { status: res.status, text: await res.text(), asked };
+	}
+
+	test("a signed, published release of his public repository: 200 at once, stored, and the moment asked for", async () => {
+		const db = testDB();
+		expect(await deliver(db, payload())).toEqual({ status: 200, text: "OK", asked: 1 });
+		expect(rows(db)).toEqual([{ repo: "tatimblin/dotgrid", day: "2026-12-15", tag: "v0.1.6", url: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.6", published_at: Date.parse("2026-12-16T03:00:00Z") / 1000, lang: "JavaScript" }]);
+	});
+
+	test("a bad or missing signature, or no secret set: 401, nothing stored", async () => {
+		const db = testDB();
+		const body = payload();
+		for (const o of [{ sig: await sign(body, "another-secret") }, { sig: "sha256=deadbeef" }, { sig: (await sign(body)).replace("sha256=", "sha1=") }, { sig: null }, { secret: null }, { secret: "" }])
+			expect(await deliver(db, body, o), JSON.stringify(o)).toMatchObject({ status: 401, asked: 0 });
+		// Signed for another body.
+		expect(await deliver(db, payload({ tag: "v9" }), { sig: await sign(body) })).toMatchObject({ status: 401 });
+		expect(rows(db)).toEqual([]);
+	});
+
+	test("signature checking: the HMAC of the raw body, hex either case", async () => {
+		const body = enc.encode(payload()).buffer as ArrayBuffer;
+		const sig = await sign(payload());
+		expect(await signed(SECRET, body, sig)).toBe(true);
+		expect(await signed(SECRET, body, sig.toUpperCase().replace("SHA256=", "sha256="))).toBe(true);
+		expect(await signed("", body, sig)).toBe(false);
+		expect(await signed(SECRET, body, null)).toBe(false);
+	});
+
+	test("a ping, another event or action, a draft, a private or someone else's repository: 200, ignored", async () => {
+		const db = testDB();
+		expect(await deliver(db, JSON.stringify({ zen: "Keep it logically awesome.", hook_id: 1 }), { event: "ping" })).toEqual({ status: 200, text: "OK", asked: 0 });
+		expect(await deliver(db, payload(), { event: "push" })).toMatchObject({ status: 200, asked: 0 });
+		for (const action of ["created", "edited", "deleted", "released", "prereleased", "unpublished"]) expect(await deliver(db, payload({ action }))).toMatchObject({ status: 200, asked: 0 });
+		expect(await deliver(db, payload({ draft: true }))).toMatchObject({ status: 200, asked: 0 });
+		expect(await deliver(db, payload({ repo: "tatimblin/painterly-scene", private: true }))).toMatchObject({ status: 200, asked: 0 });
+		expect(await deliver(db, payload({ repo: "someone/else" }))).toMatchObject({ status: 200, asked: 0 });
+		expect(await deliver(db, "not json")).toMatchObject({ status: 200, asked: 0 });
+		expect(rows(db)).toEqual([]);
+	});
+
+	test("the same delivery twice: the same row", async () => {
+		const db = testDB();
+		await deliver(db, payload());
+		const once = rows(db);
+		await deliver(db, payload());
+		expect(rows(db)).toEqual(once);
+	});
+
+	test("two crates tagged the same day, either order: the repository's own tag is kept", async () => {
+		for (const order of [
+			["sonos-api-v0.15.2", "sonos-sdk-v0.15.2"],
+			["sonos-sdk-v0.15.2", "sonos-api-v0.15.2"],
+		]) {
+			const db = testDB();
+			for (const [i, tag] of order.entries()) await deliver(db, payload({ repo: "tatimblin/sonos-sdk", tag, at: `2026-12-16T03:0${i}:00Z` }));
+			expect((rows(db) as { tag: string }[]).map((r) => r.tag)).toEqual(["sonos-sdk-v0.15.2"]);
+			expect((await githubReleases(db, {}, { now: NOW })).releases[0]).toMatchObject({ name: "sonos-sdk", version: "v0.15.2" });
+		}
+	});
+
+	test("still 200 when the moment can't be posted (a non-200 would get the hook disabled)", async () => {
+		const db = testDB();
+		expect(await deliver(db, payload(), { askFails: true })).toMatchObject({ status: 200, asked: 1 });
+		expect(rows(db)).toHaveLength(1);
+	});
+
+	test("storeReleases with nothing to store writes nothing", async () => {
+		expect(await storeReleases(testDB(), [])).toBe(0);
 	});
 });

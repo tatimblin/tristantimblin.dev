@@ -354,6 +354,19 @@ test.describe("/chat", () => {
 		await expect(turns(page).nth(0).locator(".chat-text").last()).not.toContainText(/sore/i);
 	});
 
+	test("what have you shipped, typed: free, the releases newest first, each dated and linked to its release", async ({ page }) => {
+		await open(page);
+		await input(page).fill("what have you shipped lately?");
+		await input(page).press("Enter");
+		const card = widget(page, /^GitHub · releases/);
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		await expect(card).toHaveAttribute("data-kind", "list@1");
+		const first = card.getByRole("link", { name: /^[A-Z][a-z]{2} \d{1,2} · dotgrid/ }).first();
+		await expect(first).toHaveAttribute("href", "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.6");
+		await expect(card).toContainText("v0.15.2");
+		await expect(card).not.toContainText("sonos-sdk-v0.15.2");
+	});
+
 	test("a lift, typed: free, the muscle figure lit with its estimated max and line", async ({ page }) => {
 		await open(page);
 		await input(page).fill("what's your bench?");
