@@ -462,10 +462,12 @@ test.describe("/txt/", () => {
 				const g = await geometry(page);
 				expect(Math.abs(g.bodies[0] - g.open), how).toBeLessThanOrEqual(1);
 			};
-			// The client router, from the homepage and from a post.
-			await page.goto("/");
+			// The client router, from the homepage (the chat, whose header a
+			// phone doesn't show, so /about/ there) and from a post.
+			const from = width < 640 ? "/about/" : "/";
+			await page.goto(from);
 			await writing.click();
-			await arrived("from / by the header link");
+			await arrived(`from ${from} by the header link`);
 			await page.goto(NO_H2S);
 			await writing.click();
 			await arrived("from a post by the header link");

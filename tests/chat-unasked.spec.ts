@@ -87,7 +87,7 @@ test.describe("/chat's unasked moments", () => {
 	test("a workout saved mid-visit posts below the playing track", async ({ page }) => {
 		await stream(page, {});
 		const push = await moments(page);
-		await page.goto("/chat/");
+		await page.goto("/");
 		await expect(log(page).getByRole("figure", { name: "spotify · now playing" })).toBeVisible({ timeout: 15_000 });
 		push([LIFT]);
 		const gym = log(page).getByRole("figure", { name: "gym · today" });
@@ -101,7 +101,7 @@ test.describe("/chat's unasked moments", () => {
 	test("a release just published posts over music, as of now, under the code tool's line", async ({ page }) => {
 		await stream(page, {});
 		await moments(page, [RELEASE]);
-		await page.goto("/chat/");
+		await page.goto("/");
 		const card = log(page).getByRole("figure", { name: "GitHub · new release" });
 		await expect(card).toBeVisible({ timeout: 15_000 });
 		await expect(card).toContainText("v0.1.6");
@@ -117,7 +117,7 @@ test.describe("/chat's unasked moments", () => {
 	test("a workout saved over a release showing: the workout posts below it", async ({ page }) => {
 		await stream(page, null);
 		const push = await moments(page, [RELEASE]);
-		await page.goto("/chat/");
+		await page.goto("/");
 		await expect(log(page).getByRole("figure", { name: "GitHub · new release" })).toBeVisible({ timeout: 15_000 });
 		push([LIFT]);
 		await expect(log(page).getByRole("figure", { name: "gym · today" })).toBeVisible({ timeout: 10_000 });
@@ -127,7 +127,7 @@ test.describe("/chat's unasked moments", () => {
 	test("music waits behind a workout: only the workout posts", async ({ page }) => {
 		await stream(page, {});
 		await moments(page, [LIFT]);
-		await page.goto("/chat/");
+		await page.goto("/");
 		await expect(log(page).getByRole("figure", { name: "gym · today" })).toBeVisible({ timeout: 15_000 });
 		await page.waitForTimeout(4_000);
 		await expect(turns(page)).toHaveCount(1);
@@ -136,7 +136,7 @@ test.describe("/chat's unasked moments", () => {
 	test("posts the playing track once, with no question, after a few quiet seconds", async ({ page }) => {
 		await stream(page, {});
 		await moments(page);
-		await page.goto("/chat/");
+		await page.goto("/");
 		const card = log(page).getByRole("figure", { name: "spotify · now playing" });
 		await expect(card).toBeVisible({ timeout: 15_000 });
 		await expect(turns(page)).toHaveCount(1);
@@ -151,7 +151,7 @@ test.describe("/chat's unasked moments", () => {
 	test("posts nothing while nothing is playing", async ({ page }) => {
 		await stream(page, { playing: false });
 		await moments(page);
-		await page.goto("/chat/");
+		await page.goto("/");
 		await page.waitForTimeout(6_000);
 		await expect(turns(page)).toHaveCount(0);
 	});

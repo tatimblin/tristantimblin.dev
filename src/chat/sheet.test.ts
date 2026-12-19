@@ -19,24 +19,26 @@ describe("the sheet's paths", () => {
 		expect(articleSlug("/chat/subhumans/")).toBe("subhumans");
 		expect(articleSlug("/chat/")).toBeNull();
 		expect(articleSlug("/txt/subhumans/")).toBeNull();
-		expect(isChat("/chat/")).toBe(true);
+		expect(isChat("/")).toBe(true);
+		expect(isChat("/chat/")).toBe(false);
+		expect(isChat("/2026/")).toBe(false);
 		expect(isChat("/chat/subhumans/")).toBe(false);
 		expect(isWriting("/chat/writing/")).toBe(true);
 		expect(articleSlug("/chat/writing/")).toBeNull();
 		expect(isTray("/chat/writing/")).toBe(true);
 		expect(isTray("/chat/subhumans/")).toBe(true);
-		expect(isTray("/chat/")).toBe(false);
+		expect(isTray("/")).toBe(false);
 		expect(isTray("/txt/")).toBe(false);
 	});
 	test("the moves, by their two ends alone", () => {
-		expect(sheetMove(at("/chat/"), at("/chat/subhumans/"))).toBe("up");
-		expect(sheetMove(at("/chat/subhumans/"), at("/chat/"))).toBe("down");
-		expect(sheetMove(at("/"), at("/chat/subhumans/"))).toBeNull();
+		expect(sheetMove(at("/"), at("/chat/subhumans/"))).toBe("up");
+		expect(sheetMove(at("/chat/subhumans/"), at("/"))).toBe("down");
+		expect(sheetMove(at("/2026/"), at("/chat/subhumans/"))).toBeNull();
 		expect(sheetMove(at("/chat/subhumans/"), at("/txt/subhumans/"))).toBeNull();
-		expect(sheetMove(at("/chat/"), at("/txt/subhumans/"))).toBeNull();
+		expect(sheetMove(at("/"), at("/txt/subhumans/"))).toBeNull();
 		// The tray up over the chat, and back down to it.
-		expect(sheetMove(at("/chat/"), at("/chat/writing/"))).toBe("up");
-		expect(sheetMove(at("/chat/writing/"), at("/chat/"))).toBe("down");
+		expect(sheetMove(at("/"), at("/chat/writing/"))).toBe("up");
+		expect(sheetMove(at("/chat/writing/"), at("/"))).toBe("down");
 		// Inside the open tray: a post picked from the index is a plain swap.
 		expect(sheetMove(at("/chat/writing/"), at("/chat/subhumans/"))).toBeNull();
 		expect(sheetMove(at("/chat/writing/"), at("/txt/"))).toBeNull();

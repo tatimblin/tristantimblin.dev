@@ -5,7 +5,7 @@ import { test, expect } from "./fixtures/test";
  *
  * DM Sans (400 / 500 / 700) is the interface, the headings and the hero; Roboto
  * Mono (400 / 500) is reading text and code; Space Mono (400) is the
- * terminal, /chat's voice. Each cut ships as a latin and
+ * terminal, the chat's voice. Each cut ships as a latin and
  * a latin-ext woff2, @font-face'd in src/styles/fonts.css with its real weight
  * (not the 100–900 axis), so a request for a weight lands on exactly one file.
  *
@@ -45,7 +45,7 @@ const ROLES: Record<string, Array<[string, string, string, number]>> = {
 	// The homepage holds no reading copy; /about does.
 	"/about/": [["body copy", ".about__copy p", "Roboto Mono", 400]],
 	// The terminal's voice, and its heading.
-	"/chat/": [
+	"/": [
 		["chat about", ".chat-about", "Space Mono", 400],
 		["chat motd", ".chat-motd", "Space Mono", 400],
 		["chat input", ".chat-input", "Space Mono", 400],
@@ -108,7 +108,7 @@ test("every cut is declared at its real weight, and loads", async ({ page }) => 
 	// So find each declared face and require that it reached status "loaded"
 	// rather than "error". A face is only fetched when something on the page uses
 	// it, so the ones nothing exercises here (Roboto Mono 500 holds no role;
-	// Space Mono is /chat's) are
+	// Space Mono is the chat's) are
 	// loaded by hand — which is exactly why nothing else would notice them going
 	// missing. The weight is the declared one, not a range: a 100–900 face would
 	// answer every request with one file.

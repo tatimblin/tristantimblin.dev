@@ -1,5 +1,5 @@
 {
-	// The /ask Worker for the /chat page (src/pages/chat.astro).
+	// The /ask Worker for the chat, the home page (src/pages/index.astro).
 	// Run locally:  cd worker && bunx wrangler@4 dev --env local --ip 127.0.0.1
 	"name": "tristantimblin-ask",
 	"main": "src/index.ts",

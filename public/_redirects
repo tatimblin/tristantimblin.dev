@@ -26,3 +26,9 @@
 # /privacy became the one "Credits & privacy" page.
 /privacy /credits/ 301
 /privacy/ /credits/ 301
+
+# The chat became the home page. Exact paths only: the tray's /chat/<slug>/ and
+# /chat/writing/ still live under it. Cloudflare keeps the query string, so a
+# session link (/chat/?s=<id>) still opens its session.
+/chat / 301
+/chat/ / 301

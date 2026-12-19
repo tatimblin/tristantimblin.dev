@@ -45,7 +45,7 @@ export interface TranscriptOptions {
 const trackOf = (e: WidgetEvent) => (e.status === "ready" && e.kind === "track" && e.v === 1 ? widgetData<TrackData>(e) : null);
 
 /** The prompt an echo shows: the live prompt's ❯ alone, as
- *  Powerlevel10k's transient prompt leaves a line it has run (chat.astro
+ *  Powerlevel10k's transient prompt leaves a line it has run (index.astro
  *  draws the live one). */
 function promptElement(): HTMLElement {
 	const p = el("span", "chat-prompt");

@@ -29,11 +29,11 @@ test("every widget chunk is within its gzip budget", () => {
 	}
 });
 
-// /chat's page asks the /ask Worker for every answer, so its scripts are the
+// The chat's page (/) asks the /ask Worker for every answer, so its scripts are the
 // transcript and the cards only. Every chunk reachable from the page's
 // scripts, by static or dynamic import.
-test("/chat's scripts are within their gzip budget", () => {
-	const html = readFileSync(join(DIST, "chat", "index.html"), "utf8");
+test("the chat's scripts are within their gzip budget", () => {
+	const html = readFileSync(join(DIST, "index.html"), "utf8");
 	const todo = [...html.matchAll(/<script[^>]*src="\/_astro\/([^"]+\.js)"/g)].map((m) => m[1]!);
 	const seen = new Set<string>();
 	let bytes = 0;
@@ -45,7 +45,7 @@ test("/chat's scripts are within their gzip budget", () => {
 		bytes += gzipSync(src, { level: 9 }).length;
 		for (const m of src.toString().matchAll(/(?:from|import)\s*\(?\s*["']\.\/([^"']+\.js)["']/g)) todo.push(m[1]!);
 	}
-	observed("gzip bytes of /chat's scripts", { chat: bytes }, { chat: CHAT_JS_GZIP });
-	expect(seen.size, "/chat's scripts").toBeGreaterThan(0);
-	expect(bytes, "/chat's scripts, gzipped").toBeLessThanOrEqual(CHAT_JS_GZIP);
+	observed("gzip bytes of the chat's scripts", { chat: bytes }, { chat: CHAT_JS_GZIP });
+	expect(seen.size, "the chat's scripts").toBeGreaterThan(0);
+	expect(bytes, "the chat's scripts, gzipped").toBeLessThanOrEqual(CHAT_JS_GZIP);
 });

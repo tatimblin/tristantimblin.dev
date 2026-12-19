@@ -1,5 +1,5 @@
 // A session: what one conversation shares with whoever holds its link
-// (`/chat/?s=<id>`): the page, a visitor's other tabs, and an agent talking
+// (`/?s=<id>`): the page, a visitor's other tabs, and an agent talking
 // to the /ask Worker over A2A. The Worker keeps each one in a Durable
 // Object (worker/src/session/), every tool runs inside it, and the tools
 // that change something change it there: `set_theme` and
