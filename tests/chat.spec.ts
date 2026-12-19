@@ -1642,6 +1642,57 @@ test.describe("/chat", () => {
 			await expect(first).toHaveAttribute("data-state", "past");
 		});
 
+		test("a theme heard on the session's socket before its card is drawn doesn't become an older card's: the pink card stays pink", async ({ page }) => {
+			const SID = "AAAAAAAAAAAAAAAAAAAAAA";
+			const expiresAt = Date.now() + 86_400_000;
+			const pink = themeData({ name: "pink", paper: "#fbe8ef", ink: "#3a1f2b", accent: "#d6336c", prompt: "lean" });
+			const jazz = themeData({ name: "jazz", paper: "#14111c", ink: "#ece4d4", accent: "#d9a441", prompt: "rainbow" });
+			const view = (t: object) => JSON.stringify({ type: "view", view: { theme: t }, expiresAt });
+			const answer = (data: object) =>
+				ndjson([
+					{ type: "start", v: 2, id: "m1" },
+					{ type: "session", id: "s1", session: SID, expiresAt },
+					{ type: "widget", id: "w1", kind: "theme", v: 2, status: "ready", data, text: theme.make(data as never).text },
+					{ type: "done" },
+				]);
+			let live: { send(m: string): void } | undefined;
+			await page.routeWebSocket(/\/session\/[A-Za-z0-9_-]{22}\/live$/, (ws) => {
+				live = ws;
+				ws.send(view(pink.theme));
+			});
+			await page.route(
+				(url) => url.origin === ASK && url.pathname === `/session/${SID}`,
+				(route) => route.fulfill({ contentType: "application/json", body: view(pink.theme) }),
+			);
+			await page.route(
+				(url) => url.origin === ASK && url.pathname === "/ask",
+				async (route) => {
+					const q = (route.request().postDataJSON() as { q?: string } | null)?.q;
+					if (q === "make it pink") return route.fulfill({ contentType: "application/x-ndjson", body: answer(pink) });
+					if (q !== "now a jazz club") return route.fallback();
+					// The Worker's change reaches the socket before the answer's card.
+					live!.send(view(jazz.theme));
+					await new Promise((r) => setTimeout(r, 400));
+					return route.fulfill({ contentType: "application/x-ndjson", body: answer(jazz) });
+				},
+			);
+			await open(page);
+			await askTyped(page, "make it pink");
+			await expect(themeCards(page)).toHaveCount(1, { timeout: 15_000 });
+			await expect.poll(() => live !== undefined, { timeout: 15_000 }).toBe(true);
+			await ready(page);
+			await askTyped(page, "now a jazz club");
+			await expect(themeCards(page)).toHaveCount(2, { timeout: 15_000 });
+			const [first, second] = [themeCards(page).first(), themeCards(page).last()];
+			await expect(second).toHaveAttribute("data-state", "active");
+			await expect(first).toHaveAttribute("data-state", "past");
+			await expect(first.locator(".chat-theme__name")).toHaveText("pink");
+			await expect(first.locator('[data-token="paper"] .chat-theme__hex')).toHaveText("#fbe8ef");
+			// Restore brings pink back, not what the socket brought.
+			await first.getByRole("button", { name: "↺ restore" }).click();
+			await expect.poll(() => themeVar(page)).toBe("#fbe8ef");
+		});
+
 		test("edits go to the session one request at a time, in order, and the last one is what's kept", async ({ page, request }) => {
 			await open(page);
 			await askTyped(page, "theme matcha");
