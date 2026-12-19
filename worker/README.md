@@ -150,11 +150,12 @@ page at build time from the same registry (`src/pages/chat.astro`). Test
 doubles (the fake model stream, the Data Worker stub, `testLoader`) live in
 `test-support/`.
 
-## Adding a capability
+## Adding a source
 
-One tool, `<name>`, reading Data Worker source `<s>` (whose tool follows
-`data/README.md` "Adding a data source", including its `contract` test and
-its schema in `packages/domain/src/<s>.ts`):
+A capability `<name>`, answered through the generic tools, reading Data
+Worker source `<s>` (whose tool follows `data/README.md` "Adding a data
+source", including its `contract` test and its schema in
+`packages/domain/src/<s>.ts`):
 
 1. `src/sources/<s>.ts`: `defineRpc({ source: "<s>", tool, ttlSeconds:
    RPC_TTL, parse: (raw) => Schema.parse(raw) })`, one per tool, with the
@@ -164,8 +165,15 @@ its schema in `packages/domain/src/<s>.ts`):
    empty DB).
 3. `src/capabilities/<name>.ts`: `defineCapability({ … })`
    (`src/core/capability.ts` documents every field). `input` is a strict zod
-   object of closed enums and ranges; `description` says what it answers
-   (the system prompt doesn't route to tools); `sources` lists what `run` loads;
+   object of closed enums and ranges; `sources` lists what `run` loads. The
+   model reaches it through `verbs`, not a tool of its own (`tool: false`):
+   one entry per verb it answers (`now`, `find`, `list`, `stats`), each with
+   `answers` and an `example` (its line in that verb's description; the
+   system prompt doesn't route), `takes` (the closed values it answers:
+   `sort`, `metric`, `by`, `period`), `in` (the verb's args as its input)
+   and `out` (a stored call back to the args, for replay). A question shape
+   no verb fits gets a narrowed `tool` (a smaller input, as `lifting` and
+   `music_stats` have) with a `description` of when to call it;
    `toWidget` builds cards with a kind's `make` (`name: "<s>"`, `title` the
    header); its first suggestion is the opening's link. A topic needs a
    `tree` line (one-word `name`, `emoji`, a `brief` of what it covers): the
@@ -190,9 +198,17 @@ Rules:
 - A capability never touches `src/ai/claude.ts`.
 - Empty is `none(text, note, facts)`; `null` means only that a load threw
   (`toText(null)` says it can't reach it).
-- One tool per topic: a count over a period is a view of its topic's tool
-  (code, rides' months), drawn with `tally@1` where it's a
-  count (`src/capabilities/counts.ts`); never a cross-topic tool.
+- A count over a period is `stats` on its source, drawn with `tally@1`
+  (`src/capabilities/counts.ts`); never a cross-topic tool.
+- Only the verbs and decline are strict. Their schemas compile into one
+  grammar, and the guard in `src/core/capability.test.ts` caps its tools,
+  unions, optional fields and enum values: on 2026-12-18 all 19 tools
+  strict made every model turn a 400 ("the compiled grammar is too large").
+  A `takes` value grows a verb's enum, so a red guard means trimming, or a
+  live check before raising a ceiling.
+- Posts keep their own tool: a generic `find` over posts competed with
+  `writing` (both are "about posts") and lost writing's questions, and one
+  `site` tool mixing writing, quote and theme regressed routing (2026-12-19).
 
 A new card kind: the recipe at the top of
 `packages/chat-protocol/src/cards/define.ts`.
@@ -221,7 +237,7 @@ type (hotels, books):
    (`cursiveAnswer`).
 5. Only if visitors should be offered it: a question in `QUESTIONS`, and
    the `topic` and `hint` (which change the prompt and the opening, so
-   update their pins as in "Adding a capability" step 5).
+   update their pins as in "Adding a source" step 5).
 
 The card needs no change: a kind with something a row can't show (a cover
 image, a stay's dates) is a new field on `EntryRow`
