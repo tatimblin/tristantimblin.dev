@@ -275,6 +275,17 @@ describe("code views", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 
+	test("releases over a window with more than the list: the count is every one in it, the card the latest 20", async () => {
+		const one = (i: number) => ({ date: "2026-12-01", repo: `tatimblin/r${i}`, name: `r${i}`, tag: "v1.0.0", version: "v1.0.0", title: null, url: `https://github.com/tatimblin/r${i}/releases/tag/v1.0.0`, language: null, publishedAt: "2026-12-01T20:00:00.000Z" });
+		const rpc = { call: async () => ({ from: "2025-12-20", through: "2026-12-01", total: 37, releases: Array.from({ length: 20 }, (_, i) => one(i)) }) };
+		const o = await REGISTRY.run(REGISTRY.call("code", { view: "releases", weeks: 52 }, FRIDAY)!, { load: memoryLoader(() => "", { rpc }), today: FRIDAY });
+		expect(o.text).toBe("I've published 37 releases in the last year, the latest r0 v1.0.0 on Dec 1.");
+		expect(data<{ items: unknown[]; caption: string }>(o)).toMatchObject({ caption: "Dec 20, 2025 – Dec 18, 2026 · latest 20 of 37" });
+		expect(data<{ items: unknown[] }>(o).items).toHaveLength(20);
+		expect(JSON.parse(o.content).data).toMatchObject({ total: 37, listed: 20 });
+		expect(grounded(o)).toEqual([]);
+	});
+
 	test("releases with none: no card, and why", async () => {
 		const empty = await view({ view: "releases" }, ["github.releases"]);
 		expect(empty.widgets).toEqual([]);

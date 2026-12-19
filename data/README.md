@@ -249,11 +249,16 @@ does.
   (a repository that tags several crates at once, sonos-sdk-v0.15.2 and
   sonos-api-v0.15.2, keeps the tag named for itself). The daily run reads
   each public repository's newest 10 inside the stars query (no request of
-  its own; 50 on the first run, the backfill). And, as they happen,
+  its own; 50 on the first run, the backfill, marked done in `github_state`
+  `releases_backfilled` so a webhook row first doesn't skip it); the same
+  batch deletes the rows of any repository no longer in that list (made
+  private, renamed, deleted; an empty list prunes nothing). And, as they happen,
   GitHub's webhook: `POST /v1/github/webhook` (secret
   `GITHUB_WEBHOOK_SECRET`; the Releases event, content type
   `application/json`), checked by `X-Hub-Signature-256` (HMAC-SHA256 of the
-  raw body; no secret or a bad signature is 401). A `ping`, any other event
+  raw body; no secret or a bad signature is 401; no `Content-Length`, or
+  over 1 MB, is 413 before anything is read). A `deleted` or `unpublished`
+  release's row is removed (a moment already showing is left to expire). A `ping`, any other event
   or action, a draft, and a private or someone else's repository answer 200
   and are ignored; a `published` release answers 200 at once, then is
   stored and handed to the ask Worker's Moments (`ASK.release()`), which
@@ -266,7 +271,8 @@ does.
   days })` (`limit` 1 to 20, default 10; `days` 1 to 366 through today, or
   none: the latest whenever), newest first, each one's `date`, `repo`,
   `name`, `tag`, `version` (the tag without a crate prefix), `title`,
-  `url`, `language` and `publishedAt`.
+  `url`, `language` and `publishedAt`, and `total`, every release in the
+  window however many are listed.
 - **pageviews** (`src/pageviews/`, secret `GOATCOUNTER_TOKEN`, var
   `GOATCOUNTER_CODE`). Daily visitors for every path, from GoatCounter's
   API (`api.ts`); each run replaces a trailing 45 days (`collect.ts`). The

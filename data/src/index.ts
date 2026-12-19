@@ -84,6 +84,7 @@ export default class Data extends WorkerEntrypoint<Env> {
 			// keeps failing); the work, and any failure of it, comes after.
 			const work = await source.webhook(this.env, req, Math.floor(Date.now() / 1000));
 			if (!work) return new Response("Unauthorized", { status: 401 });
+			if (work instanceof Response) return work;
 			this.ctx.waitUntil(work().catch((e) => console.error(JSON.stringify({ event: "webhook_failed", source: source.name, error: String(e) }))));
 			return new Response("OK");
 		}

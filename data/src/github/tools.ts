@@ -193,7 +193,9 @@ export async function githubUpstream(db: DB, input: { limit?: unknown }) {
  *  one's day, repository (owner/name and its name), tag, version (the tag
  *  without a crate prefix: "v0.15.2"), title, URL, language and when.
  *  One a repository a day (releases.ts). `from` the window's first day
- *  (null without one), `through` the newest release's day (null: none). */
+ *  (null without one), `through` the newest release's day (null: none),
+ *  `total` every release in the window (all of them without one), however
+ *  many are listed. */
 export async function githubReleases(db: DB, input: { limit?: unknown; days?: unknown }, ctx: Ctx) {
 	const limit = wholeNumber(input.limit, "limit", { max: 20, dflt: 10 });
 	const days = input.days === undefined || input.days === "" ? null : wholeNumber(input.days, "days", { max: 366, dflt: 30 });
@@ -202,9 +204,11 @@ export async function githubReleases(db: DB, input: { limit?: unknown; days?: un
 		.prepare("SELECT repo, day, tag, name, url, published_at, lang FROM github_releases WHERE ?1 IS NULL OR day >= ?1 ORDER BY published_at DESC, repo LIMIT ?2")
 		.bind(from, limit)
 		.all<{ repo: string; day: string; tag: string; name: string | null; url: string; published_at: number; lang: string | null }>();
+	const total = (await db.prepare("SELECT count(*) AS n FROM github_releases WHERE ?1 IS NULL OR day >= ?1").bind(from).first<{ n: number }>())?.n ?? 0;
 	return {
 		from,
 		through: results[0]?.day ?? null,
+		total,
 		releases: results.map((r) => ({
 			date: r.day,
 			repo: r.repo,

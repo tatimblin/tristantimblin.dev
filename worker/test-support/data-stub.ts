@@ -297,7 +297,7 @@ const GH_RELEASES = [
 /** github `releases({ limit, days })`: newest first. */
 function githubReleases(today: string, limit: number, days: number | null) {
 	const from = days === null ? null : addDays(today, -(days - 1));
-	const releases = GH_RELEASES.map((r) => {
+	const all = GH_RELEASES.map((r) => {
 		const date = addDays(today, -r.ago);
 		return {
 			date,
@@ -311,9 +311,9 @@ function githubReleases(today: string, limit: number, days: number | null) {
 			publishedAt: `${date}T${String(r.hour).padStart(2, "0")}:00:00.000Z`,
 		};
 	})
-		.filter((r) => from === null || r.date >= from)
-		.slice(0, limit);
-	return { from, through: releases[0]?.date ?? null, releases };
+		.filter((r) => from === null || r.date >= from);
+	const releases = all.slice(0, limit);
+	return { from, through: releases[0]?.date ?? null, total: all.length, releases };
 }
 
 /** Site visitors a day by weekday (Sun–Sat), counted from PV_SINCE. */
@@ -690,7 +690,7 @@ const EMPTY: Record<string, Tool> = {
 	"github.streaks": () => ({ from: null, through: null, active: 0, contributions: 0, current: { days: 0 }, longest: null }),
 	"github.projects": () => ({ from: null, through: null, projects: [] }),
 	"github.languages": () => ({ from: null, through: null, commits: 0, languages: [] }),
-	"github.releases": (i, today) => ({ from: i.days === undefined ? null : addDays(today, -(Number(i.days) - 1)), through: null, releases: [] }),
+	"github.releases": (i, today) => ({ from: i.days === undefined ? null : addDays(today, -(Number(i.days) - 1)), through: null, total: 0, releases: [] }),
 	...bikeTools(() => []),
 	"amc.recent": () => ({ total: 0, films: [] }),
 	"amc.upcoming": () => ({ films: [] }),

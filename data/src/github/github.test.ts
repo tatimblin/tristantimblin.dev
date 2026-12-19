@@ -397,6 +397,33 @@ describe("releases", () => {
 		expect(rows(db)).toEqual(kept);
 	});
 
+	test("a repository no longer public (private, renamed, deleted) loses its rows on the next run; an empty list prunes nothing", async () => {
+		const db = testDB();
+		await runOnce(db);
+		const gone: Release = { repo: `${ME}/went-private`, tag: "v1", name: null, url: `https://github.com/${ME}/went-private/releases/tag/v1`, publishedAt: Date.parse("2026-12-01T20:00:00Z") / 1000, lang: null };
+		await storeReleases(db, [gone]);
+		expect(rows(db)).toHaveLength(4);
+		await runOnce(db);
+		expect((rows(db) as { repo: string }[]).map((r) => r.repo)).not.toContain(`${ME}/went-private`);
+		expect(rows(db)).toHaveLength(3);
+		// A list with nothing in it never wipes the table.
+		await storeReleases(db, [], { repos: [] });
+		expect(rows(db)).toHaveLength(3);
+		// A failed run (an empty calendar) writes nothing, prunes nothing.
+		await storeReleases(db, [gone]);
+		await expect(runOnce(db, { empty: true })).rejects.toThrow();
+		expect(rows(db)).toHaveLength(4);
+	});
+
+	test("a webhook row before the first daily run doesn't skip the backfill", async () => {
+		const db = testDB();
+		await storeReleases(db, [{ repo: `${ME}/public-site`, tag: "v1.2.0", name: null, url: "https://github.com/x", publishedAt: NOW - 3600, lang: null }]);
+		const first = await runOnce(db);
+		expect(first.calls.filter((c) => c.query.includes("repositories(")).map((c) => c.variables.releases)).toEqual([50, 50]);
+		const second = await runOnce(db);
+		expect(second.calls.filter((c) => c.query.includes("repositories(")).map((c) => c.variables.releases)).toEqual([10, 10]);
+	});
+
 	test("never a private repository's, someone else's, a draft's or an unpublished one's", () => {
 		const r = (nameWithOwner: string, isPrivate: boolean | undefined, nodes: unknown[]) => ({ nameWithOwner, isPrivate, stargazerCount: 0, primaryLanguage: null, releases: { nodes } }) as never;
 		const ok = rel(`${ME}/a`, "v1", "2026-12-01T00:00:00Z");
@@ -438,7 +465,10 @@ describe("releases", () => {
 		// The last 7 days through Dec 12: from Dec 6.
 		const week = await githubReleases(db, { days: "7" }, { now: NOW });
 		expect([week.from, week.releases.map((r) => r.tag)]).toEqual(["2026-12-06", ["v1.1.0"]]);
-		expect(await githubReleases(testDB(), {}, { now: NOW })).toEqual({ from: null, through: null, releases: [] });
+		expect(await githubReleases(testDB(), {}, { now: NOW })).toEqual({ from: null, through: null, total: 0, releases: [] });
+		// total counts the window, not the list: 3 stored, 1 listed; 1 in the week.
+		expect((await githubReleases(db, { limit: "1" }, { now: NOW })).total).toBe(3);
+		expect(week.total).toBe(1);
 		for (const bad of [{ limit: "0" }, { days: "x" }]) await expect(githubReleases(db, bad, { now: NOW })).rejects.toBeInstanceOf(BadInput);
 	});
 });
@@ -462,7 +492,7 @@ describe("the release webhook", () => {
 	};
 	/** POSTs a delivery; returns the response, the work handed to waitUntil
 	 *  done, and how often the moment was asked for. */
-	async function deliver(db: ReturnType<typeof testDB>, body: string, o: { event?: string; sig?: string | null; secret?: string | null; askFails?: boolean } = {}) {
+	async function deliver(db: ReturnType<typeof testDB>, body: string, o: { event?: string; sig?: string | null; secret?: string | null; askFails?: boolean; length?: string | null } = {}) {
 		const work: Promise<unknown>[] = [];
 		let asked = 0;
 		const ASK = { release: async () => (asked++, o.askFails ? Promise.reject(new Error("down")) : true) };
@@ -471,6 +501,8 @@ describe("the release webhook", () => {
 		const headers: Record<string, string> = { "content-type": "application/json", "x-github-event": o.event ?? "release" };
 		const sig = o.sig === undefined ? await sign(body) : o.sig;
 		if (sig !== null) headers["x-hub-signature-256"] = sig;
+		const length = o.length === undefined ? String(enc.encode(body).byteLength) : o.length;
+		if (length !== null) headers["content-length"] = length;
 		const res = await worker.fetch(new Request("https://d/v1/github/webhook", { method: "POST", headers, body }));
 		await Promise.all(work);
 		return { status: res.status, text: await res.text(), asked };
@@ -505,7 +537,7 @@ describe("the release webhook", () => {
 		const db = testDB();
 		expect(await deliver(db, JSON.stringify({ zen: "Keep it logically awesome.", hook_id: 1 }), { event: "ping" })).toEqual({ status: 200, text: "OK", asked: 0 });
 		expect(await deliver(db, payload(), { event: "push" })).toMatchObject({ status: 200, asked: 0 });
-		for (const action of ["created", "edited", "deleted", "released", "prereleased", "unpublished"]) expect(await deliver(db, payload({ action }))).toMatchObject({ status: 200, asked: 0 });
+		for (const action of ["created", "edited", "released", "prereleased"]) expect(await deliver(db, payload({ action }))).toMatchObject({ status: 200, asked: 0 });
 		expect(await deliver(db, payload({ draft: true }))).toMatchObject({ status: 200, asked: 0 });
 		expect(await deliver(db, payload({ repo: "tatimblin/painterly-scene", private: true }))).toMatchObject({ status: 200, asked: 0 });
 		expect(await deliver(db, payload({ repo: "someone/else" }))).toMatchObject({ status: 200, asked: 0 });
@@ -537,6 +569,29 @@ describe("the release webhook", () => {
 		const db = testDB();
 		expect(await deliver(db, payload(), { askFails: true })).toMatchObject({ status: 200, asked: 1 });
 		expect(rows(db)).toHaveLength(1);
+	});
+
+	test("deleted or unpublished: its row goes, and no moment is posted (the one showing just expires)", async () => {
+		for (const action of ["deleted", "unpublished"]) {
+			const db = testDB();
+			await deliver(db, payload());
+			await deliver(db, payload({ tag: "v0.1.7", at: "2026-12-17T03:00:00Z" }));
+			expect(await deliver(db, payload({ action }))).toEqual({ status: 200, text: "OK", asked: 0 });
+			expect((rows(db) as { tag: string }[]).map((r) => r.tag)).toEqual(["v0.1.7"]);
+			// Someone else's repository: nothing of his goes.
+			await deliver(db, payload({ action, repo: "someone/dotgrid", tag: "v0.1.7" }));
+			expect(rows(db)).toHaveLength(1);
+		}
+	});
+
+	test("a body over 1 MB, or with no length: 413, unread and unchecked", async () => {
+		const db = testDB();
+		expect(await deliver(db, payload(), { length: null })).toMatchObject({ status: 413, asked: 0 });
+		expect(await deliver(db, payload(), { length: "1000001" })).toMatchObject({ status: 413, asked: 0 });
+		expect(await deliver(db, payload(), { length: "nope" })).toMatchObject({ status: 413, asked: 0 });
+		// Before the signature: no secret is still 413, not 401.
+		expect(await deliver(db, payload(), { length: "2000000", secret: null })).toMatchObject({ status: 413 });
+		expect(rows(db)).toEqual([]);
 	});
 
 	test("storeReleases with nothing to store writes nothing", async () => {

@@ -101,6 +101,8 @@ export const GithubReleases = z.object({
 	from: IsoDay.nullable(),
 	/** The newest release's day. */
 	through: IsoDay.nullable(),
+	/** Every release in the window (all of them without one), however many are listed. */
+	total: z.number().int().min(0),
 	releases: z.array(
 		z.object({
 			/** The Pacific day it was published. */

@@ -8,7 +8,7 @@
 
 import { chunks, type DB, type Statement } from "../db";
 import { client, RELEASES, type Gathered, type StarRepo } from "./api";
-import { isHis, storeReleases, type Release } from "./releases";
+import { backfilled, isHis, storeReleases, type Release } from "./releases";
 
 export interface Deps {
 	token: string;
@@ -17,11 +17,14 @@ export interface Deps {
 
 /** Gathers every page, then stores it. Returns rows written and requests made. */
 export async function collect(db: DB, deps: Deps) {
-	// No release stored yet: read further back, once.
-	const none = !(await db.prepare("SELECT 1 FROM github_releases LIMIT 1").first());
-	const g = await client(deps.token, deps.fetch, { releases: none ? RELEASES.backfill : RELEASES.recent }).gather();
+	// The daily run hasn't backfilled yet (a webhook's row doesn't count): read further back, once.
+	const g = await client(deps.token, deps.fetch, { releases: (await backfilled(db)) ? RELEASES.recent : RELEASES.backfill }).gather();
 	const rows = await store(db, g);
-	return { rows: rows + (await storeReleases(db, releasesOf(g.starRepos, g.viewer.login))), requests: g.requests };
+	// Every page of his public, non-fork repositories was read (api.ts
+	// throws otherwise): a release row of any other goes (made private,
+	// renamed, deleted). An empty list prunes nothing.
+	const repos = g.starRepos.filter((r) => r.nameWithOwner && r.isPrivate === false).map((r) => r.nameWithOwner!);
+	return { rows: rows + (await storeReleases(db, releasesOf(g.starRepos, g.viewer.login), { repos, backfilled: true })), requests: g.requests };
 }
 
 /** The published releases of the viewer's own public repositories: never

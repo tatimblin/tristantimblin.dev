@@ -366,7 +366,8 @@ async function releases(weeks: number | null, ctx: ToolContext): Promise<ViewRes
 			: none("My GitHub release log is empty right now.", "No card: the Data Worker has no GitHub releases stored.");
 	const top = r.releases[0]!;
 	const oldest = r.releases.at(-1)!;
-	const n = r.releases.length;
+	// Every release in the window, not just those listed.
+	const n = r.total;
 	const said = (x: { name: string; version: string }) => `${x.name} ${x.version}`;
 	return {
 		view: "releases",
@@ -376,7 +377,7 @@ async function releases(weeks: number | null, ctx: ToolContext): Promise<ViewRes
 				name: "github",
 				title: words ? `GitHub · releases, ${words}` : "GitHub · releases",
 				items: r.releases.map((x) => ({ label: `${shortDate(x.date)} · ${x.name}`, detail: x.version, href: x.url })),
-				caption: dates(r.from ?? oldest.date, words ? ctx.today : top.date),
+				caption: `${dates(r.from ?? oldest.date, words ? ctx.today : top.date)}${n > r.releases.length ? ` · latest ${count(r.releases.length)} of ${count(n)}` : ""}`,
 			},
 		},
 		text: words
@@ -384,12 +385,15 @@ async function releases(weeks: number | null, ctx: ToolContext): Promise<ViewRes
 			: `My latest release is ${said(top)}, on ${shortDate(top.date)}.`,
 		model: {
 			...(r.from ? { from: r.from } : {}),
+			total: n,
+			listed: r.releases.length,
 			releases: r.releases.map((x) => ({ date: x.date, repo: x.name, version: x.version, tag: x.tag, title: x.title, url: x.url, language: x.language, publishedAt: x.publishedAt })),
-			note: `His own public repositories' GitHub releases, newest first${words ? `, over the ${words}` : `: the latest ${RELEASES}, whenever they were`}. One a repository a day: a repository that tags several crates at once lists its own. version: the tag without a crate prefix. Private repositories never appear.`,
+			note: `His own public repositories' GitHub releases, newest first${words ? `, over the ${words}` : `: the latest ${RELEASES}, whenever they were`}. One a repository a day: a repository that tags several crates at once lists its own. version: the tag without a crate prefix. total: every release in the span (every one stored, without a window); listed: how many are shown. Private repositories never appear.`,
 		},
 		facts: [
 			n,
 			plural(n, "release", "releases"),
+			r.releases.length,
 			...(weeks ? [weeks, `${weeks} weeks`] : []),
 			...(r.from ? [r.from, shortDate(r.from)] : []),
 			...r.releases.flatMap((x) => [x.date, shortDate(x.date), x.name, x.version, x.tag, said(x), ...(x.title ? [x.title] : []), ...(x.language ? [x.language] : [])]),

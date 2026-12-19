@@ -50,9 +50,14 @@ type Row = { repo: string; day: string; tag: string; name: string | null; url: s
 
 /** Stores releases, one per repository per day: one a day already keeps
  *  stays unless the new one is better. The same release again changes
- *  nothing. Returns rows written. */
-export async function storeReleases(db: DB, releases: Release[]): Promise<number> {
-	if (!releases.length) return 0;
+ *  nothing. With `opts.repos` (the daily run's whole list of his public,
+ *  non-fork repositories), every row of a repository not in it goes in the
+ *  same batch: one made private, renamed or deleted. An empty list prunes
+ *  nothing, so a short answer never wipes the table. `opts.backfilled`
+ *  marks the backfill done (the daily run only). Returns rows written. */
+export async function storeReleases(db: DB, releases: Release[], opts: { repos?: string[]; backfilled?: boolean } = {}): Promise<number> {
+	const prune = opts.repos?.length ? opts.repos : null;
+	if (!releases.length && !prune && !opts.backfilled) return 0;
 	const { results } = await db.prepare("SELECT repo, day, tag, name, url, published_at, lang FROM github_releases").all<Row>();
 	const keep = new Map<string, Release>(
 		results.map((r) => [`${r.repo}\n${r.day}`, { repo: r.repo, tag: r.tag, name: r.name, url: r.url, publishedAt: r.published_at, lang: r.lang }]),
@@ -65,14 +70,34 @@ export async function storeReleases(db: DB, releases: Release[]): Promise<number
 		keep.set(k, r);
 		write.set(k, r);
 	}
+	const rows = [...write.values()].filter((r) => !prune || prune.includes(r.repo));
 	const sql = "INSERT OR REPLACE INTO github_releases (repo, day, tag, name, url, published_at, lang) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
-	await db.batch([...write.values()].map((r) => db.prepare(sql).bind(r.repo, dayOf(r), r.tag, r.name, r.url, r.publishedAt, r.lang)));
-	return write.size;
+	await db.batch([
+		...(prune ? [db.prepare("DELETE FROM github_releases WHERE repo NOT IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(prune))] : []),
+		...rows.map((r) => db.prepare(sql).bind(r.repo, dayOf(r), r.tag, r.name, r.url, r.publishedAt, r.lang)),
+		...(opts.backfilled ? [db.prepare("INSERT OR REPLACE INTO github_state (key, value) VALUES ('releases_backfilled', '1')")] : []),
+	]);
+	return rows.length;
 }
 
-/** A webhook delivery's release, when it's one to keep: a `release` event,
- *  action `published`, not a draft, on his own public repository. Else null. */
-export function fromWebhook(event: string | null, raw: string): Release | null {
+/** Whether the daily run has done the backfill (a webhook's row doesn't count). */
+export const backfilled = async (db: DB) => !!(await db.prepare("SELECT 1 FROM github_state WHERE key = 'releases_backfilled'").first());
+
+/** A release taken back (deleted, or unpublished to a draft): its row goes. Returns rows removed. */
+export async function removeRelease(db: DB, r: { repo: string; tag: string }): Promise<number> {
+	const out = (await db.prepare("DELETE FROM github_releases WHERE repo = ?1 AND tag = ?2").bind(r.repo, r.tag).run()) as { meta?: { changes?: number }; changes?: number };
+	return Number(out?.meta?.changes ?? out?.changes ?? 0);
+}
+
+/** The most a webhook delivery may be: GitHub caps payloads at 25 MB, but a
+ *  release event is a few KB. */
+export const MAX_BODY = 1_000_000;
+
+/** What a webhook delivery asks: a release to keep (a `release` event,
+ *  action `published`, not a draft, on his own public repository), or one
+ *  to remove (action `deleted` or `unpublished`, on his own repository).
+ *  Else null. */
+export function fromWebhook(event: string | null, raw: string): { add: Release } | { remove: { repo: string; tag: string } } | null {
 	if (event !== "release") return null;
 	let body: Record<string, any> | null = null;
 	try {
@@ -82,10 +107,20 @@ export function fromWebhook(event: string | null, raw: string): Release | null {
 	}
 	const rel = body?.release;
 	const repo = body?.repository;
-	if (body?.action !== "published" || !rel || !repo || rel.draft === true) return null;
+	if (!rel || !repo || typeof repo.full_name !== "string" || typeof rel.tag_name !== "string" || !rel.tag_name) return null;
+	if (body?.action === "deleted" || body?.action === "unpublished")
+		return repo.full_name.toLowerCase().startsWith(`${OWNER}/`) ? { remove: { repo: repo.full_name, tag: rel.tag_name } } : null;
+	const add = published(body!);
+	return add ? { add } : null;
+}
+
+function published(body: Record<string, any>): Release | null {
+	const rel = body.release;
+	const repo = body.repository;
+	if (body.action !== "published" || rel.draft === true) return null;
 	if (typeof repo.full_name !== "string" || !isHis(repo.full_name, repo.private)) return null;
 	const at = Date.parse(rel.published_at);
-	if (typeof rel.tag_name !== "string" || !rel.tag_name || typeof rel.html_url !== "string" || !rel.html_url.startsWith("https://") || !Number.isFinite(at)) return null;
+	if (typeof rel.html_url !== "string" || !rel.html_url.startsWith("https://") || !Number.isFinite(at)) return null;
 	return {
 		repo: repo.full_name,
 		tag: rel.tag_name,
