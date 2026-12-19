@@ -608,10 +608,15 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		return out.map(({ id, label }) => ({ id, label }));
 	}
 
-	/** The Anthropic tool definitions, sorted by name so the bytes are stable. */
+	/** The Anthropic tool definitions, sorted by name so the bytes are stable.
+	 *  Only about and decline are strict: every strict tool adds to one
+	 *  grammar the API compiles, and with all of them it grew past the API's
+	 *  limit (a 400, "the compiled grammar is too large"). A capability's
+	 *  call is parsed by its input when it comes back (`call`), so a call
+	 *  that doesn't fit is dropped rather than run. */
 	function tools(today: string) {
 		const defs = [
-			...capabilities.map((c) => ({ name: c.name, description: c.description, strict: true as const, input_schema: toolSchema(inputOf(c, today)) })),
+			...capabilities.map((c) => ({ name: c.name, description: c.description, input_schema: toolSchema(inputOf(c, today)) })),
 			{ ...ABOUT_TOOL, strict: true as const, input_schema: toolSchema(z.object({}).strict()) },
 			{ ...DECLINE_TOOL, strict: true as const, input_schema: toolSchema(DeclineInput) },
 		];

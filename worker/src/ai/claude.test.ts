@@ -30,7 +30,7 @@ test("the tools are strict, with the month as a closed list", () => {
 	const all = tools(TODAY);
 	// Every capability's, and the two built in, sorted so the bytes are stable.
 	expect(all.map((t) => t.name)).toEqual([...REGISTRY.capabilities.map((c) => c.name), "about", "decline"].sort());
-	for (const t of all) expect(t.strict).toBe(true);
+	for (const t of all) expect("strict" in t && t.strict).toBe(t.name === "about" || t.name === "decline");
 	const tool = (name: string) => all.find((t) => t.name === name) as Anthropic.Beta.BetaTool;
 	const [decline, music, posts, profile, quote, rides, writing] = ["decline", "now_playing", "posts", "profile", "quote", "rides", "writing"].map(tool) as [
 		Anthropic.Beta.BetaTool,
