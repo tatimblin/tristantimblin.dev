@@ -28,7 +28,7 @@
 import { h, mono } from "@whois/design-system/dom";
 import { theme as themeKind, type ThemeData } from "@whois/chat-protocol/cards/theme";
 import { SHARED_FOR } from "@whois/chat-protocol/session";
-import { contrast, contrastGrade, derived, fixContrast, HEX, NAME, PROMPT_STYLES, sameTheme, type Theme } from "@whois/chat-protocol/theme";
+import { contrast, contrastGrade, derived, fixContrast, HEX, NAME, PROMPT_STYLES, sameTheme, themeVars, type Theme } from "@whois/chat-protocol/theme";
 import { canEdit, editTheme, onTheme, paintTheme, themeOnPage } from "../theme-page";
 import { renderer, widgetCard } from "./card";
 
@@ -281,8 +281,13 @@ function drawTheme(d: ThemeData): HTMLElement {
 
 		fill = (t) => {
 			// The card's own palette, for what it draws in it (the prompt's
-			// sample): every value a checked hex.
-			root.setAttribute("style", COLOURS.map((c) => `--sheet-${c}: ${t[c]}`).join("; "));
+			// sample): every value a checked hex. A past card is drawn wholly
+			// in the theme it recorded, not the page's: its --whisper-* too,
+			// which presets.css maps to the card's tokens ([data-palette]).
+			const own = state === "past" ? Object.entries(themeVars(t)).map(([k, v]) => `${k}: ${v}`) : [];
+			root.setAttribute("style", [...COLOURS.map((c) => `--sheet-${c}: ${t[c]}`), ...own].join("; "));
+			if (own.length) root.dataset.palette = "";
+			else delete root.dataset.palette;
 			put(name, t.name);
 			list.setAttribute("aria-label", `${t.name}: its colours and prompt`);
 			const mixed = derived(t);
