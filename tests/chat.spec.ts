@@ -1716,6 +1716,11 @@ test.describe("/chat", () => {
 			await expect(first).toHaveAttribute("data-state", "past");
 			await expect(second).toHaveAttribute("data-state", "active");
 			await expect(first.getByRole("textbox")).toHaveCount(0);
+			// A past card is drawn in the theme it recorded, not the page's.
+			const bg = (l: typeof first) => l.evaluate((el) => getComputedStyle(el).backgroundColor);
+			const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+			expect(await bg(first)).toBe(rgb(PRESETS.night.paper));
+			expect(await bg(second)).toBe(rgb(PRESETS.sky.paper));
 			const restore = first.getByRole("button", { name: "↺ restore" });
 			await expect(restore).toBeVisible();
 			await expect(second.getByRole("button", { name: "↺ restore" })).toHaveCount(0);
@@ -1725,6 +1730,7 @@ test.describe("/chat", () => {
 			await expect(second).toHaveAttribute("data-state", "past");
 			await expect(first.getByRole("textbox", { name: "paper colour", exact: true })).toHaveValue(PRESETS.night.paper);
 			await expect(second.getByRole("button", { name: "↺ restore" })).toBeVisible();
+			expect(await bg(second)).toBe(rgb(PRESETS.sky.paper));
 			// No new turn: restoring asks nothing.
 			await expect(turns(page)).toHaveCount(2);
 		});

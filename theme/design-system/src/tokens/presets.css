@@ -9,9 +9,16 @@
  * On such a page the palette IS the page: its paper, ink and hairline
  * become the semantic tokens here, on the same element as [data-theme], so
  * everything derived from them (--border, the cards, the focus ring)
- * re-resolves. Imported after the themes, so it wins over them. */
+ * re-resolves. Imported after the themes, so it wins over them.
+ *
+ * An element inside such a page can carry a palette of its own
+ * ([data-palette], with its --whisper-* set on it): a past theme card on
+ * /chat, drawn in the theme it recorded. The same mapping runs there, and
+ * the tokens :root derives from the mapped ones are derived again, since a
+ * custom property resolves where it is declared. */
 
-[data-theme][data-look] {
+[data-theme][data-look],
+[data-look] [data-palette] {
 	--background: var(--whisper-paper);
 	--card-background: var(--whisper-paper);
 	--text-primary: var(--whisper-ink);
@@ -26,4 +33,24 @@
 	--wash-3: color-mix(in oklab, var(--whisper-ink) 12%, var(--whisper-paper));
 	--hyperlink: var(--whisper-ink);
 	--accent: var(--whisper-accent);
+}
+
+[data-look] [data-palette] {
+	color: var(--text-primary);
+	--color-bg: var(--background);
+	--color-fg: var(--text-primary);
+	--color-border: var(--border-color);
+	--color-accent: var(--accent);
+	--border: var(--border-width) var(--border-style) var(--border-color);
+	--shadow-panel: 0 1px 0 1px var(--panel-outline);
+	--panel-header-bg: linear-gradient(var(--card-background) 25%, color-mix(in oklab, var(--wash-2) 40%, var(--wash-1)));
+	--link-color: var(--hyperlink);
+	--hairline: var(--border-color);
+	--tone-1: var(--accent);
+	--tone-2: var(--text-primary);
+	--tone-3: var(--text-secondary);
+	--tone-4: var(--text-tertiary);
+	--tone-5: var(--wash-3);
+	--focus-ring-color: var(--accent);
+	--focus-ring: 2px solid var(--focus-ring-color);
 }
