@@ -320,9 +320,15 @@ describe("the topics tree (help and the shrug)", () => {
 		expect(slugOf("")).toBeUndefined();
 		expect(slugOf(undefined)).toBeUndefined();
 		expect(slugOf("one-two-three-four")).toBeUndefined();
+		expect(slugOf("one-two-three")).toBe("one-two-three");
 		expect(slugOf("<script>")).toBeUndefined();
 		expect(slugOf("café")).toBeUndefined();
 		expect(slugOf("a".repeat(40))).toBeUndefined();
+		// Each word starts with a letter: no phone numbers, no digits-first words.
+		expect(slugOf("415-555-0199")).toBeUndefined();
+		expect(slugOf("2fa-code")).toBeUndefined();
+		expect(slugOf("mp3-player")).toBe("mp3-player");
+		expect(topics.schema.safeParse({ missing: { slug: "415-555-0199" }, items: [{ emoji: "•", name: "a", brief: "b", ask: "a?" }], known: 1 }).success).toBe(false);
 	});
 });
 

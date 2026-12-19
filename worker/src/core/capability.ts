@@ -282,7 +282,7 @@ export const DeclineInput = z
 		subject: z
 			.string()
 			.optional()
-			.describe('What the question asked about, as a short lowercase kebab-case slug of one to three words: "favorite-color" for "what\'s your favorite color?", "high-school". Empty when there is no plain subject.'),
+			.describe('What the question asked about, as a short lowercase kebab-case slug of one to three words, each starting with a letter: "favorite-color" for "what\'s your favorite color?", "high-school". Empty when there is no plain subject.'),
 	})
 	.strict();
 export const DECLINE_TOOL = {

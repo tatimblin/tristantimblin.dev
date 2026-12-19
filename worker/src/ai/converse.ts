@@ -476,8 +476,10 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
 	if (declines.length && !calls.length && !st.wantsHelp) {
 		const r = DeclineInput.safeParse(declines[0]!.input);
 		st.declined = r.success ? r.data.reason : "off_topic";
-		// Not for an attempt to change the rules: its subject isn't echoed.
-		if (r.success && r.data.reason !== "instructions") st.missing = r.data.subject;
+		// Named in the 404 only when it's data I don't have: a private,
+		// opinion, off-topic or rule-changing question's subject is what
+		// the visitor chose, so it isn't echoed.
+		if (r.success && r.data.reason === "not_uploaded") st.missing = r.data.subject;
 		record(
 			t,
 			uses.map((u) => ({ name: u.name, input: u.name === DECLINE_TOOL.name && r.success ? { reason: r.data.reason } : {} })),

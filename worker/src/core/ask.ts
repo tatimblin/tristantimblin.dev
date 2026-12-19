@@ -13,7 +13,7 @@
 
 import { REGISTRY } from "../capabilities";
 import { things, type Outcome, type Registry, type ToolCall, type Widget } from "./capability";
-import { headingText, ids, MAX_QUESTION, type AskEvent, type HeadingRun } from "@whois/chat-protocol/events";
+import { headingText, ids, MAX_QUESTION, type AskEvent, type HeadingRun, type SuggestEvent } from "@whois/chat-protocol/events";
 import { topics } from "@whois/chat-protocol/cards";
 import { Slug, type TopicsData } from "@whois/chat-protocol/cards/topics";
 import { localDate } from "@whois/domain/time";
@@ -184,38 +184,44 @@ export async function* limited(t: Turn, l: Limit): AsyncGenerator<AskEvent> {
 	yield { type: "done" };
 }
 
-/** What's known, as the topics@1 tree: the help and shrug answers' card.
- *  A fixed answer's, so no tool line. */
-function tree(t: Turn, missing?: TopicsData["missing"]): AskEvent {
-	const w = topics.make({ ...(missing ? { missing } : {}), ...t.registry.tree() });
-	return { type: "widget", id: t.id("w"), kind: w.kind, v: w.v, status: "ready", data: w.data, text: w.text };
+/** What's known, as the topics@1 tree: the help and shrug answers' card
+ *  (a fixed answer's, so no tool line), then the suggestions less the
+ *  ones its rows already ask, and less help itself: maybe none. */
+function* tree(t: Turn, missing?: TopicsData["missing"]): Generator<AskEvent> {
+	const data = t.registry.tree();
+	const w = topics.make({ ...(missing ? { missing } : {}), ...data });
+	yield { type: "widget", id: t.id("w"), kind: w.kind, v: w.v, status: "ready", data: w.data, text: w.text };
+	const asked = new Set(data.items.map((i) => i.ask.toLowerCase()));
+	const s = suggest(t) as SuggestEvent;
+	yield { ...s, items: s.items.filter((i) => i.id !== "help" && !asked.has(i.label.toLowerCase())) };
 }
 
 /** The fixed answer to "who are you" and "help": a line, then the tree. */
 export async function* help(t: Turn): AsyncGenerator<AskEvent> {
 	yield { type: "text", id: t.id("t"), delta: HELP_TEXT };
-	yield tree(t);
-	yield suggest(t);
+	yield* tree(t);
 	yield { type: "done" };
 }
 
 /** `subject` as the 404's slug ("favorite-color"), or undefined when it
- *  makes no sensible one: one to three plain words, nothing else. */
+ *  makes no sensible one: one to three plain words, each starting with a
+ *  letter (topics@1's Slug), nothing else. */
 export function slugOf(subject: string | undefined): string | undefined {
 	const s = (subject ?? "")
 		.trim()
 		.toLowerCase()
 		.replace(/[\s_]+/g, "-")
 		.replace(/^-+|-+$/g, "");
-	return Slug.safeParse(s).success && s.split("-").length <= 3 ? s : undefined;
+	return Slug.safeParse(s).success ? s : undefined;
 }
 
 /** The fixed answer to anything the tools don't cover: the tree, under a
- *  404 for what was asked (its slug, when the model gave a sensible one). */
+ *  404 for what was asked (its slug, when the model gave a sensible one:
+ *  converse passes one only for data I don't have, never for what a
+ *  visitor could steer it to name). */
 export async function* shrug(t: Turn, subject?: string): AsyncGenerator<AskEvent> {
 	const slug = slugOf(subject);
-	yield tree(t, slug ? { slug } : {});
-	yield suggest(t);
+	yield* tree(t, slug ? { slug } : {});
 	yield { type: "done" };
 }
 

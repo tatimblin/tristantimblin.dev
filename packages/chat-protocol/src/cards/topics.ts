@@ -32,8 +32,9 @@ export const TopicItem = z.object({
 });
 export type TopicItem = z.infer<typeof TopicItem>;
 
-/** A slug for what wasn't found: "favorite-color". */
-export const Slug = z.string().check(z.regex(/^[a-z0-9]+(?:-[a-z0-9]+){0,3}$/), z.maxLength(32));
+/** A slug for what wasn't found: "favorite-color". One to three words,
+ *  each starting with a letter, so it can't carry a number ("415-555-0199"). */
+export const Slug = z.string().check(z.regex(/^[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*){0,2}$/), z.maxLength(32));
 
 export const TopicsData = z.object({
 	/** The shrug's 404 line; `slug` the thing it didn't find, when there's a sensible one. */

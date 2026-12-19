@@ -34,8 +34,8 @@ const TOLD = [`Ask about ${REGISTRY.topics().join(", ")}`, ...REGISTRY.tree().it
  *  - `model`: the model's checked words;
  *  - `template`: the tools' template sentences (the model's words failed a
  *    check, or never came);
- *  - `decline`: the fixed "I don't know about that yet" shrug;
- *  - `help`: the fixed "I'm an uploaded copy of Tristan" answer;
+ *  - `decline`: the fixed shrug, the topics tree under its 404 line;
+ *  - `help`: the fixed "I'm an uploaded copy of Tristan" answer and tree;
  *  - `limit`: a rate, budget or turns refusal, no model;
  *  - `error`: "couldn't come up with an answer", or the stream broke;
  *  - `off`: the Worker's AI isn't on. */

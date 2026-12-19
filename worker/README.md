@@ -218,8 +218,8 @@ image, a stay's dates) is a new field on `EntryRow`
   the conversation has already asked (its signed transcript's calls). A
   clicked suggestion gets them too.
 - **Typed questions** go to the model, and only the model. It picks the
-  tools (or the fixed "who am I" answer, or the fixed "still uploading"
-  shrug) and writes one line about the results. There is no keyword guessing.
+  tools (or the fixed "who am I" answer, or the fixed 404
+  shrug, the topics tree) and writes one line about the results. There is no keyword guessing.
   - With the AI off (`AI_ENABLED` isn't `"true"`, or the `ANTHROPIC_API_KEY`
     secret isn't set), a typed question gets "Typed questions need the AI, and
     it isn't switched on yet."

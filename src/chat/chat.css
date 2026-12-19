@@ -710,7 +710,7 @@
 }
 .chat-page .chat-topics__bar {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-	color: var(--text-tertiary);
+	color: var(--accent);
 	white-space: pre;
 }
 /* A track (cards/track.ts), in the terminal's face: the cover as a flat

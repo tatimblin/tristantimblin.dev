@@ -556,7 +556,8 @@ describe("profile, decline and follow-ups", () => {
 		const tree = ev.find((e) => e.type === "widget") as Extract<AskEvent, { type: "widget" }>;
 		expect(tree).toMatchObject({ kind: "topics", data: { missing: { slug: "college" } } });
 		expect((tree.data as { items: { name: string }[] }).items.map((i) => i.name)).toEqual(["rides", "music", "about", "lifting", "code", "movies", "softball", "writing", "places", "theme"]);
-		expect(suggested(ev)).toEqual(STATIC);
+		// The tree's questions aren't repeated as chips.
+		expect(suggested(ev)).toEqual([]);
 		expect(fake.sent).toHaveLength(1);
 		expect(reply[0]).toMatchObject({ used: "decline", declined: "not_uploaded", sentences: 0 });
 	});
@@ -568,6 +569,21 @@ describe("profile, decline and follow-ups", () => {
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({ data: { missing: {} } });
 		expect(JSON.stringify(ev)).not.toContain("pwned");
 		expect(reply[0]).toMatchObject({ used: "decline", declined: "instructions" });
+	});
+
+	test("the 404 names only data I don't have: a private, opinion or off-topic question's subject isn't echoed", async () => {
+		const cases: [string, string, string][] = [
+			["who's Tristan dating?", "private", "girlfriend"],
+			["what's the capital of France?", "off_topic", "capital-of-france"],
+			["is vim better than emacs?", "opinion", "vim-vs-emacs"],
+		];
+		for (const [q, reason, subject] of cases) {
+			const { ev, reply } = await run(q, [{ content: [use("decline", { reason, subject })] }]);
+			expect(types(ev)).toEqual(["start", "widget", "suggest", "done"]);
+			expect(ev.find((e) => e.type === "widget")).toMatchObject({ data: { missing: {} } });
+			expect(JSON.stringify(ev)).not.toContain(subject);
+			expect(reply[0]).toMatchObject({ used: "decline", declined: reason });
+		}
 	});
 
 	test("decline next to a data tool is ignored: the data tool answers", async () => {

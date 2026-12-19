@@ -432,6 +432,8 @@ test.describe("/chat", () => {
 		await expect(list.getByRole("button")).toHaveCount(10);
 		await expect(tree.locator(".chat-topics__name").first()).toHaveText("rides:");
 		await expect(tree.locator(".chat-topics__progress")).toContainText("uploading · 9 things so far, plus the paint");
+		// No chip repeats a row's question (the opening's five are all rows).
+		await expect(suggestBar(page).getByRole("button")).toHaveCount(0);
 		// A screen reader hears the words, not the tree's drawing.
 		for (const sel of [".chat-topics__glyph", ".chat-topics__emoji", ".chat-topics__bar", ".chat-topics__root"])
 			for (const n of await tree.locator(sel).all()) await expect(n).toHaveAttribute("aria-hidden", "true");
