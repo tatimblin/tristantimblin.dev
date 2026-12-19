@@ -47,6 +47,18 @@ async function open(page: Page) {
 	await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 }
 
+/** The site header under `scope`: its top padding, its height, and the
+ *  height global.css states for it (--site-header-h). */
+const headerBar = (page: Page, scope: string) =>
+	page.locator(`${scope} .site-header`).evaluate((el) => {
+		const probe = document.createElement("div");
+		probe.style.cssText = "position:absolute;visibility:hidden;height:var(--site-header-h)";
+		document.body.append(probe);
+		const stated = probe.getBoundingClientRect().height;
+		probe.remove();
+		return { pad: getComputedStyle(el).paddingTop, height: el.getBoundingClientRect().height, stated };
+	});
+
 /** Events as the Worker's NDJSON body, each checked as the Worker checks
  *  it (checkEvent throws on one the protocol doesn't allow). */
 const ndjson = (events: object[]) => events.map((e) => encodeEvent(e as AskEvent)).join("");
@@ -452,6 +464,17 @@ test.describe("/chat", () => {
 		await open(page);
 		expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
 		expect(await page.evaluate(() => scrollY)).toBe(0);
+		await expect(page.locator(".site-header")).toBeInViewport();
+		// The bar is the site's height here too, at the site's leading.
+		const bar = await headerBar(page, ".chat-page");
+		expect(Math.abs(bar.height - bar.stated)).toBeLessThanOrEqual(0.5);
+		// The window resizing (a toolbar collapsing) doesn't scroll to the end.
+		await page.mouse.wheel(0, 20);
+		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+		const y = await page.evaluate(() => scrollY);
+		await page.setViewportSize({ width: 390, height: 640 });
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+		expect(await page.evaluate(() => scrollY)).toBeLessThanOrEqual(y);
 		await expect(page.locator(".site-header")).toBeInViewport();
 	});
 
@@ -1352,6 +1375,7 @@ test.describe("/chat", () => {
 		test("open → the index; pick → the post's sheet, as a quote card opens it; Back → the chat as left", async ({ page }) => {
 			await open(page);
 			const before = await log(page).innerHTML();
+			const bar = await headerBar(page, ".chat-page");
 			await keep(page);
 			await toIndex(page);
 			await expect(page).toHaveURL(/\/chat\/writing\/$/);
@@ -1368,6 +1392,9 @@ test.describe("/chat", () => {
 			// The chat stays behind it, kept and inert.
 			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(1);
 			expect(await kept(page)).toBe(true);
+			// Its header styled as it was: no page here renders one of its own.
+			expect(await headerBar(page, "[data-sheet-backdrop]")).toEqual(bar);
+			expect(bar.pad).toBe("16px");
 
 			await rows(page).nth(1).click();
 			await expect(page).toHaveURL(/\/chat\/[a-z0-9-]+\/$/);
