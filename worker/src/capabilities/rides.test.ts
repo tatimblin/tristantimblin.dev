@@ -93,12 +93,12 @@ describe("the period or month a question can name", () => {
 		const june = ridesOf(parseRides(CSV), { month: "2025-06" });
 		expect(ridesText(june, { month: "2025-06" })).toStartWith("My ride log only starts on November 22, 2025, so I can't see June 2025.");
 	});
-	test("this and last month are the month's figure; a month to come doesn't parse; another period is refused", async () => {
+	test("this and last month are the month's figure; a month to come or another period doesn't parse", async () => {
 		const monthOf = async (period: string) => (await run({ period })).result as { month: { month: string } };
 		expect((await monthOf("last_month")).month.month).toBe("2026-11");
 		expect((await monthOf("this_month")).month.month).toBe("2026-12");
 		expect(REGISTRY.call("rides", { month: "2027-01" }, TODAY)).toBeNull();
-		expect((await run({ period: "this_year" })).refused).toBe('period "this_year" isn\'t one this tool answers: it takes "all_time", "this_month", "last_month".');
+		for (const period of ["this_year", "last_week"]) expect(REGISTRY.call("rides", { period }, TODAY)).toBeNull();
 	});
 });
 
@@ -216,10 +216,11 @@ describe("by_day: the log's last 7 days, never an earlier week", () => {
 		expect(REGISTRY.call("rides", { view: "by_day", weeks_ago: 1 }, "2026-12-12")).toBeNull();
 		expect(REGISTRY.args(REGISTRY.call("rides", { view: "by_day" }, "2026-12-12")!, "2026-12-12")).toEqual({ view: "by_day" });
 	});
-	test("whatever the period", async () => {
-		const out = await REGISTRY.run(REGISTRY.call("rides", { view: "by_day", period: "this_week" }, "2026-12-12")!, { load: testLoader({ today: "2026-12-12", rides: parseRides(CSV) }), today: "2026-12-12" });
-		expect(out.ok).toBe(true);
-		expect(out.widgets[0]!.data).toMatchObject({ title: "bay wheels · last 7 days" });
+	test("last week doesn't parse, and a month period is refused, never answered with the last 7 days", async () => {
+		expect(REGISTRY.call("rides", { view: "by_day", period: "last_week" }, "2026-12-12")).toBeNull();
+		const out = await REGISTRY.run(REGISTRY.call("rides", { view: "by_day", period: "this_month" }, "2026-12-12")!, { load: testLoader({ today: "2026-12-12", rides: parseRides(CSV) }), today: "2026-12-12" });
+		expect(out.ok).toBe(false);
+		expect(out.refused).toBe('view "by_day" is the log\'s last 7 days, not this_month: use period "all_time".');
 	});
 });
 

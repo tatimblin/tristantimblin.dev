@@ -149,7 +149,7 @@ describe("suggestions", () => {
 		}
 		expect(REGISTRY.suggestion("how much did you ride last month?", TODAY)).toEqual({
 			id: "rides.last_month",
-			calls: [{ name: "rides", input: { period: "last_month", month: null, view: "total" } }],
+			calls: [{ name: "rides", input: { period: "all_time", month: "2026-11", view: "total" } }],
 		});
 		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.suggestions.some((s) => s.id === id)).toBe(true);
 	});
@@ -365,6 +365,10 @@ describe("what to offer next (registry next)", () => {
 		expect(next).not.toContain("what are you listening to?");
 		expect(next).not.toContain("how far have you biked?");
 		expect(next).toHaveLength(5);
+	});
+
+	test("last month asked by name isn't offered again", () => {
+		expect(labels(REGISTRY.next(ran("rides", { month: "2026-11" }), TODAY, [], PREFER))).not.toContain("how much did you ride last month?");
 	});
 
 	test("when the topic's questions run out, all of them are other topics'", () => {

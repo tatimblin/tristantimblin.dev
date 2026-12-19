@@ -2,9 +2,9 @@
 // bike tools (src/sources/bike.ts): lifetime totals, a month, 7 days, the
 // best days. The figures are the tools'; this words them.
 
-import { addDays, isMonth, monthEnd, PERIODS, periodRange, prevMonth, type Period } from "@whois/domain/time";
+import { addDays, isMonth, monthEnd, periodRange, prevMonth, type Period as Shared } from "@whois/domain/time";
 import { z } from "zod";
-import { defineCapability, none, periodIn, type None } from "../core/capability";
+import { defineCapability, none, ToolRefusal, type None } from "../core/capability";
 import { count, dayRange, listOf, longDate, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { MAX_BEST_SPAN } from "@whois/domain/bike-rules";
 import { bikeBest, bikeMonths, bikeTotals, bikeWeek, type BestDay, type BikeBest, type BikeMonth, type BikeTotals, type BikeWeek, type WeekDay } from "../sources/bike";
@@ -47,7 +47,8 @@ const lastMonth = (today: string) => prevMonth(today.slice(0, 7));
 
 /** The shared periods it answers: the lifetime, or this or last month's
  *  figure. Any other month goes by name (`month`). */
-const ANSWERS = ["all_time", "this_month", "last_month"] as const;
+const PERIODS = ["all_time", "this_month", "last_month"] as const satisfies readonly Shared[];
+type Period = (typeof PERIODS)[number];
 
 /** The month a call asks about, "YYYY-MM", or "all": a month by name, else
  *  this or last month, else the lifetime. */
@@ -147,7 +148,7 @@ const input = (today: string) =>
 			period: z
 				.enum(PERIODS)
 				.default("all_time")
-				.describe('Answers "all_time" (the lifetime; with view "best", since the log began), "this_month" or "last_month", from today\'s date. Any other month: month.'),
+				.describe('"all_time" (the lifetime; with view "best", since the log began), "this_month" or "last_month", from today\'s date. Any other month: month.'),
 			month: z
 				.string()
 				.refine(isMonth, 'a month as "YYYY-MM"')
@@ -312,16 +313,17 @@ export const bikeRides = defineCapability({
 	hint: "my Bay Wheels rides, all time or a month like November",
 	tree: { name: "rides", emoji: "🚲", brief: "Bay Wheels trips, miles, best days" },
 	description:
-		"Tristan's Bay Wheels bike riding, from his ride log. Period \"all_time\": lifetime miles, rides and average speed (for his whole Bay Wheels account, including riding from before the log), plus the last 7 days. Period \"this_month\" or \"last_month\", or a month by name (month \"YYYY-MM\"): that month's miles and rides, and the days the figure really covers; it answers no other period. The daily log starts in late 2025 (logStart); sinceLogStart is the riding since then, which is less than the lifetime total. Pick view \"by_day\" when the question is about recent days, this week or a day-by-day breakdown: the log's last 7 days whatever the period, never an earlier week; view \"best\" for the furthest, longest or biggest day (\"when did you ride the furthest?\", \"best day in October\"), the top days by miles since the log began (period \"all_time\") or in a month; otherwise \"total\". The log keeps daily totals, not single rides, so it can't tell the longest single ride. The days are the log's, which ends on asOf, usually yesterday.",
+		"Tristan's Bay Wheels bike riding, from his ride log. Period \"all_time\": lifetime miles, rides and average speed (for his whole Bay Wheels account, including riding from before the log), plus the last 7 days. Period \"this_month\" or \"last_month\", or a month by name (month \"YYYY-MM\"): that month's miles and rides, and the days the figure really covers. The daily log starts in late 2025 (logStart); sinceLogStart is the riding since then, which is less than the lifetime total. Pick view \"by_day\" when the question is about recent days, this week or a day-by-day breakdown: the log's last 7 days, never an earlier week, with period \"all_time\"; view \"best\" for the furthest, longest or biggest day (\"when did you ride the furthest?\", \"best day in October\"), the top days by miles since the log began (period \"all_time\") or in a month; otherwise \"total\". The log keeps daily totals, not single rides, so it can't tell the longest single ride. The days are the log's, which ends on asOf, usually yesterday.",
 	input,
 	trust: "own",
 	sources: [bikeTotals, bikeWeek, bikeMonths, bikeBest],
-	// by_day is the last 7 days whatever the period. best ranks days since
-	// the log began ("all") or in the month, instead of the month's figure.
+	// by_day is the last 7 days, so a month period is refused. best ranks
+	// days since the log began ("all") or in the month, instead of the
+	// month's figure.
 	// A month comes from the last 36 (one cached answer for every month
 	// question); one before them is before the log.
 	run: async (q, ctx): Promise<RidesResult | None> => {
-		if (!q.month && q.view !== "by_day") periodIn(q.period, ANSWERS);
+		if (q.view === "by_day" && q.period !== "all_time") throw new ToolRefusal(`view "by_day" is the log's last 7 days, not ${q.period}: use period "all_time".`);
 		const month = monthOf(q, ctx.today);
 		const { view } = q;
 		const [totals, week, months, best] = await Promise.all([
@@ -513,7 +515,7 @@ export const bikeRides = defineCapability({
 	sticker: "wheel",
 	suggestions: [
 		{ id: "rides.lifetime", label: "how far have you biked?", input: {} },
-		{ id: "rides.last_month", label: "how much did you ride last month?", input: { period: "last_month" } },
+		{ id: "rides.last_month", label: "how much did you ride last month?", input: (today) => ({ month: lastMonth(today) }) },
 	],
 	next: ["rides.last_month", "music.now"],
 	// "how much did you ride in October 2026?", "… this week?": free, like a

@@ -9,8 +9,8 @@
 // a rolling span counts back from it, a calendar one runs from its first day.
 
 import { z } from "zod";
-import { askedBy, defineCapability, none, periodIn, type None, type ToolContext } from "../core/capability";
-import { PERIOD_LABEL, PERIODS, periodRange } from "@whois/domain/time";
+import { askedBy, defineCapability, none, type None, type ToolContext } from "../core/capability";
+import { PERIOD_LABEL, periodRange, type Period as Shared } from "@whois/domain/time";
 import { count, shortDate } from "@whois/chat-protocol/format";
 import { series, stat, writing } from "@whois/chat-protocol/cards";
 import { deltaWords } from "@whois/chat-protocol/cards/tally";
@@ -24,8 +24,8 @@ import { postRow } from "./posts";
 const VIEWS = ["count", "trend", "top"] as const;
 type View = (typeof VIEWS)[number];
 /** The shared periods it answers. */
-const ANSWERS = ["last_7_days", "last_30_days", "this_month", "this_year", "all_time"] as const;
-type Period = (typeof ANSWERS)[number];
+const PERIODS = ["last_7_days", "last_30_days", "this_month", "this_year", "all_time"] as const satisfies readonly Shared[];
+type Period = (typeof PERIODS)[number];
 
 /** Below this a page's reads are noise (src/lib/pageviews.ts MIN_SHOWN): not said. */
 const MIN_SHOWN = 10;
@@ -240,13 +240,13 @@ export const readersCap = defineCapability({
 	input: z
 		.object({
 			view: z.enum(VIEWS).default("count").describe('"count", "trend" (how traffic\'s been) or "top" (most read).'),
-			period: z.enum(PERIODS).default("last_30_days").describe('Answers the rolling "last_7_days" or "last_30_days", the calendar "this_month" or "this_year", or "all_time".'),
+			period: z.enum(PERIODS).default("last_30_days").describe('The rolling "last_7_days" or "last_30_days", the calendar "this_month" or "this_year", or "all_time".'),
 			limit: z.number().int().min(1).max(MAX_WRITING_ROWS).default(3).describe('How many posts "top" shows.'),
 		})
 		.strict(),
 	trust: "own",
 	sources: [pageviewsTrend, pageviewsTop, postsIndex],
-	run: async ({ view, period, limit }, ctx): Promise<ReadersResult> => readers(view, periodIn(period, ANSWERS), limit, ctx),
+	run: async ({ view, period, limit }, ctx): Promise<ReadersResult> => readers(view, period, limit, ctx),
 	toModel: (r) => (r ? toModel(r) : null),
 	facts: (r) => (r ? facts(r) : []),
 	toText: (r) => (r ? toText(r) : "I can't reach my visitor count right now."),

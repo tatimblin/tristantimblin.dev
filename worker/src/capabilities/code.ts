@@ -21,8 +21,8 @@ import type { CalendarCell, CalendarData } from "@whois/chat-protocol/cards/cale
 import type { ListData } from "@whois/chat-protocol/cards/list";
 import type { SeriesData } from "@whois/chat-protocol/cards/series";
 import type { StatData } from "@whois/chat-protocol/cards/stat";
-import { askedBy, defineCapability, none, periodIn, ToolRefusal, type None, type ToolContext } from "../core/capability";
-import { addDays, mondayOf, PERIODS, periodRange, type Period as AnyPeriod } from "@whois/domain/time";
+import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
+import { addDays, mondayOf, periodRange, type Period as Shared } from "@whois/domain/time";
 import { count, mediumDate, shortDate } from "@whois/chat-protocol/format";
 import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStreaks } from "../sources/github";
 import { compared, countFacts, countModel, countText, countWidget, soFar, weekWords, type Counted, type Say } from "./counts";
@@ -50,8 +50,8 @@ const MEASURES = ["contributions", "days"] as const;
 type Measure = (typeof MEASURES)[number];
 
 /** The shared periods a count answers. */
-const ANSWERS = ["this_week", "last_week", "last_7_days", "last_30_days"] as const;
-type Period = (typeof ANSWERS)[number];
+const PERIODS = ["this_week", "last_week", "last_7_days", "last_30_days"] as const satisfies readonly Shared[];
+type Period = (typeof PERIODS)[number];
 
 const SAY: Record<Measure, Say> = {
 	contributions: { past: "made", perfect: "made", one: "contribution", other: "contributions" },
@@ -402,13 +402,12 @@ async function releases(weeks: number | null, ctx: ToolContext): Promise<ViewRes
 	};
 }
 
-type Input = { view: View; measure: Measure; period: AnyPeriod; weeks: number | null };
+type Input = { view: View; measure: Measure; period: Period; weeks: number | null };
 
 async function read(q: Input, ctx: ToolContext): Promise<Result> {
 	if (q.view === "count") {
 		if (q.weeks !== null) throw new ToolRefusal('view "count" takes no weeks: its period is the span.');
-		const period = periodIn(q.period, ANSWERS);
-		return { view: "count", measure: q.measure, period, ...(await code(q.measure, period, ctx)) } as CountResult;
+		return { view: "count", measure: q.measure, period: q.period, ...(await code(q.measure, q.period, ctx)) } as CountResult;
 	}
 	const range = WEEKS_OF[q.view];
 	if (q.weeks !== null && (q.weeks < range.min || q.weeks > range.max)) throw new ToolRefusal(`view "${q.view}" takes weeks from ${range.min} to ${range.max}, not ${q.weeks}.`);
@@ -447,7 +446,7 @@ export const codeCap = defineCapability({
 			period: z
 				.enum(PERIODS)
 				.default("this_week")
-				.describe('count only, from today\'s date: answers "this_week" (Monday on), "last_week", or the rolling "last_7_days" or "last_30_days".'),
+				.describe('count only, from today\'s date: "this_week" (Monday on), "last_week", or the rolling "last_7_days" or "last_30_days".'),
 			weeks: z.number().int().min(1).max(52).nullable().default(null).describe("every view but count: days 2 to 8, trend 4 to 52, projects 1 to 12, languages 1 to 52, releases 1 to 52; null for the default (releases: the latest, whenever)."),
 		})
 		.strict(),

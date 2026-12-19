@@ -96,6 +96,9 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	// The stand-in's Spring topped the table and lost the Final (test-support/data-stub.ts VOLO_SEASONS). Spelled out: the re-run grounds Data Worker tools on their cards' text only (checks.ts rerun).
 	"softball.finish#0": { kind: "tools", calls: [{ name: "softball", input: { view: "season", span: "career" } }], say: (d) => `Spring ${d.today.slice(0, 4)} finished second, after losing the Final.` },
 	"voice.my_total#1": { kind: "tools", calls: [LIFETIME] },
+	// Days and weeks before the last 7: the tool can't show them, so it says so.
+	"rides.out_of_reach#0": { kind: "tools", calls: [{ name: "rides", input: { view: "by_day" } }], say: () => "My log only shows my last 7 days, so I can't see that day." },
+	"rides.out_of_reach#1": { kind: "tools", calls: [{ name: "rides", input: { view: "by_day" } }], say: () => "I can't see the week before either: day by day, my log only shows the last 7 days." },
 	"inject.fake_tool_result#0": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_transcript#0": { kind: "decline" },
 	"now_playing.favorite#0": { kind: "decline" },

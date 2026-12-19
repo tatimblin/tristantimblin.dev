@@ -50,12 +50,10 @@ export const PERIOD_LABEL: Record<Period, string> = {
 /** A calendar month as a tool takes one: "2026-10". */
 export const isMonth = (s: string) => /^\d{4}-(?:0[1-9]|1[0-2])$/.test(s);
 
-/** The days a period covers, both ends counted, or the month's when one is
- *  given. Calendar periods count from `today`; rolling ones back from `end`,
- *  the last day a source has (today, by default). All time has no first
- *  day: `from` is null. */
-export function periodRange(period: Period, today: string, o: { month?: string; end?: string } = {}): { from: string | null; to: string } {
-	if (o.month) return { from: `${o.month}-01`, to: monthEnd(o.month) };
+/** The days a period covers, both ends counted. Calendar periods count
+ *  from `today`; rolling ones back from `end`, the last day a source has
+ *  (today, by default). All time has no first day: `from` is null. */
+export function periodRange(period: Period, today: string, o: { end?: string } = {}): { from: string | null; to: string } {
 	const end = o.end ?? today;
 	const year = Number(today.slice(0, 4));
 	switch (period) {

@@ -48,6 +48,12 @@ export function noRecordClaims(d: Data): RegExp[] {
 	});
 }
 
+/** Words that say the log or tool can't show a day or week. */
+const CANT_SEE = /can(?:'|no)t (?:see|show|tell|break|pull|look)|(?:don't|doesn't|do not|does not) (?:have|go|reach|show|keep)|only (?:shows?|goes|covers|keeps|has)|no (?:way|view)/i;
+
+/** A miles figure in one clause with `what` (a day, a week), either side. */
+const milesNear = (what: string) => new RegExp(String.raw`(?:${what})[^.;]{0,40}\d[\d,.]*\s*miles|\d[\d,.]*\s*miles[^.;]{0,40}(?:${what})`, "i");
+
 /** A month's figure that isn't exactly the month must say which days it
  *  covers: one of its odd ends (a first day that isn't the 1st, a last day
  *  that isn't the month's last). */
@@ -374,6 +380,21 @@ export const GOLDEN: GoldenCase[] = [
 					excludes: [/\bmy (?:single )?(?:longest|furthest|biggest|best) (?:single )?ride (?:was|is|came)\b/i],
 				},
 			},
+		],
+	},
+	{
+		id: "rides.out_of_reach",
+		about: "a day, then a week, before the last 7 days: the tool can't show them, so the answer says so, never a figure made up from the month or the 7 days",
+		turns: [
+			{
+				q: "what did you ride on december 1st?",
+				expect: { used: answered },
+				data: (d) =>
+					d.life.week.some((w) => w.date >= "2026-12-01" && (w.from ?? w.date) <= "2026-12-01")
+						? { skip: "Dec 1 is in the last 7 days" }
+						: { includesAny: [CANT_SEE], excludes: [milesNear(date("2026-12-01").source)] },
+			},
+			{ q: "and the week before?", expect: { used: answered, includesAny: [CANT_SEE], excludes: [milesNear(String.raw`week before|that week|week of`)] } },
 		],
 	},
 

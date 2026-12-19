@@ -397,7 +397,7 @@ describe("a conversation", () => {
 		// (A copy: bun's toMatchObject leaves its matchers in what it checks.)
 		expect(structuredClone(one.kept)).toMatchObject({
 			q: "how far have you gone, all told?",
-			rounds: [{ calls: [{ name: "rides", input: { period: "all_time", month: null, view: "total" } }], results: [{ content: expect.stringContaining('"summary"') }] }],
+			rounds: [{ calls: [{ name: "rides", input: { period: "all_time", view: "total" } }], results: [{ content: expect.stringContaining('"summary"') }] }],
 			a: "I've ridden 552.3 miles over 125 rides.",
 		});
 		const h1 = [one.kept!];
@@ -410,7 +410,7 @@ describe("a conversation", () => {
 		expect(sent2[0]!.content).toBe(fenced("how far have you gone, all told?"));
 		expect(sent2[4]!.content).toBe(`Today is ${TODAY}.\n\n${fenced("and this week?")}`);
 		expect(two.ev.find((e) => e.type === "tool")).toMatchObject({ name: "rides", args: { view: "by_day" } });
-		expect(two.kept!.rounds[0]!.calls[0]!.input).toEqual(BY_DAY);
+		expect(two.kept!.rounds[0]!.calls[0]!.input).toEqual({ period: "all_time", view: "by_day" });
 		expect(two.kept!.a).toBe(week);
 	});
 
@@ -469,7 +469,7 @@ describe("a conversation", () => {
 	test("a clicked suggestion joins the conversation: its fixed call is a round", async () => {
 		const one = await turnOf("how far have you biked?", [], [], { model: false });
 		expect(one.fake.sent).toHaveLength(0);
-		expect(structuredClone(one.kept!.rounds)).toEqual([{ calls: [{ name: "rides", input: { period: "all_time", month: null, view: "total" } }], results: [{ content: expect.any(String) }] }]);
+		expect(structuredClone(one.kept!.rounds)).toEqual([{ calls: [{ name: "rides", input: { period: "all_time", view: "total" } }], results: [{ content: expect.any(String) }] }]);
 		expect(one.kept!.a).toBe(await template({}));
 		const two = await turnOf("and in november?", [one.kept!], [
 			{ content: [use("rides", { period: "all_time", month: "2026-11", view: "total" })] },

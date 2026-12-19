@@ -76,8 +76,6 @@ test("periodRange", () => {
 	expect(periodRange("this_year", today)).toEqual({ from: "2026-01-01", to: "2026-12-31" });
 	expect(periodRange("last_year", today)).toEqual({ from: "2025-01-01", to: "2025-12-31" });
 	expect(periodRange("all_time", today, { end: "2026-12-17" })).toEqual({ from: null, to: "2026-12-17" });
-	// A month names its own days, whatever the period.
-	expect(periodRange("all_time", today, { month: "2026-02" })).toEqual({ from: "2026-02-01", to: "2026-02-28" });
 });
 
 test("isMonth", () => {

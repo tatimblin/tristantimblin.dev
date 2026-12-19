@@ -13,8 +13,8 @@ const turn = (q: string, a = "I rode 40.2 miles.", content = '{"summary":"x","da
 const T: Transcript = [turn("how far have you biked?")];
 
 describe("canonical", () => {
-	test("keys sorted at every level, undefined dropped", () => {
-		expect(canonical({ b: 1, a: { d: [1, { z: 1, y: 2 }], c: undefined } })).toBe('{"a":{"d":[1,{"y":2,"z":1}]},"b":1}');
+	test("keys sorted at every level, undefined and null dropped", () => {
+		expect(canonical({ b: 1, a: { d: [1, { z: 1, y: 2 }], c: undefined, e: null } })).toBe('{"a":{"d":[1,{"y":2,"z":1}]},"b":1}');
 	});
 });
 
@@ -135,6 +135,10 @@ describe("bounds", () => {
 		expect(state.transcript.map((t) => t.q)).toEqual(["first", "second", "the big one"]);
 		const back = JSON.parse(JSON.stringify(checkEvent({ type: "state", id: "x1", state }))).state;
 		expect(await verify(k, back, NOW)).toMatchObject({ ok: true });
+	});
+	test("a call's unset (null) fields are left out, so the page's schema takes the state", () => {
+		const t = turnRecord("q", [{ calls: [{ name: "rides", input: { period: "all_time", month: null } as never }], results: [{ content: "{}" }] }], "a");
+		expect(t.rounds[0]!.calls[0]!.input).toEqual({ period: "all_time" });
 	});
 	test("a turn's strings are cleaned as events are, so the event check can't change signed bytes", () => {
 		const t = turnRecord("how far‮?", [], "Line one.\nLine\ttwo \u001b[31mred");
