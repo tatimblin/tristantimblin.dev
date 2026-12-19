@@ -195,7 +195,7 @@
 		{
 			"id": "set_theme",
 			"name": "the page's colours",
-			"description": "Changes this chat page's look. Use a preset when the request names one: paper (the default, and what reset means), night, sky or matcha. Otherwise set preset to custom and make a palette that evokes what was asked for: paper is the background, ink the text, accent one highlight colour, and a short evocative name; the prompt rainbow for a loud or playful look, lean for a calm one. Contrast that's too low is fixed for you. The change goes to the conversation's session, so anyone with its link sees it, and it lasts 24 hours after the last change. Draws a card of the theme's colours, which can be edited in place.",
+			"description": "Changes this chat page's look. Use a preset when the request names one: paper (the default, and what reset means), night, sky or matcha. Otherwise set preset to custom and make a palette that evokes what was asked for: paper is the background, ink the text, accent one highlight colour, and a short evocative name; the prompt rainbow for a loud or playful look, lean for a calm one. To change only the prompt line (its two Powerlevel10k looks: lean, plain text on two lines, or rainbow, coloured segments on one), set preset to keep. Contrast that's too low is fixed for you. The change goes to the conversation's session, so anyone with its link sees it, and it lasts 24 hours after the last change. Draws a card of the theme's colours, which can be edited in place.",
 			"tags": [
 				"write",
 				"session-view"
@@ -203,20 +203,7 @@
 			"examples": [
 				"set the theme to night",
 				"make it look like a matcha latte",
-				"reset the theme"
-			]
-		},
-		{
-			"id": "configure_prompt",
-			"name": "the prompt line",
-			"description": "Switches this chat page's prompt line between its two Powerlevel10k looks: lean (the default: plain text, two lines) or rainbow (coloured segments, one line), keeping the page's colours. The change goes to the conversation's session, so anyone with its link sees it, for 24 hours after the last change. Draws the theme's card.",
-			"tags": [
-				"write",
-				"session-view"
-			],
-			"examples": [
-				"p10k rainbow",
-				"set the prompt to lean"
+				"p10k rainbow"
 			]
 		}
 	]

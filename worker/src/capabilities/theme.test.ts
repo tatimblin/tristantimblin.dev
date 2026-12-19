@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PRESETS } from "@whois/chat-protocol/theme";
+import { DEFAULT_THEME, PRESETS } from "@whois/chat-protocol/theme";
 import { REGISTRY } from ".";
 import { memoryLoader } from "../core/source";
 import { sessionFor } from "../session/port";
@@ -51,7 +51,7 @@ describe("set_theme", () => {
 	test("a preset keeps the session's prompt; a palette too low in contrast is fixed, not refused", async () => {
 		const { ns, records } = memorySessions();
 		const s = sessionFor(ns, undefined)!;
-		await REGISTRY.run(REGISTRY.call("configure_prompt", { style: "rainbow" }, TODAY)!, { load, today: TODAY, session: s.open });
+		await REGISTRY.run(REGISTRY.call("set_theme", { preset: "keep", prompt: "rainbow" }, TODAY)!, { load, today: TODAY, session: s.open });
 		await REGISTRY.run(REGISTRY.call("set_theme", { preset: "night" }, TODAY)!, { load, today: TODAY, session: s.open });
 		expect([...records.values()][0]!.view.theme).toEqual({ ...PRESETS.night, prompt: "rainbow" });
 		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "custom", name: "fog", paper: "#dddddd", ink: "#cccccc", accent: "#d0d0d0", prompt: "keep" }, TODAY)!, { load, today: TODAY, session: s.open });
@@ -64,6 +64,25 @@ describe("set_theme", () => {
 		expect(o.widgets[0]!.data).toMatchObject({ theme: PRESETS.paper, shared: false, only: "palette" });
 		const r = await REGISTRY.run(REGISTRY.call("set_theme", LATTE, TODAY)!, { load, today: TODAY });
 		expect(r.widgets[0]!.data).not.toHaveProperty("only");
+	});
+	test("keep: the prompt alone, in a session keeping its colours, and answers the theme card", async () => {
+		expect(REGISTRY.call("set_theme", { preset: "keep" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("set_theme", { preset: "keep", prompt: "classic" }, TODAY)).toBeNull();
+		const { ns, records } = memorySessions();
+		const s = sessionFor(ns, undefined)!;
+		await REGISTRY.run(REGISTRY.call("set_theme", { preset: "sky" }, TODAY)!, { load, today: TODAY, session: s.open });
+		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "keep", prompt: "rainbow" }, TODAY)!, { load, today: TODAY, session: s.open });
+		expect(o.text).toBe("Prompt: rainbow. It stays on this link for 24 hours.");
+		expect(o.widgets[0]!.data).toMatchObject({ theme: { ...PRESETS.sky, prompt: "rainbow" }, shared: true });
+		expect([...records.values()][0]!.view.theme).toEqual({ ...PRESETS.sky, prompt: "rainbow" });
+		// Without a session, only the page that asked, and only its prompt.
+		const p = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "keep", prompt: "lean" }, TODAY)!, { load, today: TODAY });
+		expect(p.text).toBe("Prompt: lean.");
+		expect(p.widgets[0]!.data).toMatchObject({ theme: DEFAULT_THEME, shared: false, only: "prompt" });
+	});
+	test("configure_prompt is gone: its stored calls replay as set_theme's", () => {
+		expect(REGISTRY.tools(TODAY).map((t) => t.name)).not.toContain("configure_prompt");
+		expect(REGISTRY.toolUse({ name: "configure_prompt", input: { style: "rainbow" }, id: "x" })).toEqual(REGISTRY.toolUse({ name: "set_theme", input: { preset: "keep", prompt: "rainbow" }, id: "x" }));
 	});
 	test("a custom palette that doesn't fit says why, for the model", () => {
 		expect(REGISTRY.use("set_theme", { preset: "custom", name: "x" }, TODAY)).toMatchObject({ error: expect.stringContaining("custom needs a name") });
@@ -90,5 +109,11 @@ describe("set_theme", () => {
 		expect(parseTheme("what theme is this")).toBeNull();
 		expect(parseTheme("make it matcha latte")).toBeNull();
 		expect(REGISTRY.isSuggestion("theme night", TODAY)).toBe(true);
+	});
+	test("free: p10k and prompt with a style; the bare p10k is the page's", () => {
+		for (const q of ["p10k rainbow", "prompt lean", "Rainbow prompt?", "set the prompt to rainbow"]) expect(REGISTRY.isSuggestion(q, TODAY)).toBe(true);
+		expect(REGISTRY.suggestion("p10k rainbow", TODAY)).toEqual({ id: "prompt.set", calls: [REGISTRY.call("set_theme", { preset: "keep", prompt: "rainbow" }, TODAY)!] });
+		expect(REGISTRY.isSuggestion("p10k", TODAY)).toBe(false);
+		expect(REGISTRY.isSuggestion("p10k configure", TODAY)).toBe(false);
 	});
 });
