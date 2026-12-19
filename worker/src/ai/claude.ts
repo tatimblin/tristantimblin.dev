@@ -118,9 +118,28 @@ const systemText = (reg: Registry = REGISTRY) => `${system(reg)}\n\n${contents()
  *  it; Workers Logs keeps it), something else in tests. */
 export type Log = (line: string) => void;
 
-/** The tool definitions: the registry's, sorted by name, strict. */
-export const tools = (today: string, reg: Registry = REGISTRY): Anthropic.Beta.BetaTool[] =>
-	reg.tools(today) as Anthropic.Beta.BetaTool[];
+/** Set once the API refuses the strict tools' grammar ("too large", "too
+ *  complex": an unpublished limit, which took the chat down on 2026-12-18).
+ *  From then on this isolate sends every tool loose; zod still parses each
+ *  call (`REGISTRY.use`). */
+let loose = false;
+export const looseTools = (ts: Anthropic.Beta.BetaTool[]) => {
+	loose = true;
+	return ts.map(({ strict: _, ...t }) => t);
+};
+/** Tests only: strict again, as a fresh isolate starts. */
+export const strictAgain = () => {
+	loose = false;
+};
+/** A 400 that says the strict grammar didn't compile. */
+export const grammarRefused = (why: string | undefined) => /grammar|too complex/i.test(why ?? "");
+
+/** The tool definitions: the registry's, sorted by name; the verbs and
+ *  decline strict, unless the API has refused that. */
+export const tools = (today: string, reg: Registry = REGISTRY): Anthropic.Beta.BetaTool[] => {
+	const ts = reg.tools(today) as Anthropic.Beta.BetaTool[];
+	return loose ? looseTools(ts) : ts;
+};
 
 /** Everything in a request but its messages, the same for every step of
  *  every turn (bar the month, below). The conversation's earlier turns come

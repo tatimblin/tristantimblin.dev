@@ -576,13 +576,13 @@ export const lifting = defineCapability({
 			out: (q) => (q.view === "session" ? { sort: "newest", limit: 1 } : null),
 		},
 		stats: {
-			answers: `workouts by day: how the gym is going and how consistent he's been, the last 4 calendar weeks day by day against his plan (${PLAN}), weeks on plan in a row, any new best lately; focus by group (or region: upper body, legs, core) his work sets split by muscle (null: 4 weeks); e1rm by week his four most trained lifts' estimated one-rep max a week in lb over 26 weeks (one lift: find)`,
+			answers: `workouts by day: how the gym is going and how consistent he's been, the last 4 calendar weeks day by day against his plan (${PLAN}), weeks on plan in a row, any new best lately; focus by group (or region: upper body, legs, core) his work sets split by muscle (no period: 4 weeks); e1rm by week his four most trained lifts' estimated one-rep max a week in lb over 26 weeks (one lift: find)`,
 			example: "how's the gym going?",
 			takes: { metric: ["workouts", "focus", "e1rm"], by: ["day", "week", "group", "region"], period: Object.keys(FOCUS_WEEKS) },
 			in: ({ metric, by, period }) => {
 				const ok = SPLITS[metric]!;
 				if (!ok.includes(by)) throw new ToolRefusal(`by: ${metric} answers ${ok.map((b) => `"${b}"`).join(", ")}, not "${by}"`);
-				if (period && metric !== "focus") throw new ToolRefusal(`period: ${metric} answers null, not "${period}"`);
+				if (period && metric !== "focus") throw new ToolRefusal(`period: ${metric} answers none, not "${period}"`);
 				if (metric === "workouts") return { view: "lately" as const };
 				if (metric === "e1rm") return { view: "progress" as const };
 				return { view: "focus" as const, by: by === "region" ? ("region" as const) : null, weeks: period ? FOCUS_WEEKS[period]! : null };

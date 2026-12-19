@@ -58,7 +58,7 @@ import { DECLINE_TOOL, DeclineInput, unfit, type Registry } from "../core/capabi
 import type { AskEvent } from "@whois/chat-protocol/events";
 import { cleanText } from "@whois/chat-protocol/sanitize";
 import { costMicros } from "../budget/pricing";
-import { MODEL, request, type Log, type MessageStream, type ModelId, type StreamMessage } from "./claude";
+import { grammarRefused, looseTools, MODEL, request, type Log, type MessageStream, type ModelId, type StreamMessage } from "./claude";
 import { historyMessages, historySources } from "./history";
 import { sentences } from "./sentences";
 import { addressesVisitor, fenced, MAX_REPLY, misquoted, ungrounded, unknownNames } from "./grounding";
@@ -209,6 +209,8 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 				if (st.reason === "error" && !st.retried && !st.ran.length && !st.shown) {
 					st.retried = true;
 					st.reason = undefined;
+					// The strict grammar refused: the same tools, loose, from now on.
+					if (grammarRefused(st.failed)) st.base = { ...st.base, tools: looseTools(st.base.tools) };
 					continue;
 				}
 				// Stopped short (a sentence failed, the visitor left, a timeout,
@@ -291,6 +293,8 @@ interface State {
 	steps: number;
 	/** The first step failed with an API error and was asked again. */
 	retried?: boolean;
+	/** Why the last step failed, as logged. */
+	failed?: string;
 	/** This turn's tool results that carry a cache breakpoint (at most one). */
 	marked: Anthropic.Beta.BetaToolResultBlockParam[];
 	totals: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number };
@@ -439,7 +443,7 @@ async function* streamStep(st: State, step: number, last: boolean, buf: ReturnTy
 		st.current?.abort();
 		st.current = undefined;
 		st.reason = e instanceof Timeout ? "timeout" : e instanceof Left || t.signal?.aborted ? "left" : "error";
-		if (st.reason !== "left") failed = whyFailed(e);
+		if (st.reason !== "left") st.failed = failed = whyFailed(e);
 	} finally {
 		const line = { ...m.line(step, aborted), ...(failed ? { error: failed } : {}) };
 		for (const k of Object.keys(st.totals) as (keyof State["totals"])[]) st.totals[k] += m.usage[k] ?? 0;

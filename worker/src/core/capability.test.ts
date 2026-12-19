@@ -13,6 +13,7 @@ import { checkEvent, type AskEvent, type HeadingEvent, type WidgetEvent } from "
 import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
+/** The tools sent strict: the verbs and decline. */
 /** A music_stats input's filters and window at their defaults. */
 const NO_FILTER = { year: null, month: null, artist: null, track: null, limit: 5 };
 const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";
@@ -31,18 +32,18 @@ const all = async (g: AsyncGenerator<AskEvent>) => {
 
 describe("the registry's tool definitions", () => {
 	const tools = REGISTRY.tools(TODAY);
-	test("sorted by name, no extra properties; only decline strict; no about or profile", () => {
+	test("sorted by name, no extra properties; no about or profile", () => {
 		const names = tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
 		expect(names).not.toContain("about");
 		expect(names).not.toContain("profile");
 		for (const t of tools) {
-			expect("strict" in t && t.strict).toBe(t.name === "decline");
 			expect(t.input_schema.additionalProperties).toBe(false);
 			expect(t.input_schema.$schema).toBeUndefined();
-			// Strict: every property is required, and none carries a default.
+			// Every property is required, but a strict tool's that defaults to
+			// null, which is optional; none carries a default.
 			const props = t.input_schema.properties as Record<string, Record<string, unknown>>;
-			expect(t.input_schema.required).toEqual(Object.keys(props));
+			if (!t.strict) expect(t.input_schema.required).toEqual(Object.keys(props));
 			for (const p of Object.values(props)) expect(p.default).toBeUndefined();
 		}
 	});
@@ -139,20 +140,20 @@ describe("dispatch", () => {
 		expect(REGISTRY.use("stats", { source: "music", metric: "plays", by: "total", period: "last_month" }, TODAY)).toMatchObject({ call: { input: { year: 2026, month: 11 } } });
 		expect(REGISTRY.use("list", { source: "music", sort: "moments", period: "last_year" }, TODAY)).toMatchObject({ call: { input: { year: 2025 } } });
 		// Rides: by day is the last 7 days only; a month only where a source takes one.
-		expect(error("stats", { source: "rides", metric: "miles", by: "day", period: "this_month" })).toBe("by: day is the log's last 7 days, not this_month: ask it with period null");
+		expect(error("stats", { source: "rides", metric: "miles", by: "day", period: "this_month" })).toBe("by: day is the log's last 7 days, not this_month: ask it with no period");
 		expect(error("stats", { source: "rides", metric: "miles", by: "day", month: "2026-11" })).toMatch(/^by: day is the log's last 7 days/);
 		expect(error("stats", { source: "readers", metric: "visitors", by: "total", month: "2026-11" })).toBe("month: readers takes no month");
 		expect(error("stats", { source: "rides", metric: "miles", by: "total", year: 2025 })).toBe("year: rides takes no year");
 		// Lifting: each metric its split.
 		expect(error("stats", { source: "lifting", metric: "focus", by: "day" })).toBe('by: focus answers "group", "region", not "day"');
-		expect(error("stats", { source: "lifting", metric: "e1rm", by: "week", period: "last_7_days" })).toBe('period: e1rm answers null, not "last_7_days"');
+		expect(error("stats", { source: "lifting", metric: "e1rm", by: "week", period: "last_7_days" })).toBe('period: e1rm answers none, not "last_7_days"');
 		// Music, three capabilities: refused naming what the one its sort or metric asks takes, else the source's.
-		expect(error("list", { source: "music", sort: "moments", period: "all_time" })).toBe('period: moments answers "this_year", "last_year", null, not "all_time"');
+		expect(error("list", { source: "music", sort: "moments", period: "all_time" })).toBe('period: moments answers "this_year", "last_year", none, not "all_time"');
 		expect(error("stats", { source: "music", metric: "wrapped", by: "total", month: "2026-03" })).toBe("month: wrapped takes no month");
 		expect(error("list", { source: "music", sort: "newest" })).toBe('sort: music answers "top_artists", "top_songs", "top_albums", "moments", "discoveries", "streaks", "obsession", "comebacks", "late_night", not "newest"');
-		expect(error("stats", { source: "readers", metric: "visitors", by: "total", period: "last_week" })).toBe('period: readers answers "last_7_days", "last_30_days", "this_month", "this_year", "all_time", null, not "last_week"');
+		expect(error("stats", { source: "readers", metric: "visitors", by: "total", period: "last_week" })).toBe('period: readers answers "last_7_days", "last_30_days", "this_month", "this_year", "all_time", none, not "last_week"');
 		expect(error("list", { source: "movies", sort: "top" })).toBe('sort: movies answers "newest", not "top"');
-		expect(error("list", { source: "movies", sort: "newest", period: "this_year" })).toBe('period: movies answers null, not "this_year"');
+		expect(error("list", { source: "movies", sort: "newest", period: "this_year" })).toBe('period: movies answers none, not "this_year"');
 		expect(error("stats", { source: "softball", metric: "visitors", by: "total" })).toBe('metric: softball answers "record", "runs", not "visitors"');
 		expect(error("stats", { source: "code", metric: "contributions", by: "total", period: "this_year" })).toMatch(/^period: /);
 		expect(error("stats", { source: "readers", metric: "visitors", by: "week" })).toBe('by: readers answers "total", "day", not "week"');
@@ -574,28 +575,43 @@ describe("what to offer next (registry next)", () => {
 	});
 });
 
-// Strict tool use (structured outputs) caps what every strict tool's schema
-// may hold, summed across the request: at most 16 union-typed parameters
-// (anyOf, or a type list, as .nullable() gives) and 24 optional ones. Over
-// either, every model turn is a 400. Master had 12 unions when set_theme
-// took palettes; its fields stand for "not this" without a union.
-test("the strict tools stay within the structured-output limits: ≤16 union parameters, ≤24 optional ones", () => {
+// Strict tool use compiles every strict tool's schema into one grammar per
+// request. The documented limits, summed across strict tools: 20 tools, 24
+// optional parameters, 16 union-typed ones (anyOf, or a type list). An
+// unpublished limit on the compiled grammar's size sits under those: on
+// 2026-12-18 every tool was strict (19 tools, 12 unions, no optional ones)
+// and every model turn was a 400, "the compiled grammar is too large". The
+// ceilings here keep a wide margin under both. Raising one needs a check
+// against the live API first (a deploy and a production smoke), not only
+// this test.
+test("the strict tools stay well inside the structured-output limits", () => {
+	const strict = REGISTRY.tools(TODAY).filter((t) => t.strict);
 	let unions = 0;
 	let optional = 0;
+	let enums = 0;
+	const keywords = new Set<string>();
 	const walk = (n: unknown): void => {
 		if (Array.isArray(n)) return n.forEach(walk);
 		if (!n || typeof n !== "object") return;
 		const o = n as Record<string, unknown>;
+		for (const k of Object.keys(o)) keywords.add(k);
 		if (Array.isArray(o.anyOf) || Array.isArray(o.oneOf) || Array.isArray(o.type)) unions++;
+		if (Array.isArray(o.enum)) enums += o.enum.length;
 		if (o.properties && typeof o.properties === "object") {
 			const required = new Set((o.required as string[] | undefined) ?? []);
 			for (const k of Object.keys(o.properties)) if (!required.has(k)) optional++;
 			Object.values(o.properties).forEach(walk);
 		}
-		for (const [k, v] of Object.entries(o)) if (k !== "properties") walk(v);
+		for (const [k, v] of Object.entries(o)) if (k !== "properties" && k !== "enum") walk(v);
 	};
-	// Only the strict tools count toward the limits (decline, #254).
-	for (const t of REGISTRY.tools("2026-12-14")) if (t.strict) walk(t.input_schema);
-	expect(unions).toBeLessThanOrEqual(16);
-	expect(optional).toBeLessThanOrEqual(24);
+	for (const t of strict) walk(t.input_schema);
+	expect(strict.map((t) => t.name)).toEqual(["decline", "find", "list", "now", "stats"]);
+	expect(unions).toBeLessThanOrEqual(8);
+	expect(optional).toBeLessThanOrEqual(12);
+	// About 30% over what they were when the verbs went strict (70 values, 2,942 bytes).
+	expect(enums).toBeLessThanOrEqual(90);
+	expect(JSON.stringify(strict.map((t) => t.input_schema)).length).toBeLessThanOrEqual(3800);
+	// Only keywords strict tool use takes, and none it would compile into a
+	// regex (`pattern`, `format`): bounds and patterns are zod's, at parse.
+	expect([...keywords].filter((k) => !["type", "enum", "description", "properties", "required", "additionalProperties", "items", "anyOf"].includes(k))).toEqual([]);
 });

@@ -6,7 +6,7 @@ import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader, type Load } from "../core/source";
 import { REGISTRY } from "../capabilities";
 import { claudeModel, MAX_ROUNDS, type ConverseOptions } from "./converse";
-import { MODEL, request } from "./claude";
+import { MODEL, request, strictAgain } from "./claude";
 import { costMicros } from "../budget/pricing";
 import { fenced } from "./grounding";
 import type { Transcript, TranscriptTurn } from "@whois/chat-protocol/transcript";
@@ -318,6 +318,21 @@ describe("converse", () => {
 		expect(words(r.ev)).toBe(await template(ALL));
 	});
 
+	test("a strict grammar the API refuses: asked again with every tool loose, and loose from then on", async () => {
+		const refused = Object.assign(new Error("The compiled grammar is too large, which would cause performance issues."), { status: 400 });
+		try {
+			const r = await run("hello", [{ error: refused }, { content: [text("Hi there.")] }]);
+			expect(words(r.ev)).toBe("Hi there.");
+			const strictOf = (n: number) => (r.fake.sent[n]!.tools as { strict?: boolean }[]).filter((t) => t.strict).length;
+			expect(strictOf(0)).toBeGreaterThan(0);
+			expect(strictOf(1)).toBe(0);
+			const next = await run("hello", [{ content: [text("Hi.")] }]);
+			expect((next.fake.sent[0]!.tools as { strict?: boolean }[]).some((t) => t.strict)).toBe(false);
+		} finally {
+			strictAgain();
+		}
+	});
+
 	test("a failed step's log line says why: the API's status and message", async () => {
 		const refused = Object.assign(new Error("tools.4: Schema is too complex for compilation."), { status: 400 });
 		const r = await run("hello", [{ error: refused }, { error: new Error("overloaded") }]);
@@ -325,6 +340,7 @@ describe("converse", () => {
 		expect(r.usage.map((l) => l.error)).toEqual(["400: tools.4: Schema is too complex for compilation.", "no status: overloaded"]);
 		const ok = await run("hello", [{ content: [text("Hi there.")] }]);
 		expect(ok.usage[0]).not.toHaveProperty("error");
+		strictAgain();
 	});
 
 	test("a visitor who leaves mid-reply stops the model's stream", async () => {
