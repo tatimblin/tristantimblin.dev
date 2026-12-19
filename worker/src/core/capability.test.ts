@@ -191,12 +191,14 @@ describe("dispatch", () => {
 			for (const input of inputs) expect(["now", "find", "list", "stats"], `${name} ${JSON.stringify(input)}`).toContain(REGISTRY.toolUse(REGISTRY.call(name, input, TODAY)!)!.name);
 		// The retired narrower tools' calls no verb says (lifting's weeks no
 		// period names, music_stats' first, last and one artist or song) are
-		// left out; over the default, one lift is find.
+		// left out; the default 26 weeks replays, one lift as find.
 		const weeks = { view: "progress", exercise: null, weeks: 12, by: null };
 		expect(REGISTRY.toolUse({ name: "lifting", input: weeks })).toBeNull();
 		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, view: "focus", weeks: 8 } })).toBeNull();
 		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, exercise: "bench", weeks: 52 } })).toBeNull();
 		expect(REGISTRY.toolUse({ name: "lifting", input: { view: "progress", exercise: "bench" } })).toEqual({ name: "find", input: { source: "lifting", query: "bench" } });
+		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, weeks: 26 } })).toEqual({ name: "stats", input: { source: "lifting", metric: "e1rm", by: "week" } });
+		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, exercise: "bench", weeks: 26 } })).toEqual({ name: "find", input: { source: "lifting", query: "bench" } });
 		for (const input of [
 			{ metric: "first", kind: "artist", year: null, month: null, artist: "The Shins", track: null, limit: 5 },
 			{ metric: "last", kind: "track", track: "New Slang" },

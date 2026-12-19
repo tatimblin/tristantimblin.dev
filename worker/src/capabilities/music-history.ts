@@ -267,12 +267,8 @@ export function statsText({ q, r, start }: StatsAnswer): string {
 const TOP_KINDS = { top_artists: "artist", top_songs: "track", top_albums: "album" } as const;
 /** The spans a top or count takes. */
 const STATS_PERIODS = ["this_month", "last_month", "this_year", "last_year", "all_time"];
-/** A call stored with an artist or song, or for a first or last play (the
- *  retired music_stats tool's): no verb replays it, so it's dropped. */
-const filtered = (q: StatsInput) => {
-	const x = q as StatsInput & { artist?: string | null; track?: string | null };
-	return !!x.artist || !!x.track || (q.metric !== "top" && q.metric !== "count");
-};
+/** A stored call with an artist or song (the retired tool's) has no verb. */
+const unfiltered = (q: StatsInput & { artist?: string | null; track?: string | null }) => !q.artist && !q.track;
 
 export const musicStatsCap = defineCapability({
 	name: "music_stats",
@@ -307,7 +303,7 @@ export const musicStatsCap = defineCapability({
 			takes: { sort: Object.keys(TOP_KINDS), period: STATS_PERIODS },
 			named: ["month", "year"],
 			in: (a, today) => ({ metric: "top" as const, kind: TOP_KINDS[a.sort as keyof typeof TOP_KINDS], ...spanOf(a, today), ...(a.limit ? { limit: a.limit } : {}) }),
-			out: (q) => (!filtered(q) && q.metric === "top" && q.kind !== "total" ? { sort: `top_${q.kind === "track" ? "song" : q.kind}s`, ...spanArgs(q), limit: q.limit } : null),
+			out: (q) => (unfiltered(q) && q.metric === "top" && q.kind !== "total" ? { sort: `top_${q.kind === "track" ? "song" : q.kind}s`, ...spanArgs(q), limit: q.limit } : null),
 		},
 		stats: {
 			answers: "plays total: how many plays and minutes he listened (no period: all time)",
@@ -315,7 +311,7 @@ export const musicStatsCap = defineCapability({
 			takes: { metric: ["plays"], by: ["total"], period: STATS_PERIODS },
 			named: ["month", "year"],
 			in: (a, today) => ({ metric: "count" as const, kind: "total" as const, ...spanOf(a, today) }),
-			out: (q) => (!filtered(q) && q.metric === "count" && q.kind === "total" ? { metric: "plays", by: "total", ...spanArgs(q) } : null),
+			out: (q) => (unfiltered(q) && q.metric === "count" && q.kind === "total" ? { metric: "plays", by: "total", ...spanArgs(q) } : null),
 		},
 	},
 	trust: "third-party",

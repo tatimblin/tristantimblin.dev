@@ -551,7 +551,7 @@ export const lifting = defineCapability({
 			answers: 'one lift he does ("bench", "squat", "ohp", a Hevy title): its estimated one-rep max a week in lb over 26 weeks',
 			example: "what's your bench?",
 			in: ({ query }) => ({ view: "progress" as const, exercise: query }),
-			out: (q) => (q.view === "progress" && q.exercise && q.weeks == null ? { query: q.exercise } : null),
+			out: (q) => (q.view === "progress" && q.exercise && (q.weeks == null || q.weeks === PROGRESS_WEEKS) ? { query: q.exercise } : null),
 		},
 		list: {
 			answers: "newest: his latest workout, one: its title, muscles, minutes, lb lifted and any new best (today's included)",
@@ -578,7 +578,7 @@ export const lifting = defineCapability({
 			// A call stored with weeks no period says (the retired lifting tool's) has no verb: dropped.
 			out: (q) => {
 				if (q.view === "lately") return { metric: "workouts", by: "day" };
-				if (q.view === "progress") return q.exercise || q.weeks != null ? null : { metric: "e1rm", by: "week" };
+				if (q.view === "progress") return q.exercise || (q.weeks != null && q.weeks !== PROGRESS_WEEKS) ? null : { metric: "e1rm", by: "week" };
 				const period = Object.keys(FOCUS_WEEKS).find((p) => FOCUS_WEEKS[p] === q.weeks);
 				return q.view !== "focus" || (q.weeks != null && !period) ? null : { metric: "focus", by: q.by ?? "group", ...(period ? { period } : {}) };
 			},
