@@ -110,7 +110,7 @@ export const musicWrappedCap = defineCapability({
 	tool: false,
 	verbs: {
 		stats: {
-			answers: "wrapped: a year of his Spotify listening like Spotify Wrapped, minutes, plays, artists, his top 5 artists and songs, the top album and the share after midnight (null: this year)",
+			answers: "wrapped: a year of his Spotify listening like Spotify Wrapped, minutes, plays, artists, his top 5 artists and songs, the top album and the share after midnight (no period: this year)",
 			example: "what did you listen to this year?",
 			takes: { metric: ["wrapped"], by: ["total"], period: ["this_year", "last_year"] },
 			named: ["year"],
@@ -311,7 +311,7 @@ export const musicStatsCap = defineCapability({
 	source: "music",
 	verbs: {
 		list: {
-			answers: "top_artists, top_songs or top_albums: his most played, ranked by plays (null: all time; up to 20)",
+			answers: "top_artists, top_songs or top_albums: his most played, ranked by plays (no period: all time; up to 20)",
 			example: "top songs in 2025?",
 			takes: { sort: Object.keys(TOP_KINDS), period: STATS_PERIODS },
 			named: ["month", "year"],
@@ -319,7 +319,7 @@ export const musicStatsCap = defineCapability({
 			out: (q) => (unfiltered(q) && q.metric === "top" && q.kind !== "total" ? { sort: `top_${q.kind === "track" ? "song" : q.kind}s`, ...spanArgs(q), limit: q.limit } : null),
 		},
 		stats: {
-			answers: "plays total: how many plays and minutes he listened (null: all time)",
+			answers: "plays total: how many plays and minutes he listened (no period: all time)",
 			example: "how much music have you listened to this year?",
 			takes: { metric: ["plays"], by: ["total"], period: STATS_PERIODS },
 			named: ["month", "year"],
@@ -599,7 +599,7 @@ export const musicMomentsCap = defineCapability({
 	tool: false,
 	verbs: {
 		list: {
-			answers: "moments: a year's discoveries (artists new to him), longest streaks, his obsession (the week one song took over), comebacks and late nights; or one of them by name (null: this year)",
+			answers: "moments: a year's discoveries (artists new to him), longest streaks, his obsession (the week one song took over), comebacks and late nights; or one of them by name (no period: this year)",
 			example: "who did you discover this year?",
 			takes: { sort: ["moments", ...MOMENT_KINDS], period: ["this_year", "last_year"] },
 			named: ["year"],

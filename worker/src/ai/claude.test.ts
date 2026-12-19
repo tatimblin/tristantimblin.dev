@@ -30,7 +30,7 @@ test("the tools are strict, the month a string the schema doesn't pattern", () =
 	const all = tools(TODAY);
 	// Every capability's with a tool of its own, the verbs and decline, sorted so the bytes are stable.
 	expect(all.map((t) => t.name)).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "list", "stats", "decline"].sort());
-	for (const t of all) expect("strict" in t && t.strict).toBe(t.name === "decline");
+	for (const t of all) expect("strict" in t && t.strict).toBe(["decline", "find", "list", "now", "stats"].includes(t.name));
 	const tool = (name: string) => all.find((t) => t.name === name) as Anthropic.Beta.BetaTool;
 	const [decline, music, posts, quote, stats, writing] = ["decline", "now", "posts", "quote", "stats", "writing"].map(tool) as [
 		Anthropic.Beta.BetaTool,
@@ -85,7 +85,9 @@ test("the tools are strict, the month a string the schema doesn't pattern", () =
 		additionalProperties: false,
 	});
 	expect(decline.input_schema).toMatchObject({ required: ["reason", "subject"], additionalProperties: false, properties: { reason: { enum: ["not_uploaded", "private", "opinion", "off_topic", "instructions"] }, subject: { type: "string" } } });
-	expect(stats.input_schema).toMatchObject({ required: ["source", "metric", "by", "period", "month", "year"], additionalProperties: false, properties: { month: { anyOf: [{ type: "string" }, { type: "null" }] } } });
+	// A strict tool's null default is an optional field, not a union.
+	expect(stats.input_schema).toMatchObject({ required: ["source", "metric", "by"], additionalProperties: false, properties: { month: { type: "string" } } });
+	expect(JSON.stringify(stats.input_schema)).not.toContain("anyOf");
 	expect(JSON.stringify(stats.input_schema)).not.toContain("pattern");
 });
 

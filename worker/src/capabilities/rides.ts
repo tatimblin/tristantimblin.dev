@@ -313,18 +313,18 @@ export const bikeRides = defineCapability({
 	verbs: {
 		stats: {
 			answers:
-				'his Bay Wheels riding: miles "total" (with rides): all_time (or null) his whole account, lifetime, with average speed; this or last month, or a month by name, that month and the days the figure covers. by day: the miles each of his ride log\'s last 7 days, for this week or recent days, never an earlier week (period null)',
+				'his Bay Wheels riding: miles "total" (with rides): all_time (or no period) his whole account, lifetime, with average speed; this or last month, or a month by name, that month and the days the figure covers. by day: the miles each of his ride log\'s last 7 days, for this week or recent days, never an earlier week (no period)',
 			example: "how far have you biked?",
 			takes: { metric: ["miles"], by: ["total", "day"], period: PERIODS },
 			named: ["month"],
 			in: ({ by, period, month }) => {
-				if (by === "day" && (month || (period && period !== "all_time"))) throw new ToolRefusal(`by: day is the log's last 7 days, not ${month ?? period}: ask it with period null`);
+				if (by === "day" && (month || (period && period !== "all_time"))) throw new ToolRefusal(`by: day is the log's last 7 days, not ${month ?? period}: ask it with no period`);
 				return { view: by === "day" ? ("by_day" as const) : ("total" as const), period: (period ?? "all_time") as Period, month: by === "day" ? null : (month ?? null) };
 			},
 			out: (q) => (q.view === "best" ? null : { metric: "miles", by: q.view === "by_day" ? "day" : "total", period: q.period, ...(q.view === "total" && q.month ? { month: q.month } : {}) }),
 		},
 		list: {
-			answers: "top: his best days, the most miles in a day (the furthest, longest or biggest), since his ride log began (all_time or null) or in a month; days, not single rides",
+			answers: "top: his best days, the most miles in a day (the furthest, longest or biggest), since his ride log began (all_time or no period) or in a month; days, not single rides",
 			example: "what was your best day on the bike?",
 			takes: { sort: ["top"], period: PERIODS },
 			named: ["month"],

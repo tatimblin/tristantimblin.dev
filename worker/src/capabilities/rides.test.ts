@@ -217,8 +217,8 @@ describe("by_day: the log's last 7 days, never an earlier week", () => {
 	});
 	test("last week isn't a period it takes, and a month is refused, never answered with the last 7 days", () => {
 		const byDay = { source: "rides", metric: "miles", by: "day" };
-		expect(REGISTRY.use("stats", { ...byDay, period: "last_week" }, "2026-12-12")).toEqual({ error: 'period: rides answers "all_time", "this_month", "last_month", null, not "last_week"' });
-		expect(REGISTRY.use("stats", { ...byDay, period: "this_month" }, "2026-12-12")).toEqual({ error: "by: day is the log's last 7 days, not this_month: ask it with period null" });
+		expect(REGISTRY.use("stats", { ...byDay, period: "last_week" }, "2026-12-12")).toEqual({ error: 'period: rides answers "all_time", "this_month", "last_month", none, not "last_week"' });
+		expect(REGISTRY.use("stats", { ...byDay, period: "this_month" }, "2026-12-12")).toEqual({ error: "by: day is the log's last 7 days, not this_month: ask it with no period" });
 	});
 });
 
