@@ -54,7 +54,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { followups, help, lateWidget, NO_ANSWER, record, runTools, shrug, closing, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
-import { DECLINE_TOOL, DeclineInput, type Registry } from "../core/capability";
+import { DECLINE_TOOL, DeclineInput, unfit, type Registry } from "../core/capability";
 import type { AskEvent } from "@whois/chat-protocol/events";
 import { cleanText } from "@whois/chat-protocol/sanitize";
 import { costMicros } from "../budget/pricing";
@@ -467,7 +467,7 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
 		if (c && "call" in c) calls.push(c.call);
 		else if (u.name === "about") st.wantsHelp = true;
 		else if (u.name === DECLINE_TOOL.name) declines.push(u);
-		else answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: `That call didn't fit ${u.name}'s input${c ? ` (${c.error})` : ""}, so it didn't run.` });
+		else answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: unfit(u.name, c?.error) });
 	}
 	// "who are you": the fixed answer, with nothing more from the model.
 	if (st.wantsHelp && !calls.length && !declines.length) return false;

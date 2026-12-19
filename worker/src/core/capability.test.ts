@@ -7,7 +7,7 @@ import { fakeStream, use } from "../../test-support/fake-stream";
 import { memoryLoader } from "./source";
 import { cursiveStub } from "../../test-support/cursive-stub";
 import { stat, topics } from "@whois/chat-protocol/cards";
-import { defineCapability, defineRegistry } from "./capability";
+import { defineCapability, defineRegistry, type ToolCall } from "./capability";
 import { checkEvent, type AskEvent, type HeadingEvent, type WidgetEvent } from "@whois/chat-protocol/events";
 import { rideStub } from "../../test-support/data-stub";
 
@@ -68,7 +68,7 @@ describe("dispatch", () => {
 		expect(REGISTRY.use("weather", {}, TODAY)).toBeNull();
 		const u = REGISTRY.use("rides", { month: "2026-11" }, TODAY, "x");
 		expect(u).toEqual({ call: { name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 }, id: "x" } });
-		const back = REGISTRY.toolUse((u as { call: { name: string; input: Record<string, unknown> } }).call)!;
+		const back = REGISTRY.toolUse((u as { call: ToolCall }).call)!;
 		expect(REGISTRY.use(back.name, back.input, TODAY, "x")).toEqual(u);
 		expect(REGISTRY.toolUse({ name: "activity", input: {} })).toBeNull();
 	});

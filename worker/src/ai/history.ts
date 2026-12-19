@@ -27,15 +27,14 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Transcript } from "@whois/chat-protocol/transcript";
+import type { ToolCall } from "../core/capability";
 import { fenced } from "./grounding";
 
 /** What an answer with no words (the card alone) goes back as: the API
  *  refuses empty text. */
 const NOTHING = "(no words: the card answered)";
 
-type Call = { name: string; input: Record<string, unknown> };
-
-export function historyMessages(transcript: Transcript, use: (call: Call) => Call | null = (c) => c): Anthropic.Beta.BetaMessageParam[] {
+export function historyMessages(transcript: Transcript, use: (call: ToolCall) => ToolCall | null = (c) => c): Anthropic.Beta.BetaMessageParam[] {
 	const out: Anthropic.Beta.BetaMessageParam[] = [];
 	transcript.forEach((turn, t) => {
 		out.push({ role: "user", content: fenced(turn.q) });
