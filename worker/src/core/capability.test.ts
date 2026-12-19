@@ -406,11 +406,8 @@ test("the strict tools stay within the structured-output limits: ≤16 union par
 		}
 		for (const [k, v] of Object.entries(o)) if (k !== "properties") walk(v);
 	};
-	const tools = REGISTRY.tools("2026-12-14");
-	for (const t of tools) {
-		expect(t.strict).toBe(true);
-		walk(t.input_schema);
-	}
+	// Only the strict tools count toward the limits (about and decline, #254).
+	for (const t of REGISTRY.tools("2026-12-14")) if (t.strict) walk(t.input_schema);
 	expect(unions).toBeLessThanOrEqual(16);
 	expect(optional).toBeLessThanOrEqual(24);
 });
