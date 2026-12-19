@@ -1,7 +1,8 @@
 // Tristan's Volo softball, through the Data Worker's volo tools
 // (src/sources/volo.ts), softball only, as the homepage's tile shows it:
-// one tool, `softball({ view, span, limit })`, five views (next is the
-// model's `now(softball)`).
+// its input, `{ view, span, limit }`, has five views, which the model asks
+// as `now(softball)` (next), `list(softball)` (recent) and `stats(softball)`
+// (record and runs by total, season by game).
 //
 //   record   his win–loss record: the whole career, or the latest season (tally@1)
 //   season   how a season went, game by game, W and L marked: the latest, or every season a row (calendar@1)
@@ -23,7 +24,7 @@ import type { TallyData } from "@whois/chat-protocol/cards/tally";
 import { count, monthYear, shortDate } from "@whois/chat-protocol/format";
 import type { VoloScheduled, VoloSeason, VoloSeasons } from "@whois/domain/volo";
 import { ordinal, roundShort } from "@whois/domain/volo-rules";
-import { askedBy, defineCapability, none, type None, type ToolContext } from "../core/capability";
+import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
 import { voloNext, voloRecent, voloSeasons } from "../sources/volo";
 
 export const VIEWS = ["record", "season", "next", "recent", "runs"] as const;
@@ -319,7 +320,7 @@ function runs(d: VoloSeasons, played: VoloSeason[], which: Span): SoftballResult
 async function read(view: View, which: Span, limit: number, ctx: ToolContext): Promise<Result> {
 	if (view === "next") {
 		const { game: g } = await ctx.load(voloNext, SPORT);
-		if (!g) return { view, ...none("I don't have a softball game on the schedule right now.", "No softball fixture ahead. softball with view \"recent\" has the latest results.") };
+		if (!g) return { view, ...none("I don't have a softball game on the schedule right now.", "No softball fixture ahead. list(softball) has the latest results.") };
 		const detail = `${gameDetail(g)}${g.week ? ` · week ${g.week}` : ""}`;
 		const day = weekday(g.date);
 		const when = shortDate(g.date);
@@ -379,8 +380,8 @@ const QUESTIONS: { label: string; input: { view: View; span?: Span; limit?: numb
 const SoftballInput = z
 	.object({
 		view: z.enum(VIEWS).default("record"),
-		span: z.enum(SPANS).default("career").describe('"latest" season, or "career" (every season, each by name); ignored by next and recent.'),
-		limit: z.number().int().min(1).max(10).default(5).describe("recent's games: 1 for the last game, else 5."),
+		span: z.enum(SPANS).default("career"),
+		limit: z.number().int().min(1).max(10).default(5),
 	})
 	.strict();
 
@@ -389,12 +390,33 @@ export const softball = defineCapability({
 	topic: "his softball team",
 	hint: "how my softball team is doing",
 	tree: { name: "softball", emoji: "🥎", brief: "Volo seasons, games, record" },
-	description:
-		'Tristan\'s rec softball (Volo): view "record" the win–loss record; "season" how a season went game by game, W/L marked, and where it finished after the playoffs; "recent" the latest results (limit); "runs" the running run differential. span "latest" (the latest season) or "career" (every season; use it for a past season by name, "last spring"), for record, season and runs. The next game is now(softball).',
+	description: "Tristan's rec softball (Volo): the win–loss record, how a season went game by game and where it finished after the playoffs, the next game, the latest results, and the run differential.",
 	input: SoftballInput,
-	// next is now(softball).
-	tool: SoftballInput.extend({ view: z.enum(VIEWS.filter((v) => v !== "next") as [View, ...View[]]).default("record").describe('"record", "season", "recent" or "runs".') }),
-	verbs: { now: { answers: "his next Volo softball game: the day, the time and who he plays", example: "when's your next softball game?", in: () => ({ view: "next" as const }), out: (q) => (q.view === "next" ? {} : null) } },
+	tool: false,
+	verbs: {
+		now: { answers: "his next Volo softball game: the day, the time and who he plays", example: "when's your next softball game?", in: () => ({ view: "next" as const }), out: (q) => (q.view === "next" ? {} : null) },
+		list: {
+			answers: "his latest Volo softball results (1 for the last game, else 5)",
+			example: "how did your last softball games go?",
+			takes: { sort: ["newest"] },
+			in: ({ limit }) => ({ view: "recent" as const, limit: limit ?? 5 }),
+			out: (q) => (q.view === "recent" ? { sort: "newest", limit: q.limit } : null),
+		},
+		stats: {
+			answers:
+				'his Volo softball: record the win–loss record ("total"), or by game how a season went, W/L marked, and where it finished after the playoffs; runs "total" the running run differential, game by game. this_season is the latest season; all_time every season, each by name (use it for a past season, "last spring")',
+			example: "what's your softball record?",
+			takes: { metric: ["record", "runs"], by: ["total", "game"], period: ["this_season", "all_time"] },
+			in: ({ metric, by, period }) => {
+				if (metric === "runs" && by !== "total") throw new ToolRefusal(`by: runs answers "total", not "${by}"`);
+				return { view: metric === "runs" ? ("runs" as const) : by === "game" ? ("season" as const) : ("record" as const), span: period === "this_season" ? ("latest" as const) : ("career" as const) };
+			},
+			out: (q) => {
+				const period = q.span === "latest" ? "this_season" : "all_time";
+				return q.view === "record" || q.view === "runs" ? { metric: q.view, by: "total", period } : q.view === "season" ? { metric: "record", by: "game", period } : null;
+			},
+		},
+	},
 	// Opponents' team names are theirs, not his.
 	trust: "third-party",
 	sources: [voloSeasons, voloRecent, voloNext],

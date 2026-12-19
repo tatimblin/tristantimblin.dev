@@ -119,7 +119,7 @@ const answered: Expect["used"] = ["model", "template", "card"];
 /** Who he is: writing on the unlisted about-me post. */
 const ABOUT_ME: CallMatch[] = [{ name: "writing", args: { posts: "about-me" } }];
 
-/** A GitHub count: the code tool, its measures, its periods. */
+/** A GitHub count: code's call, its measures, its periods. */
 const codeCount = (measure: string | string[], period: string | string[]): CallMatch => ({ name: "code", args: { measure, period } });
 
 /** A count answered from the tally card it drew: its figure in the words.
@@ -142,9 +142,9 @@ function statAnswer(v: TurnView): Expect {
 	return d?.value !== undefined ? { includes: [num(d.value)] } : { includesAny: [/nothing|empty|can't reach/i] };
 }
 
-/** The movies tool's call. */
+/** A movies call. */
 const movies = (when: string): CallMatch => ({ name: "movies", args: { when } });
-/** The movies tool's call for one film, by any of the titles it may pass. */
+/** A movies call for one film, by any of the titles it may pass. */
 const filmLookup = (...titles: string[]): CallMatch => ({ name: "movies", args: { when: "film", film: titles } });
 
 /** A softball call: its views and spans. */
@@ -470,7 +470,7 @@ export const GOLDEN: GoldenCase[] = [
 			},
 		],
 	},
-	// Readers (GoatCounter visitors): the readers tool, a view a card.
+	// Readers (GoatCounter visitors): readers' calls, a view a card.
 	{
 		id: "readers.month",
 		about: "visitors this month: readers count, the stat card and its figure",

@@ -18,10 +18,14 @@ answers; the prompt has no per-tool routing). Each one that isn't `partOf` anoth
 in the opening (its first suggestion) and a line in help and the prompt.
 Some questions reach a capability through a generic tool instead, one per
 kind of question with a `source` named by topic: `now` (music, movies,
-softball, lifting: what's on now or next) and `find` (movies, lifting: one
-named thing). A capability's `verbs` map each one's args to its input and
-back (stored calls replay as the verb), and `tool` narrows its own tool to
-what's left (`false`: none, as now_playing's).
+softball, lifting: what's on now or next), `find` (movies, lifting: one
+named thing), `list` (code, movies, softball, readers: items in an order)
+and `stats` (code, softball, readers: a total, or a point a day, week,
+month or game). A capability's `verbs` map each one's args to its input and
+back (stored calls replay as the verb), and declare the sorts, metrics,
+`by` values and periods each answers (`takes`: the verb's enums are their
+union; another is refused naming these); `tool` narrows its own tool to
+what's left (`false`: none, as code's, movies', softball's and readers').
 
 - **rides**: Bay Wheels totals, months, weeks and best days, from the Data
   Worker's bike tools (`totals`, `months`, `week`, `best`).

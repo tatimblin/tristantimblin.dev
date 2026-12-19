@@ -103,7 +103,7 @@
 		{
 			"id": "code",
 			"name": "how much he's been coding",
-			"description": "How much Tristan has been coding and what he's shipped, from GitHub (his contribution calendar: commits, pull requests, issues, reviews; private repositories counted, never named). view \"count\": contributions, or days with any (measure), this or last calendar week or a rolling last 7 or 30 days (period), with the busiest day; \"days\": the last few calendar weeks day by day (weeks 2 to 8, default 4), how consistent, and his streak; \"trend\": contributions a week (weeks 4 to 52, default 52, the last year), the busiest week; \"projects\": the public projects he's committed to on the most days lately (weeks 1 to 12, default 2); \"languages\": his public commits by language (weeks 1 to 52, default 52); \"releases\": what he's shipped, his public projects' GitHub releases (versions) newest first, for \"what have you shipped lately?\" or \"any new releases?\" (weeks 1 to 52 for a window, default null: the latest 10).",
+			"description": "How much Tristan has been coding and what he's shipped, from GitHub (his contribution calendar: commits, pull requests, issues, reviews; private repositories counted, never named): contributions or active days over a week, day by day with his streak, a week at a time over the year, the public projects he's been committing to, his languages, and his releases.",
 			"tags": [
 				"read-only",
 				"code"
@@ -115,7 +115,7 @@
 		{
 			"id": "movies",
 			"name": "the movies he sees",
-			"description": "The films Tristan has seen lately at the theater with his AMC A-List, newest first, one card a film with its poster. limit: how many films, 1 to 3. What he's booked next is now(movies); one film by title, find(movies).",
+			"description": "The movies Tristan sees at the theater with his AMC A-List, one card a film with its poster: what he's booked next, what he's seen lately, or one film by title.",
 			"tags": [
 				"read-only",
 				"movies"
@@ -127,7 +127,7 @@
 		{
 			"id": "softball",
 			"name": "his softball team",
-			"description": "Tristan's rec softball (Volo): view \"record\" the win–loss record; \"season\" how a season went game by game, W/L marked, and where it finished after the playoffs; \"recent\" the latest results (limit); \"runs\" the running run differential. span \"latest\" (the latest season) or \"career\" (every season; use it for a past season by name, \"last spring\"), for record, season and runs. The next game is now(softball).",
+			"description": "Tristan's rec softball (Volo): the win–loss record, how a season went game by game and where it finished after the playoffs, the next game, the latest results, and the run differential.",
 			"tags": [
 				"read-only",
 				"softball"
@@ -173,7 +173,7 @@
 		{
 			"id": "readers",
 			"name": "who reads his site",
-			"description": "How many people read Tristan's site (GoatCounter visitors a day, since he started counting): \"count\" a total over a period, \"trend\" the visitors over it as a line, or \"top\" his most-read posts and demos over it.",
+			"description": "How many people read Tristan's site (GoatCounter visitors a day, since he started counting): a total over a period, the visitors over it as a line, or his most-read posts and demos over it.",
 			"tags": [
 				"read-only",
 				"posts"

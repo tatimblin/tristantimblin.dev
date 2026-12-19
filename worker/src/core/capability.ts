@@ -26,7 +26,7 @@
 import { z } from "zod";
 import type { Widget } from "@whois/chat-protocol/cards";
 import type { HeadingRun, ToolEvent } from "@whois/chat-protocol/events";
-import { localDate } from "@whois/domain/time";
+import { localDate, PERIODS } from "@whois/domain/time";
 import { listOf } from "@whois/chat-protocol/format";
 import { cleanDeep, cleanLine, cleanText } from "@whois/chat-protocol/sanitize";
 import { canonical } from "./transcript";
@@ -187,30 +187,61 @@ interface Capability<I extends Input = Input, R = unknown> {
 }
 
 /** Each verb's args, beside its `source`. */
-type VerbArgs = { now: Record<string, never>; find: { query: string } };
+type VerbArgs = {
+	now: Record<string, never>;
+	find: { query: string };
+	list: { sort: string; period?: string | null; limit?: number | null };
+	stats: { metric: string; by: string; period?: string | null };
+};
+type Closed = "sort" | "metric" | "by" | "period";
 
 /** One verb as a capability answers it. */
 interface Verb<I extends Input, A> {
 	/** Its line in the verb's description: what it answers, and a question. */
 	answers: string;
 	example: string;
+	/** The values of each closed arg it answers: the verb's enum is every
+	 *  source's, and another is refused naming these. A null period (the
+	 *  source's usual) is always answered. */
+	takes?: Partial<Record<Closed, readonly string[]>>;
+	/** Its args as its input; a ToolRefusal for a mix it doesn't answer. */
 	in(args: A): z.input<I>;
 	/** A stored call's input as the verb's args, or null when that call
 	 *  isn't this verb: what replays it. */
 	out(input: z.output<I>): A | null;
 }
 
+/** The shared periods, then a source's own season (softball's): a verb's
+ *  period is one of these its sources take. */
+const PERIOD_ORDER: readonly string[] = [...PERIODS, "this_season"];
+
 /** The generic tools: one per kind of question, over every source that
- *  answers it. */
+ *  answers it. `closed`: the args whose values its sources declare, each
+ *  described. */
 const VERBS = {
-	now: { description: "What's on now or next in one of Tristan's sources.", args: {} },
+	now: { description: "What's on now or next in one of Tristan's sources.", args: {}, closed: {} },
 	find: {
 		description: "One named thing in one of Tristan's sources, looked up by its name as asked.",
 		args: { query: z.string().min(1).max(120).describe('The name, as asked: "Dune", "bench".') },
+		closed: {},
 	},
-} as const;
+	list: {
+		description: "Items from one of Tristan's sources, in an order: the newest, or the top over a period.",
+		args: { limit: z.number().int().min(1).max(10).nullable().default(null).describe("How many; null for the source's usual.") },
+		closed: { sort: "The order.", period: "The span; null for the source's usual." },
+	},
+	stats: {
+		description: 'A figure from one of Tristan\'s sources ("total"), or how it went over a span, a point a day, week, month or game.',
+		args: {},
+		closed: { metric: "What's counted.", by: '"total" for one figure, else a point a day, week, month or game.', period: "The span; null for the source's usual." },
+	},
+} as const satisfies Record<keyof VerbArgs, { description: string; args: z.ZodRawShape; closed: Partial<Record<Closed, string>> }>;
 type VerbName = keyof typeof VERBS;
 const VERB_NAMES = Object.keys(VERBS) as VerbName[];
+
+/** A capability as a verb's source names it: its tree line's name (music,
+ *  for now_playing), else its own (readers). */
+export const sourceOf = (c: { name: string; tree?: TreeLine }) => c.tree?.name ?? c.name;
 
 /** A capability's line in the topics tree (`tree`). */
 export interface TreeLine {
@@ -392,13 +423,20 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		return { emoji, name, brief, ask: ask ?? c.suggestions[0]!.label };
 	});
 
-	/** Each verb's sources, by their tree line's name, and its tool's input:
-	 *  a verb no capability answers has no tool. */
+	/** Each verb's sources, by name (`sourceOf`), and its tool's input:
+	 *  a closed arg's enum the values its sources take. A verb no capability
+	 *  answers has no tool. */
 	const verbs = VERB_NAMES.flatMap((v) => {
-		const by = new Map(capabilities.filter((c) => c.verbs?.[v]).map((c) => [c.tree?.name ?? "", c]));
+		const by = new Map(capabilities.filter((c) => c.verbs?.[v]).map((c) => [sourceOf(c), c]));
 		if (!by.size) return [];
-		if (by.has("")) throw new Error(`${v}: a source needs a tree line`);
-		const input = z.object({ source: z.enum([...by.keys()] as [string, ...string[]]), ...VERBS[v].args }).strict();
+		const closed = Object.entries(VERBS[v].closed as Partial<Record<Closed, string>>).map(([k, describe]) => {
+			const values = [...new Set([...by.values()].flatMap((c) => c.verbs![v]!.takes?.[k as Closed] ?? []))];
+			if (k === "period") values.sort((a, b) => PERIOD_ORDER.indexOf(a) - PERIOD_ORDER.indexOf(b));
+			if (!values.length) throw new Error(`${v}: no source takes a ${k}`);
+			const e = z.enum(values as [string, ...string[]]);
+			return [k, (k === "period" ? e.nullable().default(null) : e).describe(describe)] as const;
+		});
+		const input = z.object({ source: z.enum([...by.keys()] as [string, ...string[]]), ...Object.fromEntries(closed), ...VERBS[v].args }).strict();
 		return [{ name: v, by, input }];
 	});
 	const verbOf = (name: string) => verbs.find((v) => v.name === name);
@@ -445,9 +483,21 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		if (verb) {
 			const v = verb.input.safeParse(raw ?? {});
 			if (!v.success) return { error: issues(v.error) };
-			const { source, ...args } = v.data as { source: string };
+			const { source, ...args } = v.data as { source: string } & Record<string, unknown>;
 			cap = verb.by.get(source)!;
-			raw = cap.verbs![verb.name]!.in(args as never);
+			const mine = cap.verbs![verb.name]!;
+			// A closed arg's value this source doesn't take: refused, naming those it does.
+			for (const k of Object.keys(VERBS[verb.name].closed) as Closed[]) {
+				const x = args[k];
+				const ok = mine.takes?.[k] ?? [];
+				if (x !== null && !ok.includes(x as string)) return { error: `${k}: ${source} answers ${[...ok.map((o) => `"${o}"`), ...(k === "period" ? ["null"] : [])].join(", ")}, not "${x}"` };
+			}
+			try {
+				raw = mine.in(args as never);
+			} catch (e) {
+				if (e instanceof ToolRefusal) return { error: e.message };
+				throw e;
+			}
 		} else if (!cap || cap.tool === false) return null;
 		else if (cap.tool) {
 			const t = cap.tool.safeParse(raw ?? {});
@@ -482,8 +532,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		const cap = caps.get(c.name);
 		if (!cap) return null;
 		for (const v of verbs) {
-			const args = v.by.get(cap.tree?.name ?? "") === cap ? cap.verbs![v.name]!.out(c.input as never) : null;
-			if (args) return { name: v.name, input: { source: cap.tree!.name, ...args }, ...(c.id ? { id: c.id } : {}) };
+			const args = v.by.get(sourceOf(cap)) === cap ? cap.verbs![v.name]!.out(c.input as never) : null;
+			if (args) return { name: v.name, input: { source: sourceOf(cap), ...args }, ...(c.id ? { id: c.id } : {}) };
 		}
 		if (cap.tool === false) return null;
 		if (!cap.tool) return c;
@@ -700,12 +750,19 @@ export function defineRegistry(list: Capability<any, any>[]) {
 			...capabilities.flatMap((c) => (c.tool === false ? [] : [{ name: c.name, description: c.description, input_schema: toolSchema(c.tool ?? inputOf(c, today)) }])),
 			...verbs.map((v) => ({
 				name: v.name,
-				description: [VERBS[v.name].description, ...[...v.by].map(([source, c]) => `${source}: ${c.verbs![v.name]!.answers} ("${c.verbs![v.name]!.example}")`)].join("\n"),
+				description: [VERBS[v.name].description, ...[...v.by].map(([source, c]) => line(source, c.verbs![v.name]!))].join("\n"),
 				input_schema: toolSchema(v.input),
 			})),
 			{ ...DECLINE_TOOL, strict: true as const, input_schema: toolSchema(DeclineInput) },
 		];
 		return defs.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+	}
+
+	/** A source's line in a verb's description: what it answers, the closed
+	 *  values it takes, and a question. */
+	function line(source: string, v: Verb<Input, unknown>) {
+		const takes = Object.entries(v.takes ?? {}).map(([k, xs]) => `${k} ${xs.join("|")}`);
+		return `${source}: ${[v.answers, ...takes].join("; ")} ("${v.example}")`;
 	}
 
 	/** Each topic as a link that asks its first suggestion: "a and b." */
