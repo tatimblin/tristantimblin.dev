@@ -1,5 +1,5 @@
-// kind "theme" v2: the page's theme (../theme.ts), as set_theme or
-// configure_prompt left it. The page applies `theme` when it draws the
+// kind "theme" v2: the page's theme (../theme.ts), as set_theme left it
+// (its colours, its prompt line, or both). The page applies `theme` when it draws the
 // card (and an open page on the same session hears it on the live socket);
 // the card is the receipt, drawn as a design system's token sheet: each
 // colour's swatch and hex, the ink's and accent's contrast on the paper,

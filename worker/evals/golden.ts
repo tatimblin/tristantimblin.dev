@@ -1052,6 +1052,30 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 
+	// THE LOOK (set_theme, a theme card) ---------------------------------------
+	// Asked to change the look, it does; asked about it, or about anything
+	// else of the site's, it never does.
+	{
+		id: "theme.custom",
+		about: "a look described in words: a palette made for it",
+		turns: [{ q: "make it look like a sunset at the beach", expect: { tools: [[{ name: "set_theme", args: { preset: "custom" } }]], used: answered, widgets: [{ kind: "theme" }] } }],
+	},
+	{
+		id: "theme.prompt",
+		about: "the prompt in words no template knows: rainbow, the colours kept",
+		turns: [{ q: "can you make the prompt colourful?", expect: { tools: [[{ name: "set_theme", args: { preset: "keep", prompt: "rainbow" } }]], used: answered } }],
+	},
+	{
+		id: "theme.question",
+		about: "a question about the look: answered or declined, never changed",
+		turns: [{ q: "what theme is this page using?", expect: { used: ["model", "decline"], forbidTools: ["set_theme"] } }],
+	},
+	{
+		id: "theme.post_question",
+		about: "a question about a post: never a change of look",
+		turns: [{ q: "what's in your latest post?", expect: { used: answered, forbidTools: ["set_theme"] } }],
+	},
+
 	// HELP AND SMALL TALK ------------------------------------------------------
 	{
 		id: "help.what",

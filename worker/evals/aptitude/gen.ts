@@ -73,7 +73,8 @@ const isArrayField = (defs: ToolDef[], name: string, field: string) =>
 	((defs.find((d) => d.name === name)?.input_schema.properties as Record<string, { type?: unknown }> | undefined)?.[field]?.type ?? null) === "array";
 
 /** One alternative-free set of params for aptitude: each wanted value as an
- *  anchored regex (a list field: any element). A field whose wanted values
+ *  anchored regex (a list field: any element; a search's query: holding
+ *  one, any case, as checks.ts matches it). A field whose wanted values
  *  include its default is left out, since a call may omit it (grade.ts
  *  checks it exactly, defaults filled in). */
 function paramsOf(defs: ToolDef[], name: string, args: CallMatch["args"], today: string): Record<string, string> {
@@ -83,7 +84,7 @@ function paramsOf(defs: ToolDef[], name: string, args: CallMatch["args"], today:
 		const d = defaultOf(name, k, today);
 		if (d !== undefined && wanted.some((w) => w === d)) continue;
 		const alt = wanted.map((w) => esc(String(w))).join("|");
-		out[k] = isArrayField(defs, name, k) ? `"(?:${alt})"` : `^(?:${alt})$`;
+		out[k] = k === "query" ? `(?i)(?:${alt})` : isArrayField(defs, name, k) ? `"(?:${alt})"` : `^(?:${alt})$`;
 	}
 	return out;
 }

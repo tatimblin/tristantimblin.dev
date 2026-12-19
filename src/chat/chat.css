@@ -485,7 +485,7 @@
 	color: var(--text-tertiary);
 	opacity: 1;
 }
-/* THE PROMPT'S OTHER LOOK (configure_prompt, the page's `p10k`):
+/* THE PROMPT'S OTHER LOOK (set_theme's prompt, the page's `p10k`):
    data-p10k-style="rainbow" on <html> (theme-page.ts applyTheme; ChatPreset
    before first paint). Lean, above, is the default. Rainbow is one line:
    who and where on the prompt's own line, before ❯, as filled blocks, each

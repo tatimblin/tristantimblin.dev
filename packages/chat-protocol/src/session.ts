@@ -2,8 +2,8 @@
 // (`/chat/?s=<id>`): the page, a visitor's other tabs, and an agent talking
 // to the /ask Worker over A2A. The Worker keeps each one in a Durable
 // Object (worker/src/session/), every tool runs inside it, and the tools
-// that change something change it there: `set_theme`, `configure_prompt`
-// and the theme card's edits (PUT /session/<id>/theme), and the view (the
+// that change something change it there: `set_theme` and
+// the theme card's edits (PUT /session/<id>/theme), and the view (the
 // page's theme) is what they change. A session forgets itself
 // SESSION_TTL_MS after its last change.
 //
