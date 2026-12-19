@@ -24,8 +24,8 @@ describe("A2A", () => {
 		expect(result.parts[0]).toEqual({ kind: "text", text: "Switched to matcha. It stays on this link for 24 hours." });
 		expect(result.parts[1]!.data!.kind).toBe("theme");
 		expect(result.metadata.link).toBe(`https://tristantimblin.dev/chat/?s=${result.contextId}`);
-		expect(result.metadata.session!.view.theme).toBe("matcha");
-		expect(records.get(result.contextId)?.view.theme).toBe("matcha");
+		expect(result.metadata.session!.view.theme.name).toBe("matcha");
+		expect(records.get(result.contextId)?.view.theme.name).toBe("matcha");
 		// The session keeps the agent's conversation.
 		expect(records.get(result.contextId)?.agent).toBeDefined();
 	});
@@ -37,7 +37,7 @@ describe("A2A", () => {
 		expect(first.result.contextId).toBe(id);
 		const again = (await (await handle(send("help", id), env, { load })).json()) as Result;
 		expect(again.result.contextId).toBe(id);
-		expect(again.result.metadata.session!.view.theme).toBe("sky");
+		expect(again.result.metadata.session!.view.theme.name).toBe("sky");
 		expect(records.size).toBe(1);
 	});
 	test("JSON-RPC errors", async () => {

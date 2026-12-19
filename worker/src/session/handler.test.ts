@@ -5,6 +5,7 @@ import { memoryLoader } from "../core/source";
 import { memorySessions } from "../../test-support/memory-session";
 import { newSessionId } from "./core";
 import { events } from "../../test-support/events";
+import { PRESETS } from "@whois/chat-protocol/theme";
 
 const load = memoryLoader(() => "");
 const SITE = "https://tristantimblin.dev";
@@ -20,16 +21,17 @@ describe("sessions over /ask", () => {
 		expect(s).toBeDefined();
 		expect(ev.at(-1)).toEqual({ type: "done" });
 		const id = (s as { session: string }).session;
-		expect(records.get(id)?.view.theme).toBe("night");
-		const w = ev.find((e) => e.type === "widget") as { kind: string; data: { preset: string; shared: boolean } };
+		expect(records.get(id)?.view.theme).toEqual(PRESETS.night);
+		const w = ev.find((e) => e.type === "widget") as { kind: string; v: number; data: unknown };
 		expect(w.kind).toBe("theme");
-		expect(w.data).toMatchObject({ preset: "night", shared: true });
+		expect(w.v).toBe(2);
+		expect(w.data).toMatchObject({ theme: PRESETS.night, shared: true });
 	});
 	test("the session named is the one changed", async () => {
 		const { ns, records } = memorySessions();
 		const id = newSessionId();
 		await events(await handle(ask({ q: "theme sky", session: id }), { SESSION: ns }, { load }));
-		expect(records.get(id)?.view.theme).toBe("sky");
+		expect(records.get(id)?.view.theme).toEqual(PRESETS.sky);
 		expect(records.size).toBe(1);
 	});
 	test("a question that changes nothing opens nothing", async () => {
@@ -41,12 +43,12 @@ describe("sessions over /ask", () => {
 	test("GET /session/<id>: the view, or a 404 for none, expired or not an id", async () => {
 		const { ns } = memorySessions();
 		const id = newSessionId();
-		await ns.getByName(id).apply({ theme: "matcha" });
+		await ns.getByName(id).apply({ theme: PRESETS.matcha });
 		const get = (path: string) => handle(new Request(`https://w${path}`, { headers: { origin: SITE } }), { SESSION: ns }, { load });
 		const ok = await get(`/session/${id}`);
 		expect(ok.status).toBe(200);
 		expect(ok.headers.get("access-control-allow-origin")).toBe(SITE);
-		expect(await ok.json()).toMatchObject({ type: "view", view: { theme: "matcha" } });
+		expect(await ok.json()).toMatchObject({ type: "view", view: { theme: PRESETS.matcha } });
 		expect((await get(`/session/${newSessionId()}`)).status).toBe(404);
 		expect((await get("/session/nope")).status).toBe(404);
 	});
@@ -61,5 +63,59 @@ describe("sessions over /ask", () => {
 		const ev = await events(await handle(ask({ q: "theme night" }), {}, { load }));
 		expect(ev.some((e) => e.type === "session")).toBe(false);
 		expect((ev.find((e) => e.type === "widget") as { data: { shared: boolean } }).data.shared).toBe(false);
+	});
+});
+
+describe("PUT /session/<id>/theme: the theme card's edit", () => {
+	const LATTE = { name: "matcha latte", paper: "#eef0e2", ink: "#2a3122", accent: "#6f8f3a", prompt: "rainbow" };
+	const put = (id: string, body: unknown, env: Env) =>
+		handle(new Request(`https://w/session/${id}/theme`, { method: "PUT", headers: { origin: SITE, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }), env, { load });
+	async function live() {
+		const told: unknown[] = [];
+		const { ns, records } = memorySessions(undefined, (v) => told.push(v));
+		const id = newSessionId();
+		await ns.getByName(id).apply({ theme: PRESETS.night });
+		told.length = 0;
+		return { env: { SESSION: ns } as Env, records, told, id };
+	}
+
+	test("a valid theme: kept, broadcast once, answered with the view, CORS as the GET's", async () => {
+		const { env, records, told, id } = await live();
+		const res = await put(id, LATTE, env);
+		expect(res.status).toBe(200);
+		expect(res.headers.get("access-control-allow-origin")).toBe(SITE);
+		expect(await res.json()).toMatchObject({ type: "view", view: { theme: LATTE } });
+		expect(records.get(id)?.view.theme).toEqual(LATTE);
+		expect(told).toHaveLength(1);
+	});
+	test("a bad hex, a bad name, a missing field or an extra one is a 400, and changes nothing", async () => {
+		const { env, records, told, id } = await live();
+		for (const bad of [{ ...LATTE, paper: "red" }, { ...LATTE, ink: "#2A3122" }, { ...LATTE, name: "<b>x</b>" }, { ...LATTE, extra: 1 }, (({ accent: _, ...t }) => t)(LATTE), "not json"])
+			expect((await put(id, bad, env)).status, JSON.stringify(bad)).toBe(400);
+		expect(records.get(id)?.view.theme).toEqual(PRESETS.night);
+		expect(told).toHaveLength(0);
+	});
+	test("low contrast is corrected, not refused", async () => {
+		const { env, records, id } = await live();
+		const res = await put(id, { ...LATTE, ink: "#e8eadc", accent: "#eef0e3" }, env);
+		expect(res.status).toBe(200);
+		expect(records.get(id)?.view.theme).toEqual({ ...LATTE, ink: "#141414", accent: "#141414" });
+	});
+	test("an expired session (or none) is a 404, and is not started again", async () => {
+		let now = 0;
+		const { ns, records } = memorySessions({ now: () => now });
+		const id = newSessionId();
+		await ns.getByName(id).apply({ theme: PRESETS.night });
+		now = 25 * 3_600_000;
+		expect((await put(id, LATTE, { SESSION: ns })).status).toBe(404);
+		expect((await put(newSessionId(), LATTE, { SESSION: ns })).status).toBe(404);
+		expect(records.size).toBe(1);
+		expect((await put("nope", LATTE, { SESSION: ns })).status).toBe(404);
+	});
+	test("only PUT; a browser's preflight allows it", async () => {
+		const { env, id } = await live();
+		expect((await handle(new Request(`https://w/session/${id}/theme`, { headers: { origin: SITE } }), env, { load })).status).toBe(405);
+		const pre = await handle(new Request(`https://w/session/${id}/theme`, { method: "OPTIONS", headers: { origin: SITE } }), env, { load });
+		expect(pre.headers.get("access-control-allow-methods")).toContain("PUT");
 	});
 });

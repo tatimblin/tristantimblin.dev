@@ -64,7 +64,6 @@ import { articlePath } from "../chat/sheet";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import { tallyFigures, tallyWindow, unitFor } from "@whois/chat-protocol/cards/tally";
 import { mediumDate, monthYear } from "@whois/chat-protocol/format";
-import { SHARED_FOR } from "@whois/chat-protocol/session";
 import { ART_PX, clock, position } from "../chat/cards/track";
 import { historyLine } from "@whois/chat-protocol/cards/track";
 import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
@@ -116,9 +115,8 @@ const edgeTokens = [
 // asserts each pair is the same tree. The data is each kind's fixtures
 // (FIXTURES, the payloads the cards' conformance suite holds them to), plus
 // the variants they don't cover: a linked headline, linked rows.
-/** What the build-time twin draws: a kind's data, or for theme@1 and
- *  prompt@1 the same card in stat's shape (the preset or style as the
- *  figure, its lifetime as the caption), so the twin template stays one shape. */
+/** What the build-time twin draws: a kind's data, or the shape its
+ *  renderer works it into, so the twin template stays one shape. */
 const twinView = (t: { kind: string; data: unknown }) => {
 	const d = t.data as any;
 	if (t.kind === "track@1") {
@@ -172,8 +170,7 @@ const twinView = (t: { kind: string; data: unknown }) => {
 	// tally@1 as stat's shape: the count and its unit, the target, comparison
 	// and items as the Stats, the window as a line under them.
 	if (t.kind === "tally@1") return { title: d.title, display: d.display, unit: unitFor(d), href: d.href, items: tallyFigures(d), lines: [tallyWindow(d)], caption: d.caption };
-	if (t.kind === "prompt@1") return { title: "prompt", display: d.style, caption: d.shared ? SHARED_FOR : undefined };
-	return t.kind === "theme@1" ? { title: "theme", display: d.preset, caption: d.shared ? SHARED_FOR : undefined } : d;
+	return d;
 };
 /** One of wrapped@1's ranked lists, as the renderer draws it. */
 type WrappedList = ReturnType<typeof wrappedLists>[number];
@@ -226,10 +223,16 @@ const chatTwins = [
 	{ key: "writing-reads", kind: "writing@1", data: VARIANTS["writing@1"].mostRead },
 	{ key: "entries-places", kind: "entries@1", data: FIXTURES["entries@1"].full },
 	{ key: "entries-minimal", kind: "entries@1", data: FIXTURES["entries@1"].minimal },
-	{ key: "theme-shared", kind: "theme@1", data: FIXTURES["theme@1"].full },
-	{ key: "theme-local", kind: "theme@1", data: FIXTURES["theme@1"].minimal },
-	{ key: "prompt-shared", kind: "prompt@1", data: FIXTURES["prompt@1"].full },
-	{ key: "prompt-local", kind: "prompt@1", data: FIXTURES["prompt@1"].minimal },
+];
+
+// The theme card (theme@2) is a control as much as a card: on /chat the
+// active one is edited in place (src/chat/cards/theme.ts). It has no
+// build-time twin; it's drawn here by its renderer alone, read-only (no
+// page look to edit), from its fixtures: an invented dark palette kept on
+// a link, and the default preset.
+const themeCards = [
+	{ key: "theme-palette", data: FIXTURES["theme@2"].full },
+	{ key: "theme-preset", data: FIXTURES["theme@2"].minimal },
 ];
 
 // The topics tree (topics@1): no Card, so drawn by its own markup, not
@@ -1710,6 +1713,14 @@ assertions:
 						</div>
 					);
 				})}
+				{themeCards.map((t) => (
+					<div class="ds-demo__twin" data-theme-card={t.key}>
+						<Mono>{t.key} · runtime only</Mono>
+						<Mono>&nbsp;</Mono>
+						<div data-from="dom" />
+						<script is:inline type="application/json" data-card-data set:html={JSON.stringify({ kind: "theme@2", data: t.data })} />
+					</div>
+				))}
 				<div class="ds-demo__twin" data-twin="chips">
 					<Mono>chip buttons · build time</Mono>
 					<Mono>chip buttons · runtime</Mono>
@@ -1930,6 +1941,12 @@ assertions:
 					);
 				}
 				twin.dataset.drawn = "";
+			}
+			// The cards with no build-time twin (theme@2), drawn by their renderer.
+			for (const box of document.querySelectorAll<HTMLElement>("[data-theme-card]")) {
+				const json = box.querySelector("[data-card-data]")?.textContent;
+				const render = json ? STYLED.get(JSON.parse(json).kind) : undefined;
+				if (json && render) box.querySelector<HTMLElement>("[data-from=dom]")?.replaceChildren(render(JSON.parse(json).data));
 			}
 		});
 	</script>

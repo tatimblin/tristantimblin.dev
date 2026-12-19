@@ -17,8 +17,8 @@ import type { QuoteLineData } from "./quote";
 import type { SeriesData } from "./series";
 import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
-import type { PromptData } from "./prompt";
-import type { ThemeData } from "./theme";
+import { themeData, type ThemeData } from "./theme";
+import { PRESETS } from "../theme";
 import type { TopicsData } from "./topics";
 import type { TrackData } from "./track";
 import type { WrappedData } from "./wrapped";
@@ -152,14 +152,12 @@ export const FIXTURES = {
 			day: "Friday",
 		},
 	} satisfies Fixture<FilmData>,
-	"theme@1": {
-		full: { preset: "night", shared: true, expiresAt: 1797292800000 },
-		minimal: { preset: "paper" },
+	"theme@2": {
+		// A palette the model made up, dark and loud (so rainbow), kept on a link.
+		full: themeData({ name: "midnight matcha", paper: "#141a12", ink: "#e6ecd8", accent: "#a3c45f", prompt: "rainbow" }, true, 1797292800000),
+		// The default preset, on this page only.
+		minimal: (({ shared: _, ...d }) => d)(themeData(PRESETS.paper)),
 	} satisfies Fixture<z.input<typeof ThemeData>>,
-	"prompt@1": {
-		full: { style: "rainbow", shared: true, expiresAt: 1797292800000 },
-		minimal: { style: "lean" },
-	} satisfies Fixture<z.input<typeof PromptData>>,
 	"topics@1": {
 		full: {
 			missing: { slug: "favorite-color" },
@@ -167,7 +165,7 @@ export const FIXTURES = {
 				{ emoji: "🚲", name: "rides", brief: "Bay Wheels trips, miles, best days", ask: "how far have you biked?" },
 				{ emoji: "🎧", name: "music", brief: "Spotify: now playing, top artists", ask: "what are you listening to?" },
 				{ emoji: "🍜", name: "places", brief: "restaurant reviews on Cursive", ask: "where have you loved eating?" },
-				{ emoji: "🎨", name: "theme", brief: "page colors: paper, night, sky, matcha", ask: "switch to night" },
+				{ emoji: "🎨", name: "theme", brief: "page colors and prompt: presets, or describe a look", ask: "switch to night" },
 			],
 			known: 3,
 			plus: "the paint",

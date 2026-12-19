@@ -486,7 +486,7 @@
 	opacity: 1;
 }
 /* THE PROMPT'S OTHER LOOK (configure_prompt, the page's `p10k`):
-   data-p10k-style="rainbow" on <html> (look.ts applyPrompt; ChatPreset
+   data-p10k-style="rainbow" on <html> (theme-page.ts applyTheme; ChatPreset
    before first paint). Lean, above, is the default. Rainbow is one line:
    who and where on the prompt's own line, before ❯, as filled blocks, each
    cut to an arrow (--p10k-notch deep) into the next, as p10k's powerline
@@ -647,6 +647,173 @@
 	margin: 0;
 	overflow-wrap: anywhere;
 }
+/* The theme card (cards/theme.ts): a token sheet. One grid for the rows,
+   each row on it (subgrid): its swatch, its token's name, its value, its
+   grade, so the hexes and the ratios line up. A swatch is the colour
+   itself, edged by a hairline so the paper's shows on the paper. The
+   card's own palette is --sheet-paper, --sheet-ink and --sheet-accent
+   (set by the card), so a past card's prompt sample is drawn in its own
+   colours, not the page's. On the active card (data-state="active") the
+   values are controls drawn as the same terminal text: a hex field with a
+   dashed underline, a swatch that opens the colour picker, the prompt's
+   style a button. */
+.chat-page .chat-theme__box {
+	display: grid;
+	gap: var(--space-3);
+}
+.chat-page .chat-theme .chat-theme__name {
+	font-family: var(--font-terminal);
+	font-size: var(--font-size-1);
+	color: var(--text-secondary);
+	text-transform: none;
+	min-inline-size: 0;
+}
+.chat-page .chat-theme__sheet {
+	display: grid;
+	grid-template-columns: 2.5ch auto auto minmax(0, 1fr);
+	column-gap: 1.5ch;
+	row-gap: var(--space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-family: var(--font-terminal);
+	font-size: var(--font-size-1);
+}
+.chat-page .chat-theme__row {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: center;
+}
+.chat-page .chat-theme__swatch {
+	display: block;
+	inline-size: 2.5ch;
+	block-size: 1.2em;
+	background: var(--swatch);
+	border-radius: var(--radius-box);
+	box-shadow: inset 0 0 0 var(--border-width) color-mix(in oklab, var(--text-primary) 25%, transparent);
+}
+.chat-page .chat-theme__row.is-derived .chat-theme__swatch {
+	background: repeating-linear-gradient(135deg, var(--swatch) 0 3px, color-mix(in oklab, var(--swatch) 70%, var(--background)) 3px 5px);
+}
+.chat-page .chat-theme__swatch.is-glyph {
+	background: none;
+	box-shadow: none;
+	color: var(--accent);
+	text-align: center;
+}
+.chat-page .chat-theme__token {
+	color: var(--text-secondary);
+}
+.chat-page .chat-theme__hex,
+.chat-page .chat-theme__style {
+	color: var(--text-primary);
+}
+.chat-page .chat-theme__grade {
+	justify-self: end;
+	color: var(--text-tertiary);
+	white-space: nowrap;
+}
+/* The prompt's sample: three segments, as the prompt line draws them. */
+.chat-page .chat-theme__sample {
+	justify-self: end;
+	display: inline-flex;
+	gap: 2px;
+}
+.chat-page .chat-theme__seg {
+	inline-size: 2.5ch;
+	block-size: 0.9em;
+}
+.chat-page .chat-theme__sample.is-lean .chat-theme__seg {
+	block-size: 2px;
+	background: color-mix(in oklab, var(--sheet-ink) 45%, var(--sheet-paper));
+}
+.chat-page .chat-theme__sample.is-rainbow {
+	gap: 0;
+}
+.chat-page .chat-theme__sample.is-rainbow .chat-theme__seg {
+	clip-path: polygon(0 0, calc(100% - 0.5ch) 0, 100% 50%, calc(100% - 0.5ch) 100%, 0 100%, 0.5ch 50%);
+	background: color-mix(in oklab, var(--sheet-ink) 12%, var(--sheet-paper));
+}
+.chat-page .chat-theme__sample.is-rainbow .chat-theme__seg:first-child {
+	clip-path: polygon(0 0, calc(100% - 0.5ch) 0, 100% 50%, calc(100% - 0.5ch) 100%, 0 100%);
+	background: color-mix(in oklab, var(--sheet-accent) 30%, var(--sheet-paper));
+}
+.chat-page .chat-theme__sample.is-rainbow .chat-theme__seg:nth-child(2) {
+	background: color-mix(in oklab, var(--sheet-ink) 7%, var(--sheet-paper));
+}
+.chat-page .chat-theme__specimen {
+	margin: 0;
+	font-family: var(--font-terminal);
+	font-size: var(--font-size-1);
+	color: var(--text-secondary);
+}
+.chat-page .chat-theme__aa {
+	font-family: var(--font-ui);
+	font-size: var(--font-size-4);
+	color: var(--text-primary);
+}
+.chat-page .chat-theme__foot {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--space-2);
+	margin: 0;
+}
+/* The controls, in the terminal's text. */
+.chat-page .chat-theme :is(input[type="text"], .chat-theme__style, .chat-theme__restore) {
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: 0;
+	padding: 0;
+	margin: 0;
+	border-radius: 0;
+}
+.chat-page .chat-theme input.chat-theme__hex {
+	inline-size: 7.5ch;
+	color: var(--text-primary);
+	border-block-end: var(--border-width) dashed var(--border-color);
+	caret-color: var(--accent);
+}
+.chat-page .chat-theme input.chat-theme__name {
+	inline-size: 24ch;
+	max-inline-size: 100%;
+	text-align: end;
+	color: var(--text-secondary);
+	border-block-end: var(--border-width) dashed var(--border-color);
+}
+.chat-page .chat-theme button.chat-theme__style,
+.chat-page .chat-theme .chat-theme__restore {
+	justify-self: start;
+	cursor: pointer;
+	text-decoration: underline dashed var(--text-tertiary);
+	text-underline-offset: 0.2em;
+}
+.chat-page .chat-theme .chat-theme__restore {
+	color: var(--text-primary);
+}
+.chat-page .chat-theme__swatch-pick {
+	position: relative;
+	display: block;
+	cursor: pointer;
+}
+.chat-page .chat-theme__picker {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	opacity: 0;
+	cursor: pointer;
+	border: 0;
+	padding: 0;
+}
+.chat-page .chat-theme :is(input[type="text"], .chat-theme__style, .chat-theme__restore):focus-visible,
+.chat-page .chat-theme__swatch-pick:has(:focus-visible) {
+	outline: var(--focus-ring);
+	outline-offset: var(--focus-ring-offset);
+}
+
 /* The topics tree (cards/topics.ts): what I know, as terminal output in
    the column, no box. One grid for the list, each topic's two rows on it
    (subgrid): its glyph, emoji, name and brief, then under the emoji its

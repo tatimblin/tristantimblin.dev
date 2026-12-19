@@ -237,7 +237,7 @@ test("the site's opening and help copy, derived, read as before", async () => {
 	expect(tree.tool).toBeUndefined();
 	expect(tree.data).not.toHaveProperty("missing");
 	expect(tree.text).toBe(
-		"What I know so far: rides, Bay Wheels trips, miles, best days; music, Spotify: now playing, top artists; about, work, home city, links; lifting, Hevy workouts, muscles, bests; code, GitHub activity and projects; movies, AMC tickets, seen and upcoming; softball, Volo seasons, games, record; writing, posts, essays, most read; places, restaurant reviews on Cursive; theme, page colors: paper, night, sky, matcha. uploading · 9 things so far, plus the paint",
+		"What I know so far: rides, Bay Wheels trips, miles, best days; music, Spotify: now playing, top artists; about, work, home city, links; lifting, Hevy workouts, muscles, bests; code, GitHub activity and projects; movies, AMC tickets, seen and upcoming; softball, Volo seasons, games, record; writing, posts, essays, most read; places, restaurant reviews on Cursive; theme, page colors and prompt: presets, or describe a look. uploading · 9 things so far, plus the paint",
 	);
 });
 

@@ -10,7 +10,7 @@
 //   tristan/
 //   ├── 🚲 rides    Bay Wheels trips, miles, best days
 //   │   └── how far have you biked?
-//   └── 🎨 theme    page colors: paper, night, sky, matcha
+//   └── 🎨 theme    page colors and prompt: presets, or describe a look
 //       └── switch to night
 //
 //   █████████░░░░░░ uploading · 9 things so far, plus the paint
@@ -62,7 +62,7 @@ export const topics = defineCard({
 	kind: "topics",
 	v: 1,
 	schema: TopicsData,
-	// "404 favorite-color not found. That part of me hasn't uploaded yet. What I know so far: rides, Bay Wheels trips, miles, best days; … theme, page colors: paper, night, sky, matcha. uploading · 9 things so far, plus the paint"
+	// "404 favorite-color not found. That part of me hasn't uploaded yet. What I know so far: rides, Bay Wheels trips, miles, best days; … theme, page colors and prompt: presets, or describe a look. uploading · 9 things so far, plus the paint"
 	text: (d) =>
 		[
 			...(d.missing ? [missingLine(d.missing)] : []),

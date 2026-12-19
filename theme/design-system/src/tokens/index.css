@@ -5,7 +5,7 @@
  *                              derived from a theme's palette ([data-theme]).
  *   3. themes/light.css,     — the two palettes, [data-theme="light|dark"]:
  *      themes/dark.css         every value that differs between the themes.
- *   4. presets.css           — the Whisper looks, [data-preset] on <html>.
+ *   4. presets.css           — a page's own theme, [data-look] on <html>.
  *   5. bridge.css            — legacy site/Web-Component names → DS tokens.
  */
 @import "./tokens.generated.css";

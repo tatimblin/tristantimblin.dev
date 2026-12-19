@@ -12,6 +12,7 @@
     "./moments": "./src/moments.ts",
     "./sanitize": "./src/sanitize.ts",
     "./session": "./src/session.ts",
+    "./theme": "./src/theme.ts",
     "./transcript": "./src/transcript.ts",
     "./url": "./src/url.ts"
   },

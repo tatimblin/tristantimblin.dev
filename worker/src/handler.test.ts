@@ -60,7 +60,7 @@ describe("handle", () => {
 		expect((await handle(new Request("https://w/ask", { method: "DELETE" }), {}, { load: src })).status).toBe(405);
 		expect((await handle(new Request("https://w/elsewhere"), {}, { load: src })).status).toBe(404);
 	});
-	test("OPTIONS: the preflight for a JSON POST", async () => {
+	test("OPTIONS: the preflight for a JSON POST (and the theme card's PUT)", async () => {
 		const res = await handle(
 			new Request("https://w/ask", {
 				method: "OPTIONS",
@@ -71,7 +71,7 @@ describe("handle", () => {
 		);
 		expect(res.status).toBe(204);
 		expect(res.headers.get("access-control-allow-origin")).toBe("https://tristantimblin.dev");
-		expect(res.headers.get("access-control-allow-methods")).toBe("GET, POST");
+		expect(res.headers.get("access-control-allow-methods")).toBe("GET, POST, PUT");
 		expect(res.headers.get("access-control-allow-headers")).toBe("content-type");
 		expect(res.headers.get("access-control-max-age")).toBe("86400");
 		const evil = await handle(new Request("https://w/ask", { method: "OPTIONS", headers: { origin: "https://evil.example" } }), {}, { load: src });
