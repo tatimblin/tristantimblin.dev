@@ -453,7 +453,13 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		} else if (!cap || cap.tool === false) return null;
 		else if (cap.tool) {
 			const t = cap.tool.safeParse(raw ?? {});
-			if (!t.success) return { error: issues(t.error) };
+			if (!t.success) {
+				// A view that moved to a verb says where it went.
+				const whole = call(cap.name, raw, today);
+				const moved = whole && toolUse(whole);
+				const to = moved && moved.name !== cap.name ? `; ask it as ${moved.name}(${JSON.stringify(moved.input)})` : "";
+				return { error: `${issues(t.error)}${to}` };
+			}
 			raw = t.data;
 		}
 		const r = inputOf(cap, today).safeParse(raw ?? {});

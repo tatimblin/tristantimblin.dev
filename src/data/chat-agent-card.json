@@ -101,7 +101,7 @@
 		{
 			"id": "lifting",
 			"name": "how his lifting is going",
-			"description": "Tristan's lifting at the gym, from his Hevy log, one card per view. lately: how the gym is going and how consistent he's been: what he's worked recently, any new best in the last 14 days, the last 4 calendar weeks day by day against his plan (Tuesday to Saturday), weeks on plan in a row. session: one workout, ago 0 the newest (today's included, \"just finished\" within the hour), 1 the one before: its title, muscles, minutes, lb lifted, any new best. focus: work sets by muscle group over weeks (1 to 12, default 4); by \"region\" for upper body, legs and core. progress: his four most trained lifts' estimated one-rep max a week in lb over weeks (4 to 52, default 26). Today's workout is now(lifting); one lift, find(lifting). Never clock times.",
+			"description": "Tristan's lifting at the gym, from his Hevy log, one card per view. lately: how the gym is going and how consistent he's been: what he's worked recently, any new best in the last 14 days, the last 4 calendar weeks day by day against his plan (Tuesday to Saturday), weeks on plan in a row. session: one workout, ago 0 the newest (today's included, \"just finished\" within the hour), 1 the one before: its title, muscles, minutes, lb lifted, any new best. focus: work sets by muscle group over weeks (1 to 12, default 4); by \"region\" for upper body, legs and core. progress: his four most trained lifts' estimated one-rep max a week in lb over weeks (4 to 52, default 26), or one lift's with exercise. Today's workout is now(lifting); one lift over the default weeks, find(lifting). Never clock times.",
 			"tags": [
 				"read-only",
 				"lifting"

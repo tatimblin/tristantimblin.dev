@@ -378,7 +378,7 @@ const QUESTIONS: { label: string; input: { view: View; span?: Span; limit?: numb
 
 const SoftballInput = z
 	.object({
-		view: z.enum(VIEWS).default("record").describe('"record", "season", "next", "recent" or "runs".'),
+		view: z.enum(VIEWS).default("record"),
 		span: z.enum(SPANS).default("career").describe('"latest" season, or "career" (every season, each by name); ignored by next and recent.'),
 		limit: z.number().int().min(1).max(10).default(5).describe("recent's games: 1 for the last game, else 5."),
 	})

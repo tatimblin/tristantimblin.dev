@@ -161,9 +161,9 @@ const filmFacts = (f: FilmCard, today: string) => [f.name, f.date, shortDate(f.d
 
 const MoviesInput = z
 	.object({
-		when: z.enum(WHEN).default("recent").describe("\"next\" for bookings ahead, \"recent\" for films already seen, \"film\" for one film by title."),
+		when: z.enum(WHEN).default("recent"),
 		limit: z.literal(FILM_LIMITS).default(3).describe("How many films: 3 unless the question asks for one (\"the last movie you saw\")."),
-		film: z.string().min(1).max(120).nullable().default(null).describe("film only: the title asked about, as asked (\"Dune\", \"wicked\"); null otherwise."),
+		film: z.string().min(1).max(120).nullable().default(null),
 	})
 	.strict();
 

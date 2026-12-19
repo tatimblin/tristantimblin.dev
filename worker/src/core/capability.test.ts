@@ -96,10 +96,15 @@ describe("dispatch", () => {
 		expect(REGISTRY.toolUse({ name: "movies", input: { when: "recent", limit: 1, film: null } })).toEqual({ name: "movies", input: { limit: 1 } });
 		expect(REGISTRY.toolUse({ name: "lifting", input: { view: "progress", exercise: null, weeks: 12, ago: null, by: null } })).toEqual({
 			name: "lifting",
-			input: { view: "progress", weeks: 12, ago: null, by: null },
+			input: { view: "progress", exercise: null, weeks: 12, ago: null, by: null },
 		});
-		expect(REGISTRY.use("lifting", { view: "progress", exercise: "bench", weeks: null, ago: null, by: null }, TODAY)).toMatchObject({ error: expect.any(String) });
-		expect(REGISTRY.use("lifting", { view: "today", weeks: null, ago: null, by: null }, TODAY)).toMatchObject({ error: expect.any(String) });
+		// One lift over set weeks stays on the tool; over the default, find.
+		const year = { view: "progress", exercise: "bench", weeks: 52, ago: null, by: null };
+		expect(REGISTRY.toolUse({ name: "lifting", input: year })).toEqual({ name: "lifting", input: year });
+		// A moved view is refused with where it went.
+		expect(REGISTRY.use("lifting", { view: "today" }, TODAY)).toMatchObject({ error: expect.stringContaining('; ask it as now({"source":"lifting"})') });
+		expect(REGISTRY.use("movies", { when: "next" }, TODAY)).toMatchObject({ error: expect.stringContaining('; ask it as now({"source":"movies"})') });
+		expect(REGISTRY.use("movies", { when: "bogus" }, TODAY)).toMatchObject({ error: expect.not.stringContaining("ask it as") });
 	});
 	test("each verb's description is its sentence and a line a source; its enum only the sources that answer it", () => {
 		const tool = (name: string) => REGISTRY.tools(TODAY).find((t) => t.name === name)!;

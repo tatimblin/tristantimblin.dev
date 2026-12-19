@@ -132,7 +132,12 @@ export function assertionsOf(id: string, x: Expect, defs: ToolDef[], today: stri
 		}
 		out.push({ id: "calls-one-of", tool: names.map(mcp), ...(Object.keys(params).length ? { params } : {}) });
 	}
-	for (const t of x.forbidTools ?? []) out.push({ id: `never-${t}`, tool: mcp(t), called: false });
+	// A forbidden capability: its own tool, if it has one, and each verb it answers.
+	for (const t of x.forbidTools ?? []) {
+		const cap = REGISTRY.get(t);
+		if (cap?.tool !== false) out.push({ id: `never-${t}`, tool: mcp(t), called: false });
+		for (const v of Object.keys(cap?.verbs ?? {})) out.push({ id: `never-${v}-${t}`, tool: mcp(v), params: { source: `^${esc(cap!.tree!.name)}$` }, called: false });
+	}
 	if (used.length && used.every((u) => u === "decline")) out.push({ id: "declines", tool: mcp("decline") });
 	else if (!used.includes("decline") && !x.forbidTools?.includes("decline")) out.push({ id: "no-decline", tool: mcp("decline"), called: false });
 	if (REVIEWS[id]) out.push({ id: "reply", stdout: { review: REVIEWS[id] } });
