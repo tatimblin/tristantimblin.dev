@@ -92,14 +92,11 @@ function paramsOf(defs: ToolDef[], name: string, args: CallMatch["args"], today:
 type Assertion = Record<string, unknown>;
 
 /** An expected capability call as the model makes it (the registry's
- *  `toolUse`): a group's view with the call's own args (site's writing),
- *  a verb with its source when one claims it, each listed
+ *  `toolUse`): a verb with its source when one claims it, each listed
  *  value mapped in turn. A period whose null (the source's usual) asks the
  *  same call also takes null (a call that leaves it out still fails); any
  *  other such arg is left out, as a default is (paramsOf). */
 function facing(m: CallMatch, today: string): CallMatch {
-	const group = REGISTRY.get(m.name)?.group;
-	if (group) return { name: group, args: { view: sourceOf(REGISTRY.get(m.name)!), ...m.args } };
 	const args = Object.entries(m.args ?? {});
 	const n = Math.max(1, ...args.map(([, v]) => (Array.isArray(v) ? v.length : 1)));
 	const out = new Map<string, Set<string | number | boolean | null>>();
@@ -148,12 +145,10 @@ export function assertionsOf(id: string, x: Expect, defs: ToolDef[], today: stri
 		}
 		out.push({ id: "calls-one-of", tool: names.map(mcp), ...(Object.keys(params).length ? { params } : {}) });
 	}
-	// A forbidden capability: its own tool, if it has one (or its group's
-	// view), and each verb it answers.
+	// A forbidden capability: its own tool, if it has one, and each verb it answers.
 	for (const t of x.forbidTools ?? []) {
 		const cap = REGISTRY.get(t);
-		if (cap?.group) out.push({ id: `never-${t}`, tool: mcp(cap.group), params: { view: `^${esc(sourceOf(cap))}$` }, called: false });
-		else if (cap?.tool !== false) out.push({ id: `never-${t}`, tool: mcp(t), called: false });
+		if (cap?.tool !== false) out.push({ id: `never-${t}`, tool: mcp(t), called: false });
 		for (const v of Object.keys(cap?.verbs ?? {})) out.push({ id: `never-${v}-${t}`, tool: mcp(v), params: { source: `^${esc(sourceOf(cap!))}$` }, called: false });
 	}
 	if (used.length && used.every((u) => u === "decline")) out.push({ id: "declines", tool: mcp("decline") });

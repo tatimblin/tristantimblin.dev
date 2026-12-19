@@ -77,10 +77,6 @@ describe("gen", () => {
 		expect(first("posts.latest")).toEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:posts)$", sort: "^(?:newest|newest_posts)$" } });
 		expect(first("posts.demo")).toEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:posts)$", sort: "^(?:newest_demos)$" } });
 		expect(first("posts.topic")).toEqual({ id: "calls-find", tool: "mcp__chat__find", params: { source: "^(?:posts)$", query: "(?i)(?:dashboard)" } });
-		// The site's views: the view, then the call's own args; a forbidden one, its view.
-		expect(first("writing.internal_tools")).toEqual({ id: "calls-site", tool: "mcp__chat__site", params: { view: "^(?:writing)$" } });
-		expect(assertionsOf("x", { tools: [[{ name: "writing", args: { posts: ["subhumans"] } }]] }, defs, today)[0]).toEqual({ id: "calls-site", tool: "mcp__chat__site", params: { view: "^(?:writing)$", posts: '"(?:subhumans)"' } });
-		expect(assertionsOf("x", { used: "decline", forbidTools: ["set_theme"] }, defs, today)[0]).toEqual({ id: "never-set_theme", tool: "mcp__chat__site", params: { view: "^theme$" }, called: false });
 	});
 });
 

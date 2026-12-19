@@ -48,7 +48,7 @@ describe("quote", () => {
 			return JSON.parse(o.content).error as string;
 		};
 		expect(await refused([{ post: "asserting-on-agent-behavior", text: "I typically make everything in Open SWE agentic" }])).toMatch(/Brace Sproul \/ LangChain's words/);
-		expect(await refused([{ post: "subhumans", text: "It runs as a Claude Code hooks module" }])).toMatch(/hasn't been read: view writing with it first/);
+		expect(await refused([{ post: "subhumans", text: "It runs as a Claude Code hooks module" }])).toMatch(/hasn't been read: call writing with it first/);
 		expect(await refused([{ post: "asserting-on-agent-behavior", text: "agents … black boxes" }])).toMatch(/ellipsis/);
 		expect(await refused([{ post: "asserting-on-agent-behavior", text: "agents are" }])).toMatch(/at least 5 words/);
 	});
@@ -82,10 +82,10 @@ describe("quote", () => {
 		]);
 		expect(o.text).toBe('"No Honey, We Have a Dashboard at Home" (May 22, 2023).');
 	});
-	test("nothing read this turn or before: refused, view writing first", async () => {
+	test("nothing read this turn or before: refused, call writing first", async () => {
 		const o = await run("quote", { quotes: [{ post: "subhumans", text: "It runs as a Claude Code hooks module" }] }, undefined, { ran: [], history: [] });
 		expect(o.ok).toBe(false);
-		expect(o.refused).toBe("nothing has been read to quote yet: view writing first, then quote what it returned.");
+		expect(o.refused).toBe("nothing has been read to quote yet: call writing first, then quote what it returned.");
 	});
 	test("an input that doesn't fit is refused at the call: no quotes, too many, a slug no post has, extra fields", () => {
 		const q = { post: "subhumans", text: "It runs as a Claude Code hooks module" };

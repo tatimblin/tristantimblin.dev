@@ -1,5 +1,5 @@
-// Showing Tristan's posts as one card (writing@1): part of the posts topic
-// (`partOf`), and a view of the site tool (`group`). The model picks up to five posts, each by slug,
+// Showing Tristan's posts as one card (writing@1): the third tool of the
+// posts topic (`partOf`). The model picks up to five posts, each by slug,
 // each with or without a line of it, and they become one card: a row a
 // post, its title and month, and the line (with the sentence after it)
 // when it has one, with a link that opens the post at that line. A row with
@@ -102,11 +102,10 @@ const input = z
 export const quote = defineCapability({
 	name: "quote",
 	partOf: "posts",
-	group: "site",
 	topic: "what he's written",
 	hint: "what I've written",
 	description:
-		"Shows up to five of Tristan's posts as one card, each a row with the post's title, month and a link, and optionally a line of it (its own words, with the sentence after). Pass each post's slug, and for a line, its exact words (one unbroken run of at least five words, no ellipsis inside, never someone else's words the post quotes), only from a post writing read. A post without a line needs no reading: use it for posts named from the contents list (\"your oldest post\", \"what did you write in 2023?\"). A line that isn't the post's own words comes back as an error with the reason: fix it and call again. Then write one short line of your own, with no quotation marks: the card is the quote. For another line of a post read in an earlier turn (kept abbreviated), view writing with it again first.",
+		"Shows up to five of Tristan's posts as one card, each a row with the post's title, month and a link, and optionally a line of it (its own words, with the sentence after). Pass each post's slug, and for a line, its exact words (one unbroken run of at least five words, no ellipsis inside, never someone else's words the post quotes), only from a post writing read. A post without a line needs no reading: use it for posts named from the contents list (\"your oldest post\", \"what did you write in 2023?\"). A line that isn't the post's own words comes back as an error with the reason: fix it and call again. Then write one short line of your own, with no quotation marks: the card is the quote. For another line of a post read in an earlier turn (kept abbreviated), call writing with it again first.",
 	input,
 	trust: "own",
 	sources: [postsIndex],
@@ -116,7 +115,7 @@ export const quote = defineCapability({
 	run: async ({ quotes }, ctx) => {
 		const index = await ctx.load(postsIndex);
 		const read = readPosts(ctx.turn);
-		if (read && !read.length && quotes.some((q) => q.text)) throw new ToolRefusal("nothing has been read to quote yet: view writing first, then quote what it returned.");
+		if (read && !read.length && quotes.some((q) => q.text)) throw new ToolRefusal("nothing has been read to quote yet: call writing first, then quote what it returned.");
 		const errors: string[] = [];
 		const out: (Quoted & { rank: number })[] = [];
 		quotes.forEach((q, i) => {
@@ -126,7 +125,7 @@ export const quote = defineCapability({
 			const at = read ? read.indexOf(entry.slug) : 0;
 			const rank = at < 0 ? Infinity : at;
 			if (!q.text) return out.some((o) => o.entry === entry && !o.line) || out.push({ entry, rank });
-			if (at < 0) return errors.push(`${n}"${entry.title}" hasn't been read: view writing with it first.`);
+			if (at < 0) return errors.push(`${n}"${entry.title}" hasn't been read: call writing with it first.`);
 			const m = matchQuote(entry, q.text, index);
 			if (!m.ok) return errors.push(`${n}${m.reason}`);
 			if (out.some((o) => o.entry === entry && o.line?.text === m.text)) return;

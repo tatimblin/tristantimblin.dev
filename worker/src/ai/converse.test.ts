@@ -528,7 +528,7 @@ describe("about me, decline and follow-ups", () => {
 	const ABOUT = { question: "jobs", posts: ["about-me"] };
 	test("a question about Tristan: writing on the about-me post, a grounded reply", async () => {
 		const { ev, fake, reply } = await run("so what are your jobs?", [
-			{ content: [use("site", { view: "writing", ...ABOUT })] },
+			{ content: [use("writing", ABOUT)] },
 			{ content: [text("I'm a software engineer in San Francisco. I haven't uploaded my jobs yet.")] },
 		], { load: posted() });
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "text", "text", "suggest", "done"]);
@@ -543,7 +543,7 @@ describe("about me, decline and follow-ups", () => {
 
 	test("a job the about-me post doesn't name: the template instead, never the invented company", async () => {
 		const { ev, reply } = await run("where do you work?", [
-			{ content: [use("site", { view: "writing", ...ABOUT })] },
+			{ content: [use("writing", ABOUT)] },
 			{ content: [text("I'm a software engineer at Acme Robotics.")] },
 		], { load: posted() });
 		expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded", ungrounded: ["Acme Robotics"] });
@@ -554,7 +554,7 @@ describe("about me, decline and follow-ups", () => {
 
 	test("a link written with its scheme is the post's link: grounded, the model's reply stands", async () => {
 		const { ev, reply } = await run("where's your github?", [
-			{ content: [use("site", { view: "writing", question: "github", posts: ["about-me"] })] },
+			{ content: [use("writing", { question: "github", posts: ["about-me"] })] },
 			{ content: [text("My code is at https://github.com/tatimblin.")] },
 		], { load: posted() });
 		expect(reply[0]).toMatchObject({ used: "model" });
@@ -563,7 +563,7 @@ describe("about me, decline and follow-ups", () => {
 
 	test("an invented link after the about-me post: the template, its GitHub line", async () => {
 		const { ev, reply } = await run("where's your github?", [
-			{ content: [use("site", { view: "writing", question: "github", posts: ["about-me"] })] },
+			{ content: [use("writing", { question: "github", posts: ["about-me"] })] },
 			{ content: [text("My code is at https://github.com/someone-else.")] },
 		], { load: posted() });
 		expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
@@ -675,7 +675,7 @@ describe("about me, decline and follow-ups", () => {
 
 	test("cache: tools and system byte-stable across about-me, decline, rides and no-tool turns; no date in either", async () => {
 		const turns = await Promise.all([
-			run("what do you do?!", [{ content: [use("site", { view: "writing", question: "work", posts: ["about-me"] })] }, { content: [] }]),
+			run("what do you do?!", [{ content: [use("writing", { question: "work", posts: ["about-me"] })] }, { content: [] }]),
 			run("college?", [{ content: [use("decline", { reason: "not_uploaded" })] }]),
 			run("how far?", [{ content: [useOf("rides", ALL)] }, { content: [] }]),
 			run("thanks", [{ content: [text("Thanks.")] }]),
@@ -683,7 +683,7 @@ describe("about me, decline and follow-ups", () => {
 		const base = request(TODAY);
 		const names = base.tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
-		expect(names).toEqual(["cursive", "decline", "find", "lifting", "list", "music_stats", "now", "site", "stats"]);
+		expect(names).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "list", "stats", "decline"].sort());
 		for (const { fake } of turns)
 			for (const sent of fake.sent) {
 				expect(JSON.stringify(sent.tools)).toBe(JSON.stringify(base.tools));
@@ -701,7 +701,7 @@ describe("about me, decline and follow-ups", () => {
 			rounds: [{ calls: [{ name: "decline", input: { reason: "not_uploaded" } }], results: [{ content: expect.stringContaining("Declined") }] }],
 			a: expect.stringContaining("404 · that part of me hasn't uploaded yet."),
 		});
-		const two = await turnOf("ok, what do you do?", [one.kept!], [{ content: [use("site", { view: "writing", question: "work", posts: ["about-me"] })] }, { content: [] }]);
+		const two = await turnOf("ok, what do you do?", [one.kept!], [{ content: [use("writing", { question: "work", posts: ["about-me"] })] }, { content: [] }]);
 		const sent = two.fake.sent[0]!.messages;
 		expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
 		expect(sent[1]).toMatchObject({ content: [{ type: "tool_use", name: "decline", input: { reason: "not_uploaded" } }] });
@@ -764,8 +764,8 @@ describe("reading his writing", () => {
 			"what's it about?",
 			[one.kept!],
 			[
-				{ content: [use("site", { view: "writing", question: "", posts: ["subhumans"] })] },
-				{ content: [use("site", { view: "quote", quotes: [{ post: "subhumans", text: "sub-human puts coworkers and friends back in the loop" }] }, "toolu_q")] },
+				{ content: [use("writing", { question: "", posts: ["subhumans"] })] },
+				{ content: [use("quote", { quotes: [{ post: "subhumans", text: "sub-human puts coworkers and friends back in the loop" }] }, "toolu_q")] },
 				{ content: [text(reply)] },
 			],
 			{ load },
@@ -785,9 +785,9 @@ describe("reading his writing", () => {
 
 	test("a quote of someone else's words is refused with the reason; the model fixes it in the extra round", async () => {
 		const { ev, fake } = await run("what did you say about Open SWE?", [
-			{ content: [use("site", { view: "writing", question: "open swe", posts: ["asserting-on-agent-behavior", "subhumans"] })] },
-			{ content: [use("site", { view: "quote", quotes: [{ post: "asserting-on-agent-behavior", text: "I typically make everything in Open SWE agentic" }] }, "toolu_bad")] },
-			{ content: [use("site", { view: "quote", quotes: [{ post: "subhumans", text: HOOKS }] }, "toolu_good")] },
+			{ content: [use("writing", { question: "open swe", posts: ["asserting-on-agent-behavior", "subhumans"] })] },
+			{ content: [use("quote", { quotes: [{ post: "asserting-on-agent-behavior", text: "I typically make everything in Open SWE agentic" }] }, "toolu_bad")] },
+			{ content: [use("quote", { quotes: [{ post: "subhumans", text: HOOKS }] }, "toolu_good")] },
 			{ content: [text("That's how the room is built.")] },
 		], { load });
 		// The refusal went back to the model as an error, with whose words they are.
@@ -806,8 +806,8 @@ describe("reading his writing", () => {
 			"how does sub-human work?",
 			[],
 			[
-				{ content: [use("site", { view: "writing", question: "how it works", posts: ["subhumans"] })] },
-				{ content: [use("site", { view: "quote", quotes: [{ post: "subhumans", text: HOOKS }] }, "toolu_q")] },
+				{ content: [use("writing", { question: "how it works", posts: ["subhumans"] })] },
+				{ content: [use("quote", { quotes: [{ post: "subhumans", text: HOOKS }] }, "toolu_q")] },
 				{ content: [text(first)] },
 			],
 			{ load },
@@ -827,8 +827,8 @@ describe("reading his writing", () => {
 			"quote another line from it",
 			[one.kept!],
 			[
-				{ content: [use("site", { view: "writing", question: "", posts: ["subhumans"] }, "toolu_w2")] },
-				{ content: [use("site", { view: "quote", quotes: [{ post: "subhumans", text: NEW }] }, "toolu_q2")] },
+				{ content: [use("writing", { question: "", posts: ["subhumans"] }, "toolu_w2")] },
+				{ content: [use("quote", { quotes: [{ post: "subhumans", text: NEW }] }, "toolu_q2")] },
 				{ content: [text(reply)] },
 			],
 			{ load },
@@ -839,9 +839,9 @@ describe("reading his writing", () => {
 		// description, both pointing at writing again.
 		expect(JSON.stringify(sent.messages)).toContain("Abbreviated:");
 		expect(JSON.stringify(sent.messages)).toContain("never take it back");
-		expect(sent.tools.find((t) => t.name === "site")!.description).toContain("view writing with it again first");
-		// The earlier read replays as the model made it: site's writing view.
-		expect(sent.messages[1]).toMatchObject({ content: [{ type: "tool_use", name: "site", input: { view: "writing", posts: ["subhumans"] } }] });
+		expect(sent.tools.find((t) => t.name === "quote")!.description).toContain("call writing with it again first");
+		// The earlier read replays as the model made it: writing.
+		expect(sent.messages[1]).toMatchObject({ content: [{ type: "tool_use", name: "writing", input: { posts: ["subhumans"] } }] });
 		// Re-read: the whole post is in the next request, Tailscale and all.
 		expect(JSON.stringify(two.fake.sent[1]!.messages.at(-1))).toContain("Tailscale");
 		expect(two.ev.filter((e) => e.type === "tool" && e.state === "done").map((e) => (e as { name: string }).name)).toEqual(["writing", "quote"]);
@@ -854,8 +854,8 @@ describe("reading his writing", () => {
 
 	test("cache: writing's posts get a breakpoint, so quote's step and the words' read them from cache", async () => {
 		const steps = (): Step[] => [
-			{ content: [use("site", { view: "writing", question: "how it works", posts: ["subhumans"] })] },
-			{ content: [use("site", { view: "quote", quotes: [{ post: "subhumans", text: HOOKS }] }, "toolu_q")] },
+			{ content: [use("writing", { question: "how it works", posts: ["subhumans"] })] },
+			{ content: [use("quote", { quotes: [{ post: "subhumans", text: HOOKS }] }, "toolu_q")] },
 			{ content: [text("That's how the room is built.")] },
 		];
 		const { fake } = await run("how does sub-human work?", steps(), { load });
@@ -867,8 +867,8 @@ describe("reading his writing", () => {
 		expect(rides.fake.sent.map((s) => markedAt(s.messages))).toEqual([[], []]);
 		// Writing twice: the mark moves to the newest, never more than one.
 		const twice = await run("how does sub-human work?", [
-			{ content: [use("site", { view: "writing", question: "how it works", posts: ["subhumans"] })] },
-			{ content: [use("site", { view: "writing", question: "", posts: ["why-i-joined-fisker"] }, "toolu_w2")] },
+			{ content: [use("writing", { question: "how it works", posts: ["subhumans"] })] },
+			{ content: [use("writing", { question: "", posts: ["why-i-joined-fisker"] }, "toolu_w2")] },
 			{ content: [text("That's how the room is built.")] },
 		], { load });
 		expect(twice.fake.sent.map((s) => markedAt(s.messages))).toEqual([[], [[2, 0]], [[4, 0]]]);
@@ -906,7 +906,7 @@ describe("reading his writing", () => {
 
 	test("words with no quote: they stand alone, with no card drawn late (the model chose not to quote)", async () => {
 		const reply = "I wrote about why Fisker's data matters for the people driving.";
-		const { ev } = await run("what do you think about machine learning?", [{ content: [use("site", { view: "writing", question: "machine learning", posts: [] })] }, { content: [text(reply)] }], { load });
+		const { ev } = await run("what do you think about machine learning?", [{ content: [use("writing", { question: "machine learning", posts: [] })] }, { content: [text(reply)] }], { load });
 		expect(words(ev)).toBe(reply);
 		expect(widgetsOf(ev)).toEqual([]);
 	});
@@ -914,19 +914,19 @@ describe("reading his writing", () => {
 	test("someone else's words asked for as his: the model says whose, and no card shows them as his", async () => {
 		const reply = 'That line is someone else\'s words, so I can\'t quote it as mine. In "Asserting on Agent Behavior" I quote Brace Sproul.';
 		const asked = "quote where you said you make everything in Open SWE agentic";
-		const { ev } = await run(asked, [{ content: [use("site", { view: "writing", question: "Open SWE agentic", posts: [] })] }, { content: [text(reply)] }], { load });
+		const { ev } = await run(asked, [{ content: [use("writing", { question: "Open SWE agentic", posts: [] })] }, { content: [text(reply)] }], { load });
 		expect(words(ev)).toBe(reply);
 		expect(widgetsOf(ev)).toEqual([]);
 		// The model's words failing, the template says whose they are, and
 		// still no card of them.
-		const failed = await run(asked, [{ content: [use("site", { view: "writing", question: "Open SWE agentic", posts: [] })] }, { content: [text('I wrote "everything should be agentic".')] }], { load });
+		const failed = await run(asked, [{ content: [use("writing", { question: "Open SWE agentic", posts: [] })] }, { content: [text('I wrote "everything should be agentic".')] }], { load });
 		expect(failed.reply[0]).toMatchObject({ used: "template" });
 		expect(words(failed.ev)).toContain("Brace Sproul / LangChain's words");
 		expect(JSON.stringify(widgetsOf(failed.ev))).not.toContain("Open SWE");
 	});
 
 	test("a misquote in the words falls back to the template, which quotes the post itself, and the late card", async () => {
-		const { ev, reply } = await run("how does sub-human work?", [{ content: [use("site", { view: "writing", question: "how does it work", posts: ["subhumans"] })] }, { content: [text('I wrote that it "runs as a VS Code extension."')] }], { load });
+		const { ev, reply } = await run("how does sub-human work?", [{ content: [use("writing", { question: "how does it work", posts: ["subhumans"] })] }, { content: [text('I wrote that it "runs as a VS Code extension."')] }], { load });
 		expect(reply[0]).toMatchObject({ used: "template" });
 		expect(words(ev)).toStartWith('In "Introducing sub-human: subagents, for humans" I wrote: "');
 		expect(texts(ev).at(-1)!.by).toBe("template");
@@ -934,7 +934,7 @@ describe("reading his writing", () => {
 	});
 
 	test("quote with nothing read this turn or before: refused, so the model reads first", async () => {
-		const { fake } = await run("quote something", [{ content: [use("site", { view: "quote", quotes: [{ post: "subhumans", text: HOOKS }] })] }, { content: [text("Let me read first.")] }], { load });
-		expect(JSON.stringify(fake.sent[1]!.messages.at(-1))).toContain("view writing first");
+		const { fake } = await run("quote something", [{ content: [use("quote", { quotes: [{ post: "subhumans", text: HOOKS }] })] }, { content: [text("Let me read first.")] }], { load });
+		expect(JSON.stringify(fake.sent[1]!.messages.at(-1))).toContain("call writing first");
 	});
 });

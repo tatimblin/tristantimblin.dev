@@ -41,10 +41,9 @@ describe("the registry's tool definitions", () => {
 			expect(t.input_schema.additionalProperties).toBe(false);
 			expect(t.input_schema.$schema).toBeUndefined();
 			// Every property is required, but a strict tool's that defaults to
-			// null, which is optional, and a group's views' (only `view`); none
-			// carries a default.
+			// null, which is optional; none carries a default.
 			const props = t.input_schema.properties as Record<string, Record<string, unknown>>;
-			if (!t.strict) expect(t.input_schema.required).toEqual(t.name === "site" ? ["view"] : Object.keys(props));
+			if (!t.strict) expect(t.input_schema.required).toEqual(Object.keys(props));
 			for (const p of Object.values(props)) expect(p.default).toBeUndefined();
 		}
 	});
@@ -224,17 +223,6 @@ describe("dispatch", () => {
 	test("a limit a source can't give: lifting's one workout refused, softball's games clamped", () => {
 		expect(REGISTRY.use("list", { source: "lifting", sort: "newest", limit: 2 }, TODAY)).toEqual({ error: "limit: lifting answers 1, its newest workout, not 2" });
 		expect(REGISTRY.use("list", { source: "softball", sort: "newest", limit: 15 }, TODAY)).toMatchObject({ call: { name: "softball", input: { view: "recent", limit: 10 } } });
-	});
-	test("site: writing and quote are its views, in as their capability's call and back, as stored calls replay", () => {
-		const read = { name: "writing", input: { question: "how it works", posts: ["subhumans"] }, id: "w" };
-		const shown = { name: "quote", input: { quotes: [{ post: "subhumans", text: "" }] } };
-		expect(REGISTRY.toolUse(read)).toEqual({ name: "site", input: { view: "writing", ...read.input }, id: "w" });
-		expect(REGISTRY.toolUse(shown)).toEqual({ name: "site", input: { view: "quote", ...shown.input } });
-		expect(REGISTRY.use("site", { view: "writing", ...read.input }, TODAY, "w")).toEqual({ call: read });
-		expect(REGISTRY.use("site", { view: "quote", ...shown.input, preset: "night" }, TODAY)).toEqual({ call: shown });
-		// A view's own fields still have to fit it, and a view by its old tool name is no tool.
-		expect(REGISTRY.use("site", { view: "quote", quotes: [] }, TODAY)).toMatchObject({ error: expect.stringMatching(/^quotes: /) });
-		expect(REGISTRY.use("writing", read.input, TODAY)).toBeNull();
 	});
 	test("posts: the newest by kind is list, a topic find, and back; stored calls replay as them", () => {
 		const cases: [string, Record<string, unknown>, ToolCall][] = [

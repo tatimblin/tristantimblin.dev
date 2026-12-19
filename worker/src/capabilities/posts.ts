@@ -175,7 +175,7 @@ export const posts = defineCapability({
 			out: (q) => (q.query ? null : { sort: KIND_SORTS[q.kind], limit: q.limit }),
 		},
 		find: {
-			answers: "his posts and demos about a topic, best match first, each with the passage that matched; no match means he hasn't written about it",
+			answers: "which of his posts and demos are about a topic, listed best match first, each with the passage that matched; no match means he hasn't written about it. For what he said or thinks about it, call writing instead",
 			example: "have you written about dashboards?",
 			in: ({ query }) => ({ query }),
 			out: (q) => (q.query ? { query: q.query } : null),
@@ -195,7 +195,7 @@ export const posts = defineCapability({
 	toModel: (r) =>
 		r
 			? {
-					note: "Say nothing about a post beyond its title, number, date, description and passage below; quote a short phrase of a passage exactly, in quotation marks, or put it in your own words. Don't write a post's url: the card under your reply links each one. For more of what a post says, call site with view writing and its slug in posts. An empty posts list means nothing Tristan has written matches: say that, without suggesting other posts.",
+					note: "Say nothing about a post beyond its title, number, date, description and passage below; quote a short phrase of a passage exactly, in quotation marks, or put it in your own words. Don't write a post's url: the card under your reply links each one. For more of what a post says, call writing with its slug in posts. An empty posts list means nothing Tristan has written matches: say that, without suggesting other posts.",
 					kind: r.kind,
 					sort: r.sort,
 					searched_for: r.terms,
