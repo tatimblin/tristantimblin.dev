@@ -25,7 +25,7 @@ import { widgetData, type AskEvent } from "@whois/chat-protocol/events";
 import type { ThemeData } from "@whois/chat-protocol/cards/theme";
 import { SESSION_PARAM, parseSessionId, parseSessionMessage, type SessionView } from "@whois/chat-protocol/session";
 import { sameTheme, type Theme } from "@whois/chat-protocol/theme";
-import { applyTheme, savedTheme, setEditor, themeOnPage } from "./theme-page";
+import { applyTheme, mountTheme, setEditor, showSaved, showView, themeOnPage } from "./theme-page";
 
 export { THEME_KEY, themeOnPage } from "./theme-page";
 
@@ -64,6 +64,8 @@ export interface Look {
  *  `moved` hears each session the page joins or leaves (null). */
 export function look(base: string, signal: AbortSignal, moved?: (id: string | null) => void): Look {
 	let id = sessionInAddress();
+	// What shows now: the saved theme, or this link's view as the tab kept it.
+	mountTheme(id);
 	let socket: WebSocket | undefined;
 	let tries = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -79,7 +81,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 
 	const show = (v: SessionView) => {
 		if (pending && !sameTheme(pending, v.view.theme)) return;
-		applyTheme(v.view.theme, false);
+		if (id) showView(v.view.theme, id);
 	};
 	const close = () => {
 		clearTimeout(timer);
@@ -144,7 +146,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 		clearTimeout(settle);
 		close();
 		address(null);
-		applyTheme(savedTheme(), false);
+		showSaved();
 	}
 
 	/** A card's edit: on the page now; in a session, kept there once the

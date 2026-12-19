@@ -19,8 +19,9 @@ import SiteFooter from "../components/SiteFooter.astro";
 import Seo from "../components/Seo.astro";
 import { MEDIA_BASE } from "../lib/media";
 import { normalisePath } from "@whois/domain/pageviews";
-import { DEFAULT_THEME, HEX, PROMPT_STYLES } from "@whois/chat-protocol/theme";
-import { THEME_KEY } from "../chat/theme-page";
+import { DEFAULT_THEME, HEX, NAME, PROMPT_STYLES } from "@whois/chat-protocol/theme";
+import { SESSION_PARAM } from "@whois/chat-protocol/session";
+import { THEME_CHANGED, THEME_KEY, VIEW_KEY } from "../chat/theme-page";
 
 type Props = ComponentProps<typeof Seo> & {
 	/** The site footer; a full-screen page (a demo) leaves it out. */
@@ -94,36 +95,63 @@ if (!hit) throw new Error(`Layout: "${hitPath ?? Astro.url.pathname}" is not a c
 		/>
 		<Seo {...seo} />
 		{/* THE PAINTER, the theme's one script (the look itself is all CSS,
-		     tokens/theme.css). CSS can't read storage, so this copies the saved
-		     theme (localStorage THEME_KEY, `{ theme }`, which /chat writes:
-		     src/chat/theme-page.ts) onto <html> before first paint: its three
-		     colours as --theme-paper / --theme-ink / --theme-accent, each a
-		     checked hex (the property's <color> registration checks again),
-		     the prompt's style as data-p10k-style, and data-themed while one is
-		     saved (the footer's clear chip shows off it, ThemeClear.astro).
-		     Anything else, an old "light" or "dark" included, is paper: the
-		     properties removed. It paints again after every swap (the swap
-		     replaces <html>'s attributes; but for the chat's look carried into
-		     its tray), and a click on [data-theme-clear]
-		     removes the saved theme and paints again. Inline, so it is no
-		     module of its own on any page. */}
-		<script is:inline define:vars={{ key: THEME_KEY, hex: HEX.source, styles: PROMPT_STYLES, lean: DEFAULT_THEME.prompt }}>
+		     tokens/theme.css). CSS can't read storage, so this copies a theme
+		     onto <html> before first paint: its three colours as --theme-paper /
+		     --theme-ink / --theme-accent (the property's <color> registration
+		     checks them again), the prompt's style as data-p10k-style, and
+		     data-themed while one is saved (the footer's clear chip shows off it,
+		     ThemeClear.astro). The theme is the saved one (localStorage THEME_KEY,
+		     `{ theme }`, which /chat writes: src/chat/theme-page.ts), or, on a
+		     session's link (?s), the view the tab last showed for that session
+		     (sessionStorage VIEW_KEY, `{ id, theme }`), so a reload of the link
+		     doesn't flash the saved theme first. Each is checked as strictly as
+		     the page's Theme schema checks it (the five fields and no others, a
+		     name, three hexes, a prompt style); anything else, an old "light" or
+		     "dark" included, is paper: the properties removed.
+		     It paints again after every swap (the swap replaces <html>'s
+		     attributes; but for the chat's look carried into its tray), when
+		     another tab changes the saved theme, and on a click on
+		     [data-theme-clear], which removes the saved theme, moves focus to the
+		     chip's neighbour (the chip hides itself) and tells the chat
+		     (THEME_CHANGED). Inline, so it is no module of its own on any page. */}
+		<script is:inline define:vars={{ key: THEME_KEY, viewKey: VIEW_KEY, changed: THEME_CHANGED, param: SESSION_PARAM, hex: HEX.source, name: NAME.source, styles: PROMPT_STYLES, lean: DEFAULT_THEME.prompt }}>
 			var html = document.documentElement;
 			var colours = ["paper", "ink", "accent"];
+			var fields = ["name", "paper", "ink", "accent", "prompt"];
 			var isHex = new RegExp(hex);
-			function paint() {
-				var t = null;
+			var isName = new RegExp(name);
+			/** `t` if it is a Theme, as strictObject parses one; else null. */
+			function theme(t) {
+				if (!t || typeof t !== "object" || Array.isArray(t)) return null;
+				var keys = Object.keys(t);
+				if (keys.length !== fields.length) return null;
+				for (var i = 0; i < keys.length; i++) if (fields.indexOf(keys[i]) < 0) return null;
+				if (!(typeof t.name === "string" && isName.test(t.name))) return null;
+				for (var j = 0; j < colours.length; j++) if (!(typeof t[colours[j]] === "string" && isHex.test(t[colours[j]]))) return null;
+				return styles.indexOf(t.prompt) >= 0 ? t : null;
+			}
+			function read(store, k) {
 				try {
-					var kept = JSON.parse(localStorage.getItem(key) || "null");
-					t = kept && typeof kept.theme === "object" ? kept.theme : null;
-				} catch (e) {}
-				for (var i = 0; t && i < colours.length; i++) if (!(typeof t[colours[i]] === "string" && isHex.test(t[colours[i]]))) t = null;
+					return JSON.parse(store.getItem(k) || "null");
+				} catch (e) {
+					return null;
+				}
+			}
+			function paint() {
+				var kept = read(localStorage, key);
+				var saved = theme(kept && kept.theme);
+				var t = saved;
+				var id = new URLSearchParams(location.search).get(param);
+				if (id) {
+					var view = read(sessionStorage, viewKey);
+					if (view && view.id === id && theme(view.theme)) t = view.theme;
+				}
 				for (var j = 0; j < colours.length; j++) {
 					if (t) html.style.setProperty("--theme-" + colours[j], t[colours[j]]);
 					else html.style.removeProperty("--theme-" + colours[j]);
 				}
-				html.setAttribute("data-p10k-style", t && styles.indexOf(t.prompt) >= 0 ? t.prompt : lean);
-				html.toggleAttribute("data-themed", !!t);
+				html.setAttribute("data-p10k-style", t ? t.prompt : lean);
+				html.toggleAttribute("data-themed", !!saved);
 			}
 			paint();
 			document.addEventListener("astro:after-swap", function () {
@@ -132,12 +160,23 @@ if (!hit) throw new Error(`Layout: "${hitPath ?? Astro.url.pathname}" is not a c
 				if (html.hasAttribute("data-sheet-look")) html.removeAttribute("data-sheet-look");
 				else paint();
 			});
+			window.addEventListener("storage", function (e) {
+				if (e.key === key || e.key === null) paint();
+			});
 			document.addEventListener("click", function (e) {
-				if (!(e.target instanceof Element && e.target.closest("[data-theme-clear]"))) return;
+				var chip = e.target instanceof Element && e.target.closest("[data-theme-clear]");
+				if (!chip) return;
 				try {
 					localStorage.removeItem(key);
 				} catch (e) {}
+				// The chip is about to hide: focus stays near, not on <body>.
+				if (chip.contains(document.activeElement)) {
+					var near = chip.previousElementSibling || chip.nextElementSibling || chip.parentElement;
+					if (near && !near.matches("button, a[href], [tabindex]")) near.setAttribute("tabindex", "-1");
+					if (near) near.focus();
+				}
 				paint();
+				window.dispatchEvent(new Event(changed));
 			});
 		</script>
 		<slot name="head" />

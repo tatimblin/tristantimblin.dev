@@ -101,15 +101,37 @@ test("the saved theme survives a reload and a new tab", async ({ page, context }
 	expect(await other.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(rgb(JAZZ.paper));
 });
 
-test("an old light/dark value, or a bad colour, is paper", async ({ page }) => {
+test("an old light/dark value, or anything the Theme schema refuses, is paper", async ({ page }) => {
 	await page.goto("/txt/");
-	await page.evaluate(() => localStorage.setItem("theme", "dark"));
-	await page.reload();
-	expect(await pageColour(page)).toBe(rgb(PRESETS.paper.paper));
-	await page.evaluate(() => localStorage.setItem("theme", JSON.stringify({ theme: { paper: "red", ink: "#000000", accent: "#000000" } })));
-	await page.reload();
-	expect(await inline(page)).toEqual(["", "", ""]);
-	expect(await pageColour(page)).toBe(rgb(PRESETS.paper.paper));
+	// The painter checks as strictly as the page's Theme.safeParse: every
+	// field, a name, the hexes, a prompt style, and nothing extra.
+	const bad = [
+		"dark",
+		{ theme: { paper: "red", ink: "#000000", accent: "#000000" } },
+		{ theme: { ...JAZZ, name: "Jazz!" } },
+		{ theme: { ...JAZZ, extra: 1 } },
+		{ theme: { ...JAZZ, prompt: "classic" } },
+		{ theme: { paper: JAZZ.paper, ink: JAZZ.ink, accent: JAZZ.accent, prompt: "lean" } },
+	];
+	for (const v of bad) {
+		await page.evaluate((x) => localStorage.setItem("theme", typeof x === "string" ? x : JSON.stringify(x)), v);
+		await page.reload();
+		expect(await inline(page), JSON.stringify(v)).toEqual(["", "", ""]);
+		expect(await pageColour(page)).toBe(rgb(PRESETS.paper.paper));
+		await expect(clearChip(page)).toBeHidden();
+	}
+});
+
+test("another tab's change is this tab's: a theme saved there paints here, and a clear there clears here", async ({ page, context }) => {
+	await openChat(page);
+	const other = await context.newPage();
+	await other.goto("/txt/");
+	await other.evaluate((v) => localStorage.setItem("theme", v), JSON.stringify({ theme: JAZZ }));
+	await expect.poll(() => themeColour(page)).toBe(rgb(JAZZ.paper));
+	await expect(html(page)).toHaveAttribute("data-p10k-style", "rainbow");
+	await other.evaluate(() => localStorage.removeItem("theme"));
+	await expect.poll(() => themeColour(page)).toBe(rgb(PRESETS.paper.paper));
+	await expect(html(page)).toHaveAttribute("data-p10k-style", "lean");
 });
 
 test("the footer's clear shows only while a theme is saved; clearing removes it and repaints paper", async ({ page }) => {
@@ -126,6 +148,67 @@ test("the footer's clear shows only while a theme is saved; clearing removes it 
 	await expect(clearChip(page)).toBeHidden();
 	await page.reload();
 	expect(await pageColour(page)).toBe(rgb(PRESETS.paper.paper));
+});
+
+test("clearing by keyboard leaves focus on the footer's Sound chip, not <body>", async ({ page }) => {
+	await saveTheme(page, JAZZ);
+	await page.goto("/txt/");
+	await clearChip(page).focus();
+	await page.keyboard.press("Enter");
+	await expect(clearChip(page)).toBeHidden();
+	await expect(page.locator(".site-footer [data-sound-toggle]")).toBeFocused();
+});
+
+test("a Clear on another page is what /chat knows next: p10k after it asks for the other look of paper's", async ({ page }) => {
+	await openChat(page);
+	await ask(page, "theme night");
+	await expect.poll(() => themeColour(page), { timeout: 15_000 }).toBe(rgb(PRESETS.night.paper));
+	await expect(page.locator("#chat-log")).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+	await ask(page, "rainbow prompt");
+	await expect(html(page)).toHaveAttribute("data-p10k-style", "rainbow", { timeout: 15_000 });
+	await expect(page.locator("#chat-log")).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+	// To /about by a swap, Clear there, and back to the chat by a swap.
+	await page.locator(".site-header").getByRole("link", { name: "About Me" }).click();
+	await expect(page).toHaveURL(/\/about\/$/);
+	await clearChip(page).click();
+	expect(await saved(page)).toBeNull();
+	await page.locator(".site-header__brand").click();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(page.getByRole("textbox", { name: "Ask Tristan a question" })).toBeVisible();
+	expect(await themeColour(page)).toBe(rgb(PRESETS.paper.paper));
+	await expect(html(page)).toHaveAttribute("data-p10k-style", "lean");
+	// p10k flips paper's lean to rainbow, and keeps paper's colours: no
+	// night brought back from a stale half.
+	await ask(page, "p10k");
+	await expect(page.locator("#chat-log .chat-echo").last()).toContainText("p10k rainbow", { timeout: 15_000 });
+	await expect(html(page)).toHaveAttribute("data-p10k-style", "rainbow", { timeout: 15_000 });
+	expect(await themeColour(page)).toBe(rgb(PRESETS.paper.paper));
+});
+
+test("a session's link shows its view without saving it, and a reload paints that view from the first frame", async ({ page, browser }) => {
+	await openChat(page);
+	await ask(page, "theme night");
+	await expect(page).toHaveURL(/\?s=[A-Za-z0-9_-]{22}$/, { timeout: 15_000 });
+	const link = page.url();
+	// Someone else, with their own (jazz) theme saved, opens the link.
+	const ctx = await browser.newContext();
+	const other = await ctx.newPage();
+	await saveTheme(other, JAZZ);
+	await other.addInitScript((u) => ((window as { __chatAskUrl?: string }).__chatAskUrl = u), ASK);
+	await other.goto(link);
+	await expect.poll(() => themeColour(other), { timeout: 15_000 }).toBe(rgb(PRESETS.night.paper));
+	expect(JSON.parse((await saved(other))!).theme.name).toBe("jazz");
+	await other.addInitScript(() => {
+		document.addEventListener("DOMContentLoaded", () => {
+			(window as unknown as { __atParse: string }).__atParse = getComputedStyle(document.documentElement).getPropertyValue("--theme-paper");
+		});
+	});
+	await other.reload();
+	expect(await other.evaluate(() => (window as unknown as { __atParse: string }).__atParse)).toBe(rgb(PRESETS.night.paper));
+	// Without the link, their own theme.
+	await other.goto("/txt/");
+	expect(await themeColour(other)).toBe(rgb(JAZZ.paper));
+	await ctx.close();
 });
 
 test("a demo's panel carries the clear chip too", async ({ page }) => {

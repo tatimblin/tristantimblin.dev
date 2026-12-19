@@ -269,11 +269,11 @@ describe("the card", () => {
 		expect(model.links.map((l) => [l.i, l.name])).toEqual([[2, "o/r pull request #7, opened Dec 2"]]);
 	});
 
-	test("the fills' CSS covers both themes for every class drawn", () => {
+	test("the fills' CSS covers every class drawn, in the light set, keyed on no theme attribute", () => {
 		const css = paletteCss(paletteTable(["TypeScript", "Rust"], raw.languageColors));
-		for (const theme of THEMES)
-			for (const cls of [".fe", ".fp", ".fo1", ".fo4", ".f01", ".f14", ".sw-0"])
-				expect(css).toContain(`[data-theme="${theme}"] .wx-github ${cls}{`);
+		for (const cls of [".fe", ".fp", ".fo1", ".fo4", ".f01", ".f14", ".sw-0"]) expect(css).toContain(`.wx-github ${cls}{`);
+		expect(css).not.toContain("data-theme");
+		expect(css).toContain(`.wx-github .fe{fill:${paletteTable(["TypeScript", "Rust"], raw.languageColors).light.fe![0]}}`);
 		for (const p of model.paths) expect(css).toContain(`.${p.cls}{`);
 		// A PR icon on each fill: a shade of the fill's own ramp, tone on tone,
 		// the step that contrasts most with it (on step 1 a deep one, on step 4
