@@ -1262,6 +1262,23 @@ test.describe("the chat (/)", () => {
 			await expect(card(page)).toBeVisible();
 		});
 
+		test("on from the sheet to a tag page and Back: the sheet again, over the chat, its styles not doubled; Esc closes to the chat", async ({ page }) => {
+			await askForCard(page);
+			await cardLink(page).click();
+			await expect(sheet(page)).toBeVisible();
+			await sheet(page).locator('a[href^="/txt/tag/"]').first().click();
+			await expect(page).toHaveURL(/\/txt\/tag\//);
+			await page.goBack();
+			await expect(page).toHaveURL(SHEET_URL);
+			await expect(sheet(page)).toBeVisible();
+			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(1);
+			const hrefs = await page.evaluate(() => [...document.querySelectorAll("link[rel=stylesheet]")].map((l) => l.getAttribute("href")));
+			expect(new Set(hrefs).size).toBe(hrefs.length);
+			await page.keyboard.press("Escape");
+			await expect(page).toHaveURL(HOME);
+			await expect(card(page)).toBeVisible();
+		});
+
 		test("a reply still typing when the card is clicked finishes while the post is read", async ({ page }) => {
 			const long = Array.from({ length: 14 }, (_, i) => `Sentence ${i + 1} of a long answer, so it is still being typed out.`).join(" ");
 			await askForCard(page, long);

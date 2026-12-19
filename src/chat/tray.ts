@@ -15,15 +15,12 @@
 
 import { onPage } from "@whois/design-system/lib/lifecycle";
 import { locateAll, markRange, segmentsOf } from "./find-text";
-import { chatBehind, closeTray, isTray, watchSheetMoves } from "./sheet";
+import { chatBehind, closeTray, openTray, watchSheetMoves } from "./sheet";
 
 /** How far down the bar is dragged before it lets go and closes. */
 const DRAG_CLOSE = 96;
 
 const plainClick = (e: MouseEvent) => !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-
-/** The open tray in the page, if this page is one. */
-const openTray = () => (isTray(location.pathname) ? document.querySelector<HTMLElement>("[data-sheet]") : null);
 
 /** Finds the line and marks it; says how on <html> (for tests and a
  *  look in devtools): `found`, `section` when only its section was, or

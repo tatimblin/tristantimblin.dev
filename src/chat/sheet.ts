@@ -6,7 +6,7 @@
 // arriving is dressed as the tray on the swap (`dress`, below): its body is
 // moved into the sheet the chat's page keeps as a <template> (ChatLayout),
 // and the chat's look and styles come along with it. Only a move from the
-// chat, or on from a page already in the tray, is dressed; a /txt page
+// chat, on from a page already in the tray, or Back onto one, is dressed; a /txt page
 // loaded directly (a middle click, a new tab, no JS, a reload) is the plain
 // page, as served.
 //
@@ -61,8 +61,9 @@ export function sheetMove(from: Path, to: Path, open: boolean): SheetMove | null
  *  page already in it. */
 export const intoTray = (from: Path, to: Path, open: boolean) => isTray(to.pathname) && (open || isChat(from.pathname));
 
-/** Whether this document is the open tray. */
-const trayOpen = () => document.querySelector("[data-sheet]") !== null;
+/** The open tray's sheet, when this page is one (dressed, below). */
+export const openTray = () => document.querySelector<HTMLElement>("[data-sheet]");
+const trayOpen = () => openTray() !== null;
 
 /** The tray's sheet, from the chat's page (ChatLayout's <template>), kept
  *  for the moves on from a page already in the tray. */
@@ -79,7 +80,11 @@ function dress(doc: Document) {
 	const tray = chrome.content.cloneNode(true) as DocumentFragment;
 	tray.querySelector("[data-sheet-scroll]")!.append(...doc.body.childNodes);
 	doc.body.append(tray);
-	for (const style of document.head.querySelectorAll("link[rel=stylesheet], style")) doc.head.append(style.cloneNode(true));
+	// Less those it has already: the swap keeps only one copy of each, and
+	// the rest would pile up on every move on.
+	const key = (el: Element) => el.getAttribute("href") ?? el.textContent;
+	const own = new Set([...doc.head.querySelectorAll("link[rel=stylesheet], style")].map(key));
+	for (const style of document.head.querySelectorAll("link[rel=stylesheet], style")) if (!own.has(key(style))) doc.head.append(style.cloneNode(true));
 }
 
 /** The chat's look (ChatPreset's vars and data-look on <html>, set once per
@@ -121,7 +126,8 @@ const entry = () => {
 };
 
 /** How many entries back the chat under this tray is; null when the tray
- *  wasn't opened over the chat in this document (loaded directly). */
+ *  wasn't opened over the chat in this document (a Forward onto a tray
+ *  entry after a reload). */
 export function chatBehind(): number | null {
 	const i = entry();
 	const chat = i === null ? undefined : chatUnder.get(i);
@@ -129,7 +135,8 @@ export function chatBehind(): number | null {
 }
 
 /** Closes the tray: back through history to the chat it came up
- *  over, as left; else (loaded directly) on to the chat, /, as a link. */
+ *  over, as left; else (not opened over the chat in this document) on to
+ *  the chat, /, as a link. */
 export function closeTray() {
 	const n = chatBehind();
 	if (n) history.go(-n);
@@ -155,11 +162,14 @@ export function watchSheetMoves() {
 		const open = trayOpen();
 		const move = sheetMove(ev.from, ev.to, open);
 		if (move) ev.newDocument.documentElement.dataset.sheetMotion = move;
-		const tray = intoTray(ev.from, ev.to, open);
+		// A traverse back onto a tray entry (from a tag page the tray linked
+		// to) is dressed too: by then history.state is the entry arrived at.
+		const at = entry();
+		const tray = intoTray(ev.from, ev.to, open) || (ev.navigationType === "traverse" && at !== null && chatUnder.has(at));
 		if (tray) dress(ev.newDocument);
 		if (tray || move === "down") carryLook(ev.newDocument);
-		// The history entry is still the one being left.
-		pending = { from: ev.from, tray, type: ev.navigationType, at: entry() };
+		// The history entry is still the one being left (but for a traverse).
+		pending = { from: ev.from, tray, type: ev.navigationType, at };
 	});
 	// The history entry is the new one only once the swap has moved to it.
 	document.addEventListener("astro:after-swap", () => {
