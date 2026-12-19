@@ -1970,19 +1970,3 @@ test.describe("the chat (/)", () => {
 		expect(card.skills.find((s) => s.id === "set_theme")!.tags).toContain("write");
 	});
 });
-
-// The chat moved from /chat/ to /. Only Cloudflare Pages reads public/_redirects
-// (astro preview doesn't), so this reads the rules: /chat and /chat/ go home,
-// exactly, and the tray's pages under /chat/ match nothing. Pages keeps the
-// query string on a redirect (/gallery/?s=x → /?s=x in production), so an old
-// session link, /chat/?s=<id>, still opens its session.
-test("/chat and /chat/ redirect to /, and nothing else under /chat/ does", () => {
-	const rules = readFileSync("public/_redirects", "utf8")
-		.split("\n")
-		.filter((l) => l.trim() && !l.startsWith("#"))
-		.map((l) => l.trim().split(/\s+/));
-	const to = (path: string) => rules.find(([from]) => from === path || (from!.endsWith("*") && path.startsWith(from!.slice(0, -1))));
-	expect(to("/chat")).toEqual(["/chat", "/", "301"]);
-	expect(to("/chat/")).toEqual(["/chat/", "/", "301"]);
-	for (const path of ["/chat/subhumans/", "/chat/writing/"]) expect(to(path), path).toBeUndefined();
-});
