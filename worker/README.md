@@ -19,20 +19,32 @@ in the opening (its first suggestion) and a line in help and the prompt.
 Some questions reach a capability through a generic tool instead, one per
 kind of question with a `source` named by topic: `now` (music, movies,
 softball, lifting: what's on now or next), `find` (movies, lifting: one
-named thing), `list` (code, movies, softball, readers: items in an order)
-and `stats` (code, softball, readers: a total, or a point a day, week,
-month or game). A capability's `verbs` map each one's args to its input and
+named thing), `list` (rides, music, lifting, code, movies, softball,
+readers: items in an order) and `stats` (rides, music, lifting, code,
+softball, readers: a total, a point a day, week, month or game, or a split
+by group). A capability's `verbs` map each one's args to its input and
 back (stored calls replay as the verb), and declare the sorts, metrics,
 `by` values and periods each answers (`takes`: the verb's enums are their
-union; another is refused naming these); `tool` narrows its own tool to
-what's left (`false`: none, as code's, movies', softball's and readers').
+union; another is refused naming these) and whether it takes a month or
+year by name (`named`); `tool` narrows its own tool to what's left
+(`false`: none, as rides', code's, movies', softball's and readers'). A
+source may be several capabilities (`source`: music's history tools); a
+call goes to the one that takes its values.
 
 - **rides**: Bay Wheels totals, months, weeks and best days, from the Data
-  Worker's bike tools (`totals`, `months`, `week`, `best`).
+  Worker's bike tools (`totals`, `months`, `week`, `best`): `stats(rides)`
+  miles total or by day, `list(rides)` top.
 - **lifting**: the gym, from the Data Worker's hevy tools, one view a
-  question: `lately` (how it's going and how consistent), `today` (today's
-  workout once saved, else that weekday's usual), `session`, `focus`,
-  `progress`.
+  question: `lately` (how it's going and how consistent, `stats` workouts
+  by day), `today` (today's workout once saved, else that weekday's usual,
+  `now`), `session` (`list` newest), `focus` (`stats` focus by group or
+  region), `progress` (`stats` e1rm by week; one lift, `find`). Its own tool
+  is left only for a number of weeks no period says.
+- **music history** (`music_wrapped`, `music_stats`, `music_moments`, partOf
+  now_playing, the source music): a year wrapped (`stats` wrapped), plays
+  (`stats` plays), a top (`list` top_artists, top_songs, top_albums), the
+  year's moments (`list` moments, every kind). `music_stats` keeps its own
+  tool for first and last plays and one artist or song's top or count.
 - **code**: GitHub contributions or active days in a week or a rolling 7 or
   30 days, a `tally@1` card, from the Data Worker's github tools; views
   `days`, `trend`, `projects`, `languages`, and `releases` (his public

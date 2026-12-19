@@ -25,7 +25,7 @@
 		{
 			"id": "rides",
 			"name": "his bike rides",
-			"description": "Tristan's Bay Wheels bike riding, from his ride log. Period \"all_time\": lifetime miles, rides and average speed (for his whole Bay Wheels account, including riding from before the log), plus the last 7 days. Period \"this_month\" or \"last_month\", or a month by name (month \"YYYY-MM\"): that month's miles and rides, and the days the figure really covers. The daily log starts in late 2025 (logStart); sinceLogStart is the riding since then, which is less than the lifetime total. Pick view \"by_day\" when the question is about recent days, this week or a day-by-day breakdown: the log's last 7 days, never an earlier week, with period \"all_time\"; view \"best\" for the furthest, longest or biggest day (\"when did you ride the furthest?\", \"best day in October\"), the top days by miles since the log began (period \"all_time\") or in a month; otherwise \"total\". The log keeps daily totals, not single rides, so it can't tell the longest single ride. The days are the log's, which ends on asOf, usually yesterday.",
+			"description": "Tristan's Bay Wheels bike riding, from his ride log: lifetime miles, rides and average speed (his whole account), a month's, the last 7 days day by day, and his best days. The log keeps daily totals, not single rides.",
 			"tags": [
 				"read-only",
 				"rides"
@@ -62,7 +62,7 @@
 		{
 			"id": "music_stats",
 			"name": "what he's listened to",
-			"description": "One structured question about Tristan's Spotify history. metric \"top\": his top artists, songs (kind \"track\") or albums, ranked by plays, up to limit. \"count\": how many plays and minutes (kind \"total\" for everything, or an artist or track filter). \"first\"/\"last\": the first or last time he heard something (an artist or track filter, or the first ever). The period is a year, a month of a year, or all time (year null). artist and track filter by name, as Spotify writes it. complete is false when the history starts after the period does: say from when it counts.",
+			"description": "One artist or song in Tristan's Spotify history, or his first play. metric \"first\"/\"last\": the first or last time he heard an artist or song (a filter), or the first ever (none). \"top\" or \"count\" with an artist or track filter: that artist's top songs, or how many plays and minutes of one artist or song. A top or count of everything is list or stats(music). The period is a year, a month of a year, or all time (year null). artist and track filter by name, as Spotify writes it. complete is false when the history starts after the period does: say from when it counts.",
 			"tags": [
 				"read-only",
 				"now_playing"
@@ -89,7 +89,7 @@
 		{
 			"id": "lifting",
 			"name": "how his lifting is going",
-			"description": "Tristan's lifting at the gym, from his Hevy log, one card per view. lately: how the gym is going and how consistent he's been: what he's worked recently, any new best in the last 14 days, the last 4 calendar weeks day by day against his plan (Tuesday to Saturday), weeks on plan in a row. session: one workout, ago 0 the newest (today's included, \"just finished\" within the hour), 1 the one before: its title, muscles, minutes, lb lifted, any new best. focus: work sets by muscle group over weeks (1 to 12, default 4); by \"region\" for upper body, legs and core. progress: his four most trained lifts' estimated one-rep max a week in lb over weeks (4 to 52, default 26), or one lift's with exercise. Today's workout is now(lifting); one lift over the default weeks, find(lifting). Never clock times.",
+			"description": "Tristan's lifting at the gym, from his Hevy log, over a number of weeks asked: focus, his work sets by muscle group over 1 to 12 weeks; progress, the estimated one-rep max a week in lb over 4 to 52 weeks, of his four most trained lifts or one (exercise). Only for weeks asked: his gym otherwise is now, find, list and stats(lifting). Never clock times.",
 			"tags": [
 				"read-only",
 				"lifting"

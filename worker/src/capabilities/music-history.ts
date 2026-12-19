@@ -1,9 +1,11 @@
 // Tristan's listening history, from the scrobbler's every play, through the
 // Data Worker's music history tools (src/sources/music.ts): a year wrapped
 // (music_wrapped), one structured question (music_stats) and the year's
-// moments (music_moments). Three tools of the music topic (partOf
-// now_playing), so the opening doesn't change. The figures are the
-// scrobbler's; this words them.
+// moments (music_moments). Three capabilities of the music topic (partOf
+// now_playing), so the opening doesn't change, each the source music to the
+// verbs: wrapped and a count are stats, a top and the moments list. Only
+// music_stats keeps a tool of its own, for first and last plays and an artist
+// or song's top or count. The figures are the scrobbler's; this words them.
 //
 // The history may not reach back to what's asked (the Spotify export isn't
 // imported yet): an answer with `complete` false says from when it counts,
@@ -14,6 +16,7 @@ import { list, stat, wrapped } from "@whois/chat-protocol/cards";
 import type { Widget } from "@whois/chat-protocol/cards";
 import { count, dayRange, listOf, longDate, mediumDate, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { MOMENT_KINDS, STATS_METRICS, type MomentKind, type MusicEntry } from "@whois/domain/music";
+import { prevMonth } from "@whois/domain/time";
 import { defineCapability, none, ToolRefusal, type Next, type None } from "../core/capability";
 import { musicMoments, musicStats, musicWrapped, type Moments, type StatsResult, type Wrapped } from "../sources/music";
 
@@ -34,6 +37,22 @@ const hourLabel = (h: number) => (h === 0 ? "midnight" : h === 12 ? "noon" : h <
 const entryFacts = (e: MusicEntry) => [e.name, ...(e.artist ? [e.artist] : []), e.plays, e.minutes];
 /** "01 Mitski", the card's rank. */
 const ranked = (e: { name: string }, i: number) => `${String(i + 1).padStart(2, "0")} ${e.name}`;
+
+/** A verb's period or named span as a year and month (1–12): music_stats'
+ *  span, null for all time (`all`, the usual). */
+function spanOf(a: { period?: string | null; year?: number | null; month?: string | null }, today: string): { year: number | null; month: number | null } {
+	const key = a.month ?? (a.period === "this_month" ? today.slice(0, 7) : a.period === "last_month" ? prevMonth(today.slice(0, 7)) : null);
+	if (key) return { year: Number(key.slice(0, 4)), month: Number(key.slice(5)) };
+	const y = yearOf(today);
+	return { year: a.year ?? (a.period === "this_year" ? y : a.period === "last_year" ? y - 1 : null), month: null };
+}
+/** A stored year and month as the verb's span: a month, a year, or all time. */
+const spanArgs = (q: { year: number | null; month?: number | null }) =>
+	q.year === null ? { period: "all_time" } : q.month ? { month: `${q.year}-${String(q.month).padStart(2, "0")}` } : { year: q.year };
+/** A verb's year, or this year (null): wrapped's and the moments' span. */
+const yearAsked = (a: { period?: string | null; year?: number | null }, today: string) => a.year ?? (a.period === "last_year" ? yearOf(today) - 1 : null);
+/** A year, or this year: wrapped's and the moments' span. */
+const yearArgs = (q: { year: number | null }) => (q.year === null ? { period: "this_year" } : { year: q.year });
 
 const yearField = (today: string, what: string) =>
 	z
@@ -87,6 +106,18 @@ export const musicWrappedCap = defineCapability({
 	description:
 		"A year of Tristan's Spotify listening, like Spotify Wrapped: minutes, plays, distinct artists, his top 5 artists and songs, the top album and the share after midnight. complete is false when his history starts after Jan 1 of the year: the figures then cover only from..through, and historyStart says where it starts: say from when it counts, never the whole year.",
 	input: (today: string) => z.object({ year: yearField(today, "The year") }).strict(),
+	source: "music",
+	tool: false,
+	verbs: {
+		stats: {
+			answers: "wrapped: a year of his Spotify listening like Spotify Wrapped, minutes, plays, artists, his top 5 artists and songs, the top album and the share after midnight (null: this year)",
+			example: "what did you listen to this year?",
+			takes: { metric: ["wrapped"], by: ["total"], period: ["this_year", "last_year"] },
+			named: ["year"],
+			in: (a, today) => ({ year: yearAsked(a, today) }),
+			out: (q) => ({ metric: "wrapped", by: "total", ...yearArgs(q) }),
+		},
+	},
 	trust: "third-party",
 	sources: [musicWrapped],
 	run: async ({ year }, ctx): Promise<WrappedResult | None> => {
@@ -244,32 +275,63 @@ export function statsText({ q, r, start }: StatsAnswer): string {
 	return `I ${did} ${byline(heard)} on ${longDate(heard.day)}.${far}`;
 }
 
+/** list(music)'s sorts, as the kind a top ranks. */
+const TOP_KINDS = { top_artists: "artist", top_songs: "track", top_albums: "album" } as const;
+/** The spans a top or count takes. */
+const STATS_PERIODS = ["this_month", "last_month", "this_year", "last_year", "all_time"];
+/** A top or count of everything: the verbs', not the tool's. */
+const unfiltered = (q: StatsInput) => (q.metric === "top" || q.metric === "count") && !q.artist && !q.track;
+
+/** Its input, its years up to `maxYear` (the tool's has none: its schema
+ *  doesn't change with the date). */
+const statsInput = (maxYear: number) =>
+	z
+		.object({
+			metric: z.enum(STATS_METRICS).describe("\"top\", \"count\", \"first\" or \"last\"."),
+			kind: z.enum(["artist", "track", "album", "total"]).describe("What to rank or count: artist, track (songs), album; \"total\" only with count."),
+			year: z
+				.number()
+				.int()
+				.min(FIRST_YEAR)
+				.max(maxYear)
+				.nullable()
+				.default(null)
+				.describe("The year, as a number, worked out from today's date for \"this year\" or \"last year\"; null for all time."),
+			month: z.number().int().min(1).max(12).nullable().default(null).describe("A month of the year, 1 to 12; null for the whole year. Needs a year."),
+			artist: z.string().min(1).max(200).nullable().default(null).describe("Only this artist, by name; null for any."),
+			track: z.string().min(1).max(200).nullable().default(null).describe("Only this song, by name; null for any."),
+			limit: z.number().int().min(1).max(20).default(5).describe("How many rows for \"top\", 1 to 20; 5 unless asked."),
+		})
+		.strict();
+
 export const musicStatsCap = defineCapability({
 	name: "music_stats",
 	partOf: "now_playing",
 	topic: "what he's listened to",
 	hint: "what I've listened to",
 	description:
-		"One structured question about Tristan's Spotify history. metric \"top\": his top artists, songs (kind \"track\") or albums, ranked by plays, up to limit. \"count\": how many plays and minutes (kind \"total\" for everything, or an artist or track filter). \"first\"/\"last\": the first or last time he heard something (an artist or track filter, or the first ever). The period is a year, a month of a year, or all time (year null). artist and track filter by name, as Spotify writes it. complete is false when the history starts after the period does: say from when it counts.",
-	input: (today: string) =>
-		z
-			.object({
-				metric: z.enum(STATS_METRICS).describe("\"top\", \"count\", \"first\" or \"last\"."),
-				kind: z.enum(["artist", "track", "album", "total"]).describe("What to rank or count: artist, track (songs), album; \"total\" only with count."),
-				year: z
-					.number()
-					.int()
-					.min(FIRST_YEAR)
-					.max(yearOf(today))
-					.nullable()
-					.default(null)
-					.describe("The year, as a number, worked out from today's date for \"this year\" or \"last year\"; null for all time."),
-				month: z.number().int().min(1).max(12).nullable().default(null).describe("A month of the year, 1 to 12; null for the whole year. Needs a year."),
-				artist: z.string().min(1).max(200).nullable().default(null).describe("Only this artist, by name; null for any."),
-				track: z.string().min(1).max(200).nullable().default(null).describe("Only this song, by name; null for any."),
-				limit: z.number().int().min(1).max(20).default(5).describe("How many rows for \"top\", 1 to 20; 5 unless asked."),
-			})
-			.strict(),
+		"One artist or song in Tristan's Spotify history, or his first play. metric \"first\"/\"last\": the first or last time he heard an artist or song (a filter), or the first ever (none). \"top\" or \"count\" with an artist or track filter: that artist's top songs, or how many plays and minutes of one artist or song. A top or count of everything is list or stats(music). The period is a year, a month of a year, or all time (year null). artist and track filter by name, as Spotify writes it. complete is false when the history starts after the period does: say from when it counts.",
+	input: (today: string) => statsInput(yearOf(today)),
+	source: "music",
+	tool: statsInput(9999).refine((q) => !unfiltered(q as StatsInput), "a top or count of everything is list or stats(music)"),
+	verbs: {
+		list: {
+			answers: "top_artists, top_songs or top_albums: his most played, ranked by plays (null: all time; up to 20)",
+			example: "top songs in 2025?",
+			takes: { sort: Object.keys(TOP_KINDS), period: STATS_PERIODS },
+			named: ["month", "year"],
+			in: (a, today) => ({ metric: "top" as const, kind: TOP_KINDS[a.sort as keyof typeof TOP_KINDS], ...spanOf(a, today), ...(a.limit ? { limit: a.limit } : {}) }),
+			out: (q) => (unfiltered(q) && q.metric === "top" && q.kind !== "total" ? { sort: `top_${q.kind === "track" ? "song" : q.kind}s`, ...spanArgs(q), limit: q.limit } : null),
+		},
+		stats: {
+			answers: "plays total: how many plays and minutes he listened (null: all time)",
+			example: "how much music have you listened to this year?",
+			takes: { metric: ["plays"], by: ["total"], period: STATS_PERIODS },
+			named: ["month", "year"],
+			in: (a, today) => ({ metric: "count" as const, kind: "total" as const, ...spanOf(a, today) }),
+			out: (q) => (unfiltered(q) && q.metric === "count" && q.kind === "total" ? { metric: "plays", by: "total", ...spanArgs(q) } : null),
+		},
+	},
 	trust: "third-party",
 	sources: [musicStats],
 	run: async (q, ctx): Promise<StatsAnswer | None> => {
@@ -538,6 +600,19 @@ export const musicMomentsCap = defineCapability({
 				limit: z.number().int().min(1).max(10).default(3).describe("How many of each list, 1 to 10; 3 unless asked."),
 			})
 			.strict(),
+	source: "music",
+	// Every kind: the verb doesn't pick them (its questions, templates, still do).
+	tool: false,
+	verbs: {
+		list: {
+			answers: "moments: a year's discoveries (artists new to him), longest streaks, his obsession (the week one song took over), comebacks and late nights (null: this year)",
+			example: "who did you discover this year?",
+			takes: { sort: ["moments"], period: ["this_year", "last_year"] },
+			named: ["year"],
+			in: (a, today) => ({ year: yearAsked(a, today), ...(a.limit ? { limit: Math.min(a.limit, 10) } : {}) }),
+			out: (q) => ({ sort: "moments", ...yearArgs(q), limit: q.limit }),
+		},
+	},
 	trust: "third-party",
 	sources: [musicMoments],
 	run: async ({ year, kinds, limit }, ctx): Promise<MomentsResult> => {

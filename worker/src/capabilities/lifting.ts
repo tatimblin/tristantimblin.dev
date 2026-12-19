@@ -1,12 +1,12 @@
 // Tristan's lifting, from his Hevy log through the Data Worker's hevy tools
-// (src/sources/hevy.ts): one tool, `lifting({ view, … })`, five views (today
-// is the model's `now(lifting)`, one exercise's progress `find(lifting)`).
+// (src/sources/hevy.ts): five views, each the model's verb call (its own
+// tool keeps only a number of weeks no period says).
 //
-//   lately    how the gym is going and how consistent: the homepage's figure and the last 4 weeks (body@1, calendar@1)
-//   today     what he's doing at the gym today: today's workout once saved, else that weekday's usual (body@1)
-//   session   one workout: the muscle figure lit, its title, time and any new best (body@1)
-//   focus     what he trains: the top muscle groups, or by region (list@1)
-//   progress  an exercise's estimated max (body@1), or his main lifts' (series@1)
+//   lately    stats workouts by day: how the gym is going and how consistent, the homepage's figure and the last 4 weeks (body@1, calendar@1)
+//   today     now: today's workout once saved, else that weekday's usual (body@1)
+//   session   list newest: one workout, the muscle figure lit, its title, time and any new best (body@1)
+//   focus     stats focus by group or region: what he trains (list@1)
+//   progress  find: an exercise's estimated max (body@1); stats e1rm by week: his main lifts' (series@1)
 //
 // The words are one short takeaway that leaves the figures to the card;
 // captions are dates only. Never clock times or ids.
@@ -533,23 +533,30 @@ const LIFT_ASKED = /^what(?:'s| is) your (bench|squat|deadlift|ohp|overhead pres
 const LiftingInput = z
 	.object({
 		view: z.enum(VIEWS),
-		exercise: z.string().min(1).max(60).nullable().default(null).describe("progress only: one lift by name, with weeks; null for his main lifts."),
-		weeks: z.number().int().min(1).max(52).nullable().default(null).describe("focus 1 to 12, progress 4 to 52; null for the default."),
-		ago: z.number().int().min(0).max(30).nullable().default(null).describe("session only: 0 or null the newest workout, 1 the one before."),
+		exercise: z.string().min(1).max(60).nullable().default(null).describe("progress only: one lift by name; null for his main lifts."),
+		weeks: z.number().int().min(1).max(52).nullable().default(null),
+		ago: z.number().int().min(0).max(30).nullable().default(null),
 		by: z.enum(["group", "region"]).nullable().default(null).describe('focus only: "region" for upper body, legs and core; null for muscle groups.'),
 	})
 	.strict();
+
+/** The periods focus answers, as its weeks. */
+const FOCUS_WEEKS: Record<string, number> = { last_7_days: 1, last_30_days: 4 };
+/** What each metric of `stats(lifting)` is split by. */
+const SPLITS: Record<string, string[]> = { workouts: ["day"], focus: ["group", "region"], e1rm: ["week"] };
 
 export const lifting = defineCapability({
 	name: "lifting",
 	topic: "how his lifting is going",
 	hint: "how my lifting is going",
 	tree: { name: "lifting", emoji: "🏋️", brief: "Hevy workouts, muscles, bests" },
-	description: `Tristan's lifting at the gym, from his Hevy log, one card per view. lately: how the gym is going and how consistent he's been: what he's worked recently, any new best in the last 14 days, the last 4 calendar weeks day by day against his plan (${PLAN}), weeks on plan in a row. session: one workout, ago 0 the newest (today's included, "just finished" within the hour), 1 the one before: its title, muscles, minutes, lb lifted, any new best. focus: work sets by muscle group over weeks (1 to 12, default 4); by "region" for upper body, legs and core. progress: his four most trained lifts' estimated one-rep max a week in lb over weeks (4 to 52, default 26), or one lift's with exercise. Today's workout is now(lifting); one lift over the default weeks, find(lifting). Never clock times.`,
+	description:
+		"Tristan's lifting at the gym, from his Hevy log, over a number of weeks asked: focus, his work sets by muscle group over 1 to 12 weeks; progress, the estimated one-rep max a week in lb over 4 to 52 weeks, of his four most trained lifts or one (exercise). Only for weeks asked: his gym otherwise is now, find, list and stats(lifting). Never clock times.",
 	input: LiftingInput,
-	// today is now(lifting), one lift's progress over the default weeks find(lifting).
-	tool: LiftingInput.extend({
-		view: z.enum(VIEWS.filter((v) => v !== "today") as [View, ...View[]]).describe('"lately" (how it\'s going, consistency), "session" (one workout), "focus" (what he trains) or "progress" (his main lifts\' estimated max by week).'),
+	// Its own tool is only a number of weeks no period says; the rest are verbs.
+	tool: LiftingInput.pick({ exercise: true, by: true }).extend({
+		view: z.enum(["focus", "progress"]),
+		weeks: z.number().int().min(1).max(52).describe("focus 1 to 12, progress 4 to 52."),
 	}),
 	verbs: {
 		now: {
@@ -563,6 +570,34 @@ export const lifting = defineCapability({
 			example: "what's your bench?",
 			in: ({ query }) => ({ view: "progress" as const, exercise: query }),
 			out: (q) => (q.view === "progress" && q.exercise && q.weeks === null ? { query: q.exercise } : null),
+		},
+		list: {
+			answers: "newest: his latest workout, one: its title, muscles, minutes, lb lifted and any new best (today's included)",
+			example: "which muscles did you hit in your last workout?",
+			takes: { sort: ["newest"] },
+			in: () => ({ view: "session" as const }),
+			// The one before (`ago`) is a suggestion's only: it replays as the newest.
+			out: (q) => (q.view === "session" ? { sort: "newest", limit: 1 } : null),
+		},
+		stats: {
+			answers: `workouts by day: how the gym is going and how consistent he's been, the last 4 calendar weeks day by day against his plan (${PLAN}), weeks on plan in a row, any new best lately; focus by group (or region: upper body, legs, core) his work sets split by muscle (null: 4 weeks); e1rm by week his four most trained lifts' estimated one-rep max a week in lb over 26 weeks (one lift: find)`,
+			example: "how's the gym going?",
+			takes: { metric: ["workouts", "focus", "e1rm"], by: ["day", "week", "group", "region"], period: Object.keys(FOCUS_WEEKS) },
+			in: ({ metric, by, period }) => {
+				const ok = SPLITS[metric]!;
+				if (!ok.includes(by)) throw new ToolRefusal(`by: ${metric} answers ${ok.map((b) => `"${b}"`).join(", ")}, not "${by}"`);
+				if (period && metric !== "focus") throw new ToolRefusal(`period: ${metric} answers null, not "${period}"`);
+				if (metric === "workouts") return { view: "lately" as const };
+				if (metric === "e1rm") return { view: "progress" as const };
+				return { view: "focus" as const, by: by === "region" ? ("region" as const) : null, weeks: period ? FOCUS_WEEKS[period]! : null };
+			},
+			// Weeks no period says stay on the lifting tool.
+			out: (q) => {
+				if (q.view === "lately") return { metric: "workouts", by: "day" };
+				if (q.view === "progress") return q.exercise || q.weeks !== null ? null : { metric: "e1rm", by: "week" };
+				const period = Object.keys(FOCUS_WEEKS).find((p) => FOCUS_WEEKS[p] === q.weeks);
+				return q.view !== "focus" || (q.weeks !== null && !period) ? null : { metric: "focus", by: q.by ?? "group", ...(period ? { period } : {}) };
+			},
 		},
 	},
 	trust: "own",

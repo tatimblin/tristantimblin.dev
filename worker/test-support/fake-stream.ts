@@ -5,6 +5,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import type { MessageStream, StreamMessage } from "../src/ai/claude";
+import { REGISTRY } from "../src/capabilities";
 
 type Block = Anthropic.Beta.BetaTextBlock | Anthropic.Beta.BetaToolUseBlock;
 
@@ -24,6 +25,13 @@ export interface Step {
 
 export const text = (t: string) => ({ type: "text", text: t, citations: null }) as Anthropic.Beta.BetaTextBlock;
 export const use = (name: string, input: unknown, id = `toolu_${name}`) => ({ type: "tool_use", id, name, input }) as Anthropic.Beta.BetaToolUseBlock;
+/** A capability's call as the model makes it now (the registry's
+ *  `toolUse`: a verb, for rides), its id still the capability's. */
+export const useOf = (name: string, input: Record<string, unknown>, id = `toolu_${name}`) => {
+	const t = REGISTRY.toolUse(REGISTRY.call(name, input, "2099-12-31") ?? { name, input });
+	if (!t) throw new Error(`no tool for ${name}`);
+	return use(t.name, t.input, id);
+};
 
 /** Each step as the raw events of one streamed message. */
 function events(s: Step, msg: Anthropic.Beta.BetaMessage): Anthropic.Beta.BetaRawMessageStreamEvent[] {

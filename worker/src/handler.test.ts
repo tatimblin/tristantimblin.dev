@@ -8,7 +8,7 @@ import { SPENT, UNREACHABLE, type BudgetNamespace } from "./budget/gate";
 import { memoryLoader } from "./core/source";
 import { importKey, MAX_AGE_MS, sign } from "./core/transcript";
 import type { SignedState } from "@whois/chat-protocol/transcript";
-import { fakeStream, text, use } from "../test-support/fake-stream";
+import { fakeStream, text, use, useOf } from "../test-support/fake-stream";
 import { rideStub } from "../test-support/data-stub";
 import { events } from "../test-support/events";
 
@@ -269,7 +269,7 @@ describe("POST /ask: a conversation", () => {
 	});
 	test("the model reads the earlier turns", async () => {
 		const first = stateOf(await events(await post(KEYED, { q: "how far have you biked?" })))!;
-		const fake = fakeStream({ content: [use("rides", { period: "all_time", month: null, view: "by_day" })] }, { content: [text("A quiet week.")] });
+		const fake = fakeStream({ content: [useOf("rides", { period: "all_time", month: null, view: "by_day" })] }, { content: [text("A quiet week.")] });
 		const ON: Env = { ...KEYED, AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", BUDGET: fakeBudget().ns };
 		const ev = await events(await post(ON, { q: "and this week?", state: first }, {}, () => fake.stream));
 		expect(fake.sent[0]!.messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
@@ -370,7 +370,7 @@ describe("the daily budget", () => {
 
 	test("within budget: reserved before the model, settled with what it cost, one line logged", async () => {
 		const b = fakeBudget();
-		const m = counting([{ content: [use("rides", { period: "all_time", month: null, view: "total" })], usage: { input_tokens: 1000, output_tokens: 50 } }, { content: [text("A while.")], usage: { input_tokens: 1200, output_tokens: 20 } }]);
+		const m = counting([{ content: [useOf("rides", { period: "all_time", month: null, view: "total" })], usage: { input_tokens: 1000, output_tokens: 50 } }, { content: [text("A while.")], usage: { input_tokens: 1200, output_tokens: 20 } }]);
 		const lines: string[] = [];
 		const waits: Promise<unknown>[] = [];
 		const ev = await events(await post(ON(b.ns), { q: "how far have I gone?" }, m.connect, (l) => lines.push(l), (p) => waits.push(p)));
@@ -456,7 +456,7 @@ describe("the daily budget", () => {
 		const questions = ["how far have I gone this year?", "and what about the week before that?"];
 		let state: SignedState | undefined;
 		for (const q of questions) {
-			const m = counting([{ content: [use("rides", { period: "all_time", month: null, view: "total" })] }, { content: [text("A while.")] }]);
+			const m = counting([{ content: [useOf("rides", { period: "all_time", month: null, view: "total" })] }, { content: [text("A while.")] }]);
 			const waits: Promise<unknown>[] = [];
 			const ev = await events(await post(ON(b.ns), { q, ...(state ? { state } : {}) }, m.connect, (l) => lines.push(l), (p) => waits.push(p)));
 			await Promise.all(waits);
