@@ -131,6 +131,6 @@ describe("readers", () => {
 		expect(REGISTRY.suggestion("How many people read your site in the last 30 days?", "2026-12-12")).toMatchObject({
 			calls: [{ name: "readers", input: { view: "count", period: "last_30_days" } }],
 		});
-		for (const bad of [{ period: "last_year" }, { view: "pages" }, { limit: 9 }, { path: "/txt/x/" }]) expect(REGISTRY.call("readers", bad, "2026-12-12"), JSON.stringify(bad)).toBeNull();
+		for (const bad of [{ period: "yesterday" }, { view: "pages" }, { limit: 9 }, { path: "/txt/x/" }]) expect(REGISTRY.call("readers", bad, "2026-12-12"), JSON.stringify(bad)).toBeNull();
 	});
 });

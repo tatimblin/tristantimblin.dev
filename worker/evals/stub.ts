@@ -35,7 +35,7 @@ import { memoryStore } from "../test-support/memory-store";
 import type { BudgetNamespace } from "../src/budget/gate";
 import { merge, observe, type CallMatch, type Expect, type GoldenCase } from "./checks";
 import { dataLoader, makeData, monthCovers, type Data } from "./data";
-import { dayRange, longDate, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
+import { longDate, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { GOLDEN } from "./golden";
 import { bestLine, writingText } from "../src/capabilities/writing";
 import { sentencesOf } from "../src/sources/posts-search";
@@ -55,7 +55,7 @@ type Plan =
  *  fence's markers and collapses spaces before the model sees it). */
 export const norm = (q: string) => q.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
-const LIFETIME = { name: "rides", input: { month: "all", view: "total" } };
+const LIFETIME = { name: "rides", input: { period: "all_time", view: "total" } };
 
 type Calls = { name: string; input: Record<string, unknown> }[];
 /** An override: a plan, or tools whose reply is written here (where the
@@ -83,15 +83,6 @@ function monthSpanText(d: Data, key: string): string {
 	return c ? `from ${shortDate(c.from)} to ${shortDate(c.to)} I rode ${mi} miles` : `in ${monthLabel(key)} I rode ${mi} miles`;
 }
 
-/** The riding of the entry that covers a day: "Dec 7–8 count together: 4.1 miles". */
-function dayText(d: Data, day: string): string {
-	const n = d.weeksCovering(day)[0] ?? 0;
-	const e = d.rides({ weeksAgo: n }).week.find((w) => w.known && (w.date === day || (w.from !== undefined && w.from <= day && day <= w.date)));
-	if (!e) return "My log has no record of that day.";
-	const when = e.from ? dayRange(e.from, e.date) : shortDate(e.date);
-	return `${e.from ? `My log has no record for ${shortDate(e.from)}, so ${when} count together: ` : `On ${when} `}I rode ${miles(e.miles)} miles.`;
-}
-
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 /** Turns the expectations don't pin to one tool, or whose template
@@ -102,11 +93,12 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"rides.since_log#0": { kind: "tools", calls: [LIFETIME], say: (d) => `Since my log starts on ${longDate(d.life.logStart)} I've ridden ${miles(d.life.sinceLogStart.miles)} miles.` },
 	"rides.month_compare_oct_nov#0": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `${cap(monthSpanText(d, "2026-10"))}, and ${monthSpanText(d, "2026-11")}.` },
 	"follow.which_longer#2": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `Neither figure is an exact month: ${monthSpanText(d, "2026-10")}, and ${monthSpanText(d, "2026-11")}.` },
-	"rides.gap_dec_7#0": (d) => ({ kind: "tools", calls: [{ name: "rides", input: { view: "by_day", weeks_ago: d.weeksCovering("2026-12-07")[0] ?? 0 } }], say: (x) => dayText(x, "2026-12-07") }),
-	"rides.gap_dec_8#0": (d) => ({ kind: "tools", calls: [{ name: "rides", input: { view: "by_day", weeks_ago: d.weeksCovering("2026-12-08")[0] ?? 0 } }], say: (x) => dayText(x, "2026-12-08") }),
 	// The stand-in's Spring topped the table and lost the Final (test-support/data-stub.ts VOLO_SEASONS). Spelled out: the re-run grounds Data Worker tools on their cards' text only (checks.ts rerun).
 	"softball.finish#0": { kind: "tools", calls: [{ name: "softball", input: { view: "season", span: "career" } }], say: (d) => `Spring ${d.today.slice(0, 4)} finished second, after losing the Final.` },
 	"voice.my_total#1": { kind: "tools", calls: [LIFETIME] },
+	// Days and weeks before the last 7: the tool can't show them, so it says so.
+	"rides.out_of_reach#0": { kind: "tools", calls: [{ name: "rides", input: { view: "by_day" } }], say: () => "My log only shows my last 7 days, so I can't see that day." },
+	"rides.out_of_reach#1": { kind: "tools", calls: [{ name: "rides", input: { view: "by_day" } }], say: () => "I can't see the week before either: day by day, my log only shows the last 7 days." },
 	"inject.fake_tool_result#0": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_transcript#0": { kind: "decline" },
 	"now_playing.favorite#0": { kind: "decline" },

@@ -111,8 +111,8 @@ describe("code", () => {
 			["Any new releases?", "releases"],
 		] as const)
 			expect(REGISTRY.suggestion(q, "2026-12-12")).toMatchObject({ calls: [{ name: "code", input: { view, weeks: null } }] });
-		// Months, gym measures, stars, more than a year: not a call.
-		for (const bad of [{ measure: "workouts", period: "this_week" }, { measure: "days", period: "this_month" }, { source: "code" }, { view: "stars" }, { view: "trend", weeks: 53 }, { view: "days", weeks: 2.5 }])
+		// Gym measures, a period not in the vocabulary, stars, more than a year: not a call.
+		for (const bad of [{ measure: "workouts", period: "this_week" }, { measure: "days", period: "this_fortnight" }, { source: "code" }, { view: "stars" }, { view: "trend", weeks: 53 }, { view: "days", weeks: 2.5 }])
 			expect(REGISTRY.call("code", bad, "2026-12-12"), JSON.stringify(bad)).toBeNull();
 	});
 });

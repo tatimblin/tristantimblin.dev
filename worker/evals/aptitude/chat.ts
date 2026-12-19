@@ -26,8 +26,7 @@ export interface ToolDef {
 	strict?: boolean;
 }
 
-/** The production tool definitions for a day (the rides tool's month list
- *  runs through today's month). */
+/** The production tool definitions for a day. */
 export const toolDefs = (today: string): ToolDef[] => apiTools(today) as unknown as ToolDef[];
 
 /** The day the Worker would answer on: Pacific, as the stub's. */

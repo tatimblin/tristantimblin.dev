@@ -10,7 +10,7 @@
 
 import { z } from "zod";
 import { askedBy, defineCapability, none, type None, type ToolContext } from "../core/capability";
-import { addDays, monthEnd } from "@whois/domain/time";
+import { PERIOD_LABEL, periodRange, type Period as Shared } from "@whois/domain/time";
 import { count, shortDate } from "@whois/chat-protocol/format";
 import { series, stat, writing } from "@whois/chat-protocol/cards";
 import { deltaWords } from "@whois/chat-protocol/cards/tally";
@@ -23,7 +23,8 @@ import { postRow } from "./posts";
 
 const VIEWS = ["count", "trend", "top"] as const;
 type View = (typeof VIEWS)[number];
-const PERIODS = ["last_7_days", "last_30_days", "this_month", "this_year", "all_time"] as const;
+/** The shared periods it answers. */
+const PERIODS = ["last_7_days", "last_30_days", "this_month", "this_year", "all_time"] as const satisfies readonly Shared[];
 type Period = (typeof PERIODS)[number];
 
 /** Below this a page's reads are noise (src/lib/pageviews.ts MIN_SHOWN): not said. */
@@ -36,21 +37,11 @@ const DAY_MS = 864e5;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
 const plural = (n: number, one: string, other: string) => `${count(n)} ${n === 1 ? one : other}`;
 
-/** The span a period names, ending on the last day counted. */
+/** The span a period names, a rolling one ending on the last day counted. */
 function spanOf(period: Period, today: string, through: string, first: string) {
-	switch (period) {
-		case "last_7_days":
-		case "last_30_days": {
-			const len = period === "last_7_days" ? 7 : 30;
-			return { len, from: addDays(through, -(len - 1)), to: through, label: `the last ${len} days`, rolling: true };
-		}
-		case "this_month":
-			return { from: `${today.slice(0, 7)}-01`, to: monthEnd(today.slice(0, 7)), label: "this month", rolling: false };
-		case "this_year":
-			return { from: `${today.slice(0, 4)}-01-01`, to: `${today.slice(0, 4)}-12-31`, label: "this year", rolling: false };
-		case "all_time":
-			return { from: first, to: through, label: "all time", rolling: false };
-	}
+	const { from, to } = periodRange(period, today, { end: through });
+	const rolling = period === "last_7_days" || period === "last_30_days";
+	return { len: rolling ? daysBetween(from!, to) + 1 : 0, from: from ?? first, to, label: PERIOD_LABEL[period], rolling };
 }
 
 type Span = ReturnType<typeof spanOf>;
@@ -88,7 +79,7 @@ async function readers(view: View, period: Period, limit: number, ctx: ToolConte
 
 /** The count over a span, a rolling one compared with the one before. */
 async function tally(period: Period, s: Span, days: number, through: string, first: string, allTime: number, ctx: ToolContext): Promise<Exclude<Counted, None>> {
-	const len = "len" in s ? s.len : 0;
+	const { len } = s;
 	// A rolling span reads twice its length by day, and splits it.
 	const t = period === "all_time" ? null : await ctx.load(pageviewsTrend, { days: len ? len * 2 : days, by: days <= 92 ? "day" : "week" });
 	const rows = t?.series.flatMap((p) => ("date" in p ? [{ date: p.date, visitors: p.visitors }] : [])) ?? [];

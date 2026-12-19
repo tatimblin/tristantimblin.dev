@@ -22,10 +22,10 @@ import type { ListData } from "@whois/chat-protocol/cards/list";
 import type { SeriesData } from "@whois/chat-protocol/cards/series";
 import type { StatData } from "@whois/chat-protocol/cards/stat";
 import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
-import { addDays, mondayOf } from "@whois/domain/time";
+import { addDays, mondayOf, periodRange, type Period as Shared } from "@whois/domain/time";
 import { count, mediumDate, shortDate } from "@whois/chat-protocol/format";
 import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStreaks } from "../sources/github";
-import { compared, countFacts, countModel, countText, countWidget, mondayFor, soFar, weekWords, type Counted, type Say } from "./counts";
+import { compared, countFacts, countModel, countText, countWidget, soFar, weekWords, type Counted, type Say } from "./counts";
 
 export const VIEWS = ["count", "days", "trend", "projects", "languages", "releases"] as const;
 type View = (typeof VIEWS)[number];
@@ -49,7 +49,8 @@ const PROFILE = "https://github.com/tatimblin";
 const MEASURES = ["contributions", "days"] as const;
 type Measure = (typeof MEASURES)[number];
 
-const PERIODS = ["this_week", "last_week", "last_7_days", "last_30_days"] as const;
+/** The shared periods a count answers. */
+const PERIODS = ["this_week", "last_week", "last_7_days", "last_30_days"] as const satisfies readonly Shared[];
 type Period = (typeof PERIODS)[number];
 
 const SAY: Record<Measure, Say> = {
@@ -89,17 +90,17 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 	if (!last) return none("My GitHub log is empty right now.", "No card: the Data Worker has no GitHub days stored.");
 	const rolling = period === "last_7_days" || period === "last_30_days";
 	const len = period === "last_30_days" ? 30 : 7;
-	const monday = mondayFor(period, ctx.today);
 	// A rolling span ends on the last whole day: today, if stored, has only
 	// the nightly read's first hours.
 	const end = last >= ctx.today ? addDays(ctx.today, -1) : last;
-	const from = rolling ? addDays(end, -(len - 1)) : monday;
-	const to = rolling ? end : addDays(monday, 6);
+	const range = periodRange(period, ctx.today, { end });
+	const from = range.from!;
+	const to = range.to;
 	if (from > last)
 		return none(
-			`My GitHub log runs through ${shortDate(last)}, so there's nothing in it for ${period === "this_week" ? "this week yet" : `the week of ${shortDate(monday)}`}.`,
+			`My GitHub log runs through ${shortDate(last)}, so there's nothing in it for ${period === "this_week" ? "this week yet" : `the week of ${shortDate(from)}`}.`,
 			"No card: the week has no days in the log yet.",
-			[last, monday],
+			[last, from],
 		);
 	const through = last < to ? last : to;
 	// Not over while it runs to today: the nightly read has only its first hours.

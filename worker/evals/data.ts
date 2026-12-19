@@ -17,7 +17,6 @@ import { postsIndex } from "../src/sources/posts";
 import { searchPosts, type SearchArgs, type SearchResult } from "../src/sources/posts-search";
 import { readWriting, type WritingResult } from "../src/sources/posts-search";
 import { recentMonths } from "@whois/chat-protocol/format";
-import { WEEKS_AGO } from "../src/capabilities/rides";
 
 type RidesArgs = NonNullable<Parameters<typeof ridesOf>[1]>;
 
@@ -43,9 +42,6 @@ export interface Data {
 	rides(args?: RidesArgs): RidesResult;
 	/** "2026-11": the month before today's. */
 	lastMonth: string;
-	/** The by_day weeks_ago values whose 7 days include a date (none when
-	 *  the date is older than the tool reaches, or after the log). */
-	weeksCovering(date: string): number[];
 }
 
 /** Reads the ride log from a file path or an http(s) URL. */
@@ -80,11 +76,6 @@ export function makeData(csv: string, today: string, postsText = readFileSync(DE
 		life: run(),
 		rides: run,
 		lastMonth: recentMonths(today, 2)[1]!,
-		weeksCovering: (date) =>
-			WEEKS_AGO.filter((n) => {
-				const w = run({ weeksAgo: n }).week;
-				return w[0]!.date <= date && date <= w.at(-1)!.date;
-			}),
 	};
 }
 

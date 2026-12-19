@@ -27,3 +27,57 @@ export const prevMonth = (key: string) => {
 	const [y, m] = key.split("-").map(Number) as [number, number];
 	return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 };
+
+/** The periods a tool may name: one vocabulary for every tool that takes a
+ *  window, each answering the few it can. */
+export const PERIODS = ["today", "this_week", "last_week", "last_7_days", "last_30_days", "this_month", "last_month", "this_year", "last_year", "all_time"] as const;
+export type Period = (typeof PERIODS)[number];
+
+/** Each period as a card or a sentence names it. */
+export const PERIOD_LABEL: Record<Period, string> = {
+	today: "today",
+	this_week: "this week",
+	last_week: "last week",
+	last_7_days: "the last 7 days",
+	last_30_days: "the last 30 days",
+	this_month: "this month",
+	last_month: "last month",
+	this_year: "this year",
+	last_year: "last year",
+	all_time: "all time",
+};
+
+/** A calendar month as a tool takes one: "2026-10". */
+export const isMonth = (s: string) => /^\d{4}-(?:0[1-9]|1[0-2])$/.test(s);
+
+/** The days a period covers, both ends counted. Calendar periods count
+ *  from `today`; rolling ones back from `end`, the last day a source has
+ *  (today, by default). All time has no first day: `from` is null. */
+export function periodRange(period: Period, today: string, o: { end?: string } = {}): { from: string | null; to: string } {
+	const end = o.end ?? today;
+	const year = Number(today.slice(0, 4));
+	switch (period) {
+		case "today":
+			return { from: today, to: today };
+		case "this_week":
+		case "last_week": {
+			const monday = addDays(mondayOf(today), period === "last_week" ? -7 : 0);
+			return { from: monday, to: addDays(monday, 6) };
+		}
+		case "last_7_days":
+		case "last_30_days":
+			return { from: addDays(end, period === "last_7_days" ? -6 : -29), to: end };
+		case "this_month":
+		case "last_month": {
+			const key = period === "this_month" ? today.slice(0, 7) : prevMonth(today.slice(0, 7));
+			return { from: `${key}-01`, to: monthEnd(key) };
+		}
+		case "this_year":
+		case "last_year": {
+			const y = period === "this_year" ? year : year - 1;
+			return { from: `${y}-01-01`, to: `${y}-12-31` };
+		}
+		case "all_time":
+			return { from: null, to: end };
+	}
+}

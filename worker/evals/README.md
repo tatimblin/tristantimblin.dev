@@ -38,7 +38,7 @@ And whatever the case asks for:
 
 - `tools`: the calls and their arguments (as the registry parses them,
   defaults filled in), with alternatives (`[[a], [b, c]]`: a, or both b
-  and c) and lists of allowed values (`weeks_ago: [0, 1]`); `"none"` for no
+  and c) and lists of allowed values (`view: ["total", "by_day"]`); `"none"` for no
   tool at all;
 - `forbid_tools`;
 - `widget:<kind>`: a widget of that kind, its title containing a string or

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addDays, localDate, mondayOf, monthEnd, prevMonth, TIME_ZONE } from "./time";
+import { addDays, isMonth, localDate, mondayOf, monthEnd, periodRange, prevMonth, TIME_ZONE } from "./time";
 
 describe("localDate", () => {
 	test("is the Pacific day, not UTC's", () => {
@@ -62,4 +62,23 @@ test("prevMonth", () => {
 	expect(prevMonth("2026-12")).toBe("2026-11");
 	expect(prevMonth("2026-10")).toBe("2026-09");
 	expect(prevMonth("2026-01")).toBe("2025-12");
+});
+
+test("periodRange", () => {
+	const today = "2026-12-18"; // a Friday
+	expect(periodRange("today", today)).toEqual({ from: today, to: today });
+	expect(periodRange("this_week", today)).toEqual({ from: "2026-12-14", to: "2026-12-20" });
+	expect(periodRange("last_week", today)).toEqual({ from: "2026-12-07", to: "2026-12-13" });
+	expect(periodRange("last_7_days", today)).toEqual({ from: "2026-12-12", to: today });
+	expect(periodRange("last_30_days", today, { end: "2026-12-17" })).toEqual({ from: "2026-11-18", to: "2026-12-17" });
+	expect(periodRange("this_month", today)).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+	expect(periodRange("last_month", "2026-01-05")).toEqual({ from: "2025-12-01", to: "2025-12-31" });
+	expect(periodRange("this_year", today)).toEqual({ from: "2026-01-01", to: "2026-12-31" });
+	expect(periodRange("last_year", today)).toEqual({ from: "2025-01-01", to: "2025-12-31" });
+	expect(periodRange("all_time", today, { end: "2026-12-17" })).toEqual({ from: null, to: "2026-12-17" });
+});
+
+test("isMonth", () => {
+	expect(["2026-10", "2025-01", "2026-12"].every(isMonth)).toBe(true);
+	expect(["2026-13", "2026-00", "2026-1", "october", "2026-10-01", ""].some(isMonth)).toBe(false);
 });

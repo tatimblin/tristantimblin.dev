@@ -80,13 +80,13 @@ describe("observe", () => {
 			TODAY,
 		);
 		expect(v.text).toBe("One. Two.");
-		expect(v.tools[0]!.input).toEqual({ month: "2026-11", view: "total", weeks_ago: 0 });
+		expect(v.tools[0]!.input).toEqual({ period: "all_time", month: "2026-11", view: "total" });
 		expect(v.widgets[0]).toMatchObject({ kind: "stat", title: "bay wheels · November 2026" });
 		expect(v.state).toEqual({ cid: "x" });
 		expect(v.started && v.done).toBe(true);
 	});
 	test("an unknown tool or a bad input is unparsed, not dropped", () => {
-		const v = observe(answer({ tools: [["rides", { month: "1999-01" }], ["nope", {}]] }), TODAY);
+		const v = observe(answer({ tools: [["rides", { month: "1999-13" }], ["nope", {}]] }), TODAY);
 		expect(v.tools.map((t) => t.input)).toEqual([null, null]);
 	});
 });
@@ -140,16 +140,16 @@ describe("grade: each check passes and fails", () => {
 		fails((await run(lifetime(), { used: "decline" })).checks, "used");
 	});
 	test("tools: the call and its args, with defaults; alternatives; none", async () => {
-		const LIFETIME = { name: "rides", args: { month: "all", view: "total" } };
+		const LIFETIME = { name: "rides", args: { period: "all_time", view: "total" } };
 		passes((await run(lifetime(), { tools: [[LIFETIME]] })).checks, "tools");
 		passes((await run(lifetime(), { tools: [[{ name: "rides", args: { month: "2026-11" } }], [LIFETIME]] })).checks, "tools");
 		expect(fails((await run(lifetime(), { tools: [[{ name: "rides", args: { month: "2026-11" } }]] })).checks, "tools")).toContain('wanted rides{"month":"2026-11"}');
 		// Both calls of an alternative must run.
 		fails((await run(lifetime(), { tools: [[LIFETIME, { name: "now_playing" }]] })).checks, "tools");
 		// One of a list of values.
-		const byDay = answer({ tools: [["rides", { view: "by_day", weeks_ago: 1 }]], text: "x" });
-		passes((await run(byDay, { tools: [[{ name: "rides", args: { view: "by_day", weeks_ago: [0, 1] } }]] })).checks, "tools");
-		fails((await run(byDay, { tools: [[{ name: "rides", args: { view: "by_day", weeks_ago: [0, 2] } }]] })).checks, "tools");
+		const byDay = answer({ tools: [["rides", { view: "by_day" }]], text: "x" });
+		passes((await run(byDay, { tools: [[{ name: "rides", args: { view: ["total", "by_day"] } }]] })).checks, "tools");
+		fails((await run(byDay, { tools: [[{ name: "rides", args: { view: ["total", "best"] } }]] })).checks, "tools");
 		passes((await run(answer({ text: "Hi." }), { tools: "none" })).checks, "tools");
 		expect(fails((await run(lifetime(), { tools: "none" })).checks, "tools")).toBe("ran rides");
 	});
@@ -271,10 +271,6 @@ describe("patterns", () => {
 		expect(monthCovers(d.rides({ month: "2026-12" }))).toEqual({ from: "2026-12-01", to: "2026-12-04" });
 		const exact = makeData("date,rides,distance,duration\n2026-09-30,1,1,1\n2026-10-31,2,2,2\n2026-11-01,2,2,2\n", "2026-11-01");
 		expect(monthCovers(exact.rides({ month: "2026-10" }))).toBeNull();
-	});
-	test("weeksCovering: the by_day views that reach a day", () => {
-		expect(d.weeksCovering("2026-12-01")).toEqual([0]);
-		expect(d.weeksCovering("2025-01-01")).toEqual([]);
 	});
 });
 

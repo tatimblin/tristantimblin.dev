@@ -56,13 +56,14 @@ export const MAX_AGE_MS = 2 * 60 * 60 * 1000;
 /** Clock skew allowed for a state from (slightly) the future. */
 const SKEW_MS = 60_000;
 
-/** JSON with every object's keys sorted, so the same value always gives the
- *  same bytes. */
+/** JSON with every object's keys sorted and its unset (null) fields left
+ *  out, so the same value always gives the same bytes, and a call recorded
+ *  without its nulls keys as the call it was. */
 export function canonical(value: unknown): string {
 	if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
 	if (value && typeof value === "object")
 		return `{${Object.keys(value)
-			.filter((k) => (value as Record<string, unknown>)[k] !== undefined)
+			.filter((k) => (value as Record<string, unknown>)[k] != null)
 			.sort()
 			.map((k) => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`)
 			.join(",")}}`;
@@ -80,12 +81,13 @@ export function bound(transcript: Transcript, maxBytes = MAX_BYTES): Transcript 
 	return out;
 }
 
-/** A turn as it's recorded: its strings cleaned, and capped to the schema's
- *  limits (the answer and each result cut short, a round's most recent
- *  calls), so a big turn never costs the conversation its earlier turns. */
+/** A turn as it's recorded: its strings cleaned, a call's unset (null)
+ *  fields left out, and capped to the schema's limits (the answer and each
+ *  result cut short, a round's most recent calls), so a big turn never costs
+ *  the conversation its earlier turns. */
 export function turnRecord(q: string, rounds: TranscriptRound[], a: string): TranscriptTurn {
 	const kept = rounds.slice(0, MAX_ROUNDS).map((r) => ({
-		calls: r.calls.slice(-MAX_CALLS),
+		calls: r.calls.slice(-MAX_CALLS).map((c) => ({ ...c, input: Object.fromEntries(Object.entries(c.input).filter(([, v]) => v !== null)) })),
 		results: r.results.slice(-MAX_CALLS).map((x) => ({ ...x, content: cleanLine(x.content, { max: MAX_RESULT }) })),
 	}));
 	return cleanDeep({ q: q.slice(0, 200), rounds: kept, a: cleanLine(a, { collapse: true, max: MAX_ANSWER }) }, cleanLine);

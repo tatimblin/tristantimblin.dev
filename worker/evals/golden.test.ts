@@ -46,8 +46,6 @@ describe("data expectations", () => {
 		const d = makeData(csv, "2027-04-30");
 		expect(d.rides({ month: "2026-03" }).month!.exact).toBe(true);
 		each(csv, "2027-04-30");
-		const dec7 = GOLDEN.find((c) => c.id === "rides.gap_dec_7")!.turns[0]!;
-		expect(dec7.data!(d, observe([], d.today)).skip).toContain("out of the by_day view's reach");
 		const march = GOLDEN.find((c) => c.id === "rides.month_exact_or_gap")!.turns[0]!.data!(d, observe([], d.today));
 		expect(march.excludes?.some((r) => r instanceof RegExp && r.test("my log has a gap"))).toBe(true);
 	});
