@@ -1,59 +1,100 @@
 // The writing tray on the chat (/): unseen until it's opened, then a sheet over
-// the chat on two kinds of page (ChatTrayLayout): the writing index,
-// /chat/writing/, and a post, /chat/<slug>/. A quote card's link goes
-// straight to the post, `/chat/<slug>/?q=<the line>#<section>`; same-origin,
-// so the site's ClientRouter takes the click and the move is a client-side
-// swap, while a middle click, a new tab, no JS or a reload still land on a
-// real page that finds the line from its `?q=`.
+// the chat holding one of the main site's reading pages: the writing index,
+// /txt/, or a post, /txt/<slug>/. A quote card's link goes straight to the
+// post, `/txt/<slug>/?q=<the line>#<section>`; same-origin, so the site's
+// ClientRouter takes the click and the move is a client-side swap. The page
+// arriving is dressed as the tray on the swap (`dress`, below): its body is
+// moved into the sheet the chat's page keeps as a <template> (ChatLayout),
+// and the chat's look and styles come along with it. Only a move from the
+// chat, on from a page already in the tray, or Back onto one, is dressed; a /txt page
+// loaded directly (a middle click, a new tab, no JS, a reload) is the plain
+// page, as served.
 //
-// A post picked from the index opens the same sheet a quote card does: the
-// index's link replaces it in history, so the post closes to the chat.
+// The moves are told apart by their two ends and whether the page left is
+// the open tray, never by history state: the chat → a /txt page is the tray
+// coming UP from the foot of the screen, and the open tray → the chat is it
+// going DOWN to it. `data-sheet-motion` = up | down on <html> picks the view
+// transition's animation for those moves only (src/chat/chat.css); every
+// other navigation keeps the site's crossfade. It's set on the page being
+// left before the view transition captures it (`astro:before-preparation`),
+// and on the arriving document on the swap, which copies the new document's
+// root attributes.
 //
-// The moves are told apart by their two ends alone, never by history state:
-// the chat → a tray page is the tray coming UP from the foot of the screen, and a tray page →
-// the chat is it going DOWN to it. `data-sheet-motion` = up | down on <html>
-// picks the view transition's animation for those moves only
-// (src/chat/chat.css); every other navigation keeps the site's crossfade.
-// It's set on the page being left before the view transition captures it
-// (`astro:before-preparation`), and on the arriving document on the swap,
-// which copies the new document's root attributes.
-//
-// Loaded by both ends (page.ts on the chat, tray.ts on the tray's pages), and
-// nowhere else: it imports nothing of the router, so no other page pays for
-// it.
+// Loaded by the chat's page (page.ts, tray.ts), and nowhere else: it imports
+// nothing of the router, so no other page pays for it.
 
-/** The writing index in the tray. */
-export const WRITING = "/chat/writing/";
-/** A post's page in the chat: the tray, open at the post. */
-export const ARTICLE = /^\/chat\/([a-z0-9-]+)\/?$/;
+/** A post's page. */
+const ARTICLE = /^\/txt\/([a-z0-9-]+)\/?$/;
 const SLUG = /^[a-z0-9-]+$/;
 const SECTION = /^[\p{L}\p{N}_-]+$/u;
 
-/** Whether a path is the writing index in the tray. */
-export const isWriting = (path: string) => /^\/chat\/writing\/?$/.test(path);
-/** The post a path is, for `/chat/<slug>/` (the index isn't one). */
-export const articleSlug = (path: string) => (isWriting(path) ? null : (ARTICLE.exec(path)?.[1] ?? null));
-/** Whether a path is one of the open tray's pages. */
+/** Whether a path is the writing index. */
+export const isWriting = (path: string) => /^\/txt\/?$/.test(path);
+/** The post a path is, for `/txt/<slug>/`. */
+export const articleSlug = (path: string) => ARTICLE.exec(path)?.[1] ?? null;
+/** Whether a path is one the tray can hold. */
 export const isTray = (path: string) => isWriting(path) || articleSlug(path) !== null;
 /** Whether a path is the chat. */
 export const isChat = (path: string) => path === "/";
 
-/** The post in the tray over the chat, at the section, carrying the line to
- *  find (`?q=`); null for a slug that isn't one. */
+/** The post, at the section, carrying the line to find (`?q=`); null for a
+ *  slug that isn't one. */
 export function articlePath(a: { slug: string; anchor?: string; text?: string }): string | null {
-	if (!SLUG.test(a.slug) || a.slug === "writing") return null;
+	if (!SLUG.test(a.slug)) return null;
 	const q = a.text ? `?q=${encodeURIComponent(a.text)}` : "";
 	const hash = a.anchor && SECTION.test(a.anchor) ? `#${a.anchor}` : "";
-	return `/chat/${a.slug}/${q}${hash}`;
+	return `/txt/${a.slug}/${q}${hash}`;
 }
 
 export type SheetMove = "up" | "down";
+type Path = Pick<URL, "pathname">;
 
-/** Which of the tray's moves a navigation is, by its two ends. */
-export function sheetMove(from: Pick<URL, "pathname">, to: Pick<URL, "pathname">): SheetMove | null {
+/** Which of the tray's moves a navigation is, by its two ends and whether
+ *  the page left is the open tray. */
+export function sheetMove(from: Path, to: Path, open: boolean): SheetMove | null {
 	if (isChat(from.pathname) && isTray(to.pathname)) return "up";
-	if (isTray(from.pathname) && isChat(to.pathname)) return "down";
+	if (open && isChat(to.pathname)) return "down";
 	return null;
+}
+
+/** Whether a navigation lands in the tray: up from the chat, or on from a
+ *  page already in it. */
+export const intoTray = (from: Path, to: Path, open: boolean) => isTray(to.pathname) && (open || isChat(from.pathname));
+
+/** The open tray's sheet, when this page is one (dressed, below). */
+export const openTray = () => document.querySelector<HTMLElement>("[data-sheet]");
+const trayOpen = () => openTray() !== null;
+
+/** The tray's sheet, from the chat's page (ChatLayout's <template>), kept
+ *  for the moves on from a page already in the tray. */
+let chrome: HTMLTemplateElement | null = null;
+
+/** Dresses the arriving page as the tray: its body in the sheet, less its
+ *  site header and footer (the sheet's bar stands in for them), and the
+ *  styles it's leaving, which the swap then keeps rather than drops (the
+ *  carried chat's, and the sheet's). */
+function dress(doc: Document) {
+	chrome = document.querySelector<HTMLTemplateElement>("template[data-sheet-chrome]") ?? chrome;
+	if (!chrome) return;
+	for (const el of doc.body.querySelectorAll(".site-header, .site-footer")) el.remove();
+	const tray = chrome.content.cloneNode(true) as DocumentFragment;
+	tray.querySelector("[data-sheet-scroll]")!.append(...doc.body.childNodes);
+	doc.body.append(tray);
+	// Less those it has already: the swap keeps only one copy of each, and
+	// the rest would pile up on every move on.
+	const key = (el: Element) => el.getAttribute("href") ?? el.textContent;
+	const own = new Set([...doc.head.querySelectorAll("link[rel=stylesheet], style")].map(key));
+	for (const style of document.head.querySelectorAll("link[rel=stylesheet], style")) if (!own.has(key(style))) doc.head.append(style.cloneNode(true));
+}
+
+/** The chat's look (ChatPreset's vars and data-look on <html>, set once per
+ *  load: the swap doesn't run it again) carried onto the arriving <html>
+ *  where it sets none, into the tray and back down to the chat. */
+function carryLook(doc: Document) {
+	const root = doc.documentElement;
+	for (const { name, value } of document.documentElement.attributes) {
+		if (!name.startsWith("data-sheet") && !root.hasAttribute(name)) root.setAttribute(name, value);
+	}
 }
 
 export interface SwapEvent extends Event {
@@ -85,7 +126,8 @@ const entry = () => {
 };
 
 /** How many entries back the chat under this tray is; null when the tray
- *  wasn't opened over the chat in this document (loaded directly). */
+ *  wasn't opened over the chat in this document (a Forward onto a tray
+ *  entry after a reload). */
 export function chatBehind(): number | null {
 	const i = entry();
 	const chat = i === null ? undefined : chatUnder.get(i);
@@ -93,7 +135,8 @@ export function chatBehind(): number | null {
 }
 
 /** Closes the tray: back through history to the chat it came up
- *  over, as left; else (loaded directly) on to the chat, /, as a link. */
+ *  over, as left; else (not opened over the chat in this document) on to
+ *  the chat, /, as a link. */
 export function closeTray() {
 	const n = chatBehind();
 	if (n) history.go(-n);
@@ -109,17 +152,24 @@ export function watchSheetMoves() {
 	const html = () => document.documentElement;
 	document.addEventListener("astro:before-preparation", (e) => {
 		const ev = e as unknown as { from: URL; to: URL };
-		const move = sheetMove(ev.from, ev.to);
+		const move = sheetMove(ev.from, ev.to, trayOpen());
 		if (move) html().dataset.sheetMotion = move;
 		else delete html().dataset.sheetMotion;
 	});
-	let pending: { from: URL; to: URL; type: SwapEvent["navigationType"]; at: number | null } | null = null;
+	let pending: { from: URL; tray: boolean; type: SwapEvent["navigationType"]; at: number | null } | null = null;
 	document.addEventListener("astro:before-swap", (e) => {
 		const ev = e as SwapEvent;
-		const move = sheetMove(ev.from, ev.to);
+		const open = trayOpen();
+		const move = sheetMove(ev.from, ev.to, open);
 		if (move) ev.newDocument.documentElement.dataset.sheetMotion = move;
-		// The history entry is still the one being left.
-		pending = { from: ev.from, to: ev.to, type: ev.navigationType, at: entry() };
+		// A traverse back onto a tray entry (from a tag page the tray linked
+		// to) is dressed too: by then history.state is the entry arrived at.
+		const at = entry();
+		const tray = intoTray(ev.from, ev.to, open) || (ev.navigationType === "traverse" && at !== null && chatUnder.has(at));
+		if (tray) dress(ev.newDocument);
+		if (tray || move === "down") carryLook(ev.newDocument);
+		// The history entry is still the one being left (but for a traverse).
+		pending = { from: ev.from, tray, type: ev.navigationType, at };
 	});
 	// The history entry is the new one only once the swap has moved to it.
 	document.addEventListener("astro:after-swap", () => {
@@ -127,12 +177,11 @@ export function watchSheetMoves() {
 		pending = null;
 		const i = entry();
 		if (!p || i === null || p.type === "traverse") return;
-		// Read before the delete: a replace (a post picked from the index)
-		// keeps its entry's index.
+		// Read before the delete: a replace keeps its entry's index.
 		const under = p.at === null ? undefined : chatUnder.get(p.at);
 		chatUnder.delete(i);
-		if (!isTray(p.to.pathname) || p.at === null) return;
+		if (!p.tray || p.at === null) return;
 		if (isChat(p.from.pathname)) chatUnder.set(i, p.at);
-		else if (isTray(p.from.pathname) && under !== undefined) chatUnder.set(i, under);
+		else if (under !== undefined) chatUnder.set(i, under);
 	});
 }

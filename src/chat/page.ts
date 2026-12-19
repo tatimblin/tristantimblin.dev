@@ -1,14 +1,14 @@
-// The /chat page's life across the site's ClientRouter: the chat starts on
-// every arrival at /chat (Back and Forward too) and is torn down before the
+// The chat's life across the site's ClientRouter: the chat starts on
+// every arrival at / (Back and Forward too) and is torn down before the
 // page is swapped away, EXCEPT when it's left for the writing tray opened
-// over it: a post, /chat/<slug>/, from a quote card (or the index,
-// /chat/writing/, by a link to it) (sheet.ts, tray.ts). Then the chat is
+// over it: a post, /txt/<slug>/, from a quote card (or the index, /txt/, by
+// a link to it), dressed as the tray on the swap (sheet.ts, tray.ts). Then the chat is
 // kept as it is: its whole <main>, live (the transcript as drawn,
 // the follow-up chips, the prompt line and what's typed in it, the client
 // running behind them, the signed state), with where it was scrolled to and
 // what had focus. While the tray is open that <main> is carried into each
 // of its pages, behind it (`[data-sheet-backdrop]`, inert, dimmed), so the
-// chat stays in sight over the tray's top. On the next arrival at /chat
+// chat stays in sight over the tray's top. On the next arrival at /
 // (Back, the tray's ×) the same <main> is put in place of the fresh one
 // before the swap, so the chat comes back exactly as it was left; the
 // client never restarts.
@@ -21,7 +21,7 @@
 
 import { start, type ChatElements } from "./client";
 import { bootTray } from "./tray";
-import { isChat, isTray, sheetMove, watchSheetMoves, type SwapEvent } from "./sheet";
+import { isChat, sheetMove, watchSheetMoves, type SwapEvent } from "./sheet";
 
 interface Kept {
 	main: HTMLElement;
@@ -37,7 +37,7 @@ let restoring: Kept | null = null;
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
 /** The chat's column, when it's carried behind the open tray: there it
- *  scrolls inside itself (chat.css). On /chat the page itself scrolls. */
+ *  scrolls inside itself (chat.css). On the chat the page itself scrolls. */
 const behindTray = () => document.querySelector<HTMLElement>(".chat-sheet-backdrop #chat-scroll");
 
 /** How far the chat is scrolled, wherever it is. */
@@ -92,7 +92,7 @@ export function boot() {
 		if (here && running && isChat(ev.from.pathname)) {
 			// Off to the tray (a card's link, or Forward to one): keep
 			// the chat as it is. Anywhere else: the chat ends.
-			if (sheetMove(ev.from, ev.to) === "up") {
+			if (sheetMove(ev.from, ev.to, false) === "up") {
 				kept = { main: here, scrollTop: chatScrollTop(), focus: document.activeElement as HTMLElement | null };
 			} else {
 				const stop = running;
@@ -106,9 +106,10 @@ export function boot() {
 		// Where the kept chat was last seen scrolled (behind the tray, a reply
 		// may have moved it).
 		if (kept.main.isConnected) kept.scrollTop = chatScrollTop();
-		if (isTray(ev.to.pathname)) {
-			// The tray's open: the chat behind it.
-			ev.newDocument.querySelector("[data-sheet-backdrop]")?.append(kept.main);
+		// The tray's open (sheet.ts dressed the page): the chat behind it.
+		const backdrop = ev.newDocument.querySelector("[data-sheet-backdrop]");
+		if (backdrop) {
+			backdrop.append(kept.main);
 			restoring = kept;
 		} else if (isChat(ev.to.pathname)) {
 			// Back to the chat that was kept: it replaces the fresh one.
