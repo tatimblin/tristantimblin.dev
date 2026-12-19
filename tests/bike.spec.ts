@@ -36,7 +36,7 @@ const activated = (el: Locator) =>
 		);
 
 const settled = async (page: Page) => {
-	await page.goto("/");
+	await page.goto("/2026/");
 	const el = card(page);
 	await el.scrollIntoViewIfNeeded();
 	await expect(el).toHaveAttribute("data-reveal-state", "in", { timeout: 10_000 });
@@ -69,7 +69,7 @@ test("the final reading: the odometer, one activated tick a scale, a named image
 
 test("the entrance: wound back while held, then run up once to the same final reading", async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/");
+	await page.goto("/2026/");
 	const el = card(page);
 	await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
 	// Mounted ahead of its reveal: wound back to 0, out of sight.
@@ -97,7 +97,7 @@ test("the entrance: wound back while held, then run up once to the same final re
 
 test("under reduced motion there is no entrance: the final reading from the start", async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await page.goto("/");
+	await page.goto("/2026/");
 	const el = card(page);
 	await expect(el).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
 	const final = String(Math.round((await finalMiles(el)) * 10)).padStart(6, "0");
@@ -107,7 +107,7 @@ test("under reduced motion there is no entrance: the final reading from the star
 test.describe("without JavaScript", () => {
 	test.use({ javaScriptEnabled: false });
 	test("the final reading is the page", async ({ page }) => {
-		await page.goto("/");
+		await page.goto("/2026/");
 		const el = card(page);
 		const final = String(Math.round((await finalMiles(el)) * 10)).padStart(6, "0");
 		expect(await odometer(el)).toBe(final);

@@ -1,13 +1,16 @@
 # How to add a widget
 
+This runtime's only consumer is the sealed 2026 page (`src/2026/`, see its
+README), so this is a record of how that page works: new cards don't go there.
+
 A homepage card is a `<Widget>` (markup, rendered at build time) plus, if it
-does anything in the browser, one script: `src/widgets/<name>/client.ts`. The
+does anything in the browser, one script: `src/2026/widgets/<name>/client.ts`. The
 runtime here (`widgets.ts`, `activity.ts`, `frame.ts`) decides when that script
 loads and mounts, and keeps it from costing anything while nobody is looking.
 
 ## The pattern
 
-1. **Markup.** `src/widgets/<name>/<Name>.astro` renders the card, readable
+1. **Markup.** `src/2026/widgets/<name>/<Name>.astro` renders the card, readable
    before (and without) any script:
 
    ```astro
@@ -19,7 +22,7 @@ loads and mounts, and keeps it from costing anything while nobody is looking.
    No `<script>` in the component. Data the script needs goes in the markup
    (`data-*`, or a `<script type="application/json">`).
 
-2. **Script.** `src/widgets/<name>/client.ts` exports `mount`:
+2. **Script.** `src/2026/widgets/<name>/client.ts` exports `mount`:
 
    ```ts
    import type { WidgetContext } from "@whois/design-system/lib/widgets";
@@ -32,11 +35,11 @@ loads and mounts, and keeps it from costing anything while nobody is looking.
    }
    ```
 
-   That's all. `src/widgets/index.ts` finds every `*/client.ts` with
+   That's all. `src/2026/widgets/index.ts` finds every `*/client.ts` with
    `import.meta.glob`, so there is nothing to register; each is its own chunk,
    `widget-<name>` (astro.config.ts names them). The `name` prop must be
    the directory's name. A page that shows widgets imports the registry once
-   in a `<script>` (`import "../widgets";`, as `src/pages/index.astro` does).
+   in a `<script>` (`import "./widgets";`, as `src/2026/HomeLayout.astro` does).
 
 ## The contract
 
@@ -78,8 +81,8 @@ nothing else. The card walks `queued → loading → mounted | failed` in
 ## The entrance (`<Widget reveal>`)
 
 Any card in a widget grid comes in by itself; a page marks nothing. `<Widget>`
-renders `data-reveal`, and the site's coordinator (`src/lib/reveal.ts`, with
-the motion in `src/styles/reveal.css`) fades it in once its top crosses the
+renders `data-reveal`, and the site's coordinator (`src/2026/reveal.ts`, with
+the motion in `src/2026/reveal.css`) fades it in once its top crosses the
 in-view line and it has mounted, under a 600ms deadline. It is held until then
 however long that takes; the page's 3s backstop is only for a coordinator that
 never ran.
@@ -130,8 +133,8 @@ content — keep it that way; it is what makes the containment safe.
 - **Animate `transform` and `opacity` only.** Anything else re-lays out or
   repaints every frame. A scroll-linked effect is a CSS scroll-driven
   animation behind `@supports (animation-timeline: scroll())`, and an engine
-  without it gets a static, complete page (`src/components/StoriesHeading.css`,
-  `src/widgets/videos`).
+  without it gets a static, complete page (`src/2026/StoriesHeading.css`,
+  `src/2026/widgets/videos`).
 - **Read, then write.** Measure in a `read` frame or a ResizeObserver, write
   in a `write` frame; never interleave.
 - **No `requestAnimationFrame` of your own.** Use `ctx.frame` (or `onFrame`
@@ -152,7 +155,7 @@ same on a laptop and on CI's software renderer. Two suites:
 
 **The CSS lint** — `tools/lint/composited.test.ts`, in `bun run test:unit`.
 Every `transition`, `transition-property` and `@keyframes` in the widgets'
-and the theme's CSS (`src/widgets`, `src/styles`, `src/components`,
+and the theme's CSS (`src/2026/widgets`, `src/styles`, `src/components`,
 `src/layouts`, `theme`; stylesheets and `.astro` `<style>` blocks) may name
 only properties the compositor can animate. A geometry property (width,
 height, top/left, inset, margin, padding, block/inline-size, gap, font-size…,
@@ -177,7 +180,7 @@ injected before any script; `frame.ts` hands the probe its counters
 | Engine work | CDP layout and style-recalc counts over a fixed load window and over a scroll pass: a ceiling 1.5× the most seen | `load.spec.ts`, `scroll.spec.ts` |
 | DOM nodes | the page, and each card (a card with no line fails) | `load.spec.ts` |
 | Containment | every named card mounted, with a load mode, style-contained (layout too for `contain="layout"`), an intrinsic size, and `content-visibility: auto` while far | `load.spec.ts` |
-| Every widget covered | each `src/widgets/<name>/client.ts` is a card on the page | `load.spec.ts` |
+| Every widget covered | each `src/2026/widgets/<name>/client.ts` is a card on the page | `load.spec.ts` |
 | Gzip per widget chunk | `widget-<name>.*.js`, gzipped; a new one gets a default | `bundle.spec.ts` |
 | Idle | settled at the top (desktop): 0 frame callbacks and 0 rAF outside the scheduler, but the `CONTINUOUS` ones (the tagline's wobble) | `idle.spec.ts` |
 | Hidden tab | faked with `visibilitychange`: 0 frame callbacks, 0 rAF, 0 video frames, 0 DOM changes in any card | `idle.spec.ts` |

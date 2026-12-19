@@ -9,7 +9,7 @@ import { test, expect, type Page } from "./fixtures/test";
  * given what height is left, which is about 24px in a 208px card.
  */
 
-/** src/widgets/now-playing/config.ts's SPOTIFY_SSE_URL. */
+/** src/lib/spotify.ts's SPOTIFY_SSE_URL. */
 const SSE = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/**";
 const COVER = join(import.meta.dirname, "fixtures", "poster-stub.jpg");
 
@@ -55,7 +55,7 @@ async function stream(page: Page, message: Message | null): Promise<void> {
 
 async function open(page: Page, message: Message | null): Promise<void> {
 	await stream(page, message);
-	await page.goto("/");
+	await page.goto("/2026/");
 	const card = page.locator('[data-widget="now-playing"]');
 	await card.scrollIntoViewIfNeeded();
 	await expect(card).toHaveAttribute("data-widget-state", "mounted", { timeout: 15_000 });

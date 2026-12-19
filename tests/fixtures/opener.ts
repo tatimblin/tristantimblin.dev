@@ -31,7 +31,7 @@ export const HOME_CLIP = ".home__clip";
 /** Load the homepage, at a size if given, and wait for the lockup's final face. */
 export async function openHome(page: Page, width?: number, height?: number): Promise<void> {
 	if (width !== undefined && height !== undefined) await page.setViewportSize({ width, height });
-	await page.goto("/");
+	await page.goto("/2026/");
 	await lockupReady(page);
 }
 

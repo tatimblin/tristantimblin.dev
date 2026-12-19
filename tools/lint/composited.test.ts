@@ -22,7 +22,7 @@ import { join, relative } from "node:path";
 const ROOT = join(import.meta.dir, "..", "..");
 
 /** Where widget and theme CSS lives. */
-export const SCANNED = ["src/widgets", "src/styles", "src/components", "src/layouts", "theme"];
+export const SCANNED = ["src/2026", "src/styles", "src/components", "src/layouts", "theme"];
 
 /** Properties whose animation re-lays out the page. */
 export const GEOMETRY = new Set([

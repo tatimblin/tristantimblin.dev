@@ -1,6 +1,6 @@
 /**
  * AMC A-List film metadata — each film's IMDb id and genre bucket, cached in
- * amc_films (src/data/amc-films.json), keyed by filmKey(name).
+ * amc_films (src/2026/data/amc-films.json), keyed by filmKey(name).
  *
  * The data Worker runs enrich() and lookup() after each collect
  * (./collect.ts). For every film in the history that the cache

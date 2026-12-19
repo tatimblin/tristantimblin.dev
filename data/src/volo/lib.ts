@@ -1,5 +1,5 @@
 /**
- * Volo's queries and the rules that turn their answer into src/data/volo.json,
+ * Volo's queries and the rules that turn their answer into src/2026/data/volo.json,
  * for the Data Worker (data/src/volo/), which collects Volo on Cloudflare.
  * Pure: nothing read or written; api.ts, collect.ts and read.ts use it.
  *

@@ -83,7 +83,7 @@ test.describe("hero intro", () => {
 		const page = await context.newPage();
 		await context.route("**/_astro/*.js", (route) => route.abort());
 
-		await page.goto("/", { waitUntil: "load" }).catch(() => {
+		await page.goto("/2026/", { waitUntil: "load" }).catch(() => {
 			/* aborted subresources are expected here */
 		});
 

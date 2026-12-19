@@ -1,0 +1,57 @@
+---
+// The 2026 homepage: the opener and its nine cards. / and /2026 render it.
+import type { ComponentProps } from "astro/types";
+import HomeLayout from "./HomeLayout.astro";
+import Text from "@whois/design-system/Text";
+import NowPlaying from "./widgets/now-playing/NowPlaying.astro";
+import BikeStats from "./widgets/bike-stats/BikeStats.astro";
+import Github from "./widgets/github/Github.astro";
+import Videos from "./widgets/videos/Videos.astro";
+import Volo from "./widgets/volo/Volo.astro";
+import Readers from "./widgets/readers/Readers.astro";
+import Cursive from "./widgets/cursive/Cursive.astro";
+import Amc from "./widgets/amc/Amc.astro";
+import Hevy from "./widgets/hevy/Hevy.astro";
+
+type Props = ComponentProps<typeof HomeLayout>;
+---
+
+<HomeLayout
+	description="Tristan Timblin — American computer programmer and human-computer interaction engineer."
+	{...Astro.props}
+>
+	{/* The intro, under "& other stories". A Text, not a Body: a small caps
+	     statement in the heading face, not reading copy. It wobbles with the
+	     tagline, at the same pace and a smaller displacement for its size. */}
+	<Text slot="intro" as="p" size={1} caps family="heading" spaced variant="secondary">
+		<wobble-text scale="2.5" speed="0.17">
+			American computer programmer and human-computer interaction engineer.
+		</wobble-text>
+	</Text>
+
+	{/* WIDGETS, after the opener row (HomeLayout). Mixed sizes in non-packed DOM
+	     order; grid-auto-flow: dense re-packs them, and each card's entrance
+	     follows the packed position (Widget's `reveal`).
+	     The DOM order is what packs on desktop: the videos pin the right column
+	     of the first two card rows, so now playing and bay wheels stack beside
+	     Volo there, and the cursive 2×2 opens the next two with github and
+	     visitors beside it, and the AMC 1×1 under github with Hevy beside it,
+	     which closes the last row (16 cells over 4 columns, and over 2). */}
+	<Videos />
+
+	<NowPlaying />
+
+	<Volo />
+
+	<BikeStats />
+
+	<Cursive />
+
+	<Github />
+
+	<Readers />
+
+	<Amc />
+
+	<Hevy />
+</HomeLayout>

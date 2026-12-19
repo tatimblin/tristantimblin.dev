@@ -35,7 +35,7 @@ import { liveMoments, type PushedMoment } from "./live-moments";
 import { track as trackCard, type TrackData } from "@whois/chat-protocol/cards/track";
 import { agoText, MOMENTS } from "@whois/chat-protocol/moments";
 import { stat as statCard, type StatData } from "@whois/chat-protocol/cards/stat";
-import { SPOTIFY_SSE_URL } from "../widgets/now-playing/config";
+import { SPOTIFY_SSE_URL } from "../lib/spotify";
 
 /** What typed at the prompt clears the screen and the conversation. */
 export const CLEAR = "clear";

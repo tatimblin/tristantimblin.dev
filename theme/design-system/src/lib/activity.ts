@@ -24,7 +24,7 @@
  * arrivals(els, report, options) is the one-shot form, on the same observers:
  * each element is reported once, the first time it comes into view, and the
  * ones the observer reports together arrive together, each with the observer's
- * own rect. A card's entrance rides on it (src/lib/reveal.ts), at its own
+ * own rect. A card's entrance rides on it (src/2026/reveal.ts), at its own
  * margin, while the runtime's mount rides on activity() a screen ahead: two
  * subscriptions, one mechanism.
  */

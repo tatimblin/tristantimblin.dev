@@ -135,12 +135,12 @@ for (const [device, use] of [
 test("every widget directory is a card on the homepage", async ({ page }) => {
 	const { readdirSync, existsSync } = await import("node:fs");
 	const { join } = await import("node:path");
-	const root = join(import.meta.dirname, "..", "..", "src", "widgets");
+	const root = join(import.meta.dirname, "..", "..", "src", "2026", "widgets");
 	const dirs = readdirSync(root, { withFileTypes: true })
 		.filter((d) => d.isDirectory() && existsSync(join(root, d.name, "client.ts")))
 		.map((d) => d.name)
 		.sort();
-	await page.goto("/");
+	await page.goto("/2026/");
 	const names = await page.evaluate(() =>
 		[...document.querySelectorAll<HTMLElement>("[data-widget]")].map((el) => el.dataset.widget!).sort(),
 	);

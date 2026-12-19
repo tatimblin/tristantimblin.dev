@@ -2,7 +2,7 @@ import { test, expect, type Page } from "./fixtures/test";
 import { HOME_CLIP, LOCKUP, VIDEOS, dockTravel, openHome, scrollAndSettle } from "./fixtures/opener";
 
 /**
- * THE HOMEPAGE OPENER (src/layouts/HomeLayout.astro): "tristan", "& other stories"
+ * THE HOMEPAGE OPENER (src/2026/HomeLayout.astro): "tristan", "& other stories"
  * and the intro in the left column, the videos card parked in the right one (on a
  * phone, a stack: a 16:9 clip, the word, the copy, and the card below them); on
  * scroll the word drifts, pins and wipes to solid, the rest of the lockup and the

@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
- * Pulls snapshots from the Data Worker into src/data, for the sources it now
- * collects (lib.ts PULLS), so the site keeps building from committed files.
+ * Pulls snapshots from the Data Worker into src/data and src/2026/data, for
+ * the sources it now collects (lib.ts PULLS), so the site keeps building from
+ * committed files.
  * The nightly runs this after the Worker's 13:47 UTC runs and commits what
  * changed, as it does for its own fetchers. (Volo's run is Wednesdays and
  * Thursdays only: lib.ts knows its snapshot may be days old.)

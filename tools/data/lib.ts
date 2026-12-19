@@ -263,20 +263,20 @@ export async function pageviewsText(text: string, content?: { posts: string[]; d
  */
 export const PULLS: Record<string, Pull> = {
 	bike: { files: [{ file: "src/data/bike-stats.csv", check: checkBike }] },
-	github: { files: [{ file: "src/data/github.json", check: checkGithub }], transform: async (text) => pretty(JSON.parse(text)) },
+	github: { files: [{ file: "src/2026/data/github.json", check: checkGithub }], transform: async (text) => pretty(JSON.parse(text)) },
 	// Always 8 weeks; `days` is not grow-only (it runs from the first week's
 	// Monday, so it drops by six every Monday).
-	hevy: { files: [{ file: "src/data/hevy.json", check: checkJson(["weeks"]) }], transform: async (text) => hevyText(JSON.parse(text)) },
+	hevy: { files: [{ file: "src/2026/data/hevy.json", check: checkJson(["weeks"]) }], transform: async (text) => hevyText(JSON.parse(text)) },
 	pageviews: { files: [{ file: "src/data/pageviews.json", check: checkJson(["days"]) }], transform: (text) => pageviewsText(text) },
 	volo: {
-		files: [{ file: "src/data/volo.json", check: checkVolo }],
+		files: [{ file: "src/2026/data/volo.json", check: checkVolo }],
 		transform: async (text) => pretty(JSON.parse(text)),
 		maxAgeMs: (now) => now - lastVoloRun(now) + HOUR,
 	},
 	amc: {
 		files: [
-			{ file: "src/data/amc.json", check: checkAmc },
-			{ file: "src/data/amc-films.json", check: checkAmcFilms },
+			{ file: "src/2026/data/amc.json", check: checkAmc },
+			{ file: "src/2026/data/amc-films.json", check: checkAmcFilms },
 		],
 		transform: async (text) => amcFiles(JSON.parse(text)),
 	},

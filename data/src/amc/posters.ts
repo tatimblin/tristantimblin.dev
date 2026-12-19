@@ -1,6 +1,6 @@
 /**
  * AMC A-List posters from TMDB — each film's TMDB id and poster path, cached
- * in amc_films (src/data/amc-films.json, the cache ./enrich.ts keeps) as
+ * in amc_films (src/2026/data/amc-films.json, the cache ./enrich.ts keeps) as
  * `tmdb_id` and `tmdb_poster` ("/abc.jpg"). The widget hotlinks the poster
  * from TMDB's image CDN (@whois/domain/amc-rules, tmdbPosterUrl); no image is
  * downloaded or committed. AMC's own poster stays the fallback.

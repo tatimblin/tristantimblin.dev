@@ -97,7 +97,7 @@ test.describe("as the engine has them", () => {
 
 	test("the card docks with scroll, or sits in its cell throughout", async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await videosMounted(page);
 
 		const at = async (y: number) => {
@@ -121,7 +121,7 @@ test.describe("as the engine has them", () => {
 
 	test("the chrome fades on as the card docks, or is on throughout", async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await videosMounted(page);
 
 		const at = async (y: number) => {
@@ -171,7 +171,7 @@ async function loadWithoutTimelines(page: Page) {
 }
 
 /**
- * WITHOUT SCROLL TIMELINES, A SCRIPT PLAYS THEM (src/lib/scroll-fallback.ts):
+ * WITHOUT SCROLL TIMELINES, A SCRIPT PLAYS THEM (src/2026/scroll-fallback.ts):
  * release Firefox ships `animation-timeline` behind a pref, so the same effects
  * run from a scroll listener there.
  */

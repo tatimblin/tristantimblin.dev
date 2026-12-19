@@ -23,12 +23,12 @@ concurrency:
 # The files the pull writes.
 env:
   DATA_BIKE: src/data/bike-stats.csv
-  DATA_GITHUB: src/data/github.json
-  DATA_HEVY: src/data/hevy.json
+  DATA_GITHUB: src/2026/data/github.json
+  DATA_HEVY: src/2026/data/hevy.json
   DATA_PAGEVIEWS: src/data/pageviews.json
-  DATA_VOLO: src/data/volo.json
-  DATA_AMC: src/data/amc.json
-  DATA_AMC_FILMS: src/data/amc-films.json
+  DATA_VOLO: src/2026/data/volo.json
+  DATA_AMC: src/2026/data/amc.json
+  DATA_AMC_FILMS: src/2026/data/amc-films.json
 
 jobs:
   # ── Collect ──────────────────────────────────────────────────────────────
@@ -56,8 +56,9 @@ jobs:
       # ── Data Worker ────────────────────────────────────────────────────────
       # Sources the Data Worker (data/) collects each morning (05:20-05:45
       # Pacific, data/README.md "The schedule"): their snapshots
-      # are pulled into src/data and committed with the rest. A stale or
-      # failed snapshot leaves the committed file alone and fails this step.
+      # are pulled into src/data and src/2026/data and committed with the
+      # rest. A stale or failed snapshot leaves the committed file alone and
+      # fails this step.
       # Bay Wheels, Volo and AMC (Cinemoo) live there because the Worker owns
       # their rotating refresh tokens; nothing here may spend them. AMC's one
       # snapshot lands in two files, amc.json and amc-films.json. Volo runs on
@@ -68,7 +69,7 @@ jobs:
         continue-on-error: true
         run: bun tools/data/pull.ts
 
-      # Many unit tests read the src/data files the pull just wrote, so a
+      # Many unit tests read the data files the pull just wrote, so a
       # snapshot that breaks one fails here and is never committed, instead of
       # failing the next unrelated PR.
       - name: Cache Bun packages

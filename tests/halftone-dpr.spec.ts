@@ -5,7 +5,7 @@ import { test, expect, lockupReady } from "./fixtures/test";
  *
  * <dotted-grid>'s cost is per-PIXEL of its drawing buffer, so the cap on render DPR
  * is per-instance (`max-dpr`), not global. The videos card has one variant per grid
- * step (src/widgets/videos/Videos.astro): the two-column (phone) variant is capped
+ * step (src/2026/widgets/videos/Videos.astro): the two-column (phone) variant is capped
  * at 1x — a phone's DPR of 3 would otherwise draw nine buffer pixels per CSS pixel
  * while the page scrolls under it — and the four-column one keeps the element's
  * default cap and stays crisp. The opener's clip, on the phone step only, is capped
@@ -31,7 +31,7 @@ const VIEWPORTS = [
 for (const vp of VIEWPORTS) {
 	test(`the halftones' DPR cap — ${vp.name}`, async ({ page }) => {
 		await page.setViewportSize({ width: vp.width, height: vp.height });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await lockupReady(page);
 		const read = () =>
 			page.evaluate((variants) =>

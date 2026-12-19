@@ -42,7 +42,7 @@ async function roundTrip(page: Page) {
 	await page.waitForFunction(() => !document.querySelector("[data-widget]"));
 	await settle(page);
 	await page.goBack();
-	await page.waitForURL((u) => u.pathname === "/");
+	await page.waitForURL((u) => u.pathname === "/2026/");
 	await page.locator("[data-widget]").first().waitFor({ state: "attached" });
 	await lockupReady(page);
 	await settle(page);

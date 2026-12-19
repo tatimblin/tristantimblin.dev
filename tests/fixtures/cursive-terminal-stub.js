@@ -1,5 +1,5 @@
 // A stand-in for agent-web's <cursive-terminal> (the card's bundle,
-// src/widgets/cursive/config.ts): the parts the card relies on and nothing
+// src/2026/widgets/cursive/config.ts): the parts the card relies on and nothing
 // else. On connect it renders an aria-hidden screen and the one real control
 // (a labelled input, as the element does), then asks the agent for
 // /session and, as the element does, fires `cursive-usage` only if that

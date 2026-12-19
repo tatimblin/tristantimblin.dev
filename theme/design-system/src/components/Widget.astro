@@ -12,7 +12,7 @@
 //   </Widget>
 //
 // `name` hands the card to the widget runtime (lib/widgets.ts, WIDGETS.md):
-// the site's src/widgets/<name>/client.ts is loaded and mounted on it, `load`
+// the site's src/2026/widgets/<name>/client.ts is loaded and mounted on it, `load`
 // says when (`near`, the default: a screen ahead of the viewport; `idle`:
 // once the page has loaded; `eager`: at once, for a card on screen from the
 // first frame — the videos card, parked in the opener).
@@ -33,7 +33,7 @@ type Size = "1x1" | "2x1" | "1x2" | "2x2";
 interface Props {
 	size?: Size;
 	title?: string;
-	/** The widget runtime's name for the card: src/widgets/<name>/client.ts. */
+	/** The widget runtime's name for the card: src/2026/widgets/<name>/client.ts. */
 	name?: string;
 	/** When the runtime mounts it. */
 	load?: "near" | "idle" | "eager";

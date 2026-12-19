@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { amcFiles, checkAmc, checkAmcFilms, checkBike, checkGithub, checkJson, checkVolo, hevyText, lastVoloRun, MAX_AGE_MS, pageviewsText, pretty, PULLS, staleness } from "./lib.ts";
 
 const committed = readFileSync(new URL("../../src/data/bike-stats.csv", import.meta.url), "utf8");
-const voloText = readFileSync(new URL("../../src/data/volo.json", import.meta.url), "utf8");
+const voloText = readFileSync(new URL("../../src/2026/data/volo.json", import.meta.url), "utf8");
 
 describe("checkBike", () => {
 	test("the committed file passes against itself, and a new day passes", () => {
@@ -27,14 +27,14 @@ describe("staleness", () => {
 	});
 });
 
-const file = (name) => readFileSync(new URL(`../../src/data/${name}`, import.meta.url), "utf8");
+const file = (path) => readFileSync(new URL(`../../src/${path}`, import.meta.url), "utf8");
 
 describe("the JSON files round-trip through their formatters", () => {
 	test("hevy keeps its one-line rows; github, pageviews and volo are tab-indented", () => {
-		expect(hevyText(JSON.parse(file("hevy.json")))).toBe(file("hevy.json"));
-		expect(pretty(JSON.parse(file("github.json")))).toBe(file("github.json"));
-		expect(pretty(JSON.parse(file("pageviews.json")))).toBe(file("pageviews.json"));
-		expect(pretty(JSON.parse(file("volo.json")))).toBe(file("volo.json"));
+		expect(hevyText(JSON.parse(file("2026/data/hevy.json")))).toBe(file("2026/data/hevy.json"));
+		expect(pretty(JSON.parse(file("2026/data/github.json")))).toBe(file("2026/data/github.json"));
+		expect(pretty(JSON.parse(file("data/pageviews.json")))).toBe(file("data/pageviews.json"));
+		expect(pretty(JSON.parse(file("2026/data/volo.json")))).toBe(file("2026/data/volo.json"));
 	});
 });
 
@@ -116,14 +116,14 @@ describe("volo staleness", () => {
 });
 
 describe("amc", () => {
-	const amcText = readFileSync(new URL("../../src/data/amc.json", import.meta.url), "utf8");
-	const filmsText = readFileSync(new URL("../../src/data/amc-films.json", import.meta.url), "utf8");
+	const amcText = readFileSync(new URL("../../src/2026/data/amc.json", import.meta.url), "utf8");
+	const filmsText = readFileSync(new URL("../../src/2026/data/amc-films.json", import.meta.url), "utf8");
 	const amc = () => JSON.parse(amcText);
 	const films = () => JSON.parse(filmsText);
 
 	test("one snapshot, two files, as the data Worker's snapshot writes them", () => {
 		expect(amcFiles({ amc: amc(), films: films() })).toEqual([amcText, filmsText]);
-		expect(PULLS.amc.files.map((f) => f.file)).toEqual(["src/data/amc.json", "src/data/amc-films.json"]);
+		expect(PULLS.amc.files.map((f) => f.file)).toEqual(["src/2026/data/amc.json", "src/2026/data/amc-films.json"]);
 		expect(PULLS.amc.maxAgeMs).toBeUndefined();
 	});
 
@@ -185,7 +185,7 @@ describe("checkGithub", () => {
 
 	test("passes the fixture, and the committed file against itself", () => {
 		expect(check(() => {})).toBeNull();
-		expect(checkGithub(file("github.json"), file("github.json"))).toBeNull();
+		expect(checkGithub(file("2026/data/github.json"), file("2026/data/github.json"))).toBeNull();
 		expect(PULLS.github.files[0].check).toBe(checkGithub);
 	});
 
@@ -213,7 +213,7 @@ describe("PULLS", () => {
 	const entries = Object.entries(PULLS);
 	test("every file of every entry has a check, and a transform is a function or absent", () => {
 		for (const [, e] of entries) {
-			for (const f of e.files) expect([f.file, typeof f.check]).toEqual([expect.stringMatching(/^src\/data\//), "function"]);
+			for (const f of e.files) expect([f.file, typeof f.check]).toEqual([expect.stringMatching(/^src\/(2026\/)?data\//), "function"]);
 			expect(["undefined", "function"]).toContain(typeof e.transform);
 		}
 	});

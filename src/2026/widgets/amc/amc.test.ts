@@ -1,0 +1,87 @@
+import { describe, expect, test } from "bun:test";
+import { buildFilms, getFilms, imdbHref, isoDate, type CacheEntry } from "./amc";
+import { filmKey, GENRES } from "@whois/domain/amc-rules";
+import cache from "../../data/amc-films.json";
+import amc from "../../data/amc.json";
+import { upcomingCache, upcomingMovies } from "../../../../tests/fixtures/amc";
+
+describe("filmKey", () => {
+	test("case, accents and punctuation don't split a film", () => {
+		expect(filmKey("Let's Start A Cult")).toBe("lets-start-a-cult");
+		expect(filmKey("Lets Start a Cult")).toBe("lets-start-a-cult");
+		expect(filmKey("Amélie")).toBe("amelie");
+		expect(filmKey("Star Wars: The Mandalorian and Grogu")).toBe("star-wars-the-mandalorian-and-grogu");
+		expect(filmKey("Fast & Furious")).toBe("fast-and-furious");
+	});
+});
+
+describe("the cache", () => {
+	test("covers every film in amc.json, each in a known bucket", () => {
+		const c = cache as Record<string, CacheEntry>;
+		// A booked film Wikidata can't place yet is retried, not cached
+		// (data/src/amc/enrich.ts), so only films already seen must be covered.
+		for (const m of amc.movies) if (!("upcoming" in m && m.upcoming)) expect(c[filmKey(m.name)]).toBeDefined();
+		for (const e of Object.values(c)) expect(GENRES).toContain(e.primary_genre as (typeof GENRES)[number]);
+	});
+});
+
+describe("buildFilms", () => {
+	test("dates: the fetch's iso, else parsed from the display date", () => {
+		expect(isoDate({ iso: "2026-11-21" })).toBe("2026-11-21");
+		expect(isoDate({ date: "January 10, 2024" })).toBe("2024-01-10");
+		expect(isoDate({ date: "September 3, 2025" })).toBe("2025-09-03");
+		expect(isoDate({ date: "TBA" })).toBeNull();
+	});
+
+	test("IMDb: the title page, or a search without an id", () => {
+		expect(imdbHref("tt3758542", "Ferrari")).toBe("https://www.imdb.com/title/tt3758542/");
+		expect(imdbHref(null, "Hexed")).toBe("https://www.imdb.com/find/?q=Hexed");
+	});
+
+	test("the real data: every film dated, in watch order, genre and link from the cache", () => {
+		const films = getFilms();
+		expect(films.length).toBe(amc.movies.length);
+		for (let i = 1; i < films.length; i++) expect(films[i].d >= films[i - 1].d).toBe(true);
+		// Seen twice; each showing is its own entry.
+		const dunes = films.filter((f) => f.n === "Dune: Part Two");
+		expect(dunes.map((f) => f.d)).toEqual(["2024-03-08", "2024-03-13"]);
+		expect(dunes[1]).toMatchObject({ g: "Sci-Fi", h: "https://www.imdb.com/title/tt15239678/" });
+		expect(dunes[1].p).toMatch(/^https:\/\/image\.tmdb\.org\/t\/p\/w185\/|\/image\/upload\/c_fill,ar_2:3,w_240\//);
+		// Every film with a TMDB poster path shows it from TMDB's CDN.
+		const c = cache as Record<string, CacheEntry>;
+		for (const f of films) {
+			const tmdb = c[filmKey(f.n)]?.tmdb_poster;
+			if (tmdb && !c[filmKey(f.n)]?.poster) expect(f.p).toBe(`https://image.tmdb.org/t/p/w185${tmdb}`);
+		}
+		// Booked films, if any, are the ones after the data was written.
+		const written = amc.updated.slice(0, 10);
+		for (const f of films) expect(Boolean(f.u)).toBe(f.d > written);
+	});
+
+	test("booked films (the fixture) land after the seen ones, flagged, joined by AMC id", () => {
+		const today = new Date(2026, 9, 30);
+		// Seen films inline, not the committed amc.json: the nightly rewrites it.
+		// One shares the first booking's day (input order breaks the tie, as in
+		// amc.json); the earlier one is listed last, so the sort does the work.
+		const films = buildFilms(
+			[{ name: "Seen Same Day", iso: "2026-11-21" }, ...upcomingMovies(today), { name: "Seen Earlier", iso: "2026-10-01" }],
+			upcomingCache,
+		);
+		const booked = films.filter((f) => f.u);
+		expect(booked.map((f) => [f.n, f.d, f.g])).toEqual([
+			["The Hunger Games: Sunrise on the Reaping", "2026-11-21", "Action"],
+			["Hexed", "2026-11-27", "Animation"],
+		]);
+		expect(films.map((f) => f.n)).toEqual(["Seen Earlier", "Seen Same Day", "The Hunger Games: Sunrise on the Reaping", "Hexed"]);
+		expect(booked[1].h).toBe("https://www.imdb.com/find/?q=Hexed");
+	});
+
+	test("a film the cache doesn't know is Other, linked to a search; a hand-set poster wins", () => {
+		const [f] = buildFilms([{ name: "New Film", iso: "2026-12-01", poster: "https://amc-theatres-res.cloudinary.com/v1/a.jpg" }], {});
+		expect(f).toMatchObject({ n: "New Film", g: "Other", h: "https://www.imdb.com/find/?q=New%20Film" });
+		const [g] = buildFilms([{ name: "X", iso: "2026-12-01" }], { x: { primary_genre: "Drama", poster: "https://example.com/p.jpg" } });
+		expect(g).toMatchObject({ g: "Drama", p: "https://example.com/p.jpg" });
+	});
+	// The poster's precedence (hand, TMDB, AMC, none) is @whois/domain's
+	// filmPoster: data/src/amc/amc.test.ts "posters: hand, then TMDB, then AMC".
+});

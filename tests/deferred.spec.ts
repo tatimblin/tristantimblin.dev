@@ -6,7 +6,7 @@ import { VIDEOS } from "./fixtures/opener";
  *
  * The homepage's <dotted-grid>s are the videos card's carousel and, on the
  * compact step, the opener's clip. The carousel has two variants, one per step
- * of the widget grid (src/widgets/videos/Videos.astro) — four columns, with the
+ * of the widget grid (src/2026/widgets/videos/Videos.astro) — four columns, with the
  * date ruler out in the gutter; two columns, with no ruler, at 1× — and each of
  * these is <Deferred> (src/components/Deferred.astro): its markup is a
  * <template> until its breakpoint's media query matches, so what the breakpoint
@@ -56,7 +56,7 @@ test.describe("deferred halftones", () => {
 	test("a phone creates only the clip and the compact carousel", async ({ page }) => {
 		await countGl(page);
 		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await ready(page);
 		await page.waitForTimeout(1000);
 
@@ -68,7 +68,7 @@ test.describe("deferred halftones", () => {
 	test("a desktop creates only the wide carousel", async ({ page }) => {
 		await countGl(page);
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await ready(page);
 		await page.waitForTimeout(1000);
 
@@ -79,7 +79,7 @@ test.describe("deferred halftones", () => {
 
 	test("crossing the breakpoint creates the variant it now shows", async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await ready(page);
 		expect(await grids(page)).toEqual(["wide"]);
 
@@ -93,7 +93,7 @@ test.describe("deferred halftones", () => {
 
 	test("a view-transition round trip leaves one", async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await ready(page);
 
 		// Dispatched, not locator.click(): see reveal.spec.ts test 6.
@@ -114,7 +114,7 @@ test.describe("deferred halftones", () => {
 	test("without JavaScript no halftone is created", async ({ browser }) => {
 		const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
 		const page = await context.newPage();
-		await page.goto("/");
+		await page.goto("/2026/");
 		expect(await grids(page)).toEqual([]);
 		await context.close();
 	});

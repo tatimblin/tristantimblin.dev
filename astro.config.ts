@@ -13,12 +13,12 @@ const lastmod = contentDates();
 // checks it against the collection), kept out of the sitemap like the lists.
 const unlisted = new Set(posts.filter((e) => 'unlisted' in e && e.unlisted).map((e) => e.url));
 
-// Each homepage widget's script (src/widgets/<name>/client.ts, a lazy entry
-// of src/widgets/index.ts) is a chunk named after its widget,
+// Each homepage widget's script (src/2026/widgets/<name>/client.ts, a lazy
+// entry of src/2026/widgets/index.ts) is a chunk named after its widget,
 // _astro/widget-<name>.<hash>.js, rather than one of eight "client" chunks:
 // so a network panel, a budget or a test can tell which card loaded what.
 // It renames the chunk and leaves the file name to Astro's own function.
-const WIDGET_CLIENT = /\/src\/widgets\/([^/]+)\/client\.ts$/;
+const WIDGET_CLIENT = /\/src\/2026\/widgets\/([^/]+)\/client\.ts$/;
 const widgetChunkNames: Plugin = {
 	name: 'widget-chunk-names',
 	apply: 'build',
@@ -73,7 +73,8 @@ export default defineConfig({
 		mdx(),
 		// Keep noindex pages out of the sitemap: the /txt tag lists (thin
 		// archive — /txt and the posts carry the content), and the
-		// workbench, /design-system, the /chat skeleton, and unlisted posts.
+		// workbench, /design-system, the /chat skeleton, the 2026 homepage, and
+		// unlisted posts.
 		sitemap({
 			filter: (page) => {
 				const { pathname } = new URL(page);
@@ -81,6 +82,7 @@ export default defineConfig({
 					!pathname.startsWith('/txt/tag/') &&
 					!pathname.startsWith('/design-system/') &&
 					!pathname.startsWith('/chat/') &&
+					!pathname.startsWith('/2026/') &&
 					!unlisted.has(pathname)
 				);
 			},

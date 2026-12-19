@@ -51,7 +51,7 @@ jobs:
       # file is outside the content/docs/data set (worker/** is code: the chat
       # core's unit tests run). (Nightly data commits never
       # reach here: they're pushed with GITHUB_TOKEN and deployed by nightly.yml;
-      # the src/data line covers hand edits to the widget data and manifests.)
+      # the data lines cover hand edits to the widget data and manifests.)
       - name: Filter changed paths
         id: filter
         if: github.event_name == 'push'
@@ -63,6 +63,7 @@ jobs:
               - '**'
               - '!src/content/**'
               - '!src/data/**'
+              - '!src/2026/data/**'
               - '!**/*.md'
 
   # Layout invariants that only a real engine can confirm — chiefly the homepage's

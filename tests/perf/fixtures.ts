@@ -17,7 +17,7 @@ import { devices } from "@playwright/test";
 import { test as base, expect, lockupReady, type Page, type CDPSession } from "../fixtures/test";
 import { probe } from "./probe";
 
-/** src/widgets/now-playing/config.ts's SPOTIFY_SSE_URL. */
+/** src/lib/spotify.ts's SPOTIFY_SSE_URL. */
 export const SPOTIFY_SSE = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/**";
 export const COVER_PATTERN = "https://i.scdn.co/**";
 const COVER = join(import.meta.dirname, "..", "fixtures", "poster-stub.jpg");
@@ -188,7 +188,7 @@ const LOAD_SETTLES_MS = 3600;
 /** Load the homepage and let it settle. `alongside` runs from the moment the
  *  page has navigated, concurrently with the settling. */
 export async function load(page: Page, alongside?: () => Promise<void>) {
-	await page.goto("/");
+	await page.goto("/2026/");
 	const side = alongside?.();
 	side?.catch(() => {}); // rethrown below, by the await
 	await page.waitForLoadState("load");

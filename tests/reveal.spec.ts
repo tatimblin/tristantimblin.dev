@@ -1,12 +1,12 @@
 import { test, expect, type Page } from "./fixtures/test";
 
 /**
- * THE REVEAL SAFETY INVARIANTS. src/lib/reveal.ts hides content and eases it in,
+ * THE REVEAL SAFETY INVARIANTS. src/2026/reveal.ts hides content and eases it in,
  * which is only defensible if every failure path ends with it visible. Three
  * independent escape hatches (the armed class never added; an inline timeout
  * removes it; the state attribute set), none of which fire in normal operation,
  * so each is exercised here. Against the built site, so minification is in scope
- * (the longhands note in src/styles/reveal.css).
+ * (the longhands note in src/2026/reveal.css).
  */
 
 interface RevealState {
@@ -70,7 +70,7 @@ test.describe("reveal — safety", () => {
 		// The hidden rule is scoped to a class only script can add.
 		const context = await browser.newContext({ javaScriptEnabled: false });
 		const page = await context.newPage();
-		await page.goto("/");
+		await page.goto("/2026/");
 
 		const state = await page.evaluate(() => {
 			const all = Array.from(document.querySelectorAll<HTMLElement>("[data-reveal]"));
@@ -93,7 +93,7 @@ test.describe("reveal — safety", () => {
 		// With the images the coordinator waits on dead, readiness never resolves
 		// normally, which exercises the deadline + inline backstop.
 		await page.route("**/*.{webp,avif,png,jpg,jpeg,gif,mp4,webm}", (route) => route.abort());
-		await page.goto("/");
+		await page.goto("/2026/");
 
 		// A card is held until it is reached, so walk them all into view.
 		await walkPage(page);
@@ -108,7 +108,7 @@ test.describe("reveal — safety", () => {
 	});
 
 	test("3. HERO-FREE: no reveal gates the hero", async ({ page }) => {
-		await page.goto("/");
+		await page.goto("/2026/");
 
 		// The homepage's LCP element is the wordmark inside the lockup, so gating
 		// anything here would delay a real metric.
@@ -125,7 +125,7 @@ test.describe("reveal — safety", () => {
 
 	test("4. REDUCED MOTION: never armed, nothing hidden", async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: "reduce" });
-		await page.goto("/");
+		await page.goto("/2026/");
 
 		const state = await readReveal(page);
 		expect(state.armed).toBe(false);
@@ -140,7 +140,7 @@ test.describe("reveal — safety", () => {
 	});
 
 	test("5. TOKENS: the motion layer survives the production build", async ({ page }) => {
-		await page.goto("/");
+		await page.goto("/2026/");
 
 		// A declaration silently dropped in prod (a folded shorthand, an unresolved
 		// custom property, a token file that didn't ship) looks fine in dev.
@@ -159,7 +159,7 @@ test.describe("reveal — safety", () => {
 	});
 
 	test("6. IDEMPOTENT: survives a view-transition round trip", async ({ page }) => {
-		await page.goto("/");
+		await page.goto("/2026/");
 		await walkPage(page);
 		await settleReveal(page);
 
@@ -217,7 +217,7 @@ test.describe("reveal — safety", () => {
 			);
 		};
 
-		await page.goto("/");
+		await page.goto("/2026/");
 		await show();
 		await walkPage(page);
 		await settleReveal(page);
@@ -232,7 +232,7 @@ test.describe("reveal — safety", () => {
 		});
 		await page.waitForURL("**/txt/");
 		await page.goBack();
-		await page.waitForURL((u) => u.pathname === "/");
+		await page.waitForURL((u) => u.pathname === "/2026/");
 
 		await show();
 		await settleReveal(page);
@@ -263,7 +263,7 @@ test.describe("reveal — below-the-fold behaviour", () => {
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await page.waitForFunction(
 			() => document.querySelector('[data-reveal="row"]')?.hasAttribute("data-reveal-state") === true
 		);
@@ -287,7 +287,7 @@ test.describe("reveal — below-the-fold behaviour", () => {
 
 	test("cards that arrive together start left to right, not at once", async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await page.waitForFunction(
 			() => document.querySelector('[data-reveal="row"]')?.hasAttribute("data-reveal-state") === true
 		);
@@ -321,7 +321,7 @@ test.describe("reveal — below-the-fold behaviour", () => {
 
 	test("the order is the packed grid's on a phone too", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await page.waitForFunction(
 			() => document.querySelector('[data-reveal="row"]')?.hasAttribute("data-reveal-state") === true
 		);
@@ -354,7 +354,7 @@ test.describe("reveal — below-the-fold behaviour", () => {
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await page.waitForFunction(
 			() => document.querySelector('[data-reveal="row"]')?.hasAttribute("data-reveal-state") === true
 		);
@@ -396,7 +396,7 @@ test.describe("reveal — below-the-fold behaviour", () => {
 	}) => {
 		await countObservers(page);
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		await page.waitForFunction(
 			() => document.querySelector('[data-reveal="row"]')?.hasAttribute("data-reveal-state") === true
 		);
@@ -407,7 +407,7 @@ test.describe("reveal — below-the-fold behaviour", () => {
 
 	test("a card reached after the backstop still has its entrance", async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		const cursive = page.locator('[data-widget="cursive"]');
 		await expect(cursive).toHaveAttribute("data-reveal-state", "pending");
 		// Past the head script's 3s, which disarms the page.
@@ -425,7 +425,7 @@ test.describe("reveal — below-the-fold behaviour", () => {
 
 	test("a card a screen ahead is built, and still waits to be shown", async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		const nowPlaying = page.locator('[data-widget="now-playing"]');
 		await expect(nowPlaying).toHaveAttribute("data-widget-state", "mounted", { timeout: 10_000 });
 		// Mounted on its near subscription, while its entrance hasn't been reached.
@@ -434,7 +434,7 @@ test.describe("reveal — below-the-fold behaviour", () => {
 
 	test("a card's box doesn't move when it comes in", async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 		const read = () =>
 			page.evaluate(() => {
 				const el = document.querySelector<HTMLElement>('[data-widget="github"]')!;
@@ -450,7 +450,7 @@ test.describe("reveal — below-the-fold behaviour", () => {
 
 	test("the widget row is held until scrolled to, then staggers in", async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/");
+		await page.goto("/2026/");
 
 		// Held: the row is below the fold on load, so it must still be invisible. If a
 		// taller viewport ever includes it, change the viewport, not the assertion.
@@ -573,9 +573,10 @@ test.describe("reveal — home only", () => {
 		await page.goto("/txt/");
 		await page.evaluate(() => {
 			(window as unknown as { __noReload: boolean }).__noReload = true;
-			document.querySelector<HTMLAnchorElement>('a[href="/"]')!.click();
+			// Nothing links to /2026/, so a link is made for the router to follow.
+			document.body.appendChild(Object.assign(document.createElement("a"), { href: "/2026/" })).click();
 		});
-		await page.waitForURL((u) => u.pathname === "/");
+		await page.waitForURL((u) => u.pathname === "/2026/");
 		await page.waitForFunction(
 			() => document.querySelector('[data-reveal="row"]')?.getAttribute("data-reveal-state") === "in"
 		);

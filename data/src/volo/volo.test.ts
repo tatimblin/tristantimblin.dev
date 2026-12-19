@@ -341,7 +341,7 @@ describe("collect", () => {
 
 describe("the committed file", () => {
 	test("its seasons round-trip through the tables and the nightly's transform byte for byte", async () => {
-		const committed = readFileSync(new URL("../../../src/data/volo.json", import.meta.url), "utf8");
+		const committed = readFileSync(new URL("../../../src/2026/data/volo.json", import.meta.url), "utf8");
 		const file = JSON.parse(committed) as { updated: string; username: string; seasons: Season[] };
 		const db = testDB();
 		const parsed = file.seasons.map((season) => ({ season, teamId: "t", games: season.games.map((_, i) => ({ _id: `${season.id}/${i}` })) }));
@@ -385,7 +385,7 @@ describe("tools", () => {
 		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1"), { registrants: regs }), NOW);
 		const season = (await voloSeasons(db)).seasons[1]!;
 		expect(season).toMatchObject({ champion: false, finish: { place: 2, of: 3, final: true }, tableRank: 1 });
-		// The tile says the same (src/widgets/volo/volo.ts formatFinish, from the same rule).
+		// The tile says the same (src/2026/widgets/volo/volo.ts formatFinish, from the same rule).
 		const [parsed] = (await snapshot(db)).seasons.filter((s) => s.seasonLabel === "Spring 2025");
 		expect(finalPlacement(parsed!)).toBe(2);
 	});

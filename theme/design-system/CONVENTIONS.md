@@ -305,7 +305,7 @@ is its `client.ts`, whose `mount(el, ctx)` the widget runtime calls when
 [`src/lib/WIDGETS.md`](src/lib/WIDGETS.md)); it reads the arrow keys with
 `stepFromKey(event, at, last)` from `lib/keys`.
 
-**A widget's shape** (`src/widgets/*`): a `<Widget>` with a plain class of its
+**A widget's shape** (`src/2026/widgets/*`): a `<Widget>` with a plain class of its
 own, reading its data at build time; no props unless a page varies one. The entrance is `<Widget>`'s own
 (`reveal`, in WIDGETS.md), so neither the page nor the widget stages it; a
 widget that must react to its reveal keys its CSS on `data-reveal-state="in"` rather

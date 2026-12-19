@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, mock, test } from "bun:test";
-import committedAmc from "../../../src/data/amc.json";
-import committedFilms from "../../../src/data/amc-films.json";
+import committedAmc from "../../../src/2026/data/amc.json";
+import committedFilms from "../../../src/2026/data/amc-films.json";
 import type { DB, Statement } from "../db";
 import { fakeKV, testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
@@ -582,8 +582,8 @@ describe("contract", () => {
 });
 
 describe("the nightly's pull", () => {
-	const amcText = readFileSync(new URL("../../../src/data/amc.json", import.meta.url), "utf8");
-	const filmsText = readFileSync(new URL("../../../src/data/amc-films.json", import.meta.url), "utf8");
+	const amcText = readFileSync(new URL("../../../src/2026/data/amc.json", import.meta.url), "utf8");
+	const filmsText = readFileSync(new URL("../../../src/2026/data/amc-films.json", import.meta.url), "utf8");
 
 	// Key order and all: the nightly writes each as pretty JSON and checks the
 	// committed files (tools/data/lib.test.ts).

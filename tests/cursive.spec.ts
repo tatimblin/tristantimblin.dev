@@ -29,14 +29,14 @@ test("loads nothing until the card nears the viewport", async ({ page }) => {
 	// ordinary heights it is due from the load, even below the full-screen opener
 	// (its top is 1400px down at 1440×900, inside the 1800px the runtime looks at).
 	await page.setViewportSize({ width: 1440, height: 300 });
-	await page.goto("/");
+	await page.goto("/2026/");
 	await expect(card(page)).toHaveAttribute("data-state", "idle");
 	await page.waitForTimeout(500);
 	expect(bundle, "the bundle loaded with the card screens away").toEqual([]);
 });
 
 test("renders the terminal, on the production agent, with today's budget", async ({ page }) => {
-	await page.goto("/");
+	await page.goto("/2026/");
 	await reach(page);
 	await expect(card(page)).toHaveAttribute("data-state", "ready", { timeout: 15_000 });
 
@@ -69,7 +69,7 @@ test("over 90%, the used ticks and the figure turn the loss red", async ({ page 
 			},
 		}),
 	);
-	await page.goto("/");
+	await page.goto("/2026/");
 	await reach(page);
 	await expect(card(page)).toHaveAttribute("data-usage", "high", { timeout: 15_000 });
 	const value = card(page).locator("[data-cursive-value]");
@@ -87,7 +87,7 @@ test("over 90%, the used ticks and the figure turn the loss red", async ({ page 
 });
 
 test("Tab moves into the terminal and on out of the card", async ({ page }) => {
-	await page.goto("/");
+	await page.goto("/2026/");
 	await reach(page);
 	await expect(card(page)).toHaveAttribute("data-state", "ready", { timeout: 15_000 });
 	const input = card(page).locator(".ct-input");
@@ -111,7 +111,7 @@ test("Tab moves into the terminal and on out of the card", async ({ page }) => {
 
 test("shows the empty state when the bundle is blocked", async ({ page }) => {
 	await page.route(`${CURSIVE_TERMINAL}.js`, (route) => route.abort());
-	await page.goto("/");
+	await page.goto("/2026/");
 	await reach(page);
 	await expect(card(page)).toHaveAttribute("data-state", "failed");
 	await expect(card(page).locator(".wx-cs-empty")).toHaveText("The agent is offline right now.");
@@ -125,7 +125,7 @@ test("gives up on a bundle that never arrives", async ({ page }) => {
 	await page.route(`${CURSIVE_TERMINAL}.js`, () => {
 		/* never answered */
 	});
-	await page.goto("/");
+	await page.goto("/2026/");
 	await reach(page);
 	await expect(card(page)).toHaveAttribute("data-state", "loading");
 	await page.clock.runFor(8_100);
@@ -138,7 +138,7 @@ test("gives up when the bundle loads but the agent doesn't answer", async ({ pag
 	await page.route("https://agent.cursive.info/session**", (route) =>
 		route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" } }),
 	);
-	await page.goto("/");
+	await page.goto("/2026/");
 	await reach(page);
 	await expect(card(page)).toHaveAttribute("data-state", "ready");
 	await page.clock.runFor(8_100);

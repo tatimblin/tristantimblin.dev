@@ -2,7 +2,7 @@ import { test, expect, type Page } from "./fixtures/test";
 import { VIDEOS, cardLength, dockLift, dockTravel, openHome, scrollAndSettle } from "./fixtures/opener";
 
 /**
- * THE VIDEOS CARD PUTS ITS CHROME ON AS IT DOCKS (src/widgets/videos): the bare
+ * THE VIDEOS CARD PUTS ITS CHROME ON AS IT DOCKS (src/2026/widgets/videos): the bare
  * clip floats in the opener, and over the end of the dock a frame, header and
  * footer fade in on the same scroll timeline that moves it. Only the overlay's
  * opacity changes, so the clip stays one size, between the header and footer.

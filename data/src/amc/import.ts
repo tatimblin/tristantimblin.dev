@@ -1,9 +1,9 @@
-// A one-time import of the committed src/data/amc.json and amc-films.json,
+// A one-time import of the committed src/2026/data/amc.json and amc-films.json,
 // so D1 starts where the files are. Imported rows never overwrite D1's: a
 // run (or a hand edit there) is the newer.
 //
 // Run once, after `migrations apply`:
-//   bun -e 'import a from "./src/data/amc.json"; import f from "./src/data/amc-films.json"; import { importSQL } from "./data/src/amc/import.ts"; await Bun.write("/tmp/amc.sql", importSQL(a, f))'
+//   bun -e 'import a from "./src/2026/data/amc.json"; import f from "./src/2026/data/amc-films.json"; import { importSQL } from "./data/src/amc/import.ts"; await Bun.write("/tmp/amc.sql", importSQL(a, f))'
 //   cd data && bunx wrangler@4 d1 execute tristantimblin-data --remote --file /tmp/amc.sql
 // (--local first to check it.) Re-running it is harmless.
 

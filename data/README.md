@@ -362,7 +362,7 @@ does.
   `src/volo/lib.ts` builds the seasons, and each
   run replaces `volo_seasons` and `volo_games`; it fails rather than write
   with no registrations, not one recorded result, or fewer seasons or
-  results than D1 holds. The snapshot is `src/data/volo.json`'s data,
+  results than D1 holds. The snapshot is `src/2026/data/volo.json`'s data,
   which the nightly's pull writes tab-indented, byte for byte as
   committed. A game with no recorded result is null, never 0–0. `raw`
   keeps the league's name and deep link (they name the place), so nothing public

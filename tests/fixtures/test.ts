@@ -39,7 +39,7 @@ export const MEDIA_PATTERN = `${MEDIA_BASE}/**`;
 export const PAGES_PATTERN = "https://tatimblin.github.io/**";
 
 /** TMDB's image CDN, where the A-List card's posters are hotlinked from
- *  (src/widgets/amc/amc.ts). Every request gets poster-stub.jpg (274 bytes,
+ *  (src/2026/widgets/amc/amc.ts). Every request gets poster-stub.jpg (274 bytes,
  *  a flat 20×30), so a poster loads and decodes without the suite ever
  *  reaching TMDB. */
 export const TMDB_PATTERN = "https://image.tmdb.org/**";

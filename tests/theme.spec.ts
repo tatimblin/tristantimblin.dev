@@ -28,7 +28,7 @@ const toggle = (page: Page) => page.locator("[data-theme-toggle]");
 const CARD = ".home .ds-widget-grid .ds-card:not(.ds-card--chrome-false)";
 
 test("a first visit is light: the attribute, and the cream page", async ({ page }) => {
-	await page.goto("/");
+	await page.goto("/2026/");
 	await expect(html(page)).toHaveAttribute("data-theme", "light");
 	expect(await page.evaluate(() => localStorage.getItem("theme"))).toBeNull();
 	expect(await pageColour(page)).toBe(CREAM);
@@ -48,7 +48,7 @@ test("a stored dark choice is applied before first paint", async ({ page }) => {
 				document.documentElement.getAttribute("data-theme");
 		});
 	});
-	await page.goto("/");
+	await page.goto("/2026/");
 	expect(await page.evaluate(() => (window as unknown as { __themeAtParse: string | null }).__themeAtParse)).toBe(
 		"dark"
 	);
@@ -58,7 +58,7 @@ test("a stored dark choice is applied before first paint", async ({ page }) => {
 });
 
 test("the footer toggle flips the theme, says so, and the choice persists", async ({ page }) => {
-	await page.goto("/");
+	await page.goto("/2026/");
 	const chip = toggle(page);
 	await chip.scrollIntoViewIfNeeded();
 	// The label and the name say the theme a click switches TO.
@@ -82,7 +82,7 @@ test("the footer toggle flips the theme, says so, and the choice persists", asyn
 	expect(await pageColour(page)).toBe(NIGHT);
 
 	// And back.
-	await page.goto("/");
+	await page.goto("/2026/");
 	await toggle(page).scrollIntoViewIfNeeded();
 	await toggle(page).click();
 	await expect(html(page)).toHaveAttribute("data-theme", "light");
@@ -94,7 +94,7 @@ test("a card is drawn in the dashed edge at the box corner, all from tokens", as
 	// One theme: the edge's width, style and corner are theme-free tokens, and
 	// its colour is --border-color as the page resolves it (the wrapper test
 	// below shows that token re-resolving per theme).
-	await page.goto("/");
+	await page.goto("/2026/");
 	const card = page.locator(CARD).first();
 	await expect(card).toHaveCount(1);
 

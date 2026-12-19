@@ -23,7 +23,7 @@ function watchMedia(page: Page): Response[] {
 
 async function expectStubbed(page: Page, { scroll = false } = {}) {
 	const responses = watchMedia(page);
-	await page.goto("/");
+	await page.goto("/2026/");
 	await expect(page.locator(".wx-videos dotted-grid")).toHaveAttribute("data-ready", "true", {
 		timeout: 15_000,
 	});
