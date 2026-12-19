@@ -10,9 +10,11 @@
 // up from their place (`toolu_h<turn>_<round>_<call>`): stable for the same
 // transcript, and never one a model makes. No thinking blocks.
 //
-// A call to a tool the registry no longer has (a conversation that began
-// before `activity` was retired) is left out with its result: the request
-// must not name a tool it doesn't define. A round left with no calls goes
+// A call goes back as the model would have made it (`use`, the registry's
+// toolUse), so a turn kept before a tool changed shape replays as the tool
+// is now. A call to a tool the registry no longer has (a conversation that
+// began before `activity` was retired) is left out with its result: the
+// request must not name a tool it doesn't define. A round left with no calls goes
 // altogether; the turn's words still say what it found, and
 // historySources still grounds a follow-up in its result.
 //
@@ -25,19 +27,23 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Transcript } from "@whois/chat-protocol/transcript";
+import type { ToolCall } from "../core/capability";
 import { fenced } from "./grounding";
 
 /** What an answer with no words (the card alone) goes back as: the API
  *  refuses empty text. */
 const NOTHING = "(no words: the card answered)";
 
-export function historyMessages(transcript: Transcript, known: (tool: string) => boolean = () => true): Anthropic.Beta.BetaMessageParam[] {
+export function historyMessages(transcript: Transcript, use: (call: ToolCall) => ToolCall | null = (c) => c): Anthropic.Beta.BetaMessageParam[] {
 	const out: Anthropic.Beta.BetaMessageParam[] = [];
 	transcript.forEach((turn, t) => {
 		out.push({ role: "user", content: fenced(turn.q) });
 		turn.rounds.forEach((round, r) => {
 			const id = (c: number) => `toolu_h${t}_${r}_${c}`;
-			const kept = round.calls.flatMap((call, c) => (known(call.name) && round.results[c] ? [{ call, res: round.results[c]!, c }] : []));
+			const kept = round.calls.flatMap((x, c) => {
+				const call = use(x);
+				return call && round.results[c] ? [{ call, res: round.results[c]!, c }] : [];
+			});
 			if (!kept.length) return;
 			out.push({
 				role: "assistant",

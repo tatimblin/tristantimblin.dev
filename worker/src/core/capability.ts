@@ -241,6 +241,10 @@ export interface ToolCall {
 	id?: string;
 }
 
+/** What the model reads for a call that doesn't fit its tool's input
+ *  (`error`: why, from the registry's `use`). */
+export const unfit = (name: string, error?: string) => `That call didn't fit ${name}'s input${error ? ` (${error})` : ""}, so it didn't run.`;
+
 /** A call after it ran: what the model adapters need to write a reply. */
 export interface Outcome {
 	call: ToolCall;
@@ -385,14 +389,29 @@ export function defineRegistry(list: Capability<any, any>[]) {
 
 	const inputOf = (cap: Capability, today: string): Input => (typeof cap.input === "function" ? cap.input(today) : cap.input);
 
-	/** A call parsed by its capability's input, or null for an unknown tool or
-	 *  an input that doesn't fit. Never throws. */
-	function call(name: string, raw: unknown, today: string, id?: string): ToolCall | null {
-		const cap = caps.get(name);
+	/** A model's tool call as the call it runs, parsed by its capability's
+	 *  input; or why it doesn't fit (the input's issues, by field), for the
+	 *  model to fix next round; null for no such tool. A tool is its
+	 *  capability for now, so the name passes through. Never throws. */
+	function use(tool: string, raw: unknown, today: string, id?: string): { call: ToolCall } | { error: string } | null {
+		const cap = caps.get(tool);
 		if (!cap) return null;
 		const r = inputOf(cap, today).safeParse(raw ?? {});
-		if (!r.success) return null;
-		return { name, input: r.data as Record<string, unknown>, ...(id ? { id } : {}) };
+		if (!r.success) return { error: r.error.issues.slice(0, 4).map((i) => `${i.path.join(".") || "input"}: ${cleanLine(i.message, { collapse: true }).slice(0, 100)}`).join("; ").slice(0, 300) };
+		return { call: { name: tool, input: r.data as Record<string, unknown>, ...(id ? { id } : {}) } };
+	}
+
+	/** `use` without the reason: run, suggestions and templates. */
+	function call(name: string, raw: unknown, today: string, id?: string): ToolCall | null {
+		const u = use(name, raw, today, id);
+		return u && "call" in u ? u.call : null;
+	}
+
+	/** A stored call as the model would have made it, for replaying an
+	 *  earlier turn (`use` in reverse; the same call for now). Null for a
+	 *  tool there is no more of (a retired capability): left out. */
+	function toolUse(c: ToolCall): ToolCall | null {
+		return caps.has(c.name) || c.name === ABOUT_TOOL.name || c.name === DECLINE_TOOL.name ? c : null;
 	}
 
 	/** What a tool line shows: the input without the fields at their default. */
@@ -626,9 +645,9 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		/** Every source a capability reads, by name. */
 		sources,
 		get: (name: string) => caps.get(name),
-		/** True for a tool the model is given (`tools`): a capability, about or decline. */
-		defines: (name: string) => caps.has(name) || name === ABOUT_TOOL.name || name === DECLINE_TOOL.name,
 		call,
+		use,
+		toolUse,
 		args,
 		run,
 		late,
