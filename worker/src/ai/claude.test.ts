@@ -29,7 +29,7 @@ const shownText = (ev: AskEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.
 test("the tools are strict, the month a string the schema doesn't pattern", () => {
 	const all = tools(TODAY);
 	// Every capability's with a tool of its own, the verbs and decline, sorted so the bytes are stable.
-	expect(all.map((t) => t.name)).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "decline"].sort());
+	expect(all.map((t) => t.name)).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "list", "stats", "decline"].sort());
 	for (const t of all) expect("strict" in t && t.strict).toBe(t.name === "decline");
 	const tool = (name: string) => all.find((t) => t.name === name) as Anthropic.Beta.BetaTool;
 	const [decline, music, posts, quote, rides, writing] = ["decline", "now", "posts", "quote", "rides", "writing"].map(tool) as [

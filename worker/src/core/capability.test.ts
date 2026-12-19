@@ -94,10 +94,54 @@ describe("dispatch", () => {
 		expect(REGISTRY.use("find", { source: "music", query: "New Slang" }, TODAY)).toMatchObject({ error: expect.stringMatching(/^source: /) });
 		expect(REGISTRY.use("find", { source: "movies", query: "" }, TODAY)).toMatchObject({ error: expect.stringMatching(/^query: /) });
 	});
+	test("list and stats go in as their source's capability call, and back", () => {
+		const cases: [string, Record<string, unknown>, ToolCall][] = [
+			["list", { source: "movies", sort: "newest", limit: 1 }, { name: "movies", input: { when: "recent", limit: 1, film: null } }],
+			["list", { source: "softball", sort: "newest", limit: 5 }, { name: "softball", input: { view: "recent", span: "career", limit: 5 } }],
+			["list", { source: "readers", sort: "top", period: "all_time", limit: 3 }, { name: "readers", input: { view: "top", period: "all_time", limit: 3 } }],
+			["list", { source: "code", sort: "top" }, { name: "code", input: { view: "projects", measure: "contributions", period: "this_week", weeks: null } }],
+			["list", { source: "code", sort: "newest", period: "last_30_days" }, { name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: 4 } }],
+			["stats", { source: "readers", metric: "visitors", by: "total", period: "this_month" }, { name: "readers", input: { view: "count", period: "this_month", limit: 3 } }],
+			["stats", { source: "readers", metric: "visitors", by: "week", period: "this_year" }, { name: "readers", input: { view: "trend", period: "this_year", limit: 3 } }],
+			["stats", { source: "code", metric: "active_days", by: "total", period: "last_week" }, { name: "code", input: { view: "count", measure: "days", period: "last_week", weeks: null } }],
+			["stats", { source: "code", metric: "contributions", by: "day" }, { name: "code", input: { view: "days", measure: "contributions", period: "this_week", weeks: null } }],
+			["stats", { source: "code", metric: "contributions", by: "week", period: "last_30_days" }, { name: "code", input: { view: "trend", measure: "contributions", period: "this_week", weeks: 4 } }],
+			["stats", { source: "code", metric: "languages", by: "total", period: "last_7_days" }, { name: "code", input: { view: "languages", measure: "contributions", period: "this_week", weeks: 1 } }],
+			["stats", { source: "softball", metric: "record", by: "total", period: "all_time" }, { name: "softball", input: { view: "record", span: "career", limit: 5 } }],
+			["stats", { source: "softball", metric: "record", by: "game", period: "this_season" }, { name: "softball", input: { view: "season", span: "latest", limit: 5 } }],
+			["stats", { source: "softball", metric: "runs", by: "total", period: "this_season" }, { name: "softball", input: { view: "runs", span: "latest", limit: 5 } }],
+		];
+		for (const [tool, input, want] of cases) {
+			expect(REGISTRY.use(tool, input, TODAY, "x"), JSON.stringify(input)).toEqual({ call: { ...want, id: "x" } });
+			expect(REGISTRY.toolUse({ ...want, id: "x" })).toEqual({ name: tool, input, id: "x" });
+		}
+		// What a source doesn't take is refused, naming what it does.
+		const error = (tool: string, input: Record<string, unknown>) => (REGISTRY.use(tool, input, TODAY) as { error: string }).error;
+		expect(error("stats", { source: "readers", metric: "visitors", by: "total", period: "last_week" })).toBe('period: readers answers "last_7_days", "last_30_days", "this_month", "this_year", "all_time", null, not "last_week"');
+		expect(error("list", { source: "movies", sort: "top" })).toBe('sort: movies answers "newest", not "top"');
+		expect(error("list", { source: "movies", sort: "newest", period: "this_year" })).toBe('period: movies answers null, not "this_year"');
+		expect(error("stats", { source: "softball", metric: "visitors", by: "total" })).toBe('metric: softball answers "record", "runs", not "visitors"');
+		expect(error("stats", { source: "code", metric: "contributions", by: "day", period: "last_7_days" })).toBe('period: by day answers "last_30_days", null, not "last_7_days"');
+		expect(error("stats", { source: "code", metric: "languages", by: "week" })).toBe('by: languages answers "total", not "week"');
+		// A source that doesn't answer the verb isn't one of its sources.
+		expect(error("list", { source: "rides", sort: "newest" })).toMatch(/^source: /);
+		expect(error("stats", { source: "movies", metric: "record", by: "total" })).toMatch(/^source: /);
+	});
 	test("calls stored before the verbs replay as them; the rest as the narrower tool", () => {
 		expect(REGISTRY.toolUse({ name: "now_playing", input: {}, id: "a" })).toEqual({ name: "now", input: { source: "music" }, id: "a" });
 		expect(REGISTRY.toolUse({ name: "movies", input: { when: "next", limit: 1, film: null } })).toEqual({ name: "now", input: { source: "movies" } });
-		expect(REGISTRY.toolUse({ name: "movies", input: { when: "recent", limit: 1, film: null } })).toEqual({ name: "movies", input: { limit: 1 } });
+		expect(REGISTRY.toolUse({ name: "movies", input: { when: "recent", limit: 1, film: null } })).toEqual({ name: "list", input: { source: "movies", sort: "newest", limit: 1 } });
+		// A readers trend replays by its span's grouping; code's weeks no period names, as the usual.
+		expect(REGISTRY.toolUse({ name: "readers", input: { view: "trend", period: "all_time", limit: 3 } })).toEqual({ name: "stats", input: { source: "readers", metric: "visitors", by: "month", period: "all_time" } });
+		expect(REGISTRY.toolUse({ name: "code", input: { view: "days", measure: "contributions", period: "this_week", weeks: 6 } })).toEqual({ name: "stats", input: { source: "code", metric: "contributions", by: "day" } });
+		expect(REGISTRY.toolUse({ name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: null } })).toEqual({ name: "list", input: { source: "code", sort: "newest" } });
+		// Every view of the moved four replays as a verb.
+		for (const [name, views] of [
+			["readers", ["count", "trend", "top"]],
+			["code", ["count", "days", "trend", "projects", "languages", "releases"]],
+			["softball", ["record", "season", "next", "recent", "runs"]],
+		] as const)
+			for (const view of views) expect(["now", "list", "stats"], `${name} ${view}`).toContain(REGISTRY.toolUse(REGISTRY.call(name, { view }, TODAY)!)!.name);
 		expect(REGISTRY.toolUse({ name: "lifting", input: { view: "progress", exercise: null, weeks: 12, ago: null, by: null } })).toEqual({
 			name: "lifting",
 			input: { view: "progress", exercise: null, weeks: 12, ago: null, by: null },
@@ -107,14 +151,23 @@ describe("dispatch", () => {
 		expect(REGISTRY.toolUse({ name: "lifting", input: year })).toEqual({ name: "lifting", input: year });
 		// A moved view is refused with where it went.
 		expect(REGISTRY.use("lifting", { view: "today" }, TODAY)).toMatchObject({ error: expect.stringContaining('; ask it as now({"source":"lifting"})') });
-		expect(REGISTRY.use("movies", { when: "next" }, TODAY)).toMatchObject({ error: expect.stringContaining('; ask it as now({"source":"movies"})') });
-		expect(REGISTRY.use("movies", { when: "bogus" }, TODAY)).toMatchObject({ error: expect.not.stringContaining("ask it as") });
+		expect(REGISTRY.use("lifting", { view: "bogus" }, TODAY)).toMatchObject({ error: expect.not.stringContaining("ask it as") });
+		// A capability with no tool of its own isn't one.
+		for (const name of ["movies", "readers", "code", "softball"]) expect(REGISTRY.use(name, {}, TODAY)).toBeNull();
 	});
 	test("each verb's description is its sentence and a line a source; its enum only the sources that answer it", () => {
 		const tool = (name: string) => REGISTRY.tools(TODAY).find((t) => t.name === name)!;
 		const sources = (name: string) => (tool(name).input_schema.properties as { source: { enum: string[] } }).source.enum;
 		expect(sources("now")).toEqual(["music", "lifting", "movies", "softball"]);
 		expect(sources("find")).toEqual(["lifting", "movies"]);
+		expect(sources("list")).toEqual(["code", "movies", "softball", "readers"]);
+		expect(sources("stats")).toEqual(["code", "softball", "readers"]);
+		// A closed arg's enum is what its sources take, and each source's line says its own.
+		const enumOf = (name: string, arg: string) => (tool(name).input_schema.properties as Record<string, { enum?: string[] }>)[arg]!.enum;
+		expect(enumOf("list", "sort")).toEqual(["top", "newest"]);
+		expect(enumOf("stats", "metric")).toEqual(["contributions", "active_days", "languages", "record", "runs", "visitors"]);
+		expect(tool("stats").description).toContain("softball: ");
+		expect(tool("stats").description).toMatch(/\nreaders: .+; metric visitors; by total\|day\|week\|month; period last_7_days\|.+ \("how many people read your site this month\?"\)/);
 		const lines = tool("now").description.split("\n");
 		expect(lines[0]).toBe("What's on now or next in one of Tristan's sources.");
 		expect(lines.slice(1).map((l) => l.split(":")[0])).toEqual(sources("now"));

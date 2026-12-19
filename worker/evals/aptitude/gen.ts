@@ -22,10 +22,12 @@
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { contents, system } from "../../src/ai/claude";
 import { REGISTRY } from "../../src/capabilities";
+import { sourceOf } from "../../src/core/capability";
 import { fenced } from "../../src/ai/grounding";
 import { merge, observe, type CallMatch, type Expect, type GoldenCase } from "../checks";
 import { GOLDEN } from "../golden";
@@ -88,22 +90,40 @@ function paramsOf(defs: ToolDef[], name: string, args: CallMatch["args"], today:
 
 type Assertion = Record<string, unknown>;
 
+/** A verb's closed arg's values (its enum). */
+const enumOf = (tool: string, k: string, today: string): unknown[] => {
+	const p = (REGISTRY.tools(today).find((t) => t.name === tool)?.input_schema.properties as Record<string, { enum?: unknown[]; anyOf?: { enum?: unknown[] }[] }> | undefined)?.[k];
+	return p?.enum ?? p?.anyOf?.[0]?.enum ?? [];
+};
+
 /** An expected capability call as the model makes it (the registry's
- *  `toolUse`): now or find with its source when one claims it, each listed
- *  value mapped in turn. */
+ *  `toolUse`): a verb with its source when one claims it, each listed
+ *  value mapped in turn, and any other value of a closed arg that asks the
+ *  same call (readers' trend by day or week). One whose null (the source's
+ *  usual) asks it is left out, as a default is (paramsOf). */
 function facing(m: CallMatch, today: string): CallMatch {
 	const args = Object.entries(m.args ?? {});
 	const n = Math.max(1, ...args.map(([, v]) => (Array.isArray(v) ? v.length : 1)));
 	const out = new Map<string, Set<string | number | boolean>>();
+	const usual = new Set<string>();
 	let name = m.name;
 	for (let i = 0; i < n; i++) {
 		const c = REGISTRY.call(m.name, Object.fromEntries(args.map(([k, v]) => [k, Array.isArray(v) ? (v[i] ?? v[0]) : v])), today);
 		const t = c && REGISTRY.toolUse(c);
 		if (!t || t.name === m.name) return m;
 		name = t.name;
-		for (const [k, v] of Object.entries(t.input)) out.set(k, (out.get(k) ?? new Set()).add(v as string));
+		const same = (k: string, v: unknown) => {
+			const u = REGISTRY.use(t.name, { ...t.input, [k]: v }, today);
+			return !!u && "call" in u && isDeepStrictEqual(u.call, c);
+		};
+		for (const [k, v] of Object.entries(t.input)) {
+			if (same(k, null)) usual.add(k);
+			const vs = out.get(k) ?? new Set();
+			out.set(k, vs.add(v as string));
+			if (k !== "source") for (const x of enumOf(t.name, k, today)) if (same(k, x)) vs.add(x as string);
+		}
 	}
-	return { name, args: Object.fromEntries([...out].map(([k, v]) => [k, [...v]])) };
+	return { name, args: Object.fromEntries([...out].filter(([k]) => !usual.has(k)).map(([k, v]) => [k, [...v]])) };
 }
 
 /** The aptitude assertions for one turn's expectations. */
@@ -136,7 +156,7 @@ export function assertionsOf(id: string, x: Expect, defs: ToolDef[], today: stri
 	for (const t of x.forbidTools ?? []) {
 		const cap = REGISTRY.get(t);
 		if (cap?.tool !== false) out.push({ id: `never-${t}`, tool: mcp(t), called: false });
-		for (const v of Object.keys(cap?.verbs ?? {})) out.push({ id: `never-${v}-${t}`, tool: mcp(v), params: { source: `^${esc(cap!.tree!.name)}$` }, called: false });
+		for (const v of Object.keys(cap?.verbs ?? {})) out.push({ id: `never-${v}-${t}`, tool: mcp(v), params: { source: `^${esc(sourceOf(cap!))}$` }, called: false });
 	}
 	if (used.length && used.every((u) => u === "decline")) out.push({ id: "declines", tool: mcp("decline") });
 	else if (!used.includes("decline") && !x.forbidTools?.includes("decline")) out.push({ id: "no-decline", tool: mcp("decline"), called: false });

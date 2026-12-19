@@ -136,7 +136,7 @@ async function read(when: When, limit: number, title: string | null, ctx: ToolCo
 	const { films } = when === "next" ? await ctx.load(amcUpcoming) : await ctx.load(amcRecent, { limit });
 	if (films.length) return { when, films: films.slice(0, limit).map(filmCard) };
 	if (when === "next")
-		return { when, ...none("I don't have any movies booked right now.", "Nothing booked. movies has the latest film he's seen.") };
+		return { when, ...none("I don't have any movies booked right now.", "Nothing booked. list(movies) has the latest film he's seen.") };
 	return { when, ...none("My movie log has nothing in it yet.", "Nothing seen yet.") };
 }
 
@@ -162,7 +162,7 @@ const filmFacts = (f: FilmCard, today: string) => [f.name, f.date, shortDate(f.d
 const MoviesInput = z
 	.object({
 		when: z.enum(WHEN).default("recent"),
-		limit: z.literal(FILM_LIMITS).default(3).describe("How many films: 3 unless the question asks for one (\"the last movie you saw\")."),
+		limit: z.literal(FILM_LIMITS).default(3),
 		film: z.string().min(1).max(120).nullable().default(null),
 	})
 	.strict();
@@ -180,12 +180,18 @@ export const movies = defineCapability({
 	topic: "the movies he sees",
 	hint: "what I'm seeing next at the movies",
 	tree: { name: "movies", emoji: "🍿", brief: "AMC tickets, seen and upcoming" },
-	description:
-		"The films Tristan has seen lately at the theater with his AMC A-List, newest first, one card a film with its poster. limit: how many films, 1 to 3. What he's booked next is now(movies); one film by title, find(movies).",
+	description: "The movies Tristan sees at the theater with his AMC A-List, one card a film with its poster: what he's booked next, what he's seen lately, or one film by title.",
 	input: MoviesInput,
-	// next is now(movies), film is find(movies): the model's own tool keeps recent.
-	tool: MoviesInput.pick({ limit: true }),
+	// next is now(movies), recent list(movies), film find(movies).
+	tool: false,
 	verbs: {
+		list: {
+			answers: "the films he's seen lately at AMC, 1 to 3 (3 unless the question asks for one: \"the last movie you saw\")",
+			example: "what have you seen lately?",
+			takes: { sort: ["newest"] },
+			in: ({ limit }) => ({ when: "recent" as const, limit: Math.min(limit ?? 3, 3) as (typeof FILM_LIMITS)[number] }),
+			out: (q) => (q.when === "recent" ? { sort: "newest", limit: q.limit } : null),
+		},
 		now: { answers: "the next film he's booked to see at AMC; nothing booked is an empty answer", example: "what movie are you seeing next?", in: () => ({ when: "next" as const }), out: (q) => (q.when === "next" ? {} : null) },
 		find: {
 			answers: "whether he's seen a film at AMC (or what he thought of it): when, how many times, and a booking ahead; no match means not at the theater (the log is only AMC visits), not never",

@@ -54,6 +54,13 @@ describe("gen", () => {
 			{ id: "declines", tool: "mcp__chat__decline" },
 		]);
 		expect(assertionsOf("x", { tools: [[{ name: "movies", args: { when: "next" } }]], used: ["model"] }, defs, today)).toContainEqual({ id: "no-decline", tool: "mcp__chat__decline", called: false });
+		// A verb's call: any value of a closed arg that asks the same call; a usual one left out.
+		expect(assertionsOf("x", { tools: [[{ name: "readers", args: { view: "trend", period: "this_year" } }]] }, defs, today)).toContainEqual({
+			id: "calls-stats",
+			tool: "mcp__chat__stats",
+			params: { source: "^(?:readers)$", metric: "^(?:visitors)$", by: "^(?:week|day|month)$", period: "^(?:this_year)$" },
+		});
+		expect(assertionsOf("x", { tools: [[{ name: "movies", args: { when: "recent" } }]] }, defs, today)).toContainEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:movies)$", sort: "^(?:newest)$" } });
 	});
 });
 

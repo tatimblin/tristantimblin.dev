@@ -1,6 +1,7 @@
 // How many people read Tristan's site: GoatCounter's daily visitors, through
-// the Data Worker's pageviews tools (src/sources/pageviews.ts). One tool,
-// `readers({ view, period, limit })`, three views on generic cards: a count
+// the Data Worker's pageviews tools (src/sources/pageviews.ts). The model
+// asks `stats(readers)` and `list(readers)`; its input, `{ view, period,
+// limit }`, has three views on generic cards: a count
 // (figured as counts.ts figures one, drawn as stat@1, the styled count card),
 // the trend (series@1, a line by day, week or month) and the most-read posts (writing@1, the posts card, the reads in the
 // month's place). Part of the posts topic, so the opening doesn't change.
@@ -167,6 +168,10 @@ function facts(r: ReadersResult): (string | number)[] {
 	}
 }
 
+/** A trend's grouping as the span gives it (`readers`): what a stored
+ *  trend replays as. */
+const grouping = (period: Period) => (period === "all_time" ? "month" : period === "this_year" ? "week" : "day");
+
 const busiest = (r: Trend) => r.points.reduce<{ x: string; y: number } | null>((b, p) => (!b || p.y > b.y ? p : b), null);
 const unitOf = { day: "a day", week: "a week", month: "a month" } as const;
 const peakLabel = (r: Trend, x: string) => (r.by === "month" ? `${x.slice(0, 7)}` : shortDate(x));
@@ -235,15 +240,26 @@ export const readersCap = defineCapability({
 	partOf: "posts",
 	topic: "who reads his site",
 	hint: "how many people read my site",
-	description:
-		'How many people read Tristan\'s site (GoatCounter visitors a day, since he started counting): "count" a total over a period, "trend" the visitors over it as a line, or "top" his most-read posts and demos over it.',
-	input: z
-		.object({
-			view: z.enum(VIEWS).default("count").describe('"count", "trend" (how traffic\'s been) or "top" (most read).'),
-			period: z.enum(PERIODS).default("last_30_days").describe('The rolling "last_7_days" or "last_30_days", the calendar "this_month" or "this_year", or "all_time".'),
-			limit: z.number().int().min(1).max(MAX_WRITING_ROWS).default(3).describe('How many posts "top" shows.'),
-		})
-		.strict(),
+	description: "How many people read Tristan's site (GoatCounter visitors a day, since he started counting): a total over a period, the visitors over it as a line, or his most-read posts and demos over it.",
+	input: z.object({ view: z.enum(VIEWS).default("count"), period: z.enum(PERIODS).default("last_30_days"), limit: z.number().int().min(1).max(MAX_WRITING_ROWS).default(3) }).strict(),
+	// Its views are `stats` (count, trend) and `list` (top).
+	tool: false,
+	verbs: {
+		stats: {
+			answers: "visitors to his site: a total, or how traffic's been (a point a day, week or month, as the span fits)",
+			example: "how many people read your site this month?",
+			takes: { metric: ["visitors"], by: ["total", "day", "week", "month"], period: PERIODS },
+			in: ({ by, period }) => ({ view: by === "total" ? ("count" as const) : ("trend" as const), period: (period ?? "last_30_days") as Period }),
+			out: (q) => (q.view === "top" ? null : { metric: "visitors", by: q.view === "count" ? "total" : grouping(q.period), period: q.period }),
+		},
+		list: {
+			answers: "his most-read posts and demos",
+			example: "what are your most read posts?",
+			takes: { sort: ["top"], period: PERIODS },
+			in: ({ period, limit }) => ({ view: "top" as const, period: (period ?? "last_30_days") as Period, limit: Math.min(limit ?? 3, MAX_WRITING_ROWS) }),
+			out: (q) => (q.view === "top" ? { sort: "top", period: q.period, limit: q.limit } : null),
+		},
+	},
 	trust: "own",
 	sources: [pageviewsTrend, pageviewsTop, postsIndex],
 	run: async ({ view, period, limit }, ctx): Promise<ReadersResult> => readers(view, period, limit, ctx),

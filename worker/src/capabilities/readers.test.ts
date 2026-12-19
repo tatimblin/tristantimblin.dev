@@ -124,9 +124,8 @@ describe("readers", () => {
 		expect(o.widgets).toEqual([]);
 	});
 
-	test("a strict tool of closed enums, part of the posts topic; its free questions", () => {
-		const def = REGISTRY.tools("2026-12-12").find((t) => t.name === "readers")!;
-		expect(def.input_schema).toMatchObject({ required: ["view", "period", "limit"], additionalProperties: false });
+	test("no tool of its own (stats and list), part of the posts topic; its free questions", () => {
+		expect(REGISTRY.tools("2026-12-12").find((t) => t.name === "readers")).toBeUndefined();
 		expect(REGISTRY.topical.map((c) => c.name)).not.toContain("readers");
 		expect(REGISTRY.suggestion("How many people read your site in the last 30 days?", "2026-12-12")).toMatchObject({
 			calls: [{ name: "readers", input: { view: "count", period: "last_30_days" } }],

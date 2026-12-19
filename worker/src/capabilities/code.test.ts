@@ -3,6 +3,7 @@ import { CARDS, type Widget } from "@whois/chat-protocol/cards";
 import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
 import { memoryLoader } from "../core/source";
+import type { ToolCall } from "../core/capability";
 import { localDate } from "@whois/domain/time";
 import { testLoader } from "../../test-support/data-stub";
 
@@ -93,9 +94,8 @@ describe("code", () => {
 	test("no Data Worker: it can't reach it, no card", async () => {
 		expectUnreachable(await runUnreachable({ measure: "contributions", period: "last_7_days" }));
 	});
-	test("a strict tool, enums only; a topic with its suggestion and its free questions", () => {
-		const def = REGISTRY.tools("2026-12-12").find((t) => t.name === "code")!;
-		expect(def.input_schema).toMatchObject({ required: ["view", "measure", "period", "weeks"], additionalProperties: false });
+	test("no tool of its own (stats and list); a topic with its suggestion and its free questions", () => {
+		expect(REGISTRY.tools("2026-12-12").find((t) => t.name === "code")).toBeUndefined();
 		expect(REGISTRY.topical.map((c) => c.name)).toContain("code");
 		expect(REGISTRY.suggestion("how many GitHub contributions this week?", "2026-12-12")).toEqual({
 			id: "code.week",
@@ -136,6 +136,20 @@ const data = <T>(o: { widgets: Widget[] }) => o.widgets[0]!.data as T;
 type Cal = { title: string; rows: { label: string; cells: { state: string; level?: number }[] }[]; legend: unknown; stats: unknown; caption: string };
 
 describe("code views", () => {
+	test("each asked as a verb draws its view's card: by day the calendar", async () => {
+		for (const [tool, input, kind] of [
+			["stats", { metric: "contributions", by: "total", period: "this_week" }, "tally"],
+			["stats", { metric: "active_days", by: "day" }, "calendar"],
+			["stats", { metric: "contributions", by: "week" }, "series"],
+			["stats", { metric: "languages", by: "total" }, "stat"],
+			["list", { sort: "top" }, "list"],
+			["list", { sort: "newest", period: "last_30_days" }, "list"],
+		] as const) {
+			const u = REGISTRY.use(tool, { source: "code", ...input }, FRIDAY) as { call: ToolCall };
+			const o = await view(u.call.input);
+			expect(o.widgets.map((w) => w.kind), JSON.stringify(input)).toEqual([kind]);
+		}
+	});
 	test("days: the last 4 calendar weeks day by day, busier days darker, weekends missed, the streak", async () => {
 		const o = await view({ view: "days" });
 		expect(o.calls).toEqual([

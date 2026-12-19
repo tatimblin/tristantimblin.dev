@@ -1,4 +1,4 @@
-// A count over a period, as the code tool answers one: GitHub contributions
+// A count over a period, as code answers one: GitHub contributions
 // this week or in the last 30 days. Not a capability: what a count says,
 // drawn as one generic card, tally@1 (@whois/chat-protocol/cards/tally.ts). The model picks only
 // closed enums; the tool works out the period and says what the source
