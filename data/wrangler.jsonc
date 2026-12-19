@@ -38,8 +38,12 @@
 	},
 	// The Spotify scrobbler's plays, over RPC (src/music/scrobbler.ts): music's
 	// only source.
-	// The ask Worker's Moments (worker/src/moments.ts): a saved workout is
-	// posted on /chat unasked. Deploy the ask Worker first.
+	// The ask Worker's Moments (worker/src/moments.ts): a saved workout or a
+	// published release (the hevy and github webhooks) is posted on /chat
+	// unasked. CI deploys this Worker before the ask Worker (deploy.yml:
+	// deploy-worker needs deploy-data), so for a moment a new method
+	// (ASK.release()) may not exist yet: the webhooks catch and log a failed
+	// call, and the delivery is still stored and answered 200.
 	"services": [
 		{ "binding": "SCROBBLER", "service": "spotify-scrobbler", "entrypoint": "Scrobbler" },
 		{ "binding": "ASK", "service": "tristantimblin-ask", "entrypoint": "Moments" }

@@ -1,5 +1,6 @@
 // GitHub's GraphQL API: the viewer's two years of calendar and commit days,
-// the past year's pull requests and their own public repositories' stars. Returns the pieces
+// the past year's pull requests and their own public repositories' stars
+// and newest releases. Returns the pieces
 // summarise() takes, every page gathered; deciding what is published is
 // summarise.ts's job, and storing it index.ts's.
 
@@ -35,8 +36,18 @@ export interface Week {
 export interface StarRepo {
 	nameWithOwner?: string;
 	url?: string;
+	isPrivate?: boolean | null;
 	primaryLanguage?: { name: string } | null;
 	stargazerCount: number;
+	/** Its newest releases (releases.ts keeps the published ones). */
+	releases?: { nodes: (ReleaseNode | null)[] } | null;
+}
+export interface ReleaseNode {
+	tagName: string;
+	name?: string | null;
+	url: string;
+	publishedAt?: string | null;
+	isDraft?: boolean | null;
 }
 export interface Viewer {
 	login: string;
@@ -95,18 +106,27 @@ query ($after: String) {
 }`;
 
 // The viewer's own public, non-fork repositories. The card reads only the
-// counts; the names are public too, and the stars tool lists them.
+// counts; the names are public too, and the stars tool lists them. Each
+// one's newest `$releases` releases come in the same request (releases.ts),
+// so the releases cost no request of their own.
 const STARS = `
-query ($after: String) {
+query ($after: String, $releases: Int!) {
   viewer {
     repositories(first: 100, after: $after, ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC) {
       pageInfo { hasNextPage endCursor }
-      nodes { nameWithOwner url primaryLanguage { name } stargazerCount }
+      nodes {
+        nameWithOwner url isPrivate primaryLanguage { name } stargazerCount
+        releases(first: $releases, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { tagName name url publishedAt isDraft } }
+      }
     }
   }
 }`;
 
-export function client(token: string, fetcher: typeof fetch = fetch) {
+/** Releases a repository the run reads: the newest few, or more when D1
+ *  has none yet (the first run's backfill). */
+export const RELEASES = { recent: 10, backfill: 50 };
+
+export function client(token: string, fetcher: typeof fetch = fetch, opts: { releases?: number } = {}) {
 	let requests = 0;
 	async function graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
 		requests++;
@@ -158,7 +178,7 @@ export function client(token: string, fetcher: typeof fetch = fetch) {
 		let after: string | null = null;
 		for (let page = 0; page < 50; page++) {
 			const repos: { pageInfo: Connection<StarRepo>["pageInfo"]; nodes: StarRepo[] } | undefined = (
-				await graphql<{ repositories?: { pageInfo: Connection<StarRepo>["pageInfo"]; nodes: StarRepo[] } }>(STARS, { after })
+				await graphql<{ repositories?: { pageInfo: Connection<StarRepo>["pageInfo"]; nodes: StarRepo[] } }>(STARS, { after, releases: opts.releases ?? RELEASES.recent })
 			)?.repositories;
 			nodes.push(...(repos?.nodes ?? []));
 			if (!repos?.pageInfo?.hasNextPage) break;

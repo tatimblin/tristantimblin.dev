@@ -4,7 +4,7 @@
 // time left by the Worker's clock; the page counts that down on its own. A
 // socket that closes is tried again after RETRY_MS, then left.
 
-import { MOMENTS, type MomentKind } from "@whois/chat-protocol/moments";
+import { isSingle, MOMENTS, type MomentKind } from "@whois/chat-protocol/moments";
 import { parseEvent, type WidgetEvent } from "@whois/chat-protocol/events";
 
 /** Waits before each try again after the socket closes. */
@@ -62,7 +62,11 @@ export function liveMoments(o: LiveMomentsOptions) {
 			heard = true;
 			tries = 0;
 			try {
-				for (const m of readMoments(JSON.parse(String(e.data)), now())) known.set(m.key, m);
+				for (const m of readMoments(JSON.parse(String(e.data)), now())) {
+					// A single kind's new one (a newer release) replaces its older one.
+					if (isSingle(m.kind)) for (const [k, x] of known) if (x.kind === m.kind && k !== m.key) known.delete(k);
+					known.set(m.key, m);
+				}
 			} catch {
 				// not ours
 			}

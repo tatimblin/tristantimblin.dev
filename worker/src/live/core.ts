@@ -1,8 +1,11 @@
 // The site's moments without the Durable Object (do.ts): what's kept, what
-// a page is sent, and the workout moment built from its session.
+// a page is sent, and the workout and release moments built from their
+// tools' answers.
 
-import { MOMENTS, type MomentKind } from "@whois/chat-protocol/moments";
-import type { Widget } from "@whois/chat-protocol/cards";
+import { agoText, isSingle, MOMENTS, type MomentKind } from "@whois/chat-protocol/moments";
+import { stat, type Widget } from "@whois/chat-protocol/cards";
+import type { StatData } from "@whois/chat-protocol/cards/stat";
+import type { GithubReleases } from "@whois/domain/github";
 import { liftingWidget } from "../capabilities/lifting";
 import type { HevySession } from "../sources/hevy";
 
@@ -19,9 +22,41 @@ export type LiveMessage = { moments: (StoredMoment & { leftMs: number })[] };
 
 const holdOf = (kind: MomentKind) => (MOMENTS[kind] as { holdMs?: number }).holdMs ?? 0;
 
-/** The moments still alive at `now`, each with its time left. */
+/** The moments still alive at `now`, each with its time left, and its card
+ *  as of now (a release's "released 2 hours ago"). */
 export const alive = (ms: StoredMoment[], now: number) =>
-	ms.map((m) => ({ ...m, leftMs: m.at + holdOf(m.kind) - now })).filter((m) => m.leftMs > 0);
+	ms.map((m) => ({ ...m, widget: asOf(m, now), leftMs: m.at + holdOf(m.kind) - now })).filter((m) => m.leftMs > 0);
+
+/** What's kept once `m` is put: `m` in place of the same key, and of any
+ *  other of its kind when the kind is single (a newer release). */
+export const withMoment = (ms: StoredMoment[], m: StoredMoment) => [...ms.filter((x) => x.key !== m.key && !(isSingle(m.kind) && x.kind === m.kind)), m];
+
+/** A release card's caption: when it was published, as of `now`. */
+export const releasedCaption = (at: number, now: number) => `released ${agoText(now - at)}`;
+
+/** A moment's card as of `now`: a release's caption counts from when it was published. */
+function asOf(m: StoredMoment, now: number): Widget {
+	if (m.kind !== "release" || m.widget.kind !== "stat") return m.widget;
+	return stat.make({ ...(m.widget.data as StatData), caption: releasedCaption(m.at, now) });
+}
+
+/** The newest release's moment, while it was published under its hold
+ *  ago: its tag the headline, the repository the unit, its language, when,
+ *  linked to the release. Else null. */
+export function releaseMoment(r: GithubReleases["releases"][number] | undefined, now: number): StoredMoment | null {
+	const at = r ? Date.parse(r.publishedAt) : NaN;
+	if (!r || !Number.isFinite(at) || now - at >= MOMENTS.release.holdMs || at - now > 5 * 60_000) return null;
+	const widget = stat.make({
+		name: "github",
+		title: "GitHub · new release",
+		display: r.version,
+		unit: r.name,
+		...(r.language ? { items: [{ label: "language", value: r.language }] } : {}),
+		caption: releasedCaption(at, now),
+		href: r.url,
+	});
+	return { kind: "release", key: `release:${r.repo}@${r.tag}`, at: Math.min(at, now), widget };
+}
 
 /** A saved workout's moment, while it ended under its hold ago: its session
  *  card, without its title (where he trains stays his). Else null. */

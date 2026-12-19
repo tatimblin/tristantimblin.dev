@@ -4,10 +4,11 @@
 //
 // A private repository is stored as an opaque key, its visibility and its
 // language only: its name, owner and URL never reach D1. Its pull requests
-// aren't stored at all.
+// and releases aren't stored at all.
 
 import { chunks, type DB, type Statement } from "../db";
-import { client, type Gathered } from "./api";
+import { client, RELEASES, type Gathered, type StarRepo } from "./api";
+import { backfilled, isHis, storeReleases, type Release } from "./releases";
 
 export interface Deps {
 	token: string;
@@ -16,8 +17,27 @@ export interface Deps {
 
 /** Gathers every page, then stores it. Returns rows written and requests made. */
 export async function collect(db: DB, deps: Deps) {
-	const g = await client(deps.token, deps.fetch).gather();
-	return { rows: await store(db, g), requests: g.requests };
+	// The daily run hasn't backfilled yet (a webhook's row doesn't count): read further back, once.
+	const g = await client(deps.token, deps.fetch, { releases: (await backfilled(db)) ? RELEASES.recent : RELEASES.backfill }).gather();
+	const rows = await store(db, g);
+	// Every page of his public, non-fork repositories was read (api.ts
+	// throws otherwise): a release row of any other goes (made private,
+	// renamed, deleted). An empty list prunes nothing.
+	const repos = g.starRepos.filter((r) => r.nameWithOwner && r.isPrivate === false).map((r) => r.nameWithOwner!);
+	return { rows: rows + (await storeReleases(db, releasesOf(g.starRepos, g.viewer.login), { repos, backfilled: true })), requests: g.requests };
+}
+
+/** The published releases of the viewer's own public repositories: never
+ *  a draft, nor a private one's. */
+export function releasesOf(repos: StarRepo[], login: string): Release[] {
+	return repos.flatMap((r) => {
+		if (!r.nameWithOwner || !isHis(r.nameWithOwner, r.isPrivate, login)) return [];
+		return (r.releases?.nodes ?? []).flatMap((n) => {
+			const at = Date.parse(n?.publishedAt ?? "");
+			if (!n?.tagName || n.isDraft || !n.url?.startsWith("https://") || !Number.isFinite(at)) return [];
+			return [{ repo: r.nameWithOwner!, tag: n.tagName, name: n.name || null, url: n.url, publishedAt: Math.floor(at / 1000), lang: r.primaryLanguage?.name ?? null }];
+		});
+	});
 }
 
 const at = (iso: string) => Math.floor(Date.parse(iso) / 1000);

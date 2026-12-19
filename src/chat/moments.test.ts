@@ -4,6 +4,7 @@ import { FIRST_MS, QUIET_MS, SETTLE_MS, moments, pick, type Moment, type Moments
 const TRACK: Moment = { kind: "track", key: "track", at: 0 };
 const LIFT: Moment = { kind: "workout", key: "workout:a", at: 100 };
 const LIFT2: Moment = { kind: "workout", key: "workout:b", at: 200 };
+const RELEASE: Moment = { kind: "release", key: "release:tatimblin/dotgrid@v0.1.6", at: 300 };
 
 /** A page on a fake clock: sleeping moves the clock; `events` run when the
  *  clock passes a time (a moment coming or going, the visitor typing). */
@@ -62,6 +63,13 @@ describe("pick: which moment posts", () => {
 	test("under a higher rank still alive: it waits; once that's over, it posts", () => {
 		expect(pick([TRACK, LIFT], ["workout:a"])).toBeNull();
 		expect(pick([TRACK], ["workout:a"])).toBe(TRACK);
+	});
+	test("a release: over music, under a workout", () => {
+		expect(pick([TRACK, RELEASE], [])).toBe(RELEASE);
+		expect(pick([TRACK, RELEASE], ["track"])).toBe(RELEASE);
+		expect(pick([RELEASE, LIFT], [])).toBe(LIFT);
+		expect(pick([RELEASE, LIFT], ["workout:a"])).toBeNull();
+		expect(pick([TRACK, RELEASE], [RELEASE.key])).toBeNull();
 	});
 	test("an unknown kind ranks below them all", () => {
 		expect(pick([{ kind: "later", key: "x", at: 9 }, TRACK], [])).toBe(TRACK);

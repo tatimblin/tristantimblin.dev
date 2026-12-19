@@ -8,16 +8,17 @@
 // dropped on the next put.
 
 import { DurableObject } from "cloudflare:workers";
-import { alive, type LiveMessage, type StoredMoment } from "./core";
+import { alive, withMoment, type LiveMessage, type StoredMoment } from "./core";
 
 const KEY = "moments";
 
 export class Live extends DurableObject {
-	/** A moment happened (the same key again replaces it): kept while it's
-	 *  alive, and sent to every open page. One already over is dropped. */
+	/** A moment happened (the same key again replaces it, and a single
+	 *  kind's new one its older one): kept while it's alive, and sent to
+	 *  every open page. One already over is dropped. */
 	async put(m: StoredMoment): Promise<void> {
 		const stored = (await this.ctx.storage.get<StoredMoment[]>(KEY)) ?? [];
-		const now = alive([...stored.filter((x) => x.key !== m.key), m], Date.now());
+		const now = alive(withMoment(stored, m), Date.now());
 		await this.ctx.storage.put(KEY, now.map(({ leftMs: _, ...x }) => x));
 		const sent = now.find((x) => x.key === m.key);
 		if (!sent) return;

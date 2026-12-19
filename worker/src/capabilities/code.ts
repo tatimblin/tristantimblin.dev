@@ -1,18 +1,19 @@
 // Tristan's GitHub contribution calendar (commits, pull requests, issues and
 // reviews, private repositories counted but never named), one count a day,
 // through the Data Worker's github tools (src/sources/github.ts): one tool,
-// `code({ view, measure, period, weeks })`, five views.
+// `code({ view, measure, period, weeks })`, six views.
 //
 //   count      contributions, or days with any, this or last week or a rolling 7 or 30 days (tally@1, counts.ts)
 //   days       the last few calendar weeks day by day, busier days darker, and the streak (calendar@1)
 //   trend      contributions a week over the span, the busiest week (series@1)
 //   projects   the public repositories committed to on the most days lately (list@1)
 //   languages  public repositories' commits by language (stat@1)
+//   releases   his public repositories' GitHub releases, newest first (list@1)
 //
 // The Data Worker's `contributions` sums the last N days through the last
 // day stored, so a span that ends earlier is the difference of two sums.
-// Projects and languages are PUBLIC repositories only: the Data Worker
-// never names (nor counts there) a private one.
+// Projects, languages and releases are PUBLIC repositories only: the Data
+// Worker never names (nor counts there) a private one.
 
 import { z } from "zod";
 import { calendar, list, series, stat } from "@whois/chat-protocol/cards";
@@ -23,19 +24,24 @@ import type { StatData } from "@whois/chat-protocol/cards/stat";
 import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
 import { addDays, mondayOf } from "@whois/domain/time";
 import { count, mediumDate, shortDate } from "@whois/chat-protocol/format";
-import { githubContributions, githubDays, githubLanguages, githubProjects, githubStreaks } from "../sources/github";
+import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStreaks } from "../sources/github";
 import { compared, countFacts, countModel, countText, countWidget, mondayFor, soFar, weekWords, type Counted, type Say } from "./counts";
 
-export const VIEWS = ["count", "days", "trend", "projects", "languages"] as const;
+export const VIEWS = ["count", "days", "trend", "projects", "languages", "releases"] as const;
 type View = (typeof VIEWS)[number];
 
-/** The weeks each view but count takes, and its default. */
-const WEEKS_OF: Record<Exclude<View, "count">, { min: number; max: number; dflt: number }> = {
+/** The weeks each view but count takes, and its default: releases has
+ *  none, the latest RELEASES whenever they were. */
+const WEEKS_OF: Record<Exclude<View, "count">, { min: number; max: number; dflt: number | null }> = {
 	days: { min: 2, max: 8, dflt: 4 },
 	trend: { min: 4, max: 52, dflt: 52 },
 	projects: { min: 1, max: 12, dflt: 2 },
 	languages: { min: 1, max: 52, dflt: 52 },
+	releases: { min: 1, max: 52, dflt: null },
 };
+
+/** The releases the view lists with no window; with one, up to the list's 20. */
+const RELEASES = 10;
 
 /** His GitHub profile: where the cards link. */
 const PROFILE = "https://github.com/tatimblin";
@@ -349,6 +355,52 @@ async function languages(weeks: number, ctx: ToolContext): Promise<ViewResult | 
 	};
 }
 
+/** His public repositories' GitHub releases, newest first: the latest
+ *  RELEASES, or those in the last `weeks` weeks. */
+async function releases(weeks: number | null, ctx: ToolContext): Promise<ViewResult | None> {
+	const r = await ctx.load(githubReleases, weeks === null ? { limit: RELEASES } : { days: weeks * 7, limit: 20 });
+	const words = weeks === null ? null : windowWords(weeks);
+	if (!r.releases.length)
+		return words
+			? none(`I haven't published a release in the ${words}.`, "No card: no release of a public repository in the span. Private repositories are never named, so a release there doesn't show.", [weeks!])
+			: none("My GitHub release log is empty right now.", "No card: the Data Worker has no GitHub releases stored.");
+	const top = r.releases[0]!;
+	const oldest = r.releases.at(-1)!;
+	// Every release in the window, not just those listed.
+	const n = r.total;
+	const said = (x: { name: string; version: string }) => `${x.name} ${x.version}`;
+	return {
+		view: "releases",
+		card: {
+			kind: "list",
+			data: {
+				name: "github",
+				title: words ? `GitHub · releases, ${words}` : "GitHub · releases",
+				items: r.releases.map((x) => ({ label: `${shortDate(x.date)} · ${x.name}`, detail: x.version, href: x.url })),
+				caption: `${dates(r.from ?? oldest.date, words ? ctx.today : top.date)}${n > r.releases.length ? ` · latest ${count(r.releases.length)} of ${count(n)}` : ""}`,
+			},
+		},
+		text: words
+			? `I've published ${plural(n, "release", "releases")} in the ${words}, the latest ${said(top)} on ${shortDate(top.date)}.`
+			: `My latest release is ${said(top)}, on ${shortDate(top.date)}.`,
+		model: {
+			...(r.from ? { from: r.from } : {}),
+			total: n,
+			listed: r.releases.length,
+			releases: r.releases.map((x) => ({ date: x.date, repo: x.name, version: x.version, tag: x.tag, title: x.title, url: x.url, language: x.language, publishedAt: x.publishedAt })),
+			note: `His own public repositories' GitHub releases, newest first${words ? `, over the ${words}` : `: the latest ${RELEASES}, whenever they were`}. One a repository a day: a repository that tags several crates at once lists its own. version: the tag without a crate prefix. total: every release in the span (every one stored, without a window); listed: how many are shown. Private repositories never appear.`,
+		},
+		facts: [
+			n,
+			plural(n, "release", "releases"),
+			r.releases.length,
+			...(weeks ? [weeks, `${weeks} weeks`] : []),
+			...(r.from ? [r.from, shortDate(r.from)] : []),
+			...r.releases.flatMap((x) => [x.date, shortDate(x.date), x.name, x.version, x.tag, said(x), ...(x.title ? [x.title] : []), ...(x.language ? [x.language] : [])]),
+		],
+	};
+}
+
 type Input = { view: View; measure: Measure; period: Period; weeks: number | null };
 
 async function read(q: Input, ctx: ToolContext): Promise<Result> {
@@ -358,7 +410,8 @@ async function read(q: Input, ctx: ToolContext): Promise<Result> {
 	}
 	const range = WEEKS_OF[q.view];
 	if (q.weeks !== null && (q.weeks < range.min || q.weeks > range.max)) throw new ToolRefusal(`view "${q.view}" takes weeks from ${range.min} to ${range.max}, not ${q.weeks}.`);
-	const weeks = q.weeks ?? range.dflt;
+	if (q.view === "releases") return { view: q.view, ...(await releases(q.weeks, ctx)) } as Result;
+	const weeks = q.weeks ?? range.dflt!;
 	const r = await (q.view === "days" ? days : q.view === "trend" ? trend : q.view === "projects" ? projects : languages)(weeks, ctx);
 	return { view: q.view, ...r } as Result;
 }
@@ -372,6 +425,8 @@ const QUESTIONS: { label: string; input: { view: View; measure?: Measure; period
 	{ label: "what have you been coding on lately?", input: { view: "projects" } },
 	{ label: "what languages do you code in most?", input: { view: "languages" } },
 	{ label: "how much have you coded over the last year?", input: { view: "trend" } },
+	{ label: "what have you shipped lately?", input: { view: "releases" } },
+	{ label: "any new releases?", input: { view: "releases" } },
 	{ label: "how many GitHub contributions in the last 30 days?", input: { view: "count", measure: "contributions", period: "last_30_days" } },
 	{ label: "how many days were you active on GitHub last week?", input: { view: "count", measure: "days", period: "last_week" } },
 ];
@@ -381,20 +436,20 @@ export const codeCap = defineCapability({
 	topic: "how much he's been coding",
 	hint: "how many GitHub contributions I've made lately",
 	description:
-		'How much Tristan has been coding, from his GitHub contribution calendar (commits, pull requests, issues, reviews; private repositories counted, never named). view "count": contributions, or days with any (measure), this or last calendar week or a rolling last 7 or 30 days (period), with the busiest day; "days": the last few calendar weeks day by day (weeks 2 to 8, default 4), how consistent, and his streak; "trend": contributions a week (weeks 4 to 52, default 52, the last year), the busiest week; "projects": the public projects he\'s committed to on the most days lately (weeks 1 to 12, default 2); "languages": his public commits by language (weeks 1 to 52, default 52).',
+		'How much Tristan has been coding and what he\'s shipped, from GitHub (his contribution calendar: commits, pull requests, issues, reviews; private repositories counted, never named). view "count": contributions, or days with any (measure), this or last calendar week or a rolling last 7 or 30 days (period), with the busiest day; "days": the last few calendar weeks day by day (weeks 2 to 8, default 4), how consistent, and his streak; "trend": contributions a week (weeks 4 to 52, default 52, the last year), the busiest week; "projects": the public projects he\'s committed to on the most days lately (weeks 1 to 12, default 2); "languages": his public commits by language (weeks 1 to 52, default 52); "releases": what he\'s shipped, his public projects\' GitHub releases (versions) newest first, for "what have you shipped lately?" or "any new releases?" (weeks 1 to 52 for a window, default null: the latest 10).',
 	input: z
 		.object({
-			view: z.enum(VIEWS).default("count").describe('"count", "days" (day by day, consistency, streak), "trend" (a week at a time), "projects" (what he\'s coding on) or "languages".'),
+			view: z.enum(VIEWS).default("count").describe('"count", "days" (day by day, consistency, streak), "trend" (a week at a time), "projects" (what he\'s coding on), "languages" or "releases" (what he\'s shipped).'),
 			measure: z.enum(MEASURES).default("contributions").describe('count only: "contributions", or "days" (days with a contribution).'),
 			period: z
 				.enum(PERIODS)
 				.default("this_week")
 				.describe('count only, from today\'s date: "this_week" (Monday on), "last_week", or the rolling "last_7_days" or "last_30_days".'),
-			weeks: z.number().int().min(1).max(52).nullable().default(null).describe("every view but count: days 2 to 8, trend 4 to 52, projects 1 to 12, languages 1 to 52; null for the default."),
+			weeks: z.number().int().min(1).max(52).nullable().default(null).describe("every view but count: days 2 to 8, trend 4 to 52, projects 1 to 12, languages 1 to 52, releases 1 to 52; null for the default (releases: the latest, whenever)."),
 		})
 		.strict(),
 	trust: "own",
-	sources: [githubContributions, githubDays, githubStreaks, githubProjects, githubLanguages],
+	sources: [githubContributions, githubDays, githubStreaks, githubProjects, githubLanguages, githubReleases],
 	run: (input, ctx) => read(input, ctx),
 	toModel: (r) => (r ? (isCount(r) ? countModel(r) : "none" in r ? { view: r.view, card: null, note: r.note } : { view: r.view, ...(r.model as object) }) : null),
 	facts: (r) => (r ? (isCount(r) ? countFacts(r) : r.facts) : []),

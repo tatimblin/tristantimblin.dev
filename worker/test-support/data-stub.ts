@@ -6,7 +6,7 @@
 // The made-up life: gym on Tuesday (push), Wednesday (pull), Thursday
 // (shoulders and abs) and Saturday (legs), each saved by the next day; code
 // on weekdays, more on Monday, and nothing on weekends (to three public
-// repositories, GH_REPOS); a 2.5-mile, 15-minute
+// repositories, GH_REPOS), and a release now and then (GH_RELEASES); a 2.5-mile, 15-minute
 // Bay Wheels ride every Monday, Wednesday and Friday since the ride log began
 // on Sep 1, 2026; three films seen at AMC lately (the oldest with no poster
 // or IMDb id), Dune: Part Two twice and Avatar: The Way of Water once before
@@ -283,6 +283,39 @@ function githubLanguages(today: string, n: number) {
 		commits: [...by.values()].reduce((a, b) => a + b, 0),
 		languages: [...by].sort((a, b) => b[1] - a[1]).map(([language, commits]) => ({ language, commits })),
 	};
+}
+
+/** The stand-in's releases, days before today and the hour (UTC) each was
+ *  published: dotgrid 3 days back, sub-human 9, sonos-sdk 20 (its own tag
+ *  kept over sonos-api's, as data/src/github/releases.ts keeps it) and
+ *  dotgrid again 40. */
+const GH_RELEASES = [
+	{ ago: 3, hour: 19, repo: "tatimblin/dotgrid", tag: "v0.1.6", title: "v0.1.6", language: "JavaScript" },
+	{ ago: 9, hour: 22, repo: "tatimblin/sub-human", tag: "v0.8.0", title: "0.8.0: the row is a group chat", language: "Shell" },
+	{ ago: 20, hour: 18, repo: "tatimblin/sonos-sdk", tag: "sonos-sdk-v0.15.2", title: null, language: "Rust" },
+	{ ago: 40, hour: 17, repo: "tatimblin/dotgrid", tag: "v0.1.5", title: null, language: "JavaScript" },
+];
+
+/** github `releases({ limit, days })`: newest first. */
+function githubReleases(today: string, limit: number, days: number | null) {
+	const from = days === null ? null : addDays(today, -(days - 1));
+	const all = GH_RELEASES.map((r) => {
+		const date = addDays(today, -r.ago);
+		return {
+			date,
+			repo: r.repo,
+			name: r.repo.split("/")[1]!,
+			tag: r.tag,
+			version: r.tag.replace(/^sonos-sdk-/, ""),
+			title: r.title,
+			url: `https://github.com/${r.repo}/releases/tag/${r.tag}`,
+			language: r.language,
+			publishedAt: `${date}T${String(r.hour).padStart(2, "0")}:00:00.000Z`,
+		};
+	})
+		.filter((r) => from === null || r.date >= from);
+	const releases = all.slice(0, limit);
+	return { from, through: releases[0]?.date ?? null, total: all.length, releases };
 }
 
 /** Site visitors a day by weekday (Sun–Sat), counted from PV_SINCE. */
@@ -643,6 +676,7 @@ const TOOLS: Record<string, Tool> = {
 	"github.streaks": (_, today) => githubStreaks(today),
 	"github.projects": (i, today) => githubProjects(today, Number(i.days ?? 14), Number(i.limit ?? 5)),
 	"github.languages": (i, today) => githubLanguages(today, Number(i.days ?? 365)),
+	"github.releases": (i, today) => githubReleases(today, Number(i.limit ?? 10), i.days === undefined ? null : Number(i.days)),
 	...bikeTools(rideLog),
 	"amc.recent": (i, today) => {
 		const all = amcSeen(today);
@@ -681,6 +715,7 @@ const EMPTY: Record<string, Tool> = {
 	"github.streaks": () => ({ from: null, through: null, active: 0, contributions: 0, current: { days: 0 }, longest: null }),
 	"github.projects": () => ({ from: null, through: null, projects: [] }),
 	"github.languages": () => ({ from: null, through: null, commits: 0, languages: [] }),
+	"github.releases": (i, today) => ({ from: i.days === undefined ? null : addDays(today, -(Number(i.days) - 1)), through: null, total: 0, releases: [] }),
 	...bikeTools(() => []),
 	"amc.recent": () => ({ total: 0, films: [] }),
 	"amc.upcoming": () => ({ films: [] }),

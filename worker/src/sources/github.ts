@@ -4,7 +4,7 @@
 // are checked at the edge, and a field it drops fails the call (the
 // capability says it can't reach it) rather than a card.
 
-import { GithubContributions, GithubDays, GithubLanguages, GithubProjects, GithubStreaks } from "@whois/domain/github";
+import { GithubContributions, GithubDays, GithubLanguages, GithubProjects, GithubReleases, GithubStreaks } from "@whois/domain/github";
 import { defineRpc, RPC_TTL } from "../core/source";
 
 /** github `contributions({ days })`: the calendar over the last `days` days
@@ -22,3 +22,6 @@ export const githubProjects = defineRpc({ source: "github", tool: "projects", tt
 
 /** github `languages({ days })`: public repositories' commits by language. */
 export const githubLanguages = defineRpc({ source: "github", tool: "languages", ttlSeconds: RPC_TTL, parse: (raw) => GithubLanguages.parse(raw) });
+
+/** github `releases({ limit, days })`: his public repositories' releases, newest first. */
+export const githubReleases = defineRpc({ source: "github", tool: "releases", ttlSeconds: RPC_TTL, parse: (raw) => GithubReleases.parse(raw) });
