@@ -112,11 +112,12 @@
 	--wash-2: color-mix(in oklab, var(--whisper-ink) 7%, var(--whisper-paper));
 	--wash-3: color-mix(in oklab, var(--whisper-ink) 12%, var(--whisper-paper));
 
-	/* THE ACCENT. Links are the ink (underlined); the accent is the one lit
-	   thing. Type on it is black or white, whichever its lightness takes;
-	   under the pointer it leans toward the ink's pole (darker on a light
-	   paper, lighter on a dark one). */
-	--hyperlink: var(--whisper-ink);
+	/* THE ACCENT, the one lit thing. Links take it, a third of the way to
+	   the ink so they read as text on the paper (the chat keeps its links
+	   in ink: chat.css). Type on the accent is black or white, whichever its
+	   lightness takes; under the pointer it leans toward the ink's pole
+	   (darker on a light paper, lighter on a dark one). */
+	--hyperlink: color-mix(in oklab, var(--whisper-accent) 65%, var(--whisper-ink));
 	--accent: var(--whisper-accent);
 	--on-accent: oklch(from var(--accent) clamp(0, (0.65 - l) * 1000, 1) 0 0);
 	--accent-hover: color-mix(in oklab, var(--accent) 88%, var(--pole-ink));
