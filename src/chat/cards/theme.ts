@@ -42,16 +42,20 @@ const FACES = "Space Mono · DM Sans";
 
 type State = "active" | "past" | "static";
 
-/** One card on the page: its theme, its state (null until checked),
- *  whether a check has seen it yet and whether it was ever on the page. */
+/** One card on the page: the theme it shows, the theme it keeps (`own`:
+ *  the one its answer drew, or the visitor's edit on it), its state (null
+ *  until checked), whether a check has seen it yet and whether it was ever
+ *  on the page. */
 interface Sheet {
 	root: HTMLElement;
 	theme: Theme;
+	own: Theme;
 	state: State | null;
 	checked: boolean;
 	attached: boolean;
 	show(state: State): void;
-	/** Takes the page's theme as its own and becomes the active card. */
+	/** Shows the page's theme and becomes the active card, for as long as
+	 *  no other card holds it; its own theme stays, for when it's past. */
 	adopt(t: Theme): void;
 }
 
@@ -185,11 +189,15 @@ function drawTheme(d: ThemeData): HTMLElement {
 	const sheet: Sheet = {
 		root,
 		theme: d.theme,
+		own: d.theme,
 		state: null,
 		checked: false,
 		attached: false,
 		show,
 		adopt(t) {
+			// Not kept: a theme from elsewhere (often the next answer's,
+			// heard on the session's socket before its card is drawn)
+			// mustn't become this card's.
 			sheet.theme = t;
 			if (sheet.state === "active") fill(t);
 			else show("active");
@@ -200,7 +208,7 @@ function drawTheme(d: ThemeData): HTMLElement {
 	/** Asks the page for `next`, made readable: this card shows it (the hex
 	 *  snapping if its contrast was fixed), then the page does. */
 	const ask = (next: Theme) => {
-		sheet.theme = fixContrast(next).theme;
+		sheet.theme = sheet.own = fixContrast(next).theme;
 		fill(sheet.theme);
 		editTheme(sheet.theme);
 	};
@@ -208,6 +216,8 @@ function drawTheme(d: ThemeData): HTMLElement {
 	/** The card in `state`, built afresh, then filled with its theme. */
 	function show(state: State) {
 		if (state === sheet.state) return;
+		// Only the active card shows a theme not its own (one it adopted).
+		if (state !== "active") sheet.theme = sheet.own;
 		sheet.state = state;
 		root.dataset.state = state;
 		const editing = state === "active";
@@ -270,7 +280,7 @@ function drawTheme(d: ThemeData): HTMLElement {
 		if (d.shared) foot.push(h("span", { class: "chat-theme__lasts" }, SHARED_FOR));
 		if (state === "past") {
 			const restore = h("button", { class: "chat-theme__restore", type: "button" }, "↺ restore");
-			restore.addEventListener("click", () => editTheme(sheet.theme));
+			restore.addEventListener("click", () => editTheme(sheet.own));
 			foot.push(restore);
 		}
 		box.replaceChildren(
