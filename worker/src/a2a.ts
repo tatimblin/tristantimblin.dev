@@ -120,7 +120,7 @@ export async function a2a(req: Request, env: Env, converse: (a: Asked) => Promis
 			messageId: crypto.randomUUID(),
 			contextId,
 			parts: [{ kind: "text", text: words.text() || "…" }, ...parts],
-			metadata: { ...(stub ? { link: `${site}/chat/?${SESSION_PARAM}=${contextId}` } : {}), ...(view ? { session: view } : {}) },
+			metadata: { ...(stub ? { link: `${site}/?${SESSION_PARAM}=${contextId}` } : {}), ...(view ? { session: view } : {}) },
 		},
 	});
 }

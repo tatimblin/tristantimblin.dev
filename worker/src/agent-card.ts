@@ -22,7 +22,7 @@ export function agentCardBody(site = SITE_ORIGIN) {
 		preferredTransport: "JSONRPC",
 		version: "1.0.0",
 		provider: { organization: "Tristan Timblin", url: `${home}/` },
-		documentationUrl: `${home}/chat/`,
+		documentationUrl: `${home}/`,
 		capabilities: { streaming: false, pushNotifications: false, stateTransitionHistory: false },
 		defaultInputModes: ["text/plain"],
 		defaultOutputModes: ["text/plain", "application/json"],

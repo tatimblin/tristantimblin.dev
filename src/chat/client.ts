@@ -1,4 +1,4 @@
-// The /chat page (src/pages/chat.astro): a quiet terminal on paper. The
+// The chat, the home page (src/pages/index.astro): a quiet terminal on paper. The
 // prompt line is a real form (input.ts) under the intro, the suggestions
 // sit under it (the opening's, built into the page, ChatElements.opening, so
 // it asks nothing first), and each question is a turn in a role="log"
@@ -47,7 +47,7 @@ export const isClear = (q: string) => q.trim().toLowerCase() === CLEAR;
 export const P10K = "p10k";
 export const isP10k = (q: string) => q.trim().toLowerCase() === P10K;
 
-/** The opening's suggestions, from the page's JSON (chat.astro). */
+/** The opening's suggestions, from the page's JSON (index.astro). */
 function openingSuggestions(opening: HTMLElement): SuggestEvent | null {
 	try {
 		const e = parseEvent(JSON.parse(opening.textContent ?? ""));

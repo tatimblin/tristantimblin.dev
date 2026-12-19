@@ -1,4 +1,4 @@
-// The writing tray on /chat: unseen until it's opened, then a sheet over
+// The writing tray on the chat (/): unseen until it's opened, then a sheet over
 // the chat on two kinds of page (ChatTrayLayout): the writing index,
 // /chat/writing/, and a post, /chat/<slug>/. A quote card's link goes
 // straight to the post, `/chat/<slug>/?q=<the line>#<section>`; same-origin,
@@ -10,15 +10,15 @@
 // index's link replaces it in history, so the post closes to the chat.
 //
 // The moves are told apart by their two ends alone, never by history state:
-// /chat → a tray page is the tray coming UP from the foot of the screen, and a tray page →
-// /chat is it going DOWN to it. `data-sheet-motion` = up | down on <html>
+// the chat → a tray page is the tray coming UP from the foot of the screen, and a tray page →
+// the chat is it going DOWN to it. `data-sheet-motion` = up | down on <html>
 // picks the view transition's animation for those moves only
 // (src/chat/chat.css); every other navigation keeps the site's crossfade.
 // It's set on the page being left before the view transition captures it
 // (`astro:before-preparation`), and on the arriving document on the swap,
 // which copies the new document's root attributes.
 //
-// Loaded by both ends (page.ts on /chat, tray.ts on the tray's pages), and
+// Loaded by both ends (page.ts on the chat, tray.ts on the tray's pages), and
 // nowhere else: it imports nothing of the router, so no other page pays for
 // it.
 
@@ -36,7 +36,7 @@ export const articleSlug = (path: string) => (isWriting(path) ? null : (ARTICLE.
 /** Whether a path is one of the open tray's pages. */
 export const isTray = (path: string) => isWriting(path) || articleSlug(path) !== null;
 /** Whether a path is the chat. */
-export const isChat = (path: string) => /^\/chat\/?$/.test(path);
+export const isChat = (path: string) => path === "/";
 
 /** The post in the tray over the chat, at the section, carrying the line to
  *  find (`?q=`); null for a slug that isn't one. */
@@ -93,11 +93,11 @@ export function chatBehind(): number | null {
 }
 
 /** Closes the tray: back through history to the chat it came up
- *  over, as left; else (loaded directly) on to /chat/ as a link. */
+ *  over, as left; else (loaded directly) on to the chat, /, as a link. */
 export function closeTray() {
 	const n = chatBehind();
 	if (n) history.go(-n);
-	else followLink("/chat/");
+	else followLink("/");
 }
 
 /** Marks the tray's moves on both pages, and notes each tray entry's way

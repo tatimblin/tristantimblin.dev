@@ -8,7 +8,7 @@
 // carried over live and dimmed (`[data-sheet-backdrop]`, filled by
 // src/chat/page.ts on the move up), or, loaded directly, the chat's ground.
 // The tray scrolls inside itself, so the gap stays while it's read. Its bar
-// holds the drag handle and the ×, a real link back to /chat/. The scrim
+// holds the drag handle and the ×, a real link back to the chat, /. The scrim
 // over the chat closes it on a tap.
 //
 // Each page counts under, and is canonical to, its /txt twin (`hitPath`,
@@ -35,7 +35,7 @@ const layout = Astro.props;
 	<div class="chat-sheet" data-sheet>
 		<div class="chat-sheet__bar" data-sheet-bar>
 			<span class="chat-sheet__handle" aria-hidden="true"></span>
-			<IconButton as="a" href="/chat/" size="sm" class="chat-sheet__close" aria-label="Back to the chat" data-sheet-close>
+			<IconButton as="a" href="/" size="sm" class="chat-sheet__close" aria-label="Back to the chat" data-sheet-close>
 				<Icon name="clear" />
 			</IconButton>
 		</div>

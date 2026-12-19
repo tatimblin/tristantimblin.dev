@@ -73,8 +73,9 @@ export default defineConfig({
 		mdx(),
 		// Keep noindex pages out of the sitemap: the /txt tag lists (thin
 		// archive — /txt and the posts carry the content), and the
-		// workbench, /design-system, the /chat skeleton, the 2026 homepage, and
-		// unlisted posts.
+		// workbench, /design-system, the chat's tray pages (/chat/<slug>/ and
+		// /chat/writing/, canonical to /txt), the 2026 homepage, and unlisted
+		// posts.
 		sitemap({
 			filter: (page) => {
 				const { pathname } = new URL(page);

@@ -64,9 +64,9 @@ and `/txt` read at build time; counts under 10 are not shown.
   `bunx astro dev` under Node). Do **not** use
   `bunx --bun astro dev` — it crashes the HMR WebSocket.
 
-## /chat — the /ask Worker
+## The chat (/) — the /ask Worker
 
-`/chat` (`src/pages/chat.astro`, client in `src/chat/`) is a terminal that
+The home page (`src/pages/index.astro`, client in `src/chat/`) is a terminal that
 asks the **/ask Worker** (`worker/`, `tristantimblin-ask`) and draws the
 NDJSON events it streams back; the page runs no capability itself, and its
 opening is `src/data/chat-opening.json`, written from the Worker's registry

@@ -1,9 +1,9 @@
 // The open tray (ChatTrayLayout: the writing index, /chat/writing/, or a
 // post, /chat/<slug>/): the ways it closes to the chat: the ×
-// (a real link to /chat/), Esc, a tap on the scrim, and a drag down on the
+// (a real link to the chat, /), Esc, a tap on the scrim, and a drag down on the
 // bar. A tray that came up over the chat closes back through history to it,
 // so the chat comes back as left (page.ts); one loaded directly goes to
-// /chat/ as a link.
+// the chat, /, as a link.
 //
 // Every one of them is a listener on the document, bound once (booted by
 // /chat's own script as well as the tray's, so they're there before the
@@ -47,7 +47,7 @@ export function bootTray() {
 			if (!at || !openTray()) return;
 			if (at.closest("[data-sheet-scrim]")) return closeTray();
 			if (!plainClick(e)) return;
-			// Otherwise the link's own way: the router's move to /chat/.
+			// Otherwise the link's own way: the router's move to the chat, /.
 			if (at.closest("[data-sheet-close]") && chatBehind()) {
 				e.preventDefault();
 				closeTray();

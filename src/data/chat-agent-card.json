@@ -8,7 +8,7 @@
 		"organization": "Tristan Timblin",
 		"url": "https://tristantimblin.dev/"
 	},
-	"documentationUrl": "https://tristantimblin.dev/chat/",
+	"documentationUrl": "https://tristantimblin.dev/",
 	"capabilities": {
 		"streaming": false,
 		"pushNotifications": false,

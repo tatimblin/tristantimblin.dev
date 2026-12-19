@@ -7,7 +7,7 @@ import { PRESETS, themeVars } from "@whois/chat-protocol/theme";
 import { test, expect, type Page } from "./fixtures/test";
 
 /**
- * THE /chat TRANSCRIPT (src/pages/chat.astro, src/chat/). The opening is
+ * THE CHAT TRANSCRIPT, at / (src/pages/index.astro, src/chat/). The opening is
  * built into the page. Every question goes to the stub /ask Worker that
  * playwright.config.ts starts (worker/evals/stub.ts, the AI off): the
  * Worker's own request handling on the site's data, so the suggestions
@@ -34,15 +34,17 @@ const latestPost = () => {
 	return index.filter((e) => e.kind === "txt" && !e.unlisted).sort((a, b) => (a.date < b.date ? 1 : -1))[0]!;
 };
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The chat's address, the home page, with nothing after it. */
+const HOME = /^https?:\/\/[^/]+\/$/;
 
 /** The opening's suggestions bar: there once the page has started. */
 const suggestBar = (page: Page) => page.getByRole("navigation", { name: "Suggested questions" });
 
-/** Opens /chat and waits for it to start: the suggestions drawn, the log
+/** Opens the chat (/) and waits for it to start: the suggestions drawn, the log
  *  not busy. */
 async function open(page: Page) {
 	await page.route(SSE, (route) => route.abort());
-	await page.goto("/chat/");
+	await page.goto("/");
 	await expect(suggestBar(page).getByRole("button").first()).toBeVisible({ timeout: 15_000 });
 	await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 }
@@ -145,7 +147,7 @@ const SKELETONS = [{ key: "film@1", field: "date", value: "2026-11-21" }].map(({
 	return { kind: kind!, v: Number(v), data, text: CARDS.get(key)!.text(data as never), ...rest };
 });
 
-test.describe("/chat", () => {
+test.describe("the chat (/)", () => {
 	test.beforeEach(async ({ page }) => {
 		await page.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
 	});
@@ -1097,11 +1099,11 @@ test.describe("/chat", () => {
 
 	test("a new tab starts a new conversation", async ({ page, context }) => {
 		await page.route(SSE, (route) => route.abort());
-		await page.goto("/chat/");
+		await page.goto("/");
 		await page.evaluate(() => sessionStorage.setItem("chat-state", JSON.stringify({ v: 1 })));
 		const other = await context.newPage();
 		await other.route(SSE, (route) => route.abort());
-		await other.goto("/chat/");
+		await other.goto("/");
 		expect(await other.evaluate(() => sessionStorage.getItem("chat-state"))).toBeNull();
 	});
 
@@ -1216,7 +1218,7 @@ test.describe("/chat", () => {
 			expect(look.shadow).not.toBe("none");
 
 			await page.goBack();
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			await expect(page.locator("html")).toHaveAttribute("data-sheet-motion", "down");
 			await expect(sheet(page)).toHaveCount(0);
 			await expect(card(page)).toBeVisible();
@@ -1235,7 +1237,7 @@ test.describe("/chat", () => {
 			await cardLink(page).click();
 			await expect(sheet(page)).toBeVisible();
 			await back(page).click();
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			await expect(card(page)).toBeVisible();
 
 			await page.goForward();
@@ -1243,7 +1245,7 @@ test.describe("/chat", () => {
 			await expect(page.locator("html")).toHaveAttribute("data-sheet-found", "found");
 			expect(await marked(page)).toBe(LINE);
 			await page.keyboard.press("Escape");
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			await expect(card(page)).toBeVisible();
 		});
 
@@ -1258,7 +1260,7 @@ test.describe("/chat", () => {
 			await expect(turns(page).last().locator(".chat-text").last()).toHaveText(long);
 		});
 
-		test("loaded directly (or reloaded) the sheet is a page of its own: the line marked, the post's canonical, counted as the post; × goes to /chat", async ({ page }) => {
+		test("loaded directly (or reloaded) the sheet is a page of its own: the line marked, the post's canonical, counted as the post; × goes to the chat", async ({ page }) => {
 			await page.route(SSE, (route) => route.abort());
 			await page.goto(SHEET);
 			await expect(sheet(page)).toBeVisible();
@@ -1271,7 +1273,7 @@ test.describe("/chat", () => {
 			await page.reload();
 			expect(await marked(page)).toBe(LINE);
 			await back(page).click();
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			await expect(suggestBar(page).getByRole("button").first()).toBeVisible({ timeout: 15_000 });
 		});
 
@@ -1372,7 +1374,7 @@ test.describe("/chat", () => {
 			await expect(page.locator("html")).not.toHaveAttribute("data-astro-transition", /.*/);
 		}
 
-		test("closed, nothing of it shows on /chat, at a desktop's width or a phone's", async ({ page }) => {
+		test("closed, nothing of it shows on the chat, at a desktop's width or a phone's", async ({ page }) => {
 			for (const width of [1280, 390]) {
 				await page.setViewportSize({ width, height: 844 });
 				await open(page);
@@ -1423,7 +1425,7 @@ test.describe("/chat", () => {
 
 			// The post replaced the index: Back is the chat.
 			await page.goBack();
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "down");
 			await expect(sheet(page)).toHaveCount(0);
 			await closed(page);
@@ -1439,7 +1441,7 @@ test.describe("/chat", () => {
 			await rows(page).first().click();
 			await expect(page.locator(".post__prose")).toBeVisible();
 			await page.getByRole("link", { name: "Back to the chat" }).click();
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			await closed(page);
 			expect(await kept(page)).toBe(true);
 			await expect(suggestBar(page).getByRole("button").first()).toBeVisible();
@@ -1447,7 +1449,7 @@ test.describe("/chat", () => {
 			await rows(page).first().click();
 			await expect(page.locator(".post__prose")).toBeVisible();
 			await page.keyboard.press("Escape");
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			expect(await kept(page)).toBe(true);
 		});
 
@@ -1456,7 +1458,7 @@ test.describe("/chat", () => {
 			await toIndex(page);
 			await expect(sheet(page)).toBeVisible();
 			await page.keyboard.press("Escape");
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			await settled(page, false);
 
 			await toIndex(page);
@@ -1464,7 +1466,7 @@ test.describe("/chat", () => {
 
 			// A tap on the scrim, above the tray.
 			await page.mouse.click(10, 10);
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			await settled(page, false);
 
 			// A drag down on the bar.
@@ -1475,7 +1477,7 @@ test.describe("/chat", () => {
 			await page.mouse.down();
 			await page.mouse.move(bar.x + bar.width / 2, bar.y + 200, { steps: 5 });
 			await page.mouse.up();
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			await closed(page);
 		});
 
@@ -1490,19 +1492,19 @@ test.describe("/chat", () => {
 			await toIndex(page);
 			await expect(sheet(page)).toBeVisible();
 			await page.keyboard.press("Escape");
-			await expect(page).toHaveURL(/\/chat\/$/, { timeout: 3000 });
+			await expect(page).toHaveURL(HOME, { timeout: 3000 });
 			await settled(page, false);
 			await toIndex(page);
 			await settled(page, true);
 			await rows(page).first().click();
 			await expect(page.locator(".post__prose")).toBeVisible();
 			await page.getByRole("link", { name: "Back to the chat" }).click();
-			await expect(page).toHaveURL(/\/chat\/$/, { timeout: 3000 });
-			// Back, not a new entry: the history before /chat is the test's own start.
+			await expect(page).toHaveURL(HOME, { timeout: 3000 });
+			// Back, not a new entry: the history before the chat is the test's own start.
 			await closed(page);
 		});
 
-		test("loaded directly: the index over the chat's ground, canonical to /txt/, counted as /txt/; × goes to /chat", async ({ page }) => {
+		test("loaded directly: the index over the chat's ground, canonical to /txt/, counted as /txt/; × goes to the chat", async ({ page }) => {
 			await page.route(SSE, (route) => route.abort());
 			await page.goto("/chat/writing/");
 			await expect(sheet(page)).toBeVisible();
@@ -1511,7 +1513,7 @@ test.describe("/chat", () => {
 			await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tristantimblin.dev/txt/");
 			await expect(page.locator('meta[name="hit-path"]')).toHaveAttribute("content", "/txt/");
 			await page.getByRole("link", { name: "Back to the chat" }).click();
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			await expect(suggestBar(page).getByRole("button").first()).toBeVisible({ timeout: 15_000 });
 		});
 
@@ -1525,7 +1527,7 @@ test.describe("/chat", () => {
 			await rows(page).first().click();
 			await expect(page.locator(".post__prose")).toBeVisible();
 			await page.keyboard.press("Escape");
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 			await closed(page);
 		});
 
@@ -1558,7 +1560,7 @@ test.describe("/chat", () => {
 			await expect(card.locator(".chat-theme__token")).toHaveText(["paper", "ink", "accent", "soft", "line", "prompt"]);
 			await expect(page.locator("html")).toHaveAttribute("data-look", "dark");
 			expect(await themeVar(page)).toBe(PRESETS.night.paper);
-			await expect(page).toHaveURL(/\/chat\/\?s=[A-Za-z0-9_-]{22}$/);
+			await expect(page).toHaveURL(/^https?:\/\/[^/]+\/\?s=[A-Za-z0-9_-]{22}$/);
 			// The paper itself changed, from the tokens.
 			await expect.poll(() => page.locator(".chat-page").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(16, 19, 26)");
 			// Someone else with the link sees it too.
@@ -1588,13 +1590,13 @@ test.describe("/chat", () => {
 			await ready(page);
 			await askTyped(page, "clear");
 			await expect.poll(() => themeVar(page)).toBe(PRESETS.paper.paper);
-			await expect(page).toHaveURL(/\/chat\/$/);
+			await expect(page).toHaveURL(HOME);
 		});
 
 		test("a link to a session that has expired (or never was) opens on paper, without the ?s", async ({ page }) => {
 			await page.route(SSE, (route) => route.abort());
-			await page.goto("/chat/?s=AAAAAAAAAAAAAAAAAAAAAA");
-			await expect(page).toHaveURL(/\/chat\/$/, { timeout: 15_000 });
+			await page.goto("/?s=AAAAAAAAAAAAAAAAAAAAAA");
+			await expect(page).toHaveURL(HOME, { timeout: 15_000 });
 			expect(await themeVar(page)).toBe(PRESETS.paper.paper);
 		});
 
@@ -1896,7 +1898,7 @@ test.describe("/chat", () => {
 	});
 
 	test("first paint: the input with its placeholder, the opening's comment and five suggestions, no emoji", async ({ page }) => {
-		await page.goto("/chat/");
+		await page.goto("/");
 		await expect(input(page)).toBeVisible();
 		await expect(input(page)).toHaveAttribute("placeholder", "Ask about my rides, music, movies, writing…");
 		await expect(page.locator(".chat-intro-line")).toHaveText("# things people ask");
@@ -1967,4 +1969,20 @@ test.describe("/chat", () => {
 		expect(card.skills.map((s) => s.id)).toEqual(expect.arrayContaining(["rides", "now_playing", "writing", "set_theme"]));
 		expect(card.skills.find((s) => s.id === "set_theme")!.tags).toContain("write");
 	});
+});
+
+// The chat moved from /chat/ to /. Only Cloudflare Pages reads public/_redirects
+// (astro preview doesn't), so this reads the rules: /chat and /chat/ go home,
+// exactly, and the tray's pages under /chat/ match nothing. Pages keeps the
+// query string on a redirect (/gallery/?s=x → /?s=x in production), so an old
+// session link, /chat/?s=<id>, still opens its session.
+test("/chat and /chat/ redirect to /, and nothing else under /chat/ does", () => {
+	const rules = readFileSync("public/_redirects", "utf8")
+		.split("\n")
+		.filter((l) => l.trim() && !l.startsWith("#"))
+		.map((l) => l.trim().split(/\s+/));
+	const to = (path: string) => rules.find(([from]) => from === path || (from!.endsWith("*") && path.startsWith(from!.slice(0, -1))));
+	expect(to("/chat")).toEqual(["/chat", "/", "301"]);
+	expect(to("/chat/")).toEqual(["/chat/", "/", "301"]);
+	for (const path of ["/chat/subhumans/", "/chat/writing/"]) expect(to(path), path).toBeUndefined();
 });

@@ -23,7 +23,7 @@ describe("A2A", () => {
 		expect(result.role).toBe("agent");
 		expect(result.parts[0]).toEqual({ kind: "text", text: "Switched to matcha. It stays on this link for 24 hours." });
 		expect(result.parts[1]!.data!.kind).toBe("theme");
-		expect(result.metadata.link).toBe(`https://tristantimblin.dev/chat/?s=${result.contextId}`);
+		expect(result.metadata.link).toBe(`https://tristantimblin.dev/?s=${result.contextId}`);
 		expect(result.metadata.session!.view.theme.name).toBe("matcha");
 		expect(records.get(result.contextId)?.view.theme.name).toBe("matcha");
 		// The session keeps the agent's conversation.

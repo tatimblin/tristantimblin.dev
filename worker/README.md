@@ -1,7 +1,7 @@
 # /ask Worker
 
 A Cloudflare Worker that answers questions about Tristan for the
-[`/chat/`](../src/pages/chat.astro) page. It streams NDJSON events,
+chat at [`/`](../src/pages/index.astro). It streams NDJSON events,
 protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `doodle`,
 `suggest`, `limit`, `error`, `state`, `note`, `done`; a `doodle` is one of
 Tristan's drawings, slapped on the widget its `target` names), from the shared core in `src/core/`. The zod schemas in
@@ -106,7 +106,7 @@ call goes to the one that takes its values.
   quote that isn't is refused with the reason (an `is_error` result, the
   model may fix it: a turn that calls writing or quote has one more round).
   Each becomes a `quote@2` card: the words, from the post's title and date,
-  its footer a real link to the passage. On /chat a click moves to the post
+  its footer a real link to the passage. On the chat a click moves to the post
   as a sheet over the chat, the line highlighted (`src/chat/sheet.ts`);
   Back returns to the chat as it was left (`src/chat/page.ts`). Anything a
   reply puts in quotation marks must be in one source word for word, every
@@ -144,9 +144,9 @@ is production's for a deploy and plain `wrangler dev`, and
 `http://127.0.0.1:4321` under `wrangler dev --env local`, which needs that
 site running for the posts index.
 
-The `/chat` page runs no capability itself: every answer comes from this
+The chat page (`/`) runs no capability itself: every answer comes from this
 Worker. Its opening (heading, words, first suggestions) is built into the
-page at build time from the same registry (`src/pages/chat.astro`). Test
+page at build time from the same registry (`src/pages/index.astro`). Test
 doubles (the fake model stream, the Data Worker stub, `testLoader`) live in
 `test-support/`.
 
@@ -488,7 +488,7 @@ binding, which does (`wrangler login`). Then point the page at it,
 restarting the site with:
 
 ```sh
-PUBLIC_ASK_URL=http://127.0.0.1:8787 bun run dev -- --host 127.0.0.1   # open http://127.0.0.1:4321/chat/
+PUBLIC_ASK_URL=http://127.0.0.1:8787 bun run dev -- --host 127.0.0.1   # open http://127.0.0.1:4321/
 ```
 
 Without `PUBLIC_ASK_URL` (or if the Worker can't be reached) every question
@@ -552,7 +552,7 @@ bunx wrangler@4 dev --env local --ip 127.0.0.1 \
    Worker changes only when deployed by hand (step 1). Data never needs a
    Worker deploy.
 
-Until steps 1 to 5 are done, `/chat` answers nothing but its opening: every
+Until steps 1 to 5 are done, the chat (`/`) answers nothing but its opening: every
 question is told the server couldn't be reached.
 
 ## Evals
