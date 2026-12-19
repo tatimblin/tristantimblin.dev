@@ -181,10 +181,8 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  tree line's `name` (or `source`): each verb's args as its input, and
 	 *  back. */
 	verbs?: { [V in keyof VerbArgs]?: Verb<I, VerbArgs[V]> };
-	/** The model's own tool for it, when its input is more than the model
-	 *  calls it with (views moved to a verb): a narrower input, its calls
-	 *  parsed by it, then by `input`; false for no tool of its own. */
-	tool?: Input | false;
+	/** False for no tool of its own: the model reaches it through `verbs`. */
+	tool?: false;
 	/** A retired tool whose calls, kept in earlier turns, replay as this
 	 *  one's (configure_prompt's, as set_theme's): its name, and its input
 	 *  as this one's. */
@@ -503,9 +501,9 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		e.issues.slice(0, 4).map((i) => `${i.path.join(".") || "input"}: ${cleanLine(i.message, { collapse: true }).slice(0, 100)}`).join("; ").slice(0, 300);
 
 	/** A model's tool call as the capability call it runs: a verb's through
-	 *  its source's mapping, a capability's own tool through its `tool`; then
-	 *  parsed by the capability's input. Or why it doesn't fit, for the model
-	 *  to fix next round; null for no such tool. Never throws. */
+	 *  its source's mapping, then parsed by the capability's input. Or why it
+	 *  doesn't fit, for the model to fix next round; null for no such tool.
+	 *  Never throws. */
 	function use(tool: string, raw: unknown, today: string, id?: string): { call: ToolCall } | { error: string } | null {
 		const verb = verbOf(tool);
 		let cap = caps.get(tool);
@@ -543,17 +541,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 				throw e;
 			}
 		} else if (!cap || cap.tool === false) return null;
-		else if (cap.tool) {
-			const t = cap.tool.safeParse(raw ?? {});
-			if (!t.success) {
-				// A view that moved to a verb says where it went.
-				const whole = call(cap.name, raw, today);
-				const moved = whole && toolUse(whole);
-				const to = moved && moved.name !== cap.name ? `; ask it as ${moved.name}(${JSON.stringify(moved.input)})` : "";
-				return { error: `${issues(t.error)}${to}` };
-			}
-			raw = t.data;
-		}
 		const r = inputOf(cap, today).safeParse(raw ?? {});
 		if (!r.success) return { error: issues(r.error) };
 		return { call: { name: cap.name, input: r.data as Record<string, unknown>, ...(id ? { id } : {}) } };
@@ -569,8 +556,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 
 	/** A stored call as the model would make it now, for replaying an
 	 *  earlier turn (`use` in reverse): a verb's when one claims it (a call
-	 *  stored before it moved, too), else the capability's tool with only
-	 *  its fields. Null for a tool there is no more of: left out. */
+	 *  stored before it moved, too), else the capability's own tool. Null
+	 *  for a tool there is no more of: left out. */
 	function toolUse(c: ToolCall): ToolCall | null {
 		if (c.name === DECLINE_TOOL.name) return c;
 		const heir = capabilities.find((x) => x.was?.name === c.name);
@@ -581,10 +568,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 			const args = v.by.get(sourceOf(cap))?.includes(cap) ? cap.verbs![v.name]!.out(c.input as never) : null;
 			if (args) return { name: v.name, input: { source: sourceOf(cap), ...args }, ...(c.id ? { id: c.id } : {}) };
 		}
-		if (cap.tool === false) return null;
-		if (!cap.tool) return c;
-		const keep = cap.tool.shape;
-		return { ...c, input: Object.fromEntries(Object.entries(c.input).filter(([k]) => k in keep)) };
+		return cap.tool === false ? null : c;
 	}
 
 
@@ -795,7 +779,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	 *  its sentence, then a line a source. */
 	function tools(today: string) {
 		const defs = [
-			...capabilities.flatMap((c) => (c.tool === false ? [] : [{ name: c.name, description: c.description, input_schema: toolSchema(c.tool ?? inputOf(c, today)) }])),
+			...capabilities.flatMap((c) => (c.tool === false ? [] : [{ name: c.name, description: c.description, input_schema: toolSchema(inputOf(c, today)) }])),
 			...verbs.map((v) => ({
 				name: v.name,
 				description: [VERBS[v.name].description, ...[...v.by].flatMap(([source, cs]) => cs.map((c) => line(source, c.verbs![v.name]!)))].join("\n"),

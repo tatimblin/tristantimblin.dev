@@ -26,8 +26,9 @@ by group). A capability's `verbs` map each one's args to its input and
 back (stored calls replay as the verb), and declare the sorts, metrics,
 `by` values and periods each answers (`takes`: the verb's enums are their
 union; another is refused naming these) and whether it takes a month or
-year by name (`named`); `tool` narrows its own tool to what's left
-(`false`: none, as rides', code's, movies', softball's and readers'). A
+year by name (`named`); `tool: false` leaves it no tool of its own (every
+source's capability: rides, music, lifting, code, movies, softball and
+readers). A
 source may be several capabilities (`source`: music's history tools); a
 call goes to the one that takes its values.
 
@@ -38,13 +39,12 @@ call goes to the one that takes its values.
   question: `lately` (how it's going and how consistent, `stats` workouts
   by day), `today` (today's workout once saved, else that weekday's usual,
   `now`), `session` (`list` newest, one), `focus` (`stats` focus by group or
-  region), `progress` (`stats` e1rm by week; one lift, `find`). Its own tool
-  is left only for a number of weeks no period says.
+  region), `progress` (`stats` e1rm by week; one lift, `find`).
 - **music history** (`music_wrapped`, `music_stats`, `music_moments`, partOf
   now_playing, the source music): a year wrapped (`stats` wrapped), plays
   (`stats` plays), a top (`list` top_artists, top_songs, top_albums), the
-  year's moments (`list` moments, or one kind by name: streaks, …). `music_stats` keeps its own
-  tool for first and last plays and one artist or song's top or count.
+  year's moments (`list` moments, or one kind by name: streaks, …). One
+  artist or song, and first and last plays, aren't asked: the shrug.
 - **code**: GitHub contributions or active days in a week or a rolling 7 or
   30 days, a `tally@1` card, from the Data Worker's github tools; views
   `days`, `trend`, `projects`, `languages`, and `releases` (his public
@@ -172,9 +172,8 @@ source", including its `contract` test and its schema in
    system prompt doesn't route), `takes` (the closed values it answers:
    `sort`, `metric`, `by`, `period`), `in` (the verb's args as its input)
    and `out` (a stored call back to the args, for replay). A question shape
-   no verb fits gets a narrowed `tool` (a smaller input, as `lifting` and
-   `music_stats` have) with a `description` of when to call it;
-   `toWidget` builds cards with a kind's `make` (`name: "<s>"`, `title` the
+   no verb fits isn't answered, not given a tool of its own; `toWidget`
+   builds cards with a kind's `make` (`name: "<s>"`, `title` the
    header); its first suggestion is the opening's link. A topic needs a
    `tree` line (one-word `name`, `emoji`, a `brief` of what it covers): the
    help and shrug answers' tree (topics@1) lists it and counts it.

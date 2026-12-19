@@ -14,8 +14,8 @@ import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
 /** The tools sent strict: the verbs and decline. */
-/** A music_stats input's filters and window at their defaults. */
-const NO_FILTER = { year: null, month: null, artist: null, track: null, limit: 5 };
+/** A music_stats input's window at its defaults. */
+const NO_FILTER = { year: null, month: null, limit: 5 };
 const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";
 const src = memoryLoader(() => "", { rpc: rideStub(CSV), live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }), cursive: cursiveStub } });
 /** Claude on a fake stream, calling these tools and then saying nothing,
@@ -165,7 +165,7 @@ describe("dispatch", () => {
 		expect(error("list", { source: "posts", sort: "newest" })).toMatch(/^source: /);
 		expect(error("stats", { source: "movies", metric: "record", by: "total" })).toMatch(/^source: /);
 	});
-	test("calls stored before the verbs replay as them; the rest as the narrower tool", () => {
+	test("calls stored before the verbs replay as them; the rest are left out", () => {
 		expect(REGISTRY.toolUse({ name: "now_playing", input: {}, id: "a" })).toEqual({ name: "now", input: { source: "music" }, id: "a" });
 		expect(REGISTRY.toolUse({ name: "movies", input: { when: "next", limit: 1, film: null } })).toEqual({ name: "now", input: { source: "movies" } });
 		expect(REGISTRY.toolUse({ name: "movies", input: { when: "recent", limit: 1, film: null } })).toEqual({ name: "list", input: { source: "movies", sort: "newest", limit: 1 } });
@@ -189,23 +189,23 @@ describe("dispatch", () => {
 			["music_stats", [{ metric: "top", kind: "track" }, { metric: "count", kind: "total", year: 2026, month: 3 }]],
 		] as const)
 			for (const input of inputs) expect(["now", "find", "list", "stats"], `${name} ${JSON.stringify(input)}`).toContain(REGISTRY.toolUse(REGISTRY.call(name, input, TODAY)!)!.name);
-		// A number of weeks no period says stays on the narrower lifting tool,
-		// one lift over them too; over the default, find.
+		// The retired narrower tools' calls no verb says (lifting's weeks no
+		// period names, music_stats' first, last and one artist or song) are
+		// left out; over the default, one lift is find.
 		const weeks = { view: "progress", exercise: null, weeks: 12, by: null };
-		expect(REGISTRY.toolUse({ name: "lifting", input: weeks })).toEqual({ name: "lifting", input: { view: "progress", exercise: null, weeks: 12, by: null } });
-		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, view: "focus", weeks: 8 } })).toEqual({ name: "lifting", input: { view: "focus", exercise: null, weeks: 8, by: null } });
-		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, exercise: "bench", weeks: 52 } })).toEqual({ name: "lifting", input: { view: "progress", exercise: "bench", weeks: 52, by: null } });
-		expect(REGISTRY.use("lifting", { view: "focus", exercise: null, weeks: 8, by: null }, TODAY)).toMatchObject({ call: { input: { view: "focus", weeks: 8 } } });
-		expect(REGISTRY.use("lifting", { view: "lately", exercise: null, weeks: null, by: null }, TODAY)).toMatchObject({ error: expect.stringContaining('; ask it as stats({"source":"lifting","metric":"workouts","by":"day"})') });
-		// music_stats keeps first, last and one artist or song's; everything's top or count replays as a verb.
-		const first = { metric: "first", kind: "artist", year: null, month: null, artist: "The Shins", track: null, limit: 5 };
-		expect(REGISTRY.toolUse({ name: "music_stats", input: first })).toEqual({ name: "music_stats", input: first });
-		expect(REGISTRY.use("music_stats", first, TODAY)).toMatchObject({ call: { name: "music_stats" } });
-		// A moved view is refused with where it went.
-		expect(REGISTRY.use("lifting", { view: "today" }, TODAY)).toMatchObject({ error: expect.stringContaining('; ask it as now({"source":"lifting"})') });
-		expect(REGISTRY.use("lifting", { view: "bogus" }, TODAY)).toMatchObject({ error: expect.not.stringContaining("ask it as") });
+		expect(REGISTRY.toolUse({ name: "lifting", input: weeks })).toBeNull();
+		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, view: "focus", weeks: 8 } })).toBeNull();
+		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, exercise: "bench", weeks: 52 } })).toBeNull();
+		expect(REGISTRY.toolUse({ name: "lifting", input: { view: "progress", exercise: "bench" } })).toEqual({ name: "find", input: { source: "lifting", query: "bench" } });
+		for (const input of [
+			{ metric: "first", kind: "artist", year: null, month: null, artist: "The Shins", track: null, limit: 5 },
+			{ metric: "last", kind: "track", track: "New Slang" },
+			{ metric: "count", kind: "artist", artist: "6LACK" },
+			{ metric: "top", kind: "track", artist: "Mitski" },
+		])
+			expect(REGISTRY.toolUse({ name: "music_stats", input }), JSON.stringify(input)).toBeNull();
 		// A capability with no tool of its own isn't one.
-		for (const name of ["movies", "readers", "code", "softball", "rides", "music_wrapped", "music_moments"]) expect(REGISTRY.use(name, {}, TODAY)).toBeNull();
+		for (const name of ["movies", "readers", "code", "softball", "rides", "lifting", "music_wrapped", "music_stats", "music_moments"]) expect(REGISTRY.use(name, {}, TODAY)).toBeNull();
 	});
 	test("a call as it's stored (its nulls left out) replays as the verb the model made", () => {
 		const stored = (name: string, input: Record<string, unknown>) => turnRecord("q", [{ calls: [(REGISTRY.use(name, input, TODAY, "x") as { call: ToolCall }).call], results: [] }], "a").rounds[0]!.calls[0]!;

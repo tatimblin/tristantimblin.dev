@@ -112,24 +112,18 @@ describe("music_stats", () => {
 		expect(o.widgets[0]).toMatchObject({ kind: "list", data: { title: "spotify · top songs · 2025", items: [{ label: "01 New Slang", value: "78 plays", detail: "The Shins" }, {}, {}], caption: "my listening history starts Mar 2, 2025" } });
 		expect(grounded(o)).toEqual([]);
 	});
-	test("a count, a month, a first: each its card", async () => {
+	test("a month's count: its card", async () => {
 		const count = await run("music_stats", { metric: "count", kind: "total", year: 2026, month: 3 });
 		expect(count.text).toBe("In March 2026 I listened for 41,280 minutes over 12,904 plays.");
-		expect(count.widgets[0]).toMatchObject({ kind: "stat", data: { display: "12,904", unit: "plays", items: [{ label: "minutes", value: "41,280" }] } });
-		const first = await run("music_stats", { metric: "first", kind: "artist", artist: "Mitski" });
-		expect(first.text).toBe("I first heard Mitski on March 2, 2025.");
-		expect(first.widgets[0]).toMatchObject({ kind: "stat", data: { title: "spotify · first heard", display: "Mitski", caption: "Mar 2, 2025" } });
-		const nobody = await run("music_stats", { metric: "first", kind: "artist", artist: "Nobody Heard Of" });
-		expect(nobody.text).toBe("I can't find Nobody Heard Of in my listening history.");
-		expect(nobody.widgets).toEqual([]);
-		for (const o of [count, first]) expect(grounded(o)).toEqual([]);
+		expect(count.widgets[0]).toMatchObject({ kind: "stat", data: { title: "spotify · listening · March 2026", display: "12,904", unit: "plays", items: [{ label: "minutes", value: "41,280" }] } });
+		expect(grounded(count)).toEqual([]);
 	});
 	test("refused: a month with no year, total with anything but count, free text", async () => {
 		const month = await run("music_stats", { metric: "count", kind: "total", month: 3 });
 		expect(month.refused).toBe("month needs a year.");
-		const total = await run("music_stats", { metric: "top", kind: "total" });
-		expect(total.refused).toContain('"total"');
-		for (const bad of [{ metric: "sum", kind: "track" }, { metric: "top", kind: "genre" }, { metric: "top", kind: "track", limit: 21 }, { metric: "top", kind: "track", sql: "SELECT 1" }])
+		for (const mix of [{ metric: "top", kind: "total" }, { metric: "count", kind: "artist" }]) expect((await run("music_stats", mix)).refused).toContain('"total"');
+		// One artist or song, and first and last plays, went with the music_stats tool.
+		for (const bad of [{ metric: "sum", kind: "track" }, { metric: "first", kind: "artist" }, { metric: "count", kind: "total", artist: "Mitski" }, { metric: "top", kind: "genre" }, { metric: "top", kind: "track", limit: 21 }, { metric: "top", kind: "track", sql: "SELECT 1" }])
 			expect(REGISTRY.call("music_stats", bad, TODAY), JSON.stringify(bad)).toBeNull();
 	});
 	test("free: top songs, artists or albums in a year or a month", () => {

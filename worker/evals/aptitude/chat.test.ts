@@ -49,7 +49,6 @@ describe("gen", () => {
 		// A forbidden capability: its own tool, if any, and each verb with it as the source.
 		expect(assertionsOf("x", { used: "decline", forbidTools: ["now_playing", "lifting"] }, defs, today)).toEqual([
 			{ id: "never-now-now_playing", tool: "mcp__chat__now", params: { source: "^music$" }, called: false },
-			{ id: "never-lifting", tool: "mcp__chat__lifting", called: false },
 			{ id: "never-now-lifting", tool: "mcp__chat__now", params: { source: "^lifting$" }, called: false },
 			{ id: "never-find-lifting", tool: "mcp__chat__find", params: { source: "^lifting$" }, called: false },
 			{ id: "never-list-lifting", tool: "mcp__chat__list", params: { source: "^lifting$" }, called: false },
