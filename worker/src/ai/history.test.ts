@@ -88,7 +88,7 @@ describe("historyMessages", () => {
 		const m = historyMessages(retired, REGISTRY.toolUse);
 		expect(m.map((x) => x.role)).toEqual(["user", "assistant", "user", "assistant", "user", "assistant"]);
 		const all = m.flatMap(blocks);
-		expect(all.filter((b) => b.type === "tool_use").map((b) => (b as { name?: string }).name)).toEqual(["rides"]);
+		expect(all.filter((b) => b.type === "tool_use").map((b) => (b as { name?: string }).name)).toEqual(["stats"]);
 		// The kept call keeps its place's id, and its result follows it.
 		expect(all.find((b) => b.type === "tool_use")!.id).toBe("toolu_h1_0_1");
 		expect(all.find((b) => b.type === "tool_result")).toMatchObject({ tool_use_id: "toolu_h1_0_1", content: "rides" });

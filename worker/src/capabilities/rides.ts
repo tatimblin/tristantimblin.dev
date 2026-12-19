@@ -142,26 +142,19 @@ const sinceLogText = (r: RidesResult) =>
 
 // Built from today only to refuse a month to come: the check isn't in the
 // schema the model sees, so the prompt cache holds across months.
+// A month by name replaces period; "all_time" with view best is since the
+// log began.
 const input = (today: string) =>
 	z
 		.object({
-			period: z
-				.enum(PERIODS)
-				.default("all_time")
-				.describe('"all_time" (the lifetime; with view "best", since the log began), "this_month" or "last_month", from today\'s date. Any other month: month.'),
+			period: z.enum(PERIODS).default("all_time"),
 			month: z
 				.string()
 				.refine(isMonth, 'a month as "YYYY-MM"')
 				.refine((m) => m <= today.slice(0, 7), "a month that has begun")
 				.nullable()
-				.default(null)
-				.describe('A calendar month as "YYYY-MM" ("2026-10"), for a month by name; it replaces period. null for none.'),
-			view: z
-				.enum(["total", "by_day", "best"])
-				.default("total")
-				.describe(
-					'How the card shows it: "total" for the number, "by_day" for miles on each of the log\'s last 7 days, "best" for the days with the most miles (the furthest, longest or biggest day) since the log began or in the month.',
-				),
+				.default(null),
+			view: z.enum(["total", "by_day", "best"]).default("total"),
 		})
 		.strict();
 
@@ -313,17 +306,39 @@ export const bikeRides = defineCapability({
 	hint: "my Bay Wheels rides, all time or a month like November",
 	tree: { name: "rides", emoji: "🚲", brief: "Bay Wheels trips, miles, best days" },
 	description:
-		"Tristan's Bay Wheels bike riding, from his ride log. Period \"all_time\": lifetime miles, rides and average speed (for his whole Bay Wheels account, including riding from before the log), plus the last 7 days. Period \"this_month\" or \"last_month\", or a month by name (month \"YYYY-MM\"): that month's miles and rides, and the days the figure really covers. The daily log starts in late 2025 (logStart); sinceLogStart is the riding since then, which is less than the lifetime total. Pick view \"by_day\" when the question is about recent days, this week or a day-by-day breakdown: the log's last 7 days, never an earlier week, with period \"all_time\"; view \"best\" for the furthest, longest or biggest day (\"when did you ride the furthest?\", \"best day in October\"), the top days by miles since the log began (period \"all_time\") or in a month; otherwise \"total\". The log keeps daily totals, not single rides, so it can't tell the longest single ride. The days are the log's, which ends on asOf, usually yesterday.",
+		"Tristan's Bay Wheels bike riding, from his ride log: lifetime miles, rides and average speed (his whole account), a month's, the last 7 days day by day, and his best days. The log keeps daily totals, not single rides.",
 	input,
+	// total and by_day are `stats`, best `list`.
+	tool: false,
+	verbs: {
+		stats: {
+			answers:
+				'his Bay Wheels riding: miles "total" (with rides): all_time (or null) his whole account, lifetime, with average speed; this or last month, or a month by name, that month and the days the figure covers. by day: the miles each of his ride log\'s last 7 days, for this week or recent days, never an earlier week (period null)',
+			example: "how far have you biked?",
+			takes: { metric: ["miles"], by: ["total", "day"], period: PERIODS },
+			named: ["month"],
+			in: ({ by, period, month }) => {
+				if (by === "day" && (month || (period && period !== "all_time"))) throw new ToolRefusal(`by: day is the log's last 7 days, not ${month ?? period}: ask it with period null`);
+				return { view: by === "day" ? ("by_day" as const) : ("total" as const), period: (period ?? "all_time") as Period, month: by === "day" ? null : (month ?? null) };
+			},
+			out: (q) => (q.view === "best" ? null : { metric: "miles", by: q.view === "by_day" ? "day" : "total", period: q.period, ...(q.view === "total" && q.month ? { month: q.month } : {}) }),
+		},
+		list: {
+			answers: "top: his best days, the most miles in a day (the furthest, longest or biggest), since his ride log began (all_time or null) or in a month; days, not single rides",
+			example: "what was your best day on the bike?",
+			takes: { sort: ["top"], period: PERIODS },
+			named: ["month"],
+			in: ({ period, month }) => ({ view: "best" as const, period: (period ?? "all_time") as Period, month: month ?? null }),
+			out: (q) => (q.view === "best" ? { sort: "top", period: q.period, ...(q.month ? { month: q.month } : {}) } : null),
+		},
+	},
 	trust: "own",
 	sources: [bikeTotals, bikeWeek, bikeMonths, bikeBest],
-	// by_day is the last 7 days, so a month period is refused. best ranks
-	// days since the log began ("all") or in the month, instead of the
-	// month's figure.
+	// best ranks days since the log began ("all") or in the month, instead
+	// of the month's figure.
 	// A month comes from the last 36 (one cached answer for every month
 	// question); one before them is before the log.
 	run: async (q, ctx): Promise<RidesResult | None> => {
-		if (q.view === "by_day" && q.period !== "all_time") throw new ToolRefusal(`view "by_day" is the log's last 7 days, not ${q.period}: use period "all_time".`);
 		const month = monthOf(q, ctx.today);
 		const { view } = q;
 		const [totals, week, months, best] = await Promise.all([

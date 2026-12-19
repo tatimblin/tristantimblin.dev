@@ -63,7 +63,7 @@ export function releaseMoment(r: GithubReleases["releases"][number] | undefined,
 export function workoutMoment(id: string, s: HevySession["session"], today: string, now: number): StoredMoment | null {
 	const ago = s?.endedMinutesAgo;
 	if (!s || ago === null || ago === undefined || ago * 60_000 >= MOMENTS.workout.holdMs) return null;
-	const widget = liftingWidget({ view: "session", today, ago: 0, s: { ...s, title: null } });
+	const widget = liftingWidget({ view: "session", today, s: { ...s, title: null } });
 	if (!widget || Array.isArray(widget)) return null;
 	return { kind: "workout", key: `workout:${id}`, at: now - ago * 60_000, widget };
 }

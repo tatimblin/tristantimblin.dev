@@ -25,9 +25,9 @@ describe("the chat MCP tools", () => {
 		const s = session(today, [], d);
 		const call = REGISTRY.call("rides", { period: "all_time", view: "total" }, today)!;
 		const want = await REGISTRY.run(call, { load: dataLoader(d, stubLive()), today });
-		const got = await s.call("rides", { period: "all_time", view: "total" });
+		const got = await s.call("stats", { source: "rides", metric: "miles", by: "total", period: "all_time" });
 		expect(got).toMatchObject({ text: want.content, isError: false });
-		expect(await s.call("rides", { month: "never" })).toMatchObject({ isError: true });
+		expect(await s.call("stats", { source: "rides", metric: "miles", by: "total", month: "never" })).toMatchObject({ isError: true });
 		expect(await s.call("decline", { reason: "opinion", subject: "best-pizza" })).toEqual({ text: DECLINED, isError: false });
 	});
 });
@@ -52,6 +52,8 @@ describe("gen", () => {
 			{ id: "never-lifting", tool: "mcp__chat__lifting", called: false },
 			{ id: "never-now-lifting", tool: "mcp__chat__now", params: { source: "^lifting$" }, called: false },
 			{ id: "never-find-lifting", tool: "mcp__chat__find", params: { source: "^lifting$" }, called: false },
+			{ id: "never-list-lifting", tool: "mcp__chat__list", params: { source: "^lifting$" }, called: false },
+			{ id: "never-stats-lifting", tool: "mcp__chat__stats", params: { source: "^lifting$" }, called: false },
 			{ id: "declines", tool: "mcp__chat__decline" },
 		]);
 		expect(assertionsOf("x", { tools: [[{ name: "movies", args: { when: "next" } }]], used: ["model"] }, defs, today)).toContainEqual({ id: "no-decline", tool: "mcp__chat__decline", called: false });
@@ -66,6 +68,11 @@ describe("gen", () => {
 		expect(period("readers.month")).toBe("^(?:this_month|last_30_days|null)$");
 		expect(period("softball.finish")).toBe("^(?:all_time|null)$");
 		expect(assertionsOf("x", { tools: [[{ name: "movies", args: { when: "recent" } }]] }, defs, today)).toContainEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:movies)$", sort: "^(?:newest)$" } });
+		// Rides, lifting and music's history are verbs too.
+		const first = (id: string) => assertionsOf(id, GOLDEN.find((c) => c.id === id)!.turns[0]!.expect, defs, today)[0];
+		expect(first("rides.best_october")).toEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:rides)$", sort: "^(?:top)$", period: "^(?:all_time|null)$", month: "^(?:2026-10)$" } });
+		expect(first("lifting.lately")).toEqual({ id: "calls-stats", tool: "mcp__chat__stats", params: { source: "^(?:lifting)$", metric: "^(?:workouts)$", by: "^(?:day)$" } });
+		expect(first("music.stats_top_songs")).toMatchObject({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:music)$", sort: "^(?:top_songs)$", year: "^(?:2025)$" } });
 	});
 });
 

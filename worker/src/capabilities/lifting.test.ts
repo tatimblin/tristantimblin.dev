@@ -137,13 +137,7 @@ describe("lifting: session", () => {
 		expect(grounded(o)).toEqual([]);
 		expect(JSON.parse(o.content).data.note).toContain("just finished");
 	});
-	test("ago steps back; too far back, empty, unreachable", async () => {
-		const calls: Calls = [];
-		const o = await run({ view: "session", ago: 1 }, testLoader({ today: TODAY, calls }));
-		expect(calls[0]).toEqual({ source: "hevy", tool: "session", input: { ago: 1 } });
-		expect(o.text).toBe("Thursday was shoulders and abs.");
-		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · thursday · shoulders and abs" });
-		expect((await run({ view: "session", ago: 30 }, answering({ session: null }))).text).toBe("My gym log doesn't go back that far.");
+	test("empty, unreachable", async () => {
 		const empty = await run({ view: "session" }, testLoader({ today: TODAY, empty: ["hevy.session"] }));
 		expect(empty.text).toBe("My gym log is empty right now.");
 		expect(empty.widgets).toEqual([]);
@@ -156,7 +150,7 @@ describe("lifting: session", () => {
 		expect(o.content).toContain("Squat (Barbell)");
 		expect(o.content).toContain("Leg day");
 		expect(o.content).not.toMatch(/T\d\d:\d\d|\bid\b/);
-		expect(labels(o).slice(0, 3)).toEqual(["and the workout before that?", "how's the gym going?", "what are you doing at the gym today?"]);
+		expect(labels(o).slice(0, 2)).toEqual(["how's the gym going?", "what are you doing at the gym today?"]);
 	});
 });
 
@@ -366,7 +360,6 @@ describe("lifting: input", () => {
 	test("refused: a field the view doesn't take, weeks out of its range", async () => {
 		for (const bad of [
 			{ view: "lately", exercise: "bench" },
-			{ view: "lately", ago: 2 },
 			{ view: "today", by: "region" },
 			{ view: "session", weeks: 4 },
 			{ view: "focus", weeks: 30 },

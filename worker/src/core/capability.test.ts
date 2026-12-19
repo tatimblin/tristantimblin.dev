@@ -8,10 +8,13 @@ import { memoryLoader } from "./source";
 import { cursiveStub } from "../../test-support/cursive-stub";
 import { stat, topics } from "@whois/chat-protocol/cards";
 import { defineCapability, defineRegistry, type ToolCall } from "./capability";
+import { turnRecord } from "./transcript";
 import { checkEvent, type AskEvent, type HeadingEvent, type WidgetEvent } from "@whois/chat-protocol/events";
 import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
+/** A music_stats input's filters and window at their defaults. */
+const NO_FILTER = { year: null, month: null, artist: null, track: null, limit: 5 };
 const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";
 const src = memoryLoader(() => "", { rpc: rideStub(CSV), live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }), cursive: cursiveStub } });
 /** Claude on a fake stream, calling these tools and then saying nothing,
@@ -43,11 +46,6 @@ describe("the registry's tool definitions", () => {
 			for (const p of Object.values(props)) expect(p.default).toBeUndefined();
 		}
 	});
-	test("the rides tool offers the view to the model", () => {
-		const rides = tools.find((t) => t.name === "rides")!;
-		const props = rides.input_schema.properties as Record<string, { enum: string[] }>;
-		expect(props.view!.enum).toEqual(["total", "by_day", "best"]);
-	});
 	test("the same day gives the same bytes", () => {
 		expect(JSON.stringify(REGISTRY.tools(TODAY))).toBe(JSON.stringify(tools));
 	});
@@ -64,10 +62,11 @@ describe("dispatch", () => {
 		expect(REGISTRY.call("rides", "nope", TODAY)).toBeNull();
 	});
 	test("a model's call that doesn't fit says why, by field; one replayed goes back as the model made it", () => {
-		const bad = REGISTRY.use("rides", { month: "2026-13", extra: 1 }, TODAY);
+		const miles = { source: "rides", metric: "miles", by: "total" };
+		const bad = REGISTRY.use("stats", { ...miles, month: "2026-13", extra: 1 }, TODAY);
 		expect(bad && "error" in bad && bad.error).toMatch(/^month: .+; input: .*extra/);
 		expect(REGISTRY.use("weather", {}, TODAY)).toBeNull();
-		const u = REGISTRY.use("rides", { month: "2026-11" }, TODAY, "x");
+		const u = REGISTRY.use("stats", { ...miles, month: "2026-11" }, TODAY, "x");
 		expect(u).toEqual({ call: { name: "rides", input: { period: "all_time", month: "2026-11", view: "total" }, id: "x" } });
 		const back = REGISTRY.toolUse((u as { call: ToolCall }).call)!;
 		expect(REGISTRY.use(back.name, back.input, TODAY, "x")).toEqual(u);
@@ -81,9 +80,9 @@ describe("dispatch", () => {
 			["now", { source: "music" }, { name: "now_playing", input: {} }],
 			["now", { source: "movies" }, { name: "movies", input: { when: "next", limit: 3, film: null } }],
 			["now", { source: "softball" }, { name: "softball", input: { view: "next", span: "career", limit: 5 } }],
-			["now", { source: "lifting" }, { name: "lifting", input: { view: "today", exercise: null, weeks: null, ago: null, by: null } }],
+			["now", { source: "lifting" }, { name: "lifting", input: { view: "today", exercise: null, weeks: null, by: null } }],
 			["find", { source: "movies", query: "Dune" }, { name: "movies", input: { when: "film", limit: 3, film: "Dune" } }],
-			["find", { source: "lifting", query: "bench" }, { name: "lifting", input: { view: "progress", exercise: "bench", weeks: null, ago: null, by: null } }],
+			["find", { source: "lifting", query: "bench" }, { name: "lifting", input: { view: "progress", exercise: "bench", weeks: null, by: null } }],
 		];
 		for (const [tool, input, want] of cases) {
 			expect(REGISTRY.use(tool, input, TODAY, "x")).toEqual({ call: { ...want, id: "x" } });
@@ -111,6 +110,24 @@ describe("dispatch", () => {
 			["stats", { source: "softball", metric: "record", by: "total", period: "all_time" }, { name: "softball", input: { view: "record", span: "career", limit: 5 } }],
 			["stats", { source: "softball", metric: "record", by: "game", period: "this_season" }, { name: "softball", input: { view: "season", span: "latest", limit: 5 } }],
 			["stats", { source: "softball", metric: "runs", by: "total", period: "this_season" }, { name: "softball", input: { view: "runs", span: "latest", limit: 5 } }],
+			["stats", { source: "rides", metric: "miles", by: "total", period: "all_time" }, { name: "rides", input: { period: "all_time", month: null, view: "total" } }],
+			["stats", { source: "rides", metric: "miles", by: "total", period: "all_time", month: "2026-10" }, { name: "rides", input: { period: "all_time", month: "2026-10", view: "total" } }],
+			["stats", { source: "rides", metric: "miles", by: "total", period: "last_month" }, { name: "rides", input: { period: "last_month", month: null, view: "total" } }],
+			["stats", { source: "rides", metric: "miles", by: "day", period: "all_time" }, { name: "rides", input: { period: "all_time", month: null, view: "by_day" } }],
+			["list", { source: "rides", sort: "top", period: "all_time", month: "2026-10" }, { name: "rides", input: { period: "all_time", month: "2026-10", view: "best" } }],
+			["list", { source: "lifting", sort: "newest", limit: 1 }, { name: "lifting", input: { view: "session", exercise: null, weeks: null, by: null } }],
+			["stats", { source: "lifting", metric: "workouts", by: "day" }, { name: "lifting", input: { view: "lately", exercise: null, weeks: null, by: null } }],
+			["stats", { source: "lifting", metric: "focus", by: "group" }, { name: "lifting", input: { view: "focus", exercise: null, weeks: null, by: null } }],
+			["stats", { source: "lifting", metric: "focus", by: "region", period: "last_7_days" }, { name: "lifting", input: { view: "focus", exercise: null, weeks: 1, by: "region" } }],
+			["stats", { source: "lifting", metric: "e1rm", by: "week" }, { name: "lifting", input: { view: "progress", exercise: null, weeks: null, by: null } }],
+			["stats", { source: "music", metric: "wrapped", by: "total", period: "this_year" }, { name: "music_wrapped", input: { year: null } }],
+			["stats", { source: "music", metric: "wrapped", by: "total", year: 2025 }, { name: "music_wrapped", input: { year: 2025 } }],
+			["stats", { source: "music", metric: "plays", by: "total", period: "all_time" }, { name: "music_stats", input: { ...NO_FILTER, metric: "count", kind: "total" } }],
+			["stats", { source: "music", metric: "plays", by: "total", month: "2026-03" }, { name: "music_stats", input: { ...NO_FILTER, metric: "count", kind: "total", year: 2026, month: 3 } }],
+			["list", { source: "music", sort: "top_songs", year: 2025, limit: 5 }, { name: "music_stats", input: { ...NO_FILTER, metric: "top", kind: "track", year: 2025 } }],
+			["list", { source: "music", sort: "top_artists", period: "all_time", limit: 10 }, { name: "music_stats", input: { ...NO_FILTER, metric: "top", kind: "artist", limit: 10 } }],
+			["list", { source: "music", sort: "moments", period: "this_year", limit: 3 }, { name: "music_moments", input: { year: null, kinds: ["discoveries", "streaks", "obsession", "comebacks", "late_night"], limit: 3 } }],
+			["list", { source: "music", sort: "streaks", period: "this_year", limit: 3 }, { name: "music_moments", input: { year: null, kinds: ["streaks"], limit: 3 } }],
 		];
 		for (const [tool, input, want] of cases) {
 			expect(REGISTRY.use(tool, input, TODAY, "x"), JSON.stringify(input)).toEqual({ call: { ...want, id: "x" } });
@@ -118,6 +135,21 @@ describe("dispatch", () => {
 		}
 		// What a source doesn't take is refused, naming what it does.
 		const error = (tool: string, input: Record<string, unknown>) => (REGISTRY.use(tool, input, TODAY) as { error: string }).error;
+		// A period or year a verb resolves from today: this year's, last month's.
+		expect(REGISTRY.use("stats", { source: "music", metric: "plays", by: "total", period: "last_month" }, TODAY)).toMatchObject({ call: { input: { year: 2026, month: 11 } } });
+		expect(REGISTRY.use("list", { source: "music", sort: "moments", period: "last_year" }, TODAY)).toMatchObject({ call: { input: { year: 2025 } } });
+		// Rides: by day is the last 7 days only; a month only where a source takes one.
+		expect(error("stats", { source: "rides", metric: "miles", by: "day", period: "this_month" })).toBe("by: day is the log's last 7 days, not this_month: ask it with period null");
+		expect(error("stats", { source: "rides", metric: "miles", by: "day", month: "2026-11" })).toMatch(/^by: day is the log's last 7 days/);
+		expect(error("stats", { source: "readers", metric: "visitors", by: "total", month: "2026-11" })).toBe("month: readers takes no month");
+		expect(error("stats", { source: "rides", metric: "miles", by: "total", year: 2025 })).toBe("year: rides takes no year");
+		// Lifting: each metric its split.
+		expect(error("stats", { source: "lifting", metric: "focus", by: "day" })).toBe('by: focus answers "group", "region", not "day"');
+		expect(error("stats", { source: "lifting", metric: "e1rm", by: "week", period: "last_7_days" })).toBe('period: e1rm answers null, not "last_7_days"');
+		// Music, three capabilities: refused naming what the one its sort or metric asks takes, else the source's.
+		expect(error("list", { source: "music", sort: "moments", period: "all_time" })).toBe('period: moments answers "this_year", "last_year", null, not "all_time"');
+		expect(error("stats", { source: "music", metric: "wrapped", by: "total", month: "2026-03" })).toBe("month: wrapped takes no month");
+		expect(error("list", { source: "music", sort: "newest" })).toBe('sort: music answers "top_artists", "top_songs", "top_albums", "moments", "discoveries", "streaks", "obsession", "comebacks", "late_night", not "newest"');
 		expect(error("stats", { source: "readers", metric: "visitors", by: "total", period: "last_week" })).toBe('period: readers answers "last_7_days", "last_30_days", "this_month", "this_year", "all_time", null, not "last_week"');
 		expect(error("list", { source: "movies", sort: "top" })).toBe('sort: movies answers "newest", not "top"');
 		expect(error("list", { source: "movies", sort: "newest", period: "this_year" })).toBe('period: movies answers null, not "this_year"');
@@ -129,7 +161,7 @@ describe("dispatch", () => {
 		expect(REGISTRY.use("stats", { source: "code", metric: "contributions", by: "day", period: "last_7_days" }, TODAY)).toMatchObject({ call: { input: { view: "days", weeks: null } } });
 		expect(error("stats", { source: "code", metric: "languages", by: "week" })).toBe('by: languages answers "total", not "week"');
 		// A source that doesn't answer the verb isn't one of its sources.
-		expect(error("list", { source: "rides", sort: "newest" })).toMatch(/^source: /);
+		expect(error("list", { source: "posts", sort: "newest" })).toMatch(/^source: /);
 		expect(error("stats", { source: "movies", metric: "record", by: "total" })).toMatch(/^source: /);
 	});
 	test("calls stored before the verbs replay as them; the rest as the narrower tool", () => {
@@ -147,30 +179,64 @@ describe("dispatch", () => {
 			["softball", ["record", "season", "next", "recent", "runs"]],
 		] as const)
 			for (const view of views) expect(["now", "list", "stats"], `${name} ${view}`).toContain(REGISTRY.toolUse(REGISTRY.call(name, { view }, TODAY)!)!.name);
-		expect(REGISTRY.toolUse({ name: "lifting", input: { view: "progress", exercise: null, weeks: 12, ago: null, by: null } })).toEqual({
-			name: "lifting",
-			input: { view: "progress", exercise: null, weeks: 12, ago: null, by: null },
-		});
-		// One lift over set weeks stays on the tool; over the default, find.
-		const year = { view: "progress", exercise: "bench", weeks: 52, ago: null, by: null };
-		expect(REGISTRY.toolUse({ name: "lifting", input: year })).toEqual({ name: "lifting", input: year });
+		// So does every view of rides, lifting and music's history.
+		for (const [name, inputs] of [
+			["rides", [{ view: "total" }, { view: "by_day" }, { view: "best" }, { month: "2026-10" }]],
+			["lifting", [{ view: "lately" }, { view: "today" }, { view: "session" }, { view: "focus", by: "region" }, { view: "focus", weeks: 4 }, { view: "progress" }, { view: "progress", exercise: "bench" }]],
+			["music_wrapped", [{}, { year: 2025 }]],
+			["music_moments", [{}, { kinds: ["streaks"] }]],
+			["music_stats", [{ metric: "top", kind: "track" }, { metric: "count", kind: "total", year: 2026, month: 3 }]],
+		] as const)
+			for (const input of inputs) expect(["now", "find", "list", "stats"], `${name} ${JSON.stringify(input)}`).toContain(REGISTRY.toolUse(REGISTRY.call(name, input, TODAY)!)!.name);
+		// A number of weeks no period says stays on the narrower lifting tool,
+		// one lift over them too; over the default, find.
+		const weeks = { view: "progress", exercise: null, weeks: 12, by: null };
+		expect(REGISTRY.toolUse({ name: "lifting", input: weeks })).toEqual({ name: "lifting", input: { view: "progress", exercise: null, weeks: 12, by: null } });
+		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, view: "focus", weeks: 8 } })).toEqual({ name: "lifting", input: { view: "focus", exercise: null, weeks: 8, by: null } });
+		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, exercise: "bench", weeks: 52 } })).toEqual({ name: "lifting", input: { view: "progress", exercise: "bench", weeks: 52, by: null } });
+		expect(REGISTRY.use("lifting", { view: "focus", exercise: null, weeks: 8, by: null }, TODAY)).toMatchObject({ call: { input: { view: "focus", weeks: 8 } } });
+		expect(REGISTRY.use("lifting", { view: "lately", exercise: null, weeks: null, by: null }, TODAY)).toMatchObject({ error: expect.stringContaining('; ask it as stats({"source":"lifting","metric":"workouts","by":"day"})') });
+		// music_stats keeps first, last and one artist or song's; everything's top or count replays as a verb.
+		const first = { metric: "first", kind: "artist", year: null, month: null, artist: "The Shins", track: null, limit: 5 };
+		expect(REGISTRY.toolUse({ name: "music_stats", input: first })).toEqual({ name: "music_stats", input: first });
+		expect(REGISTRY.use("music_stats", first, TODAY)).toMatchObject({ call: { name: "music_stats" } });
 		// A moved view is refused with where it went.
 		expect(REGISTRY.use("lifting", { view: "today" }, TODAY)).toMatchObject({ error: expect.stringContaining('; ask it as now({"source":"lifting"})') });
 		expect(REGISTRY.use("lifting", { view: "bogus" }, TODAY)).toMatchObject({ error: expect.not.stringContaining("ask it as") });
 		// A capability with no tool of its own isn't one.
-		for (const name of ["movies", "readers", "code", "softball"]) expect(REGISTRY.use(name, {}, TODAY)).toBeNull();
+		for (const name of ["movies", "readers", "code", "softball", "rides", "music_wrapped", "music_moments"]) expect(REGISTRY.use(name, {}, TODAY)).toBeNull();
+	});
+	test("a call as it's stored (its nulls left out) replays as the verb the model made", () => {
+		const stored = (name: string, input: Record<string, unknown>) => turnRecord("q", [{ calls: [(REGISTRY.use(name, input, TODAY, "x") as { call: ToolCall }).call], results: [] }], "a").rounds[0]!.calls[0]!;
+		for (const [tool, input] of [
+			["stats", { source: "lifting", metric: "focus", by: "group" }],
+			["stats", { source: "lifting", metric: "e1rm", by: "week" }],
+			["find", { source: "lifting", query: "Bench Press" }],
+			["stats", { source: "music", metric: "wrapped", by: "total", period: "this_year" }],
+			["stats", { source: "music", metric: "plays", by: "total", period: "all_time" }],
+			["list", { source: "music", sort: "top_songs", period: "all_time", limit: 5 }],
+			["list", { source: "music", sort: "streaks", period: "this_year", limit: 3 }],
+		] as const)
+			expect(REGISTRY.toolUse(stored(tool, input)), JSON.stringify(input)).toEqual({ name: tool, input, id: "x" });
+	});
+	test("a limit a source can't give: lifting's one workout refused, softball's games clamped", () => {
+		expect(REGISTRY.use("list", { source: "lifting", sort: "newest", limit: 2 }, TODAY)).toEqual({ error: "limit: lifting answers 1, its newest workout, not 2" });
+		expect(REGISTRY.use("list", { source: "softball", sort: "newest", limit: 15 }, TODAY)).toMatchObject({ call: { name: "softball", input: { view: "recent", limit: 10 } } });
 	});
 	test("each verb's description is its sentence and a line a source; its enum only the sources that answer it", () => {
 		const tool = (name: string) => REGISTRY.tools(TODAY).find((t) => t.name === name)!;
 		const sources = (name: string) => (tool(name).input_schema.properties as { source: { enum: string[] } }).source.enum;
 		expect(sources("now")).toEqual(["music", "lifting", "movies", "softball"]);
 		expect(sources("find")).toEqual(["lifting", "movies"]);
-		expect(sources("list")).toEqual(["code", "movies", "softball", "readers"]);
-		expect(sources("stats")).toEqual(["code", "softball", "readers"]);
+		expect(sources("list")).toEqual(["rides", "music", "lifting", "code", "movies", "softball", "readers"]);
+		expect(sources("stats")).toEqual(["rides", "music", "lifting", "code", "softball", "readers"]);
+		// Several capabilities a source: a line each.
+		expect(tool("stats").description).toMatch(/\nmusic: wrapped: .+\nmusic: plays total: .+; metric plays; by total; period .+; month; year \(/);
 		// A closed arg's enum is what its sources take, and each source's line says its own.
 		const enumOf = (name: string, arg: string) => (tool(name).input_schema.properties as Record<string, { enum?: string[] }>)[arg]!.enum;
-		expect(enumOf("list", "sort")).toEqual(["top", "newest"]);
-		expect(enumOf("stats", "metric")).toEqual(["contributions", "active_days", "languages", "record", "runs", "visitors"]);
+		expect(enumOf("list", "sort")).toEqual(["top", "top_artists", "top_songs", "top_albums", "moments", "discoveries", "streaks", "obsession", "comebacks", "late_night", "newest"]);
+		expect(enumOf("stats", "metric")).toEqual(["miles", "wrapped", "plays", "workouts", "focus", "e1rm", "contributions", "active_days", "languages", "record", "runs", "visitors"]);
+		expect(enumOf("stats", "by")).toEqual(["total", "day", "week", "group", "region", "game"]);
 		expect(tool("stats").description).toContain("softball: ");
 		expect(tool("stats").description).toMatch(/\nreaders: .+; metric visitors; by total\|day; period last_7_days\|.+ \("how many people read your site this month\?"\)/);
 		const lines = tool("now").description.split("\n");
@@ -189,13 +255,14 @@ describe("dispatch", () => {
 		expect(args({ view: "by_day" })).toEqual({ view: "by_day" });
 	});
 	test("an invalid call from a model is dropped before anything runs", async () => {
-		const model = calling({ name: "rides", input: { month: "1999-13", view: "total" } });
+		const model = calling({ name: "stats", input: { source: "rides", metric: "miles", by: "total", month: "1999-13" } });
 		const ev = await all(ask("rides in 1999?", src, { today: TODAY, model }));
 		expect(ev.some((e) => e.type === "tool")).toBe(false);
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "topics", data: { missing: {} } });
 	});
 	test("two calls to one tool with different args both run and both render", async () => {
-		const model = calling({ name: "rides", input: { period: "all_time", month: "2026-11", view: "total" } }, { name: "rides", input: { month: "2026-10", view: "total" } });
+		const miles = { source: "rides", metric: "miles", by: "total" };
+		const model = calling({ name: "stats", input: { ...miles, month: "2026-11" } }, { name: "stats", input: { ...miles, month: "2026-10" } });
 		const ev = await all(ask("october or november?", src, { today: TODAY, model }));
 		const tools = ev.filter((e) => e.type === "tool" && e.state === "done");
 		expect(tools.map((t) => t.type === "tool" && t.args)).toEqual([{ month: "2026-11" }, { month: "2026-10" }]);
@@ -207,10 +274,10 @@ describe("dispatch", () => {
 		// Still one sticker per answer.
 		expect(ev.filter((e) => e.type === "doodle")).toHaveLength(1);
 	});
-	test("view by_day shows the last 7 days as a list, whatever the month", async () => {
-		const model = calling({ name: "rides", input: { month: "2026-11", view: "by_day" } });
-		const ev = await all(ask("november, by day", src, { today: TODAY, model }));
-		expect(ev.find((e) => e.type === "tool")).toMatchObject({ args: { month: "2026-11", view: "by_day" } });
+	test("view by_day shows the last 7 days as a list", async () => {
+		const model = calling({ name: "stats", input: { source: "rides", metric: "miles", by: "day" } });
+		const ev = await all(ask("this week, by day", src, { today: TODAY, model }));
+		expect(ev.find((e) => e.type === "tool")).toMatchObject({ name: "rides", args: { view: "by_day" } });
 		const w = ev.find((e) => e.type === "widget");
 		expect(w).toMatchObject({ kind: "list", v: 1, data: { name: "bike", title: "bay wheels · last 7 days" } });
 		// The log has no rows between Nov 30 and Dec 11, so Dec 11's riding

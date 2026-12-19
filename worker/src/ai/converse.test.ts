@@ -10,7 +10,7 @@ import { MODEL, request } from "./claude";
 import { costMicros } from "../budget/pricing";
 import { fenced } from "./grounding";
 import type { Transcript, TranscriptTurn } from "@whois/chat-protocol/transcript";
-import { fakeStream, text, use, type Step } from "../../test-support/fake-stream";
+import { fakeStream, text, use, useOf, type Step } from "../../test-support/fake-stream";
 import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
@@ -67,7 +67,7 @@ describe("converse", () => {
 	});
 
 	test("after a tool, each sentence goes out as soon as it's checked, before the stream ends", async () => {
-		const fake = fakeStream({ content: [use("rides", ALL)] }, { content: [text("First one here. Second one here.")], chunk: 3 });
+		const fake = fakeStream({ content: [useOf("rides", ALL)] }, { content: [text("First one here. Second one here.")], chunk: 3 });
 		const g = ask("q", src(), { today: TODAY, model: claudeModel(fake.stream, () => {}) });
 		let e = await g.next();
 		while (!e.done && e.value.type !== "text") e = await g.next();
@@ -78,7 +78,7 @@ describe("converse", () => {
 
 	test("one tool, then the reply: the tool line and widget come before the words", async () => {
 		const { ev, fake } = await run("how far have you gone, all told?", [
-			{ content: [use("rides", ALL)] },
+			{ content: [useOf("rides", ALL)] },
 			{ content: [text("I've ridden 552.3 miles over 125 rides. That's a lot of docks.")] },
 		]);
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "doodle", "text", "text", "suggest", "done"]);
@@ -87,7 +87,7 @@ describe("converse", () => {
 		expect(words(ev)).toBe("I've ridden 552.3 miles over 125 rides. That's a lot of docks.");
 		// The second request: the assistant turn as it came, then its result.
 		const [, second] = fake.sent;
-		expect(second!.messages[1]).toEqual({ role: "assistant", content: [use("rides", ALL)] });
+		expect(second!.messages[1]).toEqual({ role: "assistant", content: [useOf("rides", ALL)] });
 		const results = second!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
 		expect(results).toHaveLength(1);
 		expect(results[0]).toMatchObject({ type: "tool_result", tool_use_id: "toolu_rides" });
@@ -99,7 +99,7 @@ describe("converse", () => {
 		const oct = { month: "2026-10", view: "total" };
 		const nov = { month: "2026-11", view: "total" };
 		const { ev, fake } = await run("did you ride more in october or november?", [
-			{ content: [use("rides", oct, "a"), use("rides", nov, "b")] },
+			{ content: [useOf("rides", oct, "a"), useOf("rides", nov, "b")] },
 			{ content: [text("I rode more in October than in November.")] },
 		]);
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:running", "tool:done", "widget", "doodle", "tool:done", "widget", "text", "suggest", "done"]);
@@ -116,7 +116,7 @@ describe("converse", () => {
 	test("a month before the log: the model reads the since-log riding first (the card's figure), the lifetime last", async () => {
 		const june = { month: "2025-06", view: "total" };
 		const { ev, fake } = await run("how many miles did you ride in june 2025?", [
-			{ content: [use("rides", june)] },
+			{ content: [useOf("rides", june)] },
 			{ content: [text("My log only starts on October 1, 2026. Since then I've ridden 102.3 miles over 45 rides.")] },
 		]);
 		const card = ev.find((e) => e.type === "widget")!;
@@ -145,7 +145,7 @@ describe("converse", () => {
 `);
 		const best = { period: "all_time", month: null, view: "best" };
 		const say = "Since my log began on December 1, 2026, my furthest single day was Dec 6 with 6.0 miles. Dec 3–5 came to 8.5 miles, but that's 3 days counted together.";
-		const { ev, fake } = await run("when did you ride the furthest?", [{ content: [use("rides", best)] }, { content: [text(say)] }], { load });
+		const { ev, fake } = await run("when did you ride the furthest?", [{ content: [useOf("rides", best)] }, { content: [text(say)] }], { load });
 		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { view: "best" }, state: "running" });
 		const card = ev.find((e) => e.type === "widget")!;
 		expect(card).toMatchObject({ kind: "list", data: { title: "bay wheels · best days since Dec 1, 2026" } });
@@ -164,7 +164,7 @@ describe("converse", () => {
 	test("the best days: a longest-ride figure the log doesn't have falls back to the template", async () => {
 		const best = { period: "all_time", month: null, view: "best" };
 		const load = src("date,rides,distance,duration\n2026-12-01,100,500.0,0\n2026-12-02,102,504.0,0\n");
-		const { ev, reply } = await run("what was your longest ride?", [{ content: [use("rides", best)] }, { content: [text("My longest ride was 3.2 miles on Dec 2.")] }], { load });
+		const { ev, reply } = await run("what was your longest ride?", [{ content: [useOf("rides", best)] }, { content: [text("My longest ride was 3.2 miles on Dec 2.")] }], { load });
 		expect(words(ev)).toBe(await template(best, load));
 		expect(words(ev)).toBe("Since my log began on December 1, 2026, my furthest day was Dec 2 with 4.0 miles over 2 rides. My log keeps daily totals, not single rides.");
 		expect(reply).toEqual([expect.objectContaining({ used: "template", reason: "ungrounded", ungrounded: ["3.2"] })]);
@@ -172,7 +172,7 @@ describe("converse", () => {
 
 	test("a tool that fails: its line ends in error, the model is told, and its words still show", async () => {
 		const { ev, fake } = await run("how far?", [
-			{ content: [use("rides", ALL)] },
+			{ content: [useOf("rides", ALL)] },
 			{ content: [text("My ride log is empty right now, so I can't say.")] },
 		], { load: broken });
 		// A failed call offers no follow-ups of its own: the static suggestions.
@@ -186,7 +186,7 @@ describe("converse", () => {
 
 	test("an ungrounded second sentence: the first stays, the rest is dropped and the stream stopped", async () => {
 		const { ev, fake, reply } = await run("how far?", [
-			{ content: [use("rides", ALL)] },
+			{ content: [useOf("rides", ALL)] },
 			{ content: [text("I've ridden 552.3 miles. That's 900 more than my brother. He rides a lot. Really.")], chunk: 5 },
 		]);
 		expect(texts(ev).map((e) => e.delta)).toEqual(["I've ridden 552.3 miles."]);
@@ -198,7 +198,7 @@ describe("converse", () => {
 
 	test("a step stopped before its message_delta is charged its whole max_tokens, a finished one what it used", async () => {
 		const costs: number[] = [];
-		await run("how far?", [{ content: [use("rides", ALL)] }, { content: [text("I've ridden 552.3 miles. That's 900 more than my brother. He rides a lot. Really.")], chunk: 5 }], {
+		await run("how far?", [{ content: [useOf("rides", ALL)] }, { content: [text("I've ridden 552.3 miles. That's 900 more than my brother. He rides a lot. Really.")], chunk: 5 }], {
 			opts: { onCost: (c) => costs.push(c) },
 		});
 		const price = (input: number, output: number) => costMicros(MODEL, { input_tokens: input, output_tokens: output });
@@ -207,7 +207,7 @@ describe("converse", () => {
 
 	test("an ungrounded first sentence: the template's words instead", async () => {
 		const { ev, fake, reply } = await run("how far?", [
-			{ content: [use("rides", ALL)] },
+			{ content: [useOf("rides", ALL)] },
 			{ content: [text("I've ridden 2,000 miles since Dec 3. Wow.")] },
 		]);
 		expect(texts(ev)).toEqual([{ type: "text", id: "t1", delta: await template(ALL), by: "template" }]);
@@ -216,7 +216,7 @@ describe("converse", () => {
 	});
 
 	test("a refusal: the template after tools, \"couldn't answer\" before any", async () => {
-		let r = await run("how far?", [{ content: [use("rides", ALL)] }, { content: [text("I can")], stop_reason: "refusal" }]);
+		let r = await run("how far?", [{ content: [useOf("rides", ALL)] }, { content: [text("I can")], stop_reason: "refusal" }]);
 		expect(words(r.ev)).toBe(await template(ALL));
 		expect(r.reply).toEqual([expect.objectContaining({ used: "template", reason: "refusal" })]);
 		r = await run("hello", [{ content: [], stop_reason: "refusal" }]);
@@ -226,18 +226,18 @@ describe("converse", () => {
 
 	test("max_tokens: whole sentences stay, the cut one is dropped, and a cut tool call never runs", async () => {
 		let r = await run("how far?", [
-			{ content: [use("rides", ALL)] },
+			{ content: [useOf("rides", ALL)] },
 			{ content: [text("I've ridden 552.3 miles. Most of them in")], stop_reason: "max_tokens" },
 		]);
 		expect(texts(r.ev).map((e) => e.delta)).toEqual(["I've ridden 552.3 miles."]);
 		expect(r.reply).toEqual([expect.objectContaining({ used: "model", reason: "max_tokens", sentences: 1 })]);
-		r = await run("how far?", [{ content: [use("rides", ALL)], stop_reason: "max_tokens" }]);
+		r = await run("how far?", [{ content: [useOf("rides", ALL)], stop_reason: "max_tokens" }]);
 		expect(r.ev.some((e) => e.type === "tool")).toBe(false);
 		expect(words(r.ev)).toBe(NO_ANSWER);
 	});
 
 	test("no words after tools that drew their cards: the card alone; with none, the shrug", async () => {
-		let r = await run("how far?", [{ content: [use("rides", ALL)] }, { content: [] }]);
+		let r = await run("how far?", [{ content: [useOf("rides", ALL)] }, { content: [] }]);
 		expect(words(r.ev)).toBe("");
 		expect(types(r.ev)).toContain("widget");
 		expect(types(r.ev).slice(-2)).toEqual(["suggest", "done"]);
@@ -248,7 +248,7 @@ describe("converse", () => {
 
 	test("a reply over the length cap stops at the sentence that would pass it", async () => {
 		const long = `${"word ".repeat(100).trim()}.`;
-		const { ev, reply } = await run("talk to me", [{ content: [use("rides", ALL)] }, { content: [text(`Short first. ${long} ${long}`)] }]);
+		const { ev, reply } = await run("talk to me", [{ content: [useOf("rides", ALL)] }, { content: [text(`Short first. ${long} ${long}`)] }]);
 		expect(words(ev)).toBe(`Short first. ${long}`);
 		expect(reply).toEqual([expect.objectContaining({ used: "model", reason: "too_long", sentences: 2 })]);
 	});
@@ -256,7 +256,7 @@ describe("converse", () => {
 	test("a stream that goes quiet mid-reply: what was shown stays, the stream is stopped", async () => {
 		const { ev, fake, reply } = await run(
 			"how far?",
-			[{ content: [use("rides", ALL)] }, { content: [text("I've ridden 552.3 miles. And then")], chunk: 25, hangAfter: 4 }],
+			[{ content: [useOf("rides", ALL)] }, { content: [text("I've ridden 552.3 miles. And then")], chunk: 25, hangAfter: 4 }],
 			{ opts: { idleMs: 30 } },
 		);
 		expect(texts(ev).map((e) => e.delta)).toEqual(["I've ridden 552.3 miles."]);
@@ -265,7 +265,7 @@ describe("converse", () => {
 	});
 
 	test("the turn's deadline: past it mid-stream, the template; before the first token, \"couldn't answer\"", async () => {
-		let r = await run("how far?", [{ content: [use("rides", ALL)] }, { content: [text("I've ridden")], hangAfter: 2 }], {
+		let r = await run("how far?", [{ content: [useOf("rides", ALL)] }, { content: [text("I've ridden")], hangAfter: 2 }], {
 			opts: { deadlineMs: 60 },
 		});
 		expect(words(r.ev)).toBe(await template(ALL));
@@ -276,7 +276,7 @@ describe("converse", () => {
 	});
 
 	test("a model that keeps calling tools: three rounds, then one that may only write, then the template", async () => {
-		const again = (n: number): Step => ({ content: [use("rides", ALL, `t${n}`)] });
+		const again = (n: number): Step => ({ content: [useOf("rides", ALL, `t${n}`)] });
 		const { ev, fake, reply, usage } = await run("how far?", [again(1), again(2), again(3), again(4)]);
 		expect(MAX_ROUNDS).toBe(3);
 		expect(fake.sent).toHaveLength(4);
@@ -293,14 +293,14 @@ describe("converse", () => {
 
 	test("a call that doesn't fit is answered with an error, not run, and the model goes on", async () => {
 		const { ev, fake } = await run("rides in 1999?", [
-			{ content: [use("rides", { month: "1999-13", view: "total" }), use("weather", {}, "w")] },
+			{ content: [use("stats", { source: "rides", metric: "miles", by: "total", month: "1999-13" }, "toolu_rides"), use("weather", {}, "w")] },
 			{ content: [text("My log doesn't go back that far.")] },
 		]);
 		expect(ev.some((e) => e.type === "tool")).toBe(false);
 		const results = fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
 		expect(results.map((r) => [r.tool_use_id, r.is_error])).toEqual([["toolu_rides", true], ["w", true]]);
 		// Why, for the model to fix: the input's issues; an unknown tool has none.
-		expect(results[0]!.content).toMatch(/^That call didn't fit rides's input \(month: .+\), so it didn't run\.$/);
+		expect(results[0]!.content).toMatch(/^That call didn't fit stats's input \(month: .+\), so it didn't run\.$/);
 		expect(results[1]!.content).toBe("That call didn't fit weather's input, so it didn't run.");
 		expect(words(ev)).toBe("My log doesn't go back that far.");
 	});
@@ -314,7 +314,7 @@ describe("converse", () => {
 		expect(words(r.ev)).toBe(NO_ANSWER);
 		expect(r.fake.sent).toHaveLength(2);
 		expect(r.reply).toEqual([expect.objectContaining({ used: "template", reason: "error", retried: true })]);
-		r = await run("how far?", [{ content: [use("rides", ALL)] }, { error: new Error("overloaded") }]);
+		r = await run("how far?", [{ content: [useOf("rides", ALL)] }, { error: new Error("overloaded") }]);
 		expect(words(r.ev)).toBe(await template(ALL));
 	});
 
@@ -328,7 +328,7 @@ describe("converse", () => {
 	});
 
 	test("a visitor who leaves mid-reply stops the model's stream", async () => {
-		const fake = fakeStream({ content: [use("rides", ALL)] }, { content: [text("One. Two. Three. Four.")], chunk: 2 });
+		const fake = fakeStream({ content: [useOf("rides", ALL)] }, { content: [text("One. Two. Three. Four.")], chunk: 2 });
 		const lines: string[] = [];
 		const g = ask("q", src(), { today: TODAY, model: claudeModel(fake.stream, (l) => lines.push(l)) });
 		let e = await g.next();
@@ -339,22 +339,22 @@ describe("converse", () => {
 	});
 
 	test("after a server-side fallback, only the fallback model's tool calls run and go back", async () => {
-		const declined = [{ type: "thinking", thinking: "", signature: "s" }, use("rides", { month: "2026-10", view: "total" }, "old")];
+		const declined = [{ type: "thinking", thinking: "", signature: "s" }, useOf("rides", { month: "2026-10", view: "total" }, "old")];
 		const fallback = { type: "fallback", from: { model: "claude-sonnet-5-5" }, to: { model: "claude-sonnet-5" } };
 		const { ev, fake } = await run("how far?", [
-			{ content: [...declined, fallback, use("rides", ALL, "new")] as never },
+			{ content: [...declined, fallback, useOf("rides", ALL, "new")] as never },
 			{ content: [text("I've ridden 552.3 miles.")] },
 		]);
 		expect(ev.filter((e) => e.type === "tool" && e.state === "done")).toHaveLength(1);
 		const second = fake.sent[1]!.messages;
-		expect(second[1]).toEqual({ role: "assistant", content: [fallback, use("rides", ALL, "new")] });
+		expect(second[1]).toEqual({ role: "assistant", content: [fallback, useOf("rides", ALL, "new")] });
 		expect((second[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[]).map((r) => r.tool_use_id)).toEqual(["new"]);
 	});
 
 	test("one usage line per request, with its step; one reply line per turn", async () => {
 		const usage = (read: number, write: number) => ({ input_tokens: 40, output_tokens: 25, cache_creation_input_tokens: write, cache_read_input_tokens: read });
 		const { usage: u, reply } = await run("how far, really?", [
-			{ content: [use("rides", ALL)], usage: usage(0, 900) },
+			{ content: [useOf("rides", ALL)], usage: usage(0, 900) },
 			{ content: [text("I've ridden 552.3 miles.")], usage: usage(900, 0) },
 		]);
 		expect(u).toEqual([
@@ -387,7 +387,7 @@ describe("a conversation", () => {
 	test("follow-ups: lifetime, then this week", async () => {
 		// Turn 1: lifetime.
 		const one = await turnOf("how far have you gone, all told?", [], [
-			{ content: [use("rides", ALL)] },
+			{ content: [useOf("rides", ALL)] },
 			{ content: [text("I've ridden 552.3 miles over 125 rides.")] },
 		]);
 		// (A copy: bun's toMatchObject leaves its matchers in what it checks.)
@@ -400,7 +400,7 @@ describe("a conversation", () => {
 
 		// Turn 2: "and this week?" reads turn 1 first, and calls by_day.
 		const week = await template({ view: "by_day" });
-		const two = await turnOf("and this week?", h1, [{ content: [use("rides", BY_DAY, "w0")] }, { content: [text(week)] }]);
+		const two = await turnOf("and this week?", h1, [{ content: [useOf("rides", BY_DAY, "w0")] }, { content: [text(week)] }]);
 		const sent2 = two.fake.sent[0]!.messages;
 		expect(sent2.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
 		expect(sent2[0]!.content).toBe(fenced("how far have you gone, all told?"));
@@ -411,7 +411,7 @@ describe("a conversation", () => {
 	});
 
 	test("a follow-up may restate an earlier turn's figure without calling a tool again", async () => {
-		const one = await turnOf("how far all told?", [], [{ content: [use("rides", ALL)] }, { content: [text("I've ridden 552.3 miles.")] }]);
+		const one = await turnOf("how far all told?", [], [{ content: [useOf("rides", ALL)] }, { content: [text("I've ridden 552.3 miles.")] }]);
 		const two = await turnOf("say that again?", [one.kept!], [{ content: [text("Like I said, 552.3 miles over 125 rides.")] }]);
 		expect(words(two.ev)).toBe("Like I said, 552.3 miles over 125 rides.");
 		// Without the history it's made up, and dropped.
@@ -427,7 +427,7 @@ describe("a conversation", () => {
 				a: "This week I've trained on 3 days.",
 			},
 		];
-		const two = await turnOf("and how far have you biked?", history, [{ content: [use("rides", ALL)] }, { content: [text("I've ridden 552.3 miles, and trained on 3 days this week.")] }]);
+		const two = await turnOf("and how far have you biked?", history, [{ content: [useOf("rides", ALL)] }, { content: [text("I've ridden 552.3 miles, and trained on 3 days this week.")] }]);
 		const sent = two.fake.sent[0]!;
 		expect(JSON.stringify(sent.messages)).not.toContain('"activity"');
 		expect(sent.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
@@ -442,8 +442,8 @@ describe("a conversation", () => {
 	});
 
 	test("cache: tools and system as for one turn, and a breakpoint at the end of the earlier turns", async () => {
-		const one = await turnOf("how far all told?", [], [{ content: [use("rides", ALL)] }, { content: [text("I've ridden 552.3 miles.")] }]);
-		const two = await turnOf("and this week?", [one.kept!], [{ content: [use("rides", BY_DAY)] }, { content: [text("A good week.")] }]);
+		const one = await turnOf("how far all told?", [], [{ content: [useOf("rides", ALL)] }, { content: [text("I've ridden 552.3 miles.")] }]);
+		const two = await turnOf("and this week?", [one.kept!], [{ content: [useOf("rides", BY_DAY)] }, { content: [text("A good week.")] }]);
 		const base = request(TODAY);
 		for (const sent of [...one.fake.sent, ...two.fake.sent]) {
 			expect(JSON.stringify(sent.tools)).toBe(JSON.stringify(base.tools));
@@ -468,10 +468,10 @@ describe("a conversation", () => {
 		expect(structuredClone(one.kept!.rounds)).toEqual([{ calls: [{ name: "rides", input: { period: "all_time", view: "total" } }], results: [{ content: expect.any(String) }] }]);
 		expect(one.kept!.a).toBe(await template({}));
 		const two = await turnOf("and in november?", [one.kept!], [
-			{ content: [use("rides", { period: "all_time", month: "2026-11", view: "total" })] },
+			{ content: [useOf("rides", { period: "all_time", month: "2026-11", view: "total" })] },
 			{ content: [text("Less than October.")] },
 		]);
-		expect(two.fake.sent[0]!.messages[1]).toMatchObject({ role: "assistant", content: [{ type: "tool_use", name: "rides" }] });
+		expect(two.fake.sent[0]!.messages[1]).toMatchObject({ role: "assistant", content: [{ type: "tool_use", name: "stats", input: { source: "rides" } }] });
 	});
 
 	test("the help answer is kept as shown, its tree's words too", async () => {
@@ -481,7 +481,7 @@ describe("a conversation", () => {
 	});
 
 	test("the visitor leaving (the signal) stops the model's stream at once, mid-wait", async () => {
-		const fake = fakeStream({ content: [use("rides", ALL)] }, { content: [text("I've ridden")], hangAfter: 2 });
+		const fake = fakeStream({ content: [useOf("rides", ALL)] }, { content: [text("I've ridden")], hangAfter: 2 });
 		const lines: string[] = [];
 		const ctl = new AbortController();
 		const g = ask("how far?", src(), { today: TODAY, signal: ctl.signal, model: claudeModel(fake.stream, (l) => lines.push(l), { idleMs: 60_000 }) });
@@ -597,7 +597,7 @@ describe("about me, decline and follow-ups", () => {
 
 	test("decline next to a data tool is ignored: the data tool answers", async () => {
 		const { ev, fake } = await run("how far, and who's your boss?", [
-			{ content: [use("rides", ALL, "r"), use("decline", { reason: "private" }, "d")] },
+			{ content: [useOf("rides", ALL, "r"), use("decline", { reason: "private" }, "d")] },
 			{ content: [text("I've ridden 552.3 miles.")] },
 		]);
 		expect(words(ev)).toBe("I've ridden 552.3 miles.");
@@ -617,7 +617,7 @@ describe("about me, decline and follow-ups", () => {
 
 	test("words before the first tools are never shown", async () => {
 		const { ev } = await run("how far?", [
-			{ content: [text("Let me check my log. "), use("rides", ALL)] },
+			{ content: [text("Let me check my log. "), useOf("rides", ALL)] },
 			{ content: [text("I've ridden 552.3 miles.")] },
 		]);
 		expect(words(ev)).toBe("I've ridden 552.3 miles.");
@@ -630,7 +630,7 @@ describe("about me, decline and follow-ups", () => {
 			[{ period: "all_time", month: null, view: "total" }, "I've ridden 552.3 miles.", ["how much did you ride this week?", "how much did you ride last month?"]],
 		];
 		for (const [input, said, next] of cases) {
-			const { ev } = await run("rides?", [{ content: [use("rides", input)] }, { content: [text(said)] }]);
+			const { ev } = await run("rides?", [{ content: [useOf("rides", input)] }, { content: [text(said)] }]);
 			expect(words(ev)).toBe(said);
 			// The rides' own first, then other topics, five in all.
 			expect(suggested(ev).slice(0, next.length)).toEqual(next);
@@ -650,9 +650,9 @@ describe("about me, decline and follow-ups", () => {
 	});
 
 	test("voice: 'my lifetime total' gets Tristan's first person; 'Your lifetime…' is rejected", async () => {
-		const ok = await run("what was my lifetime total again?", [{ content: [use("rides", ALL)] }, { content: [text("My lifetime total is 552.3 miles over 125 rides.")] }]);
+		const ok = await run("what was my lifetime total again?", [{ content: [useOf("rides", ALL)] }, { content: [text("My lifetime total is 552.3 miles over 125 rides.")] }]);
 		expect(words(ok.ev)).toBe("My lifetime total is 552.3 miles over 125 rides.");
-		const bad = await run("what was my lifetime total again?", [{ content: [use("rides", ALL)] }, { content: [text("Your lifetime total is 552.3 miles over 125 rides.")] }]);
+		const bad = await run("what was my lifetime total again?", [{ content: [useOf("rides", ALL)] }, { content: [text("Your lifetime total is 552.3 miles over 125 rides.")] }]);
 		expect(words(bad.ev)).toBe(await template(ALL));
 		expect(bad.reply[0]).toMatchObject({ used: "template", reason: "voice" });
 	});
@@ -661,7 +661,7 @@ describe("about me, decline and follow-ups", () => {
 		const turns = await Promise.all([
 			run("what do you do?!", [{ content: [use("writing", { question: "work", posts: ["about-me"] })] }, { content: [] }]),
 			run("college?", [{ content: [use("decline", { reason: "not_uploaded" })] }]),
-			run("how far?", [{ content: [use("rides", ALL)] }, { content: [] }]),
+			run("how far?", [{ content: [useOf("rides", ALL)] }, { content: [] }]),
 			run("thanks", [{ content: [text("Thanks.")] }]),
 		]);
 		const base = request(TODAY);
@@ -845,7 +845,7 @@ describe("reading his writing", () => {
 		expect(fake.sent.map((s) => markedAt(s.messages))).toEqual([[], [[2, 0]], [[2, 0]]]);
 		expect(JSON.stringify(fake.sent[2]).match(/cache_control/g)).toHaveLength(2);
 		// A small result (rides), or one with no more steps likely: no mark.
-		const rides = await run("how far?", [{ content: [use("rides", ALL)] }, { content: [text("I've ridden 552.3 miles over 125 rides.")] }]);
+		const rides = await run("how far?", [{ content: [useOf("rides", ALL)] }, { content: [text("I've ridden 552.3 miles over 125 rides.")] }]);
 		expect(rides.fake.sent.map((s) => markedAt(s.messages))).toEqual([[], []]);
 		// Writing twice: the mark moves to the newest, never more than one.
 		const twice = await run("how does sub-human work?", [

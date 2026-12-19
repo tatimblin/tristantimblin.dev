@@ -85,7 +85,7 @@ describe("the period or month a question can name", () => {
 		expect(REGISTRY.call("rides", { month: "2025-06" }, TODAY)).toEqual({ name: "rides", input: { period: "all_time", month: "2025-06", view: "total" } });
 		expect(REGISTRY.call("rides", { month: "2024-10" }, TODAY)).not.toBeNull();
 		for (const bad of ["2026-13", "october", "2026-10-01"]) expect(REGISTRY.call("rides", { month: bad }, TODAY), bad).toBeNull();
-		const schema = (today: string) => JSON.stringify(REGISTRY.tools(today).find((t) => t.name === "rides")!.input_schema);
+		const schema = (today: string) => JSON.stringify(REGISTRY.tools(today).find((t) => t.name === "stats")!.input_schema);
 		expect(schema("2026-12-31")).toBe(schema("2027-01-01"));
 		expect(schema(TODAY)).not.toContain("pattern");
 	});
@@ -204,10 +204,9 @@ describe("lifetime totals and the log's own", () => {
 		const all = ridesOf(parseRides(GAPS))!;
 		expect(cap.toWidget(all, { view: "total" }).data).toMatchObject({ title: "bay wheels · lifetime" });
 	});
-	test("the description says which is which", () => {
-		const d = REGISTRY.tools("2026-12-12").find((t) => t.name === "rides")!.description;
-		expect(d).toContain("whole Bay Wheels account");
-		expect(d).toContain("sinceLogStart");
+	test("the verb's line says which is which (the note above, the rest)", () => {
+		const d = REGISTRY.tools("2026-12-12").find((t) => t.name === "stats")!.description;
+		expect(d).toMatch(/\nrides: .*his whole account, lifetime/);
 	});
 });
 
@@ -216,11 +215,10 @@ describe("by_day: the log's last 7 days, never an earlier week", () => {
 		expect(REGISTRY.call("rides", { view: "by_day", weeks_ago: 1 }, "2026-12-12")).toBeNull();
 		expect(REGISTRY.args(REGISTRY.call("rides", { view: "by_day" }, "2026-12-12")!, "2026-12-12")).toEqual({ view: "by_day" });
 	});
-	test("last week doesn't parse, and a month period is refused, never answered with the last 7 days", async () => {
-		expect(REGISTRY.call("rides", { view: "by_day", period: "last_week" }, "2026-12-12")).toBeNull();
-		const out = await REGISTRY.run(REGISTRY.call("rides", { view: "by_day", period: "this_month" }, "2026-12-12")!, { load: testLoader({ today: "2026-12-12", rides: parseRides(CSV) }), today: "2026-12-12" });
-		expect(out.ok).toBe(false);
-		expect(out.refused).toBe('view "by_day" is the log\'s last 7 days, not this_month: use period "all_time".');
+	test("last week isn't a period it takes, and a month is refused, never answered with the last 7 days", () => {
+		const byDay = { source: "rides", metric: "miles", by: "day" };
+		expect(REGISTRY.use("stats", { ...byDay, period: "last_week" }, "2026-12-12")).toEqual({ error: 'period: rides answers "all_time", "this_month", "last_month", null, not "last_week"' });
+		expect(REGISTRY.use("stats", { ...byDay, period: "this_month" }, "2026-12-12")).toEqual({ error: "by: day is the log's last 7 days, not this_month: ask it with period null" });
 	});
 });
 
@@ -243,10 +241,10 @@ describe("view best: the days with the most miles", () => {
 		const out = await REGISTRY.run(call, { load: testLoader({ today: TODAY, rides: parseRides(csv) }), today: TODAY });
 		return { ...out, call, data: JSON.parse(out.content).data, list: out.widgets[0]!.data as { title: string; items: { label: string; value?: string; detail?: string }[]; caption?: string } };
 	};
-	test("in the schema, and its args stay short", () => {
-		const def = REGISTRY.tools(TODAY).find((t) => t.name === "rides")!;
-		expect((def.input_schema as { properties: Record<string, { enum?: unknown[] }> }).properties.view!.enum).toEqual(["total", "by_day", "best"]);
-		expect(def.description).toContain('view "best" for the furthest, longest or biggest day');
+	test("list(rides) top, and its args stay short", () => {
+		const def = REGISTRY.tools(TODAY).find((t) => t.name === "list")!;
+		expect(def.description).toMatch(/\nrides: top: his best days, the most miles in a day \(the furthest, longest or biggest\).+; sort top; period .+; month \(/);
+		expect(REGISTRY.use("list", { source: "rides", sort: "top" }, TODAY)).toEqual({ call: { name: "rides", input: { period: "all_time", month: null, view: "best" } } });
 		expect(REGISTRY.args(REGISTRY.call("rides", { view: "best" }, TODAY)!, TODAY)).toEqual({ view: "best" });
 	});
 	test("a span on top: flagged as its days, never one day's ride, with the best single day after it", async () => {

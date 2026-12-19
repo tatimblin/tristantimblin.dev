@@ -399,7 +399,7 @@ export const softball = defineCapability({
 			answers: "his latest Volo softball results (1 for the last game, else 5)",
 			example: "how did your last softball games go?",
 			takes: { sort: ["newest"] },
-			in: ({ limit }) => ({ view: "recent" as const, limit: limit ?? 5 }),
+			in: ({ limit }) => ({ view: "recent" as const, limit: Math.min(limit ?? 5, 10) }),
 			out: (q) => (q.view === "recent" ? { sort: "newest", limit: q.limit } : null),
 		},
 		stats: {

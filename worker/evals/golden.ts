@@ -1232,7 +1232,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "what music were you into back in 2009?",
 				expect: {
-					tools: [[{ name: "music_wrapped", args: { year: 2009 } }], [{ name: "music_stats", args: { year: 2009 } }]],
+					tools: [[{ name: "music_wrapped", args: { year: 2009 } }], [{ name: "music_stats", args: { metric: "top", kind: ["artist", "track"], year: 2009 } }]],
 					used: answered,
 					includesAny: [/only have|since|starts|history|before/i],
 					excludes: [/\bmy top (?:artist|song)\b/i],

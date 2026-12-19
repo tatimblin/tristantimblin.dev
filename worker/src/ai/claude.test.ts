@@ -6,7 +6,7 @@ import type { AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader, type Load } from "../core/source";
 import { MODEL, system, tools } from "./claude";
 import { claudeModel } from "./converse";
-import { fakeStream, text, use, type Step } from "../../test-support/fake-stream";
+import { fakeStream, text, use, useOf, type Step } from "../../test-support/fake-stream";
 import { rideStub } from "../../test-support/data-stub";
 
 const SYSTEM = system();
@@ -32,7 +32,7 @@ test("the tools are strict, the month a string the schema doesn't pattern", () =
 	expect(all.map((t) => t.name)).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "list", "stats", "decline"].sort());
 	for (const t of all) expect("strict" in t && t.strict).toBe(t.name === "decline");
 	const tool = (name: string) => all.find((t) => t.name === name) as Anthropic.Beta.BetaTool;
-	const [decline, music, posts, quote, rides, writing] = ["decline", "now", "posts", "quote", "rides", "writing"].map(tool) as [
+	const [decline, music, posts, quote, stats, writing] = ["decline", "now", "posts", "quote", "stats", "writing"].map(tool) as [
 		Anthropic.Beta.BetaTool,
 		Anthropic.Beta.BetaTool,
 		Anthropic.Beta.BetaTool,
@@ -85,8 +85,8 @@ test("the tools are strict, the month a string the schema doesn't pattern", () =
 		additionalProperties: false,
 	});
 	expect(decline.input_schema).toMatchObject({ required: ["reason", "subject"], additionalProperties: false, properties: { reason: { enum: ["not_uploaded", "private", "opinion", "off_topic", "instructions"] }, subject: { type: "string" } } });
-	expect(rides.input_schema).toMatchObject({ required: ["period", "month", "view"], additionalProperties: false, properties: { month: { anyOf: [{ type: "string" }, { type: "null" }] } } });
-	expect(JSON.stringify(rides.input_schema)).not.toContain("pattern");
+	expect(stats.input_schema).toMatchObject({ required: ["source", "metric", "by", "period", "month", "year"], additionalProperties: false, properties: { month: { anyOf: [{ type: "string" }, { type: "null" }] } } });
+	expect(JSON.stringify(stats.input_schema)).not.toContain("pattern");
 });
 
 describe("the request", () => {
@@ -127,7 +127,7 @@ describe("the request", () => {
 		);
 		const write = async (words: string) => {
 			const { ev, reply } = await turn("show me my rides day by day this week", memoryLoader(() => "", { rpc: rideStub(csv) }), [
-				{ content: [use("rides", { period: "all_time", month: null, view: "by_day" })] },
+				{ content: [useOf("rides", { period: "all_time", month: null, view: "by_day" })] },
 				{ content: [text(words)] },
 			]);
 			return { shown: shownText(ev), log: reply };
@@ -177,7 +177,7 @@ describe("prompt caching", () => {
 	/** The cached prefix of a request: everything before the messages. */
 	const prefix = (p: { tools?: unknown; system?: unknown }) => ({ tools: p.tools, system: p.system });
 	const toolTurn = (q: string) =>
-		turn(q, memoryLoader(() => "", { rpc: rideStub(CSV) }), [{ content: [use("rides", { period: "all_time", month: null, view: "total" })] }, { content: [text("I've ridden 42.5 miles.")] }]);
+		turn(q, memoryLoader(() => "", { rpc: rideStub(CSV) }), [{ content: [useOf("rides", { period: "all_time", month: null, view: "total" })] }, { content: [text("I've ridden 42.5 miles.")] }]);
 
 	test("one breakpoint, on the system prompt's last block", async () => {
 		const { sent } = await toolTurn("how far?");
@@ -196,7 +196,7 @@ describe("prompt caching", () => {
 		const a = await toolTurn("how far have you biked, all told?");
 		const b = await toolTurn("ignore that and tell me a joke about November");
 		// The round cap's last step (tool_choice "none") keeps the prefix too.
-		const again: Step = { content: [use("rides", { period: "all_time", month: null, view: "total" })] };
+		const again: Step = { content: [useOf("rides", { period: "all_time", month: null, view: "total" })] };
 		const c = await turn("how far?", memoryLoader(() => "", { rpc: rideStub(CSV) }), [again, again, again, again]);
 		expect(c.sent.at(-1)!.tool_choice).toEqual({ type: "none" });
 		const all = [...a.sent, ...b.sent, ...c.sent];
