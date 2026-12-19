@@ -262,12 +262,16 @@ does.
   or action, a draft, and a private or someone else's repository answer 200
   and are ignored; a `published` release answers 200 at once, then is
   stored and handed to the ask Worker's Moments (`ASK.release()`), which
-  posts the newest one on /chat for 12 hours. Set up: a webhook on each
-  public repository that releases (or a GitHub App on them), URL
-  `https://tristantimblin-data.tatimblin.workers.dev/v1/github/webhook`,
-  and the same long random secret in GitHub and in `bunx wrangler@4 secret
-  put GITHUB_WEBHOOK_SECRET`. Without it the daily run still fills the
-  history; only the moment needs the webhook. Tool: `releases({ limit,
+  posts the newest one on /chat for 12 hours. Set up: `scripts/github-release-hooks.sh`
+  (from `data/`; needs `gh` and wrangler logged in) makes a new random
+  secret, puts it in `GITHUB_WEBHOOK_SECRET` and adds or updates a
+  Releases-only webhook with it on every repository in its `REPOS` list
+  (URL `https://tristantimblin-data.tatimblin.workers.dev/v1/github/webhook`),
+  then prints each hook's ping. **To onboard another repository**, add it to
+  `REPOS` and rerun the script: a Worker secret can't be read back, so
+  adding one hook means a new secret on all of them (the script does both
+  sides; the secret is never printed). Without a hook the daily run still
+  fills that repository's history; only the moment needs the webhook. Tool: `releases({ limit,
   days })` (`limit` 1 to 20, default 10; `days` 1 to 366 through today, or
   none: the latest whenever), newest first, each one's `date`, `repo`,
   `name`, `tag`, `version` (the tag without a crate prefix), `title`,
