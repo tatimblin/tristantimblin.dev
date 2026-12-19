@@ -147,7 +147,9 @@ test("the odometer pill is sized with the dial: larger on the two-column grid's 
 	for (const size of sizes) expect(size, "legible").toBeGreaterThanOrEqual(14);
 });
 
-for (const theme of ["light", "dark"] as const) {
+// Light only: the homepage widgets keep their light palette (out of the site
+// theme's scope), and a saved "dark" is no longer a theme.
+for (const theme of ["light"] as const) {
 	test(`${theme}: the band in the Bay Wheels violet over its pale track, cylinder-shaded, and the bike blended in`, async ({ page }) => {
 		await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
 		const el = await settled(page);

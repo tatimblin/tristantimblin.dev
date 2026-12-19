@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { test, expect, chromium, type Page } from "./fixtures/test";
+import { PRESETS, rgb, saveTheme } from "./fixtures/theme";
 import { token } from "./fixtures/tokens";
 
 /**
@@ -844,15 +845,15 @@ test.describe("/txt/<slug> — the post page", () => {
 		await expect(page.locator('a[data-neighbour="next"]')).toHaveAttribute("href", "/txt/tahoe-mountain-hair/");
 	});
 
-	test("the body: links in the link blue, code between hairlines under a numbered header, a captioned figure, the pull quote", async ({
+	test("the body: links in the link token, code between hairlines under a numbered header, a captioned figure, the pull quote", async ({
 		page,
 	}) => {
 		await page.goto(NEWEST);
 		const body = page.locator(".ds-prose-section__body");
 
-		// Links in the link token (the hyperlink blue), not the ink, underlined at
-		// rest by text-decoration — no border drawn under them — and plain under
-		// the pointer.
+		// Links in the link token (the theme's ink: the underline marks them),
+		// underlined at rest by text-decoration — no border drawn under them —
+		// and plain under the pointer.
 		const link = body.locator("a").first();
 		const [linkInk, token, ink] = await page.evaluate(() => {
 			const probe = document.createElement("span");
@@ -867,7 +868,7 @@ test.describe("/txt/<slug> — the post page", () => {
 			];
 		});
 		expect(linkInk).toBe(token);
-		expect(linkInk).not.toBe(ink);
+		expect(linkInk).toBe(ink);
 		await expect(link).toHaveCSS("text-decoration-line", "underline");
 		await expect(link).toHaveCSS("text-underline-offset", "2px");
 		await expect(link).toHaveCSS("border-bottom-width", "0px");
@@ -1010,43 +1011,30 @@ test.describe("/txt/<slug> — the post page", () => {
 		await expect(page.locator('a[data-neighbour="next"]')).toHaveAttribute("href", "/txt/why-i-joined-fisker/");
 	});
 
-	test("light theme: the foot card is a pale panel with dark header ink", async ({
-		page,
-	}) => {
-		await page.addInitScript(() => localStorage.setItem("theme", "light"));
+	test("paper: the foot card is a pale panel with dark header ink", async ({ page }) => {
 		await page.goto(NEWEST);
-		await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 		expect(await luminance(page, ".post-more")).toBeGreaterThan(0.85);
 		expect(await luminance(page, ".post-more .ds-card-header__title", "color")).toBeLessThan(0.3);
 	});
 
-	test("dark theme: the foot card is a dark panel with light header ink, and the code block is edged", async ({ page }) => {
-		await page.addInitScript(() => localStorage.setItem("theme", "dark"));
+	test("a night theme: the foot card is a dark panel with light header ink, the code block edged, the link the ink", async ({ page }) => {
+		await saveTheme(page, PRESETS.night);
 		await page.goto(NEWEST);
-		await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 		// A fill, not a hole: transparent would read back as black (0) too.
 		await expect(page.locator(".post-more")).not.toHaveCSS("background-color", TRANSPARENT);
 		expect(await luminance(page, ".post-more")).toBeLessThan(0.05);
-		expect(await luminance(page, ".post-more .ds-card-header__title", "color")).toBeGreaterThan(0.3);
-		// The slab sinks below the dark page; the card's dashed edge round it
-		// holds its shape, so the slab draws none of its own.
+		// The header's label is the soft ink, well clear of the dark panel.
+		expect(await luminance(page, ".post-more .ds-card-header__title", "color")).toBeGreaterThan(0.15);
+		// The slab is the first wash, a step off the dark page, with the card's
+		// dashed edge round it, so the slab draws none of its own.
 		const preSel = ".ds-prose-section__body figure.ds-prose-code pre.astro-code";
 		await expect(page.locator(".ds-prose-section__body figure.ds-prose-code")).toHaveCSS("border-top-style", "dashed");
 		await expect(page.locator(preSel)).toHaveCSS("border-top-width", "0px");
-		expect(await luminance(page, preSel)).toBeLessThan(await luminance(page, "body"));
-		// The link lifted for the dark page, still the link token.
-		const lightLink = await page.evaluate(() => {
-			const probe = document.createElement("span");
-			probe.setAttribute("data-theme", "light");
-			probe.style.color = "var(--link-color)";
-			document.body.append(probe);
-			const c = getComputedStyle(probe).color;
-			probe.remove();
-			return c;
-		});
-		const darkLink = await tokenOf(page, "--link-color");
-		expect(darkLink).not.toBe(lightLink);
-		await expect(page.locator(".ds-prose-section__body a").first()).toHaveCSS("color", darkLink);
+		expect(await luminance(page, preSel)).toBeLessThan(0.05);
+		// Links are the theme's ink, still the link token.
+		const link = await tokenOf(page, "--link-color");
+		expect(link).toBe(rgb(PRESETS.night.ink));
+		await expect(page.locator(".ds-prose-section__body a").first()).toHaveCSS("color", link);
 	});
 
 	test("accessibility basics: one h1, a labelled index, machine-readable dates", async ({

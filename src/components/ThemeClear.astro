@@ -1,0 +1,23 @@
+---
+// ThemeClear — the theme's one control off /chat: a DS Chip as a button
+// that clears the saved theme, back to paper. It shows only while a theme
+// is saved (data-themed on <html>, which the painter in Layout.astro sets),
+// so a visitor on paper sees nothing to clear. The click is the painter's
+// too (a listener it adds once, inline), so this adds no script. The site
+// footer carries it, and a demo page's panel (which has no footer). A theme
+// is set on /chat.
+import Chip from "@whois/design-system/Chip";
+import VisuallyHidden from "@whois/design-system/VisuallyHidden";
+---
+
+<Chip as="button" type="button" data-theme-clear>
+	<span aria-hidden="true">Clear</span>
+	<VisuallyHidden as="span">Clear the theme</VisuallyHidden>
+</Chip>
+
+<style>
+	/* Off <html>'s attribute: nothing saved, nothing to clear. */
+	:global(:root:not([data-themed]) [data-theme-clear]) {
+		display: none;
+	}
+</style>

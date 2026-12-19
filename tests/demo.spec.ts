@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test, expect, type Page } from "./fixtures/test";
+import { PRESETS } from "./fixtures/theme";
 import { assetBase, embedUrls, realDist, serveEmbed, src } from "./fixtures/embed-route";
 
 /**
@@ -157,14 +158,18 @@ test.describe("/demo/sutro/", () => {
 		await expect(page.locator(`a.stack__title[href="${DEMO}"]`)).toHaveCount(1);
 	});
 
-	test("the panel's theme chip flips the theme", async ({ page }) => {
+	test("the panel's clear chip shows while a theme is saved, and clears it", async ({ page }) => {
 		await serveEmbed(page);
 		await page.goto(DEMO);
-		const chip = page.locator("[data-demo-panel] [data-theme-toggle]");
-		await expect(chip).toHaveAccessibleName("Switch to dark theme");
+		const chip = page.locator("[data-demo-panel] [data-theme-clear]");
+		await expect(chip).toBeHidden();
+		await page.evaluate((v) => localStorage.setItem("theme", v), JSON.stringify({ theme: PRESETS.night }));
+		await page.reload();
+		await expect(chip).toBeVisible();
 		await chip.click();
-		await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-		await expect(chip.getByText("Light", { exact: true })).toBeVisible();
+		expect(await page.evaluate(() => localStorage.getItem("theme"))).toBeNull();
+		await expect(chip).toBeHidden();
+		expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--theme-paper"))).toBe("");
 	});
 
 	test.describe("under reduced motion", () => {

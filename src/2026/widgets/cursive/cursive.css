@@ -9,8 +9,8 @@
  * dropped so it runs edge to edge on the card's own surface, and it re-applies
  * the card's inset (--widget-pad) inline, so its text lines up with the header
  * while the scrollbar sits on the card's edge. Its palette and type come from
- * DS tokens through the element's --ct-* properties; the themes re-resolve
- * them and the element re-reads them when data-theme changes. */
+ * DS tokens through the element's --ct-* properties, which derive from the
+ * site's theme (its three colours, inline on <html>: tokens/theme.css). */
 
 .wx-cursive {
 	/* The meter: the used ticks in the accent, the rest in the quiet ink.

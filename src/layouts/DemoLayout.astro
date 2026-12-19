@@ -5,7 +5,7 @@
 // unless its embeds.json entry says otherwise, e.g. `auto` for a module that
 // scrolls inside its own root);
 // over it, one small panel in the top-left corner — the DS Card: the way back
-// to /txt and the controls (theme, info) in its header; the demo's number and
+// to /txt and the controls (clear the theme, info) in its header; the demo's number and
 // date, its title and its one-line description in the body; notes and credits
 // behind the info toggle. On a phone the panel folds to its header and the
 // title; the info toggle opens the rest. Esc closes it. Its × hides the whole
@@ -16,7 +16,7 @@
 import { getImage } from "astro:assets";
 import Layout from "./Layout.astro";
 import Embed from "../components/Embed.astro";
-import ThemeToggle from "../components/ThemeToggle.astro";
+import ThemeClear from "../components/ThemeClear.astro";
 import Card from "@whois/design-system/Card";
 import Anchor from "@whois/design-system/Anchor";
 import Heading from "@whois/design-system/Heading";
@@ -91,7 +91,7 @@ const hasInfo = Boolean(notes || credits);
 		>
 			<Anchor slot="title" variant="ink" arrow="left" href={TXT_HREF} class="demo__back">Writing</Anchor>
 			<div slot="meta" class="demo__controls">
-				<ThemeToggle />
+				<ThemeClear />
 				{hasInfo && (
 					<IconButton
 						variant="outline"
@@ -149,8 +149,6 @@ const hasInfo = Boolean(notes || credits);
 
 <script>
 	import { onPage } from "@whois/design-system/lib/lifecycle";
-	// The theme chip sits in the Card's meta slot, which drops its own script.
-	import "../lib/theme-toggle";
 
 	onPage(() => {
 		const panel = document.querySelector<HTMLElement>("[data-demo-panel]");

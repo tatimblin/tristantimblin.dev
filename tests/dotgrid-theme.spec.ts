@@ -1,20 +1,21 @@
 import { test, expect, type Locator, type Page } from "./fixtures/test";
 import sharp from "sharp";
+import { paint, PRESETS, saveTheme } from "./fixtures/theme";
 
 /**
  * THE HALFTONE FOLLOWS THE THEME.
  *
- * <dotted-grid> reads its tone from --dg-* custom properties (src/styles/halftone.css
- * sets them per theme) and re-reads them when <html>'s class / data-theme / style
- * changes. These check the RESULT, in pixels, on a reduced-motion frame (the video
+ * <dotted-grid> reads its tone from --dg-* custom properties (src/styles/halftone.css;
+ * its inks are the theme's) and re-reads them when <html>'s class / style
+ * changes (the theme's three colours are inline style there). These check the RESULT, in pixels, on a reduced-motion frame (the video
  * paused on its first frame, no intro), so they hold whatever the tuning is
  * as long as it stays sane:
  *
- *   - cream: the frame stays mostly paper. The failure this guards is FLOODING —
+ *   - paper: the frame stays mostly paper. The failure this guards is FLOODING —
  *     negative polarity (or a gamma far too low) on a clip that is mostly
  *     shadow (the suite's stub is the fabric clip), turns the card into a slab of ink.
- *   - dark: the frame stays mostly dark.
- *   - a raw class flip, with no event, repaints a grid that is not animating.
+ *   - night: the frame stays mostly dark.
+ *   - a raw theme change, with no event, repaints a grid that is not animating.
  */
 
 test.use({
@@ -37,9 +38,9 @@ async function measure(el: Locator) {
 	return { mean: sum / n, ink: ink / n };
 }
 
-async function openHome(page: Page, theme: "light" | "dark") {
+async function openHome(page: Page, theme: "paper" | "night") {
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
+	if (theme === "night") await saveTheme(page, PRESETS.night);
 	await page.goto("/2026/");
 	const grid = page.locator(".wx-videos dotted-grid");
 	await expect(grid).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
@@ -47,29 +48,27 @@ async function openHome(page: Page, theme: "light" | "dark") {
 	return grid;
 }
 
-test("cream: the videos card's halftone stays mostly paper (no flooding)", async ({ page }) => {
-	const grid = await openHome(page, "light");
+test("paper: the videos card's halftone stays mostly paper (no flooding)", async ({ page }) => {
+	const grid = await openHome(page, "paper");
 	const { mean, ink } = await measure(grid);
 	expect(mean, "mean brightness on cream").toBeGreaterThan(0.6);
 	expect(ink, "share of the frame in ink").toBeLessThan(0.4);
 });
 
-test("dark: the videos card's halftone stays mostly dark", async ({ page }) => {
-	const grid = await openHome(page, "dark");
+test("night: the videos card's halftone stays mostly dark", async ({ page }) => {
+	const grid = await openHome(page, "night");
 	const { mean } = await measure(grid);
 	expect(mean, "mean brightness on dark").toBeLessThan(0.3);
 });
 
 test("a raw theme flip repaints a paused grid, with no event", async ({ page }) => {
-	const grid = await openHome(page, "light");
+	const grid = await openHome(page, "paper");
 	const before = await measure(grid);
 	expect(before.mean).toBeGreaterThan(0.6);
 
-	// Exactly what a theme toggle changes on <html> — the data-theme attribute —
-	// and nothing else: no `themechange` event, no call into the element.
-	await page.evaluate(() => {
-		document.documentElement.dataset.theme = "dark";
-	});
+	// Exactly what the painter changes on <html> — the theme's three colours,
+	// inline — and nothing else: no `themechange` event, no call into the element.
+	await paint(page, PRESETS.night);
 	await expect
 		.poll(async () => (await measure(grid)).mean, { timeout: 5_000 })
 		.toBeLessThan(0.3);

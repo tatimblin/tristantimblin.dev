@@ -2,9 +2,8 @@
 // ChatLayout — the /chat page's shell: a full-height column holding the
 // page's own content (the default slot: the intro, the prompt line and the
 // transcript in one quiet column, the suggestions bar, and the script that
-// starts it all, src/chat/client.ts), on the Whisper paper: the look's
-// theme is inline vars and data-look on <html> (ChatPreset), its grain the page's
-// ::after. It owns the page's CSS, including what the client
+// starts it all, src/chat/client.ts), on the theme's paper (the site's
+// theme, painted by Layout.astro), its grain the page's ::after. It owns the page's CSS, including what the client
 // draws at runtime (turns, tool lines, headings .th, widgets .chat-widget, stickers),
 // in src/chat/chat.css: a plain stylesheet, because the chat's <main> is also
 // drawn behind the writing tray when it's open.
@@ -34,7 +33,6 @@ import IconButton from "@whois/design-system/IconButton";
 import Icon from "@whois/design-system/Icon";
 import Layout from "./Layout.astro";
 import SiteHeader from "../components/SiteHeader.astro";
-import ChatPreset from "../components/chat/ChatPreset.astro";
 import "../chat/chat.css";
 
 type Props = Pick<ComponentProps<typeof Layout>, "title" | "description" | "noindex" | "footer">;
@@ -43,7 +41,6 @@ const props = Astro.props;
 ---
 
 <Layout {...props} textFace="terminal">
-	<ChatPreset />
 	<main class="chat-page">
 		<SiteHeader />
 		<slot />

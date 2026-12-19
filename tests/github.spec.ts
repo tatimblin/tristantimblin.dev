@@ -1,7 +1,7 @@
 import { test, expect } from "./fixtures/test";
 import type { Locator, Page } from "@playwright/test";
 import { centre, R, spiral, VIEW_W } from "../src/2026/widgets/github/shared";
-import { THEME, THEMES } from "../src/2026/widgets/github/palette";
+import { THEME } from "../src/2026/widgets/github/palette";
 
 /**
  * THE GITHUB CARD. Two years of days as a hex spiral round today, coloured
@@ -396,13 +396,13 @@ test.describe("desktop", () => {
 		expect(await el.locator("[data-gh-layer]").evaluate((s) => s.style.transform)).toBe("");
 	});
 
-	test("the day fills take the card's colours in each theme", async ({ page }) => {
-		// One load, the theme switched as the page's own toggle does.
+	// The light palette only: the site has no light/dark switch any more, and
+	// this card keeps its light colours on every theme (paletteCss).
+	test("the day fills take the card's colours", async ({ page }) => {
 		const el = await open(page);
-		for (const theme of THEMES) {
-			// An empty day is the palette's own empty grey for the theme.
+		for (const theme of ["light"] as const) {
+			// An empty day is the palette's own empty grey.
 			const empty = `rgb(${THEME[theme].empty.match(/[\da-f]{2}/gi)!.map((h) => parseInt(h, 16)).join(", ")})`;
-			await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
 			await expect(el.locator("path.fe").first()).toHaveCSS("fill", empty);
 			// Each PR day's icon is a shade of its own hex's ramp (tone on tone),
 			// or the ink or the card where no shade reaches 3:1 with it.

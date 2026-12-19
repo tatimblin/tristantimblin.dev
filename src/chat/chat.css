@@ -38,6 +38,10 @@
 	--chat-about-leading: 1.45;
 	--chat-line-stagger: 80ms;
 	--chat-grain-opacity: 0.45;
+	/* The grain's colour: a warm grey, what a multiply of the noise into a
+	   light paper and a screen of it onto a dark one come to, a step
+	   lighter on the dark paper (the paper's lightness switch, theme.css). */
+	--chat-grain-ink: oklch(from var(--theme-paper) clamp(0.66, (0.5 - l) * 1000, 0.76) 0.02 75);
 
 	position: relative;
 	isolation: isolate;
@@ -57,10 +61,12 @@
 		background-color var(--duration-standard) var(--ease-standard),
 		color var(--duration-standard) var(--ease-standard);
 }
-/* The grain: fractal noise over the whole screen, multiplied into paper
-   (screened onto a dark one). Decoration: it takes no pointer. Fixed, so it
-   covers what the screen shows past the page's end too (an overscroll, or
-   Safari's scroll to a focused prompt), not a second, bare shade there. */
+/* The grain: fractal noise over the whole screen, as a mask over a warm
+   mid grey, so its specks darken a light paper and lighten a dark one with
+   no blend mode (a multiply into paper, a screen onto a dark one, read the
+   same). Decoration: it takes no pointer. Fixed, so it covers what the
+   screen shows past the page's end too (an overscroll, or Safari's scroll
+   to a focused prompt), not a second, bare shade there. */
 .chat-page::after {
 	content: "";
 	position: fixed;
@@ -68,8 +74,9 @@
 	z-index: 3;
 	pointer-events: none;
 	opacity: var(--chat-grain-opacity);
-	mix-blend-mode: var(--whisper-blend);
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .38 0 0 0 .18 0'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23p)'/%3E%3C/svg%3E");
+	background: var(--chat-grain-ink);
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .38 0 0 0 .18 0'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23p)'/%3E%3C/svg%3E");
+	mask-size: 260px 260px;
 }
 
 /* The column: one quiet column, left-aligned in a centred measure, near
@@ -138,18 +145,20 @@
 	transition: transform var(--duration-standard) var(--ease-standard);
 	position: relative;
 }
-/* On a dark page the painting's unpainted paper lets the page through a
-   little (--whisper-art-show), so it sits in the page rather than as a
-   white cutout; the paint stays as painted. --paper is the day's mask. */
+/* The painting's unpainted paper is covered by the page's own, masked to it
+   (--paper is the day's mask): wholly on a light paper, so the painting
+   sits on the page as a multiply into it would, and a little (about a
+   third) on a dark one, so it sits in the page rather than as a white
+   cutout. The paint stays as painted. The alpha is the paper's lightness
+   switch (theme.css), so no blend mode and no opacity flips. */
 .chat-page .chat-art::after {
 	content: "";
 	position: absolute;
 	inset-block: 0;
 	inset-inline-start: 0;
 	width: var(--chat-art-width);
-	background: var(--background);
+	background: oklch(from var(--background) l c h / clamp(0.35, (l - 0.5) * 1000, 1));
 	mask: var(--paper) 0 0 / 100% 100% no-repeat;
-	opacity: var(--whisper-art-show, 0);
 	pointer-events: none;
 }
 .chat-page .chat-art picture {
@@ -162,8 +171,6 @@
 	display: block;
 	width: var(--chat-art-width);
 	height: auto;
-	mix-blend-mode: var(--whisper-art-blend);
-	filter: brightness(var(--whisper-art-dim, 1));
 }
 .chat-page .chat-art:hover,
 .chat-page .chat-art:focus-visible {
@@ -503,8 +510,8 @@
 	opacity: 1;
 }
 /* THE PROMPT'S OTHER LOOK (set_theme's prompt, the page's `p10k`):
-   data-p10k-style="rainbow" on <html> (theme-page.ts applyTheme; ChatPreset
-   before first paint). Lean, above, is the default. Rainbow is one line:
+   data-p10k-style="rainbow" on <html> (theme-page.ts applyTheme; the
+   painter in Layout.astro before first paint). Lean, above, is the default. Rainbow is one line:
    who and where on the prompt's own line, before ❯, as filled blocks, each
    cut to an arrow (--p10k-notch deep) into the next, as p10k's powerline
    separators, padded clear of the cut; the accent tints the first, washes
@@ -1125,6 +1132,7 @@
 	margin: 0;
 }
 .chat-page .chat-figure {
+	--base: image-set(url(/hevy/base-320.webp) 1x, url(/hevy/base.webp) 2x);
 	position: relative;
 	aspect-ratio: 640 / 699;
 	isolation: isolate;
@@ -1144,10 +1152,21 @@
 	mask: var(--layer) center / contain no-repeat;
 	mix-blend-mode: color;
 }
-/* In the dark the body is turned down to a warm clay grey, as on the
-   homepage (Hevy.astro), so the blue muscles lead. */
-[data-theme="dark"] .chat-page .chat-figure__base {
-	filter: grayscale(1) sepia(0.12) contrast(0.82) brightness(0.76);
+/* On a dark paper the body is turned down toward the page, so the lit
+   muscles lead: the paper, masked to the painted body (--base, its image),
+   laid over it at an alpha the paper's lightness switches (none on a light
+   paper, a third on a dark one). Under the lit layers, which colour it. */
+.chat-page .chat-figure::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: oklch(from var(--background) l c h / clamp(0, (0.5 - l) * 1000, 0.32));
+	mask: var(--base) center / contain no-repeat;
+	pointer-events: none;
+	z-index: 1;
+}
+.chat-page .chat-figure__layer {
+	z-index: 2;
 }
 /* calendar@1, as the terminal draws it (the progress bar's face): a row
    of glyphs each, every glyph in a cell two characters wide, so the heads

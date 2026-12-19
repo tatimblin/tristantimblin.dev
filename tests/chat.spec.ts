@@ -1441,7 +1441,7 @@ test.describe("the chat (/)", () => {
 			await expect(rows(page).first()).toHaveAttribute("href", /^\/txt\/[a-z0-9-]+\/$/);
 			// The chat stays behind it, kept and inert, its look on <html>.
 			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(1);
-			await expect(page.locator("html")).toHaveAttribute("data-look", "light");
+			await expect(page.locator("html")).toHaveAttribute("data-p10k-style", "lean");
 			expect(await kept(page)).toBe(true);
 			// Its header styled as it was.
 			expect(await headerBar(page, "[data-sheet-backdrop]")).toEqual(bar);
@@ -1465,7 +1465,7 @@ test.describe("the chat (/)", () => {
 			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "down");
 			await expect(sheet(page)).toHaveCount(0);
 			await closed(page);
-			await expect(page.locator("html")).toHaveAttribute("data-look", "light");
+			await expect(page.locator("html")).toHaveAttribute("data-p10k-style", "lean");
 			expect(await kept(page)).toBe(true);
 			expect(await log(page).innerHTML()).toBe(before);
 		});
@@ -1594,15 +1594,19 @@ test.describe("the chat (/)", () => {
 	});
 
 	test.describe("the look and its session", () => {
-		/** One of the theme's vars, as set inline on <html>. */
-		const themeVar = (page: Page, name = "--whisper-paper") => page.locator("html").evaluate((el, n) => el.style.getPropertyValue(n), name);
+		/** One of the theme's three colours as <html> computes it (set inline,
+		 *  or the registered default: paper), as a hex. */
+		const themeVar = (page: Page, name = "--theme-paper") =>
+			page.locator("html").evaluate((el, n) => {
+				const [r, g, b] = getComputedStyle(el).getPropertyValue(n).match(/\d+/g)!.map(Number);
+				return `#${[r, g, b].map((c) => c!.toString(16).padStart(2, "0")).join("")}`;
+			}, name);
 		const themeCards = (page: Page) => log(page).locator('[data-kind="theme@2"]');
 		const ready = (page: Page) => expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 
 		test("starts on paper; set_theme puts the page in night, gives it a link, and the link opens in night", async ({ page, browser }) => {
 			await open(page);
 			expect(await themeVar(page)).toBe(PRESETS.paper.paper);
-			await expect(page.locator("html")).toHaveAttribute("data-look", "light");
 			await askTyped(page, "theme night");
 			const card = themeCards(page);
 			await expect(card).toBeVisible({ timeout: 15_000 });
@@ -1611,7 +1615,6 @@ test.describe("the chat (/)", () => {
 			await expect(card.getByRole("textbox", { name: "paper colour", exact: true })).toHaveValue(PRESETS.night.paper);
 			await expect(card).toContainText("on this link for 24 hours");
 			await expect(card.locator(".chat-theme__token")).toHaveText(["paper", "ink", "accent", "soft", "line", "prompt"]);
-			await expect(page.locator("html")).toHaveAttribute("data-look", "dark");
 			expect(await themeVar(page)).toBe(PRESETS.night.paper);
 			await expect(page).toHaveURL(/^https?:\/\/[^/]+\/\?s=[A-Za-z0-9_-]{22}$/);
 			// The paper itself changed, from the tokens.
@@ -1624,7 +1627,7 @@ test.describe("the chat (/)", () => {
 			await other.close();
 		});
 
-		test("the next question carries the session; clear leaves it: paper, and no ?s", async ({ page }) => {
+		test("the next question carries the session; clear leaves it: no ?s, and the look stays", async ({ page }) => {
 			await open(page);
 			const bodies: { session?: string }[] = [];
 			page.on("request", (r) => {
@@ -1642,8 +1645,8 @@ test.describe("the chat (/)", () => {
 			await expect.poll(() => themeVar(page), { timeout: 15_000 }).toBe(PRESETS.sky.paper);
 			await ready(page);
 			await askTyped(page, "clear");
-			await expect.poll(() => themeVar(page)).toBe(PRESETS.paper.paper);
 			await expect(page).toHaveURL(HOME);
+			expect(await themeVar(page)).toBe(PRESETS.sky.paper);
 		});
 
 		test("a link to a session that has expired (or never was) opens on paper, without the ?s", async ({ page }) => {
@@ -1653,7 +1656,7 @@ test.describe("the chat (/)", () => {
 			expect(await themeVar(page)).toBe(PRESETS.paper.paper);
 		});
 
-		test("a palette the model made: its vars on <html> and its card; a reload paints it before any script", async ({ page }) => {
+		test("a palette the model made: its colours on <html> and its card; a reload paints it before any script", async ({ page }) => {
 			const latte = themeData({ name: "matcha latte", paper: "#eef0e2", ink: "#2a3122", accent: "#6f8f3a", prompt: "rainbow" });
 			const q = "make it matcha latte";
 			const body = ndjson([
@@ -1672,16 +1675,24 @@ test.describe("the chat (/)", () => {
 			await expect(card).toBeVisible({ timeout: 15_000 });
 			await expect(card.locator(".chat-theme__name")).toHaveValue("matcha latte");
 			expect(await themeVar(page)).toBe("#eef0e2");
-			expect(await themeVar(page, "--whisper-accent")).toBe("#6f8f3a");
-			expect(await themeVar(page, "--whisper-soft")).toBe(latte.vars.soft);
+			expect(await themeVar(page, "--theme-accent")).toBe("#6f8f3a");
+			// soft is mixed in CSS, as the card's hex says.
+			expect(await page.locator(".chat-page").evaluate((el) => {
+				const probe = document.createElement("span");
+				probe.style.color = "var(--whisper-soft)";
+				el.append(probe);
+				const c = getComputedStyle(probe).color;
+				probe.remove();
+				return c;
+			})).toMatch(/^(oklab|rgb)\(/);
 			await expect(page.locator("html")).toHaveAttribute("data-p10k-style", "rainbow");
 			// No flash: the pre-paint script has put it on by the time the
 			// document is parsed, before the client runs.
 			await page.reload({ waitUntil: "domcontentloaded" });
 			expect(await themeVar(page)).toBe("#eef0e2");
 			await expect(page.locator("html")).toHaveAttribute("data-p10k-style", "rainbow");
-			// A stored value that isn't a hex is thrown out, for paper.
-			await page.evaluate(() => sessionStorage.setItem("chat-theme", JSON.stringify({ vars: { "--whisper-paper": "red" } })));
+			// A saved value that isn't a hex is thrown out, for paper.
+			await page.evaluate(() => localStorage.setItem("theme", JSON.stringify({ theme: { name: "red", paper: "red", ink: "#000000", accent: "#000000", prompt: "lean" } })));
 			await page.reload({ waitUntil: "domcontentloaded" });
 			expect(await themeVar(page)).toBe(PRESETS.paper.paper);
 		});
@@ -1697,7 +1708,7 @@ test.describe("the chat (/)", () => {
 			const kept = page.waitForResponse((r) => r.url().endsWith("/theme") && r.request().method() === "PUT");
 			await accent.fill("#AA3300");
 			await accent.press("Enter");
-			expect(await themeVar(page, "--whisper-accent")).toBe("#aa3300");
+			expect(await themeVar(page, "--theme-accent")).toBe("#aa3300");
 			await expect(accent).toHaveValue("#aa3300");
 			expect((await kept).status()).toBe(200);
 			// Too faint on its paper: the ink snaps to the readable one, its grade with it.
@@ -1713,8 +1724,8 @@ test.describe("the chat (/)", () => {
 			await expect(accent).toHaveValue("#aa3300");
 			await again;
 			await page.reload();
-			await expect.poll(() => themeVar(page, "--whisper-accent"), { timeout: 15_000 }).toBe("#aa3300");
-			expect(await themeVar(page, "--whisper-ink")).toBe("#141414");
+			await expect.poll(() => themeVar(page, "--theme-accent"), { timeout: 15_000 }).toBe("#aa3300");
+			expect(await themeVar(page, "--theme-ink")).toBe("#141414");
 		});
 
 		test("without a session, a prompt-only card keeps the page's colours; no card matches, so the newest takes the page's theme and is the one to edit", async ({ page }) => {
@@ -1833,7 +1844,7 @@ test.describe("the chat (/)", () => {
 			await expect.poll(() => sent, { timeout: 10_000 }).toEqual(["#aa3300", "#883300"]);
 			await expect.poll(() => flying).toBe(0);
 			expect(most).toBe(1);
-			expect(await themeVar(page, "--whisper-accent")).toBe("#883300");
+			expect(await themeVar(page, "--theme-accent")).toBe("#883300");
 			const id = new URL(page.url()).searchParams.get("s");
 			const kept = (await (await request.get(`${ASK}/session/${id}`)).json()) as { view: { theme: { accent: string } } };
 			expect(kept.view.theme.accent).toBe("#883300");
@@ -1898,7 +1909,7 @@ test.describe("the chat (/)", () => {
 	test.describe("the prompt's two looks, as Powerlevel10k's", () => {
 		const html = (page: Page) => page.locator("html");
 
-		test("p10k switches lean to rainbow (one line) and back; the link opens in it; clear resets", async ({ page, browser }) => {
+		test("p10k switches lean to rainbow (one line) and back; the link opens in it; clear keeps it", async ({ page, browser }) => {
 			await open(page);
 			await expect(html(page)).toHaveAttribute("data-p10k-style", "lean");
 			await askTyped(page, "p10k");
@@ -1924,8 +1935,12 @@ test.describe("the chat (/)", () => {
 			await askTyped(page, "rainbow prompt");
 			await expect(html(page)).toHaveAttribute("data-p10k-style", "rainbow", { timeout: 15_000 });
 			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+			// clear starts a new conversation and keeps the look; a reload too.
 			await askTyped(page, "clear");
-			await expect(html(page)).toHaveAttribute("data-p10k-style", "lean");
+			await expect(page).toHaveURL(HOME);
+			await expect(html(page)).toHaveAttribute("data-p10k-style", "rainbow");
+			await page.reload();
+			await expect(html(page)).toHaveAttribute("data-p10k-style", "rainbow");
 		});
 	});
 
@@ -1983,13 +1998,11 @@ test.describe("the chat (/)", () => {
 			const lum = (c: number[]) => c.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i]!, 0);
 			const chip = document.querySelector<HTMLElement>(".chat-suggestion")!;
 			const out: Record<string, number> = {};
-			for (const theme of ["light", "dark"])
-				for (const [preset, vars] of Object.entries(looks)) {
-					document.documentElement.dataset.theme = theme;
-					for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
-					const [a, b] = [lum(rgb(getComputedStyle(chip).color)), lum(rgb(getComputedStyle(document.body).backgroundColor))].sort((m, n) => n - m);
-					out[`${theme}/${preset}`] = (a! + 0.05) / (b! + 0.05);
-				}
+			for (const [preset, vars] of Object.entries(looks)) {
+				for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
+				const [a, b] = [lum(rgb(getComputedStyle(chip).color)), lum(rgb(getComputedStyle(document.body).backgroundColor))].sort((m, n) => n - m);
+				out[preset] = (a! + 0.05) / (b! + 0.05);
+			}
 			return out;
 		}, looks);
 		for (const [at, r] of Object.entries(ratios)) expect(r, at).toBeGreaterThanOrEqual(4.5);

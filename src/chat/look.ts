@@ -1,7 +1,8 @@
 // The page's look and the session it shares (@whois/chat-protocol/session).
 //
 // The look is the page's theme (@whois/chat-protocol/theme: a palette and
-// the prompt line's style), applied and kept for the tab by theme-page.ts.
+// the prompt line's style), applied, and saved for the whole site, by
+// theme-page.ts.
 // set_theme (the colours, the prompt, or both) changes it two ways, both
 // through here: its theme card, in the answer that ran it (`see`), and the session's
 // live socket, which every page open on the session's link (`?s=<id>`)
@@ -14,14 +15,17 @@
 // A page joins a session when its address names one, or when an answer
 // says it ran in one (the `session` event): the id goes in the address
 // (replaceState), the view is read once, and a socket brings each change.
-// An expired session is a 404: the page leaves it (the address loses ?s,
-// the look goes back to paper). `clear` leaves it too.
+// A view only paints: the visitor's saved theme changes when they set,
+// edit or restore one, not when a link shows them someone's. An expired
+// session is a 404: the page leaves it (the address loses ?s, the look goes
+// back to the visitor's saved theme). `clear` leaves it too, keeping the
+// look.
 
 import { widgetData, type AskEvent } from "@whois/chat-protocol/events";
 import type { ThemeData } from "@whois/chat-protocol/cards/theme";
 import { SESSION_PARAM, parseSessionId, parseSessionMessage, type SessionView } from "@whois/chat-protocol/session";
-import { DEFAULT_THEME, sameTheme, type Theme } from "@whois/chat-protocol/theme";
-import { applyTheme, setEditor, themeOnPage } from "./theme-page";
+import { sameTheme, type Theme } from "@whois/chat-protocol/theme";
+import { applyTheme, mountTheme, setEditor, showSaved, showView, themeOnPage } from "./theme-page";
 
 export { THEME_KEY, themeOnPage } from "./theme-page";
 
@@ -48,8 +52,8 @@ export interface Look {
 	session(): string | null;
 	/** Joins `id` (an answer ran in it): into the address, then listened to. */
 	join(id: string): void;
-	/** Leaves the session (clear, or it expired): paper, the default
-	 *  prompt, no ?s. */
+	/** Leaves the session (clear, or it expired): no ?s, and the
+	 *  visitor's saved theme (else paper). */
 	leave(): void;
 	/** Sees an answer's event: a session event joins it, a theme card puts
 	 *  its theme on. */
@@ -60,6 +64,8 @@ export interface Look {
  *  `moved` hears each session the page joins or leaves (null). */
 export function look(base: string, signal: AbortSignal, moved?: (id: string | null) => void): Look {
 	let id = sessionInAddress();
+	// What shows now: the saved theme, or this link's view as the tab kept it.
+	mountTheme(id);
 	let socket: WebSocket | undefined;
 	let tries = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,7 +81,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 
 	const show = (v: SessionView) => {
 		if (pending && !sameTheme(pending, v.view.theme)) return;
-		applyTheme(v.view.theme);
+		if (id) showView(v.view.theme, id);
 	};
 	const close = () => {
 		clearTimeout(timer);
@@ -140,7 +146,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 		clearTimeout(settle);
 		close();
 		address(null);
-		applyTheme(DEFAULT_THEME);
+		showSaved();
 	}
 
 	/** A card's edit: on the page now; in a session, kept there once the

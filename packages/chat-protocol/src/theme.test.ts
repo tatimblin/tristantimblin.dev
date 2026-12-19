@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { View } from "./session";
-import { contrast, contrastGrade, DEFAULT_THEME, derived, fixContrast, isDark, luminance, mix, PRESETS, sameTheme, Theme, themeVars, VAR_PATTERNS } from "./theme";
+import { contrast, contrastGrade, DEFAULT_THEME, derived, fixContrast, luminance, mix, PRESETS, sameTheme, Theme, THEME_PROPS, themeVars } from "./theme";
 
 describe("the contrast math (WCAG 2)", () => {
 	test("known pairs", () => {
@@ -25,31 +25,15 @@ describe("the contrast math (WCAG 2)", () => {
 });
 
 describe("themeVars", () => {
-	test("dark or light by the paper", () => {
-		expect(isDark(PRESETS.night.paper)).toBe(true);
-		for (const p of [PRESETS.paper, PRESETS.sky, PRESETS.matcha]) expect(isDark(p.paper)).toBe(false);
-		expect(themeVars(PRESETS.night)).toMatchObject({ "color-scheme": "dark", "--whisper-blend": "screen", "--whisper-art-blend": "normal", "--whisper-art-show": "0.35", "--whisper-art-dim": "0.92" });
-		expect(themeVars(PRESETS.sky)).toMatchObject({ "color-scheme": "light", "--whisper-blend": "multiply", "--whisper-art-blend": "multiply", "--whisper-art-show": "0", "--whisper-art-dim": "1" });
+	test("the three colours, as the registered properties, and nothing else: light or dark is CSS's", () => {
+		expect(themeVars(PRESETS.matcha)).toEqual({ "--theme-paper": "#eef0e2", "--theme-ink": "#2a3122", "--theme-accent": "#6f8f3a" });
+		expect(Object.keys(themeVars(PRESETS.night))).toEqual([...THEME_PROPS]);
 	});
-	test("the five colours, the soft and line ones mixed from the ink into the paper; every value a hex or a fixed word", () => {
-		const v = themeVars(PRESETS.matcha);
-		expect(v["--whisper-paper"]).toBe("#eef0e2");
-		expect(v["--whisper-ink"]).toBe("#2a3122");
-		expect(v["--whisper-accent"]).toBe("#6f8f3a");
-		expect(v["--whisper-soft"]).toBe(derived(PRESETS.matcha).soft);
-		expect(v["--whisper-line"]).toBe(derived(PRESETS.matcha).line);
-		// soft sits between ink and paper, nearer the ink; line near the paper.
-		const L = (c: string) => luminance(c);
-		expect(L(v["--whisper-soft"]!)).toBeGreaterThan(L(PRESETS.matcha.ink));
-		expect(L(v["--whisper-soft"]!)).toBeLessThan(L(v["--whisper-line"]!));
-		expect(L(v["--whisper-line"]!)).toBeLessThan(L(PRESETS.matcha.paper));
-		// What the pre-paint script will accept, key for key.
-		for (const t of [...Object.values(PRESETS), { paper: "#000000", ink: "#ffffff", accent: "#ff00ff" }]) {
-			const vars = themeVars(t);
-			expect(Object.keys(vars).sort()).toEqual(Object.keys(VAR_PATTERNS).sort());
-			for (const [k, x] of Object.entries(vars)) expect(x, k).toMatch(new RegExp(VAR_PATTERNS[k]!));
-		}
-		expect("0.35x").not.toMatch(new RegExp(VAR_PATTERNS["--whisper-art-show"]!));
+	test("soft and line, mixed from the ink into the paper for the card: soft nearer the ink, line near the paper", () => {
+		const { soft, line } = derived(PRESETS.matcha);
+		expect(luminance(soft)).toBeGreaterThan(luminance(PRESETS.matcha.ink));
+		expect(luminance(soft)).toBeLessThan(luminance(line));
+		expect(luminance(line)).toBeLessThan(luminance(PRESETS.matcha.paper));
 	});
 });
 

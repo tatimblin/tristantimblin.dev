@@ -4,13 +4,12 @@
 // a palette the model invents for "a matcha-themed website"), the theme
 // card edits one, and the session keeps one (./session.ts View).
 //
-// The page draws a theme through the design system's mapping rule
-// (theme/design-system/src/tokens/presets.css): five --whisper-* colours
-// and the painting's blend values become every page and card token.
-// `themeVars` is that set, worked out here so the Worker, the page and the
-// card all agree on it: the soft and line colours mixed from the ink and
-// the paper (in OKLab, as CSS color-mix would), and the art's blend from
-// whether the paper is dark.
+// The page draws a theme as three registered custom properties (`themeVars`:
+// --theme-paper, --theme-ink, --theme-accent) and the design system works
+// out every other token from them in CSS
+// (theme/design-system/src/tokens/theme.css), light or dark included. The
+// soft and line colours are mixed here too (`derived`, in OKLab, as CSS
+// color-mix does), only for the theme card to show as hexes.
 //
 // `fixContrast` keeps a palette readable without ever refusing one: an ink
 // under 4.5:1 on its paper becomes a near-black or near-white, an accent
@@ -110,51 +109,22 @@ export function mix(a: string, p: number, b: string): string {
 
 // ---- what a theme draws ----------------------------------------------------
 
-/** A paper is dark when light text reads better on it than dark text does
- *  (luminance under ~0.18): the page then takes the dark blends. */
-export const isDark = (paper: string) => contrast(paper, "#ffffff") > contrast(paper, "#000000");
-
 /** The two colours a theme derives: soft (secondary text) and line (the
- *  hairlines), each the ink mixed into the paper. */
+ *  hairlines), each the ink mixed into the paper. The page mixes them in
+ *  CSS (theme/design-system/src/tokens/theme.css); these are the same
+ *  mixes as hexes, for the theme card to show. */
 export const derived = (t: Palette) => ({ soft: mix(t.ink, 0.55, t.paper), line: mix(t.ink, 0.15, t.paper) });
 
-/** Everything the page sets for a theme, as CSS custom properties (and
- *  color-scheme) on <html>: the five --whisper-* colours and the
- *  painting's blend, dark or light by the paper. Every value is a hex or
- *  one of a few fixed words (the pre-paint script checks them again). */
-export function themeVars(t: Palette): Record<string, string> {
-	const { soft, line } = derived(t);
-	const dark = isDark(t.paper);
-	return {
-		"color-scheme": dark ? "dark" : "light",
-		"--whisper-paper": t.paper,
-		"--whisper-ink": t.ink,
-		"--whisper-soft": soft,
-		"--whisper-accent": t.accent,
-		"--whisper-line": line,
-		"--whisper-blend": dark ? "screen" : "multiply",
-		"--whisper-art-blend": dark ? "normal" : "multiply",
-		"--whisper-art-show": dark ? "0.35" : "0",
-		"--whisper-art-dim": dark ? "0.92" : "1",
-	};
+/** A theme as the page draws it: its three colours as the registered
+ *  custom properties every other token derives from in CSS
+ *  (theme/design-system/src/tokens/theme.css). Nothing else: whatever
+ *  used to differ between a light and a dark paper is colour math there. */
+export function themeVars(t: Palette): Record<ThemeProp, string> {
+	return { "--theme-paper": t.paper, "--theme-ink": t.ink, "--theme-accent": t.accent };
 }
-
-/** What each of themeVars' values may be, as pattern sources (strings,
- *  so the inline pre-paint script, src/components/chat/ChatPreset.astro,
- *  can carry them): a hex for a colour, one of a few words for the rest.
- *  A stored set with anything else is thrown away for the default. */
-export const VAR_PATTERNS: Record<string, string> = {
-	"color-scheme": "^(?:light|dark)$",
-	"--whisper-paper": HEX.source,
-	"--whisper-ink": HEX.source,
-	"--whisper-soft": HEX.source,
-	"--whisper-accent": HEX.source,
-	"--whisper-line": HEX.source,
-	"--whisper-blend": "^(?:screen|multiply)$",
-	"--whisper-art-blend": "^(?:normal|multiply)$",
-	"--whisper-art-show": "^(?:0|0\\.35)$",
-	"--whisper-art-dim": "^(?:1|0\\.92)$",
-};
+/** The three properties, in the order paper, ink, accent. */
+export const THEME_PROPS = ["--theme-paper", "--theme-ink", "--theme-accent"] as const;
+export type ThemeProp = (typeof THEME_PROPS)[number];
 
 /** The inks a too-faint one is swapped for: whichever reads better. */
 export const SAFE_INKS = ["#141414", "#f2f2f2"] as const;

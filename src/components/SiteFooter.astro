@@ -1,14 +1,13 @@
 ---
 // Global site footer — a basic full-width bar with a copyright line, the
-// one small link to /credits/ (credits & privacy) and the light/dark theme toggle. Themes automatically via DS tokens (--text-primary /
-// --background / --border). Light is the site default; the toggle persists
-// the user's explicit choice in localStorage and re-tints the whole page,
-// including the <dotted-grid> visuals (they re-resolve their tone when
-// data-theme on <html> changes).
+// one small link to /credits/ (credits & privacy), the sound toggle and,
+// while a theme is saved, the chip that clears it (ThemeClear). Themes
+// automatically via DS tokens (--text-primary / --background / --border),
+// which derive from the theme's three colours (tokens/theme.css).
 import Text from "@whois/design-system/Text";
 import Chip from "@whois/design-system/Chip";
 import Anchor from "@whois/design-system/Anchor";
-import ThemeToggle from "./ThemeToggle.astro";
+import ThemeClear from "./ThemeClear.astro";
 
 const year = new Date().getFullYear();
 ---
@@ -35,7 +34,7 @@ const year = new Date().getFullYear();
 		<Chip as="button" type="button" data-sound-toggle aria-label="Mute ruler sounds" aria-pressed="false">
 			<span data-sound-toggle-label>Sound</span>
 		</Chip>
-		<ThemeToggle />
+		<ThemeClear />
 	</div>
 </footer>
 
@@ -110,7 +109,7 @@ const year = new Date().getFullYear();
 		});
 	}
 
-	// (The theme chip binds itself: ThemeToggle.astro.)
+	// (The theme's clear chip is the painter's: Layout.astro.)
 
 	// Sound for the video-carousel ruler ticks: pressed = muted. Persists
 	// `sound` ("off" = muted) and broadcasts `soundchange` so the carousel

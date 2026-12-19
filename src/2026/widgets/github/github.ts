@@ -382,16 +382,13 @@ export function shadeOn(c: string, family: readonly string[], inks: readonly [st
 export const ICON_MIN = 3;
 
 /** The table as CSS: global selectors under the card's class (its paths,
- *  icons and swatches carry these classes), keyed on the theme attribute as
- *  every theme rule is. */
+ *  icons and swatches carry these classes). The light set only: the site has
+ *  no light/dark switch any more (its theme is colour math, tokens/theme.css),
+ *  and this card keeps its light palette on every theme. */
 export function paletteCss(table: PaletteTable): string {
-	let css = "";
-	for (const theme of THEMES) {
-		const rules: string[] = [];
-		for (const [cls, [c, ic]] of Object.entries(table[theme]))
-			rules.push(`.${cls}{fill:${c}}`, `.ic-${cls}{fill:${ic};stroke:${ic}}`);
-		for (const [cls, c] of Object.entries(table.swatch[theme])) rules.push(`.${cls}{background:${c}}`);
-		css += rules.map((rule) => `[data-theme="${theme}"] .wx-github ${rule}`).join("");
-	}
-	return css;
+	const rules: string[] = [];
+	for (const [cls, [c, ic]] of Object.entries(table.light))
+		rules.push(`.${cls}{fill:${c}}`, `.ic-${cls}{fill:${ic};stroke:${ic}}`);
+	for (const [cls, c] of Object.entries(table.swatch.light)) rules.push(`.${cls}{background:${c}}`);
+	return rules.map((rule) => `.wx-github ${rule}`).join("");
 }
