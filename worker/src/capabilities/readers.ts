@@ -168,10 +168,6 @@ function facts(r: ReadersResult): (string | number)[] {
 	}
 }
 
-/** A trend's grouping as the span gives it (`readers`): what a stored
- *  trend replays as. */
-const grouping = (period: Period) => (period === "all_time" ? "month" : period === "this_year" ? "week" : "day");
-
 const busiest = (r: Trend) => r.points.reduce<{ x: string; y: number } | null>((b, p) => (!b || p.y > b.y ? p : b), null);
 const unitOf = { day: "a day", week: "a week", month: "a month" } as const;
 const peakLabel = (r: Trend, x: string) => (r.by === "month" ? `${x.slice(0, 7)}` : shortDate(x));
@@ -246,11 +242,11 @@ export const readersCap = defineCapability({
 	tool: false,
 	verbs: {
 		stats: {
-			answers: "visitors to his site: a total, or how traffic's been (a point a day, week or month, as the span fits)",
+			answers: "visitors to his site: a total, or by day how traffic's been (a point a day, week or month, as the span fits)",
 			example: "how many people read your site this month?",
-			takes: { metric: ["visitors"], by: ["total", "day", "week", "month"], period: PERIODS },
+			takes: { metric: ["visitors"], by: ["total", "day"], period: PERIODS },
 			in: ({ by, period }) => ({ view: by === "total" ? ("count" as const) : ("trend" as const), period: (period ?? "last_30_days") as Period }),
-			out: (q) => (q.view === "top" ? null : { metric: "visitors", by: q.view === "count" ? "total" : grouping(q.period), period: q.period }),
+			out: (q) => (q.view === "top" ? null : { metric: "visitors", by: q.view === "count" ? "total" : "day", period: q.period }),
 		},
 		list: {
 			answers: "his most-read posts and demos",

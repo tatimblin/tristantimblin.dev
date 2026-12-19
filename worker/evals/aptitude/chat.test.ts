@@ -7,6 +7,7 @@ import { REGISTRY } from "../../src/capabilities";
 import { dataLoader } from "../data";
 import { stubLive } from "../../test-support/data-stub";
 import { DECLINED, evalData, session, toolDefs } from "./chat";
+import { GOLDEN } from "../golden";
 import { assertionsOf, generate, productionSystem } from "./gen";
 import { readSession } from "./grade";
 
@@ -54,12 +55,16 @@ describe("gen", () => {
 			{ id: "declines", tool: "mcp__chat__decline" },
 		]);
 		expect(assertionsOf("x", { tools: [[{ name: "movies", args: { when: "next" } }]], used: ["model"] }, defs, today)).toContainEqual({ id: "no-decline", tool: "mcp__chat__decline", called: false });
-		// A verb's call: any value of a closed arg that asks the same call; a usual one left out.
+		// A verb's call: each listed value mapped; a period whose null asks the same call also takes null.
 		expect(assertionsOf("x", { tools: [[{ name: "readers", args: { view: "trend", period: "this_year" } }]] }, defs, today)).toContainEqual({
 			id: "calls-stats",
 			tool: "mcp__chat__stats",
-			params: { source: "^(?:readers)$", metric: "^(?:visitors)$", by: "^(?:week|day|month)$", period: "^(?:this_year)$" },
+			params: { source: "^(?:readers)$", metric: "^(?:visitors)$", by: "^(?:day)$", period: "^(?:this_year)$" },
 		});
+		const period = (id: string) => (assertionsOf(id, GOLDEN.find((c) => c.id === id)!.turns[0]!.expect, defs, today)[0] as { params: { period?: string } }).params.period;
+		expect(period("code.week")).toBe("^(?:this_week|null|last_7_days)$");
+		expect(period("readers.month")).toBe("^(?:this_month|last_30_days|null)$");
+		expect(period("softball.finish")).toBe("^(?:all_time|null)$");
 		expect(assertionsOf("x", { tools: [[{ name: "movies", args: { when: "recent" } }]] }, defs, today)).toContainEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:movies)$", sort: "^(?:newest)$" } });
 	});
 });

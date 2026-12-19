@@ -24,7 +24,7 @@ import type { TallyData } from "@whois/chat-protocol/cards/tally";
 import { count, monthYear, shortDate } from "@whois/chat-protocol/format";
 import type { VoloScheduled, VoloSeason, VoloSeasons } from "@whois/domain/volo";
 import { ordinal, roundShort } from "@whois/domain/volo-rules";
-import { askedBy, defineCapability, none, type None, type ToolContext } from "../core/capability";
+import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
 import { voloNext, voloRecent, voloSeasons } from "../sources/volo";
 
 export const VIEWS = ["record", "season", "next", "recent", "runs"] as const;
@@ -404,10 +404,13 @@ export const softball = defineCapability({
 		},
 		stats: {
 			answers:
-				'his Volo softball: record the win–loss record ("total"), or by game how a season went, W/L marked, and where it finished after the playoffs; runs the running run differential. this_season is the latest season; all_time every season, each by name (use it for a past season, "last spring")',
+				'his Volo softball: record the win–loss record ("total"), or by game how a season went, W/L marked, and where it finished after the playoffs; runs "total" the running run differential, game by game. this_season is the latest season; all_time every season, each by name (use it for a past season, "last spring")',
 			example: "what's your softball record?",
 			takes: { metric: ["record", "runs"], by: ["total", "game"], period: ["this_season", "all_time"] },
-			in: ({ metric, by, period }) => ({ view: metric === "runs" ? ("runs" as const) : by === "game" ? ("season" as const) : ("record" as const), span: period === "this_season" ? ("latest" as const) : ("career" as const) }),
+			in: ({ metric, by, period }) => {
+				if (metric === "runs" && by !== "total") throw new ToolRefusal(`by: runs answers "total", not "${by}"`);
+				return { view: metric === "runs" ? ("runs" as const) : by === "game" ? ("season" as const) : ("record" as const), span: period === "this_season" ? ("latest" as const) : ("career" as const) };
+			},
 			out: (q) => {
 				const period = q.span === "latest" ? "this_season" : "all_time";
 				return q.view === "record" || q.view === "runs" ? { metric: q.view, by: "total", period } : q.view === "season" ? { metric: "record", by: "game", period } : null;

@@ -90,40 +90,32 @@ function paramsOf(defs: ToolDef[], name: string, args: CallMatch["args"], today:
 
 type Assertion = Record<string, unknown>;
 
-/** A verb's closed arg's values (its enum). */
-const enumOf = (tool: string, k: string, today: string): unknown[] => {
-	const p = (REGISTRY.tools(today).find((t) => t.name === tool)?.input_schema.properties as Record<string, { enum?: unknown[]; anyOf?: { enum?: unknown[] }[] }> | undefined)?.[k];
-	return p?.enum ?? p?.anyOf?.[0]?.enum ?? [];
-};
-
 /** An expected capability call as the model makes it (the registry's
  *  `toolUse`): a verb with its source when one claims it, each listed
- *  value mapped in turn, and any other value of a closed arg that asks the
- *  same call (readers' trend by day or week). One whose null (the source's
- *  usual) asks it is left out, as a default is (paramsOf). */
+ *  value mapped in turn. A period whose null (the source's usual) asks the
+ *  same call also takes null (a call that leaves it out still fails); any
+ *  other such arg is left out, as a default is (paramsOf). */
 function facing(m: CallMatch, today: string): CallMatch {
 	const args = Object.entries(m.args ?? {});
 	const n = Math.max(1, ...args.map(([, v]) => (Array.isArray(v) ? v.length : 1)));
-	const out = new Map<string, Set<string | number | boolean>>();
-	const usual = new Set<string>();
+	const out = new Map<string, Set<string | number | boolean | null>>();
+	const defaulted = new Set<string>();
 	let name = m.name;
 	for (let i = 0; i < n; i++) {
 		const c = REGISTRY.call(m.name, Object.fromEntries(args.map(([k, v]) => [k, Array.isArray(v) ? (v[i] ?? v[0]) : v])), today);
 		const t = c && REGISTRY.toolUse(c);
 		if (!t || t.name === m.name) return m;
 		name = t.name;
-		const same = (k: string, v: unknown) => {
-			const u = REGISTRY.use(t.name, { ...t.input, [k]: v }, today);
-			return !!u && "call" in u && isDeepStrictEqual(u.call, c);
-		};
 		for (const [k, v] of Object.entries(t.input)) {
-			if (same(k, null)) usual.add(k);
-			const vs = out.get(k) ?? new Set();
-			out.set(k, vs.add(v as string));
-			if (k !== "source") for (const x of enumOf(t.name, k, today)) if (same(k, x)) vs.add(x as string);
+			const vs = (out.get(k) ?? new Set()).add(v as string);
+			out.set(k, vs);
+			const u = REGISTRY.use(t.name, { ...t.input, [k]: null }, today);
+			if (!u || !("call" in u) || !isDeepStrictEqual(u.call, c)) continue;
+			if (k === "period") vs.add(null);
+			else defaulted.add(k);
 		}
 	}
-	return { name, args: Object.fromEntries([...out].filter(([k]) => !usual.has(k)).map(([k, v]) => [k, [...v]])) };
+	return { name, args: Object.fromEntries([...out].filter(([k]) => !defaulted.has(k)).map(([k, v]) => [k, [...v]])) } as CallMatch;
 }
 
 /** The aptitude assertions for one turn's expectations. */

@@ -102,11 +102,12 @@ describe("dispatch", () => {
 			["list", { source: "code", sort: "top" }, { name: "code", input: { view: "projects", measure: "contributions", period: "this_week", weeks: null } }],
 			["list", { source: "code", sort: "newest", period: "last_30_days" }, { name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: 4 } }],
 			["stats", { source: "readers", metric: "visitors", by: "total", period: "this_month" }, { name: "readers", input: { view: "count", period: "this_month", limit: 3 } }],
-			["stats", { source: "readers", metric: "visitors", by: "week", period: "this_year" }, { name: "readers", input: { view: "trend", period: "this_year", limit: 3 } }],
+			["stats", { source: "readers", metric: "visitors", by: "day", period: "this_year" }, { name: "readers", input: { view: "trend", period: "this_year", limit: 3 } }],
 			["stats", { source: "code", metric: "active_days", by: "total", period: "last_week" }, { name: "code", input: { view: "count", measure: "days", period: "last_week", weeks: null } }],
 			["stats", { source: "code", metric: "contributions", by: "day" }, { name: "code", input: { view: "days", measure: "contributions", period: "this_week", weeks: null } }],
 			["stats", { source: "code", metric: "contributions", by: "week", period: "last_30_days" }, { name: "code", input: { view: "trend", measure: "contributions", period: "this_week", weeks: 4 } }],
 			["stats", { source: "code", metric: "languages", by: "total", period: "last_7_days" }, { name: "code", input: { view: "languages", measure: "contributions", period: "this_week", weeks: 1 } }],
+			["list", { source: "code", sort: "newest", period: "this_year" }, { name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: 52 } }],
 			["stats", { source: "softball", metric: "record", by: "total", period: "all_time" }, { name: "softball", input: { view: "record", span: "career", limit: 5 } }],
 			["stats", { source: "softball", metric: "record", by: "game", period: "this_season" }, { name: "softball", input: { view: "season", span: "latest", limit: 5 } }],
 			["stats", { source: "softball", metric: "runs", by: "total", period: "this_season" }, { name: "softball", input: { view: "runs", span: "latest", limit: 5 } }],
@@ -121,7 +122,11 @@ describe("dispatch", () => {
 		expect(error("list", { source: "movies", sort: "top" })).toBe('sort: movies answers "newest", not "top"');
 		expect(error("list", { source: "movies", sort: "newest", period: "this_year" })).toBe('period: movies answers null, not "this_year"');
 		expect(error("stats", { source: "softball", metric: "visitors", by: "total" })).toBe('metric: softball answers "record", "runs", not "visitors"');
-		expect(error("stats", { source: "code", metric: "contributions", by: "day", period: "last_7_days" })).toBe('period: by day answers "last_30_days", null, not "last_7_days"');
+		expect(error("stats", { source: "code", metric: "contributions", by: "total", period: "this_year" })).toMatch(/^period: /);
+		expect(error("stats", { source: "readers", metric: "visitors", by: "week" })).toBe('by: readers answers "total", "day", not "week"');
+		expect(error("stats", { source: "softball", metric: "runs", by: "game" })).toBe('by: runs answers "total", not "game"');
+		// A period a code view can't span is its usual weeks.
+		expect(REGISTRY.use("stats", { source: "code", metric: "contributions", by: "day", period: "last_7_days" }, TODAY)).toMatchObject({ call: { input: { view: "days", weeks: null } } });
 		expect(error("stats", { source: "code", metric: "languages", by: "week" })).toBe('by: languages answers "total", not "week"');
 		// A source that doesn't answer the verb isn't one of its sources.
 		expect(error("list", { source: "rides", sort: "newest" })).toMatch(/^source: /);
@@ -131,8 +136,8 @@ describe("dispatch", () => {
 		expect(REGISTRY.toolUse({ name: "now_playing", input: {}, id: "a" })).toEqual({ name: "now", input: { source: "music" }, id: "a" });
 		expect(REGISTRY.toolUse({ name: "movies", input: { when: "next", limit: 1, film: null } })).toEqual({ name: "now", input: { source: "movies" } });
 		expect(REGISTRY.toolUse({ name: "movies", input: { when: "recent", limit: 1, film: null } })).toEqual({ name: "list", input: { source: "movies", sort: "newest", limit: 1 } });
-		// A readers trend replays by its span's grouping; code's weeks no period names, as the usual.
-		expect(REGISTRY.toolUse({ name: "readers", input: { view: "trend", period: "all_time", limit: 3 } })).toEqual({ name: "stats", input: { source: "readers", metric: "visitors", by: "month", period: "all_time" } });
+		// A readers trend replays by day, whatever its span groups by; code's weeks no period names, as the usual.
+		expect(REGISTRY.toolUse({ name: "readers", input: { view: "trend", period: "all_time", limit: 3 } })).toEqual({ name: "stats", input: { source: "readers", metric: "visitors", by: "day", period: "all_time" } });
 		expect(REGISTRY.toolUse({ name: "code", input: { view: "days", measure: "contributions", period: "this_week", weeks: 6 } })).toEqual({ name: "stats", input: { source: "code", metric: "contributions", by: "day" } });
 		expect(REGISTRY.toolUse({ name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: null } })).toEqual({ name: "list", input: { source: "code", sort: "newest" } });
 		// Every view of the moved four replays as a verb.
@@ -167,7 +172,7 @@ describe("dispatch", () => {
 		expect(enumOf("list", "sort")).toEqual(["top", "newest"]);
 		expect(enumOf("stats", "metric")).toEqual(["contributions", "active_days", "languages", "record", "runs", "visitors"]);
 		expect(tool("stats").description).toContain("softball: ");
-		expect(tool("stats").description).toMatch(/\nreaders: .+; metric visitors; by total\|day\|week\|month; period last_7_days\|.+ \("how many people read your site this month\?"\)/);
+		expect(tool("stats").description).toMatch(/\nreaders: .+; metric visitors; by total\|day; period last_7_days\|.+ \("how many people read your site this month\?"\)/);
 		const lines = tool("now").description.split("\n");
 		expect(lines[0]).toBe("What's on now or next in one of Tristan's sources.");
 		expect(lines.slice(1).map((l) => l.split(":")[0])).toEqual(sources("now"));

@@ -3,8 +3,8 @@
 // through the Data Worker's github tools (src/sources/github.ts). Its input,
 // `{ view, measure, period, weeks }`, has six views, which the model asks as
 // `stats(code)` (count, languages by total; days by day; trend by week) and
-// `list(code)` (projects top, releases newest); a rolling period there is
-// the views' weeks (ROLLING).
+// `list(code)` (projects top, releases newest); a period there is the
+// views' weeks (ROLLING).
 //
 //   count      contributions, or days with any, this or last week or a rolling 7 or 30 days (tally@1, counts.ts)
 //   days       the last few calendar weeks day by day, busier days darker, and the streak (calendar@1)
@@ -405,17 +405,13 @@ async function releases(weeks: number | null, ctx: ToolContext): Promise<ViewRes
 	};
 }
 
-/** The rolling periods a view but count answers, as its weeks: the last
- *  7 days one, the last 30 four. No period is the view's usual weeks. */
-const ROLLING = { last_7_days: 1, last_30_days: 4 } as const;
+/** The periods a view but count answers, as its weeks. A period that
+ *  doesn't fit the view's weeks is its usual (null): the card says its span. */
+const ROLLING: Record<string, number> = { last_7_days: 1, last_30_days: 4, this_year: 52 };
 
-/** A period as a view's weeks, or refused naming those it answers. */
-function weeksOf(view: Exclude<View, "count">, period: string | null | undefined, asked: string): number | null {
-	if (!period) return null;
-	const { min, max } = WEEKS_OF[view];
-	const fits = Object.entries(ROLLING).flatMap(([p, w]) => (w >= min && w <= max ? [p] : []));
-	if (!fits.includes(period)) throw new ToolRefusal(`period: ${asked} answers ${[...fits.map((p) => `"${p}"`), "null"].join(", ")}, not "${period}"`);
-	return ROLLING[period as keyof typeof ROLLING];
+function weeksOf(view: Exclude<View, "count">, period: string | null | undefined): number | null {
+	const w = period ? ROLLING[period] : undefined;
+	return w && w >= WEEKS_OF[view].min && w <= WEEKS_OF[view].max ? w : null;
 }
 
 /** A view's weeks as the period that asks them: none for its usual, or
@@ -474,16 +470,16 @@ export const codeCap = defineCapability({
 	verbs: {
 		stats: {
 			answers:
-				'GitHub contributions (private repositories counted) or active_days "total" over a week or 30 days, with the busiest day; by day the calendar weeks day by day, how consistent, and his streak (null: 4 weeks); contributions by week, the busiest week (null: the last year); languages "total", his public commits by language (null: the last year)',
+				'GitHub contributions (private repositories counted) or active_days "total" over a week or 30 days (not this_year), with the busiest day; by day the calendar weeks day by day, how consistent, and his streak (null: 4 weeks); contributions by week, the busiest week (null: the last year); languages "total", his public commits by language (null: the last year). A period the view cannot span gives its usual',
 			example: "how many GitHub contributions this week?",
-			takes: { metric: ["contributions", "active_days", "languages"], by: ["total", "day", "week"], period: PERIODS },
+			takes: { metric: ["contributions", "active_days", "languages"], by: ["total", "day", "week"], period: [...PERIODS, "this_year"] },
 			in: ({ metric, by, period }): Partial<Input> => {
-				const measure = metric === "active_days" ? "days" : "contributions";
-				if (metric === "languages" ? by !== "total" : by === "week" && metric !== "contributions") throw new ToolRefusal(`by: ${metric} answers ${metric === "languages" ? '"total"' : '"total", "day"'}, not "${by}"`);
-				if (metric === "languages") return { view: "languages", weeks: weeksOf("languages", period, "languages") };
-				if (by === "total") return { view: "count", measure, ...(period ? { period: period as Period } : {}) };
+				if (metric === "languages" && by !== "total") throw new ToolRefusal(`by: languages answers "total", not "${by}"`);
+				if (metric === "active_days" && by === "week") throw new ToolRefusal('by: active_days answers "total", "day", not "week"');
+				if (metric === "languages") return { view: "languages", weeks: weeksOf("languages", period) };
+				if (by === "total") return { view: "count", measure: metric === "active_days" ? "days" : "contributions", ...(period ? { period: period as Period } : {}) };
 				const view = by === "day" ? "days" : "trend";
-				return { view, weeks: weeksOf(view, period, `by ${by}`) };
+				return { view, weeks: weeksOf(view, period) };
 			},
 			out: (q) =>
 				q.view === "count"
@@ -493,12 +489,12 @@ export const codeCap = defineCapability({
 						: null,
 		},
 		list: {
-			answers: "top: the public projects he's committed to on the most days lately (null: 2 weeks); newest: what he's shipped, his public projects' GitHub releases (null: the latest 10, whenever)",
+			answers: "top: the public projects he's committed to on the most days lately (null: 2 weeks; up to 4); newest: what he's shipped, his public projects' GitHub releases (null: the latest 10, whenever)",
 			example: "what have you shipped lately?",
-			takes: { sort: ["top", "newest"], period: ["last_7_days", "last_30_days"] },
+			takes: { sort: ["top", "newest"], period: ["last_7_days", "last_30_days", "this_year"] },
 			in: ({ sort, period }): Partial<Input> => {
 				const view = sort === "top" ? "projects" : "releases";
-				return { view, weeks: weeksOf(view, period, sort) };
+				return { view, weeks: weeksOf(view, period) };
 			},
 			out: (q) => (q.view === "projects" || q.view === "releases" ? { sort: q.view === "projects" ? "top" : "newest", ...periodOf(q.weeks) } : null),
 		},
