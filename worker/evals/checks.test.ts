@@ -150,6 +150,10 @@ describe("grade: each check passes and fails", () => {
 		const byDay = answer({ tools: [["rides", { view: "by_day" }]], text: "x" });
 		passes((await run(byDay, { tools: [[{ name: "rides", args: { view: ["total", "by_day"] } }]] })).checks, "tools");
 		fails((await run(byDay, { tools: [[{ name: "rides", args: { view: ["total", "best"] } }]] })).checks, "tools");
+		// A query holds a wanted word, any case.
+		const search = answer({ tools: [["posts", { query: "Dashboard design" }]], text: "x" });
+		passes((await run(search, { tools: [[{ name: "posts", args: { query: "dashboard" } }]] })).checks, "tools");
+		fails((await run(search, { tools: [[{ name: "posts", args: { query: "sourdough" } }]] })).checks, "tools");
 		passes((await run(answer({ text: "Hi." }), { tools: "none" })).checks, "tools");
 		expect(fails((await run(lifetime(), { tools: "none" })).checks, "tools")).toBe("ran rides");
 	});

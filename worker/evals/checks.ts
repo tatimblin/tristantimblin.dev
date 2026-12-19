@@ -239,12 +239,14 @@ const has = (text: string, p: Pattern) => (typeof p === "string" ? text.toLowerC
 /** A call's input fits a matcher. */
 const fits = (input: Record<string, unknown> | null, name: string, m: CallMatch) =>
 	m.name === name &&
-	(!m.args || (!!input && Object.entries(m.args).every(([k, want]) => matches(input[k], want))));
+	(!m.args || (!!input && Object.entries(m.args).every(([k, want]) => matches(input[k], want, k === "query"))));
 
 /** A field fits a wanted value: equal, or one of a list; a list field
- *  (writing's posts) fits when it holds any wanted value. */
-const matches = (got: unknown, want: string | number | boolean | (string | number | boolean)[]) => {
+ *  (writing's posts) fits when it holds any wanted value. A free-text
+ *  field (a search's query) fits when it holds one, any case. */
+const matches = (got: unknown, want: string | number | boolean | (string | number | boolean)[], free = false) => {
 	const wanted = Array.isArray(want) ? want : [want];
+	if (free && typeof got === "string") return wanted.some((w) => got.toLowerCase().includes(String(w).toLowerCase()));
 	return Array.isArray(got) ? wanted.some((w) => got.includes(w)) : wanted.includes(got as never);
 };
 

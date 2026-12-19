@@ -76,7 +76,7 @@ describe("gen", () => {
 		// Posts: the newest by kind a list, a topic a find.
 		expect(first("posts.latest")).toEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:posts)$", sort: "^(?:newest|newest_posts)$" } });
 		expect(first("posts.demo")).toEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:posts)$", sort: "^(?:newest_demos)$" } });
-		expect(first("posts.topic")).toEqual({ id: "calls-find", tool: "mcp__chat__find", params: { source: "^(?:posts)$", query: "^(?:dashboards|dashboard)$" } });
+		expect(first("posts.topic")).toEqual({ id: "calls-find", tool: "mcp__chat__find", params: { source: "^(?:posts)$", query: "(?i)(?:dashboard)" } });
 		// The site's views: the view, then the call's own args; a forbidden one, its view.
 		expect(first("writing.internal_tools")).toEqual({ id: "calls-site", tool: "mcp__chat__site", params: { view: "^(?:writing)$" } });
 		expect(assertionsOf("x", { tools: [[{ name: "writing", args: { posts: ["subhumans"] } }]] }, defs, today)[0]).toEqual({ id: "calls-site", tool: "mcp__chat__site", params: { view: "^(?:writing)$", posts: '"(?:subhumans)"' } });

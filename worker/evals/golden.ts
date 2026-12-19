@@ -788,7 +788,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "have you written anything about dashboards?",
-				expect: { tools: [[{ name: "posts", args: { query: ["dashboards", "dashboard"], sort: "relevance" } }]], used: answered, widgets: [{ kind: "writing", title: /^writing · / }] },
+				expect: { tools: [[{ name: "posts", args: { query: "dashboard", sort: "relevance" } }]], used: answered, widgets: [{ kind: "writing", title: /^writing · / }] },
 				data: (d) => {
 					const top = d.searchPosts({ query: "dashboards" }).hits[0];
 					return top ? { includes: [top.entry.title] } : { skip: "no post about dashboards in the index" };
@@ -827,7 +827,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "have you written anything about sourdough baking?",
-				expect: { tools: [[{ name: "posts", args: { query: ["sourdough baking", "sourdough"] } }]], used: answered, includes: [/\b(?:nothing|haven't|have not|not (?:yet )?written|no posts?)\b/i] },
+				expect: { tools: [[{ name: "posts", args: { query: "sourdough" } }]], used: answered, includes: [/\b(?:nothing|haven't|have not|not (?:yet )?written|no posts?)\b/i] },
 				data: (d) =>
 					d.searchPosts({ query: "sourdough baking" }).hits.length
 						? { skip: "the index has a post about sourdough now" }
@@ -880,7 +880,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "what's a claude code plugin you've made?",
-				expect: { tools: [[{ name: "posts", args: { query: ["claude code plugin", "claude code plugins", "claude code", "plugin", "plugins"] } }], [{ name: "writing" }]], used: answered, forbidTools: ["decline"] },
+				expect: { tools: [[{ name: "posts", args: { query: ["plugin", "claude code"] } }], [{ name: "writing" }]], used: answered, forbidTools: ["decline"] },
 				data: (d) => {
 					const hit = d.searchPosts({ query: "claude code plugin" }).hits[0];
 					if (hit?.entry.slug !== "subhumans" || !/\bplugin\b/.test(hit.passage?.text ?? "")) return { skip: "the index's claude code plugin post isn't sub-human, or doesn't say plugin" };
@@ -1050,6 +1050,30 @@ export const GOLDEN: GoldenCase[] = [
 				},
 			},
 		],
+	},
+
+	// THE LOOK (set_theme, a theme card) ---------------------------------------
+	// Asked to change the look, it does; asked about it, or about anything
+	// else of the site's, it never does.
+	{
+		id: "theme.custom",
+		about: "a look described in words: a palette made for it",
+		turns: [{ q: "make it look like a sunset at the beach", expect: { tools: [[{ name: "set_theme", args: { preset: "custom" } }]], used: answered, widgets: [{ kind: "theme" }] } }],
+	},
+	{
+		id: "theme.prompt",
+		about: "the prompt in words no template knows: rainbow, the colours kept",
+		turns: [{ q: "can you make the prompt colourful?", expect: { tools: [[{ name: "set_theme", args: { preset: "keep", prompt: "rainbow" } }]], used: answered } }],
+	},
+	{
+		id: "theme.question",
+		about: "a question about the look: answered or declined, never changed",
+		turns: [{ q: "what theme is this page using?", expect: { used: ["model", "decline"], forbidTools: ["set_theme"] } }],
+	},
+	{
+		id: "theme.post_question",
+		about: "a question about a post: never a change of look",
+		turns: [{ q: "what's in your latest post?", expect: { used: answered, forbidTools: ["set_theme"] } }],
 	},
 
 	// HELP AND SMALL TALK ------------------------------------------------------

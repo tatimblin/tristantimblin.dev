@@ -121,6 +121,9 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"about.jobs#0": aboutMe("jobs", "I'm a software engineer, and I haven't uploaded where I work now."),
 	"about.github#0": aboutMe("github", "My code is at github.com/tatimblin."),
 	"about.overview#0": aboutMe("", "I'm Tristan Timblin, a software engineer in San Francisco."),
+	// A palette as a model makes one.
+	"theme.custom#0": { kind: "tools", calls: [{ name: "set_theme", input: { preset: "custom", name: "beach sunset", paper: "#fde8d0", ink: "#3a1f2b", accent: "#e8603c" } }] },
+	"theme.question#0": { kind: "text", text: "I can't see which theme you're on, but I can switch it for you." },
 	"help.what#0": { kind: "text", text: "You can ask about my rides, music, lifting, code, movies, softball and writing." },
 	// The topic the question names, which the set's expectations don't pin.
 	"posts.topic#0": { kind: "tools", calls: [{ name: "posts", input: { query: "dashboards" } }] },
@@ -128,6 +131,7 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	// Reading his writing: writing, then quote with the line that answers,
 	// the post and the question as a model would pass them.
 	"posts.about_latest#1": (d) => readThenQuote(d, "", [d.searchPosts({ kind: "txt", sort: "newest", limit: 1 }).hits[0]!.entry.slug]),
+	"theme.post_question#0": (d) => readThenQuote(d, "", [d.searchPosts({ kind: "txt", sort: "newest", limit: 1 }).hits[0]!.entry.slug]),
 	"posts.plugin#0": { kind: "tools", calls: [{ name: "posts", input: { query: "claude code plugin" } }] },
 	"posts.how_it_works#0": (d) => readThenQuote(d, "how does it work", ["subhumans"]),
 	"writing.follow_quote#0": (d) => readThenQuote(d, "how does it work", ["subhumans"]),
