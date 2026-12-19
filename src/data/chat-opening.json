@@ -10,7 +10,7 @@
 			"id": "h1",
 			"runs": [
 				{
-					"text": "Hi, I'm an uploaded copy of Tristan. So far I know nine things about him: "
+					"text": "Hi, I'm an uploaded copy of Tristan. So far I know eight things about him: "
 				},
 				{
 					"text": "his bike rides",
@@ -27,16 +27,6 @@
 					"action": {
 						"type": "ask",
 						"prompt": "what are you listening to?"
-					}
-				},
-				{
-					"text": ", "
-				},
-				{
-					"text": "who he is",
-					"action": {
-						"type": "ask",
-						"prompt": "what do you do?"
 					}
 				},
 				{
@@ -130,7 +120,7 @@
 					}
 				},
 				{
-					"id": "profile.work",
+					"id": "about.work",
 					"label": "what do you do?",
 					"action": {
 						"type": "ask",

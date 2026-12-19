@@ -7,5 +7,5 @@ test("an old tab's emoji questions still answer free; words aren't emoji", () =>
 	expect(legacyEmojiQuestion("🏋 🔙")).toBeNull();
 	expect(legacyEmojiQuestion("🎨🌙")).toBe("theme night");
 	expect(legacyEmojiQuestion("bike")).toBeNull();
-	for (const q of ["🚲", "🚲🔙", "🎧", "👋", "👋📍", "👋🔗", "🏋️", "🎬", "✍️", "🎨☁️", "🍵"]) expect(REGISTRY.isSuggestion(q, "2026-12-14")).toBe(true);
+	for (const q of ["🚲", "🚲🔙", "🎧", "👋", "🏋️", "🎬", "✍️", "🎨☁️", "🍵"]) expect(REGISTRY.isSuggestion(q, "2026-12-14")).toBe(true);
 });

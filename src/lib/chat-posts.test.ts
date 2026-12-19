@@ -135,6 +135,17 @@ describe("buildPostsIndex", () => {
 		raw({ slug: "new", data: { title: "New", date: new Date("2026-02-02"), tags: ["ai"], category: "programming", hero: { src: "x" } } }),
 		raw({ kind: "demo", slug: "game", data: { title: "Game", date: "2023-03-03", description: "A game.", embed: "x", notes: "secret notes" } }),
 	]);
+	test("an unlisted post is in, marked, with no number; the listed keep theirs", () => {
+		const withAbout = buildPostsIndex([
+			raw({ slug: "old", data: { title: "Old", date: "2024-01-01" } }),
+			raw({ slug: "about-me", data: { title: "About me", date: "2026-12-18", unlisted: true }, body: "I'm here.\n\n{/* TODO(Tristan): jobs */}" }),
+		]);
+		expect(withAbout.map((e) => [e.slug, e.number, e.url, e.unlisted])).toEqual([
+			["about-me", undefined, "/txt/about-me/", true],
+			["old", "txt / 001", "/txt/old/", undefined],
+		]);
+		expect(JSON.stringify(withAbout)).not.toContain("TODO");
+	});
 	test("drafts never appear", () => {
 		expect(index.map((e) => e.slug)).toEqual(["new", "old", "game"]);
 		expect(JSON.stringify(index)).not.toContain("Hidden");
@@ -147,7 +158,7 @@ describe("buildPostsIndex", () => {
 		]);
 	});
 	test("only the index's fields: no other frontmatter", () => {
-		for (const e of index) expect(Object.keys(e).sort()).toEqual(Object.keys(PostEntry.shape).sort());
+		for (const e of index) expect(Object.keys(e).sort()).toEqual(Object.keys(PostEntry.shape).filter((k) => k !== "unlisted").sort());
 		expect(JSON.stringify(index)).not.toMatch(/secret notes|programming|hero/);
 		expect(index[2]!.description).toBe("A game.");
 		expect(index[0]!.date).toBe("2026-02-02");

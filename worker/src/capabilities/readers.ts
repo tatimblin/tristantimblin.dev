@@ -124,7 +124,7 @@ async function top(period: Period, limit: number, through: string, ctx: ToolCont
 	const window = ({ last_7_days: "7d", last_30_days: "30d", this_month: "30d", this_year: "365d", all_time: "all" } as const)[period];
 	const label = { "7d": "the last 7 days", "30d": "the last 30 days", "365d": "the last 365 days", all: "all time" }[window];
 	const [t, posts] = await Promise.all([ctx.load(pageviewsTop, { window, kind: "all", limit: 10 }), ctx.load(postsIndex)]);
-	const byUrl = new Map(posts.map((e) => [e.url, e]));
+	const byUrl = new Map(posts.filter((e) => !e.unlisted).map((e) => [e.url, e]));
 	const rows = t.pages
 		.flatMap((p) => {
 			const e = byUrl.get(p.path);

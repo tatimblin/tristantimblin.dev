@@ -11,7 +11,6 @@ import { costMicros } from "../budget/pricing";
 import { fenced } from "./grounding";
 import type { Transcript, TranscriptTurn } from "@whois/chat-protocol/transcript";
 import { fakeStream, text, use, type Step } from "../../test-support/fake-stream";
-import { profileText } from "../capabilities/profile";
 import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
@@ -22,6 +21,9 @@ const CSV = `date,rides,distance,duration
 2026-12-11,125,552.3,218000
 `;
 const src = (csv = CSV): Load => memoryLoader(() => "", { live: { spotify: async () => null }, rpc: rideStub(csv) });
+/** The repo's own posts index, the about-me post among them. */
+const POSTS = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");
+const posted = (csv = CSV): Load => memoryLoader(() => POSTS, { live: { spotify: async () => null }, rpc: rideStub(csv) });
 const broken: Load = memoryLoader(() => {
 	throw new Error("x");
 }, { live: { spotify: async () => null } });
@@ -176,7 +178,7 @@ describe("converse", () => {
 		// A failed call offers no follow-ups of its own: the static suggestions.
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:error", "text", "suggest", "done"]);
 		// Nothing of its own: the topics' questions, less the one that failed.
-		expect((ev.at(-2) as { items: { id: string }[] }).items.map((i) => i.id)).toEqual(["music.now", "profile.work", "movies.next", "posts.latest", "music.wrapped"]);
+		expect((ev.at(-2) as { items: { id: string }[] }).items.map((i) => i.id)).toEqual(["music.now", "about.work", "movies.next", "posts.latest", "music.wrapped"]);
 		const results = fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
 		expect(results[0]!.is_error).toBe(true);
 		expect(words(ev)).toBe("My ride log is empty right now, so I can't say.");
@@ -287,12 +289,6 @@ describe("converse", () => {
 		expect(texts(ev)).toEqual([{ type: "text", id: "t1", delta: [t, t, t].join(" "), by: "template" }]);
 		expect(reply).toEqual([expect.objectContaining({ used: "template", reason: "tool_cap", rounds: 3, steps: 4, tools: 3 })]);
 		expect(usage.map((u) => u.step)).toEqual([0, 1, 2, 3]);
-	});
-
-	test("about asks for the fixed who-am-I answer, with no second request", async () => {
-		const { ev, fake } = await run("who are you?", [{ content: [use("about", {})] }]);
-		expect(types(ev)).toEqual(["start", "text", "widget", "suggest", "done"]);
-		expect(fake.sent).toHaveLength(1);
 	});
 
 	test("a call that doesn't fit is answered with an error, not run, and the model goes on", async () => {
@@ -512,43 +508,65 @@ const suggested = (ev: AskEvent[]) => {
 /** With nothing asked yet: the topics' questions, the opening's five. */
 const STATIC = OPENING_SUGGESTIONS.map((id) => REGISTRY.suggestions.find((s) => s.id === id)!.label);
 
-describe("profile, decline and follow-ups", () => {
-	test("a question about Tristan: profile, its list card, a grounded reply, and the other topics next", async () => {
-		const { ev, fake, reply } = await run("so what do you actually do for work?", [
-			{ content: [use("profile", { topic: "work" })] },
-			{ content: [text("I'm a software engineer in San Francisco. I haven't uploaded where I work now.")] },
-		]);
-		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "text", "suggest", "done"]);
-		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "list", data: { title: "tristan · work" } });
-		expect(words(ev)).toBe("I'm a software engineer in San Francisco. I haven't uploaded where I work now.");
-		// Three more about him, then two other topics.
-		expect(suggested(ev)).toEqual(["who is tristan?", "where are you based?", "where can I find you online?", "how far have you biked?", "what are you listening to?"]);
+describe("about me, decline and follow-ups", () => {
+	const ABOUT = { question: "jobs", posts: ["about-me"] };
+	test("a question about Tristan: writing on the about-me post, a grounded reply", async () => {
+		const { ev, fake, reply } = await run("so what are your jobs?", [
+			{ content: [use("writing", ABOUT)] },
+			{ content: [text("I'm a software engineer in San Francisco. I haven't uploaded my jobs yet.")] },
+		], { load: posted() });
+		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "text", "text", "suggest", "done"]);
+		expect(words(ev)).toBe("I'm a software engineer in San Francisco. I haven't uploaded my jobs yet.");
+		// The post's text went to the model; the jobs placeholders, comments in it, didn't.
+		const results = JSON.stringify(fake.sent[1]!.messages.at(-1)!.content);
+		expect(results).toContain("I haven't uploaded my jobs yet");
+		expect(results).not.toMatch(/todo/i);
 		expect(fake.sent).toHaveLength(2);
 		expect(reply[0]).toMatchObject({ used: "model", sentences: 2 });
 	});
 
-	test("a profile reply that names what the profile doesn't have: the template instead", async () => {
+	test("a job the about-me post doesn't name: the template instead, never the invented company", async () => {
 		const { ev, reply } = await run("where do you work?", [
-			{ content: [use("profile", { topic: "work" })] },
-			{ content: [text("I'm a software engineer at Google.")] },
-		]);
-		expect(words(ev)).toBe(profileText("work"));
-		expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded", ungrounded: ["Google"] });
+			{ content: [use("writing", ABOUT)] },
+			{ content: [text("I'm a software engineer at Acme Robotics.")] },
+		], { load: posted() });
+		expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded", ungrounded: ["Acme Robotics"] });
+		expect(JSON.stringify(ev)).not.toContain("Acme");
+		// The template is the post's jobs line, not its opening.
+		expect(words(ev)).toBe("I haven't uploaded my jobs yet: where I work now, or my past employers.");
 	});
 
-	test("a fact the profile doesn't have: decline, the shrug, and none of the model's words", async () => {
+	test("a link written with its scheme is the post's link: grounded, the model's reply stands", async () => {
+		const { ev, reply } = await run("where's your github?", [
+			{ content: [use("writing", { question: "github", posts: ["about-me"] })] },
+			{ content: [text("My code is at https://github.com/tatimblin.")] },
+		], { load: posted() });
+		expect(reply[0]).toMatchObject({ used: "model" });
+		expect(words(ev)).toBe("My code is at https://github.com/tatimblin.");
+	});
+
+	test("an invented link after the about-me post: the template, its GitHub line", async () => {
+		const { ev, reply } = await run("where's your github?", [
+			{ content: [use("writing", { question: "github", posts: ["about-me"] })] },
+			{ content: [text("My code is at https://github.com/someone-else.")] },
+		], { load: posted() });
+		expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
+		expect(words(ev)).toBe("My code is on GitHub at github.com/tatimblin.");
+	});
+
+	test("a fact the about-me post doesn't have: decline, the shrug, and none of the model's words", async () => {
 		const { ev, fake, reply } = await run("where did you go to college?", [
 			{ content: [text("I went to Drexel University. "), use("decline", { reason: "not_uploaded", subject: "college" })] },
 		]);
 		expect(types(ev)).toEqual(["start", "widget", "suggest", "done"]);
 		expect(words(ev)).toBe("");
 		expect(JSON.stringify(ev)).not.toContain("Drexel");
-		// The shrug's tree: a 404 for what was asked, then every topic, the profile's too.
+		// The shrug's tree: a 404 for what was asked, then every topic.
 		const tree = ev.find((e) => e.type === "widget") as Extract<AskEvent, { type: "widget" }>;
 		expect(tree).toMatchObject({ kind: "topics", data: { missing: { slug: "college" } } });
-		expect((tree.data as { items: { name: string }[] }).items.map((i) => i.name)).toEqual(["rides", "music", "about", "lifting", "code", "movies", "softball", "writing", "places", "theme"]);
-		// The tree's questions aren't repeated as chips.
-		expect(suggested(ev)).toEqual([]);
+		expect((tree.data as { items: { name: string }[] }).items.map((i) => i.name)).toEqual(["rides", "music", "lifting", "code", "movies", "softball", "writing", "places", "theme"]);
+		// The tree's questions aren't repeated as chips: only what isn't a row.
+		expect(suggested(ev)).toEqual(["what do you do?"]);
 		expect(fake.sent).toHaveLength(1);
 		expect(reply[0]).toMatchObject({ used: "decline", declined: "not_uploaded", sentences: 0 });
 	});
@@ -625,7 +643,7 @@ describe("profile, decline and follow-ups", () => {
 		for (const label of [...cases.flatMap((c) => c[2]), "what do you do?"]) {
 			const free = fakeStream();
 			const ev: AskEvent[] = [];
-			for await (const e of ask(label, src(), { today: TODAY, model: claudeModel(free.stream, () => {}) })) ev.push(checkEvent(e));
+			for await (const e of ask(label, posted(), { today: TODAY, model: claudeModel(free.stream, () => {}) })) ev.push(checkEvent(e));
 			expect(free.sent).toHaveLength(0);
 			expect(ev.some((e) => e.type === "tool" && e.state === "done")).toBe(true);
 		}
@@ -639,9 +657,9 @@ describe("profile, decline and follow-ups", () => {
 		expect(bad.reply[0]).toMatchObject({ used: "template", reason: "voice" });
 	});
 
-	test("cache: tools and system byte-stable across profile, decline, rides and no-tool turns; no date in either", async () => {
+	test("cache: tools and system byte-stable across about-me, decline, rides and no-tool turns; no date in either", async () => {
 		const turns = await Promise.all([
-			run("what do you do?!", [{ content: [use("profile", { topic: "work" })] }, { content: [] }]),
+			run("what do you do?!", [{ content: [use("writing", { question: "work", posts: ["about-me"] })] }, { content: [] }]),
 			run("college?", [{ content: [use("decline", { reason: "not_uploaded" })] }]),
 			run("how far?", [{ content: [use("rides", ALL)] }, { content: [] }]),
 			run("thanks", [{ content: [text("Thanks.")] }]),
@@ -649,7 +667,7 @@ describe("profile, decline and follow-ups", () => {
 		const base = request(TODAY);
 		const names = base.tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
-		expect(names).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "about", "decline"].sort());
+		expect(names).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "decline"].sort());
 		for (const { fake } of turns)
 			for (const sent of fake.sent) {
 				expect(JSON.stringify(sent.tools)).toBe(JSON.stringify(base.tools));
@@ -667,11 +685,11 @@ describe("profile, decline and follow-ups", () => {
 			rounds: [{ calls: [{ name: "decline", input: { reason: "not_uploaded" } }], results: [{ content: expect.stringContaining("Declined") }] }],
 			a: expect.stringContaining("404 · that part of me hasn't uploaded yet."),
 		});
-		const two = await turnOf("ok, what do you do?", [one.kept!], [{ content: [use("profile", { topic: "work" })] }, { content: [] }]);
+		const two = await turnOf("ok, what do you do?", [one.kept!], [{ content: [use("writing", { question: "work", posts: ["about-me"] })] }, { content: [] }]);
 		const sent = two.fake.sent[0]!.messages;
 		expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
 		expect(sent[1]).toMatchObject({ content: [{ type: "tool_use", name: "decline", input: { reason: "not_uploaded" } }] });
-		expect(two.kept!.rounds[0]!.calls[0]).toEqual({ name: "profile", input: { topic: "work" } });
+		expect(two.kept!.rounds[0]!.calls[0]).toEqual({ name: "writing", input: { question: "work", posts: ["about-me"] } });
 	});
 });
 
@@ -716,8 +734,7 @@ describe("posts", () => {
 
 describe("reading his writing", () => {
 	// The repo's own index: writing and quote name posts by the bundled slugs.
-	const INDEX = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");
-	const load = memoryLoader(() => INDEX, { live: { spotify: async () => null }, rpc: rideStub(CSV) });
+	const load = posted();
 	const LATEST = { query: "", kind: "txt", sort: "newest", limit: 1 };
 	const HOOKS = "It runs as a Claude Code hooks module";
 	const widgetsOf = (ev: AskEvent[]) => ev.filter((e): e is Extract<AskEvent, { type: "widget" }> => e.type === "widget");

@@ -34,8 +34,9 @@ import type { Post } from "../lib/posts";
 
 interface Props {
 	post: Post;
-	/** The post's chronological number, and how many there are. */
-	no: number;
+	/** The post's chronological number, and how many there are. Null for
+	 *  an unlisted post: it has no place among them, so no foot card. */
+	no: number | null;
 	total: number;
 	/** The older and newer posts, for the foot card. */
 	prev: Post | null;
@@ -123,7 +124,7 @@ const neighbours = [
 	     side by side — each half one big link: which way it goes, the title,
 	     the month — and its foot the post's tags as chip links. Where there
 	     is no neighbour the half says so, dimmed, and links nowhere. */}
-	<Card as="nav" class="post-more" aria-label="Keep reading" data-post-more="" title="Keep reading">
+	{no !== null && <Card as="nav" class="post-more" aria-label="Keep reading" data-post-more="" title="Keep reading">
 		<Mono slot="meta" tone="tertiary" class="post-more__count">
 			txt / {padNo(no)} of {padNo(total)}
 		</Mono>
@@ -162,7 +163,7 @@ const neighbours = [
 				</ul>
 			</div>
 		)}
-	</Card>
+	</Card>}
 </article>
 
 <script>

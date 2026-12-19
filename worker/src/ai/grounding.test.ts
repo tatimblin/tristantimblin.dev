@@ -4,7 +4,8 @@ import { addressesVisitor, fenced, misquoted, quotesIn, ungrounded, unknownNames
 
 /** True when every number and date in `text` comes from the sources. */
 const numbersCheck = (text: string, sources: string[]) => ungrounded(text, sources).length === 0;
-import { profileFacts, profileText } from "../capabilities/profile";
+import { ABOUT_ME, BUNDLED_INDEX, writing } from "../capabilities/writing";
+import { readWriting } from "../sources/posts-search";
 
 test("recentMonths", () => {
 	expect(recentMonths("2026-02-10", 3)).toEqual(["2026-02", "2026-01", "2025-12"]);
@@ -88,7 +89,8 @@ test("ungrounded: a span of days passes only when the sources state it", () => {
 });
 
 describe("unknownNames", () => {
-	const facts = [...profileFacts(), profileText("overview")];
+	// What a reply after writing over the about-me post may name: its text.
+	const facts = writing.facts(readWriting(BUNDLED_INDEX, { question: "jobs", posts: [ABOUT_ME] })).map(String);
 	test("names from the facts pass, at any position and any case", () => {
 		for (const s of [
 			"I'm Tristan Timblin, a software engineer in San Francisco.",
@@ -107,6 +109,12 @@ describe("unknownNames", () => {
 		expect(unknownNames("I live in San Francisco, California.", facts)).toEqual(["California"]);
 		expect(unknownNames("Email me at me@gmail.com or see tristan.io.", facts).length).toBeGreaterThanOrEqual(2);
 		expect(unknownNames("Find me at https://example.com/me.", facts)).toEqual(["https://example.com/me"]);
+	});
+	test("an invented job: a company or role title the about-me post doesn't name fails", () => {
+		expect(unknownNames("I'm a software engineer at Acme Robotics.", facts)).toEqual(["Acme Robotics"]);
+		expect(unknownNames("Right now I'm a Staff Engineer at Stripe.", facts)).toEqual(["Staff Engineer", "Stripe"]);
+		// The placeholders for jobs are comments: never in the facts.
+		expect(facts.join(" ")).not.toMatch(/todo|placeholder/i);
 	});
 	test("the limit: a claim in lowercase words isn't a name", () => {
 		expect(unknownNames("I have a dog and studied art.", facts)).toEqual([]);

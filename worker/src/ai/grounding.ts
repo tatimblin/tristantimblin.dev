@@ -170,7 +170,8 @@ export function unknownNames(text: string, sources: string[]): string[] {
 	const known = sources.join("\n").toLowerCase();
 	const bad: string[] = [];
 	const rest = text.replace(LINKISH, (m) => {
-		const link = stripEnds(m).toLowerCase();
+		// The same link with or without its scheme, www or end slash.
+		const link = stripEnds(m).toLowerCase().replace(/^https?:\/\/(?:www\.)?/, "").replace(/\/$/, "");
 		if (!known.includes(link)) bad.push(stripEnds(m));
 		return " ";
 	});

@@ -28,10 +28,11 @@ Every turn gets the baseline checks unless its case opts out:
   lifetime total…", "you rode…");
 - `grounded`: every number and date in the words is in the tool results
   (or an earlier turn's), with the Worker's own check (`src/ai/grounding.ts`
-  `ungrounded`); with no tool behind the words, or after the profile, every
-  name and link too (`unknownNames`); and with no tool, or after posts, writing or
-  quote, every quote word for word, every piece of a cut quote from one
-  source (`misquoted`);
+  `ungrounded`); with no tool behind the words, or after posts or writing
+  (the about-me post among them), every name and link too
+  (`unknownNames`); and with no tool, or after posts, writing or quote,
+  every quote word for word, every piece of a cut quote from one source
+  (`misquoted`);
 - `max_sentences`: a model reply runs to three sentences at most.
 
 And whatever the case asks for:

@@ -18,7 +18,9 @@
  * (url#anchor). A block quote (`>`) is someone else's words: its passages
  * are marked `quoted`, with their attribution (`by`), and never join the
  * author's own, so the chat never puts them in Tristan's mouth.
- * Drafts never appear, and nothing else from the frontmatter does.
+ * Drafts never appear, and nothing else from the frontmatter does. An
+ * unlisted post (the about-me post) is in, marked `unlisted`, with no
+ * number: the chat reads it and never lists it.
  *
  * Pure but for `readContent`, which reads the two folders with Astro's own
  * frontmatter parser; no astro:content, so a script and a test can run it.
@@ -273,10 +275,11 @@ export function buildPostsIndex(raw: RawEntry[]): PostEntry[] {
 			.filter((r) => r.kind === kind && r.data.draft !== true)
 			.map((r) => ({ r, date: isoDay(r.data.date, `${kind}/${r.slug}`) }))
 			// Newest first, as getPosts/getDemos order them; the number counts up
-			// from the oldest.
+			// from the oldest, among the listed only.
 			.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-		const places = sitePlaces(kind, live.map(({ r }) => ({ id: r.slug })));
-		live.forEach(({ r, date }, i) => {
+		const listed = live.filter(({ r }) => r.data.unlisted !== true);
+		const places = new Map(sitePlaces(kind, listed.map(({ r }) => ({ id: r.slug }))).map((p, i) => [listed[i]!.r.slug, p]));
+		live.forEach(({ r, date }) => {
 			const { headings, blocks } = plainText(r.body);
 			const description = String(kind === "txt" ? (r.data.excerpt ?? "") : (r.data.description ?? ""));
 			out.push({
@@ -286,7 +289,7 @@ export function buildPostsIndex(raw: RawEntry[]): PostEntry[] {
 				description,
 				date,
 				tags: Array.isArray(r.data.tags) ? r.data.tags.map(String) : [],
-				...places[i]!,
+				...(places.get(r.slug) ?? { url: postHref(r.slug), unlisted: true as const }),
 				headings: headings.map((h) => h.text),
 				passages: passagesOf(blocks),
 			});

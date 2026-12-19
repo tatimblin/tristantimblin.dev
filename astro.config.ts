@@ -4,10 +4,14 @@ import mdx from '@astrojs/mdx';
 import { unified } from '@astrojs/markdown-remark';
 import { LANG_ALIAS, rehypePostSections, remarkPostCode, shikiPostCode } from './src/lib/mdx/post-sections.ts';
 import { contentDates } from './src/lib/content-dates.ts';
+import posts from './src/data/posts.json';
 import type { Plugin } from 'vite';
 
 // Each post's and demo's last change, for its sitemap entry's lastmod.
 const lastmod = contentDates();
+// The unlisted posts' pathnames (the chat index marks them, and the build
+// checks it against the collection), kept out of the sitemap like the lists.
+const unlisted = new Set(posts.filter((e) => 'unlisted' in e && e.unlisted).map((e) => e.url));
 
 // Each homepage widget's script (src/widgets/<name>/client.ts, a lazy entry
 // of src/widgets/index.ts) is a chunk named after its widget,
@@ -69,14 +73,15 @@ export default defineConfig({
 		mdx(),
 		// Keep noindex pages out of the sitemap: the /txt tag lists (thin
 		// archive — /txt and the posts carry the content), and the
-		// workbench, /design-system, and the /chat skeleton.
+		// workbench, /design-system, the /chat skeleton, and unlisted posts.
 		sitemap({
 			filter: (page) => {
 				const { pathname } = new URL(page);
 				return (
 					!pathname.startsWith('/txt/tag/') &&
 					!pathname.startsWith('/design-system/') &&
-					!pathname.startsWith('/chat/')
+					!pathname.startsWith('/chat/') &&
+					!unlisted.has(pathname)
 				);
 			},
 			// A post or demo carries its `modified` (else `date`) as lastmod;

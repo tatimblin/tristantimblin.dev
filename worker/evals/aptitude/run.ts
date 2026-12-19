@@ -27,7 +27,7 @@ export const SUBSET = [
 	"lifting.count_week",
 	"code.week",
 	"movies.next",
-	"profile.work",
+	"about.work",
 	"posts.latest",
 	"posts.demo",
 	"writing.internal_tools",

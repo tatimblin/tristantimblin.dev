@@ -9,7 +9,7 @@
 // best, word for word. The model is told to say no more than those
 // (toModel's `note`), and to read posts with writing (writing.ts) for
 // more. A reply after this tool is held to its names (`names`: titles,
-// links) as well as its numbers and dates, like the profile's, and to its
+// links) as well as its numbers and dates, like writing's, and to its
 // words in quotation marks (`quotes`).
 
 import { z } from "zod";
@@ -186,7 +186,7 @@ export const posts = defineCapability({
 						const url = postUrl(h.entry);
 						return [
 							h.entry.title,
-							h.entry.number,
+							...(h.entry.number ? [h.entry.number] : []),
 							h.entry.date,
 							url,
 							url.replace(/^https:\/\//, ""),

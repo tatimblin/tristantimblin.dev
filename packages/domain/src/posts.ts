@@ -42,8 +42,14 @@ export const PostEntry = z
 		tags: z.array(z.string()),
 		/** Site-relative, "/txt/<slug>/" or "/demo/<slug>/". */
 		url: z.string().regex(/^\/(txt|demo)\/[a-z0-9-]+\/$/),
-		/** As the site prints it: "txt / 007", "demo / 001". */
-		number: z.string().regex(/^(txt|demo) \/ \d{3,}$/),
+		/** As the site prints it: "txt / 007", "demo / 001". None when unlisted. */
+		number: z
+			.string()
+			.regex(/^(txt|demo) \/ \d{3,}$/)
+			.optional(),
+		/** Off the site's lists, with a page of its own: an about-me post. The
+		 *  chat reads it, and never lists it. */
+		unlisted: z.literal(true).optional(),
 		/** The post's section headings, in order. */
 		headings: z.array(z.string()),
 		/** The whole prose, in order, as passages (src/lib/chat-posts.ts). */

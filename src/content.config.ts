@@ -60,6 +60,9 @@ const txt = defineCollection({
 				// copies the posts /feed.json marks `_tristantimblin.syndicate`,
 				// with a canonical link back here.
 				syndicate: z.boolean().default(false),
+				// Unlisted: a page at /txt/<slug>/ with no number, kept off /txt, its
+				// tags, the feeds and the sitemap: the about-me post the chat reads.
+				unlisted: z.boolean().default(false),
 				draft: z.boolean().default(false),
 			})
 			// Strict: a misspelt key (`heor:`, `excrept:`) fails the build instead of

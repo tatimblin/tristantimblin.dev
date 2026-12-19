@@ -50,6 +50,21 @@ export const BUNDLED_INDEX: PostEntry[] = PostsIndex.parse(bundled);
 export const SLUGS = BUNDLED_INDEX.map((e) => e.slug) as [string, ...string[]];
 export const TXT_SLUGS = BUNDLED_INDEX.filter((e) => e.kind === "txt").map((e) => e.slug) as [string, ...string[]];
 
+/** The unlisted post of who Tristan is: his work, city and links, and
+ *  what this chat is (src/content/txt/about-me.mdx). */
+export const ABOUT_ME = "about-me";
+/** Questions about him the about-me post answers for free (any case,
+ *  without the "?"), each with what to look for in it. */
+const ABOUT_ASKS: Record<string, string> = {
+	"who is tristan": "",
+	"who are you": "",
+	"where are you based": "city",
+	"where can i find you online": "online",
+	"what is this chat": "chat",
+	"what are your jobs": "jobs",
+};
+if (!SLUGS.includes(ABOUT_ME)) throw new Error(`writing: no ${ABOUT_ME} post in the index`);
+
 /** The longest question the tool takes, and the most posts it reads. */
 export const MAX_QUESTION = 120;
 const MAX_POSTS = 3;
@@ -126,6 +141,8 @@ export function writingText(r: WritingResult | null): string {
 		if (a) return `"${a.entry.title}" has no words to quote: it's at ${POSTS_HOME.text}.`;
 		return `Nothing I've written is about that yet. Everything I have is at ${POSTS_HOME.text}.`;
 	}
+	// The about-me post is already his answer, in the first person.
+	if (best.entry.unlisted) return best.sentence;
 	if (!r.terms.length) return `"${best.entry.title}" opens: "${best.sentence}"`;
 	if (best.passing) return `I mention it in passing in "${best.entry.title}": "${best.sentence}"`;
 	return `In "${best.entry.title}" I wrote: "${best.sentence}"`;
@@ -164,10 +181,10 @@ const input = z
 export const writing = defineCapability({
 	name: "writing",
 	partOf: "posts",
-	topic: "what he's written",
+	topic: "what he's written and who he is",
 	hint: "what I've written",
 	description:
-		"Reads Tristan's posts for a question, and returns two pools to pick a line from: articles (the posts most about it, each whole, its best lines marked) and lines (the passages that mention it most across every post, with whether that post is about it or mentions it in passing). Call it for his view on a topic he's written about (\"what do you think about internal tools?\"), for what a post says (\"what's it about?\", \"how does it work?\": pass the post on screen), and to find something he said (\"did you ever mention Tailscale?\", \"quote what you said about the window control\"). Then call quote to show the line. For his view, call it only when a post in the contents is about the topic, maybe in other words (\"internal tools\" is the dashboard post); otherwise call decline.",
+		"Reads Tristan's posts for a question, and returns two pools to pick a line from: articles (the posts most about it, each whole, its best lines marked) and lines (the passages that mention it most across every post, with whether that post is about it or mentions it in passing). Call it for his view on a topic he's written about (\"what do you think about internal tools?\"), for what a post says (\"what's it about?\", \"how does it work?\": pass the post on screen), and to find something he said (\"did you ever mention Tailscale?\", \"quote what you said about the window control\"). Then call quote to show the line. For who he is (\"what do you do?\", \"who are you?\", \"where are you based?\", \"where can I find you online?\", \"what is this chat?\"), pass posts [\"about-me\"], his unlisted about-me post, and answer from it alone; for what it doesn't cover (his schooling, say), call decline instead. For his view, call it only when a post in the contents is about the topic, maybe in other words (\"internal tools\" is the dashboard post); otherwise call decline.",
 	input,
 	trust: "own",
 	sources: [postsIndex],
@@ -234,7 +251,7 @@ export const writing = defineCapability({
 			? [
 					...[...new Set([...r.articles.map((a) => a.entry), ...r.lines.map((l) => l.entry)])].flatMap((e) => [
 						e.title,
-						e.number,
+						...(e.number ? [e.number] : []),
 						e.date,
 						e.description,
 						postUrl(e),
@@ -255,8 +272,14 @@ export const writing = defineCapability({
 		const best = r ? bestLine(r) : null;
 		return best ? quoteCard(best.entry, best.passage, best.sentence, best.next) : null;
 	},
-	suggestions: [],
-	// "what's your latest post about?": the newest post, read for free.
-	templates: [{ id: "posts.read_latest", parse: (q) => (/^what['’]?s your latest post about[?.!\s]*$/i.test(q.trim()) ? LATEST_ABOUT_INPUT : null) }],
+	// The about-me post (unlisted) is who he is: "what do you do?" reads its
+	// work section, for free.
+	suggestions: [{ id: "about.work", label: "what do you do?", input: { question: "software engineer", posts: [ABOUT_ME] } }],
+	templates: [
+		// "what's your latest post about?": the newest post, read for free.
+		{ id: "posts.read_latest", parse: (q) => (/^what['’]?s your latest post about[?.!\s]*$/i.test(q.trim()) ? LATEST_ABOUT_INPUT : null) },
+		// The questions the profile tool answered for free, still free.
+		{ id: "about.ask", parse: (q) => (Object.hasOwn(ABOUT_ASKS, q) ? { question: ABOUT_ASKS[q]!, posts: [ABOUT_ME] } : null) },
+	],
 	followups: () => ["posts.latest", { label: DEMO_QUESTION, tool: "posts", input: DEMO_INPUT }],
 });

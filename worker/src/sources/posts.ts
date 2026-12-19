@@ -13,8 +13,7 @@ import { PostsIndex, type Passage, type PostEntry } from "@whois/domain/posts";
 import { defineDataset } from "../core/source";
 
 /** The site the index's site-relative urls are on. Links in the chat always
- *  point at production, like the profile's (a local build's posts are the
- *  same posts). */
+ *  point at production (a local build's posts are the same posts). */
 export const SITE_ORIGIN = "https://tristantimblin.dev";
 
 export const postsIndex = defineDataset<PostEntry[]>({
@@ -90,15 +89,16 @@ export const newestFirst = (a: PostEntry, b: PostEntry) => (a.date < b.date ? 1 
 // CONTENTS -------------------------------------------------------------------
 
 /** The contents list the system prompt carries: one line per post or
- *  demo, newest first: slug, kind and number, date, title, its one line,
- *  its sections. Deterministic (the index's order and its own strings), so
- *  the cached prefix holds until the index changes. */
+ *  demo, newest first: slug, kind and number ("unlisted" for the about-me
+ *  post, which writing reads and nothing lists), date, title, its one
+ *  line, its sections. Deterministic (the index's order and its own
+ *  strings), so the cached prefix holds until the index changes. */
 export function contentsList(index: PostEntry[]): string {
 	return [...index]
 		.sort((a, b) => newestFirst(a, b) || (a.slug < b.slug ? -1 : 1))
 		.map((e) => {
 			const sections = e.headings.length ? ` | sections: ${e.headings.join("; ")}` : "";
-			return `- ${e.slug} | ${e.number} | ${e.date} | ${e.title} | ${e.description}${sections}`;
+			return `- ${e.slug} | ${e.number ?? "unlisted"} | ${e.date} | ${e.title} | ${e.description}${sections}`;
 		})
 		.join("\n");
 }

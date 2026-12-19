@@ -6,17 +6,24 @@ import { render } from "astro:content";
 import ChatArticleLayout from "../../layouts/ChatArticleLayout.astro";
 import { mdxComponents } from "../../components/mdx-components";
 import { postPlaces } from "../../lib/blog";
-import { getPosts } from "../../lib/posts";
+import { getPosts, getUnlisted } from "../../lib/posts";
 
 export const getStaticPaths = (async () => {
 	const posts = await getPosts();
 	// /chat/writing/ is the tray's index (writing.astro).
 	if (posts.some((p) => p.id === "writing")) throw new Error('/chat/[slug]: a post\'s slug can\'t be "writing", the tray\'s index.');
 	const places = postPlaces(posts);
-	return posts.map((post) => ({
-		params: { slug: post.id },
-		props: { post, total: posts.length, ...places.get(post.id)! },
-	}));
+	return [
+		...posts.map((post) => ({
+			params: { slug: post.id },
+			props: { post, total: posts.length, ...places.get(post.id)! },
+		})),
+		// An unlisted post: its page, with no number and no neighbours.
+		...(await getUnlisted()).map((post) => ({
+			params: { slug: post.id },
+			props: { post, total: posts.length, no: null, prev: null, next: null },
+		})),
+	];
 }) satisfies GetStaticPaths;
 
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;

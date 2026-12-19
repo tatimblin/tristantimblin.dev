@@ -102,5 +102,5 @@ export const nowPlaying = defineCapability({
 	toText: (np) => nowPlayingText(np),
 	toWidget: (np) => (np ? track.make({ ...np, name: "spotify", title: np.playing ? "spotify · now playing" : "spotify · last played" }) : null),
 	suggestions: [{ id: "music.now", label: "what are you listening to?", input: {} }],
-	next: ["rides.lifetime", "profile.work"],
+	next: ["rides.lifetime", "about.work"],
 });

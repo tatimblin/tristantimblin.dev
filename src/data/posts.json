@@ -1,6 +1,47 @@
 [
 	{
 		"kind": "txt",
+		"slug": "about-me",
+		"title": "About me",
+		"description": "Who I am, what I do and where to find me. Nothing else about me is uploaded yet.",
+		"date": "2026-12-18",
+		"tags": [],
+		"url": "/txt/about-me/",
+		"unlisted": true,
+		"headings": [
+			"Work and jobs",
+			"Where I live",
+			"Where to find me online",
+			"This chat"
+		],
+		"passages": [
+			{
+				"text": "I'm Tristan Timblin, a software engineer in San Francisco: a craftsman who builds things to be used, finding creativity through empathetic design."
+			},
+			{
+				"heading": "Work and jobs",
+				"anchor": "work-and-jobs",
+				"text": "I'm a software engineer, an American computer programmer and human-computer interaction engineer. I haven't uploaded my jobs yet: where I work now, or my past employers."
+			},
+			{
+				"heading": "Where I live",
+				"anchor": "where-i-live",
+				"text": "I live in the city of San Francisco."
+			},
+			{
+				"heading": "Where to find me online",
+				"anchor": "where-to-find-me-online",
+				"text": "My own site is at tristantimblin.dev.\nMy posts are at tristantimblin.dev/txt.\nMore about me is at tristantimblin.dev/about.\nMy code is on GitHub at github.com/tatimblin.\nI'm on LinkedIn at linkedin.com/in/tristan-timblin.\nI'm on Bluesky at bsky.app/profile/tristantimblin.dev."
+			},
+			{
+				"heading": "This chat",
+				"anchor": "this-chat",
+				"text": "This is an uploaded copy of me, an AI that answers only from what my site publishes. More of me is still uploading."
+			}
+		]
+	},
+	{
+		"kind": "txt",
 		"slug": "subhumans",
 		"title": "Introducing sub-human: subagents, for humans",
 		"description": "Your teammates' Claudes, in the loop with yours.",

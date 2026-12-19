@@ -15,9 +15,9 @@
 //     sentence that fails stops the stream: it and everything after it are
 //     dropped. Before any tool has run, a step's words are held until it
 //     ends and checked then: words written before the first tools, or
-//     alongside `decline` or `about`, are never shown. A reply with no tool
-//     behind it, or after a tool whose results are names (the profile,
-//     posts: the capability's `names`), must also name nothing (a capitalised
+//     alongside `decline`, are never shown. A reply with no tool behind it,
+//     or after a tool whose results are names (posts, writing: the
+//     capability's `names`), must also name nothing (a capitalised
 //     name, a link) the sources don't (unknownNames); after a tool that
 //     returns his own words (posts, writing, quote: `quotes`), or with no tool
 //     behind it, whatever it puts in quotation marks must be in the sources
@@ -53,7 +53,7 @@
 // to `onCost`, for the daily budget.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { followups, help, lateWidget, NO_ANSWER, record, runTools, shrug, closing, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
+import { followups, lateWidget, NO_ANSWER, record, runTools, shrug, closing, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
 import { DECLINE_TOOL, DeclineInput, unfit, type Registry } from "../core/capability";
 import type { AskEvent } from "@whois/chat-protocol/events";
 import { cleanText } from "@whois/chat-protocol/sanitize";
@@ -278,12 +278,11 @@ interface State {
 	released: number;
 	// Sentences held back: before any tool has run this turn, a step's words
 	// wait for its end, unchecked, so words written alongside a decline (or
-	// about, or before the first tools) are never shown, and never fail the
+	// before the first tools) are never shown, and never fail the
 	// turn. They're checked when they're released.
 	held: string[];
 	reason?: Reason;
 	bad?: string[];
-	wantsHelp: boolean;
 	declined?: string;
 	/** What the declined question asked about, as the model put it (the
 	 *  shrug's 404 slug, ask.ts slugOf). */
@@ -320,7 +319,6 @@ function start(q: string, t: Turn, opts: ConverseOptions): State {
 		shown: "",
 		released: 0,
 		held: [],
-		wantsHelp: false,
 		rounds: 0,
 		steps: 0,
 		marked: [],
@@ -333,8 +331,8 @@ function start(q: string, t: Turn, opts: ConverseOptions): State {
 const sources = (st: State) => [...st.ran.flatMap((r) => [...r.facts, r.text]), ...st.earlier, st.t.today];
 
 /** A sentence as it would show, or why it can't. Its numbers and dates
- *  must come from the sources; after the profile or posts, or with no tool behind
- *  it, its names too (the profile's facts are text, and a reply with no
+ *  must come from the sources; after posts or writing, or with no tool
+ *  behind it, its names too (their facts are text, and a reply with no
  *  tool has nothing but earlier results to stand on); and it speaks as
  *  Tristan, never of his data as the visitor's. */
 function check(st: State, raw: string): { sentence: string } | { reason: Reason; ungrounded?: string[] } {
@@ -453,7 +451,7 @@ async function* streamStep(st: State, step: number, last: boolean, buf: ReturnTy
 
 /** A round of tools: runs the model's calls, records the round, and puts
  *  the calls and their results on the messages for the next step. Returns
- *  whether there is a next step (not after `about` or `decline` alone, or
+ *  whether there is a next step (not after `decline` alone, or
  *  once the visitor has left). Words before the calls that never finished
  *  a sentence are dropped. */
 async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], uses: Anthropic.Beta.BetaToolUseBlock[]): AsyncGenerator<AskEvent, boolean> {
@@ -465,15 +463,12 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
 	for (const u of uses) {
 		const c = reg.use(u.name, u.input, t.today, u.id);
 		if (c && "call" in c) calls.push(c.call);
-		else if (u.name === "about") st.wantsHelp = true;
 		else if (u.name === DECLINE_TOOL.name) declines.push(u);
 		else answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: unfit(u.name, c?.error) });
 	}
-	// "who are you": the fixed answer, with nothing more from the model.
-	if (st.wantsHelp && !calls.length && !declines.length) return false;
 	// Nothing the tools cover: the fixed shrug, with nothing more from
 	// the model. The round is kept, so a follow-up knows it declined.
-	if (declines.length && !calls.length && !st.wantsHelp) {
+	if (declines.length && !calls.length) {
 		const r = DeclineInput.safeParse(declines[0]!.input);
 		st.declined = r.success ? r.data.reason : "off_topic";
 		// Named in the 404 only when it's data I don't have: a private,
@@ -487,7 +482,6 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
 		);
 		return false;
 	}
-	st.wantsHelp = false;
 	for (const u of declines)
 		answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: "decline isn't used alongside other tools, so it was ignored." });
 	const before = ran.length;
@@ -500,7 +494,7 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
 		answers.set(r.call.id!, { type: "tool_result", tool_use_id: r.call.id!, content: r.content, ...(r.ok ? {} : { is_error: true }) });
 	const results = uses.map(
 		(u) =>
-			answers.get(u.id) ?? { type: "tool_result" as const, tool_use_id: u.id, is_error: true, content: "The help answer isn't shown alongside other tools." },
+			answers.get(u.id) ?? { type: "tool_result" as const, tool_use_id: u.id, is_error: true, content: "Not run." },
 	);
 	// The round as the transcript keeps it: every call the model made,
 	// as parsed when it fit, with the result it read.
@@ -565,7 +559,6 @@ async function* ending(st: State): AsyncGenerator<AskEvent> {
 		yield followups(t, ran);
 		return yield { type: "done" };
 	}
-	if (st.wantsHelp) return yield* help(t);
 	if (st.declined && !ran.length) return yield* shrug(t, st.missing);
 	// The card says it all: no words, by choice, after tools that all ran
 	// and drew their cards.

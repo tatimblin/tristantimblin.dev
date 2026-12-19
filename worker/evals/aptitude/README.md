@@ -98,8 +98,7 @@ answers each call with `REGISTRY.run` on the stub data the golden stub
 uses (the repo's ride log and posts index, `test-support/data-stub.ts`
 for the Data Worker and Spotify), returning the outcome's `content` (with
 `isError` when the tool threw or refused), `converse.ts`'s words for a call
-that doesn't parse or a decline, and, for `about`, a one-line "help answer
-shown" (production ends the turn there and never shows the model a result).
+that doesn't parse or a decline.
 Calls in one session see the calls before them (quote checks against
 writing). Cases with `stub.empty` get their own fixture with that Data
 Worker tool empty.
@@ -122,9 +121,9 @@ Worker tool empty.
   server-side fallback; Claude Code uses its own defaults.
 - **No Worker.** Nothing streams sentence by sentence, nothing falls back
   to a template, the rounds limit (3, plus one after writing/quote) is
-  only approximated by `--max-turns 6`, and decline/about don't end the
-  turn (the model may write after them; `grade.ts` treats decline or about
-  alone as the shrug or the help answer, as the Worker shows them).
+  only approximated by `--max-turns 6`, and decline doesn't end the turn
+  (the model may write after it; `grade.ts` treats decline alone as the
+  shrug, as the Worker shows it).
 - **Single turn.** The 8 multi-turn cases are skipped: earlier turns' tool
   results can't be folded into one prompt faithfully.
 - **Arguments.** aptitude's params leave out a field whose wanted value is

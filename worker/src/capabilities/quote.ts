@@ -155,7 +155,7 @@ export const quote = defineCapability({
 		r
 			? [
 					...r.quotes.flatMap((q) => (q.line ? [q.line.text, ...(q.line.next ? [q.line.next] : [])] : [])),
-					...[...new Set(r.quotes.map((q) => q.entry))].flatMap((e) => [e.title, e.number, e.date, e.description, postUrl(e), ...e.headings, ...e.passages.map((p) => p.text)]),
+					...[...new Set(r.quotes.map((q) => q.entry))].flatMap((e) => [e.title, ...(e.number ? [e.number] : []), e.date, e.description, postUrl(e), ...e.headings, ...e.passages.map((p) => p.text)]),
 					INTRO,
 					POSTS_HOME.href,
 					POSTS_HOME.text,

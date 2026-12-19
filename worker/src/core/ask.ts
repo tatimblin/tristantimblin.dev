@@ -130,7 +130,7 @@ const OPENING_TEXT = "Hi, I'm an uploaded copy of Tristan. Ask me something, or 
 
 /** The opening's suggestions: five, one a topic, so the first paint stays
  *  short. */
-export const OPENING_SUGGESTIONS = ["rides.lifetime", "music.now", "profile.work", "movies.next", "posts.latest"];
+export const OPENING_SUGGESTIONS = ["rides.lifetime", "music.now", "about.work", "movies.next", "posts.latest"];
 
 export type Ids = ReturnType<typeof ids>;
 
@@ -165,7 +165,7 @@ export async function* opening(reg: Registry = REGISTRY): AsyncGenerator<AskEven
 	yield start(id);
 	yield { type: "heading", id: id("h"), runs: openingHeading(reg) };
 	yield { type: "text", id: id("t"), delta: OPENING_TEXT };
-	yield suggestEvent(id, reg.suggestions.filter((s) => (reg === REGISTRY ? OPENING_SUGGESTIONS.includes(s.id) : true)));
+	yield suggestEvent(id, reg === REGISTRY ? OPENING_SUGGESTIONS.flatMap((o) => reg.suggestions.filter((s) => s.id === o)) : reg.suggestions);
 	yield { type: "done" };
 }
 

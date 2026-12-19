@@ -23,8 +23,8 @@ import { token } from "./fixtures/tokens";
 
 /** The written posts, newest first, from the build's index (bun run build
     writes it): a new post must not break the specs that count or order them. */
-const TXT = (JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { kind: string; url: string; number: string; date: string }[])
-	.filter((e) => e.kind === "txt")
+const TXT = (JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { kind: string; url: string; number: string; date: string; unlisted?: true }[])
+	.filter((e) => e.kind === "txt" && !e.unlisted)
 	.sort((a, b) => b.date.localeCompare(a.date));
 /** "txt / 007" etc.: how many written posts there are, as a post's number. */
 const TXT_COUNT = String(TXT.length).padStart(3, "0");
@@ -1183,4 +1183,21 @@ test.describe("/txt/<slug> — the post page", () => {
 		await expect(fig.locator("[data-code-copy]")).toHaveText("Copy");
 		await context.close();
 	});
+});
+
+/** An unlisted post (the about-me post): a page of its own with no number
+ *  and no neighbours, and in no list: not /txt, the feeds or the sitemap. */
+test("an unlisted post has a page but no place in any list", async ({ page, request }) => {
+	await page.goto("/txt/about-me/");
+	await expect(page.locator("h1")).toHaveText("About me");
+	await expect(page.locator("[data-post-more]")).toHaveCount(0);
+	await expect(page.getByText(/todo/i)).toHaveCount(0);
+	await page.goto("/txt/");
+	expect(await postLinks(page)).not.toContain("/txt/about-me/");
+	for (const path of ["/feed.json", "/rss.xml", "/sitemap-0.xml"]) {
+		const res = await request.get(path);
+		expect(res.ok()).toBe(true);
+		expect(await res.text()).not.toContain("/txt/about-me/");
+	}
+	expect((await request.get("/chat/about-me/")).status()).toBe(200);
 });
