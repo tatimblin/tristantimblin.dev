@@ -192,7 +192,7 @@ test.describe("/chat", () => {
 		await expect(card).toBeVisible({ timeout: 15_000 });
 		await expect(turns(page).nth(0).locator(".chat-text").last()).toHaveText("I'm a software engineer, an American computer programmer and human-computer interaction engineer.");
 		const href = await card.getByRole("link").first().getAttribute("href");
-		expect(href).toMatch(/^\/chat\/about-me\/\?q=.+#work$/);
+		expect(href).toMatch(/^\/chat\/about-me\/\?q=.+#work-and-jobs$/);
 		expect((await request.get("/txt/about-me/")).status()).toBe(200);
 	});
 
@@ -407,16 +407,16 @@ test.describe("/chat", () => {
 		await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 		for (let i = 0; i < 24 && !(await input(page).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
 		await expect(input(page)).toBeFocused();
-		await page.keyboard.type("who are you");
+		await page.keyboard.type("who made you");
 		await page.keyboard.press("Enter");
-		await expect(turns(page).nth(0).locator(".chat-question")).toHaveText("who are you");
+		await expect(turns(page).nth(0).locator(".chat-question")).toHaveText("who made you");
 		await expect(turns(page).nth(0).locator(".chat-answer")).toContainText("it isn't switched on yet", { timeout: 15_000 });
 		await expect(log(page)).toHaveAttribute("aria-busy", "false");
 		await expect(input(page)).toBeFocused();
 		await expect(input(page)).toHaveValue("");
 		// ↑ brings the question back.
 		await page.keyboard.press("ArrowUp");
-		await expect(input(page)).toHaveValue("who are you");
+		await expect(input(page)).toHaveValue("who made you");
 	});
 
 	test("help draws the topics tree: a list, each topic's question a button that asks it", async ({ page }) => {
@@ -569,16 +569,16 @@ test.describe("/chat", () => {
 		// The prompt line still takes typing, and Enter queues the question:
 		// off the line, onto the "next" line over it.
 		await input(page).focus();
-		await page.keyboard.type("who are you");
+		await page.keyboard.type("who made you");
 		await page.keyboard.press("Enter");
 		await expect(input(page)).toHaveValue("");
 		await expect(page.locator(".chat-form")).toHaveClass(/is-queued/);
 		await expect(page.locator(".chat-queued")).toBeVisible();
-		await expect(page.locator(".chat-queued-q")).toHaveText("who are you");
-		await expect(input(page)).toHaveAccessibleDescription("Asked next: who are you");
+		await expect(page.locator(".chat-queued-q")).toHaveText("who made you");
+		await expect(input(page)).toHaveAccessibleDescription("Asked next: who made you");
 		await expect(turns(page)).toHaveCount(1);
 		// When the answer ends, the queued question is asked.
-		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("who are you", { timeout: 15_000 });
+		await expect(turns(page).nth(1).locator(".chat-question")).toHaveText("who made you", { timeout: 15_000 });
 		await expect(turns(page).nth(1).locator(".chat-answer")).toContainText("it isn't switched on yet", { timeout: 15_000 });
 		await expect(log(page)).toHaveAttribute("aria-busy", "false");
 		await expect(page.locator(".chat-form")).toHaveCSS("opacity", "1");

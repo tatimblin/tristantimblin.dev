@@ -513,13 +513,13 @@ describe("about me, decline and follow-ups", () => {
 	test("a question about Tristan: writing on the about-me post, a grounded reply", async () => {
 		const { ev, fake, reply } = await run("so what are your jobs?", [
 			{ content: [use("writing", ABOUT)] },
-			{ content: [text("I'm a software engineer in San Francisco. I haven't uploaded where I work now.")] },
+			{ content: [text("I'm a software engineer in San Francisco. I haven't uploaded my jobs yet.")] },
 		], { load: posted() });
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "text", "text", "suggest", "done"]);
-		expect(words(ev)).toBe("I'm a software engineer in San Francisco. I haven't uploaded where I work now.");
+		expect(words(ev)).toBe("I'm a software engineer in San Francisco. I haven't uploaded my jobs yet.");
 		// The post's text went to the model; the jobs placeholders, comments in it, didn't.
 		const results = JSON.stringify(fake.sent[1]!.messages.at(-1)!.content);
-		expect(results).toContain("I haven't uploaded where I work now.");
+		expect(results).toContain("I haven't uploaded my jobs yet");
 		expect(results).not.toMatch(/todo/i);
 		expect(fake.sent).toHaveLength(2);
 		expect(reply[0]).toMatchObject({ used: "model", sentences: 2 });
@@ -532,7 +532,26 @@ describe("about me, decline and follow-ups", () => {
 		], { load: posted() });
 		expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded", ungrounded: ["Acme Robotics"] });
 		expect(JSON.stringify(ev)).not.toContain("Acme");
-		expect(words(ev)).not.toMatch(/todo/i);
+		// The template is the post's jobs line, not its opening.
+		expect(words(ev)).toBe("I haven't uploaded my jobs yet: where I work now, or my past employers.");
+	});
+
+	test("a link written with its scheme is the post's link: grounded, the model's reply stands", async () => {
+		const { ev, reply } = await run("where's your github?", [
+			{ content: [use("writing", { question: "github", posts: ["about-me"] })] },
+			{ content: [text("My code is at https://github.com/tatimblin.")] },
+		], { load: posted() });
+		expect(reply[0]).toMatchObject({ used: "model" });
+		expect(words(ev)).toBe("My code is at https://github.com/tatimblin.");
+	});
+
+	test("an invented link after the about-me post: the template, its GitHub line", async () => {
+		const { ev, reply } = await run("where's your github?", [
+			{ content: [use("writing", { question: "github", posts: ["about-me"] })] },
+			{ content: [text("My code is at https://github.com/someone-else.")] },
+		], { load: posted() });
+		expect(reply[0]).toMatchObject({ used: "template", reason: "ungrounded" });
+		expect(words(ev)).toBe("My code is on GitHub at github.com/tatimblin.");
 	});
 
 	test("a fact the about-me post doesn't have: decline, the shrug, and none of the model's words", async () => {

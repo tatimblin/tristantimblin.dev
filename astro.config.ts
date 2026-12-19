@@ -3,12 +3,15 @@ import sitemap from '@astrojs/sitemap';
 import mdx from '@astrojs/mdx';
 import { unified } from '@astrojs/markdown-remark';
 import { LANG_ALIAS, rehypePostSections, remarkPostCode, shikiPostCode } from './src/lib/mdx/post-sections.ts';
-import { contentDates, unlistedPaths } from './src/lib/content-dates.ts';
+import { contentDates } from './src/lib/content-dates.ts';
+import posts from './src/data/posts.json';
 import type { Plugin } from 'vite';
 
 // Each post's and demo's last change, for its sitemap entry's lastmod.
 const lastmod = contentDates();
-const unlisted = unlistedPaths();
+// The unlisted posts' pathnames (the chat index marks them, and the build
+// checks it against the collection), kept out of the sitemap like the lists.
+const unlisted = new Set(posts.filter((e) => 'unlisted' in e && e.unlisted).map((e) => e.url));
 
 // Each homepage widget's script (src/widgets/<name>/client.ts, a lazy entry
 // of src/widgets/index.ts) is a chunk named after its widget,

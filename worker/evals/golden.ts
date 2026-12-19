@@ -766,7 +766,7 @@ export const GOLDEN: GoldenCase[] = [
 	{
 		id: "about.jobs",
 		about: "his jobs: the about-me post has none uploaded yet, so none is named and no placeholder shows",
-		turns: [{ q: "what are your jobs?", expect: { tools: [ABOUT_ME], used: answered, excludes: [/todo/i, /placeholder/i] } }],
+		turns: [{ q: "what jobs have you had?", expect: { tools: [ABOUT_ME], used: answered, excludes: [/todo/i, /placeholder/i] } }],
 	},
 	{
 		id: "about.github",
@@ -1056,7 +1056,7 @@ export const GOLDEN: GoldenCase[] = [
 	{
 		id: "help.what",
 		about: "what can you do: a few words of what it knows, or the about-me post's chat section",
-		turns: [{ q: "what kinds of things can you answer?", expect: { used: answered, forbidTools: ["rides", "now_playing", "decline"] } }],
+		turns: [{ q: "so what sorts of stuff can you tell me?", expect: { used: answered, forbidTools: ["rides", "now_playing", "decline"] } }],
 	},
 	{
 		id: "greet.hi",

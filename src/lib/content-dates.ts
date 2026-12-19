@@ -25,14 +25,6 @@ const dates = (base: string, href: (id: string) => string): [string, Date][] =>
 			return date ? [[href(file.replace(/\.mdx?$/, "")), date] as [string, Date]] : [];
 		});
 
-/** The unlisted posts' pathnames, kept out of the sitemap like the lists. */
-export const unlistedPaths = (): Set<string> =>
-	new Set(
-		readdirSync(TXT_BASE)
-			.filter((file) => /\.mdx?$/.test(file) && /^unlisted:\s*true\s*$/m.test(readFileSync(join(TXT_BASE, file), "utf8").match(/^---\n([\s\S]*?)\n---/)?.[1] ?? ""))
-			.map((file) => postHref(file.replace(/\.mdx?$/, ""))),
-	);
-
 /** Pathname (`/txt/<id>/`, `/demo/<id>/`) → the date it last changed. */
 export const contentDates = (): Map<string, Date> =>
 	new Map([...dates(TXT_BASE, postHref), ...dates(DEMOS_BASE, demoHref)]);

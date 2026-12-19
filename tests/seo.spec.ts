@@ -164,11 +164,14 @@ test("the sitemap dates the posts and the demos", async ({ request }) => {
 		[...sitemap.matchAll(/<loc>([^<]+)<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?/g)].map(([, loc, mod]) => [loc!, mod]),
 	);
 	// Every published, listed post and demo, each with a valid ISO instant.
+	// The unlisted posts (the build's index marks them) aren't in it at all.
+	const unlisted = new Set((JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { url: string; unlisted?: true }[]).filter((e) => e.unlisted).map((e) => `https://tristantimblin.dev${e.url}`));
 	const pages = (dir: string, base: string) =>
 		readdirSync(`src/content/${dir}`)
 			.filter((f) => /\.mdx?$/.test(f))
-			.filter((f) => !/^(?:draft|unlisted):\s*true\s*$/m.test(readFileSync(`src/content/${dir}/${f}`, "utf8")))
-			.map((f) => `https://tristantimblin.dev/${base}/${f.replace(/\.mdx?$/, "")}/`);
+			.filter((f) => !/^draft:\s*true\s*$/m.test(readFileSync(`src/content/${dir}/${f}`, "utf8")))
+			.map((f) => `https://tristantimblin.dev/${base}/${f.replace(/\.mdx?$/, "")}/`)
+			.filter((loc) => !unlisted.has(loc));
 	const dated = [...pages("txt", "txt"), ...pages("demos", "demo")];
 	expect(dated.length).toBeGreaterThan(2);
 	for (const loc of dated) {

@@ -301,8 +301,10 @@ export interface Outcome {
 /** A step a suggestion runs: tool calls, or the fixed help answer. */
 export type Fixed = { id: string; calls: ToolCall[] } | { id: "help"; help: true };
 
-/** The built-in suggestion that answers "what can you do". */
+/** The built-in suggestion that answers "what can you do", and the ways
+ *  of asking it that go there too. */
 export const HELP = { id: "help", label: "help" } as const;
+const HELP_ASKS = /^what (?:can you (?:do|answer)|do you know|(?:kinds? of )?(?:things|questions) can you answer)$/;
 
 /** The tool a model calls for a question no capability covers (a personal
  *  detail the about-me post doesn't have, an opinion, anything off-topic, an
@@ -582,7 +584,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		const e = legacyEmojiQuestion(q);
 		if (e) return suggestion(e, today);
 		const n = normal(q);
-		if (n === normal(HELP.label)) return { id: HELP.id, help: true };
+		if (n === normal(HELP.label) || HELP_ASKS.test(n)) return { id: HELP.id, help: true };
 		for (const { id, label } of suggestions) {
 			if (normal(label) !== n) continue;
 			const { cap, s } = owner.get(id)!;

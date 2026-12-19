@@ -127,10 +127,21 @@ describe("the about-me post: unlisted, read by writing, never listed", () => {
 		expect(said).not.toMatch(/todo/i);
 		expect(ev.find((e) => e.type === "tool" && e.state === "done")).toMatchObject({ name: "writing" });
 	});
+	test("the old profile questions and the ways of asking for help stay free", () => {
+		for (const [q, question] of [["who is tristan?", ""], ["Where are you based?", "city"], ["what are your jobs?", "jobs"], ["where can I find you online?", "online"]] as const) {
+			const plan = REGISTRY.suggestion(q, TODAY);
+			expect(plan && "calls" in plan ? plan.calls : null).toEqual([{ name: "writing", input: { question, posts: [ABOUT_ME] } }]);
+		}
+		for (const q of ["what can you do?", "what kinds of things can you answer?", "What do you know?"]) expect(REGISTRY.suggestion(q, TODAY)).toEqual({ id: "help", help: true });
+		expect(REGISTRY.suggestion("constructor", TODAY)).toBeNull();
+	});
 	test("its facts are what a reply about him may name: an invented employer isn't", async () => {
 		const o = await run("writing", { question: "jobs", posts: [ABOUT_ME] });
 		const facts = o.facts.map(String);
 		expect(unknownNames("I'm a software engineer in San Francisco; my code is at github.com/tatimblin.", facts)).toEqual([]);
+		// A link with its scheme, www or end slash is the same link.
+		expect(unknownNames("Find me at https://www.linkedin.com/in/tristan-timblin/ and https://github.com/tatimblin.", facts)).toEqual([]);
+		expect(unknownNames("Find me at https://github.com/someone-else.", facts)).toEqual(["https://github.com/someone-else"]);
 		expect(unknownNames("I work at Acme Robotics as a Staff Engineer.", facts)).toEqual(["Acme Robotics", "Staff Engineer"]);
 		expect(facts.join(" ")).not.toMatch(/todo/i);
 	});

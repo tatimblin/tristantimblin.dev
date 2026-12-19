@@ -15,12 +15,15 @@ import { test, expect } from "./fixtures/test";
  */
 const SITE = "https://tristantimblin.dev";
 
-/** The published, listed posts' slugs, straight from the files: an
- *  unlisted post (about me) has a page and no place in the feed. */
+/** The unlisted posts' slugs, from the build's index (about me): a page,
+ *  and no place in the feed. */
+const unlisted = new Set((JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { slug: string; unlisted?: true }[]).filter((e) => e.unlisted).map((e) => e.slug));
+/** The published, listed posts' slugs, straight from the files. */
 const published = readdirSync("src/content/txt")
 	.filter((f) => /\.mdx?$/.test(f))
-	.filter((f) => !/^(?:draft|unlisted):\s*true\s*$/m.test(readFileSync(`src/content/txt/${f}`, "utf8")))
-	.map((f) => f.replace(/\.mdx?$/, ""));
+	.filter((f) => !/^draft:\s*true\s*$/m.test(readFileSync(`src/content/txt/${f}`, "utf8")))
+	.map((f) => f.replace(/\.mdx?$/, ""))
+	.filter((slug) => !unlisted.has(slug));
 /** Of those, the ones whose frontmatter opts into The Ergonomist. */
 const syndicated = readdirSync("src/content/txt")
 	.filter((f) => /\.mdx?$/.test(f))

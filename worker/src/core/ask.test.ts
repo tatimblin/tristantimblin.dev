@@ -154,7 +154,7 @@ describe("ask", () => {
 		const cases: [string, Model | undefined, string[]][] = [
 			["help", undefined, ["text", "widget"]],
 			["", undefined, ["text", "widget"]],
-			["who are you?", (_q, t) => help(t), ["text", "widget"]],
+			["who made you?", (_q, t) => help(t), ["text", "widget"]],
 			["where should I eat?", (_q, t) => shrug(t, "where-to-eat"), ["widget"]],
 		];
 		for (const [q, model, body] of cases) {
