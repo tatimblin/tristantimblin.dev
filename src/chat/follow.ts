@@ -52,10 +52,14 @@ export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: Ab
 	};
 	// The answer grew (or an image loaded), or the scroller's box resized:
 	// a visitor at the bottom stays there, with the prompt line in view.
-	const resized = new ResizeObserver(() => {
+	// Not while the log is empty: on a short phone the opening runs past
+	// the screen, and a sizing (or the window's) would scroll the site
+	// header away.
+	const grew = () => {
 		seen = size();
-		changed();
-	});
+		if (log.firstChild) changed();
+	};
+	const resized = new ResizeObserver(grew);
 	resized.observe(log);
 	if (!page) resized.observe(scroller);
 	signal.addEventListener("abort", () => resized.disconnect());
@@ -65,11 +69,7 @@ export function followScroll(scroller: HTMLElement, log: HTMLElement, signal: Ab
 	// to the bottom there fought Safari's own keeping of the focused prompt
 	// in view (the jumps). Safari keeps the prompt above the keyboard itself.
 	if (page) {
-		const onResize = () => {
-			seen = size();
-			changed();
-		};
-		window.addEventListener("resize", onResize, { passive: true, signal });
+		window.addEventListener("resize", grew, { passive: true, signal });
 		// A phone's keyboard opening: once it has settled, to the end (the
 		// prompt, chat.css), where Safari before 27.3 parks a focused input
 		// high. Only in the second after focus: following every visual

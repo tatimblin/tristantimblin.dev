@@ -1,0 +1,87 @@
+/* THE SITE HEADER (SiteHeader.astro). A plain stylesheet every page loads
+   (Layout), not the component's scoped <style>: /chat's <main>, header and
+   all, is carried behind the writing tray onto a page that renders no
+   header, and must look the same there (src/chat/page.ts). */
+
+.site-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-4);
+	padding-block: var(--space-4);
+	/* UI FACE, set once on the bar so the brand and the nav links keep reading in
+	   the same voice — which was the point of the earlier change that put them
+	   both on the body face. The matching is right; the face was not. A 14px bar
+	   holding a wordmark and one nav link is INTERFACE, not prose: it labels the
+	   page rather than saying anything, which is precisely the role --font-ui is
+	   defined for ("the small, functional type that LABELS things rather than
+	   says them" — tokens.overrides.css). The body face, Roboto Mono, has a voice
+	   built for a paragraph; at chrome size that voice competes with the page
+	   below it. DM Sans recedes, so the bar reads as bar. */
+	font-family: var(--font-ui);
+	/* The site's leading, whatever the page's (the chat's is looser): the
+	   bar is --site-header-h tall everywhere (global.css). */
+	line-height: var(--line-height-body);
+}
+
+/* The brand and the links: the face comes from .site-header (brand and nav
+   are one object), the ink, the hover and the ring from the Anchor. What is
+   left is the size. */
+.site-header__brand,
+.site-header__link {
+	font-size: var(--font-size-1);
+}
+.site-header__brand {
+	/* A hand-typed value with no token behind it: the site's tracking tokens
+	   are for uppercase (--tracking-caps) and display type (--tracking-heading,
+	   --tracking-hero), and there is no role for the small negative tracking a
+	   lowercase wordmark wants at 14px. Left as a literal rather than misfiled
+	   under one of those. */
+	letter-spacing: -0.01em;
+}
+
+.site-header__nav {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-5);
+}
+
+/* The section the page is in reads in the accent at rest. */
+.site-header .site-header__link--current {
+	--link-color: var(--accent);
+}
+
+/* THE PATH: the brand, then where the page sits, in the code face so it
+   reads as a path. One line; the steps never wrap apart. */
+.site-header__path {
+	display: inline-flex;
+	align-items: baseline;
+	min-inline-size: 0;
+	white-space: nowrap;
+}
+.site-header__trail,
+.site-header__path:has(.site-header__trail) .site-header__brand {
+	font-family: var(--font-code);
+	font-size: var(--font-size-0);
+	letter-spacing: 0;
+}
+.site-header__sep {
+	color: var(--text-tertiary);
+	white-space: pre;
+}
+.site-header__step--here {
+	color: var(--accent);
+}
+
+/* On a phone, a path's root is home: the domain shortens to `~`. */
+.site-header__home {
+	display: none;
+}
+@media (max-width: 639px) {
+	.site-header__path:has(.site-header__trail) .site-header__domain {
+		display: none;
+	}
+	.site-header__path:has(.site-header__trail) .site-header__home {
+		display: inline;
+	}
+}
