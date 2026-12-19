@@ -37,13 +37,13 @@ call goes to the one that takes its values.
 - **lifting**: the gym, from the Data Worker's hevy tools, one view a
   question: `lately` (how it's going and how consistent, `stats` workouts
   by day), `today` (today's workout once saved, else that weekday's usual,
-  `now`), `session` (`list` newest), `focus` (`stats` focus by group or
+  `now`), `session` (`list` newest, one), `focus` (`stats` focus by group or
   region), `progress` (`stats` e1rm by week; one lift, `find`). Its own tool
   is left only for a number of weeks no period says.
 - **music history** (`music_wrapped`, `music_stats`, `music_moments`, partOf
   now_playing, the source music): a year wrapped (`stats` wrapped), plays
   (`stats` plays), a top (`list` top_artists, top_songs, top_albums), the
-  year's moments (`list` moments, every kind). `music_stats` keeps its own
+  year's moments (`list` moments, or one kind by name: streaks, …). `music_stats` keeps its own
   tool for first and last plays and one artist or song's top or count.
 - **code**: GitHub contributions or active days in a week or a rolling 7 or
   30 days, a `tally@1` card, from the Data Worker's github tools; views

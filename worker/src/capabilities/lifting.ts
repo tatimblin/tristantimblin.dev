@@ -103,13 +103,13 @@ type Session = NonNullable<HevySession["session"]>;
 
 export type LiftingResult =
 	| { view: "focus"; by: "group" | "region"; days: number; from: string; through: string; rows: { name: string; sets: number; percent: number }[]; lightest: { name: string; sets: number; percent: number } | null }
-	| { view: "session"; today: string; ago: number; s: Session }
+	| { view: "session"; today: string; s: Session }
 	/** today, nothing saved yet: the newest workout on today's weekday, his usual. */
 	| { view: "usual"; today: string; s: Session }
 	| { view: "lately"; today: string; l: HevyLately & { through: string } }
 	| { view: "progress"; from: string; through: string; weeks: number; one: Exercise | null; exercises: Exercise[] };
 
-type Input = { view: View; exercise: string | null; weeks: number | null; ago: number | null; by: "group" | "region" | null };
+type Input = { view: View; exercise: string | null; weeks: number | null; by: "group" | "region" | null };
 
 const EMPTY = (note = "") => none("My gym log is empty right now.", `No card: the Data Worker has no gym log stored.${note}`);
 
@@ -117,10 +117,8 @@ type Run = (input: Input, ctx: ToolContext) => Promise<LiftingResult | None>;
 
 const run: Run = async (q, ctx) => {
 	const range = WEEKS_OF[q.view];
-	const ago = q.ago ?? 0;
 	const by = q.by ?? "group";
 	if (q.exercise !== null && q.view !== "progress") throw new ToolRefusal('exercise goes only with view "progress".');
-	if (ago !== 0 && q.view !== "session") throw new ToolRefusal('ago goes only with view "session".');
 	if (by !== "group" && q.view !== "focus") throw new ToolRefusal('by "region" goes only with view "focus".');
 	if (q.weeks !== null && !range) throw new ToolRefusal(`view "${q.view}" takes no weeks.`);
 	if (q.weeks !== null && range && (q.weeks < range.min || q.weeks > range.max))
@@ -146,17 +144,15 @@ const run: Run = async (q, ctx) => {
 	}
 
 	if (q.view === "session") {
-		const { session } = await ctx.load(hevySession, { ago });
-		if (!session)
-			return ago === 0 ? EMPTY() : none("My gym log doesn't go back that far.", `No card: there's no workout ${ago} back from the newest.`, [ago]);
-		return { view: "session", today: ctx.today, ago, s: session };
+		const { session } = await ctx.load(hevySession, { ago: 0 });
+		return session ? { view: "session", today: ctx.today, s: session } : EMPTY();
 	}
 
 	if (q.view === "today") {
 		// The newest on today's weekday: today's once saved, else his usual.
 		const day = DAY_NAMES[weekdayOf(ctx.today)]!;
 		const { session } = await ctx.load(hevySession, { weekday: weekdayOf(ctx.today) });
-		if (session?.day === ctx.today) return { view: "session", today: ctx.today, ago: 0, s: session };
+		if (session?.day === ctx.today) return { view: "session", today: ctx.today, s: session };
 		if (!isPlanned(ctx.today)) return none("Rest day today.", `No card: ${day} is a rest day in his plan (${PLAN}) and nothing's saved today.`, [day]);
 		if (!session) return none(`I don't have a usual ${day} workout yet.`, `No card: his log has no workout on a ${day}.`, [day]);
 		return { view: "usual", today: ctx.today, s: session };
@@ -245,7 +241,7 @@ export function liftingText(r: LiftingResult): string {
 			const when = dayWord(r.s.day, r.today);
 			if (when === "today") return `Today was ${what}${news}.`;
 			// Not a planned day: a rest day. Else he may yet go.
-			const lead = r.ago === 0 ? (isPlanned(r.today) ? "Nothing yet today. " : "Rest day today. ") : "";
+			const lead = isPlanned(r.today) ? "Nothing yet today. " : "Rest day today. ";
 			return `${lead}${cap(when)} was ${what}${news}.`;
 		}
 		case "usual":
@@ -520,12 +516,11 @@ const Q_WORKOUT: Q = { label: "what's your workout today?", input: { view: "toda
 const Q_FOCUS: Q = { label: "what have you been training?", input: { view: "focus" } };
 const Q_LEGS: Q = { label: "do you skip leg day?", input: { view: "focus", by: "region" } };
 const Q_TODAY: Q = { label: "what did you do at the gym today?", input: { view: "session" } };
-const Q_BEFORE: Q = { label: "and the workout before that?", input: { view: "session", ago: 1 } };
 const Q_LIFTS: Q = { label: "how are your lifts going?", input: { view: "progress" } };
 /** "what's your bench?". */
 const LIFTS = ["bench", "squat", "deadlift"];
 const liftQ = (lift: string): Q => ({ label: `what's your ${lift}?`, input: { view: "progress", exercise: lift } });
-const QUESTIONS: Q[] = [Q_LATELY, Q_CONSISTENT, Q_ROUTINE, Q_WORKOUT, Q_FOCUS, Q_LEGS, Q_TODAY, Q_BEFORE, Q_LIFTS, ...LIFTS.map(liftQ)];
+const QUESTIONS: Q[] = [Q_LATELY, Q_CONSISTENT, Q_ROUTINE, Q_WORKOUT, Q_FOCUS, Q_LEGS, Q_TODAY, Q_LIFTS, ...LIFTS.map(liftQ)];
 
 /** "what's your bench?", "what is your ohp", "what's your overhead press max?". */
 const LIFT_ASKED = /^what(?:'s| is) your (bench|squat|deadlift|ohp|overhead press)(?: max)?$/i;
@@ -535,7 +530,6 @@ const LiftingInput = z
 		view: z.enum(VIEWS),
 		exercise: z.string().min(1).max(60).nullable().default(null).describe("progress only: one lift by name; null for his main lifts."),
 		weeks: z.number().int().min(1).max(52).nullable().default(null),
-		ago: z.number().int().min(0).max(30).nullable().default(null),
 		by: z.enum(["group", "region"]).nullable().default(null).describe('focus only: "region" for upper body, legs and core; null for muscle groups.'),
 	})
 	.strict();
@@ -569,14 +563,16 @@ export const lifting = defineCapability({
 			answers: 'one lift he does ("bench", "squat", "ohp", a Hevy title): its estimated one-rep max a week in lb over 26 weeks',
 			example: "what's your bench?",
 			in: ({ query }) => ({ view: "progress" as const, exercise: query }),
-			out: (q) => (q.view === "progress" && q.exercise && q.weeks === null ? { query: q.exercise } : null),
+			out: (q) => (q.view === "progress" && q.exercise && q.weeks == null ? { query: q.exercise } : null),
 		},
 		list: {
 			answers: "newest: his latest workout, one: its title, muscles, minutes, lb lifted and any new best (today's included)",
 			example: "which muscles did you hit in your last workout?",
 			takes: { sort: ["newest"] },
-			in: () => ({ view: "session" as const }),
-			// The one before (`ago`) is a suggestion's only: it replays as the newest.
+			in: ({ limit }) => {
+				if (limit && limit > 1) throw new ToolRefusal(`limit: lifting answers 1, its newest workout, not ${limit}`);
+				return { view: "session" as const };
+			},
 			out: (q) => (q.view === "session" ? { sort: "newest", limit: 1 } : null),
 		},
 		stats: {
@@ -594,9 +590,9 @@ export const lifting = defineCapability({
 			// Weeks no period says stay on the lifting tool.
 			out: (q) => {
 				if (q.view === "lately") return { metric: "workouts", by: "day" };
-				if (q.view === "progress") return q.exercise || q.weeks !== null ? null : { metric: "e1rm", by: "week" };
+				if (q.view === "progress") return q.exercise || q.weeks != null ? null : { metric: "e1rm", by: "week" };
 				const period = Object.keys(FOCUS_WEEKS).find((p) => FOCUS_WEEKS[p] === q.weeks);
-				return q.view !== "focus" || (q.weeks !== null && !period) ? null : { metric: "focus", by: q.by ?? "group", ...(period ? { period } : {}) };
+				return q.view !== "focus" || (q.weeks != null && !period) ? null : { metric: "focus", by: q.by ?? "group", ...(period ? { period } : {}) };
 			},
 		},
 	},
@@ -626,7 +622,7 @@ export const lifting = defineCapability({
 			case "focus":
 				return (q.by === "region" ? [Q_FOCUS, Q_LIFTS] : [Q_LEGS, Q_LIFTS, Q_LATELY]).map(ask);
 			case "session":
-				return [...(!q.ago && r ? [Q_BEFORE] : []), Q_LATELY, Q_ROUTINE].map(ask);
+				return [Q_LATELY, Q_ROUTINE].map(ask);
 			case "today":
 				return [Q_LATELY, Q_LIFTS, Q_FOCUS].map(ask);
 			case "lately":

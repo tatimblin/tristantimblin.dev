@@ -1213,13 +1213,13 @@ export const GOLDEN: GoldenCase[] = [
 	},
 	{
 		id: "music.moments_streak",
-		about: "a moments question: music_moments (every kind: the verb doesn't pick), the streak's days and artist from its card, nothing made up",
+		about: "a moments question: music_moments with streaks, the streak's days and artist from the card, nothing made up",
 		turns: [
 			{
 				q: "what's the most days in a row you kept playing one artist this year?",
-				expect: { tools: [[{ name: "music_moments" }]], used: answered },
+				expect: { tools: [[{ name: "music_moments", args: { kinds: ["streaks"] } }]], used: answered },
 				data: (_, v) => {
-					const d = v.widgets.find((w) => w.kind === "stat" && /streak/.test((w.data as { title: string }).title))?.data as { value?: number; caption?: string } | undefined;
+					const d = v.widgets.find((w) => w.kind === "stat")?.data as { value?: number; caption?: string } | undefined;
 					return d?.value !== undefined ? { includes: [num(d.value), d.caption!.split(",")[0]!] } : {};
 				},
 			},

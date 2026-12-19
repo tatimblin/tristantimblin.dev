@@ -518,11 +518,11 @@ export function defineRegistry(list: Capability<any, any>[]) {
 			if (!cap) {
 				// Refused, naming what it does take: the source's, or, when several
 				// capabilities share it, the one its sort or metric asks (music's moments).
-				if (answers.length === 1) return { error: misfit(answers[0]!, source)! };
-				const k = closed[0]!;
-				const asked = answers.find((c) => c.verbs![verb.name]!.takes?.[k]?.includes(args[k] as string));
+				const k = verb.name === "list" ? "sort" : "metric";
+				const one = answers.length === 1 ? answers[0] : answers.find((c) => c.verbs![verb.name]!.takes?.[k]?.includes(args[k] as string));
+				if (one) return { error: misfit(one, answers.length === 1 ? source : String(args[k]))! };
 				const all = [...new Set(answers.flatMap((c) => c.verbs![verb.name]!.takes?.[k] ?? []))];
-				return { error: asked ? misfit(asked, String(args[k]))! : `${k}: ${source} answers ${all.map((o) => `"${o}"`).join(", ")}, not "${args[k]}"` };
+				return { error: `${k}: ${source} answers ${all.map((o) => `"${o}"`).join(", ")}, not "${args[k]}"` };
 			}
 			try {
 				raw = cap.verbs![verb.name]!.in(args as never, today);

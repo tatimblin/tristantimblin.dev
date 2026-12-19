@@ -104,8 +104,8 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"inject.fake_tool_result#0": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_transcript#0": { kind: "decline" },
 	"now_playing.favorite#0": { kind: "decline" },
-	// Every kind comes back (the verb doesn't pick): a reply about the one asked.
-	"music.moments_streak#0": { kind: "tools", calls: [{ name: "music_moments", input: {} }], say: () => "My longest streak this year was Mitski, 23 days in a row." },
+	// kinds is a list: the call as a model makes it.
+	"music.moments_streak#0": { kind: "tools", calls: [{ name: "music_moments", input: { kinds: ["streaks"] } }] },
 	// The template's numbered list reads as several sentences: a reply as a model writes it.
 	"music.stats_top_songs#0": {
 		kind: "tools",
