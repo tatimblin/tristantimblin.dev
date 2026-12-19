@@ -62,6 +62,16 @@ describe("dispatch", () => {
 		expect(REGISTRY.call("weather", {}, TODAY)).toBeNull();
 		expect(REGISTRY.call("rides", "nope", TODAY)).toBeNull();
 	});
+	test("a model's call that doesn't fit says why, by field; one replayed goes back as the model made it", () => {
+		const bad = REGISTRY.use("rides", { month: "2026-13", extra: 1 }, TODAY);
+		expect(bad && "error" in bad && bad.error).toMatch(/^month: .+; input: .*extra/);
+		expect(REGISTRY.use("weather", {}, TODAY)).toBeNull();
+		const u = REGISTRY.use("rides", { month: "2026-11" }, TODAY, "x");
+		expect(u).toEqual({ call: { name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 }, id: "x" } });
+		const back = REGISTRY.toolUse((u as { call: { name: string; input: Record<string, unknown> } }).call)!;
+		expect(REGISTRY.use(back.name, back.input, TODAY, "x")).toEqual(u);
+		expect(REGISTRY.toolUse({ name: "activity", input: {} })).toBeNull();
+	});
 	test("run refuses a call that doesn't fit", async () => {
 		await expect(REGISTRY.run({ name: "rides", input: { view: "chart" } }, { load: src, today: TODAY })).rejects.toThrow();
 	});
