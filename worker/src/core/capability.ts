@@ -395,6 +395,22 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		return { name, input: r.data as Record<string, unknown>, ...(id ? { id } : {}) };
 	}
 
+	/** Why `raw` doesn't fit `name`'s input, for the model's tool_result:
+	 *  each of zod's issues as "path: message", capped. Zod writes these
+	 *  from the schema (patterns, options, key names), not the input's
+	 *  values. null for an unknown tool or an input that fits. */
+	function misfit(name: string, raw: unknown, today: string): string | null {
+		const cap = caps.get(name);
+		if (!cap) return null;
+		const r = inputOf(cap, today).safeParse(raw ?? {});
+		if (r.success) return null;
+		return r.error.issues
+			.slice(0, 5)
+			.map((i) => `${i.path.length ? i.path.join(".") : "input"}: ${i.message}`)
+			.join("; ")
+			.slice(0, 400);
+	}
+
 	/** What a tool line shows: the input without the fields at their default. */
 	function args(c: ToolCall, today: string): ToolEvent["args"] {
 		const cap = caps.get(c.name);
@@ -624,6 +640,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		/** True for a tool the model is given (`tools`): a capability, about or decline. */
 		defines: (name: string) => caps.has(name) || name === ABOUT_TOOL.name || name === DECLINE_TOOL.name,
 		call,
+		misfit,
 		args,
 		run,
 		late,

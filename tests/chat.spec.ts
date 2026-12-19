@@ -1609,6 +1609,103 @@ test.describe("/chat", () => {
 			expect(await themeVar(page, "--whisper-ink")).toBe("#141414");
 		});
 
+		test("without a session, a prompt-only card keeps the page's colours; no card matches, so the newest takes the page's theme and is the one to edit", async ({ page }) => {
+			const latte = themeData({ name: "matcha latte", paper: "#eef0e2", ink: "#2a3122", accent: "#6f8f3a", prompt: "lean" });
+			const rainbow = { ...themeData({ ...PRESETS.paper, prompt: "rainbow" }), only: "prompt" as const };
+			const answer = (data: object) =>
+				ndjson([
+					{ type: "start", v: 2, id: "m1" },
+					{ type: "widget", id: "w1", kind: "theme", v: 2, status: "ready", data, text: theme.make(data as never).text },
+					{ type: "done" },
+				]);
+			const bodies: Record<string, string> = { "make it matcha latte": answer(latte), "rainbow please": answer(rainbow) };
+			await page.route(
+				(url) => url.origin === ASK && url.pathname === "/ask",
+				(route) => {
+					const b = bodies[(route.request().postDataJSON() as { q?: string } | null)?.q ?? ""];
+					return b ? route.fulfill({ contentType: "application/x-ndjson", body: b }) : route.fallback();
+				},
+			);
+			await open(page);
+			await askTyped(page, "make it matcha latte");
+			await expect(themeCards(page)).toHaveCount(1, { timeout: 15_000 });
+			await ready(page);
+			await askTyped(page, "rainbow please");
+			await expect(themeCards(page)).toHaveCount(2, { timeout: 15_000 });
+			await expect(page.locator("html")).toHaveAttribute("data-p10k-style", "rainbow");
+			expect(await themeVar(page)).toBe("#eef0e2");
+			const [first, second] = [themeCards(page).first(), themeCards(page).last()];
+			await expect(second).toHaveAttribute("data-state", "active");
+			await expect(second.locator(".chat-theme__name")).toHaveValue("matcha latte");
+			await expect(second.locator(".chat-theme__style")).toHaveText("rainbow");
+			await expect(first).toHaveAttribute("data-state", "past");
+		});
+
+		test("edits go to the session one request at a time, in order, and the last one is what's kept", async ({ page, request }) => {
+			await open(page);
+			await askTyped(page, "theme matcha");
+			const card = themeCards(page);
+			await expect(card).toHaveAttribute("data-state", "active", { timeout: 15_000 });
+			await ready(page);
+			let flying = 0;
+			let most = 0;
+			const sent: string[] = [];
+			await page.route(
+				(url) => url.origin === ASK && url.pathname.endsWith("/theme"),
+				async (route) => {
+					flying++;
+					most = Math.max(most, flying);
+					sent.push((route.request().postDataJSON() as { accent: string }).accent);
+					const res = await route.fetch();
+					await new Promise((r) => setTimeout(r, 700));
+					flying--;
+					await route.fulfill({ response: res });
+				},
+			);
+			const accent = card.getByRole("textbox", { name: "accent colour", exact: true });
+			await accent.fill("#aa3300");
+			await accent.press("Enter");
+			await page.waitForTimeout(400);
+			// A second edit while the first is in flight, then a third: only the newest goes next.
+			await accent.fill("#993300");
+			await accent.press("Enter");
+			await accent.fill("#883300");
+			await accent.press("Enter");
+			await expect.poll(() => sent, { timeout: 10_000 }).toEqual(["#aa3300", "#883300"]);
+			await expect.poll(() => flying).toBe(0);
+			expect(most).toBe(1);
+			expect(await themeVar(page, "--whisper-accent")).toBe("#883300");
+			const id = new URL(page.url()).searchParams.get("s");
+			const kept = (await (await request.get(`${ASK}/session/${id}`)).json()) as { view: { theme: { accent: string } } };
+			expect(kept.view.theme.accent).toBe("#883300");
+		});
+
+		test("the colour picker previews while dragged, and anything but choosing puts the page back", async ({ page }) => {
+			await open(page);
+			await askTyped(page, "theme sky");
+			const card = themeCards(page);
+			await expect(card).toHaveAttribute("data-state", "active", { timeout: 15_000 });
+			await ready(page);
+			const pick = card.getByLabel("pick the paper colour");
+			await pick.evaluate((el: HTMLInputElement) => {
+				el.value = "#ffeecc";
+				el.dispatchEvent(new Event("input", { bubbles: true }));
+			});
+			expect(await themeVar(page)).toBe("#ffeecc");
+			// The native picker closed with no blur and no change: the next press puts it back.
+			await page.mouse.click(5, 5);
+			expect(await themeVar(page)).toBe(PRESETS.sky.paper);
+			await pick.evaluate((el: HTMLInputElement) => {
+				el.value = "#ffeecc";
+				el.dispatchEvent(new Event("input", { bubbles: true }));
+				el.dispatchEvent(new Event("change", { bubbles: true }));
+			});
+			expect(await themeVar(page)).toBe("#ffeecc");
+			await page.mouse.click(5, 5);
+			expect(await themeVar(page)).toBe("#ffeecc");
+			await expect(card.getByRole("textbox", { name: "paper colour", exact: true })).toHaveValue("#ffeecc");
+		});
+
 		test("after two themes the first card is past, with ↺ restore; restoring brings its look back and moves the editing onto it", async ({ page }) => {
 			await open(page);
 			await askTyped(page, "theme night");

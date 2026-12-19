@@ -37,6 +37,10 @@ export const ThemeData = z.object({
 	shared: z._default(z.boolean(), false),
 	/** When the session forgets it, ms since the epoch. */
 	expiresAt: z.optional(z.int().check(z.positive())),
+	/** Without a session, the tool can't know the page's theme: the half
+	 *  it changed, which the page applies over its own (the palette, or
+	 *  the prompt's style). Absent: the whole theme applies. */
+	only: z.optional(z.enum(["palette", "prompt"])),
 });
 export type ThemeData = z.infer<typeof ThemeData>;
 

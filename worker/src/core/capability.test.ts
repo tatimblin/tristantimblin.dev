@@ -385,3 +385,32 @@ describe("what to offer next (registry next)", () => {
 			for (const n of REGISTRY.next(r, TODAY, [], PREFER)) expect(REGISTRY.isSuggestion(n.label, TODAY)).toBe(true);
 	});
 });
+
+// Strict tool use (structured outputs) caps what every strict tool's schema
+// may hold, summed across the request: at most 16 union-typed parameters
+// (anyOf, or a type list, as .nullable() gives) and 24 optional ones. Over
+// either, every model turn is a 400. Master had 12 unions when set_theme
+// took palettes; its fields stand for "not this" without a union.
+test("the strict tools stay within the structured-output limits: ≤16 union parameters, ≤24 optional ones", () => {
+	let unions = 0;
+	let optional = 0;
+	const walk = (n: unknown): void => {
+		if (Array.isArray(n)) return n.forEach(walk);
+		if (!n || typeof n !== "object") return;
+		const o = n as Record<string, unknown>;
+		if (Array.isArray(o.anyOf) || Array.isArray(o.oneOf) || Array.isArray(o.type)) unions++;
+		if (o.properties && typeof o.properties === "object") {
+			const required = new Set((o.required as string[] | undefined) ?? []);
+			for (const k of Object.keys(o.properties)) if (!required.has(k)) optional++;
+			Object.values(o.properties).forEach(walk);
+		}
+		for (const [k, v] of Object.entries(o)) if (k !== "properties") walk(v);
+	};
+	const tools = REGISTRY.tools("2026-12-14");
+	for (const t of tools) {
+		expect(t.strict).toBe(true);
+		walk(t.input_schema);
+	}
+	expect(unions).toBeLessThanOrEqual(16);
+	expect(optional).toBeLessThanOrEqual(24);
+});

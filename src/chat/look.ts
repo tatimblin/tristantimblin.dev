@@ -21,7 +21,7 @@ import { widgetData, type AskEvent } from "@whois/chat-protocol/events";
 import type { ThemeData } from "@whois/chat-protocol/cards/theme";
 import { SESSION_PARAM, parseSessionId, parseSessionMessage, type SessionView } from "@whois/chat-protocol/session";
 import { DEFAULT_THEME, sameTheme, type Theme } from "@whois/chat-protocol/theme";
-import { applyTheme, setEditor } from "./theme-page";
+import { applyTheme, setEditor, themeOnPage } from "./theme-page";
 
 export { THEME_KEY, themeOnPage } from "./theme-page";
 
@@ -63,10 +63,15 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 	let socket: WebSocket | undefined;
 	let tries = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	// A card's edit on its way to the session: a view heard before it lands
-	// (an echo of an older one) doesn't undo it on the page.
+	// The newest card edit not yet kept by the session: while there is
+	// one, a view heard that isn't it (an echo of an older edit, or the
+	// answer to one) doesn't undo it on the page. Edits go one request at
+	// a time (`flying`), so they land in order; one made meanwhile waits
+	// (`again`) and goes when the request in flight is answered.
 	let pending: Theme | null = null;
 	let settle: ReturnType<typeof setTimeout> | undefined;
+	let flying = false;
+	let again = false;
 
 	const show = (v: SessionView) => {
 		if (pending && !sameTheme(pending, v.view.theme)) return;
@@ -131,6 +136,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 	function leave() {
 		id = null;
 		pending = null;
+		again = false;
 		clearTimeout(settle);
 		close();
 		address(null);
@@ -145,23 +151,40 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 		const sid = id;
 		pending = t;
 		clearTimeout(settle);
-		settle = setTimeout(() => void keep(sid, t), EDIT_SETTLE_MS);
+		settle = setTimeout(() => void keep(sid), EDIT_SETTLE_MS);
 	}
 
-	/** PUT /session/<id>/theme: the Worker answers the view it kept (the
-	 *  same theme: the card fixed its contrast already). A 404: the
-	 *  session is gone, so the page leaves it. */
-	async function keep(sid: string, t: Theme) {
+	/** PUT /session/<id>/theme with the newest edit, one at a time: the
+	 *  Worker answers the view it kept (the same theme: the card fixed its
+	 *  contrast already). An edit made while one is in flight goes after
+	 *  it. A 404: the session is gone, so the page leaves it. */
+	async function keep(sid: string) {
+		if (flying) return void (again = true);
+		const t = pending;
+		if (!t || sid !== id) return;
+		flying = true;
 		let v: SessionView | null = null;
 		try {
 			const res = await fetch(`${base}/session/${sid}/theme`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(t), signal, cache: "no-store" });
-			if (sid !== id) return;
-			if (res.status === 404) return leave();
+			if (res.status === 404 && sid === id) {
+				flying = false;
+				return leave();
+			}
 			if (res.ok) v = parseSessionMessage(await res.json());
 		} catch {
 			// unreachable: the page keeps it; the session doesn't
 		}
-		if (pending !== t) return;
+		flying = false;
+		if (sid !== id) return;
+		if (pending !== t) {
+			// A newer edit: send it now if its wait ran out meanwhile.
+			if (again) {
+				again = false;
+				void keep(sid);
+			}
+			return;
+		}
+		again = false;
 		pending = null;
 		if (v) show(v);
 	}
@@ -199,8 +222,12 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 				if (d) {
 					// The answer's theme wins over an edit not yet kept.
 					pending = null;
+					again = false;
 					clearTimeout(settle);
-					applyTheme(d.theme);
+					// Without a session, the tool knew only the half it changed:
+					// the page keeps its own other half.
+					const now = themeOnPage();
+					applyTheme(d.only === "prompt" ? { ...now, prompt: d.theme.prompt } : d.only === "palette" ? { ...d.theme, prompt: now.prompt } : d.theme);
 				}
 			}
 		},

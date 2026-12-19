@@ -34,7 +34,7 @@ describe("configure_prompt", () => {
 	test("without a session it changes only the page that asked", async () => {
 		const o = await REGISTRY.run(REGISTRY.call("configure_prompt", { style: "lean" }, TODAY)!, { load, today: TODAY });
 		expect(o.text).toBe("Prompt: lean.");
-		expect(o.widgets[0]!.data).toMatchObject({ theme: DEFAULT_THEME, shared: false });
+		expect(o.widgets[0]!.data).toMatchObject({ theme: DEFAULT_THEME, shared: false, only: "prompt" });
 	});
 	test("free: p10k and prompt with a style; the bare p10k is the page's", () => {
 		for (const q of ["p10k rainbow", "prompt lean", "Rainbow prompt?", "set the prompt to rainbow"]) expect(REGISTRY.isSuggestion(q, TODAY)).toBe(true);

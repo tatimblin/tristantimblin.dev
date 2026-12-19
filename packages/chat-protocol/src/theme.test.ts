@@ -65,6 +65,13 @@ describe("fixContrast", () => {
 		const dark = fixContrast({ paper: "#101010", ink: "#202020", accent: "#e0a95a" });
 		expect(dark.theme).toEqual({ paper: "#101010", ink: "#f2f2f2", accent: "#e0a95a" });
 		expect(dark.contrast.accent).toBeGreaterThanOrEqual(3);
+		// A mid-grey paper: neither near colour reaches 4.5:1, so pure black.
+		const grey = fixContrast({ paper: "#777777", ink: "#888888", accent: "#7a7a7a" });
+		expect(contrast("#141414", "#777777")).toBeLessThan(4.5);
+		expect(contrast("#f2f2f2", "#777777")).toBeLessThan(4.5);
+		expect(grey.theme.ink).toBe("#000000");
+		expect(grey.contrast.ink).toBeGreaterThanOrEqual(4.5);
+		expect(grey.theme.accent).toBe("#000000");
 		// A good ink with a faint accent: only the accent moves.
 		expect(fixContrast({ ...PRESETS.paper, accent: "#efe9dc" }).theme).toEqual({ ...PRESETS.paper, accent: PRESETS.paper.ink });
 	});

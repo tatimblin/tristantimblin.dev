@@ -23,62 +23,69 @@
 
 import { z } from "zod";
 import { SESSION_TTL_HOURS as HOURS, type SessionView, type ViewPatch } from "@whois/chat-protocol/session";
-import { DEFAULT_THEME, fixContrast, PRESET_NAMES, PRESETS, PROMPT_STYLES, type Palette, type PresetName, type Theme } from "@whois/chat-protocol/theme";
+import { DEFAULT_THEME, fixContrast, NAME, PRESET_NAMES, PRESETS, PROMPT_STYLES, type Palette, type PresetName, type Theme } from "@whois/chat-protocol/theme";
 import { theme } from "@whois/chat-protocol/cards";
 import { themeData, type ThemeData } from "@whois/chat-protocol/cards/theme";
 import { defineCapability } from "../core/capability";
 
-/** A colour as the model writes it: `#rrggbb`, either case. */
+/** A colour as the model writes it: `#rrggbb`, either case, or "" with a
+ *  named preset. */
 const hex = (what: string) =>
 	z
 		.string()
-		.regex(/^#[0-9a-fA-F]{6}$/)
-		.nullable()
-		.default(null)
-		.describe(`palette only: ${what}, as #rrggbb; null with a preset.`);
+		.regex(/^(#[0-9a-fA-F]{6})?$/)
+		.default("")
+		.describe(`custom only: ${what}, as #rrggbb; "" with a named preset.`);
 
+/** What `preset` may be: a named look, or "custom" for a palette. */
+export const PRESET_CHOICES = [...PRESET_NAMES, "custom"] as const;
+/** What `prompt` may be: a style, or "keep" for the page's. */
+export const PROMPT_CHOICES = [...PROMPT_STYLES, "keep"] as const;
+
+// Strict tool use caps the union-typed (nullable) parameters across every
+// tool at 16 (capability.test.ts counts them), so nothing here is
+// nullable: "custom", "" and "keep" stand for "not this".
 export const ThemeInput = z
 	.object({
 		preset: z
-			.enum(PRESET_NAMES)
-			.nullable()
-			.default(null)
-			.describe("A named look: paper (the default: warm paper, dark ink; also what reset means), night (dark blue, warm accent), sky (pale blue) or matcha (pale green). null to make a palette instead."),
+			.enum(PRESET_CHOICES)
+			.describe("A named look: paper (the default: warm paper, dark ink; also what reset means), night (dark blue, warm accent), sky (pale blue) or matcha (pale green). custom to make a palette from name, paper, ink and accent instead."),
 		name: z
 			.string()
-			.regex(/^[A-Za-z0-9](?:[A-Za-z0-9 -]{0,22}[A-Za-z0-9])?$/)
-			.nullable()
-			.default(null)
-			.describe('palette only: a short evocative name, 1 to 24 letters, digits, spaces or hyphens ("matcha latte"); null with a preset.'),
+			.regex(/^[A-Za-z0-9 -]{0,24}$/)
+			.default("")
+			.describe('custom only: a short evocative name, 1 to 24 letters, digits, spaces or hyphens ("matcha latte"); "" with a named preset.'),
 		paper: hex("the background"),
 		ink: hex("the text, readable on the paper"),
 		accent: hex("one highlight colour"),
 		prompt: z
-			.enum(PROMPT_STYLES)
-			.nullable()
-			.default(null)
-			.describe("The prompt line: rainbow (coloured segments) for a loud or playful look, lean (plain text) for a calm one; null keeps the page's."),
+			.enum(PROMPT_CHOICES)
+			.default("keep")
+			.describe("The prompt line: rainbow (coloured segments) for a loud or playful look, lean (plain text) for a calm one; keep leaves the page's as it is."),
 	})
 	.strict()
-	.refine((i) => (i.preset !== null ? i.name === null && i.paper === null && i.ink === null && i.accent === null : i.name !== null && i.paper !== null && i.ink !== null && i.accent !== null), {
-		message: "a preset, or a palette's name, paper, ink and accent",
+	.refine((i) => i.preset !== "custom" || (NAME.test(cleanName(i.name)) && !!i.paper && !!i.ink && !!i.accent), {
+		message: 'custom needs a name (letters, digits, spaces or hyphens, starting and ending with a letter or digit) and all three colours as #rrggbb',
 	});
 export type ThemeInput = z.infer<typeof ThemeInput>;
+
+/** A name as the model wrote it, as a theme keeps it. */
+const cleanName = (n: string) => n.trim().toLowerCase().replace(/\s+/g, " ");
 
 /** A palette and its name, with or without a prompt style: what a call
  *  (or a hand-edit) asks for. Without one, the session's style stays. */
 export type ThemeAsk = Palette & { name: string; prompt?: Theme["prompt"] };
 
-/** What a call asks for: its preset's theme (its prompt only if the call
- *  gives one), or its palette, lowercased. */
+/** What a call asks for: a named preset's theme (its prompt only if the
+ *  call gives one), or its palette, lowercased. The fields that don't
+ *  apply are ignored. */
 export function asked(i: ThemeInput): ThemeAsk {
-	const prompt = i.prompt ? { prompt: i.prompt } : {};
-	if (i.preset) {
+	const prompt = i.prompt !== "keep" ? { prompt: i.prompt } : {};
+	if (i.preset !== "custom") {
 		const { prompt: _, ...p } = PRESETS[i.preset];
 		return { ...p, ...prompt };
 	}
-	const low = (s: string | null) => s!.toLowerCase();
-	return { name: low(i.name), paper: low(i.paper), ink: low(i.ink), accent: low(i.accent), ...prompt };
+	return { name: cleanName(i.name), paper: i.paper.toLowerCase(), ink: i.ink.toLowerCase(), accent: i.accent.toLowerCase(), ...prompt };
 }
 
 /** A session as a theme reaches it: a tool's port, or the Durable
@@ -123,9 +130,11 @@ export function parseTheme(q: string): { preset: PresetName } | null {
 }
 
 /** The theme's card data: kept on the session when there is one, else
- *  for this page only (over the default, so a style not given is lean). */
+ *  for this page only. Then a style not given is the default's, and the
+ *  card says only the palette applies (`only`): the page keeps its own
+ *  prompt (look.ts). */
 export async function themeCardFor(s: ThemeSession | undefined, t: ThemeAsk): Promise<ThemeData> {
-	if (!s) return themeData(fixContrast({ ...DEFAULT_THEME, ...t }).theme);
+	if (!s) return { ...themeData(fixContrast({ ...DEFAULT_THEME, ...t }).theme), ...(t.prompt ? {} : { only: "palette" as const }) };
 	const v = await commitTheme(s, t);
 	return themeData(v.view.theme, true, v.expiresAt);
 }
@@ -141,7 +150,7 @@ export const setTheme = defineCapability({
 	hint: "the page's colours",
 	tree: { name: "theme", emoji: "🎨", brief: "page colors and prompt: presets, or describe a look", ask: "switch to night", plus: "the paint" },
 	effect: "view",
-	description: `Changes this chat page's look. Use a preset when the request names one: paper (the default, and what reset means), night, sky or matcha. Otherwise make a palette that evokes what was asked for: paper is the background, ink the text, accent one highlight colour, and a short evocative name; the prompt rainbow for a loud or playful look, lean for a calm one. Contrast that's too low is fixed for you. The change goes to the conversation's session, so anyone with its link sees it, and it lasts ${HOURS} hours after the last change. Draws a card of the theme's colours, which can be edited in place.`,
+	description: `Changes this chat page's look. Use a preset when the request names one: paper (the default, and what reset means), night, sky or matcha. Otherwise set preset to custom and make a palette that evokes what was asked for: paper is the background, ink the text, accent one highlight colour, and a short evocative name; the prompt rainbow for a loud or playful look, lean for a calm one. Contrast that's too low is fixed for you. The change goes to the conversation's session, so anyone with its link sees it, and it lasts ${HOURS} hours after the last change. Draws a card of the theme's colours, which can be edited in place.`,
 	input: ThemeInput,
 	trust: "own",
 	sources: [],

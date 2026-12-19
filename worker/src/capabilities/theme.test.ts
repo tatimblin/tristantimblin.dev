@@ -8,7 +8,7 @@ import { parseTheme } from "./theme";
 
 const TODAY = "2026-12-14";
 const load = memoryLoader(() => "");
-const LATTE = { name: "Matcha Latte", paper: "#EEF0E2", ink: "#2a3122", accent: "#6f8f3a", prompt: "rainbow" };
+const LATTE = { preset: "custom", name: "Matcha Latte", paper: "#EEF0E2", ink: "#2a3122", accent: "#6f8f3a", prompt: "rainbow" };
 
 describe("set_theme", () => {
 	test("is an effect, not a topic: not in the opening, help or the prompt's topics", () => {
@@ -21,7 +21,11 @@ describe("set_theme", () => {
 		expect(REGISTRY.call("set_theme", LATTE, TODAY)).not.toBeNull();
 		expect(REGISTRY.call("set_theme", { preset: "neon" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("set_theme", { preset: "sky", extra: 1 }, TODAY)).toBeNull();
-		expect(REGISTRY.call("set_theme", { preset: "sky", paper: "#ffffff" }, TODAY)).toBeNull();
+		// A named preset ignores the palette's fields; custom needs all of them.
+		expect(REGISTRY.call("set_theme", { preset: "sky", name: "", paper: "", ink: "", accent: "", prompt: "keep" }, TODAY)).not.toBeNull();
+		expect(REGISTRY.call("set_theme", { preset: "custom", name: "half", paper: "#ffffff" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("set_theme", { ...LATTE, name: "" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("set_theme", { ...LATTE, name: " -x" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("set_theme", { name: "half", paper: "#ffffff" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("set_theme", {}, TODAY)).toBeNull();
 		// Only hex reaches CSS, only the closed charset the name.
@@ -50,14 +54,26 @@ describe("set_theme", () => {
 		await REGISTRY.run(REGISTRY.call("configure_prompt", { style: "rainbow" }, TODAY)!, { load, today: TODAY, session: s.open });
 		await REGISTRY.run(REGISTRY.call("set_theme", { preset: "night" }, TODAY)!, { load, today: TODAY, session: s.open });
 		expect([...records.values()][0]!.view.theme).toEqual({ ...PRESETS.night, prompt: "rainbow" });
-		const o = await REGISTRY.run(REGISTRY.call("set_theme", { name: "fog", paper: "#dddddd", ink: "#cccccc", accent: "#d0d0d0", prompt: null }, TODAY)!, { load, today: TODAY, session: s.open });
+		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "custom", name: "fog", paper: "#dddddd", ink: "#cccccc", accent: "#d0d0d0", prompt: "keep" }, TODAY)!, { load, today: TODAY, session: s.open });
 		expect(o.ok).toBe(true);
 		expect([...records.values()][0]!.view.theme).toEqual({ name: "fog", paper: "#dddddd", ink: "#141414", accent: "#141414", prompt: "rainbow" });
 	});
-	test("without a session it changes only the page that asked", async () => {
+	test("without a session it changes only the page that asked, and only the palette unless a style was given", async () => {
 		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "paper" }, TODAY)!, { load, today: TODAY });
 		expect(o.text).toBe("Back to paper.");
-		expect(o.widgets[0]!.data).toMatchObject({ theme: PRESETS.paper, shared: false });
+		expect(o.widgets[0]!.data).toMatchObject({ theme: PRESETS.paper, shared: false, only: "palette" });
+		const r = await REGISTRY.run(REGISTRY.call("set_theme", LATTE, TODAY)!, { load, today: TODAY });
+		expect(r.widgets[0]!.data).not.toHaveProperty("only");
+	});
+	test("a custom palette that doesn't fit says why, for the model", () => {
+		expect(REGISTRY.misfit("set_theme", { preset: "custom", name: "x" }, TODAY)).toContain("custom needs a name");
+		expect(REGISTRY.misfit("set_theme", { ...LATTE, paper: "red" }, TODAY)).toMatch(/^paper: /);
+		expect(REGISTRY.misfit("set_theme", LATTE, TODAY)).toBeNull();
+	});
+	test("no union-typed parameters: strict tool use caps them across every tool", () => {
+		const t = REGISTRY.tools(TODAY).find((x) => x.name === "set_theme")!;
+		expect(JSON.stringify(t.input_schema)).not.toContain("anyOf");
+		expect(JSON.stringify(t.input_schema)).not.toContain("null");
 	});
 	test("free questions: named presets, dark, reset and clear", () => {
 		expect(parseTheme("theme night")).toEqual({ preset: "night" });

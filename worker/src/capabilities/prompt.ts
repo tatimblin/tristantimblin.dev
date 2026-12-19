@@ -6,8 +6,8 @@
 // theme (`effect: "view"`), every page on the session's link and an agent
 // working in it see the same prompt until the session expires, and it
 // answers with the same theme card, so every look change has one receipt.
-// Without a session it changes only the page that asked (over the default
-// colours: with no session there's no theme to keep).
+// Without a session it changes only the page that asked: the card says
+// only the prompt applies, and the page keeps its own colours.
 //
 // Free: "p10k rainbow", "prompt lean", "rainbow prompt", "set the prompt to
 // lean". The page's bare `p10k` switches to the other look by asking one of
@@ -56,7 +56,7 @@ export const configurePrompt = defineCapability({
 	sources: [],
 	run: async ({ style }, ctx): Promise<ThemeData> => {
 		const s = ctx.session?.();
-		if (!s) return themeData({ ...DEFAULT_THEME, prompt: style });
+		if (!s) return { ...themeData({ ...DEFAULT_THEME, prompt: style }), only: "prompt" };
 		const v = await s.apply({ theme: { prompt: style } });
 		return themeData(v.view.theme, true, v.expiresAt);
 	},

@@ -467,7 +467,10 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
 		if (c) calls.push(c);
 		else if (u.name === "about") st.wantsHelp = true;
 		else if (u.name === DECLINE_TOOL.name) declines.push(u);
-		else answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: `That call didn't fit ${u.name}'s input, so it didn't run.` });
+		else {
+			const why = reg.misfit(u.name, u.input, t.today);
+			answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: `That call didn't fit ${u.name}'s input, so it didn't run.${why ? ` ${why}` : ""}` });
+		}
 	}
 	// "who are you": the fixed answer, with nothing more from the model.
 	if (st.wantsHelp && !calls.length && !declines.length) return false;

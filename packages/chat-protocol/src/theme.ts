@@ -158,18 +158,26 @@ export const VAR_PATTERNS: Record<string, string> = {
 
 /** The inks a too-faint one is swapped for: whichever reads better. */
 export const SAFE_INKS = ["#141414", "#f2f2f2"] as const;
+/** And when neither reaches 4.5:1 (a mid-grey paper): black or white. */
+export const PURE_INKS = ["#000000", "#ffffff"] as const;
 
 /** The minimum ratios: the ink as body text, the accent as a mark. */
 export const MIN_INK = 4.5;
 export const MIN_ACCENT = 3;
 
 /** `t` made readable, never refused: an ink under 4.5:1 on the paper
- *  becomes the better of near-black and near-white, then an accent under
+ *  becomes the better of near-black and near-white (black or white when
+ *  even that falls short), then an accent under
  *  3:1 becomes the ink. Answers the theme and its final ratios (the card
  *  shows them). A palette that already passes comes back as it was. */
 export function fixContrast<T extends Palette>(t: T): { theme: T; contrast: { ink: number; accent: number } } {
 	let ink = t.ink;
-	if (contrast(ink, t.paper) < MIN_INK) ink = SAFE_INKS.reduce((best, c) => (contrast(c, t.paper) > contrast(best, t.paper) ? c : best));
+	const better = (cs: readonly string[]) => cs.reduce((best, c) => (contrast(c, t.paper) > contrast(best, t.paper) ? c : best));
+	if (contrast(ink, t.paper) < MIN_INK) {
+		ink = better(SAFE_INKS);
+		// A mid-grey paper: neither near colour reaches 4.5:1, so the pure one.
+		if (contrast(ink, t.paper) < MIN_INK) ink = better(PURE_INKS);
+	}
 	const accent = contrast(t.accent, t.paper) < MIN_ACCENT ? ink : t.accent;
 	const theme = { ...t, ink, accent };
 	return { theme, contrast: { ink: contrast(ink, t.paper), accent: contrast(accent, t.paper) } };
