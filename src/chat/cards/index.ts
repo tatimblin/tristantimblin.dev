@@ -18,7 +18,6 @@ import { seriesCard } from "./series";
 import { renderSkeleton } from "./skeleton";
 import { statCard } from "./stat";
 import { tallyCard } from "./tally";
-import { promptCard } from "./prompt";
 import { themeCard } from "./theme";
 import { topicsCard } from "./topics";
 import { trackCard } from "./track";
@@ -26,7 +25,7 @@ import { wrappedCard } from "./wrapped";
 import { writingCard } from "./writing";
 
 /** The kinds with a designed card. */
-export const STYLED: ReadonlyMap<string, Render> = new Map([statCard, tallyCard, listCard, quoteCard, themeCard, promptCard, trackCard, wrappedCard, seriesCard, bodyCard, calendarCard, writingCard, entriesCard, topicsCard]);
+export const STYLED: ReadonlyMap<string, Render> = new Map([statCard, tallyCard, listCard, quoteCard, themeCard, trackCard, wrappedCard, seriesCard, bodyCard, calendarCard, writingCard, entriesCard, topicsCard]);
 
 /** `kind@v`'s renderer: its styled card, else the skeleton for a kind in
  *  CARDS; undefined for one the client doesn't know. */

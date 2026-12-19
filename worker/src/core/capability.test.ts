@@ -247,7 +247,7 @@ test("the site's opening and help copy, derived, read as before", async () => {
 	expect(tree.tool).toBeUndefined();
 	expect(tree.data).not.toHaveProperty("missing");
 	expect(tree.text).toBe(
-		"What I know so far: rides, Bay Wheels trips, miles, best days; music, Spotify: now playing, top artists; about, work, home city, links; lifting, Hevy workouts, muscles, bests; code, GitHub activity and projects; movies, AMC tickets, seen and upcoming; softball, Volo seasons, games, record; writing, posts, essays, most read; places, restaurant reviews on Cursive; theme, page colors: paper, night, sky, matcha. uploading · 9 things so far, plus the paint",
+		"What I know so far: rides, Bay Wheels trips, miles, best days; music, Spotify: now playing, top artists; about, work, home city, links; lifting, Hevy workouts, muscles, bests; code, GitHub activity and projects; movies, AMC tickets, seen and upcoming; softball, Volo seasons, games, record; writing, posts, essays, most read; places, restaurant reviews on Cursive; theme, page colors and prompt: presets, or describe a look. uploading · 9 things so far, plus the paint",
 	);
 });
 
@@ -394,4 +394,30 @@ describe("what to offer next (registry next)", () => {
 		for (const r of [ran("rides", {}), ran("movies", { when: "recent" }), ran("profile", { topic: "work" }), ran("code", { measure: "contributions", period: "this_week" }), ran("lifting", { view: "today" })])
 			for (const n of REGISTRY.next(r, TODAY, [], PREFER)) expect(REGISTRY.isSuggestion(n.label, TODAY)).toBe(true);
 	});
+});
+
+// Strict tool use (structured outputs) caps what every strict tool's schema
+// may hold, summed across the request: at most 16 union-typed parameters
+// (anyOf, or a type list, as .nullable() gives) and 24 optional ones. Over
+// either, every model turn is a 400. Master had 12 unions when set_theme
+// took palettes; its fields stand for "not this" without a union.
+test("the strict tools stay within the structured-output limits: ≤16 union parameters, ≤24 optional ones", () => {
+	let unions = 0;
+	let optional = 0;
+	const walk = (n: unknown): void => {
+		if (Array.isArray(n)) return n.forEach(walk);
+		if (!n || typeof n !== "object") return;
+		const o = n as Record<string, unknown>;
+		if (Array.isArray(o.anyOf) || Array.isArray(o.oneOf) || Array.isArray(o.type)) unions++;
+		if (o.properties && typeof o.properties === "object") {
+			const required = new Set((o.required as string[] | undefined) ?? []);
+			for (const k of Object.keys(o.properties)) if (!required.has(k)) optional++;
+			Object.values(o.properties).forEach(walk);
+		}
+		for (const [k, v] of Object.entries(o)) if (k !== "properties") walk(v);
+	};
+	// Only the strict tools count toward the limits (about and decline, #254).
+	for (const t of REGISTRY.tools("2026-12-14")) if (t.strict) walk(t.input_schema);
+	expect(unions).toBeLessThanOrEqual(16);
+	expect(optional).toBeLessThanOrEqual(24);
 });

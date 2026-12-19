@@ -43,6 +43,9 @@ class FakeElement {
 	append(...cs: (FakeElement | string)[]) {
 		this.children.push(...cs);
 	}
+	replaceChildren(...cs: (FakeElement | string)[]) {
+		this.children = cs;
+	}
 	/** Every element under this one, itself first. */
 	all(): FakeElement[] {
 		return [this, ...this.children.flatMap((c) => (c instanceof FakeElement ? c.all() : []))];
@@ -102,6 +105,34 @@ test("a kind the client doesn't know, or data that doesn't fit, is the widget's 
 		expect(p.tagName).toBe("p");
 		expect(p.textContent).toBe(w.text);
 	}
+});
+
+describe("theme@2", () => {
+	const draw = (data: unknown) => (renderWidget(event("theme@2", data)) as unknown as FakeElement).all();
+	const text = (els: FakeElement[], cls: string) => els.filter((e) => (e.getAttribute("class") ?? "").split(" ").includes(cls)).map((e) => e.textContent);
+
+	test("a token sheet: each colour's swatch and hex, the ink's and accent's graded contrast, the derived two, the prompt", () => {
+		const d = FIXTURES["theme@2"].full;
+		const els = draw(d);
+		expect(text(els, "chat-theme__name")).toEqual(["midnight matcha"]);
+		expect(text(els, "chat-theme__token")).toEqual(["paper", "ink", "accent", "soft", "line", "prompt"]);
+		expect(text(els, "chat-theme__hex")).toEqual([d.theme.paper, d.theme.ink, d.theme.accent, d.vars.soft, d.vars.line]);
+		const grades = text(els, "chat-theme__grade");
+		expect(grades[0]).toBe("");
+		expect(grades[1]).toMatch(/^\d+\.\d:1 AAA$/);
+		expect(grades[2]).toMatch(/^\d+\.\d:1 (AAA|AA|AA·lg)$/);
+		expect(grades.slice(3)).toEqual(["derived", "derived"]);
+		expect(text(els, "chat-theme__style")).toEqual(["rainbow"]);
+		expect(els.find((e) => (e.getAttribute("class") ?? "").includes("chat-theme__sample"))?.getAttribute("class")).toBe("chat-theme__sample is-rainbow");
+		const swatches = els.filter((e) => e.getAttribute("class") === "chat-theme__swatch").map((e) => e.getAttribute("style"));
+		expect(swatches).toEqual([d.theme.paper, d.theme.ink, d.theme.accent, d.vars.soft, d.vars.line].map((c) => `--swatch: ${c}`));
+		expect(text(els, "chat-theme__lasts")).toEqual(["on this link for 24 hours"]);
+	});
+	test("with no page to edit (no look): read-only, no fields, no restore", () => {
+		const els = draw(FIXTURES["theme@2"].minimal);
+		expect(els.some((e) => e.tagName === "input" || e.tagName === "button")).toBe(false);
+		expect(text(els, "chat-theme__lasts")).toEqual([]);
+	});
 });
 
 describe("tally@1", () => {

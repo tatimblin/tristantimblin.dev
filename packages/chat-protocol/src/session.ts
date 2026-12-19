@@ -2,44 +2,29 @@
 // (`/chat/?s=<id>`): the page, a visitor's other tabs, and an agent talking
 // to the /ask Worker over A2A. The Worker keeps each one in a Durable
 // Object (worker/src/session/), every tool runs inside it, and the tools
-// that change something change it there: `set_theme` and `configure_prompt`, and
-// the view (the page's look) is what they change. A session forgets itself
+// that change something change it there: `set_theme`, `configure_prompt`
+// and the theme card's edits (PUT /session/<id>/theme), and the view (the
+// page's theme) is what they change. A session forgets itself
 // SESSION_TTL_MS after its last change.
 //
-// This module is the contract: the presets, the view, the id, and the
+// This module is the contract: the view, the id, and the
 // messages an open page hears on the session's live socket. DOM-free and
 // Worker-safe.
 
 import * as z from "zod/mini";
+import { DEFAULT_THEME, Theme } from "./theme";
 
-/** The page's colour presets. `paper` is the default; "clear" and "reset"
- *  go back to it. Each is a set of tokens in the design system
- *  (theme/design-system/src/tokens/presets.css), keyed by data-preset on <html>. */
-export const PRESETS = ["paper", "night", "sky", "matcha"] as const;
-export const Preset = z.enum(PRESETS);
-export type Preset = z.infer<typeof Preset>;
-export const DEFAULT_PRESET: Preset = "paper";
+export { PROMPT_STYLES, PromptStyle } from "./theme";
 
-/** The prompt line's look, one of two, as Powerlevel10k draws them: lean
- *  (the default: plain text, the status over the ❯ line) or rainbow
- *  (coloured segments, all on one line). An object, so a view an older
- *  Worker kept, with more settings in it, still parses (the rest are
- *  dropped). */
-export const PROMPT_STYLES = ["lean", "rainbow"] as const;
-export const PromptStyle = z.enum(PROMPT_STYLES);
-export type PromptStyle = z.infer<typeof PromptStyle>;
-export const PromptConfig = z.object({ style: z._default(PromptStyle, "lean") });
-export type PromptConfig = z.infer<typeof PromptConfig>;
-export const DEFAULT_PROMPT: PromptConfig = { style: "lean" };
-
-/** What a session shows: everything a tool may change about the page. A
- *  new field gets a default, so an old view still parses. */
-export const View = z.object({ theme: z._default(Preset, DEFAULT_PRESET), prompt: z._default(PromptConfig, DEFAULT_PROMPT) });
+/** What a session shows: everything a tool may change about the page,
+ *  which is its theme (./theme.ts). */
+export const View = z.strictObject({ theme: Theme });
 export type View = z.infer<typeof View>;
-export const DEFAULT_VIEW: View = { theme: DEFAULT_PRESET, prompt: DEFAULT_PROMPT };
+export const DEFAULT_VIEW: View = { theme: DEFAULT_THEME };
 
-/** A change to the view: any of its fields, whole. */
-export type ViewPatch = Partial<View>;
+/** A change to the view: any of the theme's fields, merged over the
+ *  session's (worker/src/session/core.ts). */
+export type ViewPatch = { theme?: Partial<Theme> };
 
 /** A session forgets itself this long after its last change. */
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;

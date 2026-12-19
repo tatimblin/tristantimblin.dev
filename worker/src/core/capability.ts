@@ -414,6 +414,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		return caps.has(c.name) || c.name === ABOUT_TOOL.name || c.name === DECLINE_TOOL.name ? c : null;
 	}
 
+
 	/** What a tool line shows: the input without the fields at their default. */
 	function args(c: ToolCall, today: string): ToolEvent["args"] {
 		const cap = caps.get(c.name);

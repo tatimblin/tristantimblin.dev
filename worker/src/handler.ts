@@ -2,7 +2,8 @@
 // src/load.ts) so tests can hand it any data.
 //
 //   POST /ask  {"q": "and the week before?", "state": {…}, "session"?: "<id>"}   a conversation
-//   GET  /session/<id>        {"type": "view", "view": {"theme": "night"}, "expiresAt": …}, or 404
+//   GET  /session/<id>        {"type": "view", "view": {"theme": {…}}, "expiresAt": …}, or 404
+//   PUT  /session/<id>/theme  {"name", "paper", "ink", "accent", "prompt"}: the theme card's edit, answered with the view
 //   GET  /session/<id>/live   a WebSocket: that view now, then after every change
 //   POST /a2a                 an agent, over A2A (a2a.ts)
 //   GET  /.well-known/agent-card.json   the agent card (agent-card.ts)
@@ -25,6 +26,8 @@
 // tool that changes something opens it (a new one if none was named), and
 // the answer ends with a `session` event naming it. An agent's A2A
 // contextId is its session's id. Each expires a day after its last change.
+// The theme card edits the theme in place with PUT /session/<id>/theme,
+// down the same road set_theme takes (capabilities/theme.ts commitTheme).
 //
 // The visitor leaving (the request's signal, or the response stream
 // cancelled) stops the answer, and with it the model's stream.
@@ -54,6 +57,8 @@ import { parseSessionId } from "@whois/chat-protocol/session";
 import { a2a, CORS as OPEN_CORS } from "./a2a";
 import { agentCard } from "./agent-card";
 import { MAX_BODY, readBody } from "./body";
+import { Theme } from "@whois/chat-protocol/theme";
+import { commitTheme } from "./capabilities/theme";
 
 export { MAX_BODY } from "./body";
 
@@ -290,15 +295,15 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
 		? { "access-control-allow-origin": origin, vary: "origin", "access-control-allow-headers": "content-type" }
 		: {};
 	if (req.method === "OPTIONS")
-		return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET, POST", "access-control-max-age": "86400" } });
+		return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET, POST, PUT", "access-control-max-age": "86400" } });
 	// The site's moments, live: a WebSocket for a page on an allowed origin.
 	if (url.pathname === "/live") {
 		if (req.method !== "GET" || !env.LIVE) return new Response("Not found", { status: 404, headers: cors });
 		if (!origin) return new Response("Forbidden", { status: 403 });
 		return env.LIVE.getByName("site").fetch(req).catch(() => new Response("Live unreachable", { status: 503 }));
 	}
-	const sess = /^\/session\/([^/]+)(\/live)?$/.exec(url.pathname);
-	if (sess) return session(req, env, sess[1]!, !!sess[2], origin, cors);
+	const sess = /^\/session\/([^/]+)(\/live|\/theme)?$/.exec(url.pathname);
+	if (sess) return sess[2] === "/theme" ? editTheme(req, env, sess[1]!, cors) : session(req, env, sess[1]!, !!sess[2], origin, cors);
 	if (url.pathname !== "/ask") return new Response("Not found", { status: 404, headers: cors });
 	if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: cors });
 
@@ -341,6 +346,34 @@ async function session(req: Request, env: Env, raw: string, live: boolean, origi
 		}
 		const v = await stub.read();
 		return v ? Response.json(v, { headers }) : new Response("Not found", { status: 404, headers });
+	} catch {
+		return new Response("Session unreachable", { status: 503, headers });
+	}
+}
+
+/** PUT /session/<id>/theme: the theme card's edit (a whole Theme, checked
+ *  by its schema: hex colours, the name's charset, nothing else), made
+ *  readable and kept as set_theme keeps one (commitTheme), so every open
+ *  page hears it. Answers the new view. A session that has expired, or
+ *  never was, is a 404 and is not made: the page leaves it. CORS as the
+ *  GET's; a browser asks first (OPTIONS), as for any JSON PUT. */
+async function editTheme(req: Request, env: Env, raw: string, cors: Record<string, string>): Promise<Response> {
+	const headers = { ...cors, "cache-control": "no-store" };
+	if (req.method !== "PUT") return new Response("Method not allowed", { status: 405, headers });
+	const id = parseSessionId(raw);
+	if (!id || !env.SESSION) return new Response("Not found", { status: 404, headers });
+	const text = await readBody(req);
+	if (text === "too big") return new Response(`Requests are capped at ${MAX_BODY} bytes`, { status: 413, headers });
+	let theme: Theme;
+	try {
+		theme = Theme.parse(JSON.parse(text));
+	} catch {
+		return new Response('Expected a theme: {"name", "paper", "ink", "accent", "prompt"}', { status: 400, headers });
+	}
+	try {
+		const stub = env.SESSION.getByName(id);
+		if (!(await stub.read())) return new Response("Not found", { status: 404, headers });
+		return Response.json(await commitTheme(stub, theme), { headers });
 	} catch {
 		return new Response("Session unreachable", { status: 503, headers });
 	}

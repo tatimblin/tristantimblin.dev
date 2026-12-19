@@ -1,13 +1,15 @@
 // The page's look and the session it shares (@whois/chat-protocol/session).
 //
-// The look is data-preset on <html> (paper, night, sky, matcha:
-// theme/design-system/src/tokens/presets.css) and the prompt line's
-// data-p10k-style (lean, rainbow: chat.css), each kept for the tab in
-// sessionStorage so the next chat page paints in it at once (ChatPreset). set_theme and
-// configure_prompt change them two ways, both through here: their cards, in
-// the answer that ran them (`see`), and the session's live socket, which
-// every page open on the session's link (`?s=<id>`) hears, an agent's change
-// included.
+// The look is the page's theme (@whois/chat-protocol/theme: a palette and
+// the prompt line's style), applied and kept for the tab by theme-page.ts.
+// set_theme and configure_prompt change it two ways, both through here:
+// their theme card, in the answer that ran them (`see`), and the session's
+// live socket, which every page open on the session's link (`?s=<id>`)
+// hears, an agent's change included. The theme card changes it a third
+// way: edited in place, or a past one restored (cards/theme.ts), through
+// the editor this registers, which shows the theme at once and, in a
+// session, keeps it there with PUT /session/<id>/theme once the edits
+// settle (EDIT_SETTLE_MS).
 //
 // A page joins a session when its address names one, or when an answer
 // says it ran in one (the `session` event): the id goes in the address
@@ -17,51 +19,15 @@
 
 import { widgetData, type AskEvent } from "@whois/chat-protocol/events";
 import type { ThemeData } from "@whois/chat-protocol/cards/theme";
-import type { PromptData } from "@whois/chat-protocol/cards/prompt";
-import {
-	DEFAULT_PRESET,
-	DEFAULT_PROMPT,
-	PROMPT_STYLES,
-	SESSION_PARAM,
-	parseSessionId,
-	parseSessionMessage,
-	type Preset,
-	type PromptStyle,
-	type SessionView,
-} from "@whois/chat-protocol/session";
+import { SESSION_PARAM, parseSessionId, parseSessionMessage, type SessionView } from "@whois/chat-protocol/session";
+import { DEFAULT_THEME, sameTheme, type Theme } from "@whois/chat-protocol/theme";
+import { applyTheme, setEditor, themeOnPage } from "./theme-page";
 
-/** Where the tab's look is kept between chat pages. */
-export const PRESET_KEY = "chat-preset";
+export { THEME_KEY, themeOnPage } from "./theme-page";
 
-/** Puts the page in `preset`, and keeps it for the tab. */
-export function applyPreset(preset: Preset) {
-	document.documentElement.dataset.preset = preset;
-	try {
-		sessionStorage.setItem(PRESET_KEY, preset);
-	} catch {
-		// storage off: the page still shows it
-	}
-}
-
-/** Where the tab's prompt style is kept between chat pages. */
-export const PROMPT_KEY = "chat-p10k";
-
-/** Puts the prompt line in `style` (data-p10k-style on <html>, chat.css),
- *  and keeps it for the tab. */
-export function applyPrompt(style: PromptStyle) {
-	document.documentElement.dataset.p10kStyle = style;
-	try {
-		sessionStorage.setItem(PROMPT_KEY, style);
-	} catch {
-		// storage off: the page still shows it
-	}
-}
-
-/** The prompt style the page shows. */
-export function promptOnPage(): PromptStyle {
-	const s = document.documentElement.dataset.p10kStyle;
-	return PROMPT_STYLES.find((p) => p === s) ?? DEFAULT_PROMPT.style;
-}
+/** How long a card's edits settle before they go to the session: a run of
+ *  them (a hex typed, then another) is one request. */
+export const EDIT_SETTLE_MS = 300;
 
 /** The session the address names, if it's an id. */
 export const sessionInAddress = (href = location.href): string | null => parseSessionId(new URL(href).searchParams.get(SESSION_PARAM));
@@ -86,7 +52,7 @@ export interface Look {
 	 *  prompt, no ?s. */
 	leave(): void;
 	/** Sees an answer's event: a session event joins it, a theme card puts
-	 *  its preset on, a prompt card its style. */
+	 *  its theme on. */
 	see(e: AskEvent): void;
 }
 
@@ -97,10 +63,19 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 	let socket: WebSocket | undefined;
 	let tries = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	// The newest card edit not yet kept by the session: while there is
+	// one, a view heard that isn't it (an echo of an older edit, or the
+	// answer to one) doesn't undo it on the page. Edits go one request at
+	// a time (`flying`), so they land in order; one made meanwhile waits
+	// (`again`) and goes when the request in flight is answered.
+	let pending: Theme | null = null;
+	let settle: ReturnType<typeof setTimeout> | undefined;
+	let flying = false;
+	let again = false;
 
 	const show = (v: SessionView) => {
-		applyPreset(v.view.theme);
-		applyPrompt(v.view.prompt.style);
+		if (pending && !sameTheme(pending, v.view.theme)) return;
+		applyTheme(v.view.theme);
 	};
 	const close = () => {
 		clearTimeout(timer);
@@ -160,13 +135,70 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 
 	function leave() {
 		id = null;
+		pending = null;
+		again = false;
+		clearTimeout(settle);
 		close();
 		address(null);
-		applyPreset(DEFAULT_PRESET);
-		applyPrompt(DEFAULT_PROMPT.style);
+		applyTheme(DEFAULT_THEME);
 	}
 
-	signal.addEventListener("abort", close, { once: true });
+	/** A card's edit: on the page now; in a session, kept there once the
+	 *  edits settle. */
+	function edit(t: Theme) {
+		applyTheme(t);
+		if (!id || !base) return;
+		const sid = id;
+		pending = t;
+		clearTimeout(settle);
+		settle = setTimeout(() => void keep(sid), EDIT_SETTLE_MS);
+	}
+
+	/** PUT /session/<id>/theme with the newest edit, one at a time: the
+	 *  Worker answers the view it kept (the same theme: the card fixed its
+	 *  contrast already). An edit made while one is in flight goes after
+	 *  it. A 404: the session is gone, so the page leaves it. */
+	async function keep(sid: string) {
+		if (flying) return void (again = true);
+		const t = pending;
+		if (!t || sid !== id) return;
+		flying = true;
+		let v: SessionView | null = null;
+		try {
+			const res = await fetch(`${base}/session/${sid}/theme`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(t), signal, cache: "no-store" });
+			if (res.status === 404 && sid === id) {
+				flying = false;
+				return leave();
+			}
+			if (res.ok) v = parseSessionMessage(await res.json());
+		} catch {
+			// unreachable: the page keeps it; the session doesn't
+		}
+		flying = false;
+		if (sid !== id) return;
+		if (pending !== t) {
+			// A newer edit: send it now if its wait ran out meanwhile.
+			if (again) {
+				again = false;
+				void keep(sid);
+			}
+			return;
+		}
+		again = false;
+		pending = null;
+		if (v) show(v);
+	}
+
+	const unedit = setEditor(edit);
+	signal.addEventListener(
+		"abort",
+		() => {
+			close();
+			clearTimeout(settle);
+			unedit();
+		},
+		{ once: true },
+	);
 	moved?.(id);
 	if (id) void follow(id);
 
@@ -185,13 +217,17 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 		leave,
 		see(e) {
 			if (e.type === "session") join(e.session);
-			else if (e.type === "widget" && e.v === 1 && e.status === "ready") {
-				if (e.kind === "theme") {
-					const d = widgetData<ThemeData>(e);
-					if (d) applyPreset(d.preset);
-				} else if (e.kind === "prompt") {
-					const d = widgetData<PromptData>(e);
-					if (d) applyPrompt(d.style);
+			else if (e.type === "widget" && e.kind === "theme" && e.v === 2 && e.status === "ready") {
+				const d = widgetData<ThemeData>(e);
+				if (d) {
+					// The answer's theme wins over an edit not yet kept.
+					pending = null;
+					again = false;
+					clearTimeout(settle);
+					// Without a session, the tool knew only the half it changed:
+					// the page keeps its own other half.
+					const now = themeOnPage();
+					applyTheme(d.only === "prompt" ? { ...now, prompt: d.theme.prompt } : d.only === "palette" ? { ...d.theme, prompt: now.prompt } : d.theme);
 				}
 			}
 		},

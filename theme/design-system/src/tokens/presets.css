@@ -1,15 +1,17 @@
-/* PRESETS — the Whisper palette's looks, for a page that opts in with
- * data-preset on <html> (/chat, whose set_theme tool changes it:
- * @whois/chat-protocol/session PRESETS). `paper` is each theme's own
- * (--whisper-* in themes/light.css and dark.css); night, sky and matcha are
- * the same in both themes.
+/* THEMES — the Whisper palette as a page's whole look, for a page that
+ * opts in with data-look on <html> (/chat, whose set_theme tool and theme
+ * card change it: @whois/chat-protocol/theme). The page sets the palette
+ * itself, as inline custom properties on <html> (themeVars: the five
+ * --whisper-* colours and the painting's blend), and data-look to light or
+ * dark by its paper; without them, each theme's own --whisper-* values
+ * (themes/light.css and dark.css) stand.
  *
  * On such a page the palette IS the page: its paper, ink and hairline
  * become the semantic tokens here, on the same element as [data-theme], so
  * everything derived from them (--border, the cards, the focus ring)
  * re-resolves. Imported after the themes, so it wins over them. */
 
-[data-theme][data-preset] {
+[data-theme][data-look] {
 	--background: var(--whisper-paper);
 	--card-background: var(--whisper-paper);
 	--text-primary: var(--whisper-ink);
@@ -24,43 +26,4 @@
 	--wash-3: color-mix(in oklab, var(--whisper-ink) 12%, var(--whisper-paper));
 	--hyperlink: var(--whisper-ink);
 	--accent: var(--whisper-accent);
-}
-
-[data-theme][data-preset="night"] {
-	color-scheme: dark;
-	--whisper-paper: #10131a;
-	--whisper-ink: #e3e6ee;
-	--whisper-soft: #7f8799;
-	--whisper-accent: #e0a95a;
-	--whisper-line: #2a2f3b;
-	--whisper-blend: screen;
-	--whisper-art-blend: normal;
-	--whisper-art-show: 0.35;
-	--whisper-art-dim: 0.92;
-}
-
-[data-theme][data-preset="sky"] {
-	color-scheme: light;
-	--whisper-paper: #eaf1f6;
-	--whisper-ink: #1f2e3b;
-	--whisper-soft: #6c7f8f;
-	--whisper-accent: #d46a4e;
-	--whisper-line: #cbd8e2;
-	--whisper-blend: multiply;
-	--whisper-art-blend: multiply;
-	--whisper-art-show: 0;
-	--whisper-art-dim: 1;
-}
-
-[data-theme][data-preset="matcha"] {
-	color-scheme: light;
-	--whisper-paper: #eef0e2;
-	--whisper-ink: #2a3122;
-	--whisper-soft: #7a8268;
-	--whisper-accent: #6f8f3a;
-	--whisper-line: #d5dac2;
-	--whisper-blend: multiply;
-	--whisper-art-blend: multiply;
-	--whisper-art-show: 0;
-	--whisper-art-dim: 1;
 }

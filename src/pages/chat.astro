@@ -3,8 +3,9 @@
 // prompt), the name, a short bio with [more] to /about, a login banner with
 // the ways out, then the prompt line, and the conversation under it. Notes:
 // worker/README.md. The shell and the CSS are ChatLayout's (src/chat/chat.css);
-// the client is src/chat/client.ts. The look (paper, night, sky, matcha) is
-// data-preset on <html>, set by the set_theme tool through the session.
+// the client is src/chat/client.ts. The look (a preset, or a palette the
+// model made) is inline vars and data-look on <html>, set by the set_theme
+// tool through the session and edited on its card.
 import { getImage, Picture } from "astro:assets";
 import Heading from "@whois/design-system/Heading";
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";

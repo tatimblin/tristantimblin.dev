@@ -22,7 +22,7 @@ import { announcer } from "./announcer";
 import { drawAnswer } from "./answer";
 import { askUrl, asker } from "./ask";
 import { conversation } from "./conversation";
-import { look, promptOnPage } from "./look";
+import { look, themeOnPage } from "./look";
 import { statusLine } from "./status";
 import { ghost } from "./ghost";
 import { actionControl, el } from "./dom";
@@ -258,7 +258,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const submit = (q: string) => {
 		if (busy) return;
 		if (isClear(q)) return clear();
-		if (isP10k(q)) return turnFor(`${P10K} ${promptOnPage() === "lean" ? "rainbow" : "lean"}`);
+		if (isP10k(q)) return turnFor(`${P10K} ${themeOnPage().prompt === "lean" ? "rainbow" : "lean"}`);
 		return turnFor(q);
 	};
 

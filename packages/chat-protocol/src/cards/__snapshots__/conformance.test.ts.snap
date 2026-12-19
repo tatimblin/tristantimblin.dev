@@ -20,13 +20,9 @@ exports[`film@1 text: written, deterministic, pinned 1`] = `"You Can See Everyth
 
 exports[`film@1 text: written, deterministic, pinned 2`] = `"A film whose name runs on long enough to be cut at forty columns: Part Two: booked for Friday, December 18, 2026"`;
 
-exports[`theme@1 text: written, deterministic, pinned 1`] = `"theme: night (shared on this link for 24 hours)"`;
+exports[`theme@2 text: written, deterministic, pinned 1`] = `"theme: midnight matcha (paper #141a12, ink #e6ecd8, accent #a3c45f, prompt rainbow), on this link for 24 hours"`;
 
-exports[`theme@1 text: written, deterministic, pinned 2`] = `"theme: paper"`;
-
-exports[`prompt@1 text: written, deterministic, pinned 1`] = `"prompt: rainbow (shared on this link for 24 hours)"`;
-
-exports[`prompt@1 text: written, deterministic, pinned 2`] = `"prompt: lean"`;
+exports[`theme@2 text: written, deterministic, pinned 2`] = `"theme: paper (paper #f5f1e8, ink #2c2722, accent #c9762a, prompt lean)"`;
 
 exports[`track@1 text: written, deterministic, pinned 1`] = `"spotify · now playing: New Slang (The Shins · Oh, Inverted World). 214th play · first heard Mar 2021 · #1 artist in 2026"`;
 
@@ -71,6 +67,6 @@ exports[`entries@1 text: written, deterministic, pinned 1`] = `"eating · madrid
 
 exports[`entries@1 text: written, deterministic, pinned 2`] = `"eating: Souvla"`;
 
-exports[`topics@1 text: written, deterministic, pinned 1`] = `"404 favorite-color not found. That part of me hasn't uploaded yet. What I know so far: rides, Bay Wheels trips, miles, best days; music, Spotify: now playing, top artists; places, restaurant reviews on Cursive; theme, page colors: paper, night, sky, matcha. uploading · 3 things so far, plus the paint"`;
+exports[`topics@1 text: written, deterministic, pinned 1`] = `"404 favorite-color not found. That part of me hasn't uploaded yet. What I know so far: rides, Bay Wheels trips, miles, best days; music, Spotify: now playing, top artists; places, restaurant reviews on Cursive; theme, page colors and prompt: presets, or describe a look. uploading · 3 things so far, plus the paint"`;
 
 exports[`topics@1 text: written, deterministic, pinned 2`] = `"What I know so far: about, work, home city, links. uploading · 1 thing so far"`;

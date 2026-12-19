@@ -91,7 +91,8 @@ export const WIDGET_GZIP_DEFAULT = 4000;
 
 /** /chat's scripts, gzipped, in bytes: every chunk its page can load (its
  *  scripts and what they import, dynamic imports included), ~15% over what
- *  it is. 2026-12-16: 36,292 (9 files) with lifting's series, body and
+ *  it is. 2026-12-18: 41,892 with the model-picked theme card, editable
+ *  in place, and its contrast math (#255). 2026-12-16: 36,292 (9 files) with lifting's series, body and
  *  calendar cards and the shared hevy-figure (+3,003 on 33,289, which music
  *  history had grown it to); before that 29,832, @whois/chat-protocol on zod/mini (from
  *  40,662, after the emoji steps went, 42,362, and p10k came down to two
@@ -100,7 +101,7 @@ export const WIDGET_GZIP_DEFAULT = 4000;
  *  p10k config (43,305). 2026-12-13: 35,619 (6 files), from 78,470 (8)
  *  before the page stopped bundling its own engine (the registry, the
  *  datasets, the core). */
-export const CHAT_JS_GZIP = 41700;
+export const CHAT_JS_GZIP = 48200;
 
 /** CDP LayoutCount / RecalcStyleCount: 1.5x the most seen across runs.
  *  `load`: navigation to ENGINE_WINDOW_MS. `scroll`: one scripted pass (30

@@ -1,7 +1,8 @@
 // A session's rules, apart from its Durable Object (do.ts) so tests run
 // them without the runtime: what it keeps, when it expires, and what a
-// change does. The contract (the view, the presets, the TTL) is
-// @whois/chat-protocol/session.
+// change does. The contract (the view, the TTL) is
+// @whois/chat-protocol/session, the theme it holds
+// @whois/chat-protocol/theme.
 
 import { DEFAULT_VIEW, SESSION_TTL_MS, View, type SessionView, type ViewPatch } from "@whois/chat-protocol/session";
 import { b64url } from "../core/transcript";
@@ -19,15 +20,17 @@ export interface SessionRecord {
 /** A new session's record. */
 export const fresh = (now: number): SessionRecord => ({ view: { ...DEFAULT_VIEW }, expiresAt: now + SESSION_TTL_MS });
 
-/** The record, or null once it has expired (or never was). */
-export const alive = (r: SessionRecord | undefined | null, now: number): SessionRecord | null => (r && r.expiresAt > now ? r : null);
+/** The record, or null once it has expired (or never was). A record
+ *  whose view no longer parses (one an older Worker kept, from before
+ *  themes were palettes) is dropped, not migrated: gone, like an expired one. */
+export const alive = (r: SessionRecord | undefined | null, now: number): SessionRecord | null => (r && r.expiresAt > now && View.safeParse(r.view).success ? r : null);
 
-/** A change to the view: merged over what's there (or a fresh record),
- *  checked by the view's schema, and the expiry pushed back to a full TTL
- *  from now. Throws for a patch the schema refuses. */
+/** A change to the view: the theme's fields merged over what's there (or
+ *  a fresh record), checked by the view's schema, and the expiry pushed
+ *  back to a full TTL from now. Throws for a patch the schema refuses. */
 export function changed(r: SessionRecord | null, patch: ViewPatch, now: number): SessionRecord {
 	const base = r ?? fresh(now);
-	const view = View.parse({ ...base.view, ...patch });
+	const view = View.parse({ ...base.view, theme: { ...base.view.theme, ...patch.theme } });
 	return { ...base, view, expiresAt: now + SESSION_TTL_MS };
 }
 
