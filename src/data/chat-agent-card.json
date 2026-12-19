@@ -62,14 +62,13 @@
 		{
 			"id": "music_stats",
 			"name": "what he's listened to",
-			"description": "One artist or song in Tristan's Spotify history, or his first play. metric \"first\"/\"last\": the first or last time he heard an artist or song (a filter), or the first ever (none). \"top\" or \"count\" with an artist or track filter: that artist's top songs, or how many plays and minutes of one artist or song. A top or count of everything is list or stats(music). The period is a year, a month of a year, or all time (year null). artist and track filter by name, as Spotify writes it. complete is false when the history starts after the period does: say from when it counts.",
+			"description": "Tristan's most played artists, songs or albums, or his plays and minutes, over a year, a month of a year, or all time. complete is false when the history starts after the period does: say from when it counts.",
 			"tags": [
 				"read-only",
 				"now_playing"
 			],
 			"examples": [
-				"top songs in 2025?",
-				"when did you first hear The Shins?"
+				"top songs in 2025?"
 			]
 		},
 		{
@@ -89,7 +88,7 @@
 		{
 			"id": "lifting",
 			"name": "how his lifting is going",
-			"description": "Tristan's lifting at the gym, from his Hevy log, over a number of weeks asked: focus, his work sets by muscle group over 1 to 12 weeks; progress, the estimated one-rep max a week in lb over 4 to 52 weeks, of his four most trained lifts or one (exercise). Only for weeks asked: his gym otherwise is now, find, list and stats(lifting). Never clock times.",
+			"description": "Tristan's lifting at the gym, from his Hevy log: today's workout, his latest, how it's going, what he trains and his lifts' estimated maxes. Never clock times.",
 			"tags": [
 				"read-only",
 				"lifting"

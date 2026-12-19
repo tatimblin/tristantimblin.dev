@@ -357,13 +357,12 @@ describe("lifting: progress", () => {
 });
 
 describe("lifting: input", () => {
-	test("refused: a field the view doesn't take, weeks out of its range", async () => {
+	test("refused: a field the view doesn't take", async () => {
 		for (const bad of [
 			{ view: "lately", exercise: "bench" },
 			{ view: "today", by: "region" },
 			{ view: "session", weeks: 4 },
-			{ view: "focus", weeks: 30 },
-			{ view: "progress", weeks: 2 },
+			{ view: "progress", weeks: 4 },
 		]) {
 			const o = await run(bad);
 			expect(o.ok, JSON.stringify(bad)).toBe(false);
@@ -371,7 +370,7 @@ describe("lifting: input", () => {
 		}
 	});
 	test("not even a call: unknown views and fields", () => {
-		for (const bad of [{ view: "weeks" }, { view: "count" }, { view: "lately", extra: 1 }, { view: "lately", period: "this_week" }, { view: "session", ago: 31 }, { view: "progress", exercise: "x".repeat(61) }])
+		for (const bad of [{ view: "weeks" }, { view: "count" }, { view: "lately", extra: 1 }, { view: "lately", period: "this_week" }, { view: "session", ago: 31 }, { view: "focus", weeks: 8 }, { view: "progress", exercise: "x".repeat(61) }])
 			expect(REGISTRY.call("lifting", bad, TODAY), JSON.stringify(bad)).toBeNull();
 	});
 	test("free questions, as typed", () => {

@@ -1,6 +1,5 @@
 // Tristan's lifting, from his Hevy log through the Data Worker's hevy tools
-// (src/sources/hevy.ts): five views, each the model's verb call (its own
-// tool keeps only a number of weeks no period says).
+// (src/sources/hevy.ts): five views, each the model's verb call.
 //
 //   lately    stats workouts by day: how the gym is going and how consistent, the homepage's figure and the last 4 weeks (body@1, calendar@1)
 //   today     now: today's workout once saved, else that weekday's usual (body@1)
@@ -25,11 +24,9 @@ import { hevyLately, hevyMuscles, hevyProgress, hevySession, type HevyLately, ty
 export const VIEWS = ["lately", "today", "session", "focus", "progress"] as const;
 type View = (typeof VIEWS)[number];
 
-/** The weeks each view takes, and its default. */
-const WEEKS_OF: Partial<Record<View, { min: number; max: number; dflt: number }>> = {
-	focus: { min: 1, max: 12, dflt: 4 },
-	progress: { min: 4, max: 52, dflt: 26 },
-};
+/** Progress's window: 26 weeks, "last 6 months". */
+const PROGRESS_WEEKS = 26;
+const WINDOW = "last 6 months";
 
 // WORDS ------------------------------------------------------------------------
 
@@ -76,8 +73,6 @@ function liftName(title: string): { label: string; sub?: string } {
 }
 /** +30 → "+30 lb". */
 const gainWords = (g: number) => `${g >= 0 ? "+" : "-"}${Math.abs(g)} lb`;
-/** The window's words: "last 6 months", "last 12 weeks". */
-const windowWords = (weeks: number) => (weeks === 26 ? "last 6 months" : weeks === 52 ? "last year" : `last ${weeks} weeks`);
 
 /** Hevy groups by region, for focus by region. */
 const REGION: Record<string, "legs" | "core"> = {
@@ -116,14 +111,11 @@ const EMPTY = (note = "") => none("My gym log is empty right now.", `No card: th
 type Run = (input: Input, ctx: ToolContext) => Promise<LiftingResult | None>;
 
 const run: Run = async (q, ctx) => {
-	const range = WEEKS_OF[q.view];
 	const by = q.by ?? "group";
 	if (q.exercise !== null && q.view !== "progress") throw new ToolRefusal('exercise goes only with view "progress".');
 	if (by !== "group" && q.view !== "focus") throw new ToolRefusal('by "region" goes only with view "focus".');
-	if (q.weeks !== null && !range) throw new ToolRefusal(`view "${q.view}" takes no weeks.`);
-	if (q.weeks !== null && range && (q.weeks < range.min || q.weeks > range.max))
-		throw new ToolRefusal(`view "${q.view}" takes weeks from ${range.min} to ${range.max}, not ${q.weeks}.`);
-	const weeks = q.weeks ?? range?.dflt ?? 0;
+	if (q.weeks !== null && q.view !== "focus") throw new ToolRefusal(`view "${q.view}" takes no weeks.`);
+	const weeks = q.view === "focus" ? (q.weeks ?? 4) : PROGRESS_WEEKS;
 
 	if (q.view === "focus") {
 		const m = await ctx.load(hevyMuscles, { days: weeks * 7 });
@@ -169,7 +161,7 @@ const run: Run = async (q, ctx) => {
 	if (!p.from || !p.through) return EMPTY();
 	if (p.unknown !== undefined || !p.exercises.length)
 		return none(
-			exercise ? `I haven't done ${exercise} lately.` : `My gym log has no weighted lifts in the ${windowWords(weeks)}.`,
+			exercise ? `I haven't done ${exercise} lately.` : `My gym log has no weighted lifts in the ${WINDOW}.`,
 			"No card: none of his lifts lately goes by that name.",
 			[weeks, ...(exercise ? [exercise] : [])],
 		);
@@ -364,7 +356,7 @@ export function liftingWidget(r: LiftingResult) {
 			}
 			return series.make({
 				name: "hevy",
-				title: `gym · lifts, ${windowWords(r.weeks)}`,
+				title: `gym · lifts, ${WINDOW}`,
 				series: r.exercises.map((e) => {
 					const n = liftName(e.name);
 					return {
@@ -529,7 +521,7 @@ const LiftingInput = z
 	.object({
 		view: z.enum(VIEWS),
 		exercise: z.string().min(1).max(60).nullable().default(null).describe("progress only: one lift by name; null for his main lifts."),
-		weeks: z.number().int().min(1).max(52).nullable().default(null),
+		weeks: z.number().int().min(1).max(4).nullable().default(null).describe("focus only: 1 or 4; null for 4."),
 		by: z.enum(["group", "region"]).nullable().default(null).describe('focus only: "region" for upper body, legs and core; null for muscle groups.'),
 	})
 	.strict();
@@ -545,13 +537,9 @@ export const lifting = defineCapability({
 	hint: "how my lifting is going",
 	tree: { name: "lifting", emoji: "🏋️", brief: "Hevy workouts, muscles, bests" },
 	description:
-		"Tristan's lifting at the gym, from his Hevy log, over a number of weeks asked: focus, his work sets by muscle group over 1 to 12 weeks; progress, the estimated one-rep max a week in lb over 4 to 52 weeks, of his four most trained lifts or one (exercise). Only for weeks asked: his gym otherwise is now, find, list and stats(lifting). Never clock times.",
+		"Tristan's lifting at the gym, from his Hevy log: today's workout, his latest, how it's going, what he trains and his lifts' estimated maxes. Never clock times.",
 	input: LiftingInput,
-	// Its own tool is only a number of weeks no period says; the rest are verbs.
-	tool: LiftingInput.pick({ exercise: true, by: true }).extend({
-		view: z.enum(["focus", "progress"]),
-		weeks: z.number().int().min(1).max(52).describe("focus 1 to 12, progress 4 to 52."),
-	}),
+	tool: false,
 	verbs: {
 		now: {
 			answers: "what he's doing at the gym today: today's workout once saved, else the one he usually does on this weekday; Sunday and Monday are rest",
@@ -563,7 +551,7 @@ export const lifting = defineCapability({
 			answers: 'one lift he does ("bench", "squat", "ohp", a Hevy title): its estimated one-rep max a week in lb over 26 weeks',
 			example: "what's your bench?",
 			in: ({ query }) => ({ view: "progress" as const, exercise: query }),
-			out: (q) => (q.view === "progress" && q.exercise && q.weeks == null ? { query: q.exercise } : null),
+			out: (q) => (q.view === "progress" && q.exercise && (q.weeks == null || q.weeks === PROGRESS_WEEKS) ? { query: q.exercise } : null),
 		},
 		list: {
 			answers: "newest: his latest workout, one: its title, muscles, minutes, lb lifted and any new best (today's included)",
@@ -587,10 +575,10 @@ export const lifting = defineCapability({
 				if (metric === "e1rm") return { view: "progress" as const };
 				return { view: "focus" as const, by: by === "region" ? ("region" as const) : null, weeks: period ? FOCUS_WEEKS[period]! : null };
 			},
-			// Weeks no period says stay on the lifting tool.
+			// A call stored with weeks no period says (the retired lifting tool's) has no verb: dropped.
 			out: (q) => {
 				if (q.view === "lately") return { metric: "workouts", by: "day" };
-				if (q.view === "progress") return q.exercise || q.weeks != null ? null : { metric: "e1rm", by: "week" };
+				if (q.view === "progress") return q.exercise || (q.weeks != null && q.weeks !== PROGRESS_WEEKS) ? null : { metric: "e1rm", by: "week" };
 				const period = Object.keys(FOCUS_WEEKS).find((p) => FOCUS_WEEKS[p] === q.weeks);
 				return q.view !== "focus" || (q.weeks != null && !period) ? null : { metric: "focus", by: q.by ?? "group", ...(period ? { period } : {}) };
 			},

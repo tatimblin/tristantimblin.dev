@@ -1,11 +1,10 @@
 // Tristan's listening history, from the scrobbler's every play, through the
 // Data Worker's music history tools (src/sources/music.ts): a year wrapped
-// (music_wrapped), one structured question (music_stats) and the year's
+// (music_wrapped), a top or a count of plays (music_stats) and the year's
 // moments (music_moments). Three capabilities of the music topic (partOf
 // now_playing), so the opening doesn't change, each the source music to the
-// verbs: wrapped and a count are stats, a top and the moments list. Only
-// music_stats keeps its tool, for first and last plays and an artist or
-// song's top or count. The figures are the scrobbler's; this words them.
+// verbs: wrapped and a count are stats, a top and the moments list. The
+// figures are the scrobbler's; this words them.
 //
 // The history may not reach back to what's asked (the Spotify export isn't
 // imported yet): an answer with `complete` false says from when it counts,
@@ -15,7 +14,7 @@ import { z } from "zod";
 import { list, stat, wrapped } from "@whois/chat-protocol/cards";
 import type { Widget } from "@whois/chat-protocol/cards";
 import { count, dayRange, listOf, longDate, mediumDate, monthLabel, shortDate } from "@whois/chat-protocol/format";
-import { MOMENT_KINDS, STATS_METRICS, type MomentKind, type MusicEntry } from "@whois/domain/music";
+import { MOMENT_KINDS, type MomentKind, type MusicEntry } from "@whois/domain/music";
 import { prevMonth } from "@whois/domain/time";
 import { defineCapability, none, ToolRefusal, type Next, type None } from "../core/capability";
 import { musicMoments, musicStats, musicWrapped, type Moments, type StatsResult, type Wrapped } from "../sources/music";
@@ -234,7 +233,7 @@ export const musicWrappedCap = defineCapability({
 
 // --- music_stats -------------------------------------------------------------
 
-type StatsInput = { metric: (typeof STATS_METRICS)[number]; kind: "artist" | "track" | "album" | "total"; year: number | null; month: number | null; artist: string | null; track: string | null; limit: number };
+type StatsInput = { metric: "top" | "count"; kind: "artist" | "track" | "album" | "total"; year: number | null; month: number | null; limit: number };
 
 export interface StatsAnswer {
 	q: StatsInput;
@@ -248,39 +247,28 @@ const KIND_PLURAL = { artist: "artists", track: "songs", album: "albums", total:
 const periodKey = (q: Pick<StatsInput, "year" | "month">) => (q.year === null ? "all" : q.month === null ? String(q.year) : `${q.year}-${String(q.month).padStart(2, "0")}`);
 /** "in 2025", "in March 2025", "ever". */
 const periodWords = (key: string) => (key === "all" ? "ever" : key.length === 4 ? `in ${key}` : `in ${monthLabel(key)}`);
-/** "The Shins", "New Slang by The Shins": what a filter names. */
-const filterName = (q: StatsInput) => (q.track ? byline({ name: q.track, ...(q.artist ? { artist: q.artist } : {}) }) : (q.artist ?? ""));
 
 export function statsText({ q, r, start }: StatsAnswer): string {
 	const scope = periodWords(periodKey(q));
 	const partial = !r.complete && start ? `${onlySince(start)}, so this counts from then. ` : "";
-	const what = filterName(q);
 	if (q.metric === "top") {
 		const rows = r.rows ?? [];
-		const things = `${what ? `${what} ` : ""}${KIND_PLURAL[q.kind]}`;
+		const things = KIND_PLURAL[q.kind];
 		if (!rows.length)
 			return !r.complete && start ? `${onlySince(start)}, so I can't say what my top ${things} were ${scope}.` : `I didn't play any ${things} ${scope}.`;
 		return `${partial}My top ${things} ${scope}: ${rows.map((e, i) => `${i + 1}. ${byline(e)} (${plays(e.plays)})`).join(", ")}.`;
 	}
-	if (q.metric === "count") {
-		const n = r.plays ?? 0;
-		if (n === 0 && !r.complete && start) return `${onlySince(start)}, so I can't count ${what || "my listening"} ${scope}.`;
-		if (q.kind === "total" && !what) return `${partial}${scope === "ever" ? "All told" : scope[0]!.toUpperCase() + scope.slice(1)} I listened for ${count(r.minutes ?? 0)} minutes over ${plays(n)}.`;
-		return `${partial}I played ${what || `${KIND_PLURAL[q.kind]}`} ${count(n)} time${n === 1 ? "" : "s"} ${scope}, ${count(r.minutes ?? 0)} minutes in all.`;
-	}
-	const heard = q.metric === "first" ? r.first : r.last;
-	const did = q.metric === "first" ? "first heard" : "last played";
-	if (!heard) return `I can't find ${what || `any ${KIND_PLURAL[q.kind]}`} in my listening history ${scope === "ever" ? "" : `${scope} `}`.trim() + ".";
-	const far = q.metric === "first" && !r.complete && start ? ` That's as far back as my history goes: it starts on ${longDate(start)}.` : "";
-	return `I ${did} ${byline(heard)} on ${longDate(heard.day)}.${far}`;
+	const n = r.plays ?? 0;
+	if (n === 0 && !r.complete && start) return `${onlySince(start)}, so I can't count my listening ${scope}.`;
+	return `${partial}${scope === "ever" ? "All told" : scope[0]!.toUpperCase() + scope.slice(1)} I listened for ${count(r.minutes ?? 0)} minutes over ${plays(n)}.`;
 }
 
 /** list(music)'s sorts, as the kind a top ranks. */
 const TOP_KINDS = { top_artists: "artist", top_songs: "track", top_albums: "album" } as const;
 /** The spans a top or count takes. */
 const STATS_PERIODS = ["this_month", "last_month", "this_year", "last_year", "all_time"];
-/** A top or count of everything: the verbs'. */
-const unfiltered = (q: StatsInput) => (q.metric === "top" || q.metric === "count") && !q.artist && !q.track;
+/** A stored call with an artist or song (the retired tool's) has no verb. */
+const unfiltered = (q: StatsInput & { artist?: string | null; track?: string | null }) => !q.artist && !q.track;
 
 export const musicStatsCap = defineCapability({
 	name: "music_stats",
@@ -288,11 +276,11 @@ export const musicStatsCap = defineCapability({
 	topic: "what he's listened to",
 	hint: "what I've listened to",
 	description:
-		"One artist or song in Tristan's Spotify history, or his first play. metric \"first\"/\"last\": the first or last time he heard an artist or song (a filter), or the first ever (none). \"top\" or \"count\" with an artist or track filter: that artist's top songs, or how many plays and minutes of one artist or song. A top or count of everything is list or stats(music). The period is a year, a month of a year, or all time (year null). artist and track filter by name, as Spotify writes it. complete is false when the history starts after the period does: say from when it counts.",
+		"Tristan's most played artists, songs or albums, or his plays and minutes, over a year, a month of a year, or all time. complete is false when the history starts after the period does: say from when it counts.",
 	input: (today: string) =>
 		z
 			.object({
-				metric: z.enum(STATS_METRICS).describe("\"top\", \"count\", \"first\" or \"last\"."),
+				metric: z.enum(["top", "count"]).describe("\"top\" or \"count\"."),
 				kind: z.enum(["artist", "track", "album", "total"]).describe("What to rank or count: artist, track (songs), album; \"total\" only with count."),
 				year: z
 					.number()
@@ -303,12 +291,11 @@ export const musicStatsCap = defineCapability({
 					.default(null)
 					.describe("The year, as a number, worked out from today's date for \"this year\" or \"last year\"; null for all time."),
 				month: z.number().int().min(1).max(12).nullable().default(null).describe("A month of the year, 1 to 12; null for the whole year. Needs a year."),
-				artist: z.string().min(1).max(200).nullable().default(null).describe("Only this artist, by name; null for any."),
-				track: z.string().min(1).max(200).nullable().default(null).describe("Only this song, by name; null for any."),
 				limit: z.number().int().min(1).max(20).default(5).describe("How many rows for \"top\", 1 to 20; 5 unless asked."),
 			})
 			.strict(),
 	source: "music",
+	tool: false,
 	verbs: {
 		list: {
 			answers: "top_artists, top_songs or top_albums: his most played, ranked by plays (no period: all time; up to 20)",
@@ -331,13 +318,11 @@ export const musicStatsCap = defineCapability({
 	sources: [musicStats],
 	run: async (q, ctx): Promise<StatsAnswer | None> => {
 		if (q.month !== null && q.year === null) throw new ToolRefusal("month needs a year.");
-		if (q.kind === "total" && q.metric !== "count") throw new ToolRefusal('kind "total" goes only with metric "count".');
+		if ((q.kind === "total") !== (q.metric === "count")) throw new ToolRefusal('kind "total" goes with metric "count", and only it.');
 		const r = await ctx.load(musicStats, {
 			metric: q.metric,
 			kind: q.kind,
 			period: periodKey(q),
-			...(q.artist ? { artist: q.artist } : {}),
-			...(q.track ? { track: q.track } : {}),
 			...(q.metric === "top" ? { limit: q.limit } : {}),
 		});
 		const start = r.complete ? null : (r.since ?? null);
@@ -363,7 +348,6 @@ export const musicStatsCap = defineCapability({
 			...(r.rows ?? []).flatMap(entryFacts),
 			...(r.plays !== undefined ? [r.plays] : []),
 			...(r.minutes !== undefined ? [r.minutes] : []),
-			...[r.first, r.last].flatMap((h) => (h ? [h.day, h.name, ...(h.artist ? [h.artist] : [])] : [])),
 		];
 	},
 	toText: (a) => (a ? statsText(a) : "I can't reach my listening history right now."),
@@ -373,40 +357,29 @@ export const musicStatsCap = defineCapability({
 		const key = periodKey(q);
 		const when = key === "all" ? "all time" : key.length === 4 ? key : monthLabel(key);
 		const caption = !r.complete && a.start ? `my listening history starts ${mediumDate(a.start)}` : undefined;
-		const what = filterName(q);
 		if (q.metric === "top") {
 			const rows = r.rows ?? [];
 			if (!rows.length) return null;
 			return list.make({
 				name: "spotify",
-				title: `spotify · top ${what ? `${what} ` : ""}${KIND_PLURAL[q.kind]} · ${when}`,
+				title: `spotify · top ${KIND_PLURAL[q.kind]} · ${when}`,
 				items: rows.map((e, i) => ({ label: ranked(e, i), value: plays(e.plays), ...(e.artist ? { detail: e.artist } : {}) })),
 				...(caption ? { caption } : {}),
 			});
 		}
-		if (q.metric === "count") {
-			if (!r.plays && !r.complete) return null;
-			return stat.make({
-				name: "spotify",
-				title: `spotify · ${what || "listening"} · ${when}`,
-				display: count(r.plays ?? 0),
-				value: r.plays ?? 0,
-				unit: "plays",
-				items: [{ label: "minutes", value: count(r.minutes ?? 0) }],
-				...(caption ? { caption } : {}),
-			});
-		}
-		const heard = q.metric === "first" ? r.first : r.last;
-		if (!heard) return null;
+		if (!r.plays && !r.complete) return null;
 		return stat.make({
 			name: "spotify",
-			title: `spotify · ${q.metric === "first" ? "first heard" : "last played"}`,
-			display: heard.name,
-			caption: [heard.artist, mediumDate(heard.day)].filter(Boolean).join(" · "),
+			title: `spotify · listening · ${when}`,
+			display: count(r.plays ?? 0),
+			value: r.plays ?? 0,
+			unit: "plays",
+			items: [{ label: "minutes", value: count(r.minutes ?? 0) }],
+			...(caption ? { caption } : {}),
 		});
 	},
 	suggestions: [],
-	examples: ["top songs in 2025?", "when did you first hear The Shins?"],
+	examples: ["top songs in 2025?"],
 	// "top songs in 2025?", "top artists in March 2026?": free.
 	templates: [
 		{

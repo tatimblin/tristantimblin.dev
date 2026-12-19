@@ -111,8 +111,8 @@ Worker tool empty.
   (`harness` in the failure kinds). Production has no such step.
 - **No strict tool use.** Production sends `strict: true`, so the model
   can't produce an input outside the schema. Claude Code doesn't
-  constrain decoding: a call like `lifting{"by":"null"}` fails to parse
-  here ("didn't fit lifting's input") and can't in production.
+  constrain decoding: a call like `stats{"period":"null"}` fails to parse
+  here ("didn't fit stats's input") and can't in production.
 - **Harness extras.** Claude Code adds a line before the system prompt
   ("You are a Claude agent, built on Anthropic's Claude Agent SDK.") and
   system-reminders in the first user turn (environment, model identity,
