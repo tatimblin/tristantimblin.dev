@@ -1,6 +1,7 @@
 // Tristan's Volo softball, through the Data Worker's volo tools
 // (src/sources/volo.ts), softball only, as the homepage's tile shows it:
-// one tool, `softball({ view, span, limit })`, five views.
+// one tool, `softball({ view, span, limit })`, five views (next is the
+// model's `now(softball)`).
 //
 //   record   his win–loss record: the whole career, or the latest season (tally@1)
 //   season   how a season went, game by game, W and L marked: the latest, or every season a row (calendar@1)
@@ -375,20 +376,25 @@ const QUESTIONS: { label: string; input: { view: View; span?: Span; limit?: numb
 	{ label: "how did your last softball games go?", input: { view: "recent", limit: 5 } },
 ];
 
+const SoftballInput = z
+	.object({
+		view: z.enum(VIEWS).default("record").describe('"record", "season", "next", "recent" or "runs".'),
+		span: z.enum(SPANS).default("career").describe('"latest" season, or "career" (every season, each by name); ignored by next and recent.'),
+		limit: z.number().int().min(1).max(10).default(5).describe("recent's games: 1 for the last game, else 5."),
+	})
+	.strict();
+
 export const softball = defineCapability({
 	name: "softball",
 	topic: "his softball team",
 	hint: "how my softball team is doing",
 	tree: { name: "softball", emoji: "🥎", brief: "Volo seasons, games, record" },
 	description:
-		'Tristan\'s rec softball (Volo): view "record" the win–loss record; "season" how a season went game by game, W/L marked, and where it finished after the playoffs; "next" the next game; "recent" the latest results (limit); "runs" the running run differential. span "latest" (the latest season) or "career" (every season; use it for a past season by name, "last spring"), for record, season and runs.',
-	input: z
-		.object({
-			view: z.enum(VIEWS).default("record").describe('"record", "season", "next", "recent" or "runs".'),
-			span: z.enum(SPANS).default("career").describe('"latest" season, or "career" (every season, each by name); ignored by next and recent.'),
-			limit: z.number().int().min(1).max(10).default(5).describe("recent's games: 1 for the last game, else 5."),
-		})
-		.strict(),
+		'Tristan\'s rec softball (Volo): view "record" the win–loss record; "season" how a season went game by game, W/L marked, and where it finished after the playoffs; "recent" the latest results (limit); "runs" the running run differential. span "latest" (the latest season) or "career" (every season; use it for a past season by name, "last spring"), for record, season and runs. The next game is now(softball).',
+	input: SoftballInput,
+	// next is now(softball).
+	tool: SoftballInput.extend({ view: z.enum(VIEWS.filter((v) => v !== "next") as [View, ...View[]]).default("record").describe('"record", "season", "recent" or "runs".') }),
+	verbs: { now: { answers: "his next Volo softball game: the day, the time and who he plays", example: "when's your next softball game?", in: () => ({ view: "next" as const }), out: (q) => (q.view === "next" ? {} : null) } },
 	// Opponents' team names are theirs, not his.
 	trust: "third-party",
 	sources: [voloSeasons, voloRecent, voloNext],

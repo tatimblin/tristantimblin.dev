@@ -179,7 +179,7 @@ describe("end to end: a hostile track name", () => {
 	});
 
 	test("the model reads clean data, and the reply check sees the same numbers", async () => {
-		const fake = fakeStream({ content: [use("now_playing", {})] }, { content: [text("I'm on evil 5​4 ‮Track.")] });
+		const fake = fakeStream({ content: [use("now", { source: "music" })] }, { content: [text("I'm on evil 5​4 ‮Track.")] });
 		const lines: string[] = [];
 		const ev = await events(claudeModel(fake.stream, (l) => lines.push(l)), "what song is on?");
 		const result = (fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[])[0]!.content as string;

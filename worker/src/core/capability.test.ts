@@ -72,6 +72,46 @@ describe("dispatch", () => {
 		expect(REGISTRY.use(back.name, back.input, TODAY, "x")).toEqual(u);
 		expect(REGISTRY.toolUse({ name: "activity", input: {} })).toBeNull();
 	});
+	test("now and find go in as their source's capability call, and back", () => {
+		const cases: [string, Record<string, unknown>, ToolCall][] = [
+			["now", { source: "music" }, { name: "now_playing", input: {} }],
+			["now", { source: "movies" }, { name: "movies", input: { when: "next", limit: 3, film: null } }],
+			["now", { source: "softball" }, { name: "softball", input: { view: "next", span: "career", limit: 5 } }],
+			["now", { source: "lifting" }, { name: "lifting", input: { view: "today", exercise: null, weeks: null, ago: null, by: null } }],
+			["find", { source: "movies", query: "Dune" }, { name: "movies", input: { when: "film", limit: 3, film: "Dune" } }],
+			["find", { source: "lifting", query: "bench" }, { name: "lifting", input: { view: "progress", exercise: "bench", weeks: null, ago: null, by: null } }],
+		];
+		for (const [tool, input, want] of cases) {
+			expect(REGISTRY.use(tool, input, TODAY, "x")).toEqual({ call: { ...want, id: "x" } });
+			expect(REGISTRY.toolUse({ ...want, id: "x" })).toEqual({ name: tool, input, id: "x" });
+		}
+		// A source that doesn't answer the verb isn't one of its sources.
+		expect(REGISTRY.use("now", { source: "rides" }, TODAY)).toMatchObject({ error: expect.stringMatching(/^source: /) });
+		expect(REGISTRY.use("find", { source: "music", query: "New Slang" }, TODAY)).toMatchObject({ error: expect.stringMatching(/^source: /) });
+		expect(REGISTRY.use("find", { source: "movies", query: "" }, TODAY)).toMatchObject({ error: expect.stringMatching(/^query: /) });
+	});
+	test("calls stored before the verbs replay as them; the rest as the narrower tool", () => {
+		expect(REGISTRY.toolUse({ name: "now_playing", input: {}, id: "a" })).toEqual({ name: "now", input: { source: "music" }, id: "a" });
+		expect(REGISTRY.toolUse({ name: "movies", input: { when: "next", limit: 1, film: null } })).toEqual({ name: "now", input: { source: "movies" } });
+		expect(REGISTRY.toolUse({ name: "movies", input: { when: "recent", limit: 1, film: null } })).toEqual({ name: "movies", input: { limit: 1 } });
+		expect(REGISTRY.toolUse({ name: "lifting", input: { view: "progress", exercise: null, weeks: 12, ago: null, by: null } })).toEqual({
+			name: "lifting",
+			input: { view: "progress", weeks: 12, ago: null, by: null },
+		});
+		expect(REGISTRY.use("lifting", { view: "progress", exercise: "bench", weeks: null, ago: null, by: null }, TODAY)).toMatchObject({ error: expect.any(String) });
+		expect(REGISTRY.use("lifting", { view: "today", weeks: null, ago: null, by: null }, TODAY)).toMatchObject({ error: expect.any(String) });
+	});
+	test("each verb's description is its sentence and a line a source; its enum only the sources that answer it", () => {
+		const tool = (name: string) => REGISTRY.tools(TODAY).find((t) => t.name === name)!;
+		const sources = (name: string) => (tool(name).input_schema.properties as { source: { enum: string[] } }).source.enum;
+		expect(sources("now")).toEqual(["music", "lifting", "movies", "softball"]);
+		expect(sources("find")).toEqual(["lifting", "movies"]);
+		const lines = tool("now").description.split("\n");
+		expect(lines[0]).toBe("What's on now or next in one of Tristan's sources.");
+		expect(lines.slice(1).map((l) => l.split(":")[0])).toEqual(sources("now"));
+		expect(lines[1]).toMatch(/^music: .+ \("what are you listening to\?"\)$/);
+		expect(tool("find").description).toContain("movies: whether he's seen a film at AMC");
+	});
 	test("run refuses a call that doesn't fit", async () => {
 		await expect(REGISTRY.run({ name: "rides", input: { view: "chart" } }, { load: src, today: TODAY })).rejects.toThrow();
 	});

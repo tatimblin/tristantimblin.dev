@@ -89,7 +89,10 @@ describe("movies", () => {
 	});
 	test("a strict tool, closed enums, a limit of 1 to 3; a topic with its suggestion", () => {
 		const def = REGISTRY.tools(TODAY).find((t) => t.name === "movies")!;
-		expect(def.input_schema).toMatchObject({ required: ["when", "limit", "film"], additionalProperties: false });
+		// next and film are now(movies) and find(movies): the model's own tool is recent.
+		expect(def.input_schema).toMatchObject({ required: ["limit"], additionalProperties: false });
+		expect(REGISTRY.use("movies", { when: "next", limit: 3 }, TODAY)).toMatchObject({ error: expect.any(String) });
+		expect(REGISTRY.use("movies", { limit: 1 }, TODAY)).toEqual({ call: { name: "movies", input: { when: "recent", limit: 1, film: null } } });
 		for (const bad of [{ when: "soon" }, { when: "next", limit: 4 }, { when: "next", limit: 0 }, { when: "recent", theatre: "x" }, { when: "film", film: "" }, { when: "film", film: "x".repeat(121) }])
 			expect(REGISTRY.call("movies", bad, TODAY)).toBeNull();
 		expect(REGISTRY.topical.map((c) => c.name)).toContain("movies");

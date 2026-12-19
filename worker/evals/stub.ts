@@ -232,7 +232,9 @@ export function brain(plans: Map<string, Plan> | "decline", model = "claude-sonn
 		else if (plan.kind === "text") step = { content: [text(plan.text)] };
 		else {
 			const round = [plan.calls, ...(plan.then ?? [])][rounds];
-			step = round ? { content: round.map((c, i) => use(c.name, c.input, `toolu_${rounds}_${i}`)) } : { content: [text(plan.text)] };
+			// The plan's capability calls, as the model makes them (now, find).
+			const facing = (c: Calls[number]) => REGISTRY.toolUse(c) ?? c;
+			step = round ? { content: round.map(facing).map((c, i) => use(c.name, c.input, `toolu_${rounds}_${i}`)) } : { content: [text(plan.text)] };
 		}
 		return fakeStream({ ...step, model, usage }).stream(params);
 	};

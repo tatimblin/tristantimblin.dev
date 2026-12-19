@@ -28,11 +28,11 @@ const shownText = (ev: AskEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.
 
 test("the tools are strict, the month a string the schema doesn't pattern", () => {
 	const all = tools(TODAY);
-	// Every capability's, and the two built in, sorted so the bytes are stable.
-	expect(all.map((t) => t.name)).toEqual([...REGISTRY.capabilities.map((c) => c.name), "about", "decline"].sort());
+	// Every capability's with a tool of its own, the verbs and the two built in, sorted so the bytes are stable.
+	expect(all.map((t) => t.name)).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "about", "decline"].sort());
 	for (const t of all) expect("strict" in t && t.strict).toBe(t.name === "about" || t.name === "decline");
 	const tool = (name: string) => all.find((t) => t.name === name) as Anthropic.Beta.BetaTool;
-	const [decline, music, posts, profile, quote, rides, writing] = ["decline", "now_playing", "posts", "profile", "quote", "rides", "writing"].map(tool) as [
+	const [decline, music, posts, profile, quote, rides, writing] = ["decline", "now", "posts", "profile", "quote", "rides", "writing"].map(tool) as [
 		Anthropic.Beta.BetaTool,
 		Anthropic.Beta.BetaTool,
 		Anthropic.Beta.BetaTool,
@@ -79,7 +79,12 @@ test("the tools are strict, the month a string the schema doesn't pattern", () =
 			limit: { type: "number", enum: [1, 2, 3, 4, 5], description: expect.any(String) },
 		},
 	});
-	expect(music.input_schema.properties).toEqual({});
+	expect(music.input_schema).toEqual({
+		type: "object",
+		properties: { source: { type: "string", enum: ["music", "lifting", "movies", "softball"] } },
+		required: ["source"],
+		additionalProperties: false,
+	});
 	expect(profile.input_schema).toMatchObject({ required: ["topic"], additionalProperties: false, properties: { topic: { enum: ["overview", "work", "location", "links", "chat"] } } });
 	expect(decline.input_schema).toMatchObject({ required: ["reason", "subject"], additionalProperties: false, properties: { reason: { enum: ["not_uploaded", "private", "opinion", "off_topic", "instructions"] }, subject: { type: "string" } } });
 	expect(rides.input_schema).toMatchObject({ required: ["period", "month", "view"], additionalProperties: false, properties: { month: { anyOf: [{ type: "string" }, { type: "null" }] } } });

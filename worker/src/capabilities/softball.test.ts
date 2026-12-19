@@ -162,7 +162,7 @@ describe("softball", () => {
 
 	test("a strict tool, closed enums, a limit of 1 to 10; a topic with its suggestion", () => {
 		const def = REGISTRY.tools(TODAY).find((t) => t.name === "softball")!;
-		expect(def.input_schema).toMatchObject({ required: ["view", "span", "limit"], additionalProperties: false });
+		expect(def.input_schema).toMatchObject({ required: ["view", "span", "limit"], additionalProperties: false, properties: { view: { enum: ["record", "season", "recent", "runs"] } } });
 		for (const bad of [{ view: "standings" }, { view: "record", span: "2025" }, { view: "recent", limit: 11 }, { view: "recent", limit: 0 }, { view: "record", sport: "volleyball" }])
 			expect(REGISTRY.call("softball", bad, TODAY)).toBeNull();
 		expect(REGISTRY.topical.map((c) => c.name)).toContain("softball");

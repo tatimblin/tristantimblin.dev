@@ -16,6 +16,12 @@ the tool definitions, dispatch, suggestions, the opening's links and the
 system prompt's topics from them (each tool's own description says what it
 answers; the prompt has no per-tool routing). Each one that isn't `partOf` another is a topic: a link
 in the opening (its first suggestion) and a line in help and the prompt.
+Some questions reach a capability through a generic tool instead, one per
+kind of question with a `source` named by topic: `now` (music, movies,
+softball, lifting: what's on now or next) and `find` (movies, lifting: one
+named thing). A capability's `verbs` map each one's args to its input and
+back (stored calls replay as the verb), and `tool` narrows its own tool to
+what's left (`false`: none, as now_playing's).
 
 - **rides**: Bay Wheels totals, months, weeks and best days, from the Data
   Worker's bike tools (`totals`, `months`, `week`, `best`).

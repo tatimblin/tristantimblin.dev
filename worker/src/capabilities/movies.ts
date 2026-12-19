@@ -130,13 +130,13 @@ async function lookUp(asked: string, ctx: ToolContext): Promise<MoviesResult> {
 
 async function read(when: When, limit: number, title: string | null, ctx: ToolContext): Promise<MoviesResult> {
 	if (when === "film") {
-		if (!title?.trim() || !titleKey(title)) return { when, asked: "", ...none("Which movie?", "No film named: ask which one, or pass its title in film.") };
+		if (!title?.trim() || !titleKey(title)) return { when, asked: "", ...none("Which movie?", "No film named: ask which one.") };
 		return lookUp(title.trim(), ctx);
 	}
 	const { films } = when === "next" ? await ctx.load(amcUpcoming) : await ctx.load(amcRecent, { limit });
 	if (films.length) return { when, films: films.slice(0, limit).map(filmCard) };
 	if (when === "next")
-		return { when, ...none("I don't have any movies booked right now.", "Nothing booked. movies with when \"recent\" has the latest film he's seen.") };
+		return { when, ...none("I don't have any movies booked right now.", "Nothing booked. movies has the latest film he's seen.") };
 	return { when, ...none("My movie log has nothing in it yet.", "Nothing seen yet.") };
 }
 
@@ -159,6 +159,14 @@ const brief = ({ name, date, day, genre }: FilmCard) => ({ name, date, day, ...(
 /** A film's words a sentence may use. */
 const filmFacts = (f: FilmCard, today: string) => [f.name, f.date, shortDate(f.date), longDate(f.date), monthYear(f.date), f.date.slice(0, 4), f.day, seenOn(f.date, today), ...(f.genre ? [f.genre] : [])];
 
+const MoviesInput = z
+	.object({
+		when: z.enum(WHEN).default("recent").describe("\"next\" for bookings ahead, \"recent\" for films already seen, \"film\" for one film by title."),
+		limit: z.literal(FILM_LIMITS).default(3).describe("How many films: 3 unless the question asks for one (\"the last movie you saw\")."),
+		film: z.string().min(1).max(120).nullable().default(null).describe("film only: the title asked about, as asked (\"Dune\", \"wicked\"); null otherwise."),
+	})
+	.strict();
+
 /** The questions that run it free, offered after each other: what's
  *  booked, what he's seen lately, the last one he saw. */
 const QUESTIONS: { label: string; input: { when: (typeof WHEN)[number]; limit?: (typeof FILM_LIMITS)[number] } }[] = [
@@ -173,14 +181,19 @@ export const movies = defineCapability({
 	hint: "what I'm seeing next at the movies",
 	tree: { name: "movies", emoji: "🍿", brief: "AMC tickets, seen and upcoming" },
 	description:
-		"The movies Tristan sees at the theater with his AMC A-List, one card a film with its poster. when \"next\": what he's booked to see, soonest first (nothing booked is an empty answer: say so). when \"recent\": the films he's seen, newest first. limit: how many films, 1 to 3. when \"film\" with film: one film by title, for \"have you seen / did you watch / what did you think of <film>?\": when he saw it at AMC, how many times, and a booking ahead; no match means he hasn't seen it at the theater (the log is only AMC visits), not that he's never seen it.",
-	input: z
-		.object({
-			when: z.enum(WHEN).describe("\"next\" for bookings ahead, \"recent\" for films already seen, \"film\" for one film by title."),
-			limit: z.literal(FILM_LIMITS).default(3).describe("How many films: 3 unless the question asks for one (\"the last movie you saw\"). Ignored by film."),
-			film: z.string().min(1).max(120).nullable().default(null).describe("film only: the title asked about, as asked (\"Dune\", \"wicked\"); null otherwise."),
-		})
-		.strict(),
+		"The films Tristan has seen lately at the theater with his AMC A-List, newest first, one card a film with its poster. limit: how many films, 1 to 3. What he's booked next is now(movies); one film by title, find(movies).",
+	input: MoviesInput,
+	// next is now(movies), film is find(movies): the model's own tool keeps recent.
+	tool: MoviesInput.pick({ limit: true }),
+	verbs: {
+		now: { answers: "the next film he's booked to see at AMC; nothing booked is an empty answer", example: "what movie are you seeing next?", in: () => ({ when: "next" as const }), out: (q) => (q.when === "next" ? {} : null) },
+		find: {
+			answers: "whether he's seen a film at AMC (or what he thought of it): when, how many times, and a booking ahead; no match means not at the theater (the log is only AMC visits), not never",
+			example: "have you seen Dune?",
+			in: ({ query }) => ({ when: "film" as const, film: query }),
+			out: (q) => (q.when === "film" && q.film ? { query: q.film } : null),
+		},
+	},
 	// Film titles are AMC's and TMDB's, not his.
 	trust: "third-party",
 	sources: [amcUpcoming, amcRecent, amcFilm],

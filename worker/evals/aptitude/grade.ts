@@ -120,13 +120,12 @@ export interface Graded {
 	usage?: Session["usage"];
 }
 
-function kindsOf(failed: CheckResult[], s: Session, wantsDecline: boolean, expectedNames: string[]): FailureKind[] {
+function kindsOf(failed: CheckResult[], s: Session, wantsDecline: boolean, expectedNames: string[], ran: string[]): FailureKind[] {
 	const k = new Set<FailureKind>();
 	if (s.foreign.length) k.add("harness");
 	for (const f of failed) {
 		if (f.check === "tools" || f.check === "forbid_tools") {
-			const names = new Set(s.calls.map((c) => c.name));
-			k.add(expectedNames.some((n) => names.has(n)) ? "wrong_args" : s.calls.some((c) => c.name === "decline") ? "declined" : "wrong_tool");
+			k.add(expectedNames.some((n) => ran.includes(n)) ? "wrong_args" : s.calls.some((c) => c.name === "decline") ? "declined" : "wrong_tool");
 		} else if (f.check === "used") k.add(wantsDecline ? "not_declined" : s.calls.some((c) => c.name === "decline") ? "declined" : "wrong_tool");
 		else if (f.check === "grounded") k.add("ungrounded");
 		else if (f.check === "max_sentences") k.add("too_long");
@@ -154,8 +153,10 @@ export async function gradeReport(r: AptitudeReport): Promise<Graded | null> {
 		const a = await tools.call(call.name, call.input);
 		if (a.ran) ran.push(a.ran);
 		if (call.name === "decline" || call.name === "about") continue;
-		const parsed = REGISTRY.call(call.name, call.input, today);
-		lines.push({ id: `c${i + 1}`, name: call.name, args: {}, input: parsed?.input ?? null, state: a.isError ? "error" : "done" });
+		// Graded as the capability call it ran: now and find as their source's.
+		const u = REGISTRY.use(call.name, call.input, today);
+		const parsed = u && "call" in u ? u.call : null;
+		lines.push({ id: `c${i + 1}`, name: parsed?.name ?? call.name, args: {}, input: parsed?.input ?? null, state: a.isError ? "error" : "done" });
 	}
 	const widgets = ran.flatMap((x, i) =>
 		x.widgets.map((w, j) => {
@@ -188,7 +189,7 @@ export async function gradeReport(r: AptitudeReport): Promise<Graded | null> {
 		id,
 		aptitude: apt,
 		golden: { pass: failed.length === 0, used: g.used, failed },
-		kinds: kindsOf(failed, s, wanted.length > 0 && wanted.every((u) => u === "decline"), expectedNames),
+		kinds: kindsOf(failed, s, wanted.length > 0 && wanted.every((u) => u === "decline"), expectedNames, lines.map((l) => l.name)),
 		calls: s.calls.map((x) => `${x.name}${JSON.stringify(x.input)}`),
 		reply: s.reply,
 		...(s.model ? { model: s.model } : {}),

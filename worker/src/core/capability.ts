@@ -177,7 +177,40 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  the call and its result, never from a model; the registry checks each
 	 *  (`followups`). */
 	followups?(input: z.output<I>, r: Some<R> | null, today: string): Next<I>[];
+	/** The generic tools (`VERBS`) it answers, as a source named by its
+	 *  tree line's `name`: each verb's args as its input, and back. */
+	verbs?: { [V in keyof VerbArgs]?: Verb<I, VerbArgs[V]> };
+	/** The model's own tool for it, when its input is more than the model
+	 *  calls it with (views moved to a verb): a narrower input, its calls
+	 *  parsed by it, then by `input`; false for no tool of its own. */
+	tool?: Input | false;
 }
+
+/** Each verb's args, beside its `source`. */
+type VerbArgs = { now: Record<string, never>; find: { query: string } };
+
+/** One verb as a capability answers it. */
+interface Verb<I extends Input, A> {
+	/** Its line in the verb's description: what it answers, and a question. */
+	answers: string;
+	example: string;
+	in(args: A): z.input<I>;
+	/** A stored call's input as the verb's args, or null when that call
+	 *  isn't this verb: what replays it. */
+	out(input: z.output<I>): A | null;
+}
+
+/** The generic tools: one per kind of question, over every source that
+ *  answers it. */
+const VERBS = {
+	now: { description: "What's on now or next in one of Tristan's sources.", args: {} },
+	find: {
+		description: "One named thing in one of Tristan's sources, looked up by its name as asked.",
+		args: { query: z.string().min(1).max(120).describe('The name, as asked: "Dune", "bench".') },
+	},
+} as const;
+type VerbName = keyof typeof VERBS;
+const VERB_NAMES = Object.keys(VERBS) as VerbName[];
 
 /** A capability's line in the topics tree (`tree`). */
 export interface TreeLine {
@@ -338,7 +371,7 @@ export type Registry = ReturnType<typeof defineRegistry>;
 export function defineRegistry(list: Capability<any, any>[]) {
 	const caps = new Map<string, Capability>();
 	for (const c of list) {
-		if (caps.has(c.name) || c.name === ABOUT_TOOL.name || c.name === DECLINE_TOOL.name) throw new Error(`duplicate tool ${c.name}`);
+		if (caps.has(c.name) || c.name === ABOUT_TOOL.name || c.name === DECLINE_TOOL.name || c.name in VERBS) throw new Error(`duplicate tool ${c.name}`);
 		caps.set(c.name, c);
 	}
 	const capabilities = [...caps.values()];
@@ -360,6 +393,17 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		const { name, emoji, brief, ask } = c.tree!;
 		return { emoji, name, brief, ask: ask ?? c.suggestions[0]!.label };
 	});
+
+	/** Each verb's sources, by their tree line's name, and its tool's input:
+	 *  a verb no capability answers has no tool. */
+	const verbs = VERB_NAMES.flatMap((v) => {
+		const by = new Map(capabilities.filter((c) => c.verbs?.[v]).map((c) => [c.tree?.name ?? "", c]));
+		if (!by.size) return [];
+		if (by.has("")) throw new Error(`${v}: a source needs a tree line`);
+		const input = z.object({ source: z.enum([...by.keys()] as [string, ...string[]]), ...VERBS[v].args }).strict();
+		return [{ name: v, by, input }];
+	});
+	const verbOf = (name: string) => verbs.find((v) => v.name === name);
 
 	// Sources by name: one definition per name, shared by whoever reads it.
 	const sources = new Map<string, Source<unknown>>();
@@ -389,29 +433,58 @@ export function defineRegistry(list: Capability<any, any>[]) {
 
 	const inputOf = (cap: Capability, today: string): Input => (typeof cap.input === "function" ? cap.input(today) : cap.input);
 
-	/** A model's tool call as the call it runs, parsed by its capability's
-	 *  input; or why it doesn't fit (the input's issues, by field), for the
-	 *  model to fix next round; null for no such tool. A tool is its
-	 *  capability for now, so the name passes through. Never throws. */
+	/** Why an input doesn't fit: its issues, by field. */
+	const issues = (e: z.ZodError) =>
+		e.issues.slice(0, 4).map((i) => `${i.path.join(".") || "input"}: ${cleanLine(i.message, { collapse: true }).slice(0, 100)}`).join("; ").slice(0, 300);
+
+	/** A model's tool call as the capability call it runs: a verb's through
+	 *  its source's mapping, a capability's own tool through its `tool`; then
+	 *  parsed by the capability's input. Or why it doesn't fit, for the model
+	 *  to fix next round; null for no such tool. Never throws. */
 	function use(tool: string, raw: unknown, today: string, id?: string): { call: ToolCall } | { error: string } | null {
-		const cap = caps.get(tool);
-		if (!cap) return null;
+		const verb = verbOf(tool);
+		let cap = caps.get(tool);
+		if (verb) {
+			const v = verb.input.safeParse(raw ?? {});
+			if (!v.success) return { error: issues(v.error) };
+			const { source, ...args } = v.data as { source: string };
+			cap = verb.by.get(source)!;
+			raw = cap.verbs![verb.name]!.in(args as never);
+		} else if (!cap || cap.tool === false) return null;
+		else if (cap.tool) {
+			const t = cap.tool.safeParse(raw ?? {});
+			if (!t.success) return { error: issues(t.error) };
+			raw = t.data;
+		}
 		const r = inputOf(cap, today).safeParse(raw ?? {});
-		if (!r.success) return { error: r.error.issues.slice(0, 4).map((i) => `${i.path.join(".") || "input"}: ${cleanLine(i.message, { collapse: true }).slice(0, 100)}`).join("; ").slice(0, 300) };
-		return { call: { name: tool, input: r.data as Record<string, unknown>, ...(id ? { id } : {}) } };
+		if (!r.success) return { error: issues(r.error) };
+		return { call: { name: cap.name, input: r.data as Record<string, unknown>, ...(id ? { id } : {}) } };
 	}
 
-	/** `use` without the reason: run, suggestions and templates. */
+	/** A capability's call, parsed by its whole input: run, suggestions and
+	 *  templates. Null when it doesn't fit. */
 	function call(name: string, raw: unknown, today: string, id?: string): ToolCall | null {
-		const u = use(name, raw, today, id);
-		return u && "call" in u ? u.call : null;
+		const cap = caps.get(name);
+		const r = cap && inputOf(cap, today).safeParse(raw ?? {});
+		return r?.success ? { name, input: r.data as Record<string, unknown>, ...(id ? { id } : {}) } : null;
 	}
 
-	/** A stored call as the model would have made it, for replaying an
-	 *  earlier turn (`use` in reverse; the same call for now). Null for a
-	 *  tool there is no more of (a retired capability): left out. */
+	/** A stored call as the model would make it now, for replaying an
+	 *  earlier turn (`use` in reverse): a verb's when one claims it (a call
+	 *  stored before it moved, too), else the capability's tool with only
+	 *  its fields. Null for a tool there is no more of: left out. */
 	function toolUse(c: ToolCall): ToolCall | null {
-		return caps.has(c.name) || c.name === ABOUT_TOOL.name || c.name === DECLINE_TOOL.name ? c : null;
+		if (c.name === ABOUT_TOOL.name || c.name === DECLINE_TOOL.name) return c;
+		const cap = caps.get(c.name);
+		if (!cap) return null;
+		for (const v of verbs) {
+			const args = v.by.get(cap.tree?.name ?? "") === cap ? cap.verbs![v.name]!.out(c.input as never) : null;
+			if (args) return { name: v.name, input: { source: cap.tree!.name, ...args }, ...(c.id ? { id: c.id } : {}) };
+		}
+		if (cap.tool === false) return null;
+		if (!cap.tool) return c;
+		const keep = cap.tool.shape;
+		return { ...c, input: Object.fromEntries(Object.entries(c.input).filter(([k]) => k in keep)) };
 	}
 
 
@@ -617,10 +690,16 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	 *  grammar the API compiles, and with all of them it grew past the API's
 	 *  limit (a 400, "the compiled grammar is too large"). A capability's
 	 *  call is parsed by its input when it comes back (`call`), so a call
-	 *  that doesn't fit is dropped rather than run. */
+	 *  that doesn't fit is dropped rather than run. A verb's description is
+	 *  its sentence, then a line a source. */
 	function tools(today: string) {
 		const defs = [
-			...capabilities.map((c) => ({ name: c.name, description: c.description, input_schema: toolSchema(inputOf(c, today)) })),
+			...capabilities.flatMap((c) => (c.tool === false ? [] : [{ name: c.name, description: c.description, input_schema: toolSchema(c.tool ?? inputOf(c, today)) }])),
+			...verbs.map((v) => ({
+				name: v.name,
+				description: [VERBS[v.name].description, ...[...v.by].map(([source, c]) => `${source}: ${c.verbs![v.name]!.answers} ("${c.verbs![v.name]!.example}")`)].join("\n"),
+				input_schema: toolSchema(v.input),
+			})),
 			{ ...ABOUT_TOOL, strict: true as const, input_schema: toolSchema(z.object({}).strict()) },
 			{ ...DECLINE_TOOL, strict: true as const, input_schema: toolSchema(DeclineInput) },
 		];
