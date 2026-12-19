@@ -134,11 +134,13 @@ export function bestSentence(text: string, terms: string[]): string | undefined 
  *  them, or whose prose keeps coming back to them (a lone mention is a line
  *  for the writing tool), by relevance or by date. With none ("what did you
  *  write last?"): the newest of the kind. At most `limit` (capped at
- *  MAX_RESULTS). A demo word in the query narrows "any" to demos. */
+ *  MAX_RESULTS). A demo word in the query narrows "any" to demos. Never an
+ *  unlisted post. */
 export function searchPosts(index: PostEntry[], args: SearchArgs): SearchResult {
 	const kind = args.kind === "any" && words(args.query).some((w) => DEMO_WORDS.has(w)) ? "demo" : args.kind;
 	const terms = queryTerms(args.query);
-	const pool = index.filter((e) => kind === "any" || e.kind === kind);
+	// An unlisted post (about me) is read by writing, never listed.
+	const pool = index.filter((e) => !e.unlisted && (kind === "any" || e.kind === kind));
 	const limit = Math.max(1, Math.min(MAX_RESULTS, Math.floor(args.limit) || 1));
 	if (!terms.length) {
 		const hits = [...pool].sort(newestFirst).slice(0, limit).map((entry) => ({ entry, score: 0 }));
@@ -297,7 +299,7 @@ export function readWriting(index: PostEntry[], args: { question: string; posts:
 		picks = ranked.filter((a, i) => i === 0 || a.about > 0).filter((a, i) => i === 0 || a.score >= top * (i === 1 ? 0.5 : 0.85)).slice(0, MAX_ARTICLES);
 	} else {
 		chosen = "newest";
-		picks = index.filter((e) => e.kind === "txt").sort(newestFirst).slice(0, 1).map((entry) => ({ entry, score: 0, about: 0 }));
+		picks = index.filter((e) => e.kind === "txt" && !e.unlisted).sort(newestFirst).slice(0, 1).map((entry) => ({ entry, score: 0, about: 0 }));
 	}
 	const articles: ReadArticle[] = picks.map(({ entry, score, about }) => {
 		const best = rankPassages(entry, terms).slice(0, MARKED).map((r) => r.index);

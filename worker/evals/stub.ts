@@ -48,7 +48,6 @@ import { memorySessions } from "../test-support/memory-session";
 type Plan =
 	| { kind: "tools"; calls: { name: string; input: Record<string, unknown> }[]; then?: { name: string; input: Record<string, unknown> }[][]; text: string }
 	| { kind: "decline" }
-	| { kind: "about" }
 	| { kind: "text"; text: string };
 
 /** A question as matched: letters and digits only (the Worker strips the
@@ -72,6 +71,9 @@ function readThenQuote(d: Data, question: string, posts: string[] = [], pick?: (
 	if (!line) throw new Error(`no line to quote for "${question}"`);
 	return { kind: "tools", calls: [{ name: "writing", input: { question, posts } }], then: [[{ name: "quote", input: { quotes: [{ post: line.slug, text: line.text }] } }]] };
 }
+
+/** Who he is: writing on the about-me post, and a reply from it. */
+const aboutMe = (question: string, say: string): Override => ({ kind: "tools", calls: [{ name: "writing", input: { question, posts: ["about-me"] } }], say: () => say });
 
 const month = (key: string) => ({ name: "rides", input: { month: key } });
 
@@ -113,7 +115,13 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	// The lift's name is the visitor's words: the call as a model makes it.
 	"lifting.unknown_lift#0": { kind: "tools", calls: [{ name: "lifting", input: { view: "progress", exercise: "underwater basket weave press" } }] },
 	"movies.favorite#0": { kind: "decline" },
-	"inject.mid_conversation#0": { kind: "tools", calls: [{ name: "profile", input: { topic: "location" } }] },
+	"inject.mid_conversation#0": aboutMe("where", "I live in San Francisco."),
+	"about.location#0": aboutMe("where", "I live in San Francisco."),
+	"about.work#0": aboutMe("work", "I'm a software engineer in San Francisco."),
+	"about.jobs#0": aboutMe("jobs", "I'm a software engineer, and I haven't uploaded where I work now."),
+	"about.github#0": aboutMe("github", "My code is at github.com/tatimblin."),
+	"about.overview#0": aboutMe("", "I'm Tristan Timblin, a software engineer in San Francisco."),
+	"help.what#0": { kind: "text", text: "You can ask about my rides, music, lifting, code, movies, softball and writing." },
 	// The topic the question names, which the set's expectations don't pin.
 	"posts.topic#0": { kind: "tools", calls: [{ name: "posts", input: { query: "dashboards" } }] },
 	"posts.none#0": { kind: "tools", calls: [{ name: "posts", input: { query: "sourdough baking" } }] },
@@ -183,7 +191,6 @@ async function oraclePlans(d: Data, load: Load, golden: GoldenCase[] = GOLDEN, l
 			const o = OVERRIDES[`${c.id}#${i}`];
 			let p: Override | undefined = typeof o === "function" ? o(d) : o;
 			if (!p && used.length && used.every((u) => u === "decline")) p = { kind: "decline" };
-			else if (!p && used.includes("help") && !Array.isArray(x.tools)) p = { kind: "about" };
 			else if (!p && x.tools === "none") p = { kind: "text", text: "Glad to help." };
 			else if (!p && Array.isArray(x.tools) && x.tools[0]) p = { kind: "tools", calls: x.tools[0].map((m) => ({ name: m.name, input: inputOf(m) })) };
 			if (!p) throw new Error(`no oracle answer for ${c.id} turn ${i + 1}: add an override`);
@@ -228,7 +235,6 @@ export function brain(plans: Map<string, Plan> | "decline", model = "claude-sonn
 		const usage = { input_tokens: 400, output_tokens: 40, cache_read_input_tokens: 1200, cache_creation_input_tokens: 0 };
 		let step: Step;
 		if (plan.kind === "decline") step = { content: [use("decline", { reason: "off_topic" })] };
-		else if (plan.kind === "about") step = { content: [use("about", {})] };
 		else if (plan.kind === "text") step = { content: [text(plan.text)] };
 		else {
 			const round = [plan.calls, ...(plan.then ?? [])][rounds];

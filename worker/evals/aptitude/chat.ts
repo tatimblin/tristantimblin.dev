@@ -37,9 +37,6 @@ export const evalData = (today: string): Data => makeData(readFileSync(DEFAULT_D
 
 /** converse.ts's words for what isn't a capability's own result. */
 export const DECLINED = "Declined: the visitor was shown the fixed answer listing what I know.";
-/** Production ends the turn on `about` with the fixed help answer and never
- *  hands the model a result; a headless session needs one, so it says so. */
-export const HELP_SHOWN = "Shown: the fixed help answer (who I am and what I can answer).";
 
 /** One call's answer as the model reads it. */
 export interface Answer {
@@ -58,7 +55,6 @@ export function session(today: string, empty: string[] = [], data: Data = evalDa
 	const ran: Ran[] = [];
 	let line = 0;
 	async function call(name: string, input: unknown): Promise<Answer> {
-		if (name === "about") return { text: HELP_SHOWN, isError: false };
 		if (name === DECLINE_TOOL.name) {
 			const r = DeclineInput.safeParse(input);
 			return r.success ? { text: DECLINED, isError: false } : { text: unfit(name), isError: true };

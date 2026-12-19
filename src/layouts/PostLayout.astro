@@ -14,8 +14,8 @@ import type { Post } from "../lib/posts";
 
 interface Props {
 	post: Post;
-	/** The post's chronological number, and how many there are. */
-	no: number;
+	/** The post's chronological number (null when unlisted), and how many there are. */
+	no: number | null;
 	total: number;
 	/** The older and newer posts, for the foot card. */
 	prev: Post | null;

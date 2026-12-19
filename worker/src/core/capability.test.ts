@@ -28,12 +28,13 @@ const all = async (g: AsyncGenerator<AskEvent>) => {
 
 describe("the registry's tool definitions", () => {
 	const tools = REGISTRY.tools(TODAY);
-	test("sorted by name, no extra properties; only about and decline strict", () => {
+	test("sorted by name, no extra properties; only decline strict; no about or profile", () => {
 		const names = tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
-		expect(names).toContain("about");
+		expect(names).not.toContain("about");
+		expect(names).not.toContain("profile");
 		for (const t of tools) {
-			expect("strict" in t && t.strict).toBe(t.name === "about" || t.name === "decline");
+			expect("strict" in t && t.strict).toBe(t.name === "decline");
 			expect(t.input_schema.additionalProperties).toBe(false);
 			expect(t.input_schema.$schema).toBeUndefined();
 			// Strict: every property is required, and none carries a default.
@@ -71,6 +72,9 @@ describe("dispatch", () => {
 		const back = REGISTRY.toolUse((u as { call: ToolCall }).call)!;
 		expect(REGISTRY.use(back.name, back.input, TODAY, "x")).toEqual(u);
 		expect(REGISTRY.toolUse({ name: "activity", input: {} })).toBeNull();
+		// Retired tools in an old transcript are left out of the replay.
+		expect(REGISTRY.toolUse({ name: "profile", input: { topic: "work" } })).toBeNull();
+		expect(REGISTRY.toolUse({ name: "about", input: {} })).toBeNull();
 	});
 	test("now and find go in as their source's capability call, and back", () => {
 		const cases: [string, Record<string, unknown>, ToolCall][] = [
@@ -185,7 +189,7 @@ describe("dispatch", () => {
 
 describe("suggestions", () => {
 	test("offered interleaved, help last, with stable ids", () => {
-		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["rides.lifetime", "music.now", "music.wrapped", "profile.work", "lifting.gym", "code.week", "movies.next", "softball.season", "posts.latest", "cursive.best", "rides.last_month", "help"]);
+		expect(REGISTRY.suggestions.map((s) => s.id)).toEqual(["rides.lifetime", "music.now", "music.wrapped", "lifting.gym", "code.week", "movies.next", "softball.season", "posts.latest", "about.work", "cursive.best", "rides.last_month", "help"]);
 	});
 	test("every suggestion id resolves to a fixed step, and every next id is a suggestion", () => {
 		for (const s of REGISTRY.suggestions) {
@@ -257,7 +261,7 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 		next: ["coffee.today"],
 	});
 	const reg = defineRegistry([coffee]);
-	expect(reg.tools(TODAY).map((t) => t.name)).toEqual(["about", "coffee", "decline"]);
+	expect(reg.tools(TODAY).map((t) => t.name)).toEqual(["coffee", "decline"]);
 	expect(reg.suggestions.map((s) => s.id)).toEqual(["coffee.today", "help"]);
 	const open = await all(opening(reg));
 	const heading = open.find((e) => e.type === "heading") as HeadingEvent;
@@ -282,7 +286,7 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 test("the site's opening and help copy, derived, read as before", async () => {
 	const open = await all(opening());
 	expect((open[1] as HeadingEvent).runs.map((r) => r.text).join("")).toBe(
-		"Hi, I'm an uploaded copy of Tristan. So far I know nine things about him: his bike rides, what he's listening to, who he is, how his lifting is going, how much he's been coding, the movies he sees, his softball team, what he's written and where he's eaten.",
+		"Hi, I'm an uploaded copy of Tristan. So far I know eight things about him: his bike rides, what he's listening to, how his lifting is going, how much he's been coding, the movies he sees, his softball team, what he's written and where he's eaten.",
 	);
 	const help = await all(ask("help", src, { today: TODAY }));
 	expect(help.map((e) => e.type)).toEqual(["start", "text", "widget", "suggest", "done"]);
@@ -292,7 +296,7 @@ test("the site's opening and help copy, derived, read as before", async () => {
 	expect(tree.tool).toBeUndefined();
 	expect(tree.data).not.toHaveProperty("missing");
 	expect(tree.text).toBe(
-		"What I know so far: rides, Bay Wheels trips, miles, best days; music, Spotify: now playing, top artists; about, work, home city, links; lifting, Hevy workouts, muscles, bests; code, GitHub activity and projects; movies, AMC tickets, seen and upcoming; softball, Volo seasons, games, record; writing, posts, essays, most read; places, restaurant reviews on Cursive; theme, page colors and prompt: presets, or describe a look. uploading · 9 things so far, plus the paint",
+		"What I know so far: rides, Bay Wheels trips, miles, best days; music, Spotify: now playing, top artists; lifting, Hevy workouts, muscles, bests; code, GitHub activity and projects; movies, AMC tickets, seen and upcoming; softball, Volo seasons, games, record; writing, posts, essays, most read; places, restaurant reviews on Cursive; theme, page colors and prompt: presets, or describe a look. uploading · 8 things so far, plus the paint",
 	);
 });
 
@@ -301,9 +305,9 @@ describe("the topics tree (help and the shrug)", () => {
 
 	test("every topic, in the registry's order, then the paint, which isn't counted", () => {
 		const d = data();
-		expect(d.items.map((i) => i.name)).toEqual(["rides", "music", "about", "lifting", "code", "movies", "softball", "writing", "places", "theme"]);
+		expect(d.items.map((i) => i.name)).toEqual(["rides", "music", "lifting", "code", "movies", "softball", "writing", "places", "theme"]);
 		expect(d.known).toBe(REGISTRY.topical.length);
-		expect(d.known).toBe(9);
+		expect(d.known).toBe(8);
 		expect(d.plus).toBe("the paint");
 		expect(d.items.at(-1)).toMatchObject({ name: "theme", emoji: "🎨", ask: "switch to night" });
 	});
@@ -361,7 +365,7 @@ describe("the topics tree (help and the shrug)", () => {
 			return ev.find((e) => e.type === "widget") as WidgetEvent;
 		};
 		const named = await shrugWith("favorite-color");
-		expect(named.data).toMatchObject({ missing: { slug: "favorite-color" }, known: 9 });
+		expect(named.data).toMatchObject({ missing: { slug: "favorite-color" }, known: 8 });
 		expect(named.text).toStartWith("404 favorite-color not found. That part of me hasn't uploaded yet. What I know so far: rides,");
 		const plain = await shrugWith("");
 		expect(plain.data).toMatchObject({ missing: {} });
@@ -388,7 +392,7 @@ describe("the topics tree (help and the shrug)", () => {
 });
 
 describe("what to offer next (registry next)", () => {
-	const PREFER = ["rides.lifetime", "music.now", "profile.work", "movies.next", "posts.latest"];
+	const PREFER = ["rides.lifetime", "music.now", "about.work", "movies.next", "posts.latest"];
 	const ran = (name: string, input: Record<string, unknown>) => [{ call: REGISTRY.call(name, input, TODAY)! }];
 	const labels = (r: { label: string }[]) => r.map((x) => x.label);
 	const topicOf = (label: string) => {
@@ -440,7 +444,7 @@ describe("what to offer next (registry next)", () => {
 	test("nothing run: the topics' questions in the preferred order; every offer is free", () => {
 		const first = REGISTRY.next([], TODAY, [], PREFER);
 		expect(first.map((n) => n.id)).toEqual(PREFER);
-		for (const r of [ran("rides", {}), ran("movies", { when: "recent" }), ran("profile", { topic: "work" }), ran("code", { measure: "contributions", period: "this_week" }), ran("lifting", { view: "today" })])
+		for (const r of [ran("rides", {}), ran("movies", { when: "recent" }), ran("writing", { question: "work", posts: ["about-me"] }), ran("code", { measure: "contributions", period: "this_week" }), ran("lifting", { view: "today" })])
 			for (const n of REGISTRY.next(r, TODAY, [], PREFER)) expect(REGISTRY.isSuggestion(n.label, TODAY)).toBe(true);
 	});
 });
@@ -465,7 +469,7 @@ test("the strict tools stay within the structured-output limits: ≤16 union par
 		}
 		for (const [k, v] of Object.entries(o)) if (k !== "properties") walk(v);
 	};
-	// Only the strict tools count toward the limits (about and decline, #254).
+	// Only the strict tools count toward the limits (decline, #254).
 	for (const t of REGISTRY.tools("2026-12-14")) if (t.strict) walk(t.input_schema);
 	expect(unions).toBeLessThanOrEqual(16);
 	expect(optional).toBeLessThanOrEqual(24);

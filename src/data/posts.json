@@ -1,6 +1,47 @@
 [
 	{
 		"kind": "txt",
+		"slug": "about-me",
+		"title": "About me",
+		"description": "Who I am, what I do and where to find me.",
+		"date": "2026-12-18",
+		"tags": [],
+		"url": "/txt/about-me/",
+		"unlisted": true,
+		"headings": [
+			"Work",
+			"Where I live",
+			"Where to find me",
+			"This chat"
+		],
+		"passages": [
+			{
+				"text": "I'm Tristan Timblin, a software engineer in San Francisco: a craftsman who builds things to be used, finding creativity through empathetic design."
+			},
+			{
+				"heading": "Work",
+				"anchor": "work",
+				"text": "I'm a software engineer, an American computer programmer and human-computer interaction engineer. I haven't uploaded where I work now."
+			},
+			{
+				"heading": "Where I live",
+				"anchor": "where-i-live",
+				"text": "I live in San Francisco."
+			},
+			{
+				"heading": "Where to find me",
+				"anchor": "where-to-find-me",
+				"text": "My site: tristantimblin.dev\nMy posts: tristantimblin.dev/txt\nAbout: tristantimblin.dev/about\nGitHub: github.com/tatimblin\nLinkedIn: linkedin.com/in/tristan-timblin\nBluesky: bsky.app/profile/tristantimblin.dev"
+			},
+			{
+				"heading": "This chat",
+				"anchor": "this-chat",
+				"text": "This is an uploaded copy of me, an AI that answers only from what my site publishes. More of me is still uploading."
+			}
+		]
+	},
+	{
+		"kind": "txt",
 		"slug": "subhumans",
 		"title": "Introducing sub-human: subagents, for humans",
 		"description": "Your teammates' Claudes, in the loop with yours.",

@@ -7,8 +7,9 @@ import { memoryLoader } from "../core/source";
 import type { PostEntry } from "@whois/domain/posts";
 import { unknownNames } from "../ai/grounding";
 import { readPosts } from "./quote";
-import { bestLine, writingText } from "./writing";
-import { readWriting, type WritingResult } from "../sources/posts-search";
+import { ABOUT_ME, bestLine, writingText } from "./writing";
+import { readWriting, searchPosts, type WritingResult } from "../sources/posts-search";
+import { contentsList } from "../sources/posts";
 
 const TODAY = "2026-12-12";
 const INDEX = readFileSync(new URL("../../../src/data/posts.json", import.meta.url), "utf8");
@@ -99,5 +100,38 @@ describe("writing", () => {
 		for await (const e of ask("what's your latest post about?", loader(), { today: TODAY })) ev.push(checkEvent(e));
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "writing", v: 1, data: { rows: [{ slug: "subhumans" }] } });
 		expect(ev.find((e) => e.type === "text")).toMatchObject({ by: "template" });
+	});
+});
+
+describe("the about-me post: unlisted, read by writing, never listed", () => {
+	const about = POSTS.find((e) => e.slug === ABOUT_ME)!;
+	test("in the index, marked unlisted, with no number; the jobs placeholders aren't in it", () => {
+		expect(about).toMatchObject({ unlisted: true, url: "/txt/about-me/" });
+		expect(about.number).toBeUndefined();
+		expect(JSON.stringify(about)).not.toMatch(/todo/i);
+		expect(contentsList(POSTS)).toContain("- about-me | unlisted | ");
+	});
+	test("no listing shows it: the latest, a search, the newest written post", () => {
+		expect(searchPosts(POSTS, { query: "", kind: "any", sort: "newest", limit: 5 }).hits.map((h) => h.entry.slug)).not.toContain(ABOUT_ME);
+		expect(searchPosts(POSTS, { query: "software engineer san francisco", kind: "any", sort: "relevance", limit: 5 }).hits.map((h) => h.entry.slug)).not.toContain(ABOUT_ME);
+		expect(searchPosts(POSTS, { query: "", kind: "any", sort: "newest", limit: 5 }).total).toBe(POSTS.length - 1);
+		expect(readWriting(POSTS, { question: "", posts: [] }).articles[0]!.entry.slug).not.toBe(ABOUT_ME);
+	});
+	test("'what do you do?' reads it, for free: his work, in his words, and nothing else", async () => {
+		const plan = REGISTRY.suggestion("what do you do?", TODAY);
+		expect(plan && "calls" in plan ? plan.calls : null).toEqual([{ name: "writing", input: { question: "software engineer", posts: [ABOUT_ME] } }]);
+		const ev: AskEvent[] = [];
+		for await (const e of ask("what do you do?", loader(), { today: TODAY })) ev.push(checkEvent(e));
+		const said = ev.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
+		expect(said).toBe("I'm a software engineer, an American computer programmer and human-computer interaction engineer.");
+		expect(said).not.toMatch(/todo/i);
+		expect(ev.find((e) => e.type === "tool" && e.state === "done")).toMatchObject({ name: "writing" });
+	});
+	test("its facts are what a reply about him may name: an invented employer isn't", async () => {
+		const o = await run("writing", { question: "jobs", posts: [ABOUT_ME] });
+		const facts = o.facts.map(String);
+		expect(unknownNames("I'm a software engineer in San Francisco; my code is at github.com/tatimblin.", facts)).toEqual([]);
+		expect(unknownNames("I work at Acme Robotics as a Staff Engineer.", facts)).toEqual(["Acme Robotics", "Staff Engineer"]);
+		expect(facts.join(" ")).not.toMatch(/todo/i);
 	});
 });

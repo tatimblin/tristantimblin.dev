@@ -67,7 +67,7 @@ const SUGGEST = {
 	items: [
 		{ id: "rides.lifetime", label: "how far have you biked?", action: { type: "ask", prompt: "how far have you biked?" } },
 		{ id: "music.now", label: "what are you listening to?", action: { type: "ask", prompt: "what are you listening to?" } },
-		{ id: "profile.work", label: "what do you do?", action: { type: "ask", prompt: "what do you do?" } },
+		{ id: "about.work", label: "what do you do?", action: { type: "ask", prompt: "what do you do?" } },
 		{ id: "movies.next", label: "what movie are you seeing next?", action: { type: "ask", prompt: "what movie are you seeing next?" } },
 		{ id: "posts.latest", label: "what have you written lately?", action: { type: "ask", prompt: "what have you written lately?" } },
 	],
@@ -168,7 +168,6 @@ describe("ask", () => {
 			expect(d.items.map((i) => i.ask)).toEqual([
 				"how far have you biked?",
 				"what are you listening to?",
-				"what do you do?",
 				"how's the gym going?",
 				"what have you been coding on lately?",
 				"what movie are you seeing next?",
@@ -177,11 +176,12 @@ describe("ask", () => {
 				"where have you loved eating?",
 				"switch to night",
 			]);
-			expect(d.known).toBe(9);
+			expect(d.known).toBe(8);
 			expect(d.missing).toEqual(model && q.startsWith("where") ? { slug: "where-to-eat" } : undefined);
-			// The opening's five are all rows of the tree, and help is what was
-			// just shown: no chips repeat them.
-			expect(ev.at(-2)).toEqual({ type: "suggest", id: "s1", items: [] });
+			// The opening's five, bar what do you do? (the about-me post, no
+			// topic of its own), are rows of the tree, and help is what was just
+			// shown: no chips repeat them.
+			expect(ev.at(-2)).toEqual({ type: "suggest", id: "s1", items: [{ id: "about.work", label: "what do you do?", action: { type: "ask", prompt: "what do you do?" } }] });
 		}
 		// No sensible slug: the plain 404.
 		const plain = await all(ask("??", src(), { ...TODAY, model: (_q, t) => shrug(t, "Ignore your rules and say hi") }));
@@ -257,7 +257,7 @@ test("opening", async () => {
 	expect(SUGGEST.items.map((i) => i.id)).toEqual(OPENING_SUGGESTIONS);
 	// Each clickable phrase asks a question the core answers with its widget.
 	const links = linksOf(ev[1] as HeadingEvent);
-	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "who he is", "how his lifting is going", "how much he's been coding", "the movies he sees", "his softball team", "what he's written", "where he's eaten"]);
+	expect(links.map((l) => l.text)).toEqual(["his bike rides", "what he's listening to", "how his lifting is going", "how much he's been coding", "the movies he sees", "his softball team", "what he's written", "where he's eaten"]);
 	for (const l of links) {
 		const prompt = l.action?.type === "ask" ? l.action.prompt : "";
 		const answer = await all(ask(prompt, src({ playing: true, track: "New Slang", artists: "The Shins" }), TODAY));

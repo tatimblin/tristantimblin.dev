@@ -15,10 +15,11 @@ import { test, expect } from "./fixtures/test";
  */
 const SITE = "https://tristantimblin.dev";
 
-/** The published posts' slugs, straight from the files. */
+/** The published, listed posts' slugs, straight from the files: an
+ *  unlisted post (about me) has a page and no place in the feed. */
 const published = readdirSync("src/content/txt")
 	.filter((f) => /\.mdx?$/.test(f))
-	.filter((f) => !/^draft:\s*true\s*$/m.test(readFileSync(`src/content/txt/${f}`, "utf8")))
+	.filter((f) => !/^(?:draft|unlisted):\s*true\s*$/m.test(readFileSync(`src/content/txt/${f}`, "utf8")))
 	.map((f) => f.replace(/\.mdx?$/, ""));
 /** Of those, the ones whose frontmatter opts into The Ergonomist. */
 const syndicated = readdirSync("src/content/txt")

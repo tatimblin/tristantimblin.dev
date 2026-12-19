@@ -112,7 +112,7 @@ export function assertionsOf(id: string, x: Expect, defs: ToolDef[], today: stri
 	const used = x.used === undefined ? [] : Array.isArray(x.used) ? x.used : [x.used];
 	const all = defs.map((d) => d.name);
 	x = { ...x, ...(Array.isArray(x.tools) ? { tools: x.tools.map((alt) => alt.map((m) => facing(m, today))) } : {}) };
-	if (x.tools === "none") out.push({ id: "no-tools", tool: all.filter((n) => n !== "about").map(mcp), called: false });
+	if (x.tools === "none") out.push({ id: "no-tools", tool: all.map(mcp), called: false });
 	else if (x.tools?.length === 1) {
 		// Every call of the one alternative.
 		for (const [i, m] of x.tools[0]!.entries()) {

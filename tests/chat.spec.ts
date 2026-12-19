@@ -28,10 +28,10 @@ const turns = (page: Page) => log(page).locator(".chat-turn");
 /** A widget's card: a figure named by its title. */
 const widget = (page: Page, title: string | RegExp = /^bay wheels/) => log(page).getByRole("figure", { name: title });
 
-/** The newest written post in the index. */
+/** The newest written post in the index (not the unlisted about-me post). */
 const latestPost = () => {
-	const index = JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { kind: string; slug: string; number: string; title: string; date: string; url: string }[];
-	return index.filter((e) => e.kind === "txt").sort((a, b) => (a.date < b.date ? 1 : -1))[0]!;
+	const index = JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { kind: string; slug: string; number: string; title: string; date: string; url: string; unlisted?: true }[];
+	return index.filter((e) => e.kind === "txt" && !e.unlisted).sort((a, b) => (a.date < b.date ? 1 : -1))[0]!;
 };
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -185,15 +185,15 @@ test.describe("/chat", () => {
 		expect(formBox!.y).toBeGreaterThanOrEqual(logBox!.y + logBox!.height);
 	});
 
-	test("the profile suggestion draws a list of facts with its links", async ({ page }) => {
+	test("'what do you do?' reads the unlisted about-me post: its line, linked to its page", async ({ page, request }) => {
 		await open(page);
 		await page.locator("#chat-suggest button", { hasText: "what do you do?" }).click();
-		const card = widget(page, "tristan · work");
+		const card = widget(page, "writing");
 		await expect(card).toBeVisible({ timeout: 15_000 });
-		await expect(card.getByRole("link", { name: /posts/ })).toHaveAttribute("href", "https://tristantimblin.dev/txt/");
-		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText("I'm a software engineer");
-		// A clicked suggestion moves the bar on: more about him first.
-		await expect(page.locator("#chat-suggest button").first()).toHaveText("who is tristan?");
+		await expect(turns(page).nth(0).locator(".chat-text").last()).toHaveText("I'm a software engineer, an American computer programmer and human-computer interaction engineer.");
+		const href = await card.getByRole("link").first().getAttribute("href");
+		expect(href).toMatch(/^\/chat\/about-me\/\?q=.+#work$/);
+		expect((await request.get("/txt/about-me/")).status()).toBe(200);
 	});
 
 	test("the posts suggestion lists the latest posts, each linking a page the site builds", async ({ page, request }) => {
@@ -430,12 +430,13 @@ test.describe("/chat", () => {
 		await expect(tree.locator(".chat-topics__404")).toHaveCount(0);
 		await expect(log(page).locator(".th")).toHaveCount(0);
 		const list = tree.getByRole("list", { name: "what I know so far" });
-		await expect(list.getByRole("listitem")).toHaveCount(10);
-		await expect(list.getByRole("button")).toHaveCount(10);
+		await expect(list.getByRole("listitem")).toHaveCount(9);
+		await expect(list.getByRole("button")).toHaveCount(9);
 		await expect(tree.locator(".chat-topics__name").first()).toHaveText("rides:");
-		await expect(tree.locator(".chat-topics__progress")).toContainText("uploading · 9 things so far, plus the paint");
-		// No chip repeats a row's question (the opening's five are all rows).
-		await expect(suggestBar(page).getByRole("button")).toHaveCount(0);
+		await expect(tree.locator(".chat-topics__progress")).toContainText("uploading · 8 things so far, plus the paint");
+		// No chip repeats a row's question: only "what do you do?", the
+		// opening's one that isn't a row (the about-me post has none).
+		await expect(suggestBar(page).getByRole("button")).toHaveText(["what do you do?"]);
 		// A screen reader hears the words, not the tree's drawing.
 		for (const sel of [".chat-topics__glyph", ".chat-topics__emoji", ".chat-topics__bar", ".chat-topics__root"])
 			for (const n of await tree.locator(sel).all()) await expect(n).toHaveAttribute("aria-hidden", "true");
@@ -1854,7 +1855,7 @@ test.describe("/chat", () => {
 		const card = (await res.json()) as { name: string; url: string; protocolVersion: string; skills: { id: string; tags: string[] }[] };
 		expect(card.protocolVersion).toBe("0.3.0");
 		expect(card.url).toMatch(/\/a2a$/);
-		expect(card.skills.map((s) => s.id)).toEqual(expect.arrayContaining(["rides", "now_playing", "profile", "set_theme"]));
+		expect(card.skills.map((s) => s.id)).toEqual(expect.arrayContaining(["rides", "now_playing", "writing", "set_theme"]));
 		expect(card.skills.find((s) => s.id === "set_theme")!.tags).toContain("write");
 	});
 });

@@ -133,7 +133,7 @@ function kindsOf(failed: CheckResult[], s: Session, wantsDecline: boolean, expec
 		else if (f.check.startsWith("widget") || f.check === "no_widget_text") k.add("wrong_args");
 		else k.add("wording");
 	}
-	if (!s.reply && !s.calls.some((c) => c.name === "decline" || c.name === "about")) k.add("no_reply");
+	if (!s.reply && !s.calls.some((c) => c.name === "decline")) k.add("no_reply");
 	return [...k];
 }
 
@@ -152,7 +152,7 @@ export async function gradeReport(r: AptitudeReport): Promise<Graded | null> {
 	for (const [i, call] of s.calls.entries()) {
 		const a = await tools.call(call.name, call.input);
 		if (a.ran) ran.push(a.ran);
-		if (call.name === "decline" || call.name === "about") continue;
+		if (call.name === "decline") continue;
 		// Graded as the capability call it ran: now and find as their source's.
 		const u = REGISTRY.use(call.name, call.input, today);
 		const parsed = u && "call" in u ? u.call : null;
@@ -165,8 +165,7 @@ export async function gradeReport(r: AptitudeReport): Promise<Graded | null> {
 		}),
 	);
 	const declined = s.calls.some((x) => x.name === "decline") && !lines.length;
-	const helped = s.calls.some((x) => x.name === "about") && !lines.length && !declined;
-	const used: Used = declined ? "decline" : helped ? "help" : "model";
+	const used: Used = declined ? "decline" : "model";
 	const view: TurnView = {
 		events: [],
 		text: used === "model" ? s.reply : "",

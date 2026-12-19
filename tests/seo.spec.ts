@@ -163,11 +163,11 @@ test("the sitemap dates the posts and the demos", async ({ request }) => {
 	const lastmod = new Map(
 		[...sitemap.matchAll(/<loc>([^<]+)<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?/g)].map(([, loc, mod]) => [loc!, mod]),
 	);
-	// Every published post and demo, each with a valid ISO instant.
+	// Every published, listed post and demo, each with a valid ISO instant.
 	const pages = (dir: string, base: string) =>
 		readdirSync(`src/content/${dir}`)
 			.filter((f) => /\.mdx?$/.test(f))
-			.filter((f) => !/^draft:\s*true\s*$/m.test(readFileSync(`src/content/${dir}/${f}`, "utf8")))
+			.filter((f) => !/^(?:draft|unlisted):\s*true\s*$/m.test(readFileSync(`src/content/${dir}/${f}`, "utf8")))
 			.map((f) => `https://tristantimblin.dev/${base}/${f.replace(/\.mdx?$/, "")}/`);
 	const dated = [...pages("txt", "txt"), ...pages("demos", "demo")];
 	expect(dated.length).toBeGreaterThan(2);
