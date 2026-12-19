@@ -1,7 +1,5 @@
 /**
- * A post's head: what PostLayout (/txt/<slug>/) and ChatArticleLayout (the
- * same post as a sheet over the chat, /chat/<slug>/) hand Layout's Seo. One
- * function, so the two pages never disagree about a post's card or dates.
+ * A post's head: what PostLayout (/txt/<slug>/) hands Layout's Seo.
  *
  * The social card: `image` when the post names one, else the hero, as one
  * JPEG at the source's size, the format every crawler reads. With neither,

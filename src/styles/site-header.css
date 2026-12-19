@@ -1,7 +1,7 @@
 /* THE SITE HEADER (SiteHeader.astro). A plain stylesheet every page loads
-   (Layout), not the component's scoped <style>: /chat's <main>, header and
-   all, is carried behind the writing tray onto a page that renders no
-   header, and must look the same there (src/chat/page.ts). */
+   (Layout), not the component's scoped <style>: the chat's <main>, header
+   and all, is carried behind the writing tray onto another page, and must
+   look the same there (src/chat/page.ts). */
 
 .site-header {
 	display: flex;

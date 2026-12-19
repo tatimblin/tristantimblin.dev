@@ -1201,5 +1201,4 @@ test("an unlisted post has a page but no place in any list", async ({ page, requ
 		expect(res.ok()).toBe(true);
 		expect(await res.text()).not.toContain("/txt/about-me/");
 	}
-	expect((await request.get("/chat/about-me/")).status()).toBe(200);
 });

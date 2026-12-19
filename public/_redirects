@@ -27,8 +27,14 @@
 /privacy /credits/ 301
 /privacy/ /credits/ 301
 
-# The chat became the home page. Exact paths only: the tray's /chat/<slug>/ and
-# /chat/writing/ still live under it. Cloudflare keeps the query string, so a
+# The chat became the home page. Cloudflare keeps the query string, so a
 # session link (/chat/?s=<id>) still opens its session.
 /chat / 301
 /chat/ / 301
+
+# The chat's tray reads the main site's pages: its index and posts moved from
+# /chat/ to /txt/. The index first: :slug would take it.
+/chat/writing /txt/ 301
+/chat/writing/ /txt/ 301
+/chat/:slug /txt/:slug/ 301
+/chat/:slug/ /txt/:slug/ 301

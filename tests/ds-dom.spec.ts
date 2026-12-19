@@ -76,6 +76,6 @@ test("a one-line quote card's runtime twin: one Blockquote, its footer a real li
 	const card = page.locator('[data-twin="quote-line"] [data-from=dom]').getByRole("figure", { name: quote.title });
 	await expect(card).toBeVisible();
 	await expect(card.locator("blockquote.ds-blockquote")).toHaveCount(1);
-	await expect(card.locator("blockquote footer a")).toHaveAttribute("href", `/chat/${quote.slug}/?q=${encodeURIComponent(quote.text)}#${quote.anchor}`);
+	await expect(card.locator("blockquote footer a")).toHaveAttribute("href", `/txt/${quote.slug}/?q=${encodeURIComponent(quote.text)}#${quote.anchor}`);
 	await expect(card.locator("blockquote footer a")).not.toHaveAttribute("target", /.+/);
 });

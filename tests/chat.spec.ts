@@ -61,6 +61,16 @@ const headerBar = (page: Page, scope: string) =>
 		return { pad: getComputedStyle(el).paddingTop, height: el.getBoundingClientRect().height, stated };
 	});
 
+/** Follows a link to `href` as a click on one would: the site's router
+ *  takes it, as it takes a card's. */
+const follow = (page: Page, href: string) =>
+	page.evaluate((href) => {
+		const a = Object.assign(document.createElement("a"), { href });
+		document.body.append(a);
+		a.click();
+		a.remove();
+	}, href);
+
 /** Events as the Worker's NDJSON body, each checked as the Worker checks
  *  it (checkEvent throws on one the protocol doesn't allow). */
 const ndjson = (events: object[]) => events.map((e) => encodeEvent(e as AskEvent)).join("");
@@ -208,7 +218,7 @@ test.describe("the chat (/)", () => {
 		await expect(card).toBeVisible({ timeout: 15_000 });
 		await expect(turns(page).nth(0).locator(".chat-text").last()).toHaveText("I'm a software engineer, an American computer programmer and human-computer interaction engineer.");
 		const href = await card.getByRole("link").first().getAttribute("href");
-		expect(href).toMatch(/^\/chat\/about-me\/\?q=.+#work-and-jobs$/);
+		expect(href).toMatch(/^\/txt\/about-me\/\?q=.+#work-and-jobs$/);
 		expect((await request.get("/txt/about-me/")).status()).toBe(200);
 	});
 
@@ -221,11 +231,11 @@ test.describe("the chat (/)", () => {
 		await expect(links).toHaveCount(3);
 		const index = JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { title: string; url: string }[];
 		for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute("href")!))) {
-			// A post opens in the sheet over the chat (/chat/<slug>/), a demo
+			// A post opens in the sheet over the chat (/txt/<slug>/), a demo
 			// on its own page.
-			const sheet = /^\/chat\/([a-z0-9-]+)\/$/.exec(href);
+			const sheet = /^\/txt\/[a-z0-9-]+\/$/.test(href);
 			if (!sheet) expect(new URL(href).origin).toBe("https://tristantimblin.dev");
-			const path = sheet ? `/txt/${sheet[1]}/` : new URL(href).pathname;
+			const path = sheet ? href : new URL(href).pathname;
 			expect(index.some((e) => e.url === path)).toBe(true);
 			// The same path on this build is a real page.
 			expect((await request.get(path)).status()).toBe(200);
@@ -245,24 +255,21 @@ test.describe("the chat (/)", () => {
 		await expect(card.locator("blockquote em")).not.toBeEmpty();
 		// The post's sheet over the chat, at its opening line.
 		const link = card.getByRole("link", { name: latest.title, exact: true });
-		await expect(link).toHaveAttribute("href", new RegExp(`^/chat/${latest.slug}/\\?q=.+`));
+		await expect(link).toHaveAttribute("href", new RegExp(`^/txt/${latest.slug}/\\?q=.+`));
 		await expect(link).not.toHaveAttribute("target", /.+/);
 		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText(`"${latest.title}" opens: "`);
 	});
 
 	test("every passage the chat can quote links to a section the built post has", async ({ request }) => {
-		const index = JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { url: string; slug: string; passages: { anchor?: string }[] }[];
+		const index = JSON.parse(readFileSync("src/data/posts.json", "utf8")) as { url: string; passages: { anchor?: string }[] }[];
 		let checked = 0;
 		for (const e of index) {
 			const anchors = [...new Set(e.passages.flatMap((p) => (p.anchor ? [p.anchor] : [])))];
 			if (!anchors.length) continue;
-			// The post's own page, and its sheet over the chat (/chat/<slug>/).
-			for (const url of e.url.startsWith("/txt/") ? [e.url, `/chat/${e.slug}/`] : [e.url]) {
-				const html = await (await request.get(url)).text();
-				for (const a of anchors) {
-					expect([url, a, html.includes(` id="${a}"`)]).toEqual([url, a, true]);
-					checked++;
-				}
+			const html = await (await request.get(e.url)).text();
+			for (const a of anchors) {
+				expect([e.url, a, html.includes(` id="${a}"`)]).toEqual([e.url, a, true]);
+				checked++;
 			}
 		}
 		expect(checked).toBeGreaterThan(10);
@@ -1114,11 +1121,11 @@ test.describe("the chat (/)", () => {
 		expect(await posts.text()).toBe(readFileSync("src/data/posts.json", "utf8"));
 	});
 
-	// READING A POST FROM A QUOTE CARD (src/chat/sheet.ts, page.ts,
-	// article.ts, ChatArticleLayout): the card's link is the post's sheet over
-	// the chat, /chat/<slug>/?q=<line>#<section>, a client-side swap that
-	// slides up over the chat (kept, dimmed, behind it); Back is the chat as
-	// left. The sheet is a page of its own: loaded directly it is the sheet.
+	// READING A POST FROM A QUOTE CARD (src/chat/sheet.ts, page.ts, tray.ts):
+	// the card's link is the post's own page, /txt/<slug>/?q=<line>#<section>,
+	// a client-side swap that dresses it as a sheet sliding up over the chat
+	// (kept, dimmed, behind it), the line marked; Back is the chat as left.
+	// Loaded directly, the same URL is the plain post.
 	test.describe("a quote card's post, as a sheet over the chat", () => {
 		/** A Worker answer: a writing card with a line of sub-human's How it's built, then
 		 *  words long enough to still be typing when the card is clicked. */
@@ -1129,8 +1136,8 @@ test.describe("the chat (/)", () => {
 			title: "writing",
 			rows: [{ title: POST, date: "2026-10-13", href: "https://tristantimblin.dev/txt/subhumans/#how-its-built", slug: "subhumans", anchor: "how-its-built", line: LINE }],
 		};
-		const SHEET = `/chat/subhumans/?q=${encodeURIComponent(LINE)}#how-its-built`;
-		const SHEET_URL = new RegExp(`/chat/subhumans/\\?q=${escapeRe(encodeURIComponent(LINE))}#how-its-built$`);
+		const SHEET = `/txt/subhumans/?q=${encodeURIComponent(LINE)}#how-its-built`;
+		const SHEET_URL = new RegExp(`/txt/subhumans/\\?q=${escapeRe(encodeURIComponent(LINE))}#how-its-built$`);
 		const answer = (words: string) => [
 			{ type: "start", v: 2, id: "m1" },
 			{ type: "tool", id: "c1", name: "quote", args: {}, state: "done" },
@@ -1145,6 +1152,12 @@ test.describe("the chat (/)", () => {
 		const marked = (page: Page) => page.evaluate(() => [...document.querySelectorAll("mark[data-chat-quote]")].map((m) => m.textContent).join("").replace(/\s+/g, " "));
 		const sheet = (page: Page) => page.locator("[data-sheet]");
 		const back = (page: Page) => page.getByRole("link", { name: "Back to the chat" });
+
+		/** Opens the chat, then follows a link to `href` from it, as a card's. */
+		async function fromChat(page: Page, href: string) {
+			await open(page);
+			await follow(page, href);
+		}
 
 		async function askForCard(page: Page, words = "That's the whole trick.") {
 			await stubWorker(page, answer(words));
@@ -1260,42 +1273,36 @@ test.describe("the chat (/)", () => {
 			await expect(turns(page).last().locator(".chat-text").last()).toHaveText(long);
 		});
 
-		test("loaded directly (or reloaded) the sheet is a page of its own: the line marked, the post's canonical, counted as the post; × goes to the chat", async ({ page }) => {
+		test("loaded directly (or reloaded) the link is the plain post: no sheet, no bar, nothing marked; on to the chat is no move down", async ({ page }) => {
 			await page.route(SSE, (route) => route.abort());
 			await page.goto(SHEET);
-			await expect(sheet(page)).toBeVisible();
-			await expect(page.locator("html")).toHaveAttribute("data-sheet-found", "found");
-			expect(await marked(page)).toBe(LINE);
-			await expect(page.locator("mark[data-chat-quote]").first()).toBeInViewport();
 			await expect(page.getByRole("heading", { level: 1 })).toContainText("sub-human");
+			await expect(sheet(page)).toHaveCount(0);
+			await expect(page.locator("[data-sheet-bar]")).toHaveCount(0);
+			await expect(page.locator("mark[data-chat-quote]")).toHaveCount(0);
+			expect(await page.locator(".post-page").evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("0px");
 			await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tristantimblin.dev/txt/subhumans/");
 			await expect(page.locator('meta[name="hit-path"]')).toHaveAttribute("content", "/txt/subhumans/");
 			await page.reload();
-			expect(await marked(page)).toBe(LINE);
-			await back(page).click();
+			await expect(sheet(page)).toHaveCount(0);
+			await follow(page, "/");
 			await expect(page).toHaveURL(HOME);
+			await expect(page.locator("html")).not.toHaveAttribute("data-sheet-motion", /.*/);
 			await expect(suggestBar(page).getByRole("button").first()).toBeVisible({ timeout: 15_000 });
 		});
 
 		test("a line cut in the middle is still marked, piece by piece; one not there still lands at its section", async ({ page }) => {
-			await page.goto(`/chat/subhumans/?q=${encodeURIComponent("It runs as a Claude Code hooks module … between sessions.")}#how-its-built`);
+			await fromChat(page, `/txt/subhumans/?q=${encodeURIComponent("It runs as a Claude Code hooks module … between sessions.")}#how-its-built`);
 			await expect(page.locator("html")).toHaveAttribute("data-sheet-found", "found");
 			expect(await marked(page)).toBe("It runs as a Claude Code hooks modulebetween sessions.");
-			await page.goto(`/chat/subhumans/?q=${encodeURIComponent("words this post never says anywhere")}#how-its-built`);
+			await page.keyboard.press("Escape");
+			await expect(page).toHaveURL(HOME);
+			await follow(page, `/txt/subhumans/?q=${encodeURIComponent("words this post never says anywhere")}#how-its-built`);
 			await expect(page.locator("html")).toHaveAttribute("data-sheet-found", "section");
 			await expect(page.locator("mark[data-chat-quote]")).toHaveCount(0);
 		});
 
-		test("/txt/<slug>/ is the plain post: no sheet, no bar", async ({ page }) => {
-			await page.goto("/txt/subhumans/#how-its-built");
-			await expect(sheet(page)).toHaveCount(0);
-			await expect(page.locator("[data-sheet-bar]")).toHaveCount(0);
-			await expect(page.getByRole("heading", { level: 1 })).toContainText("sub-human");
-			expect(await page.locator(".post-page").evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("0px");
-			await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tristantimblin.dev/txt/subhumans/");
-		});
-
-		test("the sheets are out of the sitemap", async ({ request }) => {
+		test("nothing under /chat/ is in the sitemap", async ({ request }) => {
 			const index = await (await request.get("/sitemap-index.xml")).text();
 			const maps = [...index.matchAll(/<loc>https:\/\/tristantimblin\.dev(\/[^<]+)<\/loc>/g)].map((m) => m[1]!);
 			expect(maps.length).toBeGreaterThan(0);
@@ -1342,28 +1349,23 @@ test.describe("the chat (/)", () => {
 			expect(await page.locator("[data-sheet-scroll]").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 		});
 	});
-	// THE WRITING TRAY (ChatTrayLayout, src/chat/sheet.ts, tray.ts, page.ts):
-	// closed, nothing of it shows on /chat; open, the index (/chat/writing/)
-	// and the posts picked from it swap inside it; closed again, it goes back
-	// down off the screen, the chat as left.
+	// THE WRITING TRAY (src/chat/sheet.ts, tray.ts, page.ts): closed, nothing
+	// of it shows on the chat; open, the index (/txt/) and the posts picked
+	// from it swap inside it; closed again, it goes back down off the
+	// screen, the chat as left.
 	test.describe("the writing tray", () => {
 		const peekLink = (page: Page) => page.getByRole("link", { name: /^Open the writing/ });
 		/** A link to the index, followed: the site's router takes it as it
-		 *  takes a quote card's. /chat no longer shows one of its own. */
-		const toIndex = (page: Page) =>
-			page.evaluate((href) => {
-				const a = Object.assign(document.createElement("a"), { href });
-				document.body.append(a);
-				a.click();
-				a.remove();
-			}, "/chat/writing/");
+		 *  takes a quote card's. */
+		const toIndex = (page: Page) => follow(page, "/txt/");
 		/** Back on the chat, the tray closed: no sheet, the prompt line there. */
 		const closed = async (page: Page) => {
 			await expect(sheet(page)).toHaveCount(0);
 			await expect(page.locator("#chat-form")).toBeVisible();
 		};
 		const sheet = (page: Page) => page.locator("[data-sheet]");
-		const rows = (page: Page) => page.locator("[data-writing-row]");
+		/** The index's most-read posts (TopPosts): plain links to posts. */
+		const rows = (page: Page) => page.locator("[data-sheet] .top-post a[href]");
 		const motion = (page: Page) => page.locator("html");
 		const keep = (page: Page) => page.evaluate(() => ((window as unknown as { __kept: boolean }).__kept = true));
 		const kept = (page: Page) => page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept === true);
@@ -1379,7 +1381,6 @@ test.describe("the chat (/)", () => {
 				await page.setViewportSize({ width, height: 844 });
 				await open(page);
 				await expect(peekLink(page)).toHaveCount(0);
-				await expect(page.locator('a[href="/chat/writing/"]')).toHaveCount(0);
 				expect(await page.locator(".chat-page").evaluate((el) => getComputedStyle(el).paddingBottom)).toBe("0px");
 				// Only its origin, an unseen line at the foot that the open tray rises from.
 				const origin = page.locator("[data-tray-origin]");
@@ -1389,46 +1390,48 @@ test.describe("the chat (/)", () => {
 			}
 		});
 
-		test("open → the index; pick → the post's sheet, as a quote card opens it; Back → the chat as left", async ({ page }) => {
+		test("open → the index; pick → the post, in the same sheet; Back → the index, then the chat as left", async ({ page }) => {
 			await open(page);
 			const before = await log(page).innerHTML();
 			const bar = await headerBar(page, ".chat-page");
 			await keep(page);
 			await toIndex(page);
-			await expect(page).toHaveURL(/\/chat\/writing\/$/);
+			await expect(page).toHaveURL(/\/txt\/$/);
 			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "up");
 			await expect(sheet(page)).toBeVisible();
-			await expect(page.getByRole("heading", { level: 1, name: "Writing" })).toBeVisible();
-			// Every post, newest first, numbered, each a link into the tray.
-			const n = await rows(page).count();
-			expect(n).toBeGreaterThan(1);
-			const latest = latestPost();
-			await expect(rows(page).first()).toHaveAttribute("href", `/chat/${latest.slug}/`);
-			await expect(rows(page).first()).toContainText(latest.title);
-			await expect(rows(page).first()).toContainText(`txt / ${String(n).padStart(3, "0")}`);
-			// The chat stays behind it, kept and inert.
+			// The site's own index, in the sheet: its heading and its stack,
+			// not its header or footer (the sheet's bar stands in for them).
+			await expect(sheet(page).getByRole("heading", { level: 1, name: "Writing" })).toBeVisible();
+			await expect(sheet(page).locator("[data-stack]")).toBeVisible();
+			await expect(sheet(page).locator(".site-header, .site-footer")).toHaveCount(0);
+			await expect(rows(page).first()).toHaveAttribute("href", /^\/txt\/[a-z0-9-]+\/$/);
+			// The chat stays behind it, kept and inert, its look on <html>.
 			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(1);
+			await expect(page.locator("html")).toHaveAttribute("data-look", "light");
 			expect(await kept(page)).toBe(true);
-			// Its header styled as it was: no page here renders one of its own.
+			// Its header styled as it was.
 			expect(await headerBar(page, "[data-sheet-backdrop]")).toEqual(bar);
 			expect(bar.pad).toBe("16px");
 
 			await rows(page).nth(1).click();
-			await expect(page).toHaveURL(/\/chat\/[a-z0-9-]+\/$/);
+			await expect(page).toHaveURL(/\/txt\/[a-z0-9-]+\/$/);
 			await expect(motion(page)).not.toHaveAttribute("data-sheet-motion", /.*/);
 			await expect(sheet(page)).toHaveCount(1);
-			await expect(page.locator(".post__prose")).toBeVisible();
-			// The quote card's sheet: no way back to the index, the chat behind.
-			await expect(page.getByRole("link", { name: "Back to the writing" })).toHaveCount(0);
+			await expect(sheet(page).locator(".post__prose")).toBeVisible();
 			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(1);
 			expect(await kept(page)).toBe(true);
 
-			// The post replaced the index: Back is the chat.
+			// Back: the index, still in the sheet; Back again: the chat.
+			await page.goBack();
+			await expect(page).toHaveURL(/\/txt\/$/);
+			await expect(sheet(page)).toHaveCount(1);
+			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(1);
 			await page.goBack();
 			await expect(page).toHaveURL(HOME);
 			await expect(motion(page)).toHaveAttribute("data-sheet-motion", "down");
 			await expect(sheet(page)).toHaveCount(0);
 			await closed(page);
+			await expect(page.locator("html")).toHaveAttribute("data-look", "light");
 			expect(await kept(page)).toBe(true);
 			expect(await log(page).innerHTML()).toBe(before);
 		});
@@ -1437,7 +1440,7 @@ test.describe("the chat (/)", () => {
 			await open(page);
 			await keep(page);
 			await toIndex(page);
-			await expect(page).toHaveURL(/\/chat\/writing\/$/);
+			await expect(page).toHaveURL(/\/txt\/$/);
 			await rows(page).first().click();
 			await expect(page.locator(".post__prose")).toBeVisible();
 			await page.getByRole("link", { name: "Back to the chat" }).click();
@@ -1504,17 +1507,12 @@ test.describe("the chat (/)", () => {
 			await closed(page);
 		});
 
-		test("loaded directly: the index over the chat's ground, canonical to /txt/, counted as /txt/; × goes to the chat", async ({ page }) => {
-			await page.route(SSE, (route) => route.abort());
-			await page.goto("/chat/writing/");
-			await expect(sheet(page)).toBeVisible();
-			await expect(rows(page).first()).toBeVisible();
-			await expect(page.locator("[data-sheet-backdrop] .chat-page")).toHaveCount(0);
-			await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tristantimblin.dev/txt/");
+		test("/txt/ loaded directly is the plain index: no sheet, its own header", async ({ page }) => {
+			await page.goto("/txt/");
+			await expect(page.locator("[data-stack]")).toBeVisible();
+			await expect(sheet(page)).toHaveCount(0);
+			await expect(page.locator(".site-header")).toBeVisible();
 			await expect(page.locator('meta[name="hit-path"]')).toHaveAttribute("content", "/txt/");
-			await page.getByRole("link", { name: "Back to the chat" }).click();
-			await expect(page).toHaveURL(HOME);
-			await expect(suggestBar(page).getByRole("button").first()).toBeVisible({ timeout: 15_000 });
 		});
 
 		test("reduced motion: the tray opens and closes, without moving", async ({ page }) => {
