@@ -23,6 +23,8 @@
 	--whisper-line: #34312c;
 	--whisper-blend: screen;
 	--whisper-art-blend: normal;
+	--whisper-art-show: 0.35;
+	--whisper-art-dim: 0.92;
 
 	/* SURFACES. */
 	--background: #151412;

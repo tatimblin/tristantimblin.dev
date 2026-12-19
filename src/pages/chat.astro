@@ -5,7 +5,7 @@
 // worker/README.md. The shell and the CSS are ChatLayout's (src/chat/chat.css);
 // the client is src/chat/client.ts. The look (paper, night, sky, matcha) is
 // data-preset on <html>, set by the set_theme tool through the session.
-import { Picture } from "astro:assets";
+import { getImage, Picture } from "astro:assets";
 import Heading from "@whois/design-system/Heading";
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import ChatLayout from "../layouts/ChatLayout.astro";
@@ -15,12 +15,18 @@ import chatOpening from "../data/chat-opening.json";
 // that cut them are kept outside the repo). One shows a day: all are in the
 // page, hidden but one, and the script under the button picks. Served as
 // AVIF (WebP the fallback) at 1x and 2x of a 200px-wide box; the 600px PNGs
-// are only the sources. Lazy, so only the one shown is fetched.
+// are only the sources. Lazy, so only the one shown is fetched. Each
+// has a paper mask, how much of each pixel is unpainted paper, through
+// which a dark page shows (chat.css .chat-art::after); the paper is
+// levelled to white and the mask made by scripts kept with the masters.
 import FIRST from "../assets/art/first-watercolor.png";
+import FIRST_PAPER from "../assets/art/first-watercolor-paper.png";
 import SECOND from "../assets/art/second-watercolor.png";
+import SECOND_PAPER from "../assets/art/second-watercolor-paper.png";
+const paper = async (src: ImageMetadata) => (await getImage({ src, width: 200, format: "webp", quality: 50 })).src;
 const PAINTINGS = [
-	{ id: "first-watercolor", src: FIRST },
-	{ id: "second-watercolor", src: SECOND },
+	{ id: "first-watercolor", src: FIRST, paper: await paper(FIRST_PAPER) },
+	{ id: "second-watercolor", src: SECOND, paper: await paper(SECOND_PAPER) },
 ];
 import "@whois/wobble-text/styles.css";
 
@@ -44,7 +50,7 @@ const STICKERS = JSON.stringify(chatOpening.stickers);
 			<header class="chat-intro">
 				<button type="button" class="chat-art" data-chat-art aria-label="Ask a question">
 					{PAINTINGS.map((p, i) => (
-						<Picture src={p.src} width={200} densities={[1, 2]} quality={50} formats={["avif"]} fallbackFormat="webp" alt="" loading="lazy" decoding="async" pictureAttributes={{ "data-painting": p.id, hidden: i > 0 }} />
+						<Picture src={p.src} width={200} densities={[1, 2]} quality={50} formats={["avif"]} fallbackFormat="webp" alt="" loading="lazy" decoding="async" pictureAttributes={{ "data-painting": p.id, "data-paper": p.paper, hidden: i > 0 }} />
 					))}
 				</button>
 				<!-- Today's painting: one a day, by the date in San Francisco,
@@ -57,8 +63,10 @@ const STICKERS = JSON.stringify(chatOpening.stickers);
 						const all = document.querySelectorAll("[data-chat-art] picture");
 						const day = Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format()) / 864e5;
 						all.forEach((p, i) => (p.hidden = i !== day % all.length));
-						const img = all[day % all.length]?.querySelector("img");
+						const pick = all[day % all.length];
+						const img = pick?.querySelector("img");
 						if (img) img.loading = "eager";
+						if (pick) pick.parentElement.style.setProperty("--paper", `url("${pick.dataset.paper}")`);
 					}
 				</script>
 				<Heading as="h1" size={3} class="chat-title"><wobble-text scale="5" speed="0.3">Tristan &amp; other stories</wobble-text></Heading>
