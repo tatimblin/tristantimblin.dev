@@ -76,6 +76,9 @@ export const nowPlaying = defineCapability({
 	tree: { name: "music", emoji: "🎧", brief: "Spotify: now playing, top artists" },
 	description: "What Tristan is playing on Spotify right now, or the last thing he played.",
 	input: z.object({}).strict(),
+	// Its one view is `now(music)`.
+	tool: false,
+	verbs: { now: { answers: "what he's playing on Spotify right now, or the last thing he played", example: "what are you listening to?", in: () => ({}), out: () => ({}) } },
 	// Track, artist and album names come from Spotify, not from Tristan.
 	trust: "third-party",
 	sources: [spotify, musicHistory],

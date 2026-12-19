@@ -124,8 +124,11 @@ describe("now_playing", () => {
 		expect(o.text).toBe("I can't hear my music right now: the Spotify feed didn't answer.");
 		expect(o.widgets).toEqual([]);
 	});
-	test("a strict tool with no input: anything passed is refused", () => {
-		expect(REGISTRY.tools(TODAY).find((t) => t.name === "now_playing")!.input_schema).toMatchObject({ properties: {}, additionalProperties: false });
+	test("no tool of its own: the model asks now(music), and nothing more", () => {
+		expect(REGISTRY.tools(TODAY).map((t) => t.name)).not.toContain("now_playing");
+		expect(REGISTRY.use("now_playing", {}, TODAY)).toBeNull();
+		expect(REGISTRY.use("now", { source: "music" }, TODAY)).toEqual({ call: { name: "now_playing", input: {} } });
 		for (const bad of [{ x: 1 }, { track: "New Slang" }]) expect(REGISTRY.call("now_playing", bad, TODAY)).toBeNull();
+		expect(REGISTRY.use("now", { source: "music", track: "New Slang" }, TODAY)).toMatchObject({ error: expect.any(String) });
 	});
 });

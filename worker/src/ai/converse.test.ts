@@ -618,7 +618,7 @@ describe("profile, decline and follow-ups", () => {
 			expect(suggested(ev).slice(0, next.length)).toEqual(next);
 			expect(suggested(ev)).toHaveLength(5);
 		}
-		const music = await run("music?", [{ content: [use("now_playing", {})] }, { content: [] }]);
+		const music = await run("music?", [{ content: [use("now", { source: "music" })] }, { content: [] }]);
 		// Music has no deeper questions: all of them lead elsewhere.
 		expect(suggested(music.ev)).toEqual(["what did you listen to this year?", "how far have you biked?", "what do you do?", "what movie are you seeing next?", "what have you written lately?"]);
 		// Every follow-up is free: asked, it skips the model.
@@ -649,7 +649,7 @@ describe("profile, decline and follow-ups", () => {
 		const base = request(TODAY);
 		const names = base.tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
-		expect(names).toEqual([...REGISTRY.capabilities.map((c) => c.name), "about", "decline"].sort());
+		expect(names).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "about", "decline"].sort());
 		for (const { fake } of turns)
 			for (const sent of fake.sent) {
 				expect(JSON.stringify(sent.tools)).toBe(JSON.stringify(base.tools));

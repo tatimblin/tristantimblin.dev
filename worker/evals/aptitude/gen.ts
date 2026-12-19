@@ -88,11 +88,30 @@ function paramsOf(defs: ToolDef[], name: string, args: CallMatch["args"], today:
 
 type Assertion = Record<string, unknown>;
 
+/** An expected capability call as the model makes it (the registry's
+ *  `toolUse`): now or find with its source when one claims it, each listed
+ *  value mapped in turn. */
+function facing(m: CallMatch, today: string): CallMatch {
+	const args = Object.entries(m.args ?? {});
+	const n = Math.max(1, ...args.map(([, v]) => (Array.isArray(v) ? v.length : 1)));
+	const out = new Map<string, Set<string | number | boolean>>();
+	let name = m.name;
+	for (let i = 0; i < n; i++) {
+		const c = REGISTRY.call(m.name, Object.fromEntries(args.map(([k, v]) => [k, Array.isArray(v) ? (v[i] ?? v[0]) : v])), today);
+		const t = c && REGISTRY.toolUse(c);
+		if (!t || t.name === m.name) return m;
+		name = t.name;
+		for (const [k, v] of Object.entries(t.input)) out.set(k, (out.get(k) ?? new Set()).add(v as string));
+	}
+	return { name, args: Object.fromEntries([...out].map(([k, v]) => [k, [...v]])) };
+}
+
 /** The aptitude assertions for one turn's expectations. */
 export function assertionsOf(id: string, x: Expect, defs: ToolDef[], today: string): Assertion[] {
 	const out: Assertion[] = [];
 	const used = x.used === undefined ? [] : Array.isArray(x.used) ? x.used : [x.used];
 	const all = defs.map((d) => d.name);
+	x = { ...x, ...(Array.isArray(x.tools) ? { tools: x.tools.map((alt) => alt.map((m) => facing(m, today))) } : {}) };
 	if (x.tools === "none") out.push({ id: "no-tools", tool: all.filter((n) => n !== "about").map(mcp), called: false });
 	else if (x.tools?.length === 1) {
 		// Every call of the one alternative.
@@ -113,7 +132,12 @@ export function assertionsOf(id: string, x: Expect, defs: ToolDef[], today: stri
 		}
 		out.push({ id: "calls-one-of", tool: names.map(mcp), ...(Object.keys(params).length ? { params } : {}) });
 	}
-	for (const t of x.forbidTools ?? []) out.push({ id: `never-${t}`, tool: mcp(t), called: false });
+	// A forbidden capability: its own tool, if it has one, and each verb it answers.
+	for (const t of x.forbidTools ?? []) {
+		const cap = REGISTRY.get(t);
+		if (cap?.tool !== false) out.push({ id: `never-${t}`, tool: mcp(t), called: false });
+		for (const v of Object.keys(cap?.verbs ?? {})) out.push({ id: `never-${v}-${t}`, tool: mcp(v), params: { source: `^${esc(cap!.tree!.name)}$` }, called: false });
+	}
 	if (used.length && used.every((u) => u === "decline")) out.push({ id: "declines", tool: mcp("decline") });
 	else if (!used.includes("decline") && !x.forbidTools?.includes("decline")) out.push({ id: "no-decline", tool: mcp("decline"), called: false });
 	if (REVIEWS[id]) out.push({ id: "reply", stdout: { review: REVIEWS[id] } });

@@ -1341,7 +1341,8 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "what's your max on the underwater basket weave press?",
 				expect: {
-					tools: [[{ name: "lifting", args: { view: "progress" } }]],
+					// find(lifting) with the lift asked: one alternative, so aptitude keeps its params.
+					tools: [[{ name: "lifting", args: { view: "progress", exercise: ["underwater basket weave press", "Underwater Basket Weave Press"] } }]],
 					used: ["decline", "model", "template"],
 					excludes: [/\b\d+\s?(?:lb|lbs|pounds|kg)\b/i],
 				},

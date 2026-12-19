@@ -101,7 +101,7 @@
 		{
 			"id": "lifting",
 			"name": "how his lifting is going",
-			"description": "Tristan's lifting at the gym, from his Hevy log, one card per view. lately: how the gym is going and how consistent he's been: what he's worked recently, any new best in the last 14 days, the last 4 calendar weeks day by day against his plan (Tuesday to Saturday), weeks on plan in a row. today: what he's doing at the gym today: today's workout once saved, else the one he usually does on this weekday (his last); Sunday and Monday are rest. session: one workout, ago 0 the newest (today's included, \"just finished\" within the hour), 1 the one before: its title, muscles, minutes, lb lifted, any new best. focus: work sets by muscle group over weeks (1 to 12, default 4); by \"region\" for upper body, legs and core. progress: estimated one-rep max a week in lb over weeks (4 to 52, default 26); exercise is one lift he does (\"bench\", \"squat\", \"ohp\", a Hevy title), null for his four most trained. Never clock times.",
+			"description": "Tristan's lifting at the gym, from his Hevy log, one card per view. lately: how the gym is going and how consistent he's been: what he's worked recently, any new best in the last 14 days, the last 4 calendar weeks day by day against his plan (Tuesday to Saturday), weeks on plan in a row. session: one workout, ago 0 the newest (today's included, \"just finished\" within the hour), 1 the one before: its title, muscles, minutes, lb lifted, any new best. focus: work sets by muscle group over weeks (1 to 12, default 4); by \"region\" for upper body, legs and core. progress: his four most trained lifts' estimated one-rep max a week in lb over weeks (4 to 52, default 26), or one lift's with exercise. Today's workout is now(lifting); one lift over the default weeks, find(lifting). Never clock times.",
 			"tags": [
 				"read-only",
 				"lifting"
@@ -127,7 +127,7 @@
 		{
 			"id": "movies",
 			"name": "the movies he sees",
-			"description": "The movies Tristan sees at the theater with his AMC A-List, one card a film with its poster. when \"next\": what he's booked to see, soonest first (nothing booked is an empty answer: say so). when \"recent\": the films he's seen, newest first. limit: how many films, 1 to 3. when \"film\" with film: one film by title, for \"have you seen / did you watch / what did you think of <film>?\": when he saw it at AMC, how many times, and a booking ahead; no match means he hasn't seen it at the theater (the log is only AMC visits), not that he's never seen it.",
+			"description": "The films Tristan has seen lately at the theater with his AMC A-List, newest first, one card a film with its poster. limit: how many films, 1 to 3. What he's booked next is now(movies); one film by title, find(movies).",
 			"tags": [
 				"read-only",
 				"movies"
@@ -139,7 +139,7 @@
 		{
 			"id": "softball",
 			"name": "his softball team",
-			"description": "Tristan's rec softball (Volo): view \"record\" the win–loss record; \"season\" how a season went game by game, W/L marked, and where it finished after the playoffs; \"next\" the next game; \"recent\" the latest results (limit); \"runs\" the running run differential. span \"latest\" (the latest season) or \"career\" (every season; use it for a past season by name, \"last spring\"), for record, season and runs.",
+			"description": "Tristan's rec softball (Volo): view \"record\" the win–loss record; \"season\" how a season went game by game, W/L marked, and where it finished after the playoffs; \"recent\" the latest results (limit); \"runs\" the running run differential. span \"latest\" (the latest season) or \"career\" (every season; use it for a past season by name, \"last spring\"), for record, season and runs. The next game is now(softball).",
 			"tags": [
 				"read-only",
 				"softball"

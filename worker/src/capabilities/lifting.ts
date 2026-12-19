@@ -1,5 +1,6 @@
 // Tristan's lifting, from his Hevy log through the Data Worker's hevy tools
-// (src/sources/hevy.ts): one tool, `lifting({ view, … })`, five views.
+// (src/sources/hevy.ts): one tool, `lifting({ view, … })`, five views (today
+// is the model's `now(lifting)`, one exercise's progress `find(lifting)`).
 //
 //   lately    how the gym is going and how consistent: the homepage's figure and the last 4 weeks (body@1, calendar@1)
 //   today     what he's doing at the gym today: today's workout once saved, else that weekday's usual (body@1)
@@ -529,21 +530,41 @@ const QUESTIONS: Q[] = [Q_LATELY, Q_CONSISTENT, Q_ROUTINE, Q_WORKOUT, Q_FOCUS, Q
 /** "what's your bench?", "what is your ohp", "what's your overhead press max?". */
 const LIFT_ASKED = /^what(?:'s| is) your (bench|squat|deadlift|ohp|overhead press)(?: max)?$/i;
 
+const LiftingInput = z
+	.object({
+		view: z.enum(VIEWS),
+		exercise: z.string().min(1).max(60).nullable().default(null).describe("progress only: one lift by name, with weeks; null for his main lifts."),
+		weeks: z.number().int().min(1).max(52).nullable().default(null).describe("focus 1 to 12, progress 4 to 52; null for the default."),
+		ago: z.number().int().min(0).max(30).nullable().default(null).describe("session only: 0 or null the newest workout, 1 the one before."),
+		by: z.enum(["group", "region"]).nullable().default(null).describe('focus only: "region" for upper body, legs and core; null for muscle groups.'),
+	})
+	.strict();
+
 export const lifting = defineCapability({
 	name: "lifting",
 	topic: "how his lifting is going",
 	hint: "how my lifting is going",
 	tree: { name: "lifting", emoji: "🏋️", brief: "Hevy workouts, muscles, bests" },
-	description: `Tristan's lifting at the gym, from his Hevy log, one card per view. lately: how the gym is going and how consistent he's been: what he's worked recently, any new best in the last 14 days, the last 4 calendar weeks day by day against his plan (${PLAN}), weeks on plan in a row. today: what he's doing at the gym today: today's workout once saved, else the one he usually does on this weekday (his last); Sunday and Monday are rest. session: one workout, ago 0 the newest (today's included, "just finished" within the hour), 1 the one before: its title, muscles, minutes, lb lifted, any new best. focus: work sets by muscle group over weeks (1 to 12, default 4); by "region" for upper body, legs and core. progress: estimated one-rep max a week in lb over weeks (4 to 52, default 26); exercise is one lift he does ("bench", "squat", "ohp", a Hevy title), null for his four most trained. Never clock times.`,
-	input: z
-		.object({
-			view: z.enum(VIEWS).describe('"lately" (how it\'s going, consistency), "today" (today\'s workout or the usual), "session" (one workout), "focus" (what he trains) or "progress" (estimated max by week).'),
-			exercise: z.string().min(1).max(60).nullable().default(null).describe("progress only: one lift by name; null for his main lifts."),
-			weeks: z.number().int().min(1).max(52).nullable().default(null).describe("focus 1 to 12, progress 4 to 52; null for the default."),
-			ago: z.number().int().min(0).max(30).nullable().default(null).describe("session only: 0 or null the newest workout, 1 the one before."),
-			by: z.enum(["group", "region"]).nullable().default(null).describe('focus only: "region" for upper body, legs and core; null for muscle groups.'),
-		})
-		.strict(),
+	description: `Tristan's lifting at the gym, from his Hevy log, one card per view. lately: how the gym is going and how consistent he's been: what he's worked recently, any new best in the last 14 days, the last 4 calendar weeks day by day against his plan (${PLAN}), weeks on plan in a row. session: one workout, ago 0 the newest (today's included, "just finished" within the hour), 1 the one before: its title, muscles, minutes, lb lifted, any new best. focus: work sets by muscle group over weeks (1 to 12, default 4); by "region" for upper body, legs and core. progress: his four most trained lifts' estimated one-rep max a week in lb over weeks (4 to 52, default 26), or one lift's with exercise. Today's workout is now(lifting); one lift over the default weeks, find(lifting). Never clock times.`,
+	input: LiftingInput,
+	// today is now(lifting), one lift's progress over the default weeks find(lifting).
+	tool: LiftingInput.extend({
+		view: z.enum(VIEWS.filter((v) => v !== "today") as [View, ...View[]]).describe('"lately" (how it\'s going, consistency), "session" (one workout), "focus" (what he trains) or "progress" (his main lifts\' estimated max by week).'),
+	}),
+	verbs: {
+		now: {
+			answers: "what he's doing at the gym today: today's workout once saved, else the one he usually does on this weekday; Sunday and Monday are rest",
+			example: "what are you training today?",
+			in: () => ({ view: "today" as const }),
+			out: (q) => (q.view === "today" ? {} : null),
+		},
+		find: {
+			answers: 'one lift he does ("bench", "squat", "ohp", a Hevy title): its estimated one-rep max a week in lb over 26 weeks',
+			example: "what's your bench?",
+			in: ({ query }) => ({ view: "progress" as const, exercise: query }),
+			out: (q) => (q.view === "progress" && q.exercise && q.weeks === null ? { query: q.exercise } : null),
+		},
+	},
 	trust: "own",
 	sources: [hevyMuscles, hevySession, hevyLately, hevyProgress],
 	run: (input, ctx) => run(input, ctx),
