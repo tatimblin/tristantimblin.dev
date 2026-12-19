@@ -30,7 +30,6 @@ test("the tools are strict, the month a string the schema doesn't pattern", () =
 	const all = tools(TODAY);
 	// Every capability's with a tool of its own, the verbs and decline, sorted so the bytes are stable.
 	expect(all.map((t) => t.name)).toEqual([...REGISTRY.capabilities.filter((c) => c.tool !== false).map((c) => c.name), "now", "find", "list", "stats", "decline"].sort());
-	for (const t of all) expect("strict" in t && t.strict).toBe(["decline", "find", "list", "now", "stats"].includes(t.name));
 	const tool = (name: string) => all.find((t) => t.name === name) as Anthropic.Beta.BetaTool;
 	const [decline, music, posts, quote, stats, writing] = ["decline", "now", "posts", "quote", "stats", "writing"].map(tool) as [
 		Anthropic.Beta.BetaTool,

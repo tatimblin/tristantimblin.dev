@@ -470,7 +470,7 @@ export const codeCap = defineCapability({
 	verbs: {
 		stats: {
 			answers:
-				'GitHub contributions (private repositories counted) or active_days "total" over a week or 30 days (not this_year), with the busiest day; by day the calendar weeks day by day, how consistent, and his streak (null: 4 weeks); contributions by week, the busiest week (null: the last year); languages "total", his public commits by language (null: the last year). A period the view cannot span gives its usual',
+				'GitHub contributions (private repositories counted) or active_days "total" over a week or 30 days (not this_year), with the busiest day; by day the calendar weeks day by day, how consistent, and his streak (no period: 4 weeks); contributions by week, the busiest week (no period: the last year); languages "total", his public commits by language (no period: the last year). A period the view cannot span gives its usual',
 			example: "how many GitHub contributions this week?",
 			takes: { metric: ["contributions", "active_days", "languages"], by: ["total", "day", "week"], period: [...PERIODS, "this_year"] },
 			in: ({ metric, by, period }): Partial<Input> => {
@@ -489,7 +489,7 @@ export const codeCap = defineCapability({
 						: null,
 		},
 		list: {
-			answers: "top: the public projects he's committed to on the most days lately (null: 2 weeks; up to 4); newest: what he's shipped, his public projects' GitHub releases (null: the latest 10, whenever)",
+			answers: "top: the public projects he's committed to on the most days lately (no period: 2 weeks; up to 4); newest: what he's shipped, his public projects' GitHub releases (no period: the latest 10, whenever)",
 			example: "what have you shipped lately?",
 			takes: { sort: ["top", "newest"], period: ["last_7_days", "last_30_days", "this_year"] },
 			in: ({ sort, period }): Partial<Input> => {

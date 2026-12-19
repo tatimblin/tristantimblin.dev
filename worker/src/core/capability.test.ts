@@ -14,7 +14,6 @@ import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
 /** The tools sent strict: the verbs and decline. */
-const STRICT = ["decline", "find", "list", "now", "stats"];
 /** A music_stats input's filters and window at their defaults. */
 const NO_FILTER = { year: null, month: null, artist: null, track: null, limit: 5 };
 const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";
@@ -33,13 +32,12 @@ const all = async (g: AsyncGenerator<AskEvent>) => {
 
 describe("the registry's tool definitions", () => {
 	const tools = REGISTRY.tools(TODAY);
-	test("sorted by name, no extra properties; only the verbs and decline strict; no about or profile", () => {
+	test("sorted by name, no extra properties; no about or profile", () => {
 		const names = tools.map((t) => t.name);
 		expect(names).toEqual([...names].sort());
 		expect(names).not.toContain("about");
 		expect(names).not.toContain("profile");
 		for (const t of tools) {
-			expect("strict" in t && t.strict).toBe(STRICT.includes(t.name));
 			expect(t.input_schema.additionalProperties).toBe(false);
 			expect(t.input_schema.$schema).toBeUndefined();
 			// Every property is required, but a strict tool's that defaults to
@@ -607,8 +605,7 @@ test("the strict tools stay well inside the structured-output limits", () => {
 		for (const [k, v] of Object.entries(o)) if (k !== "properties" && k !== "enum") walk(v);
 	};
 	for (const t of strict) walk(t.input_schema);
-	expect(strict.map((t) => t.name)).toEqual(STRICT);
-	expect(strict.length).toBeLessThanOrEqual(8);
+	expect(strict.map((t) => t.name)).toEqual(["decline", "find", "list", "now", "stats"]);
 	expect(unions).toBeLessThanOrEqual(8);
 	expect(optional).toBeLessThanOrEqual(12);
 	// About 30% over what they were when the verbs went strict (70 values, 2,942 bytes).
