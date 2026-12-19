@@ -9,7 +9,7 @@
 //
 // THE RULES
 // - `start` comes first in every stream, and `done` last.
-// - Every event but `done`, `limit` and `error` has an `id`, short and
+// - Every event but `done`, `limit`, `busy` and `error` has an `id`, short and
 //   counted per stream (`t1`, `c1`, `w1`: see `ids()`), so the same answer
 //   always has the same ids. They mean nothing across streams.
 // - A repeated id updates what that id drew, never draws it twice: `text`
@@ -120,17 +120,26 @@ const LimitEvent = z.object({ type: z.literal("limit"), reason: z.enum(["rate", 
 export const ErrorEvent = z.object({ type: z.literal("error"), id: z.optional(Id), text: z.string() });
 
 /** The conversation so far, signed by the Worker (worker/src/core/transcript.ts): the
- *  last event before `done` of an answer that continues a conversation. The
- *  page keeps the newest and sends it back with the next question; it never
- *  reads inside it. A client that doesn't know it skips it (and stays
- *  single-turn). */
+ *  last event before `done` of an answer that continues a conversation.
+ *  Internal now: the session keeps it (worker/src/session/), and the
+ *  Worker takes it out of the stream before it reaches a page or an
+ *  agent. */
 const StateEvent = z.object({ type: z.literal("state"), id: Id, state: SignedState });
 
-/** The session this answer ran in (session.ts), when a tool used one: the
- *  page puts its id in the address (`?s=`) and listens to it, so a change
- *  an agent makes later shows here too. Sent before `done`. A client that
- *  doesn't know it skips it. */
-const SessionEvent = z.object({ type: z.literal("session"), id: Id, session: SessionId, expiresAt: z.int().check(z.positive()) });
+/** The session this answer runs in (session.ts): every question is asked
+ *  in one, a new one at a conversation's first. Sent right after `start`,
+ *  so the page puts its id in the address (`?s=`) at once and listens to
+ *  it: everyone on the link sees the turn as it streams. `turn` is this
+ *  answer's number in the conversation: the asking page draws its own
+ *  answer from this stream and skips the socket's copy of it. A client
+ *  that doesn't know it skips it. */
+const SessionEvent = z.object({ type: z.literal("session"), id: Id, session: SessionId, expiresAt: z.int().check(z.positive()), turn: z.optional(z.int().check(z.positive())) });
+
+/** Someone else on the link is asking: the session runs one turn at a
+ *  time, so this question wasn't asked. The page waits for that turn to
+ *  end (the socket says so) and asks it again. `text` is for a surface
+ *  that can't wait (an agent over A2A). */
+const BusyEvent = z.object({ type: z.literal("busy"), text: z.string() });
 
 /** A dim aside about the answer, not in Tristan's voice: "(starting a new
  *  conversation)". */
@@ -151,6 +160,7 @@ export const AskEvent = z.discriminatedUnion("type", [
 	ErrorEvent,
 	StateEvent,
 	SessionEvent,
+	BusyEvent,
 	NoteEvent,
 	DoneEvent,
 ]);

@@ -5,7 +5,7 @@
 // /about/, by a link to it), dressed as the tray on the swap (sheet.ts, tray.ts). Then the chat is
 // kept as it is: its whole <main>, live (the transcript as drawn,
 // the follow-up chips, the prompt line and what's typed in it, the client
-// running behind them, the signed state), with where it was scrolled to and
+// running behind them, the session's socket), with where it was scrolled to and
 // what had focus. While the tray is open that <main> is carried into each
 // of its pages, behind it (`[data-sheet-backdrop]`, inert, dimmed), so the
 // chat stays in sight over the tray's top. On the next arrival at /
@@ -15,8 +15,8 @@
 //
 // A reply still streaming when a card is clicked is left to finish in the
 // kept <main>: its request isn't aborted, its words land in the transcript
-// while the post is read, and its signed state is saved as it would have
-// been. Blocking the move until it's done would make the card dead for
+// while the post is read, and the session keeps its turn as it would have.
+// Blocking the move until it's done would make the card dead for
 // seconds; aborting would lose the answer.
 
 import { start, type ChatElements } from "./client";

@@ -1,5 +1,5 @@
-// The conversation so far, held by the visitor's page and signed by the
-// Worker, so a follow-up ("and the week before?") reaches the model with the
+// The conversation so far, kept by its session (session/core.ts) and signed
+// by the Worker, so a follow-up ("and the week before?") reaches the model with the
 // turns before it, and nobody can write earlier "Tristan" turns of their own.
 //
 // WHAT A TURN KEEPS: what the model needs to go on, and nothing it didn't
@@ -140,18 +140,20 @@ export async function sign(key: CryptoKey, transcript: Transcript, now = Date.no
 /** Why a state was refused. */
 type Refusal = "shape" | "version" | "expired" | "signature";
 
-/** The transcript a state carries, if the Worker signed it, recently, in
- *  this version; else why not. Never throws. */
+/** The transcript a state carries, if the Worker signed it, recently (in
+ *  `maxAgeMs`: a session, which only the Worker writes, keeps its state as
+ *  long as it lasts), in this version; else why not. Never throws. */
 export async function verify(
 	key: CryptoKey,
 	raw: unknown,
 	now = Date.now(),
+	maxAgeMs = MAX_AGE_MS,
 ): Promise<({ ok: true; transcript: Transcript } & Conversation) | { ok: false; reason: Refusal }> {
 	if (raw && typeof raw === "object" && "v" in raw && (raw as { v: unknown }).v !== TRANSCRIPT_VERSION) return { ok: false, reason: "version" };
 	const p = SignedState.safeParse(raw);
 	if (!p.success) return { ok: false, reason: "shape" };
 	const { v, issuedAt, cid, turns, transcript, sig } = p.data;
-	if (issuedAt > now + SKEW_MS || now - issuedAt > MAX_AGE_MS) return { ok: false, reason: "expired" };
+	if (issuedAt > now + SKEW_MS || now - issuedAt > maxAgeMs) return { ok: false, reason: "expired" };
 	const mac = unb64url(sig);
 	if (!mac) return { ok: false, reason: "signature" };
 	try {

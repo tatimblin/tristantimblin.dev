@@ -3,7 +3,7 @@ import { test, expect } from "./fixtures/test";
 /**
  * CREDITS & PRIVACY. The footer carries one small link to /credits/ and no
  * credit or analytics wording of its own; the page holds the privacy note
- * (GoatCounter) and the data credits (Cinemoo, TMDB's required sentence).
+ * (GoatCounter, the chat's shared conversations) and the data credits (Cinemoo, TMDB's required sentence).
  */
 
 test("the footer links once to /credits/, with no GoatCounter or TMDB text inline", async ({ page }) => {
@@ -24,6 +24,10 @@ test("/credits/ holds the privacy note and the data credits", async ({ page }) =
 	await expect(privacy).toContainText("GoatCounter");
 	await expect(privacy).toContainText(/without cookies/i);
 	await expect(privacy.locator('a[href="https://www.goatcounter.com"]')).toHaveCount(1);
+	// The chat's conversations: on the server up to a day, readable with the link.
+	const chat = page.locator('[data-credits="chat"]');
+	await expect(chat).toContainText(/up to 24 hours/);
+	await expect(chat).toContainText(/Anyone with the link can read the conversation/);
 
 	const data = page.locator('[data-credits="data"]');
 	await expect(data.locator('a[href="https://cinemoo.app"]')).toHaveCount(1);

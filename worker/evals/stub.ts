@@ -1,6 +1,6 @@
 // A stand-in Worker for trying the runner without spending anything: the
-// real request handling (src/handler.ts: POST /ask, signed state, the
-// budget, the log lines), with Claude replaced by a scripted brain playing
+// real request handling (src/handler.ts: POST /ask, sessions and their
+// live sockets, signed state, the budget, the log lines), with Claude replaced by a scripted brain playing
 // the SDK's stream (test-support/fake-stream.ts). Nothing here reaches the
 // network: the ride log and the posts index are files, the Spotify feed
 // is a fixed track, and the Data Worker is a stand-in (test-support/data-stub.ts;
@@ -20,14 +20,13 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { readFileSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { localDate } from "@whois/domain/time";
 import { resolve } from "node:path";
 import { REGISTRY } from "../src/capabilities";
 import { templateText, type Load } from "../src/core/ask";
-import { handle, type Env } from "../src/handler";
+import { allowedOrigin, handle, type Env } from "../src/handler";
+import { AFTER_PARAM, parseSessionId } from "@whois/chat-protocol/session";
 import { fakeStream, text, use, type Step } from "../test-support/fake-stream";
 import type { StreamMessage } from "../src/ai/claude";
 import { Ledger } from "../src/budget/ledger";
@@ -275,6 +274,25 @@ export interface StubOptions {
 	intercept?: (q: string, req: Request) => Response | null | Promise<Response | null>;
 }
 
+/** An answer slowed to one event every `ms` (a body's `stubPaceMs`, which
+ *  the real Worker ignores): the stream is pulled as it's written, so the
+ *  turn itself runs that slowly, holding its session and relaying as it
+ *  goes, as a model's streamed answer does. For the chat's specs of two
+ *  pages on one link (tests/chat-shared.spec.ts). */
+function paced(res: Response, ms: number): Response {
+	if (!ms || !res.body) return res;
+	const wait = (): Promise<void> => new Promise((r) => setTimeout(r, ms));
+	const body = res.body.pipeThrough(
+		new TransformStream<Uint8Array, Uint8Array>({
+			async transform(chunk, ctl) {
+				await wait();
+				ctl.enqueue(chunk);
+			},
+		}),
+	);
+	return new Response(body, { status: res.status, headers: res.headers });
+}
+
 /** Starts the stub on 127.0.0.1 (port 0: any free one). */
 export async function startStub(o: StubOptions = {}) {
 	const csv = o.csv ?? readFileSync(DEFAULT_DATA, "utf8");
@@ -288,48 +306,70 @@ export async function startStub(o: StubOptions = {}) {
 	const loadFor = (q: string) => own.get(norm(q)) ?? load;
 	const mode = o.brain ?? "oracle";
 	const plans = mode === "oracle" ? await oraclePlans(data, load, GOLDEN, loadFor) : "decline";
+	const sessions = memorySessions();
 	const env: Env = {
 		AI_ENABLED: mode === "off" ? "false" : "true",
 		ANTHROPIC_API_KEY: "sk-stub",
 		CHAT_SIGNING_KEY: "eval-stub-signing-key-not-a-secret",
 		BUDGET: memoryBudget(),
-		// Sessions in memory: GET /session/<id> answers, the live socket
-		// doesn't (a 404: the page then just doesn't hear later changes).
-		SESSION: memorySessions().ns,
+		// Sessions in memory, their live sockets real (Bun's WebSockets,
+		// below), so two pages on one link see each other's turns.
+		SESSION: sessions.ns,
 	};
 	const log = o.log ?? ((line: string) => console.log(line));
-	const requests: { q: string; state: unknown }[] = [];
+	const requests: { q: string; session: unknown }[] = [];
 	const answer = async (req: Request): Promise<Response> => {
 		if (req.method === "POST" && new URL(req.url).pathname === "/ask") {
-			const body = (await req.clone().json().catch(() => ({}))) as { q?: string; state?: unknown };
-			requests.push({ q: String(body.q ?? ""), state: body.state });
+			const body = (await req.clone().json().catch(() => ({}))) as { q?: string; session?: unknown };
+			requests.push({ q: String(body.q ?? ""), session: body.session });
 			const own = await o.intercept?.(String(body.q ?? ""), req);
 			if (own) return own;
 		}
-		const q = req.method === "POST" ? String(((await req.clone().json().catch(() => ({}))) as { q?: unknown }).q ?? "") : "";
-		return handle(req, env, { load: loadFor(q), connect: () => brain(plans, o.model), log });
+		const body = req.method === "POST" ? ((await req.clone().json().catch(() => ({}))) as { q?: unknown; stubPaceMs?: unknown }) : {};
+		const res = await handle(req, env, { load: loadFor(String(body.q ?? "")), connect: () => brain(plans, o.model), log });
+		return paced(res, Number(body.stubPaceMs) || 0);
 	};
-	// node:http, so it runs (and type-checks) without Bun's own types.
-	const server = createServer(async (inc, out) => {
-		const chunks: Buffer[] = [];
-		for await (const c of inc) chunks.push(c as Buffer);
-		const body = chunks.length ? Buffer.concat(chunks) : undefined;
-		const req = new Request(`http://127.0.0.1${inc.url ?? "/"}`, {
-			method: inc.method ?? "GET",
-			headers: Object.entries(inc.headers).flatMap(([k, v]) => (typeof v === "string" ? [[k, v] as [string, string]] : [])),
-			...(body && inc.method !== "GET" && inc.method !== "HEAD" ? { body } : {}),
-		});
-		const res = await answer(req);
-		out.writeHead(res.status, Object.fromEntries(res.headers));
-		if (res.body) for await (const c of res.body as unknown as AsyncIterable<Uint8Array>) out.write(c);
-		out.end();
+	/** A socket's session and what it has seen, while it's open. */
+	type Live = { id: string; after: number; close?: () => void };
+	type Socket = { data: Live; send(m: string): void; close(code?: number, reason?: string): void };
+	// Bun's own server: its node:http doesn't carry an upgraded socket's
+	// writes, and the page's live socket needs one. Typed here, so the
+	// stub needs no Bun types.
+	const Bun = (globalThis as unknown as { Bun: { serve(o: unknown): { port: number; stop(force?: boolean): void } } }).Bun;
+	const server = Bun.serve({
+		hostname: "127.0.0.1",
+		port: o.port ?? 0,
+		idleTimeout: 120,
+		async fetch(req: Request, srv: { upgrade(req: Request, o: { data: Live }): boolean }) {
+			// The live socket, as the Worker routes it (handler.ts) to the
+			// session's Durable Object (do.ts): an allowed origin, an id.
+			const url = new URL(req.url);
+			const live = /^\/session\/([^/]+)\/live$/.exec(url.pathname);
+			if (live && req.headers.get("upgrade")?.toLowerCase() === "websocket") {
+				const id = parseSessionId(live[1]);
+				if (!allowedOrigin(req.headers.get("origin"))) return new Response("Forbidden", { status: 403 });
+				if (!id || !(await sessions.ns.getByName(id).read())) return new Response("Not found", { status: 404 });
+				const after = Number(url.searchParams.get(AFTER_PARAM)) || 0;
+				return srv.upgrade(req, { data: { id, after } }) ? undefined : new Response("Upgrade failed", { status: 400 });
+			}
+			return answer(req);
+		},
+		websocket: {
+			async open(ws: Socket) {
+				const r = await sessions.attach(ws.data.id, ws, ws.data.after);
+				if (r.status === 101) ws.data.close = r.close;
+				else ws.close(1008, r.status === 429 ? "full" : "expired");
+			},
+			message() {},
+			close(ws: Socket) {
+				ws.data.close?.();
+			},
+		},
 	});
-	await new Promise<void>((ok) => server.listen(o.port ?? 0, "127.0.0.1", ok));
-	const port = (server.address() as AddressInfo).port;
 	return {
-		url: `http://127.0.0.1:${port}`,
+		url: `http://127.0.0.1:${server.port}`,
 		requests,
-		stop: () => new Promise<void>((ok) => (server.closeAllConnections(), server.close(() => ok()))),
+		stop: async () => server.stop(true),
 	};
 }
 

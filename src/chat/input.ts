@@ -5,7 +5,8 @@
 // While an answer is drawn the prompt is hidden, as a shell's is while a
 // command runs, but the input stays editable and focused: the visitor can
 // type ahead, and Enter queues that question: it moves off the line into a
-// dim "next" line above it, and the input clears for more typing. A later
+// dim "next" line above it, and the input clears for more typing. A
+// question waiting for someone else's turn on the link waits there too. A later
 // Enter replaces the queued question; Escape, Backspace on an empty line or
 // the line's cancel button drops it. A question goes into the history once,
 // when it's asked. Only while a suggestion is typed into the line is it
@@ -27,6 +28,9 @@ export interface PromptLine {
 	/** The question queued while an answer ran, if any, taken off its
 	 *  "next" line (and put in the history: it's being asked). */
 	takeQueued(): string | null;
+	/** Puts `q` on the "next" line, as if typed while an answer ran, with
+	 *  its mark (a question waiting for someone else's turn). */
+	queue(q: string, mark?: string): void;
 	/** Focuses the line without scrolling to it. */
 	focus(): void;
 	readonly input: HTMLInputElement;
@@ -41,7 +45,8 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 	// The "next" line: the queued question, dim, over the prompt line.
 	const nextLine = el("p", "chat-queued");
 	nextLine.hidden = true;
-	const mark = el("span", "chat-dim", "next ›");
+	const NEXT = "next ›";
+	const mark = el("span", "chat-dim", NEXT);
 	mark.setAttribute("aria-hidden", "true");
 	const text = el("span", "chat-queued-q");
 	const cancel = el("button", "chat-queued-cancel", "cancel");
@@ -70,8 +75,9 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 	};
 	input.addEventListener("input", checkLimit, { signal });
 
-	const setQueued = (q: string | null) => {
+	const setQueued = (q: string | null, marked = NEXT) => {
 		queued = q;
+		mark.textContent = marked;
 		form.classList.toggle("is-queued", q !== null);
 		nextLine.hidden = q === null;
 		text.textContent = q ?? "";
@@ -98,7 +104,7 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 			input.value = "";
 			checkLimit();
 			if (!q) return;
-			if (state === "running") return setQueued(q);
+			if (state === "running") return setQueued(q, mark.textContent ?? NEXT);
 			past.push(q);
 			submit(q);
 		},
@@ -138,6 +144,9 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 				await wait(ms);
 			}
 			past.push(q);
+		},
+		queue(q, marked) {
+			setQueued(q, marked);
 		},
 		takeQueued() {
 			const q = queued;

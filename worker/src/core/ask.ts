@@ -23,7 +23,6 @@ import type { Transcript, TranscriptRound, TranscriptTurn } from "@whois/chat-pr
 
 import type { Load } from "./source";
 import type { SessionPort } from "./capability";
-import type { SessionView } from "@whois/chat-protocol/session";
 
 export type { Outcome, ToolCall } from "./capability";
 export type { Load } from "./source";
@@ -49,12 +48,14 @@ export interface Turn {
 	session?: () => SessionPort;
 }
 
-/** The session a request runs in (session/port.ts sessionFor), opened by
- *  the first tool that needs it; `used()` is the one a tool touched (its id
- *  and the last view it saw), or null. */
+/** The session a request's turn runs in (session/port.ts
+ *  requestSession): its id, the turn's number, when it expires (for the
+ *  answer's `session` event), and its port for a tool that changes it. */
 export interface RequestSession {
+	id: string;
+	turn: number;
+	expiresAt: number;
 	open(): SessionPort;
-	used(): { id: string; view: SessionView } | null;
 }
 
 /** Answers a typed question: every event after `start`, ending with `done`
@@ -87,8 +88,9 @@ export interface AskOptions {
 	note?: string;
 	/** Fires when the visitor has gone. */
 	signal?: AbortSignal;
-	/** The request's session: tools that change something change it there,
-	 *  and an answer that used it says so (a `session` event before `done`). */
+	/** The request's session: the answer names it first (a `session`
+	 *  event right after `start`), and tools that change something change
+	 *  it there. */
 	session?: RequestSession;
 }
 
@@ -319,12 +321,12 @@ export async function* ask(question: string, load: Load, opts: AskOptions = {}):
 	const t: Turn = { load, today, registry: reg, id: ids(), stuck: false, history: opts.history ?? [], rounds: [], signal: opts.signal };
 	if (opts.session) t.session = opts.session.open;
 	yield start(t.id);
+	const s = opts.session;
+	if (s) yield { type: "session", id: t.id("k"), session: s.id, expiresAt: s.expiresAt, turn: s.turn };
 	if (opts.note) yield { type: "note", id: t.id("n"), text: opts.note };
 	const words = shown();
 	for await (const e of answer(q, t, opts)) {
 		if (e.type === "done") {
-			const used = opts.session?.used();
-			if (used) yield { type: "session", id: t.id("k"), session: used.id, expiresAt: used.view.expiresAt };
 			if (opts.onTurn) yield* await opts.onTurn(q ? turnRecord(q, t.rounds, words.text()) : null);
 			return yield e;
 		}

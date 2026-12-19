@@ -5,24 +5,24 @@
 // Message, its words as a text part and each card as a data part.
 //
 // The SESSION is the conversation: the message's contextId is a session id
-// (a new session when it names none, or one that isn't). The session keeps
-// the agent's signed conversation state, so a follow-up is understood, and
-// its tools act in it: set_theme changes the view of every page open on
-// the session's link. Every reply carries that link (metadata.link) and
-// the session's view, so an agent can hand a person the page it's
-// changing. Sessions expire a day after their last change.
+// (a new session when it names none, or one that isn't), and the turn runs
+// there as a page's does (handler.ts converse): the session keeps the
+// signed conversation state, so a follow-up is understood; every page open
+// on the session's link draws the agent's question and answer live; and
+// its tools act in it: set_theme changes the view of every page on the
+// link. A page and an agent on one id are one conversation. Every reply
+// carries that link (metadata.link) and the session's view, so an agent
+// can hand a person the page it's talking in. Sessions expire a day after
+// their last change. A message sent while another turn holds the session
+// is answered with the busy line, and asks nothing.
 //
-// Not yet: streaming (message/stream), tasks, push notifications. The page
-// shows the session's view, not the agent's turns.
-// TODO(a2a): draw an agent's turns live on the pages open on its session
-// (the Session Durable Object's sockets already carry the view), and let a
-// visitor hand their page's session to an agent (a "share" link).
+// Not yet: streaming (message/stream), tasks, push notifications.
 
-import { MAX_QUESTION, type AskEvent } from "@whois/chat-protocol/events";
+import { MAX_QUESTION } from "@whois/chat-protocol/events";
 import { parseSessionId, SESSION_PARAM, type SessionView } from "@whois/chat-protocol/session";
 import { readBody } from "./body";
 import { shown } from "./core/ask";
-import type { Asked, Env } from "./handler";
+import type { Asked, Conversed, Env } from "./handler";
 import { SITE_ORIGIN } from "./sources/posts";
 import { newSessionId } from "./session/core";
 
@@ -65,7 +65,7 @@ function messageOf(params: unknown): { q: string; contextId?: unknown } | string
 }
 
 /** POST /a2a. `converse` answers one question as /ask does (handler.ts). */
-export async function a2a(req: Request, env: Env, converse: (a: Asked) => Promise<AsyncIterable<AskEvent>>): Promise<Response> {
+export async function a2a(req: Request, env: Env, converse: (a: Asked) => Promise<Conversed>): Promise<Response> {
 	if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "access-control-allow-methods": "POST", "access-control-max-age": "86400" } });
 	if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: CORS });
 	const text = await readBody(req);
@@ -83,33 +83,25 @@ export async function a2a(req: Request, env: Env, converse: (a: Asked) => Promis
 	const msg = messageOf(rpc.params);
 	if (typeof msg === "string") return fail(id, INVALID_PARAMS, msg);
 
-	// The session: the one named, or a new one, begun now so its link works.
+	// The session: the one named, or a new one (its turn begins there, so
+	// its link works from this reply on).
 	const contextId = parseSessionId(msg.contextId) ?? newSessionId();
-	const stub = env.SESSION?.getByName(contextId);
-	let state: unknown;
-	let view: SessionView | null = null;
-	try {
-		if (stub) ({ view, agent: state } = await stub.begin());
-	} catch {
-		// The session can't be reached: this message stands alone.
-	}
-
 	const signal = req.signal ?? new AbortController().signal;
-	const words = shown(["limit", "error", "note"], "\n\n");
+	const words = shown(["limit", "error", "note", "busy"], "\n\n");
 	const parts: { kind: "data"; data: Record<string, unknown> }[] = [];
-	let next: unknown = null;
-	for await (const e of await converse({ q: msg.q, state: state ?? undefined, session: contextId, signal })) {
+	const asked = await converse({ q: msg.q, session: contextId, signal });
+	for await (const e of asked.events) {
 		words.see(e);
 		if (e.type === "widget" && e.data !== undefined) parts.push({ kind: "data", data: { kind: e.kind, v: e.v, data: e.data, text: e.text } });
-		else if (e.type === "state") next = e.state;
 	}
+	let view: SessionView | null = null;
 	try {
-		// Keeps the conversation (none: the next message starts it over) and
-		// reads the view the turn left.
-		if (stub) view = (await stub.finish(next)) ?? view;
+		// The view the turn left (a theme it set).
+		view = (await asked.session?.stub.read()) ?? null;
 	} catch {
-		// The next message starts the conversation over.
+		// unreachable: the reply goes without it
 	}
+	const stub = asked.session;
 	const site = (env.SITE_URL ?? SITE_ORIGIN).replace(/\/$/, "");
 	return reply({
 		jsonrpc: VERSION,

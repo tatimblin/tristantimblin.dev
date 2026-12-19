@@ -2,8 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { DEFAULT_THEME, PRESETS } from "@whois/chat-protocol/theme";
 import { REGISTRY } from ".";
 import { memoryLoader } from "../core/source";
-import { sessionFor } from "../session/port";
+import { newSessionId } from "../session/core";
+import type { SessionNamespace } from "../session/port";
 import { memorySessions } from "../../test-support/memory-session";
+
+/** A new session's port, as a turn's tools are handed it. */
+const sessionIn = (ns: SessionNamespace) => {
+	const id = newSessionId();
+	return { open: () => ({ id, apply: ns.getByName(id).apply.bind(ns.getByName(id)) }) };
+};
 import { parseTheme } from "./theme";
 
 const TODAY = "2026-12-14";
@@ -36,7 +43,7 @@ describe("set_theme", () => {
 	test("a palette with a prompt: lowercased, stored, broadcast once, and its card says so", async () => {
 		const told: unknown[] = [];
 		const { ns, records } = memorySessions({ now: () => Date.now() }, (v) => told.push(v));
-		const s = sessionFor(ns, undefined)!;
+		const s = sessionIn(ns);
 		const o = await REGISTRY.run(REGISTRY.call("set_theme", LATTE, TODAY)!, { load, today: TODAY, session: s.open });
 		expect(o.ok).toBe(true);
 		expect(o.text).toBe("Switched to matcha latte. It stays on this link for 24 hours.");
@@ -50,7 +57,7 @@ describe("set_theme", () => {
 	});
 	test("a preset keeps the session's prompt; a palette too low in contrast is fixed, not refused", async () => {
 		const { ns, records } = memorySessions();
-		const s = sessionFor(ns, undefined)!;
+		const s = sessionIn(ns);
 		await REGISTRY.run(REGISTRY.call("set_theme", { preset: "keep", prompt: "rainbow" }, TODAY)!, { load, today: TODAY, session: s.open });
 		await REGISTRY.run(REGISTRY.call("set_theme", { preset: "night" }, TODAY)!, { load, today: TODAY, session: s.open });
 		expect([...records.values()][0]!.view.theme).toEqual({ ...PRESETS.night, prompt: "rainbow" });
@@ -69,7 +76,7 @@ describe("set_theme", () => {
 		expect(REGISTRY.call("set_theme", { preset: "keep" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("set_theme", { preset: "keep", prompt: "classic" }, TODAY)).toBeNull();
 		const { ns, records } = memorySessions();
-		const s = sessionFor(ns, undefined)!;
+		const s = sessionIn(ns);
 		await REGISTRY.run(REGISTRY.call("set_theme", { preset: "sky" }, TODAY)!, { load, today: TODAY, session: s.open });
 		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "keep", prompt: "rainbow" }, TODAY)!, { load, today: TODAY, session: s.open });
 		expect(o.text).toBe("Prompt: rainbow. It stays on this link for 24 hours.");

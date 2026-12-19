@@ -1,10 +1,10 @@
 // The /ask Worker's request handling, apart from its loader (src/index.ts,
 // src/load.ts) so tests can hand it any data.
 //
-//   POST /ask  {"q": "and the week before?", "state": {…}, "session"?: "<id>"}   a conversation
-//   GET  /session/<id>        {"type": "view", "view": {"theme": {…}}, "expiresAt": …}, or 404
+//   POST /ask  {"q": "and the week before?", "session"?: "<id>"}   a question in a conversation
+//   GET  /session/<id>        {"type": "view", "view": {"theme"?: {…}}, "expiresAt": …, "turns": […]}, or 404
 //   PUT  /session/<id>/theme  {"name", "paper", "ink", "accent", "prompt"}: the theme card's edit, answered with the view
-//   GET  /session/<id>/live   a WebSocket: that view now, then after every change
+//   GET  /session/<id>/live   a WebSocket: that view and the turns since ?after=<n>, then every change and turn, live
 //   POST /a2a                 an agent, over A2A (a2a.ts)
 //   GET  /.well-known/agent-card.json   the agent card (agent-card.ts)
 //   GET  /budget   (with the BUDGET_READ_TOKEN)   {"spentUsd": 0.42, "capUsd": 2}
@@ -12,35 +12,41 @@
 // Each answer is a stream of events (NDJSON), one object per line, as
 // @whois/chat-protocol/events describes.
 //
-// A conversation is held by the page, signed here (core/transcript.ts):
-// POST sends the `state` the last answer ended with, and an answer that
-// continues it ends with a new `state` before `done`. A state that doesn't
-// verify (forged, changed, expired, another version) starts the
-// conversation over, with a note saying so; with no signing key (a deploy
-// without CHAT_SIGNING_KEY) every question stands alone and no state goes
-// out.
-//
-// A SESSION (session/, @whois/chat-protocol/session) is what a
-// conversation shares with whoever holds its link: the page's view (its
-// theme), changed by tools with an `effect`. POST /ask may name one; a
-// tool that changes something opens it (a new one if none was named), and
-// the answer ends with a `session` event naming it. An agent's A2A
-// contextId is its session's id. Each expires a day after its last change.
-// The theme card edits the theme in place with PUT /session/<id>/theme,
-// down the same road set_theme takes (capabilities/theme.ts commitTheme).
+// A SESSION IS THE CONVERSATION (session/, @whois/chat-protocol/session),
+// for a page and an agent alike: POST /ask names one, or gets a new one
+// at its first question, and the answer names it right after `start` (the
+// `session` event). The question begins a turn there (one at a time: a
+// question asked while another is in flight gets a `busy` event, and the
+// page asks again when that turn ends), its answer is relayed to every
+// page on the link as it streams (session/relay.ts), and the turn
+// finishes with the conversation's new signed state (core/transcript.ts)
+// kept in the session, never sent out. A state that doesn't verify
+// (changed key, another version) starts the conversation over, with a
+// note saying so; with no signing key (a deploy without CHAT_SIGNING_KEY)
+// every question stands alone. Without the SESSION binding there are no
+// sessions, and every question stands alone too. An agent's A2A contextId
+// is its session's id, so an agent and a page on one id share one
+// conversation. Each session expires a day after its last change (a turn,
+// or the theme). The theme card edits the theme in place with PUT
+// /session/<id>/theme, down the same road set_theme takes
+// (capabilities/theme.ts commitTheme).
 //
 // The visitor leaving (the request's signal, or the response stream
-// cancelled) stops the answer, and with it the model's stream.
+// cancelled) stops the answer, and with it the model's stream; the turn
+// still finishes.
 //
 // LIMITS on the model, each answered with a `limit` line and the
 // suggestions (which still answer): the visitor's rate (ASK_LIMIT, by IP,
-// never logged), the conversation's length (MAX_CONVERSATION_TURNS), and
-// the day's budget (budget/gate.ts, the Budget Durable Object).
+// never logged), the conversation's length (MAX_CONVERSATION_TURNS, across
+// everyone on its link), and the day's budget (budget/gate.ts, the Budget
+// Durable Object).
 //
-// LOGS are keyed by conversation, never by visitor: every line a turn logs
-// (chat_data, chat_state, claude_usage, claude_reply, budget) carries the
-// conversation's `cid` (random, signed into its state) and the `turn`
-// (1 for the first). Never an IP, a user agent or the question.
+// LOGS are keyed by conversation, never by visitor or session: every line
+// a turn logs (chat_data, chat_state, claude_usage, claude_reply, budget)
+// carries the conversation's `cid` (random, signed into its state) and the
+// `turn` (1 for the first). Never an IP, a user agent, the session's id or
+// the question. The answer's `x-chat-log` header says which (`<cid>/<turn>`),
+// for the evals to find their lines.
 
 import { ask, type AskOptions, type Load } from "./core/ask";
 import { REGISTRY } from "./capabilities";
@@ -51,9 +57,12 @@ import type { Transcript, TranscriptTurn } from "@whois/chat-protocol/transcript
 import { anthropicStream, chooseModel, isLocalSite, type Log, type StreamMessage } from "./ai/claude";
 import { claudeModel } from "./ai/converse";
 import { budgeted, BUDGET_INSTANCE, type BudgetNamespace } from "./budget/gate";
-import { sessionFor, type SessionNamespace } from "./session/port";
+import { requestSession, type SessionNamespace, type SessionStub } from "./session/port";
+import { newSessionId, MAX_CONVERSATION_TURNS, type Begun } from "./session/core";
+import { relayed } from "./session/relay";
+import { cleanLine } from "@whois/chat-protocol/sanitize";
 import type { StoredMoment } from "./live/core";
-import { parseSessionId } from "@whois/chat-protocol/session";
+import { parseSessionId, SESSION_TTL_MS } from "@whois/chat-protocol/session";
 import { a2a, CORS as OPEN_CORS } from "./a2a";
 import { agentCard } from "./agent-card";
 import { MAX_BODY, readBody } from "./body";
@@ -202,9 +211,7 @@ export function options(env: Env, connect: Connect = anthropicStream, log: Log =
 
 export const SLOW_DOWN = "You're asking faster than I can think. Give me a minute, or try one of the suggestions.";
 
-/** Turns one signed conversation may have before typed questions stop
- *  reaching the model (suggestions still answer). `clear` starts anew. */
-export const MAX_CONVERSATION_TURNS = 30;
+export { MAX_CONVERSATION_TURNS } from "./session/core";
 export const TOO_LONG = "We've talked a while, and that's as long as one conversation goes. Type clear to start a new one, or try a suggestion.";
 
 /** A log that adds the conversation and turn to every JSON line, after
@@ -259,16 +266,16 @@ async function limited(env: Env, req: Request, q: string, log: Log): Promise<boo
 	}
 }
 
-/** A POST /ask body: the question, the state the last answer ended with,
- *  and the session it runs in. Anything else is ignored, as the `step` a
- *  page from before the emoji steps were removed may still send. */
-function parseBody(text: string): { q: string; state?: unknown; session?: unknown } | null {
+/** A POST /ask body: the question, and the session it runs in. Anything
+ *  else is ignored: the `state` a page from before sessions held the
+ *  conversation still sends, the `step` one from before the emoji steps. */
+function parseBody(text: string): { q: string; session?: unknown } | null {
 	try {
 		const b = JSON.parse(text) as unknown;
 		if (!b || typeof b !== "object" || Array.isArray(b)) return null;
-		const { q, state, session } = b as { q?: unknown; state?: unknown; session?: unknown };
+		const { q, session } = b as { q?: unknown; session?: unknown };
 		if (typeof q !== "string") return null;
-		return { q, ...(state != null ? { state } : {}), ...(session != null ? { session } : {}) };
+		return { q, ...(session != null ? { session } : {}) };
 	} catch {
 		return null;
 	}
@@ -318,7 +325,8 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
 	const gone = () => leave.abort();
 	if (req.signal?.aborted) gone();
 	else req.signal?.addEventListener("abort", gone, { once: true });
-	return stream(await converse(req, env, deps, { ...body, signal: leave.signal }), cors, gone);
+	const c = await converse(req, env, deps, { ...body, signal: leave.signal });
+	return stream(c.events, { ...cors, ...(c.log ? { "x-chat-log": `${c.log.cid}/${c.log.turn}` } : {}) }, gone);
 }
 
 /** The agent card's JSON, built once per origin and site. */
@@ -330,9 +338,9 @@ const cardFor = (origin: string, site?: string) => {
 	return c;
 };
 
-/** GET /session/<id>: its view and expiry (a 404 once it has expired, or
- *  for an id that isn't one). /live: a WebSocket to the session's Durable
- *  Object, for a page on an allowed origin only. */
+/** GET /session/<id>: its view, expiry and kept turns (a 404 once it has
+ *  expired, or for an id that isn't one). /live: a WebSocket to the
+ *  session's Durable Object, for a page on an allowed origin only. */
 async function session(req: Request, env: Env, raw: string, live: boolean, origin: string | null, cors: Record<string, string>): Promise<Response> {
 	const headers = { ...cors, "cache-control": "no-store" };
 	const id = parseSessionId(raw);
@@ -344,7 +352,7 @@ async function session(req: Request, env: Env, raw: string, live: boolean, origi
 			if (!origin) return new Response("Forbidden", { status: 403 });
 			return await stub.fetch(req);
 		}
-		const v = await stub.read();
+		const v = await stub.replay();
 		return v ? Response.json(v, { headers }) : new Response("Not found", { status: 404, headers });
 	} catch {
 		return new Response("Session unreachable", { status: 503, headers });
@@ -382,35 +390,66 @@ async function editTheme(req: Request, env: Env, raw: string, cors: Record<strin
 /** One question in a conversation, as /ask and /a2a both ask it. */
 export interface Asked {
 	q: string;
-	/** The signed state the conversation's last answer ended with. */
-	state?: unknown;
-	/** The session it runs in, by id (a new one, if a tool needs it). */
+	/** The session it runs in, by id (a new one if it names none, or one
+	 *  that isn't an id). */
 	session?: unknown;
 	signal: AbortSignal;
 }
 
-/** Answers one question: the state checked, the model behind its limits
- *  and the day's budget, the session opened when a tool needs it. The
- *  events, ready to stream (/ask) or collect (/a2a). */
-export async function converse(req: Request, env: Env, { load, connect = anthropicStream, log = console.log, waitUntil }: Deps, { q, state, session, signal }: Asked) {
-	// A conversation: only with a key to sign it.
+/** A question answered: the events, ready to stream (/ask) or collect
+ *  (/a2a), the session it ran in, and the log's key for its turn. */
+export interface Conversed {
+	events: AsyncGenerator<AskEvent>;
+	session?: { id: string; stub: SessionStub };
+	log?: { cid: string; turn: number };
+}
+
+/** The answer to a question asked while another turn holds the session:
+ *  the session named first, as always, then `busy`, and nothing asked. */
+async function* busy(id: string, expiresAt: number): AsyncGenerator<AskEvent> {
+	yield { type: "start", v: 2, id: "m1" };
+	yield { type: "session", id: "k1", session: id, expiresAt };
+	yield { type: "busy", text: BUSY };
+	yield { type: "done" };
+}
+
+export const BUSY = "Someone else on this link is asking right now. Ask again once their answer is in.";
+
+/** Answers one question: its turn begun in the session (or busy), the
+ *  conversation's state checked, the model behind its limits and the
+ *  day's budget, the answer relayed to the session as it streams and the
+ *  turn finished with the new state. */
+export async function converse(req: Request, env: Env, { load, connect = anthropicStream, log = console.log, waitUntil }: Deps, { q, session, signal }: Asked): Promise<Conversed> {
+	// A conversation: only with a key to sign it, and a session to keep it.
 	const key = signingKey(env, log);
+	// The session: the one named, or a new one; its turn begun.
+	const id = env.SESSION ? (parseSessionId(session) ?? newSessionId()) : null;
+	const stub = id ? env.SESSION!.getByName(id) : undefined;
+	let begun: Begun | null = null;
+	try {
+		if (stub) begun = await stub.begin(cleanLine(q.slice(0, MAX_QUESTION), { collapse: true }));
+	} catch {
+		// The session can't be reached: this question stands alone.
+	}
+	if (begun && "busy" in begun) return { events: busy(id!, begun.view.expiresAt), session: { id: id!, stub: stub! } };
 	// The conversation: its id and the turns before this one (a new one
-	// unless a state verifies).
+	// unless the session's state verifies). The session keeps it as long
+	// as the session lasts.
 	let cid = newCid();
 	let turns = 0;
 	let history: Transcript = [];
 	let refused: string | undefined;
-	if (key && state !== undefined) {
-		const v = await verify(await key, state);
+	const state = begun?.state;
+	if (key && state != null) {
+		const v = await verify(await key, state, Date.now(), SESSION_TTL_MS);
 		if (v.ok) ({ transcript: history, cid, turns } = v);
 		else refused = v.reason;
 	}
 	const turnLog = tagged(log, { cid, turn: turns + 1 });
 	// What the model spends this turn, for the budget's settle.
 	let spent = 0;
-	const opts: AskOptions = { ...options(env, connect, turnLog, (m) => (spent += m)), signal, session: sessionFor(env.SESSION, session) };
-	if (key) {
+	const opts: AskOptions = { ...options(env, connect, turnLog, (m) => (spent += m)), signal, ...(begun ? { session: requestSession(stub!, id!, begun) } : {}) };
+	if (key && begun) {
 		if (refused) {
 			turnLog(JSON.stringify({ event: "chat_state", refused }));
 			opts.note = FRESH_START;
@@ -424,7 +463,7 @@ export async function converse(req: Request, env: Env, { load, connect = anthrop
 	// A long conversation, or over the rate: no model for this one (a
 	// suggestion still answers). Otherwise the model sits behind the day's
 	// budget.
-	if (opts.model && key && turns >= MAX_CONVERSATION_TURNS) {
+	if (opts.model && key && begun && turns >= MAX_CONVERSATION_TURNS) {
 		delete opts.model;
 		opts.limit = { reason: "turns", text: TOO_LONG };
 	} else if (opts.model && (await limited(env, req, q, turnLog))) {
@@ -434,5 +473,13 @@ export async function converse(req: Request, env: Env, { load, connect = anthrop
 	if (opts.model)
 		opts.model = budgeted(opts.model, { budget: env.BUDGET, id: `${cid}:${turns + 1}:${newCid()}`, spent: () => spent, log: turnLog, waitUntil });
 	const loader = typeof load === "function" ? load : load.forLog(turnLog);
-	return ask(q, loader, opts);
+	const events = ask(q, loader, opts);
+	const logKey = { cid, turn: turns + 1 };
+	if (!begun) return { events: withoutState(events), log: logKey };
+	return { events: relayed(events, stub!, begun.n, waitUntil), session: { id: id!, stub: stub! }, log: logKey };
+}
+
+/** An answer with no session to keep its state: the state left out. */
+async function* withoutState(events: AsyncGenerator<AskEvent>): AsyncGenerator<AskEvent> {
+	for await (const e of events) if (e.type !== "state") yield e;
 }

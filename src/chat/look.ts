@@ -12,18 +12,23 @@
 // session, keeps it there with PUT /session/<id>/theme once the edits
 // settle (EDIT_SETTLE_MS).
 //
-// A page joins a session when its address names one, or when an answer
-// says it ran in one (the `session` event): the id goes in the address
-// (replaceState), the view is read once, and a socket brings each change.
-// A view only paints: the visitor's saved theme changes when they set,
-// edit or restore one, not when a link shows them someone's. An expired
-// session is a 404: the page leaves it (the address loses ?s, the look goes
-// back to the visitor's saved theme). `clear` leaves it too, keeping the
-// look.
+// A session is the conversation (@whois/chat-protocol/session): a page
+// joins one when its address names one, or when an answer says it runs in
+// one (the `session` event, first in every answer): the id goes in the
+// address (replaceState), and a socket brings each change to the view and
+// every turn, live (`heard`, shared.ts draws them). Opening a link reads
+// the session once first: its view, and the turns kept (`replay`). The
+// socket opens with the newest turn the page has whole (`after`), and its
+// catch-up sends the rest. A view with a theme only paints: the visitor's
+// saved theme changes when they set, edit or restore one, not when a link
+// shows them someone's; a session with no theme of its own leaves the
+// visitor's look alone. An expired session is a 404: the page leaves it
+// (the address loses ?s, the look goes back to the visitor's saved theme).
+// `clear` leaves it too, keeping the look.
 
 import { widgetData, type AskEvent } from "@whois/chat-protocol/events";
 import type { ThemeData } from "@whois/chat-protocol/cards/theme";
-import { SESSION_PARAM, parseSessionId, parseSessionMessage, type SessionView } from "@whois/chat-protocol/session";
+import { AFTER_PARAM, SESSION_PARAM, parseSessionId, parseSessionMessage, type SessionTurn, type SessionView, type TurnMessage } from "@whois/chat-protocol/session";
 import { sameTheme, type Theme } from "@whois/chat-protocol/theme";
 import { applyTheme, mountTheme, setEditor, showSaved, showView, themeOnPage } from "./theme-page";
 
@@ -60,9 +65,19 @@ export interface Look {
 	see(e: AskEvent): void;
 }
 
+/** What the session's conversation goes to (shared.ts): the turns kept,
+ *  on opening a link; each turn message from the socket; and the newest
+ *  turn the page has whole, for the socket's catch-up. */
+export interface Turns {
+	replay(turns: SessionTurn[]): void;
+	heard(m: TurnMessage): void;
+	after(): number;
+}
+
 /** The page's look, on the Worker at `base`. `signal`: the page is gone;
- *  `moved` hears each session the page joins or leaves (null). */
-export function look(base: string, signal: AbortSignal, moved?: (id: string | null) => void): Look {
+ *  `moved` hears each session the page joins or leaves (null); `turns`,
+ *  the conversation. */
+export function look(base: string, signal: AbortSignal, moved?: (id: string | null) => void, turns?: Turns): Look {
 	let id = sessionInAddress();
 	// What shows now: the saved theme, or this link's view as the tab kept it.
 	mountTheme(id);
@@ -80,8 +95,9 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 	let again = false;
 
 	const show = (v: SessionView) => {
-		if (pending && !sameTheme(pending, v.view.theme)) return;
-		if (id) showView(v.view.theme, id);
+		const t = v.view.theme;
+		if (!t || (pending && !sameTheme(pending, t))) return;
+		if (id) showView(t, id);
 	};
 	const close = () => {
 		clearTimeout(timer);
@@ -95,7 +111,8 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 		if (href !== location.pathname + location.search + location.hash) history.replaceState(history.state, "", href);
 	};
 
-	/** Reads the view, then listens. A 404: the session is gone. */
+	/** Reads the view and the turns, then listens. A 404: the session is
+	 *  gone. */
 	async function follow(sid: string) {
 		if (!base) return;
 		try {
@@ -104,7 +121,10 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 			if (res.status === 404) return leave();
 			if (!res.ok) return;
 			const v = parseSessionMessage(await res.json());
-			if (v) show(v);
+			if (v?.type === "view") {
+				show(v);
+				if (v.turns) turns?.replay(v.turns);
+			}
 		} catch {
 			return;
 		}
@@ -115,7 +135,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 		if (signal.aborted || sid !== id || typeof WebSocket === "undefined") return;
 		let ws: WebSocket;
 		try {
-			ws = new WebSocket(`${base.replace(/^http/, "ws")}/session/${sid}/live`);
+			ws = new WebSocket(`${base.replace(/^http/, "ws")}/session/${sid}/live?${AFTER_PARAM}=${turns?.after() ?? 0}`);
 		} catch {
 			return;
 		}
@@ -124,7 +144,9 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 		ws.addEventListener("message", (m) => {
 			try {
 				const v = parseSessionMessage(JSON.parse(String(m.data)));
-				if (v && sid === id) show(v);
+				if (!v || sid !== id) return;
+				if (v.type === "view") show(v);
+				else turns?.heard(v);
 			} catch {
 				// not ours
 			}
@@ -176,7 +198,10 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 				flying = false;
 				return leave();
 			}
-			if (res.ok) v = parseSessionMessage(await res.json());
+			if (res.ok) {
+				const m = parseSessionMessage(await res.json());
+				if (m?.type === "view") v = m;
+			}
 		} catch {
 			// unreachable: the page keeps it; the session doesn't
 		}

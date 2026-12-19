@@ -36,6 +36,13 @@ import Anchor from "@whois/design-system/Anchor";
 			<Body>
 				For now, Cloudflare Web Analytics, which is also cookieless, runs alongside it.
 			</Body>
+			<Body data-credits="chat">
+				The chat on the home page keeps each conversation on the server, its questions and answers
+				and its theme, for up to 24 hours after its last question or theme change, so its link can
+				reopen it. Anyone with the link can read the conversation and ask in it; the link's id is
+				random and long enough not to be guessed. The server's logs are kept by conversation, never
+				with your IP address or what you asked.
+			</Body>
 		</section>
 		<section class="credits__section" data-credits="data" aria-labelledby="credits-data">
 			<Heading as="h2" size={2} id="credits-data">Data</Heading>

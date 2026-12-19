@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_VIEW, parseSessionId, SESSION_TTL_MS, SessionId } from "@whois/chat-protocol/session";
+import { DEFAULT_VIEW, parseSessionId, SESSION_TTL_MS, SessionId, type SessionMessage } from "@whois/chat-protocol/session";
 import { PRESETS } from "@whois/chat-protocol/theme";
-import { alive, changed, fresh, newSessionId } from "./core";
-import { sessionFor } from "./port";
+import type { AskEvent } from "@whois/chat-protocol/events";
+import { alive, changed, compact, fresh, KEPT_TURNS, LOCK_MS, MAX_SOCKETS, MAX_TURN_BYTES, newSessionId } from "./core";
+import { requestSession } from "./port";
 import { memorySessions } from "../../test-support/memory-session";
 
 describe("session rules", () => {
-	test("a new session is paper and lives a day", () => {
+	test("a new session has no theme of its own and lives a day", () => {
 		expect(fresh(1000)).toEqual({ view: DEFAULT_VIEW, expiresAt: 1000 + SESSION_TTL_MS });
+		expect(DEFAULT_VIEW).toEqual({});
 	});
 	test("expired is gone", () => {
 		const r = fresh(0);
@@ -22,7 +24,8 @@ describe("session rules", () => {
 		expect(() => changed(r, { theme: { name: "<b>" } }, 6000)).toThrow();
 		expect(changed(null, { theme: PRESETS.sky }, 0).view.theme).toEqual(PRESETS.sky);
 	});
-	test("a partial theme merges over the session's: the prompt alone keeps the colours, the colours alone keep the prompt", () => {
+	test("a partial theme merges over the session's (paper's, while it has none): the prompt alone keeps the colours, the colours alone keep the prompt", () => {
+		expect(changed(null, { theme: { prompt: "rainbow" } }, 0).view.theme).toEqual({ ...PRESETS.paper, prompt: "rainbow" });
 		const a = changed(changed(null, { theme: PRESETS.night }, 0), { theme: { prompt: "rainbow" } }, 1);
 		expect(a.view.theme).toEqual({ ...PRESETS.night, prompt: "rainbow" });
 		expect(() => changed(a, { theme: { prompt: "neon" as never } }, 2)).toThrow();
@@ -44,57 +47,183 @@ describe("session rules", () => {
 	});
 });
 
-describe("sessionFor", () => {
-	test("opens nothing until a tool asks, then a new session; used says which", async () => {
-		const { ns, records } = memorySessions();
-		const s = sessionFor(ns, undefined)!;
-		expect(s.used()).toBeNull();
-		expect(records.size).toBe(0);
-		const port = s.open();
-		await port.apply({ theme: PRESETS.matcha });
-		expect(s.used()?.id).toBe(port.id);
-		expect(s.used()?.view.view.theme).toEqual(PRESETS.matcha);
-		expect(records.get(port.id)?.view.theme).toEqual(PRESETS.matcha);
-	});
-	test("the session named, when it's an id; a malformed one gets a new one", async () => {
-		const { ns } = memorySessions();
-		const id = newSessionId();
-		expect(sessionFor(ns, id)!.open().id).toBe(id);
-		expect(sessionFor(ns, "nope")!.open().id).not.toBe("nope");
-	});
-	test("no binding, no session", () => {
-		expect(sessionFor(undefined, newSessionId())).toBeUndefined();
-	});
-	test("an expired session reads as none, and a change starts it again", async () => {
-		let now = 0;
-		const { ns } = memorySessions({ now: () => now });
-		const id = newSessionId();
-		await ns.getByName(id).apply({ theme: PRESETS.night });
-		now = SESSION_TTL_MS + 1;
-		expect(await ns.getByName(id).read()).toBeNull();
-		expect((await ns.getByName(id).apply({ theme: PRESETS.sky })).view.theme).toEqual(PRESETS.sky);
+describe("compact: a turn's log as the page's reducer draws it", () => {
+	test("a paragraph's deltas join, a tool line is replaced in place, an id of another type is dropped, errors stay", () => {
+		const ev: AskEvent[] = [
+			{ type: "tool", id: "c1", name: "rides", args: {}, state: "running" },
+			{ type: "text", id: "t1", delta: "I rode ", by: "model" },
+			{ type: "text", id: "t1", delta: "40 miles." },
+			{ type: "tool", id: "c1", name: "rides", args: {}, state: "done" },
+			{ type: "note", id: "t1", text: "not a paragraph" },
+			{ type: "error", text: "one" },
+			{ type: "error", text: "two" },
+		];
+		expect(compact([], ev)).toEqual([
+			{ type: "tool", id: "c1", name: "rides", args: {}, state: "done" },
+			{ type: "text", id: "t1", delta: "I rode 40 miles.", by: "model" },
+			{ type: "error", text: "one" },
+			{ type: "error", text: "two" },
+		]);
 	});
 });
 
-describe("SessionState: an agent's turn", () => {
-	test("begin starts the session and gives its conversation; finish keeps the next, and answers the view", async () => {
+describe("SessionState: one turn at a time, kept and relayed", () => {
+	/** Sessions in memory on a clock, with every message the pages hear. */
+	const sessions = () => {
+		const clock = { now: 1_000_000 };
+		const heard: SessionMessage[] = [];
+		const s = memorySessions({ now: () => clock.now }, (m) => heard.push(m));
+		return { ...s, heard, clock };
+	};
+
+	test("begin starts the session and numbers the turn; finish keeps the state and lets the session go", async () => {
+		const { ns, records, heard } = sessions();
+		const id = newSessionId();
+		const stub = ns.getByName(id);
+		expect(await stub.begin("how far?")).toMatchObject({ n: 1, state: null, view: { view: {} } });
+		expect(heard).toEqual([{ type: "turn", n: 1, q: "how far?", events: [], start: true }]);
+		await stub.apply({ theme: PRESETS.night });
+		expect((await stub.finish(1, { turn: 1 }))?.view.theme).toEqual(PRESETS.night);
+		expect(heard.at(-1)).toEqual({ type: "turn", n: 1, q: "how far?", events: [], end: true });
+		expect(records.get(id)).toMatchObject({ last: 1, state: { turn: 1 } });
+		expect(records.get(id)).not.toHaveProperty("lock");
+		expect(await stub.begin("and then?")).toMatchObject({ n: 2, state: { turn: 1 } });
+		// Finished with no state: the conversation so far stays.
+		await stub.finish(2);
+		expect(records.get(id)?.state).toEqual({ turn: 1 });
+	});
+	test("a turn moves the expiry a full day on", async () => {
+		const { ns, clock } = sessions();
+		const id = newSessionId();
+		await ns.getByName(id).begin("q");
+		clock.now += 1000;
+		expect((await ns.getByName(id).finish(1))!.expiresAt).toBe(clock.now + SESSION_TTL_MS);
+	});
+	test("busy while a turn holds it; the lock lapses at its deadline, and the dead turn ends cut", async () => {
+		const { ns, records, turns, clock } = sessions();
+		const id = newSessionId();
+		await ns.getByName(id).begin("first");
+		clock.now += LOCK_MS - 1;
+		expect(await ns.getByName(id).begin("second")).toMatchObject({ busy: true });
+		clock.now += 2;
+		expect(await ns.getByName(id).begin("second")).toMatchObject({ n: 2 });
+		expect(turns.get(id)!.get(1)).toMatchObject({ done: true, cut: true });
+		// The dead turn's Worker finishing late changes nothing.
+		await ns.getByName(id).finish(1, { stale: true });
+		expect(records.get(id)?.state).toBeUndefined();
+		expect(records.get(id)?.lock?.n).toBe(2);
+	});
+	test("relay keeps a turn's events compacted and tells the pages each batch; another turn's batch is ignored", async () => {
+		const { ns, turns, heard } = sessions();
+		const id = newSessionId();
+		const stub = ns.getByName(id);
+		await stub.begin("q");
+		await stub.relay(1, [
+			{ type: "text", id: "t1", delta: "a" },
+			{ type: "text", id: "t1", delta: "b" },
+		]);
+		await stub.relay(1, [{ type: "text", id: "t1", delta: "c" }]);
+		await stub.relay(7, [{ type: "text", id: "t9", delta: "x" }]);
+		expect(turns.get(id)!.get(1)!.events).toEqual([{ type: "text", id: "t1", delta: "abc" }]);
+		expect(heard.flatMap((m) => (m.type === "turn" && m.events.length ? [m.events.length] : []))).toEqual([2, 1]);
+	});
+	test("a turn's log is capped in bytes: past it the turn is cut, but still relayed", async () => {
+		const { ns, turns, heard } = sessions();
+		const id = newSessionId();
+		const stub = ns.getByName(id);
+		await stub.begin("q");
+		const big = "x".repeat(MAX_TURN_BYTES / 4);
+		for (let i = 0; i < 6; i++) await stub.relay(1, [{ type: "text", id: `t${i}`, delta: big }]);
+		const t = turns.get(id)!.get(1)!;
+		expect(t.cut).toBe(true);
+		expect(JSON.stringify(t.events).length).toBeLessThanOrEqual(MAX_TURN_BYTES);
+		expect(heard.filter((m) => m.type === "turn" && m.events.length)).toHaveLength(6);
+		await stub.finish(1);
+		expect((await stub.replay())!.turns![0]).toMatchObject({ done: true, cut: true });
+	});
+	test("the replay log keeps the newest KEPT_TURNS turns", async () => {
+		const { ns, turns } = sessions();
+		const id = newSessionId();
+		const stub = ns.getByName(id);
+		for (let n = 1; n <= KEPT_TURNS + 3; n++) {
+			await stub.begin(`q${n}`);
+			await stub.finish(n);
+		}
+		const kept = [...turns.get(id)!.keys()].sort((a, b) => a - b);
+		expect(kept).toHaveLength(KEPT_TURNS);
+		expect(kept[0]).toBe(4);
+		expect((await stub.replay())!.turns!.map((t) => t.n)).toEqual(kept);
+	});
+	test("replay and hello: the view, then the turns (after `after`, whole, the one in flight too)", async () => {
+		const { ns, state } = sessions();
+		const id = newSessionId();
+		const stub = ns.getByName(id);
+		await stub.begin("one");
+		await stub.relay(1, [{ type: "text", id: "t1", delta: "One." }]);
+		await stub.finish(1);
+		await stub.begin("two");
+		await stub.relay(2, [{ type: "text", id: "t1", delta: "Tw" }]);
+		expect((await stub.replay())!.turns).toEqual([
+			{ n: 1, q: "one", events: [{ type: "text", id: "t1", delta: "One." }], done: true },
+			{ n: 2, q: "two", events: [{ type: "text", id: "t1", delta: "Tw" }], done: false },
+		]);
+		const hello = (await state(id).hello(1))!;
+		expect(hello.slice(1)).toEqual([{ type: "turn", n: 2, q: "two", events: [{ type: "text", id: "t1", delta: "Tw" }], start: true }]);
+		const all = (await state(id).hello(0))!;
+		expect(all.map((m) => m.type)).toEqual(["view", "turn", "turn"]);
+		expect(all[1]).toMatchObject({ n: 1, start: true, end: true });
+	});
+	test("a session started again after it expired replays nothing of the old one", async () => {
+		const { ns, clock } = sessions();
+		const id = newSessionId();
+		await ns.getByName(id).begin("old");
+		await ns.getByName(id).finish(1, { old: true });
+		clock.now += SESSION_TTL_MS + 1;
+		expect(await ns.getByName(id).replay()).toBeNull();
+		expect(await ns.getByName(id).begin("new")).toMatchObject({ n: 1, state: null });
+		expect((await ns.getByName(id).replay())!.turns!.map((t) => t.q)).toEqual(["new"]);
+	});
+	test("finish keeps nothing in a session that has expired", async () => {
+		const { ns, records, clock } = sessions();
+		const id = newSessionId();
+		await ns.getByName(id).begin("q");
+		clock.now += SESSION_TTL_MS + 1;
+		expect(await ns.getByName(id).finish(1, { turn: 1 })).toBeNull();
+		expect(records.get(id)?.state).toBeUndefined();
+	});
+	test("an older Worker's agent state is read as the conversation's", async () => {
+		const { ns, records, clock } = sessions();
+		const id = newSessionId();
+		records.set(id, { ...fresh(clock.now), agent: { turn: 1 } });
+		expect(await ns.getByName(id).begin("q")).toMatchObject({ n: 1, state: { turn: 1 } });
+		expect(records.get(id)).not.toHaveProperty("agent");
+	});
+	test("sockets: the catch-up at once, then every message; at most MAX_SOCKETS; none for a session that's gone", async () => {
+		const s = memorySessions();
+		const id = newSessionId();
+		await s.ns.getByName(id).begin("q");
+		const got: unknown[] = [];
+		const a = await s.attach(id, { send: (m) => got.push(JSON.parse(m)) });
+		expect(a.status).toBe(101);
+		expect(got.map((m) => (m as { type: string }).type)).toEqual(["view", "turn"]);
+		await s.ns.getByName(id).relay(1, [{ type: "text", id: "t1", delta: "hi" }]);
+		expect(got.at(-1)).toEqual({ type: "turn", n: 1, q: "q", events: [{ type: "text", id: "t1", delta: "hi" }] });
+		for (let i = 1; i < MAX_SOCKETS; i++) expect((await s.attach(id, { send() {} })).status).toBe(101);
+		expect((await s.attach(id, { send() {} })).status).toBe(429);
+		expect((await s.attach(newSessionId(), { send() {} })).status).toBe(404);
+	});
+});
+
+describe("requestSession", () => {
+	test("the turn's id, number and expiry, and a port that changes the view", async () => {
 		const { ns, records } = memorySessions();
 		const id = newSessionId();
 		const stub = ns.getByName(id);
-		expect(await stub.begin()).toMatchObject({ view: { view: { theme: PRESETS.paper } }, agent: null });
-		await stub.apply({ theme: PRESETS.night });
-		expect((await stub.finish({ turn: 1 }))?.view.theme).toEqual(PRESETS.night);
-		expect((await stub.begin()).agent).toEqual({ turn: 1 });
-		await stub.finish(null);
-		expect(records.get(id)).not.toHaveProperty("agent");
-	});
-	test("finish keeps nothing in a session that has expired", async () => {
-		let now = 0;
-		const { ns, records } = memorySessions({ now: () => now });
-		const id = newSessionId();
-		await ns.getByName(id).begin();
-		now = SESSION_TTL_MS + 1;
-		expect(await ns.getByName(id).finish({ turn: 1 })).toBeNull();
-		expect(records.get(id)?.agent).toBeUndefined();
+		const begun = await stub.begin("theme matcha");
+		if ("busy" in begun) throw new Error("busy");
+		const s = requestSession(stub, id, begun);
+		expect(s).toMatchObject({ id, turn: 1, expiresAt: begun.view.expiresAt });
+		await s.open().apply({ theme: PRESETS.matcha });
+		expect(records.get(id)?.view.theme).toEqual(PRESETS.matcha);
 	});
 });

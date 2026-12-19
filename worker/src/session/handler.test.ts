@@ -34,11 +34,12 @@ describe("sessions over /ask", () => {
 		expect(records.get(id)?.view.theme).toEqual(PRESETS.sky);
 		expect(records.size).toBe(1);
 	});
-	test("a question that changes nothing opens nothing", async () => {
+	test("every question runs in a session, even one that changes nothing: named first, with no theme of its own", async () => {
 		const { ns, records } = memorySessions();
 		const ev = await events(await handle(ask({ q: "help" }), { SESSION: ns }, { load }));
-		expect(ev.some((e) => e.type === "session")).toBe(false);
-		expect(records.size).toBe(0);
+		expect(ev[1]).toMatchObject({ type: "session", turn: 1 });
+		expect(records.size).toBe(1);
+		expect([...records.values()][0]!.view).toEqual({});
 	});
 	test("GET /session/<id>: the view, or a 404 for none, expired or not an id", async () => {
 		const { ns } = memorySessions();

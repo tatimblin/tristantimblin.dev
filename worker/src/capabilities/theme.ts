@@ -163,7 +163,7 @@ export function parsePrompt(q: string): { preset: "keep"; prompt: PromptStyle } 
 async function promptCardFor(s: ThemeSession | undefined, prompt: PromptStyle): Promise<ThemeData> {
 	if (!s) return { ...themeData({ ...DEFAULT_THEME, prompt }), only: "prompt" };
 	const v = await s.apply({ theme: { prompt } });
-	return themeData(v.view.theme, true, v.expiresAt);
+	return themeData(v.view.theme ?? DEFAULT_THEME, true, v.expiresAt);
 }
 
 /** The theme's card data: kept on the session when there is one, else
@@ -173,7 +173,7 @@ async function promptCardFor(s: ThemeSession | undefined, prompt: PromptStyle): 
 export async function themeCardFor(s: ThemeSession | undefined, t: ThemeAsk): Promise<ThemeData> {
 	if (!s) return { ...themeData(fixContrast({ ...DEFAULT_THEME, ...t }).theme), ...(t.prompt ? {} : { only: "palette" as const }) };
 	const v = await commitTheme(s, t);
-	return themeData(v.view.theme, true, v.expiresAt);
+	return themeData(v.view.theme ?? DEFAULT_THEME, true, v.expiresAt);
 }
 
 export const themeText = (r: ThemeData) => {

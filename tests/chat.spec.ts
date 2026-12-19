@@ -1045,90 +1045,68 @@ test.describe("the chat (/)", () => {
 		});
 	});
 
-	test("a conversation: each POST carries the last state, a click joins it, clear and a refusal drop it", async ({ page }) => {
-		/** A signed state as the Worker sends it (the page never checks the
-		 *  signature, only the shape). */
-		const state = (n: number) => ({
-			v: 3,
-			issuedAt: 1_765_000_000_000 + n,
-			cid: "abcdefghijklmnop",
-			turns: n,
-			transcript: [{ q: `question ${n}`, rounds: [], a: `answer ${n}` }],
-			sig: String(n).padEnd(43, "A"),
-		});
-		const bodies: { method: string; q?: string; state?: { issuedAt: number } }[] = [];
-		/** What the next answer ends with: a state, or (a refusal) a note and none. */
-		let next: "state" | "refuse" = "state";
-		let n = 0;
-		await page.route((url) => url.origin === ASK && url.pathname === "/ask", (route) => {
-			const req = route.request();
-			const body = req.postDataJSON() as { q?: string; state?: { issuedAt: number } } | null;
-			bodies.push({ method: req.method(), ...body });
-			n++;
-			const events: object[] = [{ type: "start", v: 2, id: "m1" }];
-			if (next === "refuse") events.push({ type: "note", id: "n1", text: "(starting a new conversation)" });
-			events.push({ type: "text", id: "t1", delta: `Answer ${n}.` });
-			if (next === "state") events.push({ type: "state", id: "x1", state: state(n) });
-			events.push({ type: "done" });
-			return route.fulfill({ contentType: "application/x-ndjson", body: ndjson(events) });
+	test("a conversation is its session: the first answer names it, each POST after carries it, a reload replays it, clear leaves it", async ({ page }) => {
+		const bodies: { q?: string; session?: string; state?: unknown }[] = [];
+		page.on("request", (r) => {
+			if (r.url() === `${ASK}/ask`) bodies.push(r.postDataJSON() as { q?: string; session?: string });
 		});
 		await open(page);
-		const answered = async (count: number) => {
-			await expect(log(page).locator(".chat-text", { hasText: `Answer ${count}.` })).toBeVisible();
-			await expect(log(page)).toHaveAttribute("aria-busy", "false");
-		};
+		const ready = () => expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 
-		// The first question: by POST, no state yet; the answer's state isn't drawn.
-		await askTyped(page, "how far all told?");
-		await answered(1);
-		expect(bodies[0]).toEqual({ method: "POST", q: "how far all told?" });
-		await expect(log(page)).not.toContainText("question 1");
-		expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem("chat-state") ?? "null")?.issuedAt)).toBe(state(1).issuedAt);
+		// The first question: no session yet; the answer names one, and the address takes it.
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
+		await ready();
+		expect(bodies[0]).toEqual({ q: "how far have you biked?" });
+		await expect(page).toHaveURL(/\/\?s=[A-Za-z0-9_-]{22}$/);
+		const id = new URL(page.url()).searchParams.get("s");
+		// The page keeps no conversation of its own.
+		expect(await page.evaluate(() => sessionStorage.getItem("chat-state"))).toBeNull();
 
-		// The next carries it; a clicked suggestion joins the conversation too.
+		// The next carries the session, and never a state.
 		await askTyped(page, "and this week?");
-		await answered(2);
-		expect(bodies[1]).toMatchObject({ method: "POST", q: "and this week?", state: state(1) });
-		await page.getByRole("navigation", { name: "Suggested questions" }).getByRole("button", { name: "how far have you biked?" }).click();
-		await answered(3);
-		expect(bodies[2]).toMatchObject({ q: "how far have you biked?", state: state(2) });
+		await expect(turns(page)).toHaveCount(2);
+		await ready();
+		expect(bodies[1]).toEqual({ q: "and this week?", session: id });
 
-		// A reload keeps the conversation (the same tab).
+		// A reload replays the conversation from the session, then carries on in it.
 		await page.reload();
-		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(turns(page)).toHaveCount(2, { timeout: 15_000 });
+		await expect(turns(page).first().locator(".chat-question")).toHaveText("how far have you biked?");
+		await expect(widget(page)).toBeVisible();
+		await ready();
 		await askTyped(page, "and the week before?");
-		await answered(4);
-		expect(bodies[3]!.state).toEqual(state(3));
+		await expect(turns(page)).toHaveCount(3, { timeout: 15_000 });
+		await ready();
+		expect(bodies.at(-1)).toEqual({ q: "and the week before?", session: id });
 
-		// clear: the screen and the conversation; nothing is asked.
+		// clear: the screen, and the session; nothing is asked, and the next question starts a new one.
+		const asked = bodies.length;
 		await askTyped(page, "clear");
 		await expect(turns(page)).toHaveCount(0);
 		await expect(page.locator("#chat-status")).toHaveText(/Cleared/);
-		expect(bodies).toHaveLength(4);
-		expect(await page.evaluate(() => sessionStorage.getItem("chat-state"))).toBeNull();
+		await expect(page).toHaveURL(HOME);
+		expect(bodies).toHaveLength(asked);
 		await askTyped(page, "hello again");
-		await answered(5);
-		expect(bodies[4]).toEqual({ method: "POST", q: "hello again" });
-
-		// A Worker that refuses the state: a note, no new state, and the page drops it.
-		next = "refuse";
-		await askTyped(page, "and then?");
-		await answered(6);
-		expect(bodies[5]!.state).toEqual(state(5));
-		await expect(log(page).locator(".chat-note", { hasText: "starting a new conversation" })).toBeVisible();
-		await askTyped(page, "still there?");
-		await answered(7);
-		expect(bodies[6]).toEqual({ method: "POST", q: "still there?" });
+		await expect(turns(page)).toHaveCount(1);
+		await ready();
+		expect(bodies.at(-1)).toEqual({ q: "hello again" });
+		await expect(page).toHaveURL(/\/\?s=[A-Za-z0-9_-]{22}$/);
+		expect(new URL(page.url()).searchParams.get("s")).not.toBe(id);
 	});
 
-	test("a new tab starts a new conversation", async ({ page, context }) => {
-		await page.route(SSE, (route) => route.abort());
-		await page.goto("/");
-		await page.evaluate(() => sessionStorage.setItem("chat-state", JSON.stringify({ v: 1 })));
+	test("a new tab starts a new conversation: no session, an empty log", async ({ page, context }) => {
+		await open(page);
+		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		await expect(page).toHaveURL(/\?s=/, { timeout: 15_000 });
 		const other = await context.newPage();
+		await other.addInitScript((url) => ((window as { __chatAskUrl?: string }).__chatAskUrl = url), ASK);
 		await other.route(SSE, (route) => route.abort());
+		const asked = other.waitForRequest((r) => r.url() === `${ASK}/ask`);
 		await other.goto("/");
-		expect(await other.evaluate(() => sessionStorage.getItem("chat-state"))).toBeNull();
+		await expect(turns(other)).toHaveCount(0);
+		await other.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
+		expect((await asked).postDataJSON()).toEqual({ q: "how far have you biked?" });
 	});
 
 	test("publishes the posts index the /ask Worker reads, as in src/data", async ({ request }) => {
@@ -1195,7 +1173,7 @@ test.describe("the chat (/)", () => {
 			const before = {
 				log: await log(page).innerHTML(),
 				suggest: await page.locator("#chat-suggest").innerHTML(),
-				state: await page.evaluate(() => sessionStorage.getItem("chat-state")),
+				session: new URL(page.url()).searchParams.get("s"),
 			};
 			// Scroll the transcript off its bottom, so the scroll is worth restoring:
 			// past the follow's slack (src/chat/follow.ts, 48px), where the chat
@@ -1255,7 +1233,7 @@ test.describe("the chat (/)", () => {
 			expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept)).toBe(true);
 			expect(await log(page).innerHTML()).toBe(before.log);
 			expect(await page.locator("#chat-suggest").innerHTML()).toBe(before.suggest);
-			expect(await page.evaluate(() => sessionStorage.getItem("chat-state"))).toBe(before.state);
+			expect(new URL(page.url()).searchParams.get("s")).toBe(before.session);
 			expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(scrollTop);
 			// Focus is back on the link that was followed; the chat still answers.
 			await expect(cardLink(page)).toBeFocused();
@@ -1774,7 +1752,7 @@ test.describe("the chat (/)", () => {
 					{ type: "done" },
 				]);
 			let live: { send(m: string): void } | undefined;
-			await page.routeWebSocket(/\/session\/[A-Za-z0-9_-]{22}\/live$/, (ws) => {
+			await page.routeWebSocket(/\/session\/[A-Za-z0-9_-]{22}\/live(\?|$)/, (ws) => {
 				live = ws;
 				ws.send(view(pink.theme));
 			});
