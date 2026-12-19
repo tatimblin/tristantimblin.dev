@@ -25,6 +25,7 @@ describe("the sheet's paths", () => {
 		expect(isWriting("/txt/")).toBe(true);
 		expect(isTray("/txt/")).toBe(true);
 		expect(isTray("/txt/subhumans/")).toBe(true);
+		expect(isTray("/about/")).toBe(true);
 		expect(isTray("/txt/tag/ai/")).toBe(false);
 		expect(isTray("/")).toBe(false);
 		expect(isTray("/demo/sutro/")).toBe(false);
@@ -47,6 +48,7 @@ describe("the sheet's paths", () => {
 		expect(intoTray(at("/txt/"), at("/txt/subhumans/"), true)).toBe(true);
 		expect(intoTray(at("/txt/"), at("/txt/subhumans/"), false)).toBe(false);
 		expect(intoTray(at("/txt/subhumans/"), at("/txt/tag/ai/"), true)).toBe(false);
-		expect(intoTray(at("/"), at("/about/"), false)).toBe(false);
+		expect(intoTray(at("/"), at("/about/"), false)).toBe(true);
+		expect(intoTray(at("/txt/"), at("/about/"), false)).toBe(false);
 	});
 });
