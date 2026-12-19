@@ -111,8 +111,8 @@ describe("code", () => {
 			["Any new releases?", "releases"],
 		] as const)
 			expect(REGISTRY.suggestion(q, "2026-12-12")).toMatchObject({ calls: [{ name: "code", input: { view, weeks: null } }] });
-		// Months, gym measures, stars, more than a year: not a call.
-		for (const bad of [{ measure: "workouts", period: "this_week" }, { measure: "days", period: "this_month" }, { source: "code" }, { view: "stars" }, { view: "trend", weeks: 53 }, { view: "days", weeks: 2.5 }])
+		// Gym measures, a period not in the vocabulary, stars, more than a year: not a call.
+		for (const bad of [{ measure: "workouts", period: "this_week" }, { measure: "days", period: "this_fortnight" }, { source: "code" }, { view: "stars" }, { view: "trend", weeks: 53 }, { view: "days", weeks: 2.5 }])
 			expect(REGISTRY.call("code", bad, "2026-12-12"), JSON.stringify(bad)).toBeNull();
 	});
 });
@@ -314,6 +314,12 @@ describe("code views", () => {
 			expect(o.widgets).toEqual([]);
 			expect(JSON.parse(o.content).error ?? o.content).toMatch(/weeks/);
 		}
+	});
+
+	test("a shared period a count doesn't answer: refused, naming the ones it does", async () => {
+		const o = await view({ measure: "days", period: "this_month" });
+		expect(o.ok).toBe(false);
+		expect(o.refused).toBe('period "this_month" isn\'t one this tool answers: it takes "this_week", "last_week", "last_7_days", "last_30_days".');
 	});
 
 	test("no Data Worker: it can't reach it, no card, for every view", async () => {

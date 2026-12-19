@@ -1,6 +1,5 @@
 // Number and date formatting shared by the writer and the widgets.
 
-import { prevMonth } from "@whois/domain/time";
 
 const MONTHS = [
 	"January", "February", "March", "April", "May", "June",
@@ -44,14 +43,6 @@ export const shortDate = (date: string) => {
 /** "2026-12-07", "2026-12-08" → "Dec 7–8"; "2026-11-30", "2026-12-01" → "Nov 30–Dec 1". */
 export const dayRange = (from: string, to: string) =>
 	from.slice(0, 7) === to.slice(0, 7) ? `${shortDate(from)}–${Number(to.slice(8))}` : `${shortDate(from)}–${shortDate(to)}`;
-
-/** Every month from `earliest` ("2024-11") through today's, newest first:
- *  the same list all month, a new one on the 1st. */
-export function monthsSince(today: string, earliest: string): string[] {
-	const out: string[] = [];
-	for (let k = today.slice(0, 7); k >= earliest; k = prevMonth(k)) out.push(k);
-	return out;
-}
 
 /** The months a month question can name: the last `n`, newest first. */
 export function recentMonths(today: string, n = 18): string[] {

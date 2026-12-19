@@ -131,6 +131,12 @@ describe("readers", () => {
 		expect(REGISTRY.suggestion("How many people read your site in the last 30 days?", "2026-12-12")).toMatchObject({
 			calls: [{ name: "readers", input: { view: "count", period: "last_30_days" } }],
 		});
-		for (const bad of [{ period: "last_year" }, { view: "pages" }, { limit: 9 }, { path: "/txt/x/" }]) expect(REGISTRY.call("readers", bad, "2026-12-12"), JSON.stringify(bad)).toBeNull();
+		for (const bad of [{ period: "yesterday" }, { view: "pages" }, { limit: 9 }, { path: "/txt/x/" }]) expect(REGISTRY.call("readers", bad, "2026-12-12"), JSON.stringify(bad)).toBeNull();
+	});
+
+	test("a shared period it doesn't answer is refused, naming the ones it does", async () => {
+		const o = await run({ period: "last_year" });
+		expect(o.ok).toBe(false);
+		expect(o.refused).toBe('period "last_year" isn\'t one this tool answers: it takes "last_7_days", "last_30_days", "this_month", "this_year", "all_time".');
 	});
 });

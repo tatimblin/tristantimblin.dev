@@ -54,10 +54,10 @@ describe("the registry's tool definitions", () => {
 
 describe("dispatch", () => {
 	test("a model's input is parsed before it runs: defaults filled, bad input rejected", () => {
-		expect(REGISTRY.call("rides", { month: "2026-11" }, TODAY)).toEqual({ name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 } });
+		expect(REGISTRY.call("rides", { month: "2026-11" }, TODAY)).toEqual({ name: "rides", input: { period: "all_time", month: "2026-11", view: "total" } });
 		expect(REGISTRY.call("rides", { month: "2026-13" }, TODAY)).toBeNull();
-		expect(REGISTRY.call("rides", { month: "all", view: "chart" }, TODAY)).toBeNull();
-		expect(REGISTRY.call("rides", { month: "all", extra: 1 }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { period: "all_time", view: "chart" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { period: "all_time", extra: 1 }, TODAY)).toBeNull();
 		expect(REGISTRY.call("now_playing", { x: 1 }, TODAY)).toBeNull();
 		expect(REGISTRY.call("weather", {}, TODAY)).toBeNull();
 		expect(REGISTRY.call("rides", "nope", TODAY)).toBeNull();
@@ -67,7 +67,7 @@ describe("dispatch", () => {
 		expect(bad && "error" in bad && bad.error).toMatch(/^month: .+; input: .*extra/);
 		expect(REGISTRY.use("weather", {}, TODAY)).toBeNull();
 		const u = REGISTRY.use("rides", { month: "2026-11" }, TODAY, "x");
-		expect(u).toEqual({ call: { name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 }, id: "x" } });
+		expect(u).toEqual({ call: { name: "rides", input: { period: "all_time", month: "2026-11", view: "total" }, id: "x" } });
 		const back = REGISTRY.toolUse((u as { call: ToolCall }).call)!;
 		expect(REGISTRY.use(back.name, back.input, TODAY, "x")).toEqual(u);
 		expect(REGISTRY.toolUse({ name: "activity", input: {} })).toBeNull();
@@ -82,13 +82,13 @@ describe("dispatch", () => {
 		expect(args({ view: "by_day" })).toEqual({ view: "by_day" });
 	});
 	test("an invalid call from a model is dropped before anything runs", async () => {
-		const model = calling({ name: "rides", input: { month: "1999-01", view: "total" } });
+		const model = calling({ name: "rides", input: { month: "1999-13", view: "total" } });
 		const ev = await all(ask("rides in 1999?", src, { today: TODAY, model }));
 		expect(ev.some((e) => e.type === "tool")).toBe(false);
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "topics", data: { missing: {} } });
 	});
 	test("two calls to one tool with different args both run and both render", async () => {
-		const model = calling({ name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 } }, { name: "rides", input: { month: "2026-10", view: "total" } });
+		const model = calling({ name: "rides", input: { period: "all_time", month: "2026-11", view: "total" } }, { name: "rides", input: { month: "2026-10", view: "total" } });
 		const ev = await all(ask("october or november?", src, { today: TODAY, model }));
 		const tools = ev.filter((e) => e.type === "tool" && e.state === "done");
 		expect(tools.map((t) => t.type === "tool" && t.args)).toEqual([{ month: "2026-11" }, { month: "2026-10" }]);
@@ -149,7 +149,7 @@ describe("suggestions", () => {
 		}
 		expect(REGISTRY.suggestion("how much did you ride last month?", TODAY)).toEqual({
 			id: "rides.last_month",
-			calls: [{ name: "rides", input: { month: "2026-11", view: "total", weeks_ago: 0 } }],
+			calls: [{ name: "rides", input: { period: "last_month", month: null, view: "total" } }],
 		});
 		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.suggestions.some((s) => s.id === id)).toBe(true);
 	});

@@ -396,9 +396,9 @@ const bikeTools = (rows: (today: string) => LogDay[]): Record<string, Tool> => (
 
 /** The rides tool's result over a ride log, as the capability builds it
  *  from the bike tools: a test's fixture, the evals' expected figures. */
-export function ridesOf(rows: LogDay[], args: { month?: string; weeksAgo?: number; best?: string } = {}) {
+export function ridesOf(rows: LogDay[], args: { month?: string; best?: string } = {}) {
 	const { month, best } = args;
-	return ridesResult(bikeTotals(rows), bikeWeek(rows, args.weeksAgo ?? 0), {
+	return ridesResult(bikeTotals(rows), bikeWeek(rows, 0), {
 		...(month ? { month: bikeMonths(rows, 36).series.find((m) => m.month === month) ?? { month, known: false as const } } : {}),
 		...(best ? { best: bikeBest(rows, best) } : {}),
 	});

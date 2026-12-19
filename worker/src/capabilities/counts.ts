@@ -8,14 +8,11 @@
 // lead of the template sentence, the facts a reply may state, and a note for
 // the model.
 
-import { addDays, mondayOf } from "@whois/domain/time";
+import type { Period } from "@whois/domain/time";
 import { count, shortDate } from "@whois/chat-protocol/format";
 import { tally } from "@whois/chat-protocol/cards";
 import { deltaWords, type TallyData } from "@whois/chat-protocol/cards/tally";
 import type { None } from "../core/capability";
-
-/** Every period a count may name; each tool takes its own few. */
-export type Period = "this_week" | "last_week" | "last_7_days" | "last_30_days" | "this_month" | "last_month";
 
 /** What an adapter returns: the card (bar its title, which the period
  *  names), the template's opening words, its facts and a note. Or no card,
@@ -36,9 +33,6 @@ export type Counted =
 export type Say = { past: string; perfect: string; one: string; other: string };
 
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
-
-/** The Monday of the calendar week a period names. */
-export const mondayFor = (period: Period, today: string) => addDays(mondayOf(today), period === "last_week" ? -7 : 0);
 
 /** A calendar week's card label and lead: "This week, through Dec 11," while
  *  it runs, else "Last week (Nov 30 – Dec 6),". */

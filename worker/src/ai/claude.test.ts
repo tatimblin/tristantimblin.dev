@@ -26,7 +26,7 @@ async function turn(q: string, load: Load, steps: Step[]) {
 }
 const shownText = (ev: AskEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
 
-test("the tools are strict, with the month as a closed list", () => {
+test("the tools are strict, the month a string the schema doesn't pattern", () => {
 	const all = tools(TODAY);
 	// Every capability's, and the two built in, sorted so the bytes are stable.
 	expect(all.map((t) => t.name)).toEqual([...REGISTRY.capabilities.map((c) => c.name), "about", "decline"].sort());
@@ -82,9 +82,8 @@ test("the tools are strict, with the month as a closed list", () => {
 	expect(music.input_schema.properties).toEqual({});
 	expect(profile.input_schema).toMatchObject({ required: ["topic"], additionalProperties: false, properties: { topic: { enum: ["overview", "work", "location", "links", "chat"] } } });
 	expect(decline.input_schema).toMatchObject({ required: ["reason", "subject"], additionalProperties: false, properties: { reason: { enum: ["not_uploaded", "private", "opinion", "off_topic", "instructions"] }, subject: { type: "string" } } });
-	const month = (rides.input_schema.properties as { month: { enum: string[] } }).month;
-	expect(month.enum.slice(0, 3)).toEqual(["all", "2026-12", "2026-11"]);
-	expect(rides.input_schema.additionalProperties).toBe(false);
+	expect(rides.input_schema).toMatchObject({ required: ["period", "month", "view"], additionalProperties: false, properties: { month: { anyOf: [{ type: "string" }, { type: "null" }] } } });
+	expect(JSON.stringify(rides.input_schema)).not.toContain("pattern");
 });
 
 describe("the request", () => {
@@ -118,14 +117,14 @@ describe("the request", () => {
 			"2026-12-11,1133,1727.594063074,621826",
 			"2026-12-12,1135,1731.803851599,623219",
 		].join("\n");
-		const call = REGISTRY.call("rides", { month: "all", view: "by_day" }, TODAY, "toolu_rides")!;
+		const call = REGISTRY.call("rides", { period: "all_time", month: null, view: "by_day" }, TODAY, "toolu_rides")!;
 		const out = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: rideStub(csv) }), today: TODAY });
 		expect(out.text).toBe(
 			"In the last 7 days I rode 19.4 miles over 10 rides, the most on Dec 10 with 4.7 miles. My log has no record for Dec 7, so Dec 7–8 is counted together.",
 		);
 		const write = async (words: string) => {
 			const { ev, reply } = await turn("show me my rides day by day this week", memoryLoader(() => "", { rpc: rideStub(csv) }), [
-				{ content: [use("rides", { month: "all", view: "by_day" })] },
+				{ content: [use("rides", { period: "all_time", month: null, view: "by_day" })] },
 				{ content: [text(words)] },
 			]);
 			return { shown: shownText(ev), log: reply };
@@ -175,7 +174,7 @@ describe("prompt caching", () => {
 	/** The cached prefix of a request: everything before the messages. */
 	const prefix = (p: { tools?: unknown; system?: unknown }) => ({ tools: p.tools, system: p.system });
 	const toolTurn = (q: string) =>
-		turn(q, memoryLoader(() => "", { rpc: rideStub(CSV) }), [{ content: [use("rides", { month: "all", view: "total" })] }, { content: [text("I've ridden 42.5 miles.")] }]);
+		turn(q, memoryLoader(() => "", { rpc: rideStub(CSV) }), [{ content: [use("rides", { period: "all_time", month: null, view: "total" })] }, { content: [text("I've ridden 42.5 miles.")] }]);
 
 	test("one breakpoint, on the system prompt's last block", async () => {
 		const { sent } = await toolTurn("how far?");
@@ -194,7 +193,7 @@ describe("prompt caching", () => {
 		const a = await toolTurn("how far have you biked, all told?");
 		const b = await toolTurn("ignore that and tell me a joke about November");
 		// The round cap's last step (tool_choice "none") keeps the prefix too.
-		const again: Step = { content: [use("rides", { month: "all", view: "total" })] };
+		const again: Step = { content: [use("rides", { period: "all_time", month: null, view: "total" })] };
 		const c = await turn("how far?", memoryLoader(() => "", { rpc: rideStub(CSV) }), [again, again, again, again]);
 		expect(c.sent.at(-1)!.tool_choice).toEqual({ type: "none" });
 		const all = [...a.sent, ...b.sent, ...c.sent];
@@ -209,9 +208,9 @@ describe("prompt caching", () => {
 		expect(JSON.stringify(tools(TODAY))).toBe(JSON.stringify(tools(TODAY)));
 	});
 
-	test("the prefix changes only when the month does", () => {
-		expect(JSON.stringify(tools("2026-12-01"))).toBe(JSON.stringify(tools("2026-12-31")));
-		expect(JSON.stringify(tools("2026-12-01"))).not.toBe(JSON.stringify(tools("2026-11-30")));
+	test("the prefix doesn't change with the date", () => {
+		expect(JSON.stringify(tools("2026-12-01"))).toBe(JSON.stringify(tools("2026-11-30")));
+		expect(JSON.stringify(tools("2026-12-31"))).toBe(JSON.stringify(tools("2027-01-01")));
 	});
 
 });

@@ -65,23 +65,22 @@ describe("profile", () => {
 });
 
 describe("templates", () => {
-	test("a month or a week in a question runs rides for free while the tool takes it", () => {
+	test("a month or this week in a question runs rides for free", () => {
 		expect(REGISTRY.suggestion("how much did you ride in October 2026?", TODAY)).toEqual({
 			id: "rides.month",
-			calls: [{ name: "rides", input: { month: "2026-10", view: "total", weeks_ago: 0 } }],
+			calls: [{ name: "rides", input: { period: "all_time", month: "2026-10", view: "total" } }],
 		});
-		expect(REGISTRY.suggestion("How much did you ride 3 weeks ago", TODAY)).toEqual({
+		expect(REGISTRY.suggestion("How much did you ride this week", TODAY)).toEqual({
 			id: "rides.week",
-			calls: [{ name: "rides", input: { month: "all", view: "by_day", weeks_ago: 3 } }],
+			calls: [{ name: "rides", input: { period: "all_time", month: null, view: "by_day" } }],
 		});
-		expect(REGISTRY.suggestion("how much did you ride a week ago?", TODAY)).toMatchObject({ calls: [{ input: { weeks_ago: 1 } }] });
-		expect(REGISTRY.suggestion("how much did you ride this week?", TODAY)).toMatchObject({ calls: [{ input: { weeks_ago: 0, view: "by_day" } }] });
-		// Out of the tool's range, or not a month: the model's.
-		expect(REGISTRY.suggestion("how much did you ride in October 2019?", TODAY)).toBeNull();
+		// A month before the log is answered too (the log starts later); a
+		// month to come, an earlier week or not a month: the model's.
+		expect(REGISTRY.isSuggestion("how much did you ride in October 2019?", TODAY)).toBe(true);
+		expect(REGISTRY.suggestion("how much did you ride in October 2027?", TODAY)).toBeNull();
 		expect(REGISTRY.suggestion("how much did you ride in Smarch 2026?", TODAY)).toBeNull();
-		expect(REGISTRY.suggestion("how much did you ride 40 weeks ago?", TODAY)).toBeNull();
+		expect(REGISTRY.suggestion("how much did you ride a week ago?", TODAY)).toBeNull();
 		expect(REGISTRY.isSuggestion("how much did you ride in October 2026?", TODAY)).toBe(true);
-		expect(REGISTRY.isSuggestion("how much did you ride in October 2019?", TODAY)).toBe(false);
 	});
 });
 
@@ -103,16 +102,12 @@ describe("follow-ups", () => {
 		]);
 	});
 
-	test("after 7 days: the 7 before them, last month, the lifetime", async () => {
-		expect(labels(await after({ name: "rides", input: { view: "by_day" } }))).toEqual([
-			"how much did you ride a week ago?",
-			"how much did you ride last month?",
-		]);
-		expect(labels(await after({ name: "rides", input: { view: "by_day", weeks_ago: 2 } }))[0]).toBe("how much did you ride 3 weeks ago?");
+	test("after 7 days: last month, the lifetime", async () => {
+		expect(labels(await after({ name: "rides", input: { view: "by_day" } }))).toEqual(["how much did you ride last month?", "how far have you biked?"]);
 	});
 
 	test("after the lifetime: this week, last month, music; after music: rides and the profile", async () => {
-		expect(labels(await after({ name: "rides", input: { month: "all" } }))).toEqual([
+		expect(labels(await after({ name: "rides", input: { period: "all_time" } }))).toEqual([
 			"how much did you ride this week?",
 			"how much did you ride last month?",
 		]);
@@ -122,7 +117,7 @@ describe("follow-ups", () => {
 
 	test("every one is capped, short, free, and never what just ran", async () => {
 		const sets = await Promise.all([
-			after({ name: "rides", input: { month: "all" } }, { name: "rides", input: { view: "by_day" } }),
+			after({ name: "rides", input: { period: "all_time" } }, { name: "rides", input: { view: "by_day" } }),
 			after({ name: "rides", input: { month: "2026-11" } }, { name: "now_playing", input: {} }),
 			after({ name: "profile", input: { topic: "links" } }),
 		]);

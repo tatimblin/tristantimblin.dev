@@ -22,9 +22,9 @@ describe("the chat MCP tools", () => {
 	test("answer as the registry does on the golden data", async () => {
 		const d = evalData(today);
 		const s = session(today, [], d);
-		const call = REGISTRY.call("rides", { month: "all", view: "total" }, today)!;
+		const call = REGISTRY.call("rides", { period: "all_time", view: "total" }, today)!;
 		const want = await REGISTRY.run(call, { load: dataLoader(d, stubLive()), today });
-		const got = await s.call("rides", { month: "all", view: "total" });
+		const got = await s.call("rides", { period: "all_time", view: "total" });
 		expect(got).toMatchObject({ text: want.content, isError: false });
 		expect(await s.call("rides", { month: "never" })).toMatchObject({ isError: true });
 		expect(await s.call("decline", { reason: "opinion", subject: "best-pizza" })).toEqual({ text: DECLINED, isError: false });
@@ -36,9 +36,9 @@ describe("gen", () => {
 		const out = mkdtempSync(join(tmpdir(), "aptitude-gen-"));
 		const g = generate({ today, out });
 		expect(g.tests.length).toBeGreaterThan(50);
-		expect(g.skipped.map((s) => s.id)).toContain("follow.week_before");
-		const t = readFileSync(join(out, "tests", "rides.week_three_ago.aptitude.yaml"), "utf8");
-		expect(t).toContain('weeks_ago: "^(?:3)$"');
+		expect(g.skipped.map((s) => s.id)).toContain("follow.which_longer");
+		const t = readFileSync(join(out, "tests", "rides.best_october.aptitude.yaml"), "utf8");
+		expect(t).toContain('month: "^(?:2026-10)$"');
 		expect(t).toContain('without: "system.lean.md"');
 	});
 

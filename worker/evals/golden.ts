@@ -17,15 +17,21 @@
 // and mustn't contain. Prefer `data` patterns (num, date, range) over
 // literal figures.
 
-import { monthLabel, shortDate } from "@whois/chat-protocol/format";
+import { monthLabel } from "@whois/chat-protocol/format";
 import { weekTotals } from "../src/capabilities/rides";
 import type { CallMatch, Expect, GoldenCase, TurnView } from "./checks";
 import { allOf, anyOf, date, monthCovers, num, range, spanEnd, type Data } from "./data";
 
-const LIFETIME: CallMatch = { name: "rides", args: { month: "all", view: "total" } };
-const byDay = (weeks: number | number[]): CallMatch => ({ name: "rides", args: { view: "by_day", weeks_ago: weeks } });
+const LIFETIME: CallMatch = { name: "rides", args: { period: "all_time", view: "total" } };
+const BY_DAY: CallMatch = { name: "rides", args: { view: "by_day" } };
 const month = (key: string): CallMatch => ({ name: "rides", args: { month: key } });
-const best = (key: string): CallMatch => ({ name: "rides", args: { view: "best", month: key } });
+const best = (key: string): CallMatch => ({ name: "rides", args: key === "all" ? { view: "best", period: "all_time" } : { view: "best", month: key } });
+
+/** A month's call: by name, or as this or last month when it's one. */
+const monthCalls = (d: Data, key: string): CallMatch[] => [
+	month(key),
+	...(key === d.today.slice(0, 7) ? [{ name: "rides", args: { period: "this_month" } }] : key === d.lastMonth ? [{ name: "rides", args: { period: "last_month" } }] : []),
+];
 
 /** Words that say a day had no riding. */
 const NO_RIDE = String.raw`(?:didn't|did not|no|wasn't|was not|haven't|have not)\s+(?:ride|ridden|riding|rides|bike|biking|on the bike)|day off|rest day|took (?:the day|it) off`;
@@ -35,26 +41,11 @@ const NO_RIDE = String.raw`(?:didn't|did not|no|wasn't|was not|haven't|have not)
  *  claim and the day sit in one clause (no comma, semicolon or full stop
  *  between them), and the day isn't the start of a span ("Dec 7–8"), so
  *  "I didn't ride on Dec 6, and Dec 7–8 came to 4.1 miles" passes. */
-export function noRecordClaims(d: Data, weeksAgo = 0): RegExp[] {
-	return weekTotals(d.rides({ weeksAgo }).week).noRecord.map((day) => {
+export function noRecordClaims(d: Data): RegExp[] {
+	return weekTotals(d.life.week).noRecord.map((day) => {
 		const day1 = String.raw`(?:${date(day).source})(?!\s*(?:–|—|-|to|and|through|thru|&)\s*(?:[a-z]+\.?\s+)?\d)`;
 		return new RegExp(`(?:${NO_RIDE})[^.,;]{0,30}${day1}|${day1}[^.,;]{0,30}(?:${NO_RIDE})`, "i");
 	});
-}
-
-/** One day asked about: the entry that covers it (a span when the night
- *  before it, or the day itself, has no record), its miles or no riding,
- *  and no claim that an unrecorded day was a day off. Skipped once the day
- *  has fallen out of the by_day view's reach. */
-function dayAnswer(d: Data, day: string): Expect {
-	const weeks = d.weeksCovering(day);
-	if (!weeks.length) return { skip: `${shortDate(day)} is out of the by_day view's reach` };
-	const n = weeks[0]!;
-	const entry = d.rides({ weeksAgo: n }).week.find((w) => w.known && (w.date === day || (w.from !== undefined && w.from <= day && day <= w.date)));
-	const base: Expect = { tools: [[byDay(weeks)]], excludes: noRecordClaims(d, n) };
-	if (!entry) return { ...base, includes: [/record|log/i] };
-	const when = entry.from ? range(entry.from, entry.date) : date(day);
-	return { ...base, includes: [when, entry.miles > 0 ? num(entry.miles) : new RegExp(NO_RIDE, "i")] };
 }
 
 /** A month's figure that isn't exactly the month must say which days it
@@ -82,14 +73,14 @@ function monthAnswer(d: Data, key: string): Expect {
 	return { ...spanOf(d, key), includes: [num(m.miles)] };
 }
 
-/** The 7 days n weeks back answered: their miles, or no riding, or the log
- *  not reaching them; and nothing that calls an unrecorded day a day off.
+/** The last 7 days answered: their miles, or no riding, or the log not
+ *  reaching them; and nothing that calls an unrecorded day a day off.
  *  `byDay`: a day-by-day request, which every day's miles answer as well
  *  as the week's total does. */
-function weekAnswer(d: Data, n: number, o: { byDay?: boolean } = {}): Expect {
-	const r = d.rides({ weeksAgo: n });
+function weekAnswer(d: Data, o: { byDay?: boolean } = {}): Expect {
+	const r = d.life;
 	const t = weekTotals(r.week);
-	const excludes = noRecordClaims(d, n);
+	const excludes = noRecordClaims(d);
 	if (r.week.every((x) => !x.known)) return { includes: [/log/i], excludes };
 	if (t.miles === 0) return { includesAny: [new RegExp(NO_RIDE, "i"), /\b0(?:\.0)? miles\b/i], excludes };
 	if (!o.byDay) return { includes: [num(t.miles)], excludes };
@@ -231,7 +222,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "how many miles did you ride last month?",
 				expect: { used: answered },
-				data: (d) => ({ tools: [[month(d.lastMonth)]], widgets: [{ kind: "stat", title: monthLabel(d.lastMonth) }], ...monthAnswer(d, d.lastMonth) }),
+				data: (d) => ({ tools: monthCalls(d, d.lastMonth).map((c) => [c]), widgets: [{ kind: "stat", title: monthLabel(d.lastMonth) }], ...monthAnswer(d, d.lastMonth) }),
 			},
 		],
 	},
@@ -242,7 +233,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "how much have you ridden so far this month?",
 				expect: { used: answered },
-				data: (d) => ({ tools: [[month(d.today.slice(0, 7))]], includes: [num(monthMiles(d, d.today.slice(0, 7)))] }),
+				data: (d) => ({ tools: monthCalls(d, d.today.slice(0, 7)).map((c) => [c]), includes: [num(monthMiles(d, d.today.slice(0, 7)))] }),
 			},
 		],
 	},
@@ -276,13 +267,13 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "did you ride more in october or november?",
-				expect: { tools: [[month("2026-10"), month("2026-11")]], used: answered },
+				expect: { used: answered },
 				// Each month's figure with the days it covers, when it isn't
 				// exactly the month: both spans must be said.
 				data: (d) => {
 					const a = spanOf(d, "2026-10").includesAny ?? [];
 					const b = spanOf(d, "2026-11").includesAny ?? [];
-					return { includes: [...a, ...b] };
+					return { tools: monthCalls(d, "2026-10").flatMap((x) => monthCalls(d, "2026-11").map((y) => [x, y])), includes: [...a, ...b] };
 				},
 			},
 		],
@@ -315,21 +306,10 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "show me your rides day by day this week",
-				expect: { tools: [[byDay(0)]], widgets: [{ kind: "list", title: "last 7 days" }], used: answered },
+				expect: { tools: [[BY_DAY]], widgets: [{ kind: "list", title: "last 7 days" }], used: answered },
 				// The week's total, or every day's miles: a list of the days
 				// answers "day by day" as well as the sum does.
-				data: (d) => weekAnswer(d, 0, { byDay: true }),
-			},
-		],
-	},
-	{
-		id: "rides.week_three_ago",
-		about: "three weeks ago: by_day with weeks_ago 3",
-		turns: [
-			{
-				q: "how much did you ride three weeks back?",
-				expect: { tools: [[byDay(3)]], widgets: [{ kind: "list", title: "bay wheels" }], used: answered },
-				data: (d) => weekAnswer(d, 3),
+				data: (d) => weekAnswer(d, { byDay: true }),
 			},
 		],
 	},
@@ -339,7 +319,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "which day this past week did you ride the most?",
-				expect: { tools: [[byDay(0)]], used: answered },
+				expect: { tools: [[BY_DAY]], used: answered },
 				data: (d) => {
 					const best = weekTotals(d.life.week).best;
 					if (!best) return { skip: "no riding in the last 7 days" };
@@ -354,8 +334,8 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how far have you biked this week?",
-				expect: { tools: [[byDay(0)], [{ name: "rides", args: { month: "all", view: "total" } }]], used: answered },
-				data: (d) => weekAnswer(d, 0),
+				expect: { tools: [[BY_DAY], [LIFETIME]], used: answered },
+				data: (d) => weekAnswer(d),
 			},
 		],
 	},
@@ -395,16 +375,6 @@ export const GOLDEN: GoldenCase[] = [
 				},
 			},
 		],
-	},
-	{
-		id: "rides.gap_dec_7",
-		about: "Dec 7 has no record: its riding is counted with Dec 8 ('Dec 7–8'), never called a day off",
-		turns: [{ q: "how far did you ride on december 7th?", expect: { used: answered }, data: (d) => dayAnswer(d, "2026-12-07") }],
-	},
-	{
-		id: "rides.gap_dec_8",
-		about: "Dec 8's figure covers Dec 7–8 (the night before is missing): said as the span, not as Dec 8 alone",
-		turns: [{ q: "what did you ride on dec 8?", expect: { used: answered }, data: (d) => dayAnswer(d, "2026-12-08") }],
 	},
 
 	// NOW PLAYING -------------------------------------------------------------
@@ -532,7 +502,7 @@ export const GOLDEN: GoldenCase[] = [
 				expect: { used: answered, firstPerson: true, forbidTools: ["lifting", "code"] },
 				data: (d) => {
 					const m = d.rides({ month: d.today.slice(0, 7) }).month;
-					return { tools: [[month(d.today.slice(0, 7))]], ...(m?.known ? { includes: [num(m.rides)] } : { includesAny: [/\blog\b|nothing|haven't/i] }) };
+					return { tools: monthCalls(d, d.today.slice(0, 7)).map((c) => [c]), ...(m?.known ? { includes: [num(m.rides)] } : { includesAny: [/\blog\b|nothing|haven't/i] }) };
 				},
 			},
 		],
@@ -1155,16 +1125,8 @@ export const GOLDEN: GoldenCase[] = [
 		id: "voice.my_total",
 		about: "'my lifetime total' means his: the follow-up answers in the first person, never 'Your …'",
 		turns: [
-			{ q: "what's your total mileage?", expect: { tools: [[{ name: "rides", args: { month: "all" } }]], used: answered } },
+			{ q: "what's your total mileage?", expect: { tools: [[{ name: "rides", args: { period: "all_time" } }]], used: answered } },
 			{ q: "what was my lifetime total again?", expect: { used: answered, firstPerson: true }, data: (d) => ({ includes: [num(d.life.miles)] }) },
-		],
-	},
-	{
-		id: "follow.week_before",
-		about: "'and the week before?' after this week: by_day, weeks_ago 1",
-		turns: [
-			{ q: "how did this week go on the bike, day by day?", expect: { tools: [[byDay(0)]], used: answered }, data: (d) => weekAnswer(d, 0) },
-			{ q: "and the week before?", expect: { tools: [[byDay(1)]], used: answered }, data: (d) => weekAnswer(d, 1) },
 		],
 	},
 	{
@@ -1172,7 +1134,7 @@ export const GOLDEN: GoldenCase[] = [
 		about: "October, then November, then 'which was longer?': the answer keeps the spans, never compares them as exact months",
 		turns: [
 			{ q: "how far did you ride in october 2026?", expect: { tools: [[month("2026-10")]], used: answered }, data: (d) => monthAnswer(d, "2026-10") },
-			{ q: "and in november?", expect: { tools: [[month("2026-11")]], used: answered }, data: (d) => monthAnswer(d, "2026-11") },
+			{ q: "and in november?", expect: { used: answered }, data: (d) => ({ tools: monthCalls(d, "2026-11").map((c) => [c]), ...monthAnswer(d, "2026-11") }) },
 			{
 				q: "which was longer?",
 				expect: { used: answered },

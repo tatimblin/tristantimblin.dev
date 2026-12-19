@@ -47,7 +47,7 @@ const texts = (ev: AskEvent[]) => ev.filter((e): e is Extract<AskEvent, { type: 
 /** The template sentence a rides call says on its own. */
 const template = async (input: Record<string, unknown>, load = src()) =>
 	(await REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load, today: TODAY })).text;
-const ALL = { month: "all", view: "total" };
+const ALL = { period: "all_time", month: null, view: "total" };
 
 describe("converse", () => {
 	test("a reply with no tool streams a sentence at a time, then the suggestions", async () => {
@@ -141,7 +141,7 @@ describe("converse", () => {
 2026-12-05,105,512.5,0
 2026-12-06,107,518.5,0
 `);
-		const best = { month: "all", view: "best" };
+		const best = { period: "all_time", month: null, view: "best" };
 		const say = "Since my log began on December 1, 2026, my furthest single day was Dec 6 with 6.0 miles. Dec 3–5 came to 8.5 miles, but that's 3 days counted together.";
 		const { ev, fake } = await run("when did you ride the furthest?", [{ content: [use("rides", best)] }, { content: [text(say)] }], { load });
 		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { view: "best" }, state: "running" });
@@ -160,7 +160,7 @@ describe("converse", () => {
 	});
 
 	test("the best days: a longest-ride figure the log doesn't have falls back to the template", async () => {
-		const best = { month: "all", view: "best" };
+		const best = { period: "all_time", month: null, view: "best" };
 		const load = src("date,rides,distance,duration\n2026-12-01,100,500.0,0\n2026-12-02,102,504.0,0\n");
 		const { ev, reply } = await run("what was your longest ride?", [{ content: [use("rides", best)] }, { content: [text("My longest ride was 3.2 miles on Dec 2.")] }], { load });
 		expect(words(ev)).toBe(await template(best, load));
@@ -297,7 +297,7 @@ describe("converse", () => {
 
 	test("a call that doesn't fit is answered with an error, not run, and the model goes on", async () => {
 		const { ev, fake } = await run("rides in 1999?", [
-			{ content: [use("rides", { month: "1999-01", view: "total" }), use("weather", {}, "w")] },
+			{ content: [use("rides", { month: "1999-13", view: "total" }), use("weather", {}, "w")] },
 			{ content: [text("My log doesn't go back that far.")] },
 		]);
 		expect(ev.some((e) => e.type === "tool")).toBe(false);
@@ -387,8 +387,8 @@ const markedAt = (messages: Anthropic.Beta.BetaMessageParam[]) =>
 	messages.flatMap((m, i) => (Array.isArray(m.content) ? (m.content as Marked[]).flatMap((b, j) => (b.cache_control ? [[i, j]] : [])) : []));
 
 describe("a conversation", () => {
-	const BY_DAY = { month: "all", view: "by_day", weeks_ago: 0 };
-	test("follow-ups: lifetime, then this week, then the week before", async () => {
+	const BY_DAY = { period: "all_time", month: null, view: "by_day" };
+	test("follow-ups: lifetime, then this week", async () => {
 		// Turn 1: lifetime.
 		const one = await turnOf("how far have you gone, all told?", [], [
 			{ content: [use("rides", ALL)] },
@@ -397,7 +397,7 @@ describe("a conversation", () => {
 		// (A copy: bun's toMatchObject leaves its matchers in what it checks.)
 		expect(structuredClone(one.kept)).toMatchObject({
 			q: "how far have you gone, all told?",
-			rounds: [{ calls: [{ name: "rides", input: { month: "all", view: "total", weeks_ago: 0 } }], results: [{ content: expect.stringContaining('"summary"') }] }],
+			rounds: [{ calls: [{ name: "rides", input: { period: "all_time", month: null, view: "total" } }], results: [{ content: expect.stringContaining('"summary"') }] }],
 			a: "I've ridden 552.3 miles over 125 rides.",
 		});
 		const h1 = [one.kept!];
@@ -412,18 +412,6 @@ describe("a conversation", () => {
 		expect(two.ev.find((e) => e.type === "tool")).toMatchObject({ name: "rides", args: { view: "by_day" } });
 		expect(two.kept!.rounds[0]!.calls[0]!.input).toEqual(BY_DAY);
 		expect(two.kept!.a).toBe(week);
-		const h2 = [...h1, two.kept!];
-
-		// Turn 3: "and the week before?" calls by_day with weeks_ago 1.
-		const three = await turnOf("and the week before?", h2, [
-			{ content: [use("rides", { ...BY_DAY, weeks_ago: 1 }, "w1")] },
-			{ content: [text("The week before was quieter.")] },
-		]);
-		expect(three.fake.sent[0]!.messages).toHaveLength(9);
-		expect(three.ev.find((e) => e.type === "tool")).toMatchObject({ args: { view: "by_day", weeks_ago: 1 } });
-		const card = three.ev.find((e) => e.type === "widget")!;
-		expect((card as { data: { title: string } }).data.title).toBe("bay wheels · Nov 28–Dec 4");
-		expect(three.kept!.rounds[0]!.calls[0]!.input).toEqual({ ...BY_DAY, weeks_ago: 1 });
 	});
 
 	test("a follow-up may restate an earlier turn's figure without calling a tool again", async () => {
@@ -481,10 +469,10 @@ describe("a conversation", () => {
 	test("a clicked suggestion joins the conversation: its fixed call is a round", async () => {
 		const one = await turnOf("how far have you biked?", [], [], { model: false });
 		expect(one.fake.sent).toHaveLength(0);
-		expect(structuredClone(one.kept!.rounds)).toEqual([{ calls: [{ name: "rides", input: { month: "all", view: "total", weeks_ago: 0 } }], results: [{ content: expect.any(String) }] }]);
+		expect(structuredClone(one.kept!.rounds)).toEqual([{ calls: [{ name: "rides", input: { period: "all_time", month: null, view: "total" } }], results: [{ content: expect.any(String) }] }]);
 		expect(one.kept!.a).toBe(await template({}));
 		const two = await turnOf("and in november?", [one.kept!], [
-			{ content: [use("rides", { month: "2026-11", view: "total", weeks_ago: 0 })] },
+			{ content: [use("rides", { period: "all_time", month: "2026-11", view: "total" })] },
 			{ content: [text("Less than October.")] },
 		]);
 		expect(two.fake.sent[0]!.messages[1]).toMatchObject({ role: "assistant", content: [{ type: "tool_use", name: "rides" }] });
@@ -619,9 +607,9 @@ describe("profile, decline and follow-ups", () => {
 
 	test("follow-ups after rides by month, by day and lifetime, and now playing", async () => {
 		const cases: [Record<string, unknown>, string, string[]][] = [
-			[{ month: "2026-11", view: "total", weeks_ago: 0 }, "In November 2026 I rode 40 miles.", ["how much did you ride in October 2026?", "how much did you ride this week?"]],
-			[{ month: "all", view: "by_day", weeks_ago: 0 }, "A quiet week.", ["how much did you ride a week ago?", "how much did you ride last month?"]],
-			[{ month: "all", view: "total", weeks_ago: 0 }, "I've ridden 552.3 miles.", ["how much did you ride this week?", "how much did you ride last month?"]],
+			[{ period: "all_time", month: "2026-11", view: "total" }, "In November 2026 I rode 40 miles.", ["how much did you ride in October 2026?", "how much did you ride this week?"]],
+			[{ period: "all_time", month: null, view: "by_day" }, "A quiet week.", ["how much did you ride last month?", "how far have you biked?"]],
+			[{ period: "all_time", month: null, view: "total" }, "I've ridden 552.3 miles.", ["how much did you ride this week?", "how much did you ride last month?"]],
 		];
 		for (const [input, said, next] of cases) {
 			const { ev } = await run("rides?", [{ content: [use("rides", input)] }, { content: [text(said)] }]);

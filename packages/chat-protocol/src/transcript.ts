@@ -16,8 +16,9 @@ export const MAX_ROUNDS = 4;
 export const MAX_CALLS = 8;
 export const MAX_RESULT = 16_000;
 
-const Primitive = z.union([z.string().check(z.maxLength(600)), z.number(), z.boolean()]);
-/** A call's input: primitives, lists of them, and lists of small objects of
+const Primitive = z.union([z.string().check(z.maxLength(600)), z.number(), z.boolean(), z.null()]);
+/** A call's input: primitives (null for a field left unset: a parsed
+ *  input's nullable default), lists of them, and lists of small objects of
  *  them (quote's `quotes`), never deeper. */
 const InputObject = z.record(z.string().check(z.maxLength(64)), Primitive);
 const InputValue = z.union([Primitive, z.array(z.union([Primitive, InputObject])).check(z.maxLength(8))]);

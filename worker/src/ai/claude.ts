@@ -133,10 +133,8 @@ export const tools = (today: string, reg: Registry = REGISTRY): Anthropic.Beta.B
  *  every turn after it within the TTL. Below 512 tokens nothing caches,
  *  silently. Any byte change in tools or system misses the cache, so
  *  neither may carry the date, the question or anything else per request:
- *  the date goes in the user turn. The one change that is meant to happen:
- *  the rides tool's month enum runs from a fixed first month through
- *  today's (rideMonths), so the prefix changes on the 1st of each month
- *  (UTC). `tool_choice` (the loop's last step sets "none") isn't part of
+ *  the date goes in the user turn: a tool whose input is built from today
+ *  checks the date at parse time, never in its schema. `tool_choice` (the loop's last step sets "none") isn't part of
  *  the prefix: changing it keeps the tools and system cache. A request
  *  answered by the fallback model has its own cache. A second breakpoint,
  *  on the last block of the earlier turns (ai/history.ts), lets a follow-up

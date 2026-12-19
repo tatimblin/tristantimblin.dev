@@ -7,7 +7,7 @@ const NOW = Date.UTC(2026, 11, 12, 18);
 const key = () => importKey("a test secret that is long enough");
 const turn = (q: string, a = "I rode 40.2 miles.", content = '{"summary":"x","data":{"miles":40.2}}'): TranscriptTurn => ({
 	q,
-	rounds: [{ calls: [{ name: "rides", input: { month: "all", view: "total", weeks_ago: 0 } }], results: [{ content }] }],
+	rounds: [{ calls: [{ name: "rides", input: { period: "all_time", view: "total" } }], results: [{ content }] }],
 	a,
 });
 const T: Transcript = [turn("how far have you biked?")];
@@ -108,7 +108,7 @@ describe("bounds", () => {
 		expect((await sign(await key(), many, NOW)).transcript).toHaveLength(MAX_TURNS);
 	});
 	test("over the schema's limits (calls a round, a result's length), the oldest turns go until the signed state verifies", async () => {
-		const call = { name: "rides", input: { month: "all" } };
+		const call = { name: "rides", input: { period: "all_time" } };
 		const wide = (q: string): TranscriptTurn => ({ q, rounds: [{ calls: Array(9).fill(call), results: Array(9).fill({ content: "{}" }) }], a: "a" });
 		const long = turn("long", "a", "9".repeat(17_000));
 		for (const [convo, kept] of [

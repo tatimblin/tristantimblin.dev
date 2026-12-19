@@ -26,7 +26,7 @@
 import { z } from "zod";
 import type { Widget } from "@whois/chat-protocol/cards";
 import type { HeadingRun, ToolEvent } from "@whois/chat-protocol/events";
-import { localDate } from "@whois/domain/time";
+import { localDate, type Period } from "@whois/domain/time";
 import { listOf } from "@whois/chat-protocol/format";
 import { cleanDeep, cleanLine, cleanText } from "@whois/chat-protocol/sanitize";
 import { canonical } from "./transcript";
@@ -70,6 +70,14 @@ export interface TurnContext {
 /** Thrown by a capability's `run` to refuse a call the model may fix: the
  *  model reads the reason (an is_error tool result) and may call again. */
 export class ToolRefusal extends Error {}
+
+/** A period the tool answers, or a refusal naming the ones it does: every
+ *  tool takes the shared vocabulary (@whois/domain/time PERIODS), and each
+ *  answers a few. */
+export function periodIn<P extends Period>(period: Period, ok: readonly P[]): P {
+	if (!(ok as readonly Period[]).includes(period)) throw new ToolRefusal(`period "${period}" isn't one this tool answers: it takes ${ok.map((p) => `"${p}"`).join(", ")}.`);
+	return period as P;
+}
 
 /** A strict zod object: a capability's input. */
 export type Input = z.ZodObject<z.ZodRawShape>;
