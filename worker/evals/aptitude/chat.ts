@@ -51,7 +51,7 @@ export interface Answer {
  *  stub tools that answer nothing ("spotify", "amc.upcoming"), as a golden
  *  case's `stub.empty`. */
 export function session(today: string, empty: string[] = [], data: Data = evalData(today)) {
-	const load = dataLoader(data, stubLive(empty), empty.length ? empty : undefined);
+	const load = dataLoader(data, stubLive(empty), { empty });
 	const ran: Ran[] = [];
 	let line = 0;
 	async function call(name: string, input: unknown): Promise<Answer> {

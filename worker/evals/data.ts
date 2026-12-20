@@ -79,12 +79,20 @@ export function makeData(csv: string, today: string, postsText = readFileSync(DE
 	};
 }
 
+/** A golden case's own stand-in Data Worker (GoldenCase.stub): `empty`
+ *  tools ("amc.upcoming"), or "spotify", answer with nothing in them;
+ *  `trainedToday` saves a workout today (hevy `session`). */
+export interface CaseStub {
+	empty?: string[];
+	trainedToday?: boolean;
+}
+
 /** A loader over the eval's data, as the Worker's would read it: the posts
  *  index, and the stand-in Data Worker with its bike tools on the eval's
- *  ride log (`empty`: tools that answer nothing). Live sources are left to
- *  `live`. */
-export const dataLoader = (d: Pick<Data, "postsText" | "rows" | "today">, live: Record<string, () => Promise<unknown>> = {}, empty?: string[]): Load =>
-	memoryLoader(() => d.postsText, { live, rpc: dataStub(d.today, [], { empty, rides: d.rows }) });
+ *  ride log (a golden case's `stub`: `empty` tools that answer nothing, a
+ *  workout saved today). Live sources are left to `live`. */
+export const dataLoader = (d: Pick<Data, "postsText" | "rows" | "today">, live: Record<string, () => Promise<unknown>> = {}, stub: CaseStub = {}): Load =>
+	memoryLoader(() => d.postsText, { live, rpc: dataStub(d.today, [], { ...(stub.empty?.length ? { empty: stub.empty } : {}), ...(stub.trainedToday ? { trainedToday: true } : {}), rides: d.rows }) });
 
 // PATTERNS ---------------------------------------------------------------
 

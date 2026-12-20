@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
 import { memoryLoader, type Load } from "../core/source";
+import { weekdayOf } from "@whois/domain/hevy";
 import { testLoader } from "../../test-support/data-stub";
 
 // A Tuesday: the stand-in trained Saturday (legs), Thursday (shoulders and
@@ -273,16 +274,17 @@ describe("lifting: today", () => {
 		expect(cardGrounded(o)).toEqual([]);
 		expect(labels(o).slice(0, 3)).toEqual(["how's the gym going?", "how are your lifts going?", "what have you been training?"]);
 	});
-	test("today's saved: the session as now, live within the hour", async () => {
+	test("today's saved: the session as now, live within the hour, and the next planned day's usual", async () => {
 		const today = { day: TODAY, title: "Leg day", endedMinutesAgo: 5, minutes: 41, exercises: 1, workSets: 4, volume: 9000, groups: [{ group: "quadriceps", sets: 4, role: "primary" }], lifts: [{ name: "Squat (Barbell)", sets: 4 }], best: null };
-		const o = await run({ view: "today" }, answering({ session: today }));
-		expect(o.text).toBe("Just finished legs: 9,000 lb.");
+		const o = await run({ view: "today" }, byWeekday({ 2: today }));
+		expect(o.text).toBe("Just finished legs: 9,000 lb. Next up is Wednesday.");
+		expect(o.widgets).toHaveLength(1);
 		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · today · leg day", live: { endedMinutesAgo: 5 }, stats: [{ label: "work sets", display: "4" }, { label: "time", display: "41 min" }] });
 	});
 	test("Sunday and Monday: a rest day, no card; a weekday he's never trained on, said", async () => {
 		for (const day of ["2026-12-13", "2026-12-14"]) {
 			const o = await run({ view: "today" }, testLoader({ today: day }), day);
-			expect(o.text).toBe("Rest day today.");
+			expect(o.text).toBe("Rest day today. Next up is Tuesday, usually chest and triceps.");
 			expect(o.widgets).toEqual([]);
 		}
 		// The stand-in never trains on Fridays.
@@ -290,6 +292,90 @@ describe("lifting: today", () => {
 		expect(fri.text).toBe("I don't have a usual Friday workout yet.");
 		expect(fri.widgets).toEqual([]);
 		expect((await run({ view: "today" }, unreachable)).ok).toBe(false);
+	});
+});
+
+/** A Saturday's workout titled as a Monday routine: Hevy titles name his
+ *  routines, not the days he does them. */
+const workout = (day: string, title: string, group = "quadriceps") => ({
+	day,
+	title,
+	endedMinutesAgo: null,
+	minutes: 50,
+	exercises: 1,
+	workSets: 4,
+	volume: 8000,
+	groups: [{ group, sets: 4, role: "primary" }],
+	lifts: [{ name: "Squat (Barbell)", sets: 4 }],
+	best: null,
+});
+/** A Data Worker whose hevy `session({ weekday })` answers each weekday's newest from `on`, else nothing. */
+const byWeekday = (on: Record<number, unknown>, calls: Calls = []): Load =>
+	memoryLoader(() => "", {
+		rpc: {
+			call: async (source, tool, input = {}) => {
+				calls.push({ source, tool, input });
+				return { session: on[Number(input.weekday)] ?? null };
+			},
+		},
+	});
+
+describe("lifting: what's next", () => {
+	test("trained Thursday: next is Friday, its usual planned and not done", async () => {
+		const THU = "2026-12-17";
+		const calls: Calls = [];
+		const o = await run({ view: "today" }, byWeekday({ 4: workout(THU, "Shoulders"), 5: workout("2026-12-11", "Wed · Upper B", "chest") }, calls), THU);
+		expect(calls.map((c) => c.input)).toEqual([{ weekday: 4 }, { weekday: 5 }]);
+		expect(o.result).toMatchObject({ view: "session", next: { day: "Friday", usual: { day: "2026-12-11" } } });
+		expect(o.text).toBe("Today was legs. Next up is Friday, usually chest.");
+		// The card stays today's workout.
+		expect(o.widgets).toHaveLength(1);
+		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · today · shoulders" });
+		const data = JSON.parse(o.content).data;
+		expect(data.next).toMatchObject({ day: "Friday", usual: { day: "2026-12-11", title: "Wed · Upper B" } });
+		expect(data.note).toContain("his next planned day is Friday (2026-12-18)");
+		expect(data.note).toContain("planned, not done");
+		expect(grounded(o)).toEqual([]);
+		expect(ungrounded("Next up is Friday, Dec 18: usually Wed · Upper B, chest.", o.facts)).toEqual([]);
+	});
+	test("trained Saturday: next is Tuesday, wrapping past the rest days, whatever the titles say", async () => {
+		const SAT = "2026-12-19";
+		const o = await run({ view: "today" }, byWeekday({ 6: workout(SAT, "Mon · Lower A"), 2: workout("2026-12-15", "Thu · Upper A", "chest") }), SAT);
+		expect(o.result).toMatchObject({ next: { day: "Tuesday", usual: { day: "2026-12-15" } } });
+		expect(o.text).toBe("Today was legs. Next up is Tuesday, usually chest.");
+		expect(JSON.parse(o.content).data.note).toContain("his next planned day is Tuesday (2026-12-22)");
+		expect(grounded(o)).toEqual([]);
+	});
+	test("a rest day (Sunday, Monday): no card, next is Tuesday", async () => {
+		for (const day of ["2026-12-20", "2026-12-21"]) {
+			const calls: Calls = [];
+			const o = await run({ view: "today" }, byWeekday({ 2: workout("2026-12-15", "Push", "chest") }, calls), day);
+			expect(calls.map((c) => c.input)).toEqual([{ weekday: weekdayOf(day) }, { weekday: 2 }]);
+			expect(o.result).toMatchObject({ view: "rest", next: { day: "Tuesday", usual: { day: "2026-12-15" } } });
+			expect(o.text).toBe("Rest day today. Next up is Tuesday, usually chest.");
+			expect(o.widgets).toEqual([]);
+			const data = JSON.parse(o.content).data;
+			expect(data).toMatchObject({ view: "today", card: null, next: { day: "Tuesday" } });
+			expect(data.note).toContain("is a rest day in his plan");
+			expect(data.note).toContain("his next planned day is Tuesday (2026-12-22)");
+			expect(grounded(o)).toEqual([]);
+		}
+	});
+	test("no usual for the next weekday: usual null, the day still named", async () => {
+		const THU = "2026-12-17";
+		const o = await run({ view: "today" }, byWeekday({ 4: workout(THU, "Shoulders") }), THU);
+		expect(o.result).toMatchObject({ next: { day: "Friday", usual: null } });
+		expect(o.text).toBe("Today was legs. Next up is Friday.");
+		expect(JSON.parse(o.content).data.note).toContain("no Friday workout yet");
+		const rest = await run({ view: "today" }, byWeekday({}), "2026-12-20");
+		expect(rest.result).toMatchObject({ view: "rest", next: { day: "Tuesday", usual: null } });
+		expect(rest.text).toBe("Rest day today. Next up is Tuesday.");
+	});
+	test("not yet trained on a planned day: the usual alone, no next", async () => {
+		const calls: Calls = [];
+		const o = await run({ view: "today" }, byWeekday({ 4: workout("2026-12-10", "Shoulders") }, calls), "2026-12-17");
+		expect(o.result).toMatchObject({ view: "usual" });
+		expect(calls).toHaveLength(1);
 	});
 });
 

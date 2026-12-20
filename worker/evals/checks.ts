@@ -21,7 +21,7 @@ import { NO_ANSWER, NOT_ON, templateText, type Ran } from "../src/core/ask";
 import { headingText, type AskEvent } from "@whois/chat-protocol/events";
 import { addressesVisitor, misquoted, ungrounded, unknownNames } from "../src/ai/grounding";
 import { sentences } from "../src/ai/sentences";
-import { dataLoader, type Data } from "./data";
+import { dataLoader, type CaseStub, type Data } from "./data";
 
 /** What a reply with no tool behind it (a greeting, a thanks) may name
  *  beyond the tools: what the model is told it can talk about, as the help
@@ -100,8 +100,9 @@ export interface GoldenCase {
 	about: string;
 	turns: GoldenTurn[];
 	/** The stub's Data Worker for this case's questions (stub.ts): `empty`
-	 *  tools ("amc.upcoming"), or "spotify", answer with nothing in them. */
-	stub?: { empty: string[] };
+	 *  tools ("amc.upcoming"), or "spotify", answer with nothing in them;
+	 *  `trainedToday`, a workout saved today. */
+	stub?: CaseStub;
 }
 
 /** The most sentences a model reply may run to (the prompt asks for two;

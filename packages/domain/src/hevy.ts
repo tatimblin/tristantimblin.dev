@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { IsoDay } from "./schema";
+import { addDays } from "./time";
 
 /** His training plan, the one definition (the homepage card, the tools,
  *  /chat): Tuesday to Saturday, by getUTCDay() of a "YYYY-MM-DD" day.
@@ -15,6 +16,15 @@ export const PLAN = "Tuesday to Saturday";
 export const weekdayOf = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 /** Whether a "YYYY-MM-DD" day is a planned one. */
 export const isPlanned = (day: string) => PLAN_DAYS.includes(weekdayOf(day));
+/** The first planned day after a "YYYY-MM-DD" day, wrapping past the
+ *  weekend: Thursday's is Friday, Saturday's (and Sunday's, Monday's) is
+ *  Tuesday. "What's next at the gym" is asked by weekday, never by a
+ *  workout's title: his Hevy titles are routine names ("Mon · Lower A") that
+ *  don't follow the days he trains them. */
+export function nextPlanned(day: string): string {
+	for (let n = 1; n <= 7; n++) if (isPlanned(addDays(day, n))) return addDays(day, n);
+	throw new Error("the plan has no days");
+}
 
 /** hevy `muscles`: work sets by Hevy muscle group over the last `days` days
  *  (primary in full, secondaries half), each with its share of the whole. */
