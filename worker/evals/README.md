@@ -115,6 +115,22 @@ checks) and exits 0 when the run is within the threshold, 1 when it
 isn't (or the AI is off, or the budget ran out), 2 for a bad command line
 or a refused run.
 
+## Learn from a shared conversation
+
+A session the owner made on the site (its id, or the link with `?s=`) can be
+pulled to see exactly how each turn was answered, and to start a case from it:
+
+```sh
+bun run session:pull JG1f-B9Boxh2OdVaAIwJow            # the turns: questions, tools, cards, words
+bun run session:pull JG1f-B9Boxh2OdVaAIwJow --case 6   # and a draft golden case up to turn 6
+bun run session:pull --file worker/evals/sessions/<id>.json --case 6   # from the saved copy
+```
+
+Sessions are gone a day after their last change, so the pull saves a copy in
+`worker/evals/sessions/` (not in git). The draft keeps the earlier turns as
+they were answered and leaves the turn to improve as a TODO: write in what a
+good answer does, add it to `golden.ts`, then fix the Worker until it passes.
+
 ## Grade a saved report again
 
 A change to a check or a case can be tried on answers already paid for:

@@ -55,3 +55,6 @@ media-src/
 # which `bun run typecheck` runs first
 worker/worker-configuration.d.ts
 data/worker-configuration.d.ts
+
+# shared sessions pulled to learn from (bun run session:pull): a conversation, keyed by its id
+worker/evals/sessions/
