@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AskEvent } from "@whois/chat-protocol/events";
 import { NO_ANSWER, NOT_ON } from "./core/ask";
-import { allowedOrigin, FRESH_START, handle, MAX_BODY, MAX_CONVERSATION_TURNS, options, signingKey, SLOW_DOWN, stream, TOO_LONG, type Connect, type Env } from "./handler";
+import { allowedOrigin, BUSY, FRESH_START, handle, MAX_BODY, MAX_CONVERSATION_TURNS, options, signingKey, SLOW_DOWN, stream, TOO_LONG, type Connect, type Env } from "./handler";
 import { Ledger } from "./budget/ledger";
 import { memoryStore } from "../test-support/memory-store";
 import { SPENT, UNREACHABLE, type BudgetNamespace } from "./budget/gate";
@@ -11,6 +11,8 @@ import type { SignedState } from "@whois/chat-protocol/transcript";
 import { fakeStream, text, use, useOf } from "../test-support/fake-stream";
 import { rideStub } from "../test-support/data-stub";
 import { events } from "../test-support/events";
+import { memorySessions } from "../test-support/memory-session";
+import { fresh, LOCK_MS, newSessionId, type SessionRecord } from "./session/core";
 
 const src = memoryLoader(() => "", {
 	rpc: rideStub("date,rides,distance,duration\n2026-12-10,10,20.0,7200\n2026-12-11,11,22.5,8000\n"),
@@ -232,9 +234,15 @@ describe("the per-visitor limit", () => {
 	});
 });
 
-describe("POST /ask: a conversation", () => {
-	const KEYED: Env = { CHAT_SIGNING_KEY: "test signing key, long enough" };
+describe("POST /ask: a conversation, kept by its session", () => {
+	const KEY = "test signing key, long enough";
 	const quiet = () => {};
+	/** An env with sessions in memory (and its records, to read the state
+	 *  the session keeps). */
+	const keyed = (env: Env = {}) => {
+		const s = memorySessions();
+		return { env: { CHAT_SIGNING_KEY: KEY, SESSION: s.ns, ...env } as Env, records: s.records, turns: s.turns };
+	};
 	const post = (env: Env, body: unknown, init: RequestInit = {}, connect: Connect = offline) =>
 		handle(
 			new Request("https://w/ask", { method: "POST", headers: { "content-type": "application/json", origin: "https://tristantimblin.dev" }, body: typeof body === "string" ? body : JSON.stringify(body), ...init }),
@@ -245,22 +253,30 @@ describe("POST /ask: a conversation", () => {
 				log: quiet,
 			},
 		);
-	const stateOf = (ev: AskEvent[]) => (ev.find((e) => e.type === "state") as { state: SignedState } | undefined)?.state;
+	const sessionOf = (ev: AskEvent[]) => (ev.find((e) => e.type === "session") as { session: string; turn?: number }).session;
+	const stateIn = (records: Map<string, SessionRecord>, ev: AskEvent[]) => records.get(sessionOf(ev))?.state as SignedState | undefined;
 
-	test("a suggestion by POST answers, and ends with a signed state holding the turn", async () => {
-		const res = await post(KEYED, { q: "how far have you biked?" });
+	test("the first question opens a session, named first; the state is kept there, never sent", async () => {
+		const { env, records } = keyed();
+		const res = await post(env, { q: "how far have you biked?" });
 		expect(res.headers.get("access-control-allow-origin")).toBe("https://tristantimblin.dev");
 		const ev = await events(res);
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "state", "done"]);
-		const state = stateOf(ev)!;
+		expect(ev.map((e) => e.type)).toEqual(["start", "session", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
+		expect(ev[1]).toMatchObject({ type: "session", id: "k1", turn: 1 });
+		expect(sessionOf(ev)).toMatch(/^[A-Za-z0-9_-]{22}$/);
+		const state = stateIn(records, ev)!;
 		expect(state.transcript).toHaveLength(1);
 		expect(state.transcript[0]).toMatchObject({ q: "how far have you biked?", rounds: [{ calls: [{ name: "rides" }] }] });
+		expect(res.headers.get("x-chat-log")).toBe(`${state.cid}/1`);
 	});
-	test("the next POST carries it, and the state grows by a turn", async () => {
-		const first = stateOf(await events(await post(KEYED, { q: "how far have you biked?" })))!;
-		const ev = await events(await post(KEYED, { q: "how much did you ride last month?", state: first }));
+	test("the next question in the session continues it; a state the page sends is ignored", async () => {
+		const { env, records } = keyed();
+		const first = await events(await post(env, { q: "how far have you biked?" }));
+		const id = sessionOf(first);
+		const ev = await events(await post(env, { q: "how much did you ride last month?", session: id, state: { forged: true } }));
 		expect(ev.some((e) => e.type === "note")).toBe(false);
-		expect(stateOf(ev)!.transcript.map((t) => t.q)).toEqual(["how far have you biked?", "how much did you ride last month?"]);
+		expect(ev[1]).toMatchObject({ type: "session", session: id, turn: 2 });
+		expect(stateIn(records, ev)!.transcript.map((t) => t.q)).toEqual(["how far have you biked?", "how much did you ride last month?"]);
 		// The suggestions never offer what the conversation has asked.
 		const offered = (ev.find((e) => e.type === "suggest") as { items: { label: string }[] }).items.map((i) => i.label);
 		expect(offered.length).toBeGreaterThan(0);
@@ -268,46 +284,62 @@ describe("POST /ask: a conversation", () => {
 		expect(offered).not.toContain("how much did you ride last month?");
 	});
 	test("the model reads the earlier turns", async () => {
-		const first = stateOf(await events(await post(KEYED, { q: "how far have you biked?" })))!;
+		const { env, records } = keyed({ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", BUDGET: fakeBudget().ns });
+		const id = sessionOf(await events(await post(env, { q: "how far have you biked?" })));
 		const fake = fakeStream({ content: [useOf("rides", { period: "all_time", month: null, view: "by_day" })] }, { content: [text("A quiet week.")] });
-		const ON: Env = { ...KEYED, AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", BUDGET: fakeBudget().ns };
-		const ev = await events(await post(ON, { q: "and this week?", state: first }, {}, () => fake.stream));
+		const ev = await events(await post(env, { q: "and this week?", session: id }, {}, () => fake.stream));
 		expect(fake.sent[0]!.messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
-		expect(stateOf(ev)!.transcript.at(-1)).toMatchObject({ q: "and this week?", a: "A quiet week." });
+		expect(stateIn(records, ev)!.transcript.at(-1)).toMatchObject({ q: "and this week?", a: "A quiet week." });
 	});
-	test("a state that doesn't verify starts over, with a note, not an error", async () => {
-		const first = stateOf(await events(await post(KEYED, { q: "how far have you biked?" })))!;
+	test("a state in the session that doesn't verify starts over, with a note, not an error; an old one past two hours still does", async () => {
+		const { env, records } = keyed();
+		const id = sessionOf(await events(await post(env, { q: "how far have you biked?" })));
+		const first = records.get(id)!.state as SignedState;
 		const forged = structuredClone(first);
 		forged.transcript[0]!.a = "I've ridden to the moon.";
-		const old = await sign(await importKey(KEYED.CHAT_SIGNING_KEY!), first.transcript, Date.now() - MAX_AGE_MS - 1000);
-		for (const bad of [forged, { ...first, sig: "A".repeat(43) }, { ...first, v: 9 }, old, "junk"]) {
-			const res = await post(KEYED, { q: "how much did you ride last month?", state: bad });
+		for (const bad of [forged, { ...first, sig: "A".repeat(43) }, { ...first, v: 9 }, "junk"]) {
+			records.set(id, { ...records.get(id)!, state: bad });
+			const res = await post(env, { q: "how much did you ride last month?", session: id });
 			expect(res.status).toBe(200);
 			const ev = await events(res);
-			expect(ev[1]).toEqual({ type: "note", id: "n1", text: FRESH_START });
-			expect(stateOf(ev)!.transcript.map((t) => t.q)).toEqual(["how much did you ride last month?"]);
+			expect(ev[2]).toEqual({ type: "note", id: "n1", text: FRESH_START });
+			expect(stateIn(records, ev)!.transcript.map((t) => t.q)).toEqual(["how much did you ride last month?"]);
 		}
+		// Kept by the session, a state lasts as long as it does.
+		const old = await sign(await importKey(KEY), first.transcript, Date.now() - MAX_AGE_MS - 1000);
+		records.set(id, { ...records.get(id)!, state: old });
+		const ev = await events(await post(env, { q: "how much did you ride last month?", session: id }));
+		expect(ev.some((e) => e.type === "note")).toBe(false);
+		expect(stateIn(records, ev)!.transcript).toHaveLength(2);
 	});
-	test("without a key in production: single-turn, the state ignored and none sent", async () => {
-		const prod: Env = { SITE_URL: "https://tristantimblin.dev" };
-		expect(signingKey(prod, quiet)).toBeNull();
-		const ev = await events(await post(prod, { q: "how far have you biked?", state: { anything: true } }));
+	test("without a key in production: single-turn in its session, no state kept", async () => {
+		const { env, records } = keyed({ SITE_URL: "https://tristantimblin.dev" });
+		delete env.CHAT_SIGNING_KEY;
+		expect(signingKey(env, quiet)).toBeNull();
+		const ev = await events(await post(env, { q: "how far have you biked?" }));
+		expect(ev.map((e) => e.type)).toEqual(["start", "session", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
+		expect(stateIn(records, ev)).toBeUndefined();
+	});
+	test("without the SESSION binding: no session, no state, every question alone", async () => {
+		const ev = await events(await post({ CHAT_SIGNING_KEY: KEY }, { q: "how far have you biked?" }));
 		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
 	});
 	test("without a key in local dev: a random key for the isolate, logged once", async () => {
 		const lines: string[] = [];
-		const dev: Env = { SITE_URL: "http://127.0.0.1:4321" };
+		const { env: dev, records } = keyed({ SITE_URL: "http://127.0.0.1:4321" });
+		delete dev.CHAT_SIGNING_KEY;
 		const a = signingKey(dev, (l) => lines.push(l));
 		expect(a).not.toBeNull();
 		expect(signingKey(dev, (l) => lines.push(l))).toBe(a);
 		expect(lines).toHaveLength(1);
-		const first = stateOf(await events(await post(dev, { q: "how far have you biked?" })))!;
-		const ev = await events(await post(dev, { q: "how much did you ride last month?", state: first }));
-		expect(stateOf(ev)!.transcript).toHaveLength(2);
+		const id = sessionOf(await events(await post(dev, { q: "how far have you biked?" })));
+		const ev = await events(await post(dev, { q: "how much did you ride last month?", session: id }));
+		expect(stateIn(records, ev)!.transcript).toHaveLength(2);
 	});
 	test("an oversized body is refused with 413, by its length or as it's read", async () => {
+		const { env } = keyed();
 		const big = JSON.stringify({ q: "hi", state: { pad: "x".repeat(MAX_BODY) } });
-		expect((await post(KEYED, big)).status).toBe(413);
+		expect((await post(env, big)).status).toBe(413);
 		// No content-length: counted as it streams in.
 		const body = new ReadableStream({
 			start(c) {
@@ -315,14 +347,97 @@ describe("POST /ask: a conversation", () => {
 				c.close();
 			},
 		});
-		expect((await post(KEYED, "", { body, duplex: "half" } as RequestInit)).status).toBe(413);
+		expect((await post(env, "", { body, duplex: "half" } as RequestInit)).status).toBe(413);
 	});
-	test("the rate limit keeps the conversation: no model, but the state comes back", async () => {
-		const first = stateOf(await events(await post(KEYED, { q: "how far have you biked?" })))!;
-		const env: Env = { ...KEYED, AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", ASK_LIMIT: { limit: async () => ({ success: false }) } };
-		const ev = await events(await post(env, { q: "and yesterday?", state: first }));
-		expect(ev[1]).toEqual({ type: "limit", reason: "rate", text: SLOW_DOWN });
-		expect(stateOf(ev)!.transcript).toHaveLength(2);
+	test("the rate limit keeps the conversation: no model, but the turn is kept", async () => {
+		const { env, records } = keyed({ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", ASK_LIMIT: { limit: async () => ({ success: false }) } });
+		const id = sessionOf(await events(await post(env, { q: "how far have you biked?" })));
+		const ev = await events(await post(env, { q: "and yesterday?", session: id }));
+		expect(ev[2]).toEqual({ type: "limit", reason: "rate", text: SLOW_DOWN });
+		expect(stateIn(records, ev)!.transcript).toHaveLength(2);
+	});
+	test("busy while a turn is in flight: the session named, `busy`, nothing asked; the lock lapses", async () => {
+		let now = 1_000_000;
+		const s = memorySessions({ now: () => now });
+		const env: Env = { CHAT_SIGNING_KEY: KEY, SESSION: s.ns };
+		const id = sessionOf(await events(await post(env, { q: "how far have you biked?" })));
+		// Another turn holds it (its Worker is still streaming).
+		await s.ns.getByName(id).begin("hello?", undefined, true);
+		const ev = await events(await post(env, { q: "how much did you ride last month?", session: id }));
+		expect(ev.map((e) => e.type)).toEqual(["start", "session", "busy", "done"]);
+		expect(ev[1]).toMatchObject({ session: id });
+		expect(ev[1]).not.toHaveProperty("turn");
+		expect(ev[2]).toEqual({ type: "busy", text: BUSY });
+		expect((s.records.get(id)!.state as SignedState).transcript).toHaveLength(1);
+		// Its Worker died: past the deadline the next question takes the session.
+		now += LOCK_MS + 1;
+		const again = await events(await post(env, { q: "how much did you ride last month?", session: id }));
+		expect(again[1]).toMatchObject({ session: id, turn: 3 });
+		expect(s.turns.get(id)!.get(2)).toMatchObject({ q: "hello?", done: true, cut: true });
+		expect((s.records.get(id)!.state as SignedState).transcript).toHaveLength(2);
+	});
+	test("TURN_LIMIT is checked first: over it, a limit line, and no turn begun or session made; the IP never logged", async () => {
+		const s = memorySessions();
+		const keys: string[] = [];
+		let ok = true;
+		const TURN_LIMIT = { limit: async ({ key }: { key: string }) => (keys.push(key), { success: ok }) };
+		const env: Env = { CHAT_SIGNING_KEY: KEY, SESSION: s.ns, TURN_LIMIT };
+		const ip = { headers: { "cf-connecting-ip": "203.0.113.9", origin: "https://tristantimblin.dev" } };
+		const id = sessionOf(await events(await post(env, { q: "how far have you biked?" }, ip)));
+		ok = false;
+		const lines: string[] = [];
+		const res = await handle(new Request("https://w/ask", { method: "POST", ...ip, body: JSON.stringify({ q: "how far have you biked?", session: id }) }), env, { load: src, log: (l) => lines.push(l) });
+		expect((await events(res)).map((e) => e.type)).toEqual(["start", "limit", "done"]);
+		expect(s.records.get(id)?.last).toBe(1);
+		await events(await post(env, { q: "help" }, ip));
+		expect(s.records.size).toBe(1);
+		expect(keys).toEqual(["203.0.113.9", "203.0.113.9", "203.0.113.9"]);
+		// Unreachable: fails open, logged without the IP.
+		const down: Env = { ...env, TURN_LIMIT: { limit: async () => { throw new Error("down"); } } };
+		const ev = await events(await handle(new Request("https://w/ask", { method: "POST", ...ip, body: JSON.stringify({ q: "help" }) }), down, { load: src, log: (l) => lines.push(l) }));
+		expect(ev[1]).toMatchObject({ type: "session" });
+		expect(lines.join("\n")).toContain('"limit":"turns"');
+		expect(lines.join("\n")).not.toContain("203.0.113.9");
+	});
+	test("the asking page's tag goes on its turn; one that isn't a tag is dropped", async () => {
+		const s = memorySessions();
+		const env: Env = { CHAT_SIGNING_KEY: KEY, SESSION: s.ns };
+		const id = sessionOf(await events(await post(env, { q: "help", from: "page-tag-abc123" })));
+		expect(s.turns.get(id)!.get(1)!.from).toBe("page-tag-abc123");
+		await events(await post(env, { q: "help", session: id, from: "<script>" }));
+		expect(s.turns.get(id)!.get(2)).not.toHaveProperty("from");
+	});
+	test("a throw after the turn began, before its stream: the session is let go at once, not at the lock's deadline", async () => {
+		const s = memorySessions();
+		const env: Env = { CHAT_SIGNING_KEY: KEY, SESSION: s.ns };
+		const id = sessionOf(await events(await post(env, { q: "how far have you biked?" })));
+		const broken = { forLog: () => { throw new Error("no loader"); } };
+		const res = await handle(new Request("https://w/ask", { method: "POST", body: JSON.stringify({ q: "help", session: id }) }), env, { load: broken, log: quiet }).catch((e: Error) => e);
+		expect(res).toBeInstanceOf(Error);
+		expect(s.records.get(id)?.lock).toBeUndefined();
+		expect(s.turns.get(id)!.get(2)).toMatchObject({ done: true });
+		const next = await events(await post(env, { q: "how much did you ride last month?", session: id }));
+		expect(next[1]).toMatchObject({ type: "session", turn: 3 });
+	});
+	test("every turn is relayed to the open pages and kept for replay: GET /session/<id> returns them", async () => {
+		const told: { id: string; m: unknown }[] = [];
+		const s = memorySessions(undefined, (m, id) => told.push({ id, m }));
+		const env: Env = { CHAT_SIGNING_KEY: KEY, SESSION: s.ns };
+		const ev = await events(await post(env, { q: "how far have you biked?" }));
+		const id = sessionOf(ev);
+		const turnMsgs = told.filter((t) => t.id === id).map((t) => t.m as { type: string; n: number; start?: boolean; end?: boolean; events: AskEvent[] });
+		expect(turnMsgs[0]).toMatchObject({ type: "turn", n: 1, q: "how far have you biked?", events: [], start: true });
+		expect(turnMsgs.at(-1)).toMatchObject({ type: "turn", n: 1, q: "how far have you biked?", events: [], end: true });
+		// Every event the page draws, none of the frame, never the state.
+		const relayedTypes = turnMsgs.flatMap((m) => m.events.map((e) => e.type));
+		expect(relayedTypes).toEqual(["tool", "tool", "widget", "doodle", "text", "suggest"]);
+		const got = await handle(new Request(`https://w/session/${id}`, { headers: { origin: "https://tristantimblin.dev" } }), env, { load: src });
+		const v = (await got.json()) as { turns: { n: number; q: string; done: boolean; events: AskEvent[] }[] };
+		expect(v.turns).toHaveLength(1);
+		expect(v.turns[0]).toMatchObject({ n: 1, q: "how far have you biked?", done: true });
+		// Kept compact: the tool line once, done.
+		expect(v.turns[0]!.events.map((e) => e.type)).toEqual(["tool", "widget", "doodle", "text", "suggest"]);
+		expect(v.turns[0]!.events[0]).toMatchObject({ type: "tool", state: "done" });
 	});
 });
 
@@ -358,7 +473,9 @@ describe("the visitor leaving stops the model", () => {
 
 describe("the daily budget", () => {
 	const KEY = "test signing key, long enough";
-	const ON = (budget?: BudgetNamespace): Env => ({ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", CHAT_SIGNING_KEY: KEY, ...(budget ? { BUDGET: budget } : {}) });
+	/** Sessions in memory, shared by every test here (each asks in its own). */
+	const sessions = memorySessions();
+	const ON = (budget?: BudgetNamespace): Env => ({ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", CHAT_SIGNING_KEY: KEY, SESSION: sessions.ns, ...(budget ? { BUDGET: budget } : {}) });
 	const post = (env: Env, body: unknown, connect: Connect, log: (l: string) => void = () => {}, waitUntil?: (p: Promise<unknown>) => void) =>
 		handle(new Request("https://w/ask", { method: "POST", headers: { "cf-connecting-ip": "203.0.113.7", "user-agent": "Secret/1.0" }, body: JSON.stringify(body) }), env, { load: src, connect, log, waitUntil });
 	/** A fake connect; made() counts the model requests it got. */
@@ -366,7 +483,8 @@ describe("the daily budget", () => {
 		const fake = fakeStream(...steps);
 		return { connect: (() => fake.stream) as Connect, fake, made: () => fake.sent.length };
 	};
-	const stateOf = (ev: AskEvent[]) => (ev.find((e) => e.type === "state") as { state: SignedState } | undefined)?.state;
+	const sessionOf = (ev: AskEvent[]) => (ev.find((e) => e.type === "session") as { session: string }).session;
+	const stateOf = (ev: AskEvent[]) => sessions.records.get(sessionOf(ev))?.state as SignedState | undefined;
 
 	test("within budget: reserved before the model, settled with what it cost, one line logged", async () => {
 		const b = fakeBudget();
@@ -389,8 +507,8 @@ describe("the daily budget", () => {
 		const lines: string[] = [];
 		const ev = await events(await post(ON(b.ns), { q: "how far have I gone?" }, m.connect, (l) => lines.push(l)));
 		expect(m.made()).toBe(0);
-		expect(ev.map((e) => e.type)).toEqual(["start", "limit", "suggest", "state", "done"]);
-		expect(ev[1]).toEqual({ type: "limit", reason: "budget", text: SPENT });
+		expect(ev.map((e) => e.type)).toEqual(["start", "session", "limit", "suggest", "done"]);
+		expect(ev[2]).toEqual({ type: "limit", reason: "budget", text: SPENT });
 		expect(stateOf(ev)!.transcript[0]!.a).toBe(SPENT);
 		expect(lines.map((l) => JSON.parse(l)).find((l) => l.event === "budget")).toMatchObject({ refused: true, turn: 1, remainingMicros: 100_000 });
 	});
@@ -398,7 +516,7 @@ describe("the daily budget", () => {
 		const b = fakeBudget(0);
 		const m = counting([]);
 		const ev = await events(await post(ON(b.ns), { q: "how far have you biked?" }, m.connect));
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "state", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "session", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
 		expect(b.calls).toEqual([]);
 		expect(m.made()).toBe(0);
 	});
@@ -408,7 +526,7 @@ describe("the daily budget", () => {
 			const lines: string[] = [];
 			const ev = await events(await post(ON(ns), { q: "how far have I gone?" }, m.connect, (l) => lines.push(l)));
 			expect(m.made()).toBe(0);
-			expect(ev[1]).toEqual({ type: "limit", reason: "budget", text: UNREACHABLE });
+			expect(ev[2]).toEqual({ type: "limit", reason: "budget", text: UNREACHABLE });
 			expect(lines.map((l) => JSON.parse(l)).find((l) => l.event === "budget")).toMatchObject({ error: "unreachable" });
 			const fixed = await events(await post(ON(ns), { q: "how far have you biked?" }, m.connect));
 			expect(fixed.map((e) => e.type)).toContain("widget");
@@ -420,6 +538,8 @@ describe("the daily budget", () => {
 		const waits: Promise<unknown>[] = [];
 		const res = await post(ON(b.ns), { q: "how far?" }, () => fake.stream, () => {}, (p) => waits.push(p));
 		const reader = res.body!.getReader();
+		// start, then the session: the model is asked once the next is wanted.
+		await reader.read();
 		await reader.read();
 		while (!fake.sent.length) await new Promise((r) => setTimeout(r, 1));
 		await new Promise((r) => setTimeout(r, 5));
@@ -434,19 +554,25 @@ describe("the daily budget", () => {
 	test("a conversation's turn cap: past it, typed questions get the limit line; suggestions still answer", async () => {
 		const b = fakeBudget();
 		const k = await importKey(KEY);
-		const long = await sign(k, [], Date.now(), { cid: "abcdefghijklmnop", turns: MAX_CONVERSATION_TURNS });
+		/** A session whose conversation has had `turns` turns. */
+		const withTurns = async (turns: number) => {
+			const id = newSessionId();
+			sessions.records.set(id, { ...fresh(Date.now()), state: await sign(k, [], Date.now(), { cid: "abcdefghijklmnop", turns }) });
+			return id;
+		};
+		const long = await withTurns(MAX_CONVERSATION_TURNS);
 		const m = counting([{ content: [text("never")] }]);
-		const ev = await events(await post(ON(b.ns), { q: "and yesterday?", state: long }, m.connect));
+		const ev = await events(await post(ON(b.ns), { q: "and yesterday?", session: long }, m.connect));
 		expect(m.made()).toBe(0);
 		expect(b.calls).toEqual([]);
-		expect(ev[1]).toEqual({ type: "limit", reason: "turns", text: TOO_LONG });
+		expect(ev[2]).toEqual({ type: "limit", reason: "turns", text: TOO_LONG });
 		expect(stateOf(ev)).toMatchObject({ cid: "abcdefghijklmnop", turns: MAX_CONVERSATION_TURNS + 1 });
-		const fixed = await events(await post(ON(b.ns), { q: "how far have you biked?", state: long }, m.connect));
+		const fixed = await events(await post(ON(b.ns), { q: "how far have you biked?", session: long }, m.connect));
 		expect(fixed.map((e) => e.type)).toContain("widget");
 		// One turn short of it, the model still answers.
-		const almost = await sign(k, [], Date.now(), { cid: "abcdefghijklmnop", turns: MAX_CONVERSATION_TURNS - 1 });
+		const almost = await withTurns(MAX_CONVERSATION_TURNS - 1);
 		const ok = counting([{ content: [text("Hello there.")] }]);
-		const ev2 = await events(await post(ON(b.ns), { q: "hello", state: almost }, ok.connect));
+		const ev2 = await events(await post(ON(b.ns), { q: "hello", session: almost }, ok.connect));
 		expect(ok.made()).toBe(1);
 		expect(ev2.some((e) => e.type === "limit")).toBe(false);
 	});
@@ -455,15 +581,18 @@ describe("the daily budget", () => {
 		const lines: string[] = [];
 		const questions = ["how far have I gone this year?", "and what about the week before that?"];
 		let state: SignedState | undefined;
+		let session: string | undefined;
 		for (const q of questions) {
 			const m = counting([{ content: [useOf("rides", { period: "all_time", month: null, view: "total" })] }, { content: [text("A while.")] }]);
 			const waits: Promise<unknown>[] = [];
-			const ev = await events(await post(ON(b.ns), { q, ...(state ? { state } : {}) }, m.connect, (l) => lines.push(l), (p) => waits.push(p)));
+			const ev = await events(await post(ON(b.ns), { q, ...(session ? { session } : {}) }, m.connect, (l) => lines.push(l), (p) => waits.push(p)));
 			await Promise.all(waits);
+			session = sessionOf(ev);
 			state = stateOf(ev);
 		}
 		// A refused state logs under the new conversation it starts.
-		await events(await post(ON(b.ns), { q: "how far have you biked?", state: { ...state!, sig: "A".repeat(43) } }, offline, (l) => lines.push(l)));
+		sessions.records.set(session!, { ...sessions.records.get(session!)!, state: { ...state!, sig: "A".repeat(43) } });
+		await events(await post(ON(b.ns), { q: "how far have you biked?", session }, offline, (l) => lines.push(l)));
 		const logs = lines.map((l) => JSON.parse(l));
 		const events_ = new Set(logs.map((l) => l.event));
 		for (const e of ["claude_usage", "claude_reply", "budget", "chat_state"]) expect(events_).toContain(e);

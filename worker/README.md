@@ -306,15 +306,40 @@ words in Tristan's mouth, but they are guards, not guarantees.
 
 ## Conversations
 
-The page holds the conversation; the Worker signs it, so nobody can put
-earlier "Tristan" turns of their own in front of the model
-(`src/core/transcript.ts`, `src/ai/history.ts`).
+A conversation is a session (`src/session/`, `@whois/chat-protocol/session`),
+from its first question, for a page and an A2A agent alike; the Worker
+signs the conversation's state, so nobody can put earlier "Tristan" turns of
+their own in front of the model (`src/core/transcript.ts`,
+`src/ai/history.ts`), and the session keeps it, never the page.
 
-- `POST /ask` with `{"q": "...", "state": {...}}` (the state is optional).
-  An answer by POST ends with a `state` event just before `done`:
-  `{"type":"state","id":"x1","state":{"v":2,"issuedAt":…,"cid":"…","turns":3,"transcript":[…],"sig":"…"}}`.
-  The page keeps the newest one (and in `sessionStorage`) and sends it with
-  the next question, typed or clicked; `clear` at the prompt drops it.
+- `POST /ask` with `{"q": "...", "session"?: "<id>", "from"?: "<page tag>"}`.
+  With no session (one that isn't an id, or one that has expired: an
+  expired id is never started again) the question starts a new one. Every answer names
+  its session right after `start`:
+  `{"type":"session","id":"k1","session":"<22 chars>","expiresAt":…,"turn":3}`,
+  and the page puts it in its address (`/?s=<id>`). `clear` at the prompt
+  leaves it: the next question starts another.
+- **One turn at a time.** A question begins a turn in the session's
+  Durable Object (`begin`: a lock with a 90 s deadline, so a Worker that
+  dies mid-answer frees it), its events are relayed there in batches as
+  they stream (`src/session/relay.ts`: 32 events, or 120 ms), and it
+  finishes with the conversation's newest signed state (`finish`). A
+  question asked meanwhile gets `{"type":"busy","text":"…"}` and nothing
+  else; the page waits for the turn's end on the socket and asks again.
+- **Everyone on the link is live together.** The Durable Object sends each
+  turn to every open page's socket (`GET /session/<id>/live?after=<n>`) as
+  `{"type":"turn","n","q","events","start"?,"end"?}`, after a catch-up of
+  every turn after `n` as it opens. The asking page draws its own answer
+  from its POST and skips the socket's copy, and the replay's, by the
+  turn's `from` (its random per-page tag). `GET
+  /session/<id>` answers the view, the expiry and the kept turns, which a
+  page opening the link replays at once.
+- **The replay log**: one storage key per turn (`turn:<n>`), its events
+  compacted as the page draws them (a paragraph's deltas joined, a tool
+  line or card replaced in place) and capped at 64 KB (a Durable Object
+  value's cap is 128 KiB; past it the turn is `cut`), the newest 30 turns.
+  The session, log and all, is deleted 24 hours after its last turn or
+  theme change. At most 20 sockets per session.
 - Each turn keeps the question, each round of tool calls with the results the
   model read, and the words the visitor saw (never unshown model text, never
   thinking). The last 6 turns, at most 24 KB; the oldest whole turns go first.
@@ -324,7 +349,7 @@ earlier "Tristan" turns of their own in front of the model
   had (the transcript keeps only the newest 6), for the turn cap.
 - Signed with HMAC-SHA256 over the canonical JSON of `{v, issuedAt, cid,
   turns, transcript}`. A state that's changed, signed with another key, of another
-  version, or older than 2 hours starts a new conversation: the answer opens
+  version, or older than its session's 24 hours starts a new conversation: the answer opens
   with a dim `note` event, never an error. Each refusal logs
   `{"event":"chat_state","refused":"signature"}` (or `shape`, `version`,
   `expired`).
@@ -334,7 +359,7 @@ earlier "Tristan" turns of their own in front of the model
   Without it, under `wrangler dev --env local` (a local `SITE_URL`) the
   Worker makes up a key per isolate and logs `chat_signing` once:
   conversations then don't survive a restart. Anywhere else without it,
-  every question stands alone and no state is sent. To keep conversations
+  every question stands alone (in its session) and no state is kept. To keep conversations
   across local restarts, add a line to `worker/.dev.vars`:
   `CHAT_SIGNING_KEY=<any long random string>`.
 - The visitor leaving stops the answer: the page aborts its fetch on
@@ -349,6 +374,10 @@ the page shows as a plain line (`{"type":"limit","reason":"rate"|"budget"|"turns
 then the suggestions. No model call is made, and suggestions (and the
 template questions they lead to) still answer: they never need the model.
 
+- **Per visitor, every question:** 30 a minute per IP, suggestions
+  included, from the `TURN_LIMIT` rate limit binding, checked before the
+  question begins a turn or makes a session: over it, a `limit` line and
+  nothing else.
 - **Per visitor:** 10 typed questions a minute per IP, from the `ASK_LIMIT`
   rate limit binding in `wrangler.jsonc` (`simple.limit`; `period` can be 10
   or 60 seconds). Over it, the visitor gets "You're asking faster than I can
@@ -356,7 +385,8 @@ template questions they lead to) still answer: they never need the model.
   location, so treat it as a guard against one person hammering, not an
   exact number. The IP is the limiter's key only: it's never logged.
 - **Per conversation:** 30 turns (`MAX_CONVERSATION_TURNS`,
-  `src/handler.ts`), counted in the signed state. Past it, typed questions
+  `src/session/core.ts`), counted in the signed state, across everyone on
+  its link. Past it, typed questions
   get "that's as long as one conversation goes. Type clear to start a new
   one" (`reason: "turns"`).
 - **Per day:** the daily budget, below (`reason: "budget"`).

@@ -158,12 +158,17 @@ export function parsePrompt(q: string): { preset: "keep"; prompt: PromptStyle } 
 }
 
 /** The card data for a prompt style alone: the session's theme with it,
- *  or without a session the default's, the card saying only the prompt
- *  applies (`only`): the page keeps its own colours (look.ts). */
+ *  or, without a session or in one with no theme yet, the default's, the
+ *  card saying only the prompt applies (`only`): the page keeps its own
+ *  colours (look.ts). */
 async function promptCardFor(s: ThemeSession | undefined, prompt: PromptStyle): Promise<ThemeData> {
-	if (!s) return { ...themeData({ ...DEFAULT_THEME, prompt }), only: "prompt" };
+	const own = { ...themeData({ ...DEFAULT_THEME, prompt }), only: "prompt" as const };
+	if (!s) return own;
 	const v = await s.apply({ theme: { prompt } });
-	return themeData(v.view.theme, true, v.expiresAt);
+	// A session with no theme of its own keeps the prompt beside it, not
+	// as paper (session/core.ts changed): every page on the link keeps its
+	// own colours and takes the prompt alone.
+	return v.view.theme ? themeData(v.view.theme, true, v.expiresAt) : { ...themeData({ ...DEFAULT_THEME, prompt }, true, v.expiresAt), only: "prompt" };
 }
 
 /** The theme's card data: kept on the session when there is one, else
@@ -173,7 +178,7 @@ async function promptCardFor(s: ThemeSession | undefined, prompt: PromptStyle): 
 export async function themeCardFor(s: ThemeSession | undefined, t: ThemeAsk): Promise<ThemeData> {
 	if (!s) return { ...themeData(fixContrast({ ...DEFAULT_THEME, ...t }).theme), ...(t.prompt ? {} : { only: "palette" as const }) };
 	const v = await commitTheme(s, t);
-	return themeData(v.view.theme, true, v.expiresAt);
+	return themeData(v.view.theme ?? DEFAULT_THEME, true, v.expiresAt);
 }
 
 export const themeText = (r: ThemeData) => {

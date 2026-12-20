@@ -92,9 +92,10 @@ describe("runEvals", () => {
 			expect(report!.requests).toBe(turns);
 			// Paced between requests, not before the first.
 			expect(x.sleeps.filter((ms) => ms === 5).length).toBe(turns - 1);
-			// Every later turn of a conversation sent the state the one before ended with.
-			const second = s.requests.filter((r) => r.q === "what was my lifetime total again?");
-			expect((second[0]!.state as { turns: number }).turns).toBe(1);
+			// Every later turn of a conversation was asked in the session the one before ran in.
+			const at = s.requests.findIndex((r) => r.q === "what was my lifetime total again?");
+			expect(s.requests[at - 1]).toEqual({ q: "what's your total mileage?", session: undefined });
+			expect(s.requests[at]!.session).toMatch(/^[A-Za-z0-9_-]{22}$/);
 			expect(report!.costUsd).toBeGreaterThan(0);
 			expect(report!.servedBy).toEqual(["claude-sonnet-5-5"]);
 			expect(report!.cases.find((c) => c.id === "decline.college")!.turns[0]!.used).toBe("decline");
@@ -127,14 +128,14 @@ describe("runEvals", () => {
 		});
 	});
 
-	test("a lost state makes the follow-up an error, not a model failure", async () => {
+	test("a lost session makes the follow-up an error, not a model failure", async () => {
 		await withStub(
 			{ intercept: (q) => (q === "what's your total mileage?" ? ndjson({ type: "start", v: 2, id: "m1" }, { type: "text", id: "t1", delta: "x" }, { type: "done" }) : null) },
 			async (s) => {
 				const { report } = await runEvals(opts(s.url, { cases: ["voice.my_total"] }), io());
 				const t2 = report!.cases[0]!.turns[1]!;
 				expect(t2.status).toBe("error");
-				expect(t2.error).toContain("carried no state");
+				expect(t2.error).toContain("named no session");
 				expect(report!.summary.error).toBe(1);
 			},
 		);

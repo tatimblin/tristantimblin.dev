@@ -34,9 +34,10 @@ function answer(o: {
 	limit?: "rate" | "budget" | "turns";
 	error?: string;
 	done?: boolean;
-	state?: unknown;
+	session?: string;
 }): AskEvent[] {
 	const ev: unknown[] = [{ type: "start", v: 2, id: "m1" }];
+	if (o.session) ev.push({ type: "session", id: "k1", session: o.session, expiresAt: 1, turn: 1 });
 	(o.tools ?? []).forEach(([name, args], i) => ev.push({ type: "tool", id: `c${i + 1}`, name, args, state: "done" }));
 	(o.widgets ?? []).forEach((w, i) =>
 		ev.push({ type: "widget", id: `w${i + 1}`, tool: "c1", kind: w.kind, v: 1, status: "ready", data: w.title ? { title: w.title } : {}, text: w.text ?? "" }),
@@ -46,7 +47,6 @@ function answer(o: {
 	if (o.tree) ev.push({ type: "widget", id: "w0", kind: "topics", v: 1, status: "ready", data: o.tree === "shrug" ? { missing: { slug: "x" } } : {}, text: "rides, Bay Wheels trips" });
 	if (o.text) ev.push({ type: "text", id: "t1", delta: o.text });
 	if (o.error) ev.push({ type: "error", text: o.error });
-	if (o.state) ev.push({ type: "state", id: "x1", state: o.state });
 	if (o.done !== false) ev.push({ type: "done" });
 	return ev as AskEvent[];
 }
@@ -74,15 +74,15 @@ const LIFE = `My Bay Wheels total is ${(112.25).toFixed(1)} miles over 16 rides.
 const lifetime = (text = LIFE) => answer({ tools: [["rides", {}]], widgets: [{ kind: "stat", title: "bay wheels · lifetime", text: "112.3 mi" }], text });
 
 describe("observe", () => {
-	test("reads the words, tools (parsed with defaults), widgets, limit, state", () => {
+	test("reads the words, tools (parsed with defaults), widgets, limit, session", () => {
 		const v = observe(
-			[...answer({ tools: [["rides", { month: "2026-11" }]], widgets: [{ kind: "stat", title: "bay wheels · November 2026" }], text: "One.", state: { cid: "x" } }).slice(0, -1), { type: "text", id: "t1", delta: " Two." }, { type: "done" }] as AskEvent[],
+			[...answer({ tools: [["rides", { month: "2026-11" }]], widgets: [{ kind: "stat", title: "bay wheels · November 2026" }], text: "One.", session: "AAAAAAAAAAAAAAAAAAAAAA" }).slice(0, -1), { type: "text", id: "t1", delta: " Two." }, { type: "done" }] as AskEvent[],
 			TODAY,
 		);
 		expect(v.text).toBe("One. Two.");
 		expect(v.tools[0]!.input).toEqual({ period: "all_time", month: "2026-11", view: "total" });
 		expect(v.widgets[0]).toMatchObject({ kind: "stat", title: "bay wheels · November 2026" });
-		expect(v.state).toEqual({ cid: "x" });
+		expect(v.session).toBe("AAAAAAAAAAAAAAAAAAAAAA");
 		expect(v.started && v.done).toBe(true);
 	});
 	test("an unknown tool or a bad input is unparsed, not dropped", () => {

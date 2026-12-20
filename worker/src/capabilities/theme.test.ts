@@ -2,8 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { DEFAULT_THEME, PRESETS } from "@whois/chat-protocol/theme";
 import { REGISTRY } from ".";
 import { memoryLoader } from "../core/source";
-import { sessionFor } from "../session/port";
+import { newSessionId } from "../session/core";
+import type { SessionNamespace } from "../session/port";
 import { memorySessions } from "../../test-support/memory-session";
+
+/** A new session's port, as a turn's tools are handed it. */
+const sessionIn = (ns: SessionNamespace) => {
+	const id = newSessionId();
+	return { open: () => ({ id, apply: ns.getByName(id).apply.bind(ns.getByName(id)) }) };
+};
 import { parseTheme } from "./theme";
 
 const TODAY = "2026-12-14";
@@ -36,7 +43,7 @@ describe("set_theme", () => {
 	test("a palette with a prompt: lowercased, stored, broadcast once, and its card says so", async () => {
 		const told: unknown[] = [];
 		const { ns, records } = memorySessions({ now: () => Date.now() }, (v) => told.push(v));
-		const s = sessionFor(ns, undefined)!;
+		const s = sessionIn(ns);
 		const o = await REGISTRY.run(REGISTRY.call("set_theme", LATTE, TODAY)!, { load, today: TODAY, session: s.open });
 		expect(o.ok).toBe(true);
 		expect(o.text).toBe("Switched to matcha latte. It stays on this link for 24 hours.");
@@ -50,13 +57,21 @@ describe("set_theme", () => {
 	});
 	test("a preset keeps the session's prompt; a palette too low in contrast is fixed, not refused", async () => {
 		const { ns, records } = memorySessions();
-		const s = sessionFor(ns, undefined)!;
+		const s = sessionIn(ns);
 		await REGISTRY.run(REGISTRY.call("set_theme", { preset: "keep", prompt: "rainbow" }, TODAY)!, { load, today: TODAY, session: s.open });
 		await REGISTRY.run(REGISTRY.call("set_theme", { preset: "night" }, TODAY)!, { load, today: TODAY, session: s.open });
 		expect([...records.values()][0]!.view.theme).toEqual({ ...PRESETS.night, prompt: "rainbow" });
 		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "custom", name: "fog", paper: "#dddddd", ink: "#cccccc", accent: "#d0d0d0", prompt: "keep" }, TODAY)!, { load, today: TODAY, session: s.open });
 		expect(o.ok).toBe(true);
 		expect([...records.values()][0]!.view.theme).toEqual({ name: "fog", paper: "#dddddd", ink: "#141414", accent: "#141414", prompt: "rainbow" });
+	});
+	test("the prompt alone in a session with no theme: a prompt-only card, and no paper palette kept for the link", async () => {
+		const { ns, records } = memorySessions();
+		const s = sessionIn(ns);
+		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "keep", prompt: "rainbow" }, TODAY)!, { load, today: TODAY, session: s.open });
+		expect(o.widgets[0]!.data).toMatchObject({ theme: { ...DEFAULT_THEME, prompt: "rainbow" }, shared: true, only: "prompt" });
+		expect(o.text).toBe("Prompt: rainbow. It stays on this link for 24 hours.");
+		expect([...records.values()][0]!.view).toEqual({ prompt: "rainbow" });
 	});
 	test("without a session it changes only the page that asked, and only the palette unless a style was given", async () => {
 		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "paper" }, TODAY)!, { load, today: TODAY });
@@ -69,7 +84,7 @@ describe("set_theme", () => {
 		expect(REGISTRY.call("set_theme", { preset: "keep" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("set_theme", { preset: "keep", prompt: "classic" }, TODAY)).toBeNull();
 		const { ns, records } = memorySessions();
-		const s = sessionFor(ns, undefined)!;
+		const s = sessionIn(ns);
 		await REGISTRY.run(REGISTRY.call("set_theme", { preset: "sky" }, TODAY)!, { load, today: TODAY, session: s.open });
 		const o = await REGISTRY.run(REGISTRY.call("set_theme", { preset: "keep", prompt: "rainbow" }, TODAY)!, { load, today: TODAY, session: s.open });
 		expect(o.text).toBe("Prompt: rainbow. It stays on this link for 24 hours.");

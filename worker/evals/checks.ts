@@ -138,8 +138,8 @@ export interface TurnView {
 	limit?: { reason: string; text: string };
 	errors: string[];
 	notes: string[];
-	/** The signed state the answer ended with, to send with the next turn. */
-	state?: unknown;
+	/** The session the answer ran in, to ask the next turn in. */
+	session?: string;
 	started: boolean;
 	done: boolean;
 }
@@ -161,7 +161,7 @@ export function observe(events: AskEvent[], today: string): TurnView {
 		} else if (e.type === "limit") v.limit = { reason: e.reason, text: e.text };
 		else if (e.type === "error") v.errors.push(e.text);
 		else if (e.type === "note") v.notes.push(e.text);
-		else if (e.type === "state") v.state = e.state;
+		else if (e.type === "session") v.session = e.session;
 	}
 	v.text = [...paras.values()].map((p) => p.trim()).filter(Boolean).join(" ");
 	v.tools = [...tools.values()];

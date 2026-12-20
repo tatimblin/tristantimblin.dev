@@ -1,5 +1,6 @@
 // The golden-set runner: asks a running /ask Worker each case's questions
-// (POST /ask, carrying the signed state from turn to turn), grades every
+// (POST /ask, each case in its own session: a later turn names the session
+// the first one's answer ran in, which keeps the conversation), grades every
 // answer with the deterministic checks (checks.ts) against figures worked
 // out from the ride log at run time (data.ts), prints a table and writes a
 // JSON report. It talks only to the Worker: whether that Worker calls
@@ -196,23 +197,28 @@ export interface Asked {
 	/** Until the first words (a text event). */
 	firstTextMs?: number;
 	attempts: number;
+	/** Where its lines are in the Worker's log: the `x-chat-log` header,
+	 *  `<cid>/<turn>`. */
+	logKey?: string;
 }
 
-/** POSTs one question (with the state so far) and reads the NDJSON. */
-async function askOnce(io: Io, url: string, q: string, state: unknown, timeoutMs: number): Promise<Omit<Asked, "attempts">> {
+/** POSTs one question (in the session so far) and reads the NDJSON. */
+async function askOnce(io: Io, url: string, q: string, session: string | undefined, timeoutMs: number): Promise<Omit<Asked, "attempts">> {
 	const t0 = io.now();
 	const events: AskEvent[] = [];
 	let malformed = 0;
 	let firstTextMs: number | undefined;
+	let logKey: string | undefined;
 	const took = () => io.now() - t0;
 	try {
 		const res = await io.fetch(`${url}/ask`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify(state === undefined ? { q } : { q, state }),
+			body: JSON.stringify(session === undefined ? { q } : { q, session }),
 			signal: AbortSignal.timeout(timeoutMs),
 		});
 		if (!res.ok || !res.body) return { events, malformed, infra: `HTTP ${res.status}`, latencyMs: took() };
+		logKey = res.headers.get("x-chat-log") ?? undefined;
 		const reader = res.body.getReader();
 		const dec = new TextDecoder();
 		let buf = "";
@@ -243,7 +249,7 @@ async function askOnce(io: Io, url: string, q: string, state: unknown, timeoutMs
 		const name = (e as Error)?.name;
 		return { events, malformed, infra: name === "TimeoutError" ? `timeout after ${timeoutMs} ms` : `request failed: ${(e as Error)?.message ?? e}`, latencyMs: took(), ...(firstTextMs !== undefined ? { firstTextMs } : {}) };
 	}
-	return { events, malformed, latencyMs: took(), ...(firstTextMs !== undefined ? { firstTextMs } : {}) };
+	return { events, malformed, latencyMs: took(), ...(firstTextMs !== undefined ? { firstTextMs } : {}), ...(logKey ? { logKey } : {}) };
 }
 
 // THE REPORT ----------------------------------------------------------------
@@ -302,7 +308,7 @@ export interface Report {
 interface Raw {
 	q: string;
 	asked: Asked;
-	/** The state sent with it was missing though an earlier turn ran. */
+	/** The session to send it in was missing though an earlier turn ran. */
 	lostState?: string;
 	/** Its Worker log, already read (--regrade). */
 	log?: TurnLog;
@@ -313,14 +319,12 @@ interface Raw {
 async function gradeCase(c: GoldenCase, rep: number, raws: Raw[], d: Data, log: LogLine[] | null): Promise<CaseReport> {
 	const earlier: string[] = [];
 	const turns: TurnReport[] = [];
-	let cid: string | undefined;
 	for (const [i, r] of raws.entries()) {
 		const spec = c.turns[i]!;
 		const v: TurnView = observe(r.asked.events, d.today);
 		if (r.asked.malformed) v.errors.push(`${r.asked.malformed} malformed NDJSON line${r.asked.malformed === 1 ? "" : "s"}`);
-		const state = v.state as { cid?: string; turns?: number } | undefined;
-		cid ??= state?.cid;
-		const lg = r.log ?? (log && cid && typeof state?.turns === "number" ? (turnLog(log, cid, state.turns) ?? undefined) : undefined);
+		const [cid, turn] = r.asked.logKey?.split("/") ?? [];
+		const lg = r.log ?? (log && cid && turn ? (turnLog(log, cid, Number(turn)) ?? undefined) : undefined);
 		const base = {
 			q: r.q,
 			latencyMs: r.asked.latencyMs,
@@ -338,7 +342,7 @@ async function gradeCase(c: GoldenCase, rep: number, raws: Raw[], d: Data, log: 
 		const infra =
 			r.asked.infra ??
 			r.lostState ??
-			(v.notes.includes(FRESH_START) ? "the Worker refused the state: this turn started a new conversation" : undefined) ??
+			(v.notes.includes(FRESH_START) ? "the Worker refused the session's state: this turn started a new conversation" : undefined) ??
 			(v.limit ? `limit: ${v.limit.reason}` : undefined);
 		if (infra && (r.asked.infra || !v.started)) {
 			turns.push({ ...base, status: "error", error: infra, checks: [] });
@@ -411,14 +415,14 @@ export async function runEvals(o: RunOptions, io: Io = defaultIo, golden: Golden
 		for (const c of cases) {
 			const raws: Raw[] = [];
 			runs.push({ c, rep, raws });
-			let state: unknown;
+			let session: string | undefined;
 			for (const [i, turn] of c.turns.entries()) {
-				const lostState = i > 0 && state === undefined ? "the previous answer carried no state (is CHAT_SIGNING_KEY set?), so this turn started a new conversation" : undefined;
+				const lostState = i > 0 && session === undefined ? "the previous answer named no session (is the SESSION binding set?), so this turn started a new conversation" : undefined;
 				let asked: Asked | undefined;
 				for (let attempt = 1; ; attempt++) {
 					await pace();
 					sent++;
-					const a = await askOnce(io, o.url, turn.q, state, o.timeoutMs);
+					const a = await askOnce(io, o.url, turn.q, session, o.timeoutMs);
 					asked = { ...a, attempts: attempt };
 					const limit = a.events.find((e) => e.type === "limit");
 					// The rate limit: wait it out once, if the request cap allows.
@@ -439,7 +443,7 @@ export async function runEvals(o: RunOptions, io: Io = defaultIo, golden: Golden
 					aborted = "the Worker's AI is off: start it with AI_ENABLED=true and ANTHROPIC_API_KEY (worker/evals/README.md)";
 					break outer;
 				}
-				state = v.state;
+				session = v.session ?? session;
 			}
 			io.print(`  ${c.id}${o.repeat > 1 ? ` #${rep}` : ""}: asked`);
 		}

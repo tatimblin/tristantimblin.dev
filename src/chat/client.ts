@@ -6,10 +6,16 @@
 //
 // The look and the session it shares are look.ts: it sees each answer's
 // events (a theme card changes the preset, a session event puts the link in
-// the address) and hears the session's socket.
+// the address) and hears the session's socket. The session is the
+// conversation, and everyone on its link is in it: the turns this page
+// didn't ask (another tab's, a friend's, an agent's) are drawn into the
+// same log as they stream (shared.ts), and opening the link replays them.
+// One turn at a time: a question asked while another page's answer runs
+// waits in the "next" line ("someone is asking…") and goes once it ends.
 //
-// Every answer comes from the /ask Worker (ask.ts), with the conversation's
-// state (conversation.ts); one that can't be reached says so (answer.ts).
+// Every answer comes from the /ask Worker (ask.ts), in the page's session,
+// which keeps the conversation; one that can't be reached says so
+// (answer.ts).
 // The column follows the answer down (follow.ts) and each finished answer is
 // said once to a screen reader (announcer.ts). The newest now playing card
 // stays live (live-track.ts), and what just happened is posted unasked when
@@ -19,10 +25,10 @@
 
 import { parseEvent, type Action, type SuggestEvent } from "@whois/chat-protocol/events";
 import { announcer } from "./announcer";
-import { drawAnswer } from "./answer";
+import { drawAnswer, type Drawn } from "./answer";
 import { askUrl, asker } from "./ask";
-import { conversation } from "./conversation";
 import { look, themeOnPage } from "./look";
+import { ASKER, shared } from "./shared";
 import { statusLine } from "./status";
 import { ghost } from "./ghost";
 import { actionControl, el } from "./dom";
@@ -36,6 +42,9 @@ import { track as trackCard, type TrackData } from "@whois/chat-protocol/cards/t
 import { agoText, MOMENTS } from "@whois/chat-protocol/moments";
 import { stat as statCard, type StatData } from "@whois/chat-protocol/cards/stat";
 import { SPOTIFY_SSE_URL } from "../lib/spotify";
+
+/** The "next" line's mark while a question waits for another page's turn. */
+export const WAITING = "someone is asking… then ›";
 
 /** What typed at the prompt clears the screen and the conversation. */
 export const CLEAR = "clear";
@@ -129,10 +138,8 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const scroll = followScroll(scroller, log, signal);
 	const { changed } = scroll;
 	const announce = announcer(status);
-	const talk = conversation();
 	const ask = asker(askUrl(), signal);
 	const statusBar = statusLine(form);
-	const looks = look(askUrl(), signal, (id) => statusBar.session(id));
 
 	const setSuggestions = (s: SuggestEvent) => {
 		// The same set again: keep the buttons, and the focus on one.
@@ -161,6 +168,9 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		stickers: new Set<string>(JSON.parse(opening.dataset.stickers ?? "[]")),
 		track: (slot, data) => live.watch(slot, data),
 	});
+	// Everyone else's turns on the link, and the session itself.
+	const others = shared(chat, { changed, said: (words) => !stopped && announce.say(words) });
+	const looks = look(askUrl(), signal, (id) => statusBar.session(id), others);
 
 	const line = promptLine(form, input, (q) => void submit(q), signal);
 	let busy = false;
@@ -205,27 +215,48 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	 *  the question queued meanwhile, if any, or the prompt back. `clicked`
 	 *  is the control a pointer pressed to ask it: on a mouse, the prompt
 	 *  line takes the focus back from it at the end, so the next question
-	 *  can be typed (a keyboard's activation keeps its focus where it was). */
+	 *  can be typed (a keyboard's activation keeps its focus where it was).
+	 *  Another page's turn running (known, or the Worker says busy): the
+	 *  question waits for it instead. */
 	const turnFor = async (q: string, clicked?: HTMLElement) => {
 		begin();
 		line.state("running");
 		scroll.resume();
+		if (others.running()) return waitFor(q, clicked);
+		let drawn: Drawn = "failed";
 		try {
 			const turn = chat.turn(q);
 			const asked = performance.now();
-			let ok = false;
 			try {
-				ok = await drawAnswer(turn, ask(q, talk.get(), looks.session()), talk, isStopped, looks.see);
+				drawn = await drawAnswer(turn, ask(q, looks.session(), ASKER), isStopped, looks.see);
 			} finally {
-				const words = turn.end();
-				if (!stopped) {
-					announce.say(words);
-					statusBar.ended(ok, performance.now() - asked);
+				if (drawn === "busy") turn.remove();
+				else {
+					const words = turn.end();
+					if (!stopped) {
+						announce.say(words);
+						statusBar.ended(drawn === "ok", performance.now() - asked);
+					}
 				}
 			}
 		} finally {
-			if (!stopped) after(clicked);
+			if (!stopped) {
+				if (drawn === "busy") void waitFor(q, clicked, waited);
+				else after(clicked);
+				waited = drawn === "busy";
+			}
 		}
+	};
+	/** The last answer was busy: the next wait is the longer one. */
+	let waited = false;
+	/** Someone else on the link is asking: `q` waits in the "next" line
+	 *  (where it can still be changed or cancelled) until their turn ends,
+	 *  then goes as a queued question does. */
+	const waitFor = async (q: string, clicked?: HTMLElement, again = false) => {
+		line.queue(q, WAITING);
+		announce.now("Someone else on this link is asking. Yours goes next.");
+		await others.idle(signal, again);
+		if (!stopped) after(clicked);
 	};
 	/** A turn is over: the question queued meanwhile runs, if any, or the
 	 *  prompt comes back. */
@@ -245,12 +276,13 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 			ghostLine.refresh();
 		}
 	};
-	/** `clear`: the screen and the conversation, as a terminal's clear does,
-	 *  and the session. The look stays: it's the visitor's saved theme
-	 *  ("reset the theme" is what goes back to paper). */
+	/** `clear`: the screen and the conversation, as a terminal's clear does:
+	 *  the page leaves the session (its link still holds it), and the next
+	 *  question starts a new one. The look stays: it's the visitor's saved
+	 *  theme ("reset the theme" is what goes back to paper). */
 	const clear = () => {
-		talk.set(null);
 		looks.leave();
+		waited = false;
 		log.replaceChildren();
 		live.drop();
 		announce.now("Cleared. A new conversation starts with the next question.");

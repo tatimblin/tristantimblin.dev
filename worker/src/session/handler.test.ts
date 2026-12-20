@@ -27,18 +27,27 @@ describe("sessions over /ask", () => {
 		expect(w.v).toBe(2);
 		expect(w.data).toMatchObject({ theme: PRESETS.night, shared: true });
 	});
-	test("the session named is the one changed", async () => {
+	test("the session named is the one changed; one that has expired (or never was) is replaced by a new one, named first", async () => {
 		const { ns, records } = memorySessions();
 		const id = newSessionId();
+		await ns.getByName(id).begin("hello", undefined, true);
+		await ns.getByName(id).finish(1);
 		await events(await handle(ask({ q: "theme sky", session: id }), { SESSION: ns }, { load }));
 		expect(records.get(id)?.view.theme).toEqual(PRESETS.sky);
 		expect(records.size).toBe(1);
+		const gone = newSessionId();
+		const ev = await events(await handle(ask({ q: "theme sky", session: gone }), { SESSION: ns }, { load }));
+		const fresh = (ev[1] as { session: string }).session;
+		expect(fresh).not.toBe(gone);
+		expect(records.has(gone)).toBe(false);
+		expect(records.get(fresh)?.view.theme).toEqual(PRESETS.sky);
 	});
-	test("a question that changes nothing opens nothing", async () => {
+	test("every question runs in a session, even one that changes nothing: named first, with no theme of its own", async () => {
 		const { ns, records } = memorySessions();
 		const ev = await events(await handle(ask({ q: "help" }), { SESSION: ns }, { load }));
-		expect(ev.some((e) => e.type === "session")).toBe(false);
-		expect(records.size).toBe(0);
+		expect(ev[1]).toMatchObject({ type: "session", turn: 1 });
+		expect(records.size).toBe(1);
+		expect([...records.values()][0]!.view).toEqual({});
 	});
 	test("GET /session/<id>: the view, or a 404 for none, expired or not an id", async () => {
 		const { ns } = memorySessions();

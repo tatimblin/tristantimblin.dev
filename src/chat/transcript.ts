@@ -59,12 +59,16 @@ export interface Turn {
 	readonly answer: HTMLElement;
 	/** Whether the answer has put anything on screen yet. */
 	readonly drawn: boolean;
-	/** Draws one event (awaits its typing). */
-	draw(e: AskEvent): Promise<void>;
+	/** Draws one event (awaits its typing; `instant`: none, for a turn
+	 *  replayed from the session, shared.ts). */
+	draw(e: AskEvent, o?: { instant?: boolean }): Promise<void>;
 	/** A dim note under the answer: "(the answer broke off)". */
 	note(text: string): void;
 	/** Clears the answer and its ids, to draw a different one instead. */
 	reset(): void;
+	/** Takes the whole turn off the log: a question the session was too
+	 *  busy to ask (client.ts asks it again later). */
+	remove(): void;
 	/** The turn is over: its activity cues go, and this returns its answer
 	 *  as a screen reader should hear it (tool lines left out, a widget as
 	 *  its text). */
@@ -74,10 +78,15 @@ export interface Turn {
 export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 	const { act, wait, changed } = opts;
 
-	/** Types `text` onto the end of `p`, a word at a time, as one text node. */
-	const type = async (p: HTMLElement, text: string) => {
+	/** Types `text` onto the end of `p`, a word at a time, as one text node
+	 *  (all at once when `instant`). */
+	const type = async (p: HTMLElement, text: string, instant = false) => {
 		const node = document.createTextNode("");
 		p.append(node);
+		if (instant) {
+			node.appendData(text);
+			return changed();
+		}
 		for (const chunk of typingChunks(text)) {
 			node.appendData(chunk);
 			changed();
@@ -87,15 +96,17 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 
 	/** Starts a turn: the question echoed after its prompt, then an empty
 	 *  answer. With no question, a turn nobody asked for (the now playing
-	 *  card the page posts by itself, moments.ts): no echo. */
-	function turn(question?: string): Turn {
+	 *  card the page posts by itself, moments.ts): no echo. `relayed`: a
+	 *  turn this page didn't ask (shared.ts: someone else on the link, or a
+	 *  replay), whose asker isn't known, so it's "Asked:", not "You asked:". */
+	function turn(question?: string, relayed = false): Turn {
 		const section = el("section", question === undefined ? "chat-turn chat-unasked" : "chat-turn");
 		const answer = el("div", "chat-answer");
 		if (question === undefined) section.append(hiddenText("Tristan, unasked:", "p"), answer);
 		else {
 			const echo = el("p", "chat-echo");
 			const q = el("span", "chat-question");
-			echo.append(hiddenText("You asked: "), promptElement(), " ", q);
+			echo.append(hiddenText(relayed ? "Asked: " : "You asked: "), promptElement(), " ", q);
 			section.append(echo, hiddenText("Tristan:", "p"), answer);
 			q.textContent = question;
 		}
@@ -132,14 +143,14 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 		// placeholder while it loads (carried over when it's ready).
 		const stickerHost = (n: HTMLElement | undefined) => n?.querySelector<HTMLElement>(".chat-widget") ?? (n?.classList.contains("chat-slot") ? n : null);
 
-		async function draw(event: AskEvent) {
+		async function draw(event: AskEvent, { instant = false }: { instant?: boolean } = {}) {
 			const change = view.apply(cleanEvent(event));
 			if (change.op === "skip") return;
 			if (change.op === "append") {
 				const p = nodes.get(change.block.id);
 				if (!p) return;
 				drawn = true;
-				return type(p, change.delta);
+				return type(p, change.delta, instant);
 			}
 			const e = change.event;
 			const again = change.op === "replace";
@@ -151,7 +162,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					if (e.by) p.dataset.by = e.by;
 					add(e.id, p);
 					drawn = true;
-					return type(p, e.delta);
+					return type(p, e.delta, instant);
 				}
 				case "tool": {
 					drawn = true;
@@ -222,8 +233,8 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					// An aside about the answer ("starting a new conversation").
 					return add(e.id, el("p", "chat-text chat-dim chat-note", e.text));
 				default:
-					// start, done, state (the page keeps it, answer.ts), session
-					// (look.ts joins it), and any type added later.
+					// start, done, state (the session keeps it), session (look.ts
+					// joins it), busy (client.ts waits), and any type added later.
 					return;
 			}
 		}
@@ -243,6 +254,10 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 				nodes = new Map();
 				drawn = false;
 				answer.replaceChildren();
+			},
+			remove() {
+				section.remove();
+				changed();
 			},
 			end() {
 				section.classList.remove("is-running");

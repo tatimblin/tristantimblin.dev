@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { handle, type Env } from "./handler";
+import { BUSY, handle, type Env } from "./handler";
+import { events } from "../test-support/events";
 import { memoryLoader } from "./core/source";
 import { memorySessions } from "../test-support/memory-session";
 import { newSessionId } from "./session/core";
@@ -27,18 +28,52 @@ describe("A2A", () => {
 		expect(result.metadata.session!.view.theme.name).toBe("matcha");
 		expect(records.get(result.contextId)?.view.theme.name).toBe("matcha");
 		// The session keeps the agent's conversation.
-		expect(records.get(result.contextId)?.agent).toBeDefined();
+		expect(records.get(result.contextId)?.state).toBeDefined();
 	});
 	test("the contextId names the session: the same one carries on", async () => {
 		const { ns, records } = memorySessions();
 		const env: Env = { SESSION: ns, CHAT_SIGNING_KEY: "test-key" };
-		const id = newSessionId();
-		const first = (await (await handle(send("theme sky", id), env, { load })).json()) as Result;
-		expect(first.result.contextId).toBe(id);
+		const first = (await (await handle(send("theme sky"), env, { load })).json()) as Result;
+		const id = first.result.contextId;
 		const again = (await (await handle(send("help", id), env, { load })).json()) as Result;
 		expect(again.result.contextId).toBe(id);
 		expect(again.result.metadata.session!.view.theme.name).toBe("sky");
 		expect(records.size).toBe(1);
+	});
+	test("an agent and a page on one id are one conversation: the page's follow-up reads the agent's turn, and the turns replay", async () => {
+		const { ns, records } = memorySessions();
+		const env: Env = { SESSION: ns, CHAT_SIGNING_KEY: "test-key" };
+		const id = ((await (await handle(send("how far have you biked?"), env, { load })).json()) as Result).result.contextId;
+		const page = await events(await handle(new Request("https://w/ask", { method: "POST", headers: { origin: "https://tristantimblin.dev" }, body: JSON.stringify({ q: "theme night", session: id }) }), env, { load }));
+		expect(page[1]).toMatchObject({ type: "session", session: id, turn: 2 });
+		const state = records.get(id)!.state as { transcript: { q: string }[] };
+		expect(state.transcript.map((t) => t.q)).toEqual(["how far have you biked?", "theme night"]);
+		// And the agent's next message carries on from the page's.
+		const again = (await (await handle(send("help", id), env, { load })).json()) as Result;
+		expect(again.result.metadata.session!.view.theme.name).toBe("night");
+		const replay = (await (await handle(new Request(`https://w/session/${id}`, { headers: { origin: "https://tristantimblin.dev" } }), env, { load })).json()) as { turns: { n: number; q: string }[] };
+		expect(replay.turns.map((t) => [t.n, t.q])).toEqual([
+			[1, "how far have you biked?"],
+			[2, "theme night"],
+			[3, "help"],
+		]);
+	});
+	test("a contextId that has expired (or never was) goes on in a new session, which the reply names", async () => {
+		const { ns } = memorySessions();
+		const env: Env = { SESSION: ns, CHAT_SIGNING_KEY: "test-key" };
+		const gone = newSessionId();
+		const { result } = (await (await handle(send("help", gone), env, { load })).json()) as Result;
+		expect(result.contextId).not.toBe(gone);
+		expect(result.metadata.link).toBe(`https://tristantimblin.dev/?s=${result.contextId}`);
+	});
+	test("busy: a message while another turn holds the session says so, and asks nothing", async () => {
+		const { ns } = memorySessions();
+		const env: Env = { SESSION: ns, CHAT_SIGNING_KEY: "test-key" };
+		const id = newSessionId();
+		await ns.getByName(id).begin("a page asking", undefined, true);
+		const { result } = (await (await handle(send("help", id), env, { load })).json()) as Result;
+		expect(result.contextId).toBe(id);
+		expect(result.parts[0]!.text).toBe(BUSY);
 	});
 	test("JSON-RPC errors", async () => {
 		const env: Env = {};

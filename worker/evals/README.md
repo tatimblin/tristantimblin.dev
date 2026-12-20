@@ -229,8 +229,8 @@ In `golden.ts`, an object in `GOLDEN`:
 - Say what must hold whatever the wording: the tool and its arguments
   (with alternatives when two are fair), the widget, the words that must
   and mustn't appear. Prefer the `data.ts` patterns to literal figures.
-- A conversation is a list of turns; the runner carries the signed state
-  from one to the next.
+- A conversation is a list of turns; the runner asks each one in the
+  session the first one's answer named (its own, per case).
 - The question mustn't be a suggestion or a template question ("how much
   did you ride in October 2026?"): those never reach the model.
   `golden.test.ts` checks that, and that every `data` function works on
