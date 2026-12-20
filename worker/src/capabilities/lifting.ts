@@ -2,7 +2,7 @@
 // (src/sources/hevy.ts): five views, each the model's verb call.
 //
 //   lately    stats workouts by day: how the gym is going and how consistent, the homepage's figure and the last 4 weeks (body@1, calendar@1)
-//   today     now: today's workout once saved, else that weekday's usual (body@1)
+//   today     now: today's workout once saved, else that weekday's usual (body@1); once done, or on a rest day, the next planned day's usual too
 //   session   list newest: one workout, the muscle figure lit, its title, time and any new best (body@1)
 //   focus     stats focus by group or region: what he trains (list@1)
 //   progress  find: an exercise's estimated max (body@1); stats e1rm by week: his main lifts' (series@1)
@@ -15,7 +15,7 @@ import { body, calendar, list, series } from "@whois/chat-protocol/cards";
 import type { BodyData } from "@whois/chat-protocol/cards/body";
 import type { DayState } from "@whois/chat-protocol/cards/calendar";
 import { count, listOf, shortDate } from "@whois/chat-protocol/format";
-import { isPlanned, PLAN, weekdayOf } from "@whois/domain/hevy";
+import { isPlanned, nextPlanned, PLAN, weekdayOf } from "@whois/domain/hevy";
 import { groupName } from "@whois/domain/hevy-figure";
 import { mondayOf } from "@whois/domain/time";
 import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
@@ -96,9 +96,17 @@ const regionOf = (g: string) => REGION[g] ?? (NOT_BODY.has(g) ? "other" : "upper
 type Exercise = HevyProgress["exercises"][number];
 type Session = NonNullable<HevySession["session"]>;
 
+/** The next planned day after today ("Tuesday"), and his usual workout on
+ *  that weekday (the newest he's saved on one), or null when he's never
+ *  trained on it. A plan, never a workout done. */
+export type Next = { day: string; usual: Session | null };
+
 export type LiftingResult =
 	| { view: "focus"; by: "group" | "region"; days: number; from: string; through: string; rows: { name: string; sets: number; percent: number }[]; lightest: { name: string; sets: number; percent: number } | null }
-	| { view: "session"; today: string; s: Session }
+	/** `next` only from view today, once today's is saved: what "what's next?" asks then. */
+	| { view: "session"; today: string; s: Session; next?: Next }
+	/** today, a rest day with nothing saved: no card, the next planned day's usual. */
+	| { view: "rest"; today: string; next: Next }
 	/** today, nothing saved yet: the newest workout on today's weekday, his usual. */
 	| { view: "usual"; today: string; s: Session }
 	| { view: "lately"; today: string; l: HevyLately & { through: string } }
@@ -142,10 +150,18 @@ const run: Run = async (q, ctx) => {
 
 	if (q.view === "today") {
 		// The newest on today's weekday: today's once saved, else his usual.
+		// Once today's is done, or on a rest day, "what's next?" means the next
+		// planned day, so that day's usual comes along: without it the model
+		// had only today's finished workout and said there was no next one.
 		const day = DAY_NAMES[weekdayOf(ctx.today)]!;
 		const { session } = await ctx.load(hevySession, { weekday: weekdayOf(ctx.today) });
-		if (session?.day === ctx.today) return { view: "session", today: ctx.today, s: session };
-		if (!isPlanned(ctx.today)) return none("Rest day today.", `No card: ${day} is a rest day in his plan (${PLAN}) and nothing's saved today.`, [day]);
+		const next = async (): Promise<Next> => {
+			const on = nextPlanned(ctx.today);
+			const { session: usual } = await ctx.load(hevySession, { weekday: weekdayOf(on) });
+			return { day: DAY_NAMES[weekdayOf(on)]!, usual };
+		};
+		if (session?.day === ctx.today) return { view: "session", today: ctx.today, s: session, next: await next() };
+		if (!isPlanned(ctx.today)) return { view: "rest", today: ctx.today, next: await next() };
 		if (!session) return none(`I don't have a usual ${day} workout yet.`, `No card: his log has no workout on a ${day}.`, [day]);
 		return { view: "usual", today: ctx.today, s: session };
 	}
@@ -220,6 +236,9 @@ const peak = (e: Exercise) => Math.max(...e.weeks.map((w) => w.max));
 const bestWords = (s: Session) => (s.best ? `a new ${liftName(s.best.name).label} best` : null);
 /** "Thursday" for the usual's weekday. */
 const dayName = (s: Session) => DAY_NAMES[weekdayOf(s.day)]!;
+/** "Next up is Tuesday, usually chest and triceps.": by its muscles, never
+ *  its title, a routine name that may name another weekday ("Mon · Lower A"). */
+const nextWords = (n: Next) => (n.usual ? `Next up is ${n.day}, usually ${sessionWords(n.usual)}.` : `Next up is ${n.day}.`);
 
 export function liftingText(r: LiftingResult): string {
 	switch (r.view) {
@@ -229,15 +248,18 @@ export function liftingText(r: LiftingResult): string {
 		case "session": {
 			const what = sessionWords(r.s);
 			const news = bestWords(r.s) ? `, and ${bestWords(r.s)}` : "";
-			if (r.s.endedMinutesAgo !== null) return r.s.volume ? `Just finished ${what}: ${count(r.s.volume)} lb${news}.` : `Just finished ${what}${news}.`;
+			const after = r.next ? ` ${nextWords(r.next)}` : "";
+			if (r.s.endedMinutesAgo !== null) return r.s.volume ? `Just finished ${what}: ${count(r.s.volume)} lb${news}.${after}` : `Just finished ${what}${news}.${after}`;
 			const when = dayWord(r.s.day, r.today);
-			if (when === "today") return `Today was ${what}${news}.`;
+			if (when === "today") return `Today was ${what}${news}.${after}`;
 			// Not a planned day: a rest day. Else he may yet go.
 			const lead = isPlanned(r.today) ? "Nothing yet today. " : "Rest day today. ";
 			return `${lead}${cap(when)} was ${what}${news}.`;
 		}
 		case "usual":
 			return `${dayName(r.s)}s are usually ${r.s.title ?? sessionWords(r.s)}.`;
+		case "rest":
+			return `Rest day today. ${nextWords(r.next)}`;
 		case "lately": {
 			if (r.l.record) return `${planWords(r.l)}, and a new ${liftName(r.l.record.name).label} best.`;
 			const focus = latelyFocus(r.l.groups);
@@ -294,6 +316,9 @@ export function liftingWidget(r: LiftingResult) {
 				caption: shortDate(s.day),
 			});
 		}
+		case "rest":
+			// A rest day draws nothing: the next day's usual is words only.
+			return null;
 		case "usual": {
 			// His usual for the weekday, not done: "usually" over its muscles, its date under.
 			const fig = workoutFigure(r.s, "usually");
@@ -375,27 +400,41 @@ export function liftingWidget(r: LiftingResult) {
 
 // FACTS AND MODEL --------------------------------------------------------------
 
+/** What a reply may say of one workout: its day, title, figures, groups and lifts. */
+const sessionFacts = (s: Session): (string | number)[] => [
+	s.day,
+	...(s.title ? [s.title] : []),
+	s.minutes,
+	`${s.minutes} min`,
+	s.exercises,
+	s.workSets,
+	s.volume,
+	count(s.volume),
+	...(s.endedMinutesAgo !== null ? [s.endedMinutesAgo] : []),
+	...s.groups.flatMap((g) => [groupName(g.group), g.sets]),
+	...s.lifts.flatMap((l) => [l.name, l.sets]),
+	...(s.best ? [s.best.name, liftName(s.best.name).label, s.best.max, s.best.previous, `${s.best.max} lb`, s.best.max - s.best.previous] : []),
+];
+
+/** What a reply may say of the next planned day: its name and date, and its usual's words. */
+const nextFacts = (n: Next, today: string): (string | number)[] => [n.day, `${n.day}s`, nextPlanned(today), ...(n.usual ? [sessionWords(n.usual), ...sessionFacts(n.usual)] : [])];
+
+/** The model's note on the next planned day: a plan, never a workout done. */
+const nextNote = (n: Next, today: string) =>
+	n.usual
+		? `What's next: his next planned day is ${n.day} (${nextPlanned(today)}); his usual ${n.day} workout is next.usual, his last one on a ${n.day} (${n.usual.day}): planned, not done. Its title is his routine's name in Hevy and doesn't say which day he does it.`
+		: `What's next: his next planned day is ${n.day} (${nextPlanned(today)}); his log has no ${n.day} workout yet, so there's no usual one to name.`;
+
 function liftingFacts(r: LiftingResult): (string | number)[] {
 	switch (r.view) {
 		case "focus":
 			return [r.days, `${r.days} days`, r.from, r.through, ...[...r.rows, ...(r.lightest ? [r.lightest] : [])].flatMap((x) => [x.name, x.percent, `${x.percent}%`, oneDecimal(x.sets)])];
 		case "session":
+			return [...sessionFacts(r.s), ...(r.next ? nextFacts(r.next, r.today) : [])];
 		case "usual":
-			return [
-				r.s.day,
-				...(r.s.title ? [r.s.title] : []),
-				...(r.view === "usual" ? [dayName(r.s), `${dayName(r.s)}s`] : []),
-				r.s.minutes,
-				`${r.s.minutes} min`,
-				r.s.exercises,
-				r.s.workSets,
-				r.s.volume,
-				count(r.s.volume),
-				...(r.s.endedMinutesAgo !== null ? [r.s.endedMinutesAgo] : []),
-				...r.s.groups.flatMap((g) => [groupName(g.group), g.sets]),
-				...r.s.lifts.flatMap((l) => [l.name, l.sets]),
-				...(r.s.best ? [r.s.best.name, liftName(r.s.best.name).label, r.s.best.max, r.s.best.previous, `${r.s.best.max} lb`, r.s.best.max - r.s.best.previous] : []),
-			];
+			return [...sessionFacts(r.s), dayName(r.s), `${dayName(r.s)}s`];
+		case "rest":
+			return [DAY_NAMES[weekdayOf(r.today)]!, ...nextFacts(r.next, r.today)];
 		case "lately": {
 			const w = thisWeek(r.l, r.today);
 			return [
@@ -462,7 +501,9 @@ function liftingModel(r: LiftingResult) {
 				note: [
 					r.s.endedMinutesAgo !== null ? `It ended ${r.s.endedMinutesAgo} minutes ago: "just finished".` : r.s.day === r.today ? "It was today." : `It was on ${r.s.day}, not today.`,
 					"title is his name for it; groups: primary is what it worked, secondary a little; volume is the total lb lifted; best, when not null, a new all-time best estimated max it set. The log has no time of day.",
+					...(r.next ? [nextNote(r.next, r.today)] : []),
 				].join(" "),
+				...(r.next ? { next: r.next } : {}),
 			};
 		case "usual":
 			return {
@@ -470,6 +511,14 @@ function liftingModel(r: LiftingResult) {
 				today: r.today,
 				usual: r.s,
 				note: `Nothing saved today yet. usual is his last ${dayName(r.s)} workout (${r.s.day}): what he usually does on ${dayName(r.s)}s, not done today.`,
+			};
+		case "rest":
+			return {
+				view: "today",
+				today: r.today,
+				card: null,
+				next: r.next,
+				note: `Rest day today: ${DAY_NAMES[weekdayOf(r.today)]} is a rest day in his plan (${PLAN}) and nothing's saved today. ${nextNote(r.next, r.today)}`,
 			};
 		case "lately":
 			return {
@@ -542,7 +591,7 @@ export const lifting = defineCapability({
 	tool: false,
 	verbs: {
 		now: {
-			answers: "what he's doing at the gym today: today's workout once saved, else the one he usually does on this weekday; Sunday and Monday are rest",
+			answers: "what he's doing at the gym today, and what's next there: today's workout once saved, else the one he usually does on this weekday; once today's is done, or on a rest day (Sunday and Monday), the next planned day's usual workout too",
 			example: "what are you training today?",
 			in: () => ({ view: "today" as const }),
 			out: (q) => (q.view === "today" ? {} : null),

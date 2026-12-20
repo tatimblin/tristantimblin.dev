@@ -48,6 +48,9 @@ export function noRecordClaims(d: Data): RegExp[] {
 	});
 }
 
+/** "I don't have a next workout": what the model said with only today's finished one to read. */
+const NO_NEXT = /\b(?:don't|do not) have a next\b/i;
+
 /** Words that say the log or tool can't show a day or week. */
 const CANT_SEE = /can(?:'|no)t (?:see|show|tell|break|pull|look)|(?:don't|doesn't|do not|does not) (?:have|go|reach|show|keep)|only (?:shows?|goes|covers|keeps|has)|no (?:way|view)/i;
 
@@ -1355,6 +1358,42 @@ export const GOLDEN: GoldenCase[] = [
 		id: "lifting.today_workout",
 		about: "today's workout, in other words: lifting today",
 		turns: [{ q: "what's the workout for today?", expect: { tools: [[{ name: "lifting", args: { view: "today" } }]], used: ["model", "template"] } }],
+	},
+	{
+		id: "lifting.next_followup",
+		about: "after a gym turn, a bare \"what's next?\" is the gym's next planned day (lifting today, today's done in the stub), never a movie or a game",
+		stub: { trainedToday: true },
+		turns: [
+			{ q: "how was the gym today?", expect: { tools: [[{ name: "lifting", args: { view: ["session", "today"] } }]], used: answered } },
+			{
+				q: "what's next?",
+				expect: {
+					tools: [[{ name: "lifting", args: { view: "today" } }]],
+					forbidTools: ["movies", "softball"],
+					used: ["model", "template"],
+					excludes: [NO_NEXT],
+				},
+			},
+		],
+	},
+	{
+		id: "lifting.next_explicit",
+		about: "\"what's next at the gym\", after a bare \"what's next?\": lifting today, naming the next planned day",
+		stub: { trainedToday: true },
+		turns: [
+			{ q: "how was the gym today?", expect: { used: answered } },
+			{ q: "what's next?", expect: { used: answered } },
+			{
+				q: "I mean what's next at the gym",
+				expect: {
+					tools: [[{ name: "lifting", args: { view: "today" } }]],
+					forbidTools: ["movies"],
+					used: ["model", "template"],
+					includesAny: [/\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)s?\b/i],
+					excludes: [NO_NEXT],
+				},
+			},
+		],
 	},
 	{
 		id: "lifting.empty",

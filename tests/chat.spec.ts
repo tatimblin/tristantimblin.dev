@@ -415,7 +415,8 @@ test.describe("the chat (/)", () => {
 		const last = turns(page).nth(0).locator(".chat-text").last();
 		// The stand-in trains Tuesday, Wednesday, Thursday and Saturday; Sunday and Monday are rest.
 		const day = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "long" }).format(new Date());
-		if (day === "Sunday" || day === "Monday") return void (await expect(last).toHaveText("Rest day today.", { timeout: 15_000 }));
+		// A rest day names the next planned one, Tuesday, and its usual.
+		if (day === "Sunday" || day === "Monday") return void (await expect(last).toHaveText(/^Rest day today\. Next up is Tuesday, usually .+\.$/, { timeout: 15_000 }));
 		if (day === "Friday") return void (await expect(last).toHaveText("I don't have a usual Friday workout yet.", { timeout: 15_000 }));
 		const card = widget(page, new RegExp(`^gym · ${day.toLowerCase()}s · `));
 		await expect(card).toBeVisible({ timeout: 15_000 });

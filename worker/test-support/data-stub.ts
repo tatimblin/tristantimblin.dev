@@ -68,10 +68,14 @@ const trainedDays = (today: string, since: string) => {
 	return out;
 };
 
+/** A day's lifts: its weekday's. A workout saved today on a weekday the
+ *  stand-in never trains (StubOptions.trainedToday) is Saturday's legs. */
+const liftsOn = (day: string) => LIFTS[weekday(day)] ?? LIFTS[6]!;
+
 /** A day's work sets by group: primary in full, secondaries half. */
 function dayGroups(day: string) {
 	const sets = new Map<string, { sets: number; primary: boolean }>();
-	for (const l of LIFTS[weekday(day)] ?? []) {
+	for (const l of liftsOn(day)) {
 		for (const [g, n, primary] of [[l.primary, l.sets, true] as const, ...l.secondary.map((g) => [g, l.sets / 2, false] as const)]) {
 			const x = sets.get(g) ?? { sets: 0, primary: false };
 			x.sets += n;
@@ -86,17 +90,17 @@ function dayGroups(day: string) {
 const TITLES: Record<number, string> = { 2: "Push day", 3: "Pull day", 4: "Shoulders and abs", 6: "Leg day" };
 
 /** hevy `session({ ago, weekday? })`: the `ago`th training day back from
- *  yesterday (on `weekday` if given); never live. The newest Saturday's set
- *  a new squat best (lately's record). */
-function hevySession(today: string, ago: number, wd: number | null) {
-	const days = trainedDays(today, addDays(today, -7 * 12));
+ *  yesterday (from today with `trainedToday`), on `weekday` if given; never
+ *  live. The newest Saturday's set a new squat best (lately's record). */
+function hevySession(today: string, ago: number, wd: number | null, trainedToday = false) {
+	const days = [...(trainedToday ? [today] : []), ...trainedDays(today, addDays(today, -7 * 12))];
 	const day = (wd === null ? days : days.filter((d) => weekday(d) === wd))[ago];
 	if (!day) return { session: null };
-	const lifts = LIFTS[weekday(day)]!;
+	const lifts = liftsOn(day);
 	return {
 		session: {
 			day,
-			title: TITLES[weekday(day)]!,
+			title: TITLES[weekday(day)] ?? TITLES[6]!,
 			endedMinutesAgo: null,
 			minutes: 62,
 			exercises: lifts.length,
@@ -727,6 +731,9 @@ const EMPTY: Record<string, Tool> = {
 	"volo.next": () => ({ through: null, game: null }),
 };
 
+/** hevy `session` with a workout saved today (StubOptions.trainedToday). */
+const TRAINED_TODAY: Tool = (i, today) => hevySession(today, Number(i.ago ?? 0), i.weekday === undefined ? null : Number(i.weekday), true);
+
 /** The Spotify feed's stand-in track. */
 const STUB_TRACK = { playing: true, track: "New Slang", artists: "The Shins" };
 
@@ -743,6 +750,10 @@ export interface StubOptions {
 	/** The ride log the bike tools read, in place of the made-up one (a
 	 *  test's fixture, the evals' real log). */
 	rides?: LogDay[];
+	/** hevy `session` has a workout saved today too, the newest (on a day
+	 *  the stand-in doesn't train, Saturday's legs): "how was the gym
+	 *  today?", then "what's next?". The other hevy tools don't see it. */
+	trainedToday?: boolean;
 }
 
 /** The stand-in, for a today ("YYYY-MM-DD"). A tool it doesn't have
@@ -752,7 +763,13 @@ export function dataStub(today: string, calls: { source: string; tool: string; i
 		async call(source, tool, input = {}) {
 			calls.push({ source, tool, input });
 			const name = `${source}.${tool}`;
-			const t = opts.empty?.includes(name) ? EMPTY[name] : opts.rides && name.startsWith("bike.") ? bikeTools(() => opts.rides!)[name] : TOOLS[name];
+			const t = opts.empty?.includes(name)
+				? EMPTY[name]
+				: opts.trainedToday && name === "hevy.session"
+					? TRAINED_TODAY
+					: opts.rides && name.startsWith("bike.")
+						? bikeTools(() => opts.rides!)[name]
+						: TOOLS[name];
 			if (!t) throw new Error(`no tool ${source}.${tool}`);
 			return t(input, today);
 		},

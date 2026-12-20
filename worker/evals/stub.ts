@@ -33,7 +33,7 @@ import { Ledger } from "../src/budget/ledger";
 import { memoryStore } from "../test-support/memory-store";
 import type { BudgetNamespace } from "../src/budget/gate";
 import { merge, observe, type CallMatch, type Expect, type GoldenCase } from "./checks";
-import { dataLoader, makeData, monthCovers, type Data } from "./data";
+import { dataLoader, makeData, monthCovers, type CaseStub, type Data } from "./data";
 import { longDate, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { GOLDEN } from "./golden";
 import { bestLine, writingText } from "../src/capabilities/writing";
@@ -111,6 +111,9 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 		calls: [{ name: "music_stats", input: { metric: "top", kind: "track", year: 2025 } }],
 		say: () => "My history starts on March 2, 2025, and since then my most played song of 2025 is New Slang by The Shins, with 78 plays.",
 	},
+	// A gym conversation (golden lifting.next_*): its looser turns asked as the stricter case asks them.
+	"lifting.next_explicit#0": { kind: "tools", calls: [{ name: "lifting", input: { view: "session" } }] },
+	"lifting.next_explicit#1": { kind: "tools", calls: [{ name: "lifting", input: { view: "today" } }] },
 	// The lift's name is the visitor's words: the call as a model makes it.
 	"lifting.unknown_lift#0": { kind: "tools", calls: [{ name: "lifting", input: { view: "progress", exercise: "underwater basket weave press" } }] },
 	"movies.favorite#0": { kind: "decline" },
@@ -299,10 +302,10 @@ export async function startStub(o: StubOptions = {}) {
 	// The Pacific day, as the Worker counts it: a UTC day disagrees from 4pm.
 	const today = localDate(new Date());
 	const data = makeData(csv, today);
-	const loader = (empty?: string[]) => dataLoader(data, stubLive(empty), empty);
+	const loader = (stub: CaseStub = {}) => dataLoader(data, stubLive(stub.empty), stub);
 	const load = loader();
-	// A case's questions get its own Data Worker when it sets `stub` (nothing booked).
-	const own = new Map(GOLDEN.flatMap((c) => (c.stub ? c.turns.map((t) => [norm(t.q), loader(c.stub!.empty)] as const) : [])));
+	// A case's questions get its own Data Worker when it sets `stub` (nothing booked, a workout saved today).
+	const own = new Map(GOLDEN.flatMap((c) => (c.stub ? c.turns.map((t) => [norm(t.q), loader(c.stub)] as const) : [])));
 	const loadFor = (q: string) => own.get(norm(q)) ?? load;
 	const mode = o.brain ?? "oracle";
 	const plans = mode === "oracle" ? await oraclePlans(data, load, GOLDEN, loadFor) : "decline";
