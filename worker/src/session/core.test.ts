@@ -8,7 +8,7 @@ import { memorySessions } from "../../test-support/memory-session";
 
 describe("session rules", () => {
 	test("a new session has no theme of its own and lives a day", () => {
-		expect(fresh(1000)).toEqual({ view: DEFAULT_VIEW, expiresAt: 1000 + SESSION_TTL_MS, born: 1000 });
+		expect(fresh(1000)).toEqual({ view: DEFAULT_VIEW, expiresAt: 1000 + SESSION_TTL_MS });
 		expect(DEFAULT_VIEW).toEqual({});
 	});
 	test("expired is gone", () => {
@@ -19,7 +19,7 @@ describe("session rules", () => {
 	});
 	test("a change merges, is checked, and pushes the expiry a full day from now", () => {
 		const r = changed(fresh(0), { theme: PRESETS.night }, 5000);
-		expect(r).toEqual({ view: { theme: PRESETS.night }, expiresAt: 5000 + SESSION_TTL_MS, born: 0 });
+		expect(r).toEqual({ view: { theme: PRESETS.night }, expiresAt: 5000 + SESSION_TTL_MS });
 		expect(() => changed(r, { theme: { paper: "red" } }, 6000)).toThrow();
 		expect(() => changed(r, { theme: { name: "<b>" } }, 6000)).toThrow();
 		expect(changed(null, { theme: PRESETS.sky }, 0).view.theme).toEqual(PRESETS.sky);
@@ -86,15 +86,14 @@ describe("SessionState: one turn at a time, kept and relayed", () => {
 		const { ns, records, heard } = sessions();
 		const id = newSessionId();
 		const stub = ns.getByName(id);
-		expect(await stub.begin("how far?")).toMatchObject({ n: 1, state: null, view: { view: {} } });
-		const born = records.get(id)!.born;
-		expect(heard).toEqual([{ type: "turn", n: 1, q: "how far?", events: [], start: true, born }]);
+		expect(await stub.begin("how far?", undefined, true)).toMatchObject({ n: 1, state: null, view: { view: {} } });
+		expect(heard).toEqual([{ type: "turn", n: 1, q: "how far?", events: [], start: true }]);
 		await stub.apply({ theme: PRESETS.night });
 		expect((await stub.finish(1, { turn: 1 }))?.view.theme).toEqual(PRESETS.night);
-		expect(heard.at(-1)).toEqual({ type: "turn", n: 1, q: "how far?", events: [], end: true, born });
+		expect(heard.at(-1)).toEqual({ type: "turn", n: 1, q: "how far?", events: [], end: true });
 		expect(records.get(id)).toMatchObject({ last: 1, state: { turn: 1 } });
 		expect(records.get(id)).not.toHaveProperty("lock");
-		expect(await stub.begin("and then?")).toMatchObject({ n: 2, state: { turn: 1 } });
+		expect(await stub.begin("and then?", undefined, true)).toMatchObject({ n: 2, state: { turn: 1 } });
 		// Finished with no state: the conversation so far stays.
 		await stub.finish(2);
 		expect(records.get(id)?.state).toEqual({ turn: 1 });
@@ -102,18 +101,18 @@ describe("SessionState: one turn at a time, kept and relayed", () => {
 	test("a turn moves the expiry a full day on", async () => {
 		const { ns, clock } = sessions();
 		const id = newSessionId();
-		await ns.getByName(id).begin("q");
+		await ns.getByName(id).begin("q", undefined, true);
 		clock.now += 1000;
 		expect((await ns.getByName(id).finish(1))!.expiresAt).toBe(clock.now + SESSION_TTL_MS);
 	});
 	test("busy while a turn holds it; the lock lapses at its deadline, and the dead turn ends cut", async () => {
 		const { ns, records, turns, clock } = sessions();
 		const id = newSessionId();
-		await ns.getByName(id).begin("first");
+		await ns.getByName(id).begin("first", undefined, true);
 		clock.now += LOCK_MS - 1;
-		expect(await ns.getByName(id).begin("second")).toMatchObject({ busy: true });
+		expect(await ns.getByName(id).begin("second", undefined, true)).toMatchObject({ busy: true });
 		clock.now += 2;
-		expect(await ns.getByName(id).begin("second")).toMatchObject({ n: 2 });
+		expect(await ns.getByName(id).begin("second", undefined, true)).toMatchObject({ n: 2 });
 		expect(turns.get(id)!.get(1)).toMatchObject({ done: true, cut: true });
 		// The dead turn's Worker finishing late changes nothing.
 		await ns.getByName(id).finish(1, { stale: true });
@@ -124,7 +123,7 @@ describe("SessionState: one turn at a time, kept and relayed", () => {
 		const { ns, turns, heard } = sessions();
 		const id = newSessionId();
 		const stub = ns.getByName(id);
-		await stub.begin("q");
+		await stub.begin("q", undefined, true);
 		await stub.relay(1, [
 			{ type: "text", id: "t1", delta: "a" },
 			{ type: "text", id: "t1", delta: "b" },
@@ -138,7 +137,7 @@ describe("SessionState: one turn at a time, kept and relayed", () => {
 		const { ns, turns, heard } = sessions();
 		const id = newSessionId();
 		const stub = ns.getByName(id);
-		await stub.begin("q");
+		await stub.begin("q", undefined, true);
 		const big = "x".repeat(MAX_TURN_BYTES / 4);
 		for (let i = 0; i < 6; i++) await stub.relay(1, [{ type: "text", id: `t${i}`, delta: big }]);
 		const t = turns.get(id)!.get(1)!;
@@ -153,7 +152,7 @@ describe("SessionState: one turn at a time, kept and relayed", () => {
 		const id = newSessionId();
 		const stub = ns.getByName(id);
 		for (let n = 1; n <= KEPT_TURNS + 3; n++) {
-			await stub.begin(`q${n}`);
+			await stub.begin(`q${n}`, undefined, true);
 			await stub.finish(n);
 		}
 		const kept = [...turns.get(id)!.keys()].sort((a, b) => a - b);
@@ -165,58 +164,60 @@ describe("SessionState: one turn at a time, kept and relayed", () => {
 		const { ns, state } = sessions();
 		const id = newSessionId();
 		const stub = ns.getByName(id);
-		await stub.begin("one");
+		await stub.begin("one", undefined, true);
 		await stub.relay(1, [{ type: "text", id: "t1", delta: "One." }]);
 		await stub.finish(1);
-		await stub.begin("two");
+		await stub.begin("two", undefined, true);
 		await stub.relay(2, [{ type: "text", id: "t1", delta: "Tw" }]);
 		expect((await stub.replay())!.turns).toEqual([
 			{ n: 1, q: "one", events: [{ type: "text", id: "t1", delta: "One." }], done: true },
 			{ n: 2, q: "two", events: [{ type: "text", id: "t1", delta: "Tw" }], done: false },
 		]);
-		const hello = (await state(id).hello(1))!;
-		expect(hello.slice(1)).toMatchObject([{ type: "turn", n: 2, q: "two", events: [{ type: "text", id: "t1", delta: "Tw" }], start: true }]);
-		const all = (await state(id).hello(0))!;
+		const o = await state(id).open(0, 1);
+		if (!("hello" in o)) throw new Error("refused");
+		expect(o.hello.slice(1)).toMatchObject([{ type: "turn", n: 2, q: "two", events: [{ type: "text", id: "t1", delta: "Tw" }], start: true }]);
+		const all = ((await state(id).open(0, 0)) as { hello: SessionMessage[] }).hello;
 		expect(all.map((m) => m.type)).toEqual(["view", "turn", "turn"]);
 		expect(all[1]).toMatchObject({ n: 1, start: true, end: true });
 	});
-	test("a session started again after it expired replays nothing of the old one, and is born again", async () => {
+	test("a named session that has expired, or never was, is gone: begin starts nothing there", async () => {
 		const { ns, clock, records } = sessions();
 		const id = newSessionId();
-		await ns.getByName(id).begin("old");
+		expect(await ns.getByName(id).begin("first")).toEqual({ gone: true });
+		expect(records.has(id)).toBe(false);
+		await ns.getByName(id).begin("old", undefined, true);
 		await ns.getByName(id).finish(1, { old: true });
-		const first = records.get(id)!.born;
 		clock.now += SESSION_TTL_MS + 1;
 		expect(await ns.getByName(id).replay()).toBeNull();
-		expect(await ns.getByName(id).begin("new")).toMatchObject({ n: 1, state: null, view: { born: clock.now } });
-		expect(records.get(id)!.born).not.toBe(first);
-		expect((await ns.getByName(id).replay())!.turns!.map((t) => t.q)).toEqual(["new"]);
+		expect(await ns.getByName(id).begin("new")).toEqual({ gone: true });
+	});
+	test("the asking page's tag is on its turn's messages and its replay", async () => {
+		const { ns, heard } = sessions();
+		const id = newSessionId();
+		await ns.getByName(id).begin("q", "page-tag-1234", true);
+		await ns.getByName(id).relay(1, [{ type: "text", id: "t1", delta: "a" }]);
+		await ns.getByName(id).finish(1);
+		expect(heard.every((m) => m.type === "turn" && m.from === "page-tag-1234")).toBe(true);
+		expect((await ns.getByName(id).replay())!.turns![0]!.from).toBe("page-tag-1234");
 	});
 	test("finish keeps nothing in a session that has expired", async () => {
 		const { ns, records, clock } = sessions();
 		const id = newSessionId();
-		await ns.getByName(id).begin("q");
+		await ns.getByName(id).begin("q", undefined, true);
 		clock.now += SESSION_TTL_MS + 1;
 		expect(await ns.getByName(id).finish(1, { turn: 1 })).toBeNull();
 		expect(records.get(id)?.state).toBeUndefined();
 	});
-	test("an older Worker's agent state is read as the conversation's", async () => {
-		const { ns, records, clock } = sessions();
-		const id = newSessionId();
-		records.set(id, { ...fresh(clock.now), agent: { turn: 1 } });
-		expect(await ns.getByName(id).begin("q")).toMatchObject({ n: 1, state: { turn: 1 } });
-		expect(records.get(id)).not.toHaveProperty("agent");
-	});
 	test("sockets: the catch-up at once, then every message; at most MAX_SOCKETS; none for a session that's gone", async () => {
 		const s = memorySessions();
 		const id = newSessionId();
-		await s.ns.getByName(id).begin("q");
+		await s.ns.getByName(id).begin("q", undefined, true);
 		const got: unknown[] = [];
 		const a = await s.attach(id, { send: (m) => got.push(JSON.parse(m)) });
 		expect(a.status).toBe(101);
 		expect(got.map((m) => (m as { type: string }).type)).toEqual(["view", "turn"]);
 		await s.ns.getByName(id).relay(1, [{ type: "text", id: "t1", delta: "hi" }]);
-		expect(got.at(-1)).toEqual({ type: "turn", n: 1, q: "q", events: [{ type: "text", id: "t1", delta: "hi" }], born: s.records.get(id)!.born });
+		expect(got.at(-1)).toEqual({ type: "turn", n: 1, q: "q", events: [{ type: "text", id: "t1", delta: "hi" }] });
 		for (let i = 1; i < MAX_SOCKETS; i++) expect((await s.attach(id, { send() {} })).status).toBe(101);
 		expect((await s.attach(id, { send() {} })).status).toBe(429);
 		expect((await s.attach(newSessionId(), { send() {} })).status).toBe(404);
@@ -228,7 +229,7 @@ describe("requestSession", () => {
 		const { ns, records } = memorySessions();
 		const id = newSessionId();
 		const stub = ns.getByName(id);
-		const begun = await stub.begin("theme matcha");
+		const begun = await stub.begin("theme matcha", undefined, true);
 		if ("busy" in begun) throw new Error("busy");
 		const s = requestSession(stub, id, begun);
 		expect(s).toMatchObject({ id, turn: 1, expiresAt: begun.view.expiresAt });

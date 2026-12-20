@@ -30,10 +30,12 @@ export function asker(base: string, signal: AbortSignal) {
 	/** The request in flight, if any. */
 	let current: AbortController | undefined;
 	/** One answer's events, in the session the page is in (look.ts), which
-	 *  keeps the conversation: none, and the answer starts one. Only time
+	 *  keeps the conversation: none, and the answer starts one. `from`: the
+	 *  page's tag (shared.ts ASKER), so it skips its own turn on the
+	 *  socket. Only time
 	 *  spent waiting on the network counts toward the stall, not the
 	 *  drawing. */
-	return async function* ask(q: string, session: string | null = null): AsyncGenerator<AskEvent> {
+	return async function* ask(q: string, session: string | null = null, from?: string): AsyncGenerator<AskEvent> {
 		if (!base) throw new Error("no PUBLIC_ASK_URL");
 		const ctl = new AbortController();
 		// A newer request supersedes this one.
@@ -47,7 +49,7 @@ export function asker(base: string, signal: AbortSignal) {
 			const res = await fetch(`${base}/ask`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ q, ...(session ? { session } : {}) }),
+				body: JSON.stringify({ q, ...(session ? { session } : {}), ...(from ? { from } : {}) }),
 				signal: ctl.signal,
 			});
 			if (!res.ok || !res.body) throw new Error(`ask ${res.status}`);

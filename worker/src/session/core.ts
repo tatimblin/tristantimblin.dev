@@ -6,14 +6,10 @@
 // @whois/chat-protocol/theme.
 //
 // A session is a conversation, for pages and agents alike: its signed
-// state (core/transcript.ts, which the Worker reads at a turn's start and
-// writes at its end) and a replay log of its turns. A turn is begun (a
-// lock with a deadline: a second asker is told the session is busy),
-// relayed as its answer streams (each batch kept and sent to every open
-// page), and finished (the state kept, the lock let go). A turn's log is
-// kept compact (a paragraph's deltas joined, a tool line or card replaced
-// in place, as the page's own reducer draws them) and bounded in bytes, so
-// it fits a Durable Object's value; only the newest KEPT_TURNS are kept.
+// state and a replay log of its turns. One turn at a time: `begin` takes a
+// lock with a deadline (a Worker that dies frees it), `relay` keeps and
+// broadcasts each batch, `finish` keeps the state and lets go. A turn's
+// log is compacted and bounded in bytes to fit a Durable Object value.
 
 import { DEFAULT_VIEW, SESSION_TTL_MS, View, type SessionMessage, type SessionTurn, type SessionView, type TurnMessage, type ViewPatch } from "@whois/chat-protocol/session";
 import { DEFAULT_THEME } from "@whois/chat-protocol/theme";
@@ -38,27 +34,20 @@ export const MAX_SOCKETS = 20;
 
 /** What a session keeps under its one key. `state`: the conversation's
  *  signed state as its last turn left it. `last`: the newest turn's
- *  number. `lock`: the turn in flight, and when it lapses. `agent` is the
- *  state as an older Worker kept it (an A2A agent's), read as `state`. */
+ *  number. `lock`: the turn in flight, and when it lapses. */
 export interface SessionRecord {
 	view: View;
 	expiresAt: number;
 	state?: unknown;
 	last?: number;
 	lock?: { n: number; until: number };
-	/** When it (re)started: the pages' sign that turn numbers began again. */
-	born?: number;
-	agent?: unknown;
 }
 
-/** One turn as kept (one key each): what replays it. `bytes` is its
- *  events' JSON length. */
-export interface StoredTurn extends SessionTurn {
-	bytes: number;
-}
+/** One turn as kept (one key each): what replays it. */
+export type StoredTurn = SessionTurn;
 
 /** A new session's record. */
-export const fresh = (now: number): SessionRecord => ({ view: { ...DEFAULT_VIEW }, expiresAt: now + SESSION_TTL_MS, born: now });
+export const fresh = (now: number): SessionRecord => ({ view: { ...DEFAULT_VIEW }, expiresAt: now + SESSION_TTL_MS });
 
 /** The record, or null once it has expired (or never was). A record
  *  whose view no longer parses (one an older Worker kept, from before
@@ -88,13 +77,10 @@ export function changed(r: SessionRecord | null, patch: ViewPatch, now: number):
 }
 
 /** What a page is told: the view and when it expires. */
-export const shown = (r: SessionRecord): SessionView => ({ type: "view", view: r.view, expiresAt: r.expiresAt, ...(r.born !== undefined ? { born: r.born } : {}) });
+export const shown = (r: SessionRecord): SessionView => ({ type: "view", view: r.view, expiresAt: r.expiresAt });
 
-/** The session's start, for a turn message. */
-const bornOf = (r: SessionRecord) => (r.born !== undefined ? { born: r.born } : {});
-
-/** A kept turn as a page replays it. */
-const replayed = ({ n, q, events, done, cut }: StoredTurn): SessionTurn => ({ n, q, events, done, ...(cut ? { cut } : {}) });
+/** Who asked a turn, on its messages: the asking page skips them. */
+const fromOf = (t: StoredTurn) => (t.from ? { from: t.from } : {});
 
 /** A new session id: 128 random bits, base64url (22 characters). */
 export const newSessionId = () => b64url(crypto.getRandomValues(new Uint8Array(16)).buffer as ArrayBuffer);
@@ -136,8 +122,12 @@ export interface SessionStore {
 
 /** A turn's start: its number, the view and the conversation so far (the
  *  signed state, or null) for the Worker. Or busy: another turn holds the
- *  session (its view, for the answer's `session` event). */
-export type Begun = { n: number; view: SessionView; state: unknown } | { busy: true; view: SessionView };
+ *  session (its view, for the answer's `session` event). Or gone: the
+ *  session named has expired, and the Worker makes a new one instead. */
+export type Begun = { n: number; view: SessionView; state: unknown } | { busy: true; view: SessionView } | { gone: true };
+
+/** A page's socket as it opens: what it is sent first, or why it's refused. */
+export type Opened = { hello: SessionMessage[] } | { status: 404 | 429 };
 
 /** One session's methods over its store: what the Durable Object answers
  *  over RPC, and its in-memory twin. */
@@ -161,42 +151,43 @@ export class SessionState {
 	async replay(): Promise<SessionView | null> {
 		const r = await this.record();
 		if (!r) return null;
-		const turns = (await this.store.turns()).sort((a, b) => a.n - b.n).map(replayed);
+		const turns = (await this.store.turns()).sort((a, b) => a.n - b.n);
 		return { ...shown(r), turns };
 	}
 
-	/** What a page's socket is sent as it opens: the view, then each kept
-	 *  turn after `after` whole (`start`, and `end` if it's over), so a
-	 *  page that read the turns a moment ago misses nothing that happened
-	 *  since. Null for a session that has expired or never was. */
-	async hello(after = 0): Promise<SessionMessage[] | null> {
+	/** A page's socket opening, `count` already open: refused past
+	 *  MAX_SOCKETS (429) or for a session that has expired (404); else what
+	 *  it's sent first: the view, then each kept turn after `after` whole
+	 *  (`start`, and `end` if it's over), so a page that read the turns a
+	 *  moment ago misses nothing that happened since. */
+	async open(count: number, after = 0): Promise<Opened> {
+		if (count >= MAX_SOCKETS) return { status: 429 };
 		const r = await this.record();
-		if (!r) return null;
+		if (!r) return { status: 404 };
 		const turns = (await this.store.turns()).filter((t) => t.n > after).sort((a, b) => a.n - b.n);
-		return [shown(r), ...turns.map((t): TurnMessage => ({ type: "turn", n: t.n, q: t.q, events: t.events, start: true, ...(t.done ? { end: true } : {}), ...bornOf(r) }))];
+		return { hello: [shown(r), ...turns.map((t): TurnMessage => ({ type: "turn", n: t.n, q: t.q, events: t.events, start: true, ...(t.done ? { end: true } : {}), ...fromOf(t) }))] };
 	}
 
-	/** A turn begins: the question `q` takes the session (starting it if it
-	 *  has expired or never was) unless another turn holds it and its lock
-	 *  hasn't lapsed. A lapsed turn is ended as `cut`. Every open page is
-	 *  told the turn started. */
-	async begin(q: string): Promise<Begun> {
+	/** A turn begins: the question `q`, asked by page `from`, takes the
+	 *  session unless another turn holds it and its lock hasn't lapsed (a
+	 *  lapsed turn is ended as `cut`). `create`: a new session's first turn;
+	 *  otherwise a session that has expired is `gone` (its id isn't used
+	 *  again). Every open page is told the turn started. */
+	async begin(q: string, from?: string, create = false): Promise<Begun> {
 		const now = this.store.now();
 		const had = await this.record();
-		// Started again after it expired: nothing of the old one replays.
-		if (!had) for (const t of await this.store.turns()) await this.store.deleteTurn(t.n);
+		if (!had && !create) return { gone: true };
 		let r = had ?? fresh(now);
 		if (r.lock && r.lock.until > now) return { busy: true, view: shown(r) };
-		if (r.lock) await this.end(r, r.lock.n, true);
+		if (r.lock) await this.end(r.lock.n, true);
 		const n = (r.last ?? 0) + 1;
-		const { agent, ...rest } = r;
-		const state = r.state ?? agent ?? null;
-		r = { ...rest, ...(state != null ? { state } : {}), last: n, lock: { n, until: now + LOCK_MS }, expiresAt: now + SESSION_TTL_MS };
+		r = { ...r, last: n, lock: { n, until: now + LOCK_MS }, expiresAt: now + SESSION_TTL_MS };
 		await this.store.put(r);
-		await this.store.putTurn({ n, q, events: [], done: false, bytes: 2 });
+		const t: StoredTurn = { n, q, events: [], done: false, ...(from ? { from } : {}) };
+		await this.store.putTurn(t);
 		if (n > KEPT_TURNS) await this.store.deleteTurn(n - KEPT_TURNS);
-		this.store.told?.({ type: "turn", n, q, events: [], start: true, ...bornOf(r) });
-		return { n, view: shown(r), state };
+		this.store.told?.({ type: "turn", n, q, events: [], start: true, ...fromOf(t) });
+		return { n, view: shown(r), state: r.state ?? null };
 	}
 
 	/** A batch of turn `n`'s events, as its answer streams: kept (compacted,
@@ -209,10 +200,9 @@ export class SessionState {
 		if (!t) return;
 		if (!t.cut) {
 			const log = compact([...(t.events as AskEvent[])], events);
-			const bytes = JSON.stringify(log).length;
-			await this.store.putTurn(bytes <= MAX_TURN_BYTES ? { ...t, events: log, bytes } : { ...t, cut: true });
+			await this.store.putTurn(JSON.stringify(log).length <= MAX_TURN_BYTES ? { ...t, events: log } : { ...t, cut: true });
 		}
-		this.store.told?.({ type: "turn", n, q: t.q, events, ...bornOf(r) });
+		this.store.told?.({ type: "turn", n, q: t.q, events, ...fromOf(t) });
 	}
 
 	/** Turn `n` ends: the conversation's newest `state` kept (when given,
@@ -223,22 +213,21 @@ export class SessionState {
 		const now = this.store.now();
 		const r = await this.record();
 		if (!r) return null;
-		const { agent: _, lock, ...rest } = r;
+		const { lock, ...rest } = r;
 		const next: SessionRecord = { ...rest, ...(lock && lock.n !== n ? { lock } : {}), expiresAt: now + SESSION_TTL_MS };
 		if (state != null && r.last === n) next.state = state;
-		else if (rest.state == null && r.agent != null) next.state = r.agent;
 		await this.store.put(next);
-		await this.end(next, n, false);
+		await this.end(n, false);
 		return shown(next);
 	}
 
 	/** Marks turn `n` over (`cut`: its Worker never finished it) and tells
 	 *  the open pages. */
-	private async end(r: SessionRecord, n: number, cut: boolean): Promise<void> {
+	private async end(n: number, cut: boolean): Promise<void> {
 		const t = await this.store.getTurn(n);
 		if (!t || t.done) return;
 		await this.store.putTurn({ ...t, done: true, ...(cut ? { cut: true } : {}) });
-		this.store.told?.({ type: "turn", n, q: t.q, events: [], end: true, ...bornOf(r) });
+		this.store.told?.({ type: "turn", n, q: t.q, events: [], end: true, ...fromOf(t) });
 	}
 
 	/** Changes the view (a new session if there was none), and tells every

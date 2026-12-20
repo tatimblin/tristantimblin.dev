@@ -1047,8 +1047,13 @@ test.describe("the chat (/)", () => {
 
 	test("a conversation is its session: the first answer names it, each POST after carries it, a reload replays it, clear leaves it", async ({ page }) => {
 		const bodies: { q?: string; session?: string; state?: unknown }[] = [];
+		const tags = new Set<string>();
 		page.on("request", (r) => {
-			if (r.url() === `${ASK}/ask`) bodies.push(r.postDataJSON() as { q?: string; session?: string });
+			if (r.url() !== `${ASK}/ask`) return;
+			// Every question carries the page's tag (a new one per load); the rest is checked below.
+			const { from, ...rest } = r.postDataJSON() as { q?: string; session?: string; from: string };
+			tags.add(from);
+			bodies.push(rest);
 		});
 		await open(page);
 		const ready = () => expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
@@ -1091,6 +1096,9 @@ test.describe("the chat (/)", () => {
 		await expect(turns(page)).toHaveCount(1);
 		await ready();
 		expect(bodies.at(-1)).toEqual({ q: "hello again" });
+		// One tag before the reload, another after it, each a short base64url one.
+		expect(tags.size).toBe(2);
+		for (const t of tags) expect(t).toMatch(/^[A-Za-z0-9_-]{16}$/);
 		await expect(page).toHaveURL(/\/\?s=[A-Za-z0-9_-]{22}$/);
 		expect(new URL(page.url()).searchParams.get("s")).not.toBe(id);
 	});
@@ -1106,7 +1114,7 @@ test.describe("the chat (/)", () => {
 		await other.goto("/");
 		await expect(turns(other)).toHaveCount(0);
 		await other.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
-		expect((await asked).postDataJSON()).toEqual({ q: "how far have you biked?" });
+		expect((await asked).postDataJSON()).toEqual({ q: "how far have you biked?", from: expect.stringMatching(/^[A-Za-z0-9_-]{16}$/) });
 	});
 
 	test("publishes the posts index the /ask Worker reads, as in src/data", async ({ request }) => {

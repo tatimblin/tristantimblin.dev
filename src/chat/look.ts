@@ -71,7 +71,7 @@ export interface Look {
  *  on opening a link; each turn message from the socket; and the newest
  *  turn the page has whole, for the socket's catch-up. */
 export interface Turns {
-	replay(turns: SessionTurn[], born?: number): void;
+	replay(turns: SessionTurn[]): void;
 	heard(m: TurnMessage): void;
 	after(): number;
 	/** The page left its session, or joined another: turn numbers start
@@ -129,7 +129,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 			const v = parseSessionMessage(await res.json());
 			if (v?.type === "view") {
 				show(v);
-				if (v.turns) turns?.replay(v.turns, v.born);
+				if (v.turns) turns?.replay(v.turns);
 			}
 		} catch {
 			return;

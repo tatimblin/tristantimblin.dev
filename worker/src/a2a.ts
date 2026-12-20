@@ -84,12 +84,14 @@ export async function a2a(req: Request, env: Env, converse: (a: Asked) => Promis
 	if (typeof msg === "string") return fail(id, INVALID_PARAMS, msg);
 
 	// The session: the one named, or a new one (its turn begins there, so
-	// its link works from this reply on).
-	const contextId = parseSessionId(msg.contextId) ?? newSessionId();
+	// its link works from this reply on); an expired one is replaced.
+	const named = parseSessionId(msg.contextId) ?? newSessionId();
 	const signal = req.signal ?? new AbortController().signal;
 	const words = shown(["limit", "error", "note", "busy"], "\n\n");
 	const parts: { kind: "data"; data: Record<string, unknown> }[] = [];
-	const asked = await converse({ q: msg.q, session: contextId, signal });
+	const asked = await converse({ q: msg.q, session: named, signal });
+	// A context that expired goes on in a new session: the reply names it.
+	const contextId = asked.session?.id ?? named;
 	for await (const e of asked.events) {
 		words.see(e);
 		if (e.type === "widget" && e.data !== undefined) parts.push({ kind: "data", data: { kind: e.kind, v: e.v, data: e.data, text: e.text } });

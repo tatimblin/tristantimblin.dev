@@ -1,7 +1,7 @@
 // The /ask Worker's request handling, apart from its loader (src/index.ts,
 // src/load.ts) so tests can hand it any data.
 //
-//   POST /ask  {"q": "and the week before?", "session"?: "<id>"}   a question in a conversation
+//   POST /ask  {"q": "and the week before?", "session"?: "<id>", "from"?: "<page tag>"}   a question in a conversation
 //   GET  /session/<id>        {"type": "view", "view": {"theme"?: {…}}, "expiresAt": …, "turns": […]}, or 404
 //   PUT  /session/<id>/theme  {"name", "paper", "ink", "accent", "prompt"}: the theme card's edit, answered with the view
 //   GET  /session/<id>/live   a WebSocket: that view and the turns since ?after=<n>, then every change and turn, live
@@ -13,33 +13,26 @@
 // @whois/chat-protocol/events describes.
 //
 // A SESSION IS THE CONVERSATION (session/, @whois/chat-protocol/session),
-// for a page and an agent alike: POST /ask names one, or gets a new one
-// at its first question, and the answer names it right after `start` (the
-// `session` event). The question begins a turn there (one at a time: a
-// question asked while another is in flight gets a `busy` event, and the
-// page asks again when that turn ends), its answer is relayed to every
-// page on the link as it streams (session/relay.ts), and the turn
-// finishes with the conversation's new signed state (core/transcript.ts)
-// kept in the session, never sent out. A state that doesn't verify
-// (changed key, another version) starts the conversation over, with a
-// note saying so; with no signing key (a deploy without CHAT_SIGNING_KEY)
-// every question stands alone. Without the SESSION binding there are no
-// sessions, and every question stands alone too. An agent's A2A contextId
-// is its session's id, so an agent and a page on one id share one
-// conversation. Each session expires a day after its last change (a turn,
-// or the theme). The theme card edits the theme in place with PUT
-// /session/<id>/theme, down the same road set_theme takes
-// (capabilities/theme.ts commitTheme).
-//
+// for a page and an agent alike (an A2A contextId is a session id). POST
+// /ask names one, or gets a new one (none named, or it expired: an
+// expired id is never started again), and the answer names it right after
+// `start`. Each question is a turn there, one at a time (`busy` while
+// another is in flight), relayed to every page on the link as it streams
+// (session/relay.ts); its signed state (core/transcript.ts) stays in the
+// session. `from` tags the asking page, which skips its own turn on the
+// socket. Without a signing key, or the SESSION binding, every question
+// stands alone. A session expires a day after its last turn or theme
+// change.
+
 // The visitor leaving (the request's signal, or the response stream
 // cancelled) stops the answer, and with it the model's stream; the turn
 // still finishes.
 //
-// LIMITS on the model, each answered with a `limit` line and the
-// suggestions (which still answer): the visitor's rate (ASK_LIMIT, by IP,
-// never logged), the conversation's length (MAX_CONVERSATION_TURNS, across
-// everyone on its link), and the day's budget (budget/gate.ts, the Budget
-// Durable Object).
+// LIMITS, by IP (never logged): every question (TURN_LIMIT, before it
+// touches a session), and typed questions that reach the model
+// (ASK_LIMIT). The model also stops at the conversation's length
+// (MAX_CONVERSATION_TURNS, across everyone on its link) and the day's
+// budget (budget/gate.ts); a suggestion still answers.
 //
 // LOGS are keyed by conversation, never by visitor or session: every line
 // a turn logs (chat_data, chat_state, claude_usage, claude_reply, budget)
@@ -62,7 +55,7 @@ import { newSessionId, MAX_CONVERSATION_TURNS, type Begun } from "./session/core
 import { relayed } from "./session/relay";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
 import type { StoredMoment } from "./live/core";
-import { parseSessionId, SESSION_TTL_MS } from "@whois/chat-protocol/session";
+import { parseAskerTag, parseSessionId, SESSION_TTL_MS } from "@whois/chat-protocol/session";
 import { a2a, CORS as OPEN_CORS } from "./a2a";
 import { agentCard } from "./agent-card";
 import { MAX_BODY, readBody } from "./body";
@@ -255,36 +248,24 @@ async function budgetStatus(req: Request, env: Env): Promise<Response> {
 	}
 }
 
-/** Typed questions (the ones that reach the model) are capped per visitor,
- *  keyed by IP, by the ASK_LIMIT binding: 10 a minute, set in wrangler.jsonc.
- *  Over the cap, the question gets SLOW_DOWN. Suggestions never count. */
-async function limited(env: Env, req: Request, q: string, log: Log): Promise<boolean> {
-	if (!env.ASK_LIMIT || !q.trim() || REGISTRY.isSuggestion(q)) return false;
-	const key = req.headers.get("cf-connecting-ip") ?? "unknown";
+/** Whether the visitor at IP `key` is over `binding`'s cap (wrangler.jsonc
+ *  `ratelimits`): ASK_LIMIT, typed questions that reach the model (10 a
+ *  minute, suggestions never count); TURN_LIMIT, every question, before it
+ *  begins a turn or makes a session (30 a minute). Unbound (tests, local
+ *  dev): never. Unreachable: fails open (the budget is the hard cap), but
+ *  leaves a trace, never the IP. */
+async function overLimit(binding: RateLimit | undefined, key: string, log: Log, name: string): Promise<boolean> {
+	if (!binding) return false;
 	try {
-		return !(await env.ASK_LIMIT.limit({ key })).success;
+		return !(await binding.limit({ key })).success;
 	} catch {
-		// Fails open (the budget is the hard cap), but leaves a trace: no IP.
-		log(JSON.stringify({ event: "rate_limit", error: "unreachable" }));
+		log(JSON.stringify({ event: "rate_limit", limit: name, error: "unreachable" }));
 		return false;
 	}
 }
 
-/** Every question, suggestions included, is capped per visitor, keyed by
- *  IP, by the TURN_LIMIT binding (wrangler.jsonc), before it begins a turn
- *  or makes a session: a turn takes the session's lock, is kept and sent
- *  to every page on the link, and a session is a Durable Object with an
- *  alarm. Fails open, as `limited` does; never logs the IP. */
-async function overTurns(env: Env, req: Request, log: Log): Promise<boolean> {
-	if (!env.TURN_LIMIT) return false;
-	const key = req.headers.get("cf-connecting-ip") ?? "unknown";
-	try {
-		return !(await env.TURN_LIMIT.limit({ key })).success;
-	} catch {
-		log(JSON.stringify({ event: "rate_limit", limit: "turns", error: "unreachable" }));
-		return false;
-	}
-}
+/** The visitor's IP: a rate limit's key, and nothing else. */
+const ipOf = (req: Request) => req.headers.get("cf-connecting-ip") ?? "unknown";
 
 /** A question over TURN_LIMIT: the plain limit line, and nothing asked,
  *  kept or sent to the session. */
@@ -297,13 +278,13 @@ async function* tooFast(): AsyncGenerator<AskEvent> {
 /** A POST /ask body: the question, and the session it runs in. Anything
  *  else is ignored: the `state` a page from before sessions held the
  *  conversation still sends, the `step` one from before the emoji steps. */
-function parseBody(text: string): { q: string; session?: unknown } | null {
+function parseBody(text: string): { q: string; session?: unknown; from?: unknown } | null {
 	try {
 		const b = JSON.parse(text) as unknown;
 		if (!b || typeof b !== "object" || Array.isArray(b)) return null;
-		const { q, session } = b as { q?: unknown; session?: unknown };
+		const { q, session, from } = b as { q?: unknown; session?: unknown; from?: unknown };
 		if (typeof q !== "string") return null;
-		return { q, ...(session != null ? { session } : {}) };
+		return { q, ...(session != null ? { session } : {}), ...(from != null ? { from } : {}) };
 	} catch {
 		return null;
 	}
@@ -345,7 +326,7 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
 	const text = await readBody(req);
 	if (text === "too big") return new Response(`Requests are capped at ${MAX_BODY} bytes`, { status: 413, headers: cors });
 	const body = parseBody(text);
-	if (!body) return new Response('Expected JSON: {"q": "...", "state"?: {...}, "session"?: "..."}', { status: 400, headers: cors });
+	if (!body) return new Response('Expected JSON: {"q": "...", "session"?: "...", "from"?: "..."}', { status: 400, headers: cors });
 	if (body.q.length > MAX_QUESTION) return new Response(`Questions are capped at ${MAX_QUESTION} characters`, { status: 413, headers: cors });
 
 	// The visitor leaving, by either road, stops the answer.
@@ -418,9 +399,12 @@ async function editTheme(req: Request, env: Env, raw: string, cors: Record<strin
 /** One question in a conversation, as /ask and /a2a both ask it. */
 export interface Asked {
 	q: string;
-	/** The session it runs in, by id (a new one if it names none, or one
-	 *  that isn't an id). */
+	/** The session it runs in, by id (a new one if it names none, one that
+	 *  isn't an id, or one that has expired). */
 	session?: unknown;
+	/** The asking page's tag (AskerTag), stamped on the turn's socket
+	 *  messages so that page skips them; dropped if it isn't one. */
+	from?: unknown;
 	signal: AbortSignal;
 }
 
@@ -447,20 +431,30 @@ export const BUSY = "Someone else on this link is asking right now. Ask again on
  *  conversation's state checked, the model behind its limits and the
  *  day's budget, the answer relayed to the session as it streams and the
  *  turn finished with the new state. */
-export async function converse(req: Request, env: Env, { load, connect = anthropicStream, log = console.log, waitUntil }: Deps, { q, session, signal }: Asked): Promise<Conversed> {
+export async function converse(req: Request, env: Env, { load, connect = anthropicStream, log = console.log, waitUntil }: Deps, { q, session, from, signal }: Asked): Promise<Conversed> {
 	// A conversation: only with a key to sign it, and a session to keep it.
 	const key = signingKey(env, log);
 	// Over the visitor's rate for questions of any kind: no turn, no session.
-	if (env.SESSION && (await overTurns(env, req, log))) return { events: tooFast() };
-	// The session: the one named, or a new one; its turn begun.
-	const id = env.SESSION ? (parseSessionId(session) ?? newSessionId()) : null;
-	const stub = id ? env.SESSION!.getByName(id) : undefined;
+	if (env.SESSION && (await overLimit(env.TURN_LIMIT, ipOf(req), log, "turns"))) return { events: tooFast() };
+	// The session: the one named, or (none, or it has expired) a new one;
+	// its turn begun. An expired id is never started again, so no page
+	// that knew it mistakes the new conversation's turns for its own.
+	let id = env.SESSION ? parseSessionId(session) : null;
+	let stub = id ? env.SESSION!.getByName(id) : undefined;
 	let begun: Begun | null = null;
+	const asked = cleanLine(q.slice(0, MAX_QUESTION), { collapse: true });
+	const tag = parseAskerTag(from) ?? undefined;
 	try {
-		if (stub) begun = await stub.begin(cleanLine(q.slice(0, MAX_QUESTION), { collapse: true }));
+		if (stub) begun = await stub.begin(asked, tag);
+		if (env.SESSION && (!begun || "gone" in begun)) {
+			stub = env.SESSION.getByName((id = newSessionId()));
+			begun = await stub.begin(asked, tag, true);
+		}
 	} catch {
 		// The session can't be reached: this question stands alone.
+		begun = null;
 	}
+	if (begun && "gone" in begun) begun = null;
 	if (begun && "busy" in begun) return { events: busy(id!, begun.view.expiresAt), session: { id: id!, stub: stub! } };
 	try {
 		return await answerIn(req, env, { load, connect, log, waitUntil }, q, signal, key, begun, id, stub);
@@ -482,7 +476,7 @@ async function answerIn(
 	q: string,
 	signal: AbortSignal,
 	key: Promise<CryptoKey> | null,
-	begun: Exclude<Begun, { busy: true }> | null,
+	begun: Extract<Begun, { n: number }> | null,
 	id: string | null,
 	stub: SessionStub | undefined,
 ): Promise<Conversed> {
@@ -520,7 +514,7 @@ async function answerIn(
 	if (opts.model && key && begun && turns >= MAX_CONVERSATION_TURNS) {
 		delete opts.model;
 		opts.limit = { reason: "turns", text: TOO_LONG };
-	} else if (opts.model && (await limited(env, req, q, turnLog))) {
+	} else if (opts.model && q.trim() && !REGISTRY.isSuggestion(q) && (await overLimit(env.ASK_LIMIT, ipOf(req), turnLog, "ask"))) {
 		delete opts.model;
 		opts.limit = { reason: "rate", text: SLOW_DOWN };
 	}

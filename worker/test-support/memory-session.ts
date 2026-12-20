@@ -7,7 +7,7 @@
 // sockets are sent, with the session's id.
 
 import type { SessionMessage } from "@whois/chat-protocol/session";
-import { MAX_SOCKETS, SessionState, type SessionRecord, type StoredTurn } from "../src/session/core";
+import { SessionState, type SessionRecord, type StoredTurn } from "../src/session/core";
 import type { SessionNamespace, SessionStub } from "../src/session/port";
 
 /** A socket as a session sees it: where its messages go. */
@@ -38,16 +38,15 @@ export function memorySessions(clock: { now(): number } = { now: () => Date.now(
 	const ns: SessionNamespace = {
 		getByName: (id): SessionStub => Object.assign(rules(id), { fetch: async () => new Response("Not found", { status: 404 }) }),
 	};
-	/** Opens `sink` on session `id` as do.ts's fetch does: a 429 past the
-	 *  cap, a 404 for none, else the catch-up sent and the sink kept until
-	 *  `close`. */
+	/** Opens `sink` on session `id` as do.ts's fetch does (SessionState
+	 *  open): the catch-up sent and the sink kept until `close`, or the
+	 *  refusal's status. */
 	async function attach(id: string, sink: Sink, after = 0): Promise<{ status: 101; close(): void } | { status: 404 | 429 }> {
 		const open = sockets.get(id) ?? sockets.set(id, new Set()).get(id)!;
-		if (open.size >= MAX_SOCKETS) return { status: 429 };
-		const hello = await rules(id).hello(after);
-		if (!hello) return { status: 404 };
+		const o = await rules(id).open(open.size, after);
+		if ("status" in o) return o;
 		open.add(sink);
-		for (const m of hello) sink.send(JSON.stringify(m));
+		for (const m of o.hello) sink.send(JSON.stringify(m));
 		return { status: 101, close: () => void open.delete(sink) };
 	}
 	return { ns, records, turns, attach, state: rules };

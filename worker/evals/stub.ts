@@ -348,13 +348,15 @@ export async function startStub(o: StubOptions = {}) {
 			if (live && req.headers.get("upgrade")?.toLowerCase() === "websocket") {
 				const id = parseSessionId(live[1]);
 				if (!allowedOrigin(req.headers.get("origin"))) return new Response("Forbidden", { status: 403 });
-				if (!id || !(await sessions.ns.getByName(id).read())) return new Response("Not found", { status: 404 });
+				if (!id) return new Response("Not found", { status: 404 });
 				const after = Number(url.searchParams.get(AFTER_PARAM)) || 0;
 				return srv.upgrade(req, { data: { id, after } }) ? undefined : new Response("Upgrade failed", { status: 400 });
 			}
 			return answer(req);
 		},
 		websocket: {
+			// The Durable Object's accept rule (SessionState open): the cap,
+			// the catch-up, or "expired".
 			async open(ws: Socket) {
 				const r = await sessions.attach(ws.data.id, ws, ws.data.after);
 				if (r.status === 101) ws.data.close = r.close;

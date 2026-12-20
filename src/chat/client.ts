@@ -28,7 +28,7 @@ import { announcer } from "./announcer";
 import { drawAnswer, type Drawn } from "./answer";
 import { askUrl, asker } from "./ask";
 import { look, themeOnPage } from "./look";
-import { shared } from "./shared";
+import { ASKER, shared } from "./shared";
 import { statusLine } from "./status";
 import { ghost } from "./ghost";
 import { actionControl, el } from "./dom";
@@ -227,25 +227,11 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		try {
 			const turn = chat.turn(q);
 			const asked = performance.now();
-			let mine: number | undefined;
-			// The socket's turns wait until the answer says which is this one.
-			others.hold();
 			try {
-				drawn = await drawAnswer(turn, ask(q, looks.session()), isStopped, (e) => {
-					// The session first (joining another forgets the old one's
-					// turns), then which turn is this page's.
-					looks.see(e);
-					if (e.type === "session") {
-						if (e.turn) others.mine((mine = e.turn));
-						others.release();
-					}
-				});
+				drawn = await drawAnswer(turn, ask(q, looks.session(), ASKER), isStopped, looks.see);
 			} finally {
-				others.release();
 				if (drawn === "busy") turn.remove();
 				else {
-					busyTries = 0;
-					if (mine) others.mine(mine, true);
 					const words = turn.end();
 					if (!stopped) {
 						announce.say(words);
@@ -255,21 +241,21 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 			}
 		} finally {
 			if (!stopped) {
-				if (drawn === "busy") void waitFor(q, clicked, busyTries++);
+				if (drawn === "busy") void waitFor(q, clicked, waited);
 				else after(clicked);
+				waited = drawn === "busy";
 			}
 		}
 	};
-	/** Busy answers in a row: a page that can't hear the session (its
-	 *  socket gave up, or was refused) waits longer each time. */
-	let busyTries = 0;
+	/** The last answer was busy: the next wait is the longer one. */
+	let waited = false;
 	/** Someone else on the link is asking: `q` waits in the "next" line
 	 *  (where it can still be changed or cancelled) until their turn ends,
 	 *  then goes as a queued question does. */
-	const waitFor = async (q: string, clicked?: HTMLElement, tries = 0) => {
+	const waitFor = async (q: string, clicked?: HTMLElement, again = false) => {
 		line.queue(q, WAITING);
 		announce.now("Someone else on this link is asking. Yours goes next.");
-		await others.idle(signal, tries);
+		await others.idle(signal, again);
 		if (!stopped) after(clicked);
 	};
 	/** A turn is over: the question queued meanwhile runs, if any, or the
@@ -296,8 +282,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	 *  theme ("reset the theme" is what goes back to paper). */
 	const clear = () => {
 		looks.leave();
-		others.reset();
-		busyTries = 0;
+		waited = false;
 		log.replaceChildren();
 		live.drop();
 		announce.now("Cleared. A new conversation starts with the next question.");

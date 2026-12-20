@@ -312,8 +312,9 @@ signs the conversation's state, so nobody can put earlier "Tristan" turns of
 their own in front of the model (`src/core/transcript.ts`,
 `src/ai/history.ts`), and the session keeps it, never the page.
 
-- `POST /ask` with `{"q": "...", "session"?: "<id>"}`. With no session (or
-  one that isn't an id) the question starts a new one. Every answer names
+- `POST /ask` with `{"q": "...", "session"?: "<id>", "from"?: "<page tag>"}`.
+  With no session (one that isn't an id, or one that has expired: an
+  expired id is never started again) the question starts a new one. Every answer names
   its session right after `start`:
   `{"type":"session","id":"k1","session":"<22 chars>","expiresAt":…,"turn":3}`,
   and the page puts it in its address (`/?s=<id>`). `clear` at the prompt
@@ -329,7 +330,8 @@ their own in front of the model (`src/core/transcript.ts`,
   turn to every open page's socket (`GET /session/<id>/live?after=<n>`) as
   `{"type":"turn","n","q","events","start"?,"end"?}`, after a catch-up of
   every turn after `n` as it opens. The asking page draws its own answer
-  from its POST and skips the socket's copy (by `turn`). `GET
+  from its POST and skips the socket's copy, and the replay's, by the
+  turn's `from` (its random per-page tag). `GET
   /session/<id>` answers the view, the expiry and the kept turns, which a
   page opening the link replays at once.
 - **The replay log**: one storage key per turn (`turn:<n>`), its events
@@ -372,6 +374,10 @@ the page shows as a plain line (`{"type":"limit","reason":"rate"|"budget"|"turns
 then the suggestions. No model call is made, and suggestions (and the
 template questions they lead to) still answer: they never need the model.
 
+- **Per visitor, every question:** 30 a minute per IP, suggestions
+  included, from the `TURN_LIMIT` rate limit binding, checked before the
+  question begins a turn or makes a session: over it, a `limit` line and
+  nothing else.
 - **Per visitor:** 10 typed questions a minute per IP, from the `ASK_LIMIT`
   rate limit binding in `wrangler.jsonc` (`simple.limit`; `period` can be 10
   or 60 seconds). Over it, the visitor gets "You're asking faster than I can

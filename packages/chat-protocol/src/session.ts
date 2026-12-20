@@ -51,25 +51,27 @@ export const SESSION_PARAM = "s";
 
 const TurnNumber = z.int().check(z.positive());
 
-/** When the session (re)started, ms since the epoch: an id that expired
- *  and is asked in again starts over at turn 1, and a page that knew the
- *  old one forgets its turns when this changes. */
-const Born = z.int().check(z.nonnegative());
+/** The page that asked a turn: a random tag of its own, sent with each
+ *  question, so it can skip its own turns on the socket (it draws them
+ *  from its answer). Short base64url; no person behind it. */
+export const AskerTag = z.string().check(z.regex(/^[A-Za-z0-9_-]{8,32}$/));
+export const parseAskerTag = (raw: unknown): string | null => (AskerTag.safeParse(raw).success ? (raw as string) : null);
 
 /** One turn as the session keeps it for replay: its number (1 for the
- *  conversation's first), the question as asked, and the events its answer
+ *  conversation's first), the question as asked, who asked it (`from`),
+ *  and the events its answer
  *  drew, in the protocol's shape (./events.ts; each one checked again by
  *  whoever draws it, so they're `unknown` here). `done`: the answer has
  *  ended. `cut`: it ran past what a turn may keep, so its end isn't kept
  *  (or its Worker died). Only the newest turns are kept. */
-export const SessionTurn = z.object({ n: TurnNumber, q: z.string(), events: z.array(z.unknown()), done: z.boolean(), cut: z.optional(z.boolean()) });
+export const SessionTurn = z.object({ n: TurnNumber, q: z.string(), events: z.array(z.unknown()), done: z.boolean(), cut: z.optional(z.boolean()), from: z.optional(AskerTag) });
 export type SessionTurn = z.infer<typeof SessionTurn>;
 
 /** What the live socket sends when it opens and after every change to the
  *  view: the view, and when the session expires (ms since the epoch). GET
  *  /session/<id> answers the same with the turns kept, oldest first, for
  *  a page opening the link to replay. */
-export const SessionView = z.object({ type: z.literal("view"), view: View, expiresAt: z.int().check(z.positive()), born: z.optional(Born), turns: z.optional(z.array(SessionTurn)) });
+export const SessionView = z.object({ type: z.literal("view"), view: View, expiresAt: z.int().check(z.positive()), turns: z.optional(z.array(SessionTurn)) });
 export type SessionView = z.infer<typeof SessionView>;
 
 /** A turn, live, as the socket sends it to every page on the link:
@@ -84,7 +86,7 @@ export const TurnMessage = z.object({
 	events: z.array(z.unknown()),
 	start: z.optional(z.boolean()),
 	end: z.optional(z.boolean()),
-	born: z.optional(Born),
+	from: z.optional(AskerTag),
 });
 export type TurnMessage = z.infer<typeof TurnMessage>;
 

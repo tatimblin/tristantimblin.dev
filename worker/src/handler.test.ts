@@ -362,7 +362,7 @@ describe("POST /ask: a conversation, kept by its session", () => {
 		const env: Env = { CHAT_SIGNING_KEY: KEY, SESSION: s.ns };
 		const id = sessionOf(await events(await post(env, { q: "how far have you biked?" })));
 		// Another turn holds it (its Worker is still streaming).
-		await s.ns.getByName(id).begin("hello?");
+		await s.ns.getByName(id).begin("hello?", undefined, true);
 		const ev = await events(await post(env, { q: "how much did you ride last month?", session: id }));
 		expect(ev.map((e) => e.type)).toEqual(["start", "session", "busy", "done"]);
 		expect(ev[1]).toMatchObject({ session: id });
@@ -398,6 +398,14 @@ describe("POST /ask: a conversation, kept by its session", () => {
 		expect(ev[1]).toMatchObject({ type: "session" });
 		expect(lines.join("\n")).toContain('"limit":"turns"');
 		expect(lines.join("\n")).not.toContain("203.0.113.9");
+	});
+	test("the asking page's tag goes on its turn; one that isn't a tag is dropped", async () => {
+		const s = memorySessions();
+		const env: Env = { CHAT_SIGNING_KEY: KEY, SESSION: s.ns };
+		const id = sessionOf(await events(await post(env, { q: "help", from: "page-tag-abc123" })));
+		expect(s.turns.get(id)!.get(1)!.from).toBe("page-tag-abc123");
+		await events(await post(env, { q: "help", session: id, from: "<script>" }));
+		expect(s.turns.get(id)!.get(2)).not.toHaveProperty("from");
 	});
 	test("a throw after the turn began, before its stream: the session is let go at once, not at the lock's deadline", async () => {
 		const s = memorySessions();

@@ -11,7 +11,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { AFTER_PARAM, type ViewPatch } from "@whois/chat-protocol/session";
 import type { AskEvent } from "@whois/chat-protocol/events";
-import { MAX_SOCKETS, SessionState, type SessionRecord, type StoredTurn } from "./core";
+import { SessionState, type SessionRecord, type StoredTurn } from "./core";
 
 const KEY = "session";
 const TURN = "turn:";
@@ -48,8 +48,8 @@ export class Session extends DurableObject {
 	replay() {
 		return this.rules.replay();
 	}
-	begin(q: string) {
-		return this.rules.begin(q);
+	begin(q: string, from?: string, create?: boolean) {
+		return this.rules.begin(q, from, create);
 	}
 	relay(n: number, events: AskEvent[]) {
 		return this.rules.relay(n, events);
@@ -66,13 +66,12 @@ export class Session extends DurableObject {
 	 *  A session that has expired is a 404; one with MAX_SOCKETS open, a 429. */
 	async fetch(req: Request): Promise<Response> {
 		if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
-		if (this.ctx.getWebSockets().length >= MAX_SOCKETS) return new Response("Too many open pages", { status: 429 });
 		const after = Number(new URL(req.url).searchParams.get(AFTER_PARAM)) || 0;
-		const hello = await this.rules.hello(after);
-		if (!hello) return new Response("Not found", { status: 404 });
+		const o = await this.rules.open(this.ctx.getWebSockets().length, after);
+		if ("status" in o) return new Response(o.status === 429 ? "Too many open pages" : "Not found", { status: o.status });
 		const { 0: client, 1: server } = new WebSocketPair();
 		this.ctx.acceptWebSocket(server);
-		for (const m of hello) server.send(JSON.stringify(m));
+		for (const m of o.hello) server.send(JSON.stringify(m));
 		return new Response(null, { status: 101, webSocket: client });
 	}
 

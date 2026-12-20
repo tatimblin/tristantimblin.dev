@@ -33,9 +33,8 @@ describe("A2A", () => {
 	test("the contextId names the session: the same one carries on", async () => {
 		const { ns, records } = memorySessions();
 		const env: Env = { SESSION: ns, CHAT_SIGNING_KEY: "test-key" };
-		const id = newSessionId();
-		const first = (await (await handle(send("theme sky", id), env, { load })).json()) as Result;
-		expect(first.result.contextId).toBe(id);
+		const first = (await (await handle(send("theme sky"), env, { load })).json()) as Result;
+		const id = first.result.contextId;
 		const again = (await (await handle(send("help", id), env, { load })).json()) as Result;
 		expect(again.result.contextId).toBe(id);
 		expect(again.result.metadata.session!.view.theme.name).toBe("sky");
@@ -44,8 +43,7 @@ describe("A2A", () => {
 	test("an agent and a page on one id are one conversation: the page's follow-up reads the agent's turn, and the turns replay", async () => {
 		const { ns, records } = memorySessions();
 		const env: Env = { SESSION: ns, CHAT_SIGNING_KEY: "test-key" };
-		const id = newSessionId();
-		await handle(send("how far have you biked?", id), env, { load });
+		const id = ((await (await handle(send("how far have you biked?"), env, { load })).json()) as Result).result.contextId;
 		const page = await events(await handle(new Request("https://w/ask", { method: "POST", headers: { origin: "https://tristantimblin.dev" }, body: JSON.stringify({ q: "theme night", session: id }) }), env, { load }));
 		expect(page[1]).toMatchObject({ type: "session", session: id, turn: 2 });
 		const state = records.get(id)!.state as { transcript: { q: string }[] };
@@ -60,11 +58,19 @@ describe("A2A", () => {
 			[3, "help"],
 		]);
 	});
+	test("a contextId that has expired (or never was) goes on in a new session, which the reply names", async () => {
+		const { ns } = memorySessions();
+		const env: Env = { SESSION: ns, CHAT_SIGNING_KEY: "test-key" };
+		const gone = newSessionId();
+		const { result } = (await (await handle(send("help", gone), env, { load })).json()) as Result;
+		expect(result.contextId).not.toBe(gone);
+		expect(result.metadata.link).toBe(`https://tristantimblin.dev/?s=${result.contextId}`);
+	});
 	test("busy: a message while another turn holds the session says so, and asks nothing", async () => {
 		const { ns } = memorySessions();
 		const env: Env = { SESSION: ns, CHAT_SIGNING_KEY: "test-key" };
 		const id = newSessionId();
-		await ns.getByName(id).begin("a page asking");
+		await ns.getByName(id).begin("a page asking", undefined, true);
 		const { result } = (await (await handle(send("help", id), env, { load })).json()) as Result;
 		expect(result.contextId).toBe(id);
 		expect(result.parts[0]!.text).toBe(BUSY);

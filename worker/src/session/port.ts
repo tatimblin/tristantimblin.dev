@@ -15,7 +15,7 @@ import type { Begun } from "./core";
 export interface SessionStub {
 	read(): Promise<SessionView | null>;
 	replay(): Promise<SessionView | null>;
-	begin(q: string): Promise<Begun>;
+	begin(q: string, from?: string, create?: boolean): Promise<Begun>;
 	relay(n: number, events: AskEvent[]): Promise<void>;
 	finish(n: number, state?: unknown): Promise<SessionView | null>;
 	apply(patch: ViewPatch): Promise<SessionView>;
