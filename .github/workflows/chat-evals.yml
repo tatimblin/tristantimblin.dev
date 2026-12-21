@@ -56,14 +56,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-
-      # The Worker imports from the root's node_modules (zod, the Anthropic SDK).
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      # The Worker imports from the root's node_modules (zod, the Anthropic
+      # SDK, wrangler).
+      - uses: ./.github/actions/setup
 
       # worker/.dev.vars is what `wrangler dev` reads its secrets from (it's
       # git-ignored, and this runner is thrown away after the job). The
@@ -98,7 +93,7 @@ jobs:
         run: |
           model_var=()
           if [ "$MODEL" = "haiku" ]; then model_var=(--var CLAUDE_MODEL:claude-haiku-5-5); fi
-          nohup bunx wrangler@4.173.1 dev --env local --ip 127.0.0.1 --port 8787 --var AI_ENABLED:true "${model_var[@]}" \
+          nohup bunx wrangler dev --env local --ip 127.0.0.1 --port 8787 --var AI_ENABLED:true "${model_var[@]}" \
             > "$RUNNER_TEMP/wrangler.log" 2>&1 &
           for _ in $(seq 1 60); do
             if curl -sf -X OPTIONS http://127.0.0.1:8787/ask > /dev/null; then echo "Worker up"; exit 0; fi

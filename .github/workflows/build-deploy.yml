@@ -41,21 +41,8 @@ jobs:
           # triggering commit.
           ref: ${{ inputs.ref }}
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-
-      # Bun's package cache, so an install mostly links instead of downloading.
-      - name: Cache Bun packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      # Bun at .bun-version, its package cache, a frozen install.
+      - uses: ./.github/actions/setup
 
       - name: Production build
         run: bun run build
@@ -76,14 +63,13 @@ jobs:
       - name: Smoke test
         run: bun tools/smoke/smoke.ts
 
+      # The pinned wrangler (the root's devDependencies), as every workflow
+      # and script uses.
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # The one wrangler every workflow and script uses.
-          wranglerVersion: "4.173.1"
-          command: pages deploy dist --project-name=tristantimblin --branch=master
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler pages deploy dist --project-name=tristantimblin --branch=master
 
       # The Ergonomist copies the posts marked `syndicate: true` from
       # /feed.json when it builds: ask it to rebuild now the feed has changed.

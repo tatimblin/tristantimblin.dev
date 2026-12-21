@@ -43,10 +43,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
+      # Bun at .bun-version, its package cache, a frozen install: before the
+      # pull, which imports @whois/domain (a workspace package).
+      - uses: ./.github/actions/setup
 
       - name: Configure git
         run: |
@@ -72,16 +71,6 @@ jobs:
       # Many unit tests read the data files the pull just wrote, so a
       # snapshot that breaks one fails here and is never committed, instead of
       # failing the next unrelated PR.
-      - name: Cache Bun packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
       - name: Unit tests against the pulled data
         run: bun run test:unit
 
