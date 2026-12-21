@@ -70,8 +70,9 @@ export interface TurnContext {
  *  model reads the reason (an is_error tool result) and may call again. */
 export class ToolRefusal extends Error {}
 
-/** A strict zod object: a capability's input. */
-export type Input = z.ZodObject<z.ZodRawShape>;
+/** A capability's input: a strict zod object, or VERB_INPUT for one the
+ *  model reaches through the generic tools. */
+export type Input = z.ZodObject<z.ZodRawShape> | typeof VERB_INPUT;
 
 /** A question offered as a button. Clicking it runs `input` on its
  *  capability with no model. `id` is stable (`rides.lifetime`): labels may
@@ -171,8 +172,9 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  (`followups`). */
 	followups?(input: z.output<I>, r: Some<R> | null, today: string): Next<I>[];
 	/** The generic tools (`VERBS`) it answers, as a source named by its
-	 *  tree line's `name` (or `source`): each verb's args as its input, and
-	 *  back. */
+	 *  tree line's `name` (or `source`). With `input` VERB_INPUT, a call's
+	 *  input is the verb and its args; else each verb maps its args in and
+	 *  back (`in`, `out`). */
 	verbs?: { [V in keyof VerbArgs]?: Verb<I, VerbArgs[V]> };
 	/** False for no tool of its own: the model reaches it through `verbs`. */
 	tool?: false;
@@ -182,15 +184,8 @@ interface Capability<I extends Input = Input, R = unknown> {
 	source?: string;
 }
 
-/** Each verb's args, beside its `source`. */
-type VerbArgs = {
-	now: Record<string, never>;
-	find: { query: string };
-	list: { sort: string; period?: string | null; limit?: number | null } & Named;
-	stats: { metric: string; by: string; period?: string | null } & Named;
-};
-/** A month or year by name, for a span no period says. */
-type Named = { month?: string | null; year?: number | null };
+/** Each verb's args, beside its `source`, as parsed. */
+type VerbArgs = { [V in VerbInput["verb"]]: Omit<Extract<VerbInput, { verb: V }>, "verb"> };
 const NAMED = ["month", "year"] as const;
 type Closed = "sort" | "metric" | "by" | "period";
 
@@ -205,11 +200,15 @@ interface Verb<I extends Input, A> {
 	takes?: Partial<Record<Closed, readonly string[]>>;
 	/** The named spans it takes (`Named`); another is refused. */
 	named?: readonly (typeof NAMED)[number][];
+	/** Why a call it takes the values of still doesn't fit (a mix it
+	 *  doesn't answer, a month to come), for the model to fix; none when it
+	 *  fits. A suggestion or template it refuses goes to the model. */
+	check?(args: A, today: string): string | undefined;
 	/** Its args as its input; a ToolRefusal for a mix it doesn't answer. */
-	in(args: A, today: string): z.input<I>;
+	in?(args: A, today: string): z.input<I>;
 	/** A stored call's input as the verb's args, or null when that call
 	 *  isn't this verb: what replays it. */
-	out(input: z.output<I>): A | null;
+	out?(input: z.output<I>): Partial<A> | null;
 }
 
 /** The shared periods, then a source's own season (softball's): a verb's
@@ -242,9 +241,38 @@ const VERBS = {
 		args: NAMED_ARGS,
 		closed: { metric: "What's counted.", by: '"total" for one figure, else a point a day, week, month or game, or a split by group.', period: "The span; left out for the source's usual." },
 	},
-} as const satisfies Record<keyof VerbArgs, { description: string; args: z.ZodRawShape; closed: Partial<Record<Closed, string>> }>;
+} as const satisfies Record<string, { description: string; args: z.ZodRawShape; closed: Partial<Record<Closed, string>> }>;
 type VerbName = keyof typeof VERBS;
 const VERB_NAMES = Object.keys(VERBS) as VerbName[];
+
+/** The input of a capability the model reaches only through the verbs: the
+ *  verb, then its args (less `source`). The registry parses each call with
+ *  it narrowed to the values the capability's verbs take (`verbInput`). */
+const PERIOD_ARG = z.string().nullable().default(null);
+export const VERB_INPUT = z.discriminatedUnion("verb", [
+	z.object({ verb: z.literal("now") }).strict(),
+	z.object({ verb: z.literal("find"), ...VERBS.find.args }).strict(),
+	z.object({ verb: z.literal("list"), sort: z.string(), period: PERIOD_ARG, ...VERBS.list.args }).strict(),
+	z.object({ verb: z.literal("stats"), metric: z.string(), by: z.string(), period: PERIOD_ARG, ...VERBS.stats.args }).strict(),
+]);
+export type VerbInput = z.output<typeof VERB_INPUT>;
+
+/** A capability's VERB_INPUT narrowed to what its verbs take: each closed
+ *  arg one of its values (a period it doesn't take, and a named span it
+ *  doesn't, only null). */
+function verbInput(verbs: NonNullable<Capability["verbs"]>) {
+	const options = (Object.keys(verbs) as VerbName[]).map((v) => {
+		const mine = verbs[v]!;
+		const closed = Object.keys(VERBS[v].closed).map((k) => {
+			const values = mine.takes?.[k as Closed];
+			const e = values?.length ? z.enum(values as [string, ...string[]]) : z.null();
+			return [k, k === "period" ? e.nullable().default(null) : e] as const;
+		});
+		const named = NAMED.filter((k) => k in VERBS[v].args && !mine.named?.includes(k)).map((k) => [k, z.null().default(null)] as const);
+		return z.object({ verb: z.literal(v), ...Object.fromEntries(closed), ...VERBS[v].args, ...Object.fromEntries(named) }).strict();
+	});
+	return z.discriminatedUnion("verb", options as [(typeof options)[number], ...(typeof options)[number][]]);
+}
 
 /** A capability as a verb's source names it: its tree line's name (music,
  *  for now_playing), else its own (readers). */
@@ -370,7 +398,7 @@ export const DECLINE_TOOL = {
  *  defaults to null is optional instead, its null left out: a union costs
  *  the API's grammar more than an optional field, and its default fills it
  *  when the call is parsed. */
-function toolSchema(schema: Input, strict = false): Record<string, unknown> {
+function toolSchema(schema: z.ZodObject, strict = false): Record<string, unknown> {
 	const json = z.toJSONSchema(schema, { io: "output" }) as Record<string, unknown>;
 	delete json.$schema;
 	const props = (json.properties ?? {}) as Record<string, Record<string, unknown>>;
@@ -483,7 +511,18 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	for (const c of capabilities)
 		for (const id of c.next ?? []) if (id !== HELP.id && !owner.has(id)) throw new Error(`${c.name}: unknown next ${id}`);
 
-	const inputOf = (cap: Capability, today: string): Input => (typeof cap.input === "function" ? cap.input(today) : cap.input);
+	/** Each VERB_INPUT capability's input, narrowed (`verbInput`). */
+	const narrowed = new Map(capabilities.filter((c) => c.input === VERB_INPUT).map((c) => [c.name, verbInput(c.verbs ?? {})]));
+	const inputOf = (cap: Capability, today: string): z.ZodType => narrowed.get(cap.name) ?? (typeof cap.input === "function" ? cap.input(today) : (cap.input as z.ZodType));
+	/** The fields a call's input has, by name: its verb's, for VERB_INPUT. */
+	const shapeOf = (cap: Capability, input: Record<string, unknown>, today: string): z.ZodRawShape => {
+		const s = inputOf(cap, today);
+		return s instanceof z.ZodDiscriminatedUnion ? ((s.options as z.ZodObject[]).find((o) => o.shape.verb!.safeParse(input.verb).success)?.shape ?? {}) : (s as z.ZodObject).shape;
+	};
+	/** Why a verb's call to a VERB_INPUT capability doesn't fit, beyond its
+	 *  values (its `check`), or nothing. */
+	const checked = (cap: Capability, input: Record<string, unknown>, today: string) =>
+		narrowed.has(cap.name) ? cap.verbs?.[input.verb as VerbName]?.check?.(input as never, today) : undefined;
 
 	/** Why an input doesn't fit: its issues, by field. */
 	const issues = (e: z.ZodError) =>
@@ -523,12 +562,17 @@ export function defineRegistry(list: Capability<any, any>[]) {
 				const all = [...new Set(answers.flatMap((c) => c.verbs![verb.name]!.takes?.[k] ?? []))];
 				return { error: `${k}: ${source} answers ${all.map((o) => `"${o}"`).join(", ")}, not "${args[k]}"` };
 			}
-			try {
-				raw = cap.verbs![verb.name]!.in(args as never, today);
-			} catch (e) {
-				if (e instanceof ToolRefusal) return { error: e.message };
-				throw e;
-			}
+			if (narrowed.has(cap.name)) {
+				raw = { verb: verb.name, ...args };
+				const why = checked(cap, raw as Record<string, unknown>, today);
+				if (why) return { error: why };
+			} else
+				try {
+					raw = cap.verbs![verb.name]!.in!(args as never, today);
+				} catch (e) {
+					if (e instanceof ToolRefusal) return { error: e.message };
+					throw e;
+				}
 		} else if (!cap || cap.tool === false) return null;
 		const r = inputOf(cap, today).safeParse(raw ?? {});
 		if (!r.success) return { error: issues(r.error) };
@@ -540,7 +584,8 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	function call(name: string, raw: unknown, today: string, id?: string): ToolCall | null {
 		const cap = caps.get(name);
 		const r = cap && inputOf(cap, today).safeParse(raw ?? {});
-		return r?.success ? { name, input: r.data as Record<string, unknown>, ...(id ? { id } : {}) } : null;
+		if (!r?.success || checked(cap!, r.data as Record<string, unknown>, today)) return null;
+		return { name, input: r.data as Record<string, unknown>, ...(id ? { id } : {}) };
 	}
 
 	/** A stored call as the model would make it now, for replaying an
@@ -551,8 +596,12 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		if (c.name === DECLINE_TOOL.name) return c;
 		const cap = caps.get(c.name);
 		if (!cap) return null;
+		if (narrowed.has(cap.name)) {
+			const { verb, ...args } = c.input;
+			return { name: String(verb), input: { source: sourceOf(cap), ...Object.fromEntries(Object.entries(args).filter(([, v]) => v != null)) }, ...(c.id ? { id: c.id } : {}) };
+		}
 		for (const v of verbs) {
-			const args = v.by.get(sourceOf(cap))?.includes(cap) ? cap.verbs![v.name]!.out(c.input as never) : null;
+			const args = v.by.get(sourceOf(cap))?.includes(cap) ? cap.verbs![v.name]!.out!(c.input as never) : null;
 			if (args) return { name: v.name, input: { source: sourceOf(cap), ...args }, ...(c.id ? { id: c.id } : {}) };
 		}
 		return cap.tool === false ? null : c;
@@ -562,7 +611,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	/** What a tool line shows: the input without the fields at their default. */
 	function args(c: ToolCall, today: string): ToolEvent["args"] {
 		const cap = caps.get(c.name);
-		const shape = cap ? inputOf(cap, today).shape : {};
+		const shape = cap ? shapeOf(cap, c.input, today) : {};
 		const out: ToolEvent["args"] = {};
 		for (const [k, v] of Object.entries(c.input)) {
 			const field = shape[k] as z.ZodType | undefined;
@@ -762,7 +811,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	 *  its sentence, then a line a source. */
 	function tools(today: string) {
 		const defs = [
-			...capabilities.flatMap((c) => (c.tool === false ? [] : [{ name: c.name, description: c.description, input_schema: toolSchema(inputOf(c, today)) }])),
+			...capabilities.flatMap((c) => (c.tool === false ? [] : [{ name: c.name, description: c.description, input_schema: toolSchema(inputOf(c, today) as z.ZodObject) }])),
 			...verbs.map((v) => ({
 				name: v.name,
 				description: [VERBS[v.name].description, ...[...v.by].flatMap(([source, cs]) => cs.map((c) => line(source, c.verbs![v.name]!)))].join("\n"),

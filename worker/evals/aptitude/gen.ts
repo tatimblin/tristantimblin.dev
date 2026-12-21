@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { contents, system } from "../../src/ai/claude";
 import { REGISTRY } from "../../src/capabilities";
-import { sourceOf } from "../../src/core/capability";
+import { sourceOf, VERB_INPUT } from "../../src/core/capability";
 import { fenced } from "../../src/ai/grounding";
 import { merge, observe, type CallMatch, type Expect, type GoldenCase } from "../checks";
 import { GOLDEN } from "../golden";
@@ -64,6 +64,7 @@ function defaultOf(name: string, field: string, today: string): unknown {
 	const cap = REGISTRY.get(name);
 	if (!cap) return undefined;
 	const input = typeof cap.input === "function" ? cap.input(today) : cap.input;
+	if (!(input instanceof z.ZodObject)) return undefined;
 	const f = input.shape[field] as z.ZodType | undefined;
 	const r = f?.safeParse(undefined);
 	return r?.success ? r.data : undefined;
@@ -97,6 +98,12 @@ type Assertion = Record<string, unknown>;
  *  same call also takes null (a call that leaves it out still fails); any
  *  other such arg is left out, as a default is (paramsOf). */
 function facing(m: CallMatch, today: string): CallMatch {
+	// A VERB_INPUT capability's call is its verb's, less the source.
+	const cap = REGISTRY.get(m.name);
+	if (cap?.input === VERB_INPUT) {
+		const { verb, ...args } = m.args ?? {};
+		return { name: String(verb ?? Object.keys(cap.verbs ?? {})[0]), args: { source: sourceOf(cap), ...args } };
+	}
 	const args = Object.entries(m.args ?? {});
 	const n = Math.max(1, ...args.map(([, v]) => (Array.isArray(v) ? v.length : 1)));
 	const out = new Map<string, Set<string | number | boolean | null>>();

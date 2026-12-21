@@ -638,7 +638,7 @@ export const musicMomentsCap = defineCapability({
 		const rest = MOMENT_KINDS.filter((k) => !kinds.includes(k) && k !== "comebacks");
 		return [
 			// Late nights are asked without a year.
-			...rest.map((k): Next => ({ label: MOMENT_QUESTIONS[k](these), input: { ...(year && k !== "late_night" ? { year } : {}), kinds: [k] } })),
+			...rest.map((k) => ({ label: MOMENT_QUESTIONS[k](these), input: { ...(year && k !== "late_night" ? { year } : {}), kinds: [k] } })),
 			year ? { label: `what did you listen to in ${year}?`, tool: "music_wrapped", input: { year } } : "music.wrapped",
 		];
 	},

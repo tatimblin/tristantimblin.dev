@@ -46,10 +46,10 @@ export type Pattern = string | RegExp;
 
 /** A tool call a turn should make. `args` must match the call's input as
  *  the registry parses it (defaults filled in): each listed field equal, or
- *  one of a list. */
+ *  one of a list (null: left out). */
 export interface CallMatch {
 	name: string;
-	args?: Record<string, string | number | boolean | (string | number | boolean)[]>;
+	args?: Record<string, string | number | boolean | null | (string | number | boolean | null)[]>;
 }
 
 export interface Expect {
@@ -244,7 +244,7 @@ const fits = (input: Record<string, unknown> | null, name: string, m: CallMatch)
 /** A field fits a wanted value: equal, or one of a list; a list field
  *  (writing's posts) fits when it holds any wanted value. A free-text
  *  field (a search's query) fits when it holds one, any case. */
-const matches = (got: unknown, want: string | number | boolean | (string | number | boolean)[], free = false) => {
+const matches = (got: unknown, want: string | number | boolean | null | (string | number | boolean | null)[], free = false) => {
 	const wanted = Array.isArray(want) ? want : [want];
 	if (free && typeof got === "string") return wanted.some((w) => got.toLowerCase().includes(String(w).toLowerCase()));
 	return Array.isArray(got) ? wanted.some((w) => got.includes(w)) : wanted.includes(got as never);
