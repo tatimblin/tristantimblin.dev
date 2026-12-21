@@ -98,11 +98,11 @@ describe("dispatch", () => {
 		const cases: [string, Record<string, unknown>, ToolCall][] = [
 			["list", { source: "movies", sort: "newest", limit: 1 }, { name: "movies", input: { verb: "list", sort: "newest", period: null, limit: 1, month: null, year: null } }],
 			["list", { source: "softball", sort: "newest", limit: 5 }, { name: "softball", input: { view: "recent", span: "career", limit: 5 } }],
-			["list", { source: "readers", sort: "top", period: "all_time", limit: 3 }, { name: "readers", input: { view: "top", period: "all_time", limit: 3 } }],
+			["list", { source: "readers", sort: "top", period: "all_time", limit: 3 }, { name: "readers", input: { verb: "list", sort: "top", period: "all_time", limit: 3, month: null, year: null } }],
 			["list", { source: "code", sort: "top" }, { name: "code", input: { view: "projects", measure: "contributions", period: "this_week", weeks: null } }],
 			["list", { source: "code", sort: "newest", period: "last_30_days" }, { name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: 4 } }],
-			["stats", { source: "readers", metric: "visitors", by: "total", period: "this_month" }, { name: "readers", input: { view: "count", period: "this_month", limit: 3 } }],
-			["stats", { source: "readers", metric: "visitors", by: "day", period: "this_year" }, { name: "readers", input: { view: "trend", period: "this_year", limit: 3 } }],
+			["stats", { source: "readers", metric: "visitors", by: "total", period: "this_month" }, { name: "readers", input: { verb: "stats", metric: "visitors", by: "total", period: "this_month", month: null, year: null } }],
+			["stats", { source: "readers", metric: "visitors", by: "day", period: "this_year" }, { name: "readers", input: { verb: "stats", metric: "visitors", by: "day", period: "this_year", month: null, year: null } }],
 			["stats", { source: "code", metric: "active_days", by: "total", period: "last_week" }, { name: "code", input: { view: "count", measure: "days", period: "last_week", weeks: null } }],
 			["stats", { source: "code", metric: "contributions", by: "day" }, { name: "code", input: { view: "days", measure: "contributions", period: "this_week", weeks: null } }],
 			["stats", { source: "code", metric: "contributions", by: "week", period: "last_30_days" }, { name: "code", input: { view: "trend", measure: "contributions", period: "this_week", weeks: 4 } }],
@@ -166,13 +166,11 @@ describe("dispatch", () => {
 		expect(error("stats", { source: "movies", metric: "record", by: "total" })).toMatch(/^source: /);
 	});
 	test("calls stored before the verbs replay as them; the rest are left out", () => {
-		// A readers trend replays by day, whatever its span groups by; code's weeks no period names, as the usual.
-		expect(REGISTRY.toolUse({ name: "readers", input: { view: "trend", period: "all_time", limit: 3 } })).toEqual({ name: "stats", input: { source: "readers", metric: "visitors", by: "day", period: "all_time" } });
+		// Code's weeks no period names replay as the usual.
 		expect(REGISTRY.toolUse({ name: "code", input: { view: "days", measure: "contributions", period: "this_week", weeks: 6 } })).toEqual({ name: "stats", input: { source: "code", metric: "contributions", by: "day" } });
 		expect(REGISTRY.toolUse({ name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: null } })).toEqual({ name: "list", input: { source: "code", sort: "newest" } });
 		// Every view of the moved four replays as a verb.
 		for (const [name, views] of [
-			["readers", ["count", "trend", "top"]],
 			["code", ["count", "days", "trend", "projects", "languages", "releases"]],
 			["softball", ["record", "season", "next", "recent", "runs"]],
 		] as const)

@@ -23,7 +23,7 @@ const grounded = (o: Awaited<ReturnType<typeof run>>) => ungrounded(o.text, [...
 describe("readers", () => {
 	test("the last 30 days: a count card, compared with the 30 days before, the busiest day", async () => {
 		const calls: { source: string; tool: string; input: Record<string, unknown> }[] = [];
-		const o = await run({}, { calls });
+		const o = await run({ verb: "stats", metric: "visitors", by: "total" }, { calls });
 		expect(calls.map((c) => c.input)).toEqual([
 			{ days: "all", by: "month" },
 			{ days: 60, by: "day" },
@@ -43,11 +43,11 @@ describe("readers", () => {
 	});
 
 	test("this month, so far; this year says when counting began", async () => {
-		const month = await run({ period: "this_month" });
+		const month = await run({ verb: "stats", metric: "visitors", by: "total", period: "this_month" });
 		expect(month.text).toMatch(/^This month, through Dec 11, I've had \d+ visitors\.$/);
 		expect(JSON.parse(month.content).data.card).toMatchObject({ window: { from: "2026-12-01", to: "2026-12-31", partial: true } });
 		expect(month.widgets[0]!.data).toMatchObject({ caption: "Dec 1 – Dec 11, so far" });
-		const year = await run({ period: "this_year" });
+		const year = await run({ verb: "stats", metric: "visitors", by: "total", period: "this_year" });
 		expect(JSON.parse(year.content).data.card).toMatchObject({ window: { label: "this year", from: "2026-07-30", partial: true } });
 		expect((year.widgets[0]!.data as { items: unknown[] }).items).toContainEqual({ label: "counted since", value: "Jul 30" });
 		expect(grounded(year)).toEqual([]);
@@ -55,7 +55,7 @@ describe("readers", () => {
 
 	test("all time: the total since counting began, from one read", async () => {
 		const calls: { source: string; tool: string; input: Record<string, unknown> }[] = [];
-		const o = await run({ period: "all_time" }, { calls });
+		const o = await run({ verb: "stats", metric: "visitors", by: "total", period: "all_time" }, { calls });
 		expect(calls).toHaveLength(1);
 		const d = o.widgets[0]!.data as { value: number };
 		expect(o.widgets[0]!.data).toMatchObject({ title: "readers · all time", caption: "Jul 30 – Dec 11" });
@@ -65,7 +65,7 @@ describe("readers", () => {
 	});
 
 	test("the trend: a line by day for 30 days, by week for the year and all time", async () => {
-		const o = await run({ view: "trend", period: "last_30_days" });
+		const o = await run({ verb: "stats", metric: "visitors", by: "day", period: "last_30_days" });
 		const w = o.widgets[0]!;
 		expect(w.kind).toBe("series");
 		const d = w.data as { title: string; series: { sub: string; points: unknown[] }[]; caption: string; stats: { label: string }[] };
@@ -75,15 +75,15 @@ describe("readers", () => {
 		expect(d.caption).toBe("Nov 12 – Dec 11");
 		expect(d.stats[0]!.label).toBe("busiest day");
 		expect(grounded(o)).toEqual([]);
-		const all = (await run({ view: "trend", period: "all_time" })).widgets[0]!.data as { series: { sub: string; points: unknown[] }[] };
+		const all = (await run({ verb: "stats", metric: "visitors", by: "day", period: "all_time" })).widgets[0]!.data as { series: { sub: string; points: unknown[] }[] };
 		expect(all.series[0]!.sub).toBe("a week");
 		expect(all.series[0]!.points).toHaveLength(20);
-		const year = (await run({ view: "trend", period: "this_year" })).widgets[0]!.data as { series: { sub: string }[] };
+		const year = (await run({ verb: "stats", metric: "visitors", by: "day", period: "this_year" })).widgets[0]!.data as { series: { sub: string }[] };
 		expect(year.series[0]!.sub).toBe("a week");
 	});
 
 	test("most read: the posts card, its reads in the month's place, under 10 not said", async () => {
-		const o = await run({ view: "top", period: "all_time", limit: 5 });
+		const o = await run({ verb: "list", sort: "top", period: "all_time", limit: 5 });
 		const w = o.widgets[0]!;
 		expect(w.kind).toBe("entries");
 		const d = w.data as { title: string; rows: { title: string; lead: string; href: string }[] };
@@ -95,30 +95,30 @@ describe("readers", () => {
 		expect(o.facts).not.toContain("7");
 		expect(grounded(o)).toEqual([]);
 		// One, by default three; this year reads as the last 365 days.
-		expect(((await run({ view: "top", period: "all_time", limit: 1 })).widgets[0]!.data as { rows: unknown[] }).rows).toHaveLength(1);
-		expect((await run({ view: "top", period: "this_year" })).widgets[0]!.data).toMatchObject({ title: "readers · most read, the last 365 days" });
+		expect(((await run({ verb: "list", sort: "top", period: "all_time", limit: 1 })).widgets[0]!.data as { rows: unknown[] }).rows).toHaveLength(1);
+		expect((await run({ verb: "list", sort: "top", period: "this_year" })).widgets[0]!.data).toMatchObject({ title: "readers · most read, the last 365 days" });
 	});
 
 	test("an empty count: no card, and why", async () => {
-		for (const view of ["count", "trend", "top"]) {
-			const o = await run({ view }, { empty: ["pageviews.trend"] });
+		for (const input of [{ verb: "stats", metric: "visitors", by: "total" }, { verb: "stats", metric: "visitors", by: "day" }, { verb: "list", sort: "top" }]) {
+			const o = await run(input, { empty: ["pageviews.trend"] });
 			expect(o.ok).toBe(true);
 			expect(o.text).toBe("My visitor count is empty right now.");
 			expect(o.widgets).toEqual([]);
 		}
-		const top = await run({ view: "top" }, { empty: ["pageviews.top"] });
+		const top = await run({ verb: "list", sort: "top" }, { empty: ["pageviews.top"] });
 		expect(top.text).toBe("Nothing's been read in the last 30 days.");
 		expect(top.widgets).toEqual([]);
 	});
 
 	test("this month before its first day is counted: nothing yet", async () => {
-		const o = await run({ period: "this_month" }, { today: "2026-12-01" });
+		const o = await run({ verb: "stats", metric: "visitors", by: "total", period: "this_month" }, { today: "2026-12-01" });
 		expect(o.text).toBe("My visitor count runs through Nov 30, so there's nothing for this month yet.");
 		expect(o.widgets).toEqual([]);
 	});
 
 	test("no Data Worker: it can't reach it, no card", async () => {
-		const o = await REGISTRY.run(REGISTRY.call("readers", {}, "2026-12-12")!, { load: memoryLoader(() => ""), today: "2026-12-12" });
+		const o = await REGISTRY.run(REGISTRY.call("readers", { verb: "stats", metric: "visitors", by: "total" }, "2026-12-12")!, { load: memoryLoader(() => ""), today: "2026-12-12" });
 		expect(o.ok).toBe(false);
 		expect(o.text).toBe("I can't reach my visitor count right now.");
 		expect(o.widgets).toEqual([]);
@@ -128,8 +128,8 @@ describe("readers", () => {
 		expect(REGISTRY.tools("2026-12-12").find((t) => t.name === "readers")).toBeUndefined();
 		expect(REGISTRY.topical.map((c) => c.name)).not.toContain("readers");
 		expect(REGISTRY.suggestion("How many people read your site in the last 30 days?", "2026-12-12")).toMatchObject({
-			calls: [{ name: "readers", input: { view: "count", period: "last_30_days" } }],
+			calls: [{ name: "readers", input: { verb: "stats", metric: "visitors", by: "total", period: "last_30_days" } }],
 		});
-		for (const bad of [{ period: "yesterday" }, { view: "pages" }, { limit: 9 }, { path: "/txt/x/" }]) expect(REGISTRY.call("readers", bad, "2026-12-12"), JSON.stringify(bad)).toBeNull();
+		for (const bad of [{ verb: "stats", metric: "visitors", by: "total", period: "yesterday" }, { verb: "stats", metric: "visitors", by: "week" }, { verb: "list", sort: "top", limit: 21 }, { verb: "list", sort: "top", month: "2026-11" }, { verb: "list", sort: "top", path: "/txt/x/" }, { view: "count" }]) expect(REGISTRY.call("readers", bad, "2026-12-12"), JSON.stringify(bad)).toBeNull();
 	});
 });

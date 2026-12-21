@@ -57,7 +57,7 @@ describe("gen", () => {
 		]);
 		expect(assertionsOf("x", { tools: [[{ name: "movies", args: { verb: "now" } }]], used: ["model"] }, defs, today)).toContainEqual({ id: "no-decline", tool: "mcp__chat__decline", called: false });
 		// A verb's call: each listed value mapped; a period whose null asks the same call also takes null.
-		expect(assertionsOf("x", { tools: [[{ name: "readers", args: { view: "trend", period: "this_year" } }]] }, defs, today)).toContainEqual({
+		expect(assertionsOf("x", { tools: [[{ name: "readers", args: { verb: "stats", metric: "visitors", by: "day", period: "this_year" } }]] }, defs, today)).toContainEqual({
 			id: "calls-stats",
 			tool: "mcp__chat__stats",
 			params: { source: "^(?:readers)$", metric: "^(?:visitors)$", by: "^(?:day)$", period: "^(?:this_year)$" },

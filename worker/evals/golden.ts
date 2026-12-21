@@ -136,8 +136,9 @@ function tallyAnswer(v: TurnView, n = 0): Expect {
 	return d?.value !== undefined ? { includes: [num(d.value)] } : { includesAny: [/\blog\b|yesterday|nothing|can't reach/i] };
 }
 
-/** A readers call: its view and the periods that fit. */
-const readers = (view: string, period: string | string[]): CallMatch => ({ name: "readers", args: { view, period } });
+/** A readers stats call: a total or by day, and the periods that fit
+ *  (null: none, the last 30 days). */
+const readers = (by: "total" | "day", period: string | (string | null)[]): CallMatch => ({ name: "readers", args: { verb: "stats", metric: "visitors", by, period } });
 
 /** A count answered from the stat card it drew: its figure in the words,
  *  or, with no card, why. */
@@ -481,7 +482,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how many readers did your site get this month?",
-				expect: { tools: [[readers("count", ["this_month", "last_30_days"])]], used: answered, forbidTools: ["posts"], widgets: [{ kind: "stat", title: /^readers · / }] },
+				expect: { tools: [[readers("total", ["this_month", "last_30_days", null])]], used: answered, forbidTools: ["posts"], widgets: [{ kind: "stat", title: /^readers · / }] },
 				data: (_, v) => statAnswer(v),
 			},
 		],
@@ -492,7 +493,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how many people have visited your site in total?",
-				expect: { tools: [[readers("count", "all_time")]], used: answered, widgets: [{ kind: "stat", title: /^readers · all time/ }] },
+				expect: { tools: [[readers("total", "all_time")]], used: answered, widgets: [{ kind: "stat", title: /^readers · all time/ }] },
 				data: (_, v) => statAnswer(v),
 			},
 		],
@@ -503,7 +504,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how's traffic to your site been lately?",
-				expect: { tools: [[readers("trend", ["last_7_days", "last_30_days", "this_month", "this_year", "all_time"])]], used: answered, widgets: [{ kind: "series", title: /^readers · / }] },
+				expect: { tools: [[readers("day", ["last_7_days", "last_30_days", null, "this_month", "this_year", "all_time"])]], used: answered, widgets: [{ kind: "series", title: /^readers · / }] },
 			},
 		],
 	},
@@ -513,7 +514,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "what's your most read post?",
-				expect: { tools: [[{ name: "readers", args: { view: "top" } }]], used: answered, widgets: [{ kind: "entries", title: /^readers · most read/ }] },
+				expect: { tools: [[{ name: "readers", args: { verb: "list", sort: "top" } }]], used: answered, widgets: [{ kind: "entries", title: /^readers · most read/ }] },
 				data: (_, v) => {
 					const w = v.widgets.find((x) => x.kind === "entries")?.data as { rows?: { title: string }[] } | undefined;
 					return w?.rows?.[0] ? { includes: [w.rows[0].title] } : { includesAny: [/nothing|can't reach/i] };
