@@ -22,7 +22,6 @@
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { contents, system } from "../../src/ai/claude";
@@ -64,6 +63,7 @@ function defaultOf(name: string, field: string, today: string): unknown {
 	const cap = REGISTRY.get(name);
 	if (!cap) return undefined;
 	const input = typeof cap.input === "function" ? cap.input(today) : cap.input;
+	if (!(input instanceof z.ZodObject)) return undefined;
 	const f = input.shape[field] as z.ZodType | undefined;
 	const r = f?.safeParse(undefined);
 	return r?.success ? r.data : undefined;
@@ -91,32 +91,15 @@ function paramsOf(defs: ToolDef[], name: string, args: CallMatch["args"], today:
 
 type Assertion = Record<string, unknown>;
 
-/** An expected capability call as the model makes it (the registry's
- *  `toolUse`): a verb with its source when one claims it, each listed
- *  value mapped in turn. A period whose null (the source's usual) asks the
- *  same call also takes null (a call that leaves it out still fails); any
- *  other such arg is left out, as a default is (paramsOf). */
-function facing(m: CallMatch, today: string): CallMatch {
-	const args = Object.entries(m.args ?? {});
-	const n = Math.max(1, ...args.map(([, v]) => (Array.isArray(v) ? v.length : 1)));
-	const out = new Map<string, Set<string | number | boolean | null>>();
-	const defaulted = new Set<string>();
-	let name = m.name;
-	for (let i = 0; i < n; i++) {
-		const c = REGISTRY.call(m.name, Object.fromEntries(args.map(([k, v]) => [k, Array.isArray(v) ? (v[i] ?? v[0]) : v])), today);
-		const t = c && REGISTRY.toolUse(c);
-		if (!t || t.name === m.name) return m;
-		name = t.name;
-		for (const [k, v] of Object.entries(t.input)) {
-			const vs = (out.get(k) ?? new Set()).add(v as string);
-			out.set(k, vs);
-			const u = REGISTRY.use(t.name, { ...t.input, [k]: null }, today);
-			if (!u || !("call" in u) || !isDeepStrictEqual(u.call, c)) continue;
-			if (k === "period") vs.add(null);
-			else defaulted.add(k);
-		}
-	}
-	return { name, args: Object.fromEntries([...out].filter(([k]) => !defaulted.has(k)).map(([k, v]) => [k, [...v]])) } as CallMatch;
+/** An expected capability call as the model makes it: a verb's
+ *  capability's as the verb (its first, when the match names none) with
+ *  its source, each listed value as it is (null: the arg left out); any
+ *  other as it is. */
+function facing(m: CallMatch): CallMatch {
+	const cap = REGISTRY.get(m.name);
+	if (!cap?.verbs) return m;
+	const { verb, ...args } = m.args ?? {};
+	return { name: String(verb ?? Object.keys(cap.verbs)[0]), args: { source: sourceOf(cap), ...args } };
 }
 
 /** The aptitude assertions for one turn's expectations. */
@@ -124,7 +107,7 @@ export function assertionsOf(id: string, x: Expect, defs: ToolDef[], today: stri
 	const out: Assertion[] = [];
 	const used = x.used === undefined ? [] : Array.isArray(x.used) ? x.used : [x.used];
 	const all = defs.map((d) => d.name);
-	x = { ...x, ...(Array.isArray(x.tools) ? { tools: x.tools.map((alt) => alt.map((m) => facing(m, today))) } : {}) };
+	x = { ...x, ...(Array.isArray(x.tools) ? { tools: x.tools.map((alt) => alt.map(facing)) } : {}) };
 	if (x.tools === "none") out.push({ id: "no-tools", tool: all.map(mcp), called: false });
 	else if (x.tools?.length === 1) {
 		// Every call of the one alternative.

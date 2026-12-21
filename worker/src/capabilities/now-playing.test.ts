@@ -8,7 +8,7 @@ import { HISTORY_MS, trackHistory } from "./now-playing";
 const TODAY = "2026-12-12";
 
 /** Runs now_playing on a loader: the stand-ins' by default. */
-const run = (load: Load = testLoader({ today: TODAY })) => REGISTRY.run(REGISTRY.call("now_playing", {}, TODAY)!, { load, today: TODAY });
+const run = (load: Load = testLoader({ today: TODAY })) => REGISTRY.run(REGISTRY.call("now_playing", { verb: "now" }, TODAY)!, { load, today: TODAY });
 /** A feed that answers `np`. */
 const feed = (np: () => Promise<unknown>) => memoryLoader(() => "", { live: { spotify: np } });
 
@@ -127,7 +127,7 @@ describe("now_playing", () => {
 	test("no tool of its own: the model asks now(music), and nothing more", () => {
 		expect(REGISTRY.tools(TODAY).map((t) => t.name)).not.toContain("now_playing");
 		expect(REGISTRY.use("now_playing", {}, TODAY)).toBeNull();
-		expect(REGISTRY.use("now", { source: "music" }, TODAY)).toEqual({ call: { name: "now_playing", input: {} } });
+		expect(REGISTRY.use("now", { source: "music" }, TODAY)).toEqual({ call: { name: "now_playing", input: { verb: "now" } } });
 		for (const bad of [{ x: 1 }, { track: "New Slang" }]) expect(REGISTRY.call("now_playing", bad, TODAY)).toBeNull();
 		expect(REGISTRY.use("now", { source: "music", track: "New Slang" }, TODAY)).toMatchObject({ error: expect.any(String) });
 	});

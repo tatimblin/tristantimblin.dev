@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { b64url, bound, canonical, importKey, MAX_AGE_MS, MAX_BYTES, newCid, sign, turnRecord, unb64url, verify } from "./transcript";
-import { MAX_TURNS, type Transcript, type TranscriptTurn } from "@whois/chat-protocol/transcript";
+import { MAX_TURNS, TRANSCRIPT_VERSION, type Transcript, type TranscriptTurn } from "@whois/chat-protocol/transcript";
 import { checkEvent } from "@whois/chat-protocol/events";
 
 const NOW = Date.UTC(2026, 11, 12, 18);
 const key = () => importKey("a test secret that is long enough");
 const turn = (q: string, a = "I rode 40.2 miles.", content = '{"summary":"x","data":{"miles":40.2}}'): TranscriptTurn => ({
 	q,
-	rounds: [{ calls: [{ name: "rides", input: { period: "all_time", view: "total" } }], results: [{ content }] }],
+	rounds: [{ calls: [{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time" } }], results: [{ content }] }],
 	a,
 });
 const T: Transcript = [turn("how far have you biked?")];
@@ -22,7 +22,7 @@ describe("signing", () => {
 	test("a round trip verifies, through JSON and the event check", async () => {
 		const k = await key();
 		const state = await sign(k, T, NOW, { cid: "abcdefghijklmnop", turns: 7 });
-		expect(state).toMatchObject({ v: 3, issuedAt: NOW, cid: "abcdefghijklmnop", turns: 7, transcript: T });
+		expect(state).toMatchObject({ v: TRANSCRIPT_VERSION, issuedAt: NOW, cid: "abcdefghijklmnop", turns: 7, transcript: T });
 		expect(state.sig).toMatch(/^[A-Za-z0-9_-]{43}$/);
 		// As the page gets it: through the server's event check and JSON.
 		const sent = checkEvent({ type: "state", id: "x1", state });
@@ -77,15 +77,17 @@ describe("signing", () => {
 		const k = await key();
 		const state = await sign(k, T, NOW);
 		expect(await verify(k, { ...state, v: 1 }, NOW)).toEqual({ ok: false, reason: "version" });
+		// A conversation from before calls took the verbs' arguments.
+		expect(await verify(k, { ...state, v: 3 }, NOW)).toEqual({ ok: false, reason: "version" });
 	});
 	test("anything else is refused as a bad shape, never thrown", async () => {
 		const k = await key();
 		const c = { cid: "abcdefghijklmnop", turns: 1 };
-		for (const raw of [null, "x", 1, [], {}, { v: 3 }, { v: 3, issuedAt: NOW, ...c, transcript: [{ q: "", rounds: [], a: "" }], sig: "A".repeat(43) }, { v: 3, issuedAt: NOW, cid: "short", turns: 1, transcript: [], sig: "A".repeat(43) }])
+		for (const raw of [null, "x", 1, [], {}, { v: TRANSCRIPT_VERSION }, { v: TRANSCRIPT_VERSION, issuedAt: NOW, ...c, transcript: [{ q: "", rounds: [], a: "" }], sig: "A".repeat(43) }, { v: TRANSCRIPT_VERSION, issuedAt: NOW, cid: "short", turns: 1, transcript: [], sig: "A".repeat(43) }])
 			expect(await verify(k, raw, NOW)).toEqual({ ok: false, reason: "shape" });
 		// A round whose calls and results don't pair up.
 		const unpaired = [{ q: "q", rounds: [{ calls: [{ name: "rides", input: {} }], results: [] }], a: "a" }];
-		expect(await verify(k, { v: 3, issuedAt: NOW, ...c, transcript: unpaired, sig: "A".repeat(43) }, NOW)).toEqual({ ok: false, reason: "shape" });
+		expect(await verify(k, { v: TRANSCRIPT_VERSION, issuedAt: NOW, ...c, transcript: unpaired, sig: "A".repeat(43) }, NOW)).toEqual({ ok: false, reason: "shape" });
 	});
 });
 

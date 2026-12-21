@@ -4,7 +4,7 @@
 import type { ToolEvent } from "@whois/chat-protocol/events";
 import { isHttpsUrl } from "@whois/chat-protocol/url";
 
-/** The line that shows a tool ran: "▸ rides(view: by_day)". */
+/** The line that shows a tool ran: "▸ rides(verb: stats, by: day)". */
 export function toolLine(e: Pick<ToolEvent, "name" | "args">): string {
 	const args = Object.entries(e.args)
 		.map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.join(", ")}]` : v}`)

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { history, safeHref, sentences, toolLine, typingChunks } from "./format";
 
 test("toolLine", () => {
-	expect(toolLine({ name: "rides", args: { view: "by_day" } })).toBe("▸ rides(view: by_day)");
+	expect(toolLine({ name: "rides", args: { verb: "stats", by: "day" } })).toBe("▸ rides(verb: stats, by: day)");
 	expect(toolLine({ name: "now_playing", args: {} })).toBe("▸ now_playing()");
 	expect(toolLine({ name: "x", args: { n: 3, all: true } })).toBe("▸ x(n: 3, all: true)");
 });

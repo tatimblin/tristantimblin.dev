@@ -159,7 +159,7 @@ describe("capabilities answer the same on any loader", () => {
 describe("the registry hands run only its own sources", () => {
 	test("a source a capability doesn't list fails its run", async () => {
 		const load = memoryLoader(() => "", { live: { spotify: async () => null }, rpc: dataStub("2026-12-12") });
-		const ok = await REGISTRY.run({ name: "rides", input: {} }, { load, today: "2026-12-12" });
+		const ok = await REGISTRY.run({ name: "rides", input: { verb: "stats", metric: "miles", by: "total" } }, { load, today: "2026-12-12" });
 		expect(ok.ok).toBe(true);
 		const { defineCapability, defineRegistry } = await import("./core/capability");
 		const { z } = await import("zod");

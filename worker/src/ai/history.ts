@@ -10,13 +10,10 @@
 // up from their place (`toolu_h<turn>_<round>_<call>`): stable for the same
 // transcript, and never one a model makes. No thinking blocks.
 //
-// A call goes back as the model would have made it (`use`, the registry's
-// toolUse), so a turn kept before a tool changed shape replays as the tool
-// is now. A call to a tool the registry no longer has (a conversation that
-// began before `activity` was retired) is left out with its result: the
-// request must not name a tool it doesn't define. A round left with no calls goes
-// altogether; the turn's words still say what it found, and
-// historySources still grounds a follow-up in its result.
+// A call goes back as the model made it (`use`, the registry's toolUse: a
+// verb's capability's call as the verb). A conversation kept before the
+// tools changed shape isn't replayed at all: TRANSCRIPT_VERSION changes
+// with them, and the page's state is dropped.
 //
 // CACHING: a cache breakpoint on the last block of the history (the last
 // turn's words), so the next turn reads every earlier turn from cache. With
@@ -34,17 +31,13 @@ import { fenced } from "./grounding";
  *  refuses empty text. */
 const NOTHING = "(no words: the card answered)";
 
-export function historyMessages(transcript: Transcript, use: (call: ToolCall) => ToolCall | null = (c) => c): Anthropic.Beta.BetaMessageParam[] {
+export function historyMessages(transcript: Transcript, use: (call: ToolCall) => ToolCall = (c) => c): Anthropic.Beta.BetaMessageParam[] {
 	const out: Anthropic.Beta.BetaMessageParam[] = [];
 	transcript.forEach((turn, t) => {
 		out.push({ role: "user", content: fenced(turn.q) });
 		turn.rounds.forEach((round, r) => {
 			const id = (c: number) => `toolu_h${t}_${r}_${c}`;
-			const kept = round.calls.flatMap((x, c) => {
-				const call = use(x);
-				return call && round.results[c] ? [{ call, res: round.results[c]!, c }] : [];
-			});
-			if (!kept.length) return;
+			const kept = round.calls.map((x, c) => ({ call: use(x), res: round.results[c]!, c }));
 			out.push({
 				role: "assistant",
 				content: kept.map(({ call, c }) => ({ type: "tool_use" as const, id: id(c), name: call.name, input: call.input })),

@@ -43,7 +43,7 @@ const grounded = (o: Awaited<ReturnType<typeof run>>) => ungrounded(o.text, [...
 describe("code", () => {
 	test("this week, partial: contributions so far, the busiest day, a tally card", async () => {
 		// Saturday Dec 12, 2026: the nightly read has today, barely begun.
-		const o = await run({ measure: "contributions", period: "this_week" });
+		const o = await run({ verb: "stats", metric: "contributions", by: "total", period: "this_week" });
 		expect(o.ok).toBe(true);
 		expect(o.text).toBe("This week, through Dec 12, I've made 15 contributions.");
 		const w = o.widgets[0]!;
@@ -62,13 +62,13 @@ describe("code", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("on Sunday this week isn't over: today is only the nightly read's first hours", async () => {
-		const o = await run({ measure: "contributions", period: "this_week" }, "2026-12-13");
+		const o = await run({ verb: "stats", metric: "contributions", by: "total", period: "this_week" }, "2026-12-13");
 		expect(o.text).toBe("This week, through Dec 13, I've made 15 contributions.");
 		expect(o.widgets[0]!.data).toMatchObject({ window: { through: "2026-12-13", partial: true } });
 	});
 	test("last week, whole: active days, the difference of two sums", async () => {
 		const calls: { source: string; tool: string; input: Record<string, unknown> }[] = [];
-		const call = REGISTRY.call("code", { measure: "days", period: "last_week" }, "2026-12-12")!;
+		const call = REGISTRY.call("code", { verb: "stats", metric: "active_days", by: "total", period: "last_week" }, "2026-12-12")!;
 		const o = await REGISTRY.run(call, { load: testLoader({ today: "2026-12-12", calls }), today: "2026-12-12" });
 		expect(o.text).toBe("Last week (Nov 30 – Dec 6), I was active on 5 days.");
 		expect(o.widgets[0]!.data).toMatchObject({ title: "GitHub · last week", value: 5, window: { partial: false, through: "2026-12-06" } });
@@ -76,7 +76,7 @@ describe("code", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("the last 30 days, rolling: compared with the 30 days before", async () => {
-		const o = await run({ measure: "contributions", period: "last_30_days" });
+		const o = await run({ verb: "stats", metric: "contributions", by: "total", period: "last_30_days" });
 		const d = o.widgets[0]!.data as { value: number; compare: { label: string; value: number; delta: number }; window: unknown };
 		expect(d.window).toMatchObject({ from: "2026-11-12", to: "2026-12-11", rolling: true, partial: false });
 		expect(d.compare.label).toBe("the 30 days before");
@@ -85,37 +85,55 @@ describe("code", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("the last 7 days end yesterday (today is only begun): the same as the 7 days before", async () => {
-		const o = await run({ measure: "contributions", period: "last_7_days" });
+		const o = await run({ verb: "stats", metric: "contributions", by: "total", period: "last_7_days" });
 		expect(o.text).toBe("In the last 7 days (Dec 5 – Dec 11), I made 15 contributions. That's the same as the 7 days before.");
 	});
 	test("an empty log: no card, and why", async () => {
-		expectNone(await runEmpty({ measure: "contributions", period: "this_week" }, "github.contributions"), "My GitHub log is empty right now.");
+		expectNone(await runEmpty({ verb: "stats", metric: "contributions", by: "total", period: "this_week" }, "github.contributions"), "My GitHub log is empty right now.");
 	});
 	test("no Data Worker: it can't reach it, no card", async () => {
-		expectUnreachable(await runUnreachable({ measure: "contributions", period: "last_7_days" }));
+		expectUnreachable(await runUnreachable({ verb: "stats", metric: "contributions", by: "total", period: "last_7_days" }));
 	});
 	test("no tool of its own (stats and list); a topic with its suggestion and its free questions", () => {
 		expect(REGISTRY.tools("2026-12-12").find((t) => t.name === "code")).toBeUndefined();
 		expect(REGISTRY.topical.map((c) => c.name)).toContain("code");
 		expect(REGISTRY.suggestion("how many GitHub contributions this week?", "2026-12-12")).toEqual({
 			id: "code.week",
-			calls: [{ name: "code", input: { view: "count", measure: "contributions", period: "this_week", weeks: null } }],
+			calls: [{ name: "code", input: { verb: "stats", metric: "contributions", by: "total", period: "this_week", month: null, year: null } }],
 		});
-		expect(REGISTRY.suggestion("How many days were you active on GitHub last week?", "2026-12-12")).toMatchObject({ calls: [{ name: "code", input: { view: "count", measure: "days", period: "last_week" } }] });
-		for (const [q, view] of [
-			["have you been coding every day lately?", "days"],
-			["how much have you coded over the last year?", "trend"],
-			["what have you been coding on lately?", "projects"],
-			["what languages do you code in most?", "languages"],
-			["what have you shipped lately?", "releases"],
-			["Any new releases?", "releases"],
+		expect(REGISTRY.suggestion("How many days were you active on GitHub last week?", "2026-12-12")).toMatchObject({ calls: [{ name: "code", input: { verb: "stats", metric: "active_days", by: "total", period: "last_week" } }] });
+		for (const [q, input] of [
+			["have you been coding every day lately?", DAYS],
+			["how much have you coded over the last year?", TREND],
+			["what have you been coding on lately?", PROJECTS],
+			["what languages do you code in most?", LANGUAGES],
+			["what have you shipped lately?", RELEASES],
+			["Any new releases?", RELEASES],
 		] as const)
-			expect(REGISTRY.suggestion(q, "2026-12-12")).toMatchObject({ calls: [{ name: "code", input: { view, weeks: null } }] });
-		// Gym measures, a period not in the vocabulary, stars, more than a year: not a call.
-		for (const bad of [{ measure: "workouts", period: "this_week" }, { measure: "days", period: "this_fortnight" }, { source: "code" }, { view: "stars" }, { view: "trend", weeks: 53 }, { view: "days", weeks: 2.5 }])
+			expect(REGISTRY.suggestion(q, "2026-12-12")).toMatchObject({ calls: [{ name: "code", input }] });
+		// No period is the usual: a count's this week, the other views' own spans.
+		expect(REGISTRY.call("code", { verb: "stats", metric: "contributions", by: "total" }, "2026-12-12")).toEqual(REGISTRY.call("code", { verb: "stats", metric: "contributions", by: "total", period: "this_week" }, "2026-12-12"));
+		// Gym metrics, a period not in the vocabulary or a count's, stars, a mix it doesn't answer: not a call.
+		for (const bad of [
+			{ verb: "stats", metric: "workouts", by: "total" },
+			{ verb: "stats", metric: "active_days", by: "total", period: "this_fortnight" },
+			{ verb: "stats", metric: "contributions", by: "total", period: "this_year" },
+			{ verb: "stats", metric: "active_days", by: "week" },
+			{ verb: "stats", metric: "languages", by: "day" },
+			{ verb: "list", sort: "stars" },
+			{ view: "trend" },
+		])
 			expect(REGISTRY.call("code", bad, "2026-12-12"), JSON.stringify(bad)).toBeNull();
 	});
 });
+
+// Each view, as the verbs ask it.
+const DAYS = { verb: "stats", metric: "contributions", by: "day" } as const;
+const TREND = { verb: "stats", metric: "contributions", by: "week" } as const;
+const PROJECTS = { verb: "list", sort: "top" } as const;
+const LANGUAGES = { verb: "stats", metric: "languages", by: "total" } as const;
+const RELEASES = { verb: "list", sort: "newest" } as const;
+const VIEWS = { days: DAYS, trend: TREND, projects: PROJECTS, languages: LANGUAGES, releases: RELEASES };
 
 // The stand-in codes on weekdays (Mon 5, Tue 3, Wed 4, Thu 2, Fri 1), to
 // three public repositories (test-support/data-stub.ts GH_REPOS). Friday
@@ -151,7 +169,7 @@ describe("code views", () => {
 		}
 	});
 	test("days: the last 4 calendar weeks day by day, busier days darker, weekends missed, the streak", async () => {
-		const o = await view({ view: "days" });
+		const o = await view(DAYS);
 		expect(o.calls).toEqual([
 			{ source: "github", tool: "days", input: { days: 26 } },
 			{ source: "github", tool: "streaks", input: {} },
@@ -179,16 +197,16 @@ describe("code views", () => {
 	});
 
 	test("days: today with none yet is today, not missed, nor counted; Saturday keeps Friday's streak", async () => {
-		const call = REGISTRY.call("code", { view: "days", weeks: 2 }, "2026-12-19")!;
+		const call = REGISTRY.call("code", DAYS, "2026-12-19")!;
 		const o = await REGISTRY.run(call, { load: testLoader({ today: "2026-12-19" }), today: "2026-12-19" });
 		const d = data<Cal>(o);
-		expect(d.rows).toHaveLength(2);
-		expect(d.rows[1]!.cells.map((c) => c.state)).toEqual(["on", "on", "on", "on", "on", "today", "future"]);
-		expect(o.text).toBe("I've contributed on GitHub on 10 of the last 12 days, 5 days in a row through Dec 18.");
+		expect(d.rows).toHaveLength(4);
+		expect(d.rows[3]!.cells.map((c) => c.state)).toEqual(["on", "on", "on", "on", "on", "today", "future"]);
+		expect(o.text).toBe("I've contributed on GitHub on 20 of the last 26 days, 5 days in a row through Dec 18.");
 	});
 
 	test("trend: contributions a week over the last year, back from the last whole day, the busiest week", async () => {
-		const o = await view({ view: "trend" });
+		const o = await view(TREND);
 		expect(o.calls).toEqual([{ source: "github", tool: "days", input: { days: 365 } }]);
 		expect(o.widgets.map((w) => w.kind)).toEqual(["series"]);
 		expect(valid(o.widgets)).toBe(true);
@@ -204,12 +222,12 @@ describe("code views", () => {
 		expect(d.caption).toBe("Dec 19, 2025 – Dec 17, 2026");
 		expect(o.text).toBe("I've made 780 GitHub contributions in the last year, the most in the week of Dec 11 (15).");
 		expect(grounded(o)).toEqual([]);
-		const twelve = await view({ view: "trend", weeks: 12 });
-		expect(data<{ title: string; series: { points: unknown[] }[] }>(twelve)).toMatchObject({ title: "GitHub · last 12 weeks", series: [{ points: { length: 12 } }] });
+		const month = await view({ ...TREND, period: "last_30_days" });
+		expect(data<{ title: string; series: { points: unknown[] }[] }>(month)).toMatchObject({ title: "GitHub · last 4 weeks", series: [{ points: { length: 4 } }] });
 	});
 
 	test("projects: public repositories by days with a commit over 2 weeks, linked, each one's last day", async () => {
-		const o = await view({ view: "projects" });
+		const o = await view(PROJECTS);
 		expect(o.calls).toEqual([{ source: "github", tool: "projects", input: { days: 14, limit: 5 } }]);
 		expect(o.widgets.map((w) => w.kind)).toEqual(["list"]);
 		expect(valid(o.widgets)).toBe(true);
@@ -227,12 +245,12 @@ describe("code views", () => {
 		expect(o.text).toBe("In the last 2 weeks, I've committed to sub-human on 4 days, the most of any public project.");
 		expect(JSON.parse(o.content).data.note).toContain("private ones are never named");
 		expect(grounded(o)).toEqual([]);
-		const week = await view({ view: "projects", weeks: 1 });
+		const week = await view({ ...PROJECTS, period: "last_7_days" });
 		expect(data<{ title: string; items: { label: string; value: string }[] }>(week)).toMatchObject({ title: "GitHub · projects, last week", items: [{ label: "sub-human", value: "2 days" }, { label: "tristantimblin.dev" }, { label: "dotgrid", value: "1 day" }] });
 	});
 
 	test("languages: the top language's share of public commits over the last year, then the next two", async () => {
-		const o = await view({ view: "languages" });
+		const o = await view(LANGUAGES);
 		expect(o.calls).toEqual([{ source: "github", tool: "languages", input: { days: 364 } }]);
 		expect(o.widgets.map((w) => w.kind)).toEqual(["stat"]);
 		expect(valid(o.widgets)).toBe(true);
@@ -254,7 +272,7 @@ describe("code views", () => {
 	});
 
 	test("releases: the latest 10, newest first, dated, each linked to its release, its version dim", async () => {
-		const o = await view({ view: "releases" });
+		const o = await view(RELEASES);
 		expect(o.calls).toEqual([{ source: "github", tool: "releases", input: { limit: 10 } }]);
 		expect(o.widgets.map((w) => w.kind)).toEqual(["list"]);
 		expect(valid(o.widgets)).toBe(true);
@@ -278,21 +296,21 @@ describe("code views", () => {
 	});
 
 	test("releases over a window: those in it, and how many", async () => {
-		const o = await view({ view: "releases", weeks: 2 });
-		expect(o.calls).toEqual([{ source: "github", tool: "releases", input: { days: 14, limit: 20 } }]);
+		const o = await view({ ...RELEASES, period: "last_7_days" });
+		expect(o.calls).toEqual([{ source: "github", tool: "releases", input: { days: 7, limit: 20 } }]);
 		expect(data<{ title: string; items: { label: string }[]; caption: string }>(o)).toMatchObject({
-			title: "GitHub · releases, last 2 weeks",
-			items: [{ label: "Dec 15 · dotgrid" }, { label: "Dec 9 · sub-human" }],
-			caption: "Dec 5 – Dec 18",
+			title: "GitHub · releases, last week",
+			items: [{ label: "Dec 15 · dotgrid" }],
+			caption: "Dec 12 – Dec 18",
 		});
-		expect(o.text).toBe("I've published 2 releases in the last 2 weeks, the latest dotgrid v0.1.6 on Dec 15.");
+		expect(o.text).toBe("I've published 1 release in the last week, the latest dotgrid v0.1.6 on Dec 15.");
 		expect(grounded(o)).toEqual([]);
 	});
 
 	test("releases over a window with more than the list: the count is every one in it, the card the latest 20", async () => {
 		const one = (i: number) => ({ date: "2026-12-01", repo: `tatimblin/r${i}`, name: `r${i}`, tag: "v1.0.0", version: "v1.0.0", title: null, url: `https://github.com/tatimblin/r${i}/releases/tag/v1.0.0`, language: null, publishedAt: "2026-12-01T20:00:00.000Z" });
 		const rpc = { call: async () => ({ from: "2025-12-20", through: "2026-12-01", total: 37, releases: Array.from({ length: 20 }, (_, i) => one(i)) }) };
-		const o = await REGISTRY.run(REGISTRY.call("code", { view: "releases", weeks: 52 }, FRIDAY)!, { load: memoryLoader(() => "", { rpc }), today: FRIDAY });
+		const o = await REGISTRY.run(REGISTRY.call("code", { ...RELEASES, period: "this_year" }, FRIDAY)!, { load: memoryLoader(() => "", { rpc }), today: FRIDAY });
 		expect(o.text).toBe("I've published 37 releases in the last year, the latest r0 v1.0.0 on Dec 1.");
 		expect(data<{ items: unknown[]; caption: string }>(o)).toMatchObject({ caption: "Dec 20, 2025 – Dec 18, 2026 · latest 20 of 37" });
 		expect(data<{ items: unknown[] }>(o).items).toHaveLength(20);
@@ -301,19 +319,19 @@ describe("code views", () => {
 	});
 
 	test("releases with none: no card, and why", async () => {
-		const empty = await view({ view: "releases" }, ["github.releases"]);
+		const empty = await view(RELEASES, ["github.releases"]);
 		expect(empty.widgets).toEqual([]);
 		expect(empty.text).toBe("My GitHub release log is empty right now.");
 		expect(JSON.parse(empty.content).data).toMatchObject({ view: "releases", card: null, note: expect.stringContaining("No card") });
-		const quiet = await view({ view: "releases", weeks: 1 }, ["github.releases"]);
+		const quiet = await view({ ...RELEASES, period: "last_7_days" }, ["github.releases"]);
 		expect(quiet.text).toBe("I haven't published a release in the last week.");
 		expect(quiet.widgets).toEqual([]);
 	});
 
 	test("an empty log: no card, a plain sentence, for every view", async () => {
 		const empty = ["github.days", "github.streaks", "github.projects", "github.languages"];
-		for (const v of ["days", "trend", "projects", "languages"]) {
-			const o = await view({ view: v }, empty);
+		for (const v of ["days", "trend", "projects", "languages"] as const) {
+			const o = await view(VIEWS[v], empty);
 			expect(o.ok).toBe(true);
 			expect(o.widgets).toEqual([]);
 			expect(o.text).toBe("My GitHub log is empty right now.");
@@ -321,18 +339,9 @@ describe("code views", () => {
 		}
 	});
 
-	test("weeks out of a view's range, or with count: refused, for the model to fix", async () => {
-		for (const input of [{ view: "days", weeks: 1 }, { view: "days", weeks: 9 }, { view: "trend", weeks: 2 }, { view: "projects", weeks: 13 }, { view: "count", weeks: 4 }]) {
-			const o = await view(input);
-			expect(o.ok, JSON.stringify(input)).toBe(false);
-			expect(o.widgets).toEqual([]);
-			expect(JSON.parse(o.content).error ?? o.content).toMatch(/weeks/);
-		}
-	});
-
 	test("no Data Worker: it can't reach it, no card, for every view", async () => {
-		for (const v of ["days", "trend", "projects", "languages", "releases"]) {
-			const o = await REGISTRY.run(REGISTRY.call("code", { view: v }, FRIDAY)!, { load: memoryLoader(() => ""), today: FRIDAY });
+		for (const v of ["days", "trend", "projects", "languages", "releases"] as const) {
+			const o = await REGISTRY.run(REGISTRY.call("code", VIEWS[v], FRIDAY)!, { load: memoryLoader(() => ""), today: FRIDAY });
 			expect(o.ok).toBe(false);
 			expect(o.text).toBe("I can't reach my GitHub log right now.");
 			expect(o.widgets).toEqual([]);
@@ -342,12 +351,12 @@ describe("code views", () => {
 	test("follow-ups stay on code, never the question just asked", () => {
 		const cap = REGISTRY.get("code")!;
 		const asked = (input: Record<string, unknown>) => cap.followups!(REGISTRY.call("code", input, FRIDAY)!.input as never, null, FRIDAY).map((q) => q.label);
-		expect(asked({ view: "projects" })).not.toContain("what have you been coding on lately?");
-		expect(asked({ view: "projects" })).toContain("what languages do you code in most?");
-		expect(asked({ view: "projects" })).toContain("what have you shipped lately?");
-		expect(asked({ view: "releases" })).not.toContain("any new releases?");
-		expect(asked({ view: "count", measure: "contributions", period: "this_week" })).not.toContain("how many GitHub contributions this week?");
-		expect(asked({ view: "count", measure: "contributions", period: "this_week" })).toContain("how many GitHub contributions in the last 30 days?");
+		expect(asked(PROJECTS)).not.toContain("what have you been coding on lately?");
+		expect(asked(PROJECTS)).toContain("what languages do you code in most?");
+		expect(asked(PROJECTS)).toContain("what have you shipped lately?");
+		expect(asked(RELEASES)).not.toContain("any new releases?");
+		expect(asked({ verb: "stats", metric: "contributions", by: "total", period: "this_week" })).not.toContain("how many GitHub contributions this week?");
+		expect(asked({ verb: "stats", metric: "contributions", by: "total", period: "this_week" })).toContain("how many GitHub contributions in the last 30 days?");
 	});
 });
 

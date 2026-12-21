@@ -26,7 +26,7 @@ const data = <T>(o: { widgets: Widget[] }) => o.widgets[0]!.data as T;
 
 describe("softball", () => {
 	test("record, career: every softball game's record as a tally, with titles, Finals and run differential", async () => {
-		const o = await run({ view: "record", span: "career" });
+		const o = await run({ verb: "stats", metric: "record", by: "total" });
 		expect(o.calls).toEqual([{ source: "volo", tool: "seasons", input: { sport: "softball" } }]);
 		expect(o.text).toBe("I'm 14–6–1 in softball over 3 seasons, with a title.");
 		expect(o.widgets.map((w) => w.kind)).toEqual(["tally"]);
@@ -44,7 +44,7 @@ describe("softball", () => {
 	});
 
 	test("record, latest: the season still running, its table place so far", async () => {
-		const o = await run({ view: "record", span: "latest" });
+		const o = await run({ verb: "stats", metric: "record", by: "total", period: "this_season" });
 		expect(o.text).toBe("We're 3–2 in Fall 2026, 2nd of 6 so far.");
 		expect(data<{ window: { partial: boolean } }>(o).window.partial).toBe(true);
 		expect(valid(o.widgets)).toBe(true);
@@ -52,7 +52,7 @@ describe("softball", () => {
 	});
 
 	test("season, latest: a calendar row of W and L, the weeks then the bracket held open", async () => {
-		const o = await run({ view: "season", span: "latest" });
+		const o = await run({ verb: "stats", metric: "record", by: "game", period: "this_season" });
 		expect(o.text).toBe("Fall 2026 is 3–2 so far, 2nd of 6 in the table.");
 		const d = data<{ columns: string[]; rows: { label: string; cells: { state: string; mark?: string }[] }[]; stats: { label: string; display: string }[] }>(o);
 		expect(o.widgets[0]!.kind).toBe("calendar");
@@ -69,7 +69,7 @@ describe("softball", () => {
 	});
 
 	test("season, career: a row a season, and each one's finish after the playoffs: topping the table and losing the Final is 2nd, not 1st", async () => {
-		const o = await run({ view: "season", span: "career" });
+		const o = await run({ verb: "stats", metric: "record", by: "game" });
 		const d = data<{ rows: { label: string; cells: { mark?: string }[] }[] }>(o);
 		expect(d.rows.map((r) => r.label)).toEqual(["Spring 2026", "Summer 2026", "Fall 2026"]);
 		expect(d.rows[0]!.cells.map((c) => c.mark).join("")).toBe("WWLWWWWL");
@@ -85,7 +85,7 @@ describe("softball", () => {
 	});
 
 	test("next: the day, kick-off and opponent as a list row; never a place", async () => {
-		const o = await run({ view: "next" });
+		const o = await run({ verb: "now" });
 		expect(o.calls).toEqual([{ source: "volo", tool: "next", input: { sport: "softball" } }]);
 		expect(o.text).toBe("My next softball game is Tuesday, Dec 22 at 8:00 PM against Foxtrots.");
 		expect(data<unknown>(o)).toEqual({ name: "volo", title: "softball · next game", items: [{ label: "Tue Dec 22", value: "8:00 PM", detail: "vs Foxtrots · week 6" }] });
@@ -94,7 +94,7 @@ describe("softball", () => {
 	});
 
 	test("recent: the latest results, newest first; limit 1 is the last game", async () => {
-		const o = await run({ view: "recent", limit: 3 });
+		const o = await run({ verb: "list", sort: "newest", limit: 3 });
 		expect(o.calls[0]!.input).toEqual({ limit: 3, sport: "softball" });
 		expect(o.text).toBe("My last scored game was a 15–5 win against Echoes on Dec 15.");
 		expect(data<{ items: unknown[] }>(o).items).toEqual([
@@ -103,12 +103,12 @@ describe("softball", () => {
 			{ label: "Dec 1", value: "W 12–11", detail: "vs Charlies" },
 		]);
 		expect(grounded(o)).toEqual([]);
-		const one = await run({ view: "recent", limit: 1 });
+		const one = await run({ verb: "list", sort: "newest", limit: 1 });
 		expect(data<{ title: string; items: unknown[] }>(one)).toMatchObject({ title: "softball · last game", items: [{ label: "Dec 15" }] });
 	});
 
 	test("runs, career: the running run differential at each season's end, as a series", async () => {
-		const o = await run({ view: "runs", span: "career" });
+		const o = await run({ verb: "stats", metric: "runs", by: "total" });
 		const d = data<{ headline: { display: string }; series: { points: { x: string; y: number }[] }[]; stats: unknown[] }>(o);
 		expect(o.widgets[0]!.kind).toBe("series");
 		expect(d.headline).toEqual({ display: "+76", unit: "runs" });
@@ -127,7 +127,7 @@ describe("softball", () => {
 	});
 
 	test("runs, latest: the season's own differential, game by game from zero", async () => {
-		const o = await run({ view: "runs", span: "latest" });
+		const o = await run({ verb: "stats", metric: "runs", by: "total", period: "this_season" });
 		const d = data<{ series: { points: { y: number }[] }[] }>(o);
 		// 10–4, 3–9, 12–11, 6–7, 15–5.
 		expect(d.series[0]!.points.map((p) => p.y)).toEqual([6, 0, 1, 0, 10]);
@@ -139,11 +139,11 @@ describe("softball", () => {
 	test("empty: no card, a plain sentence, for every view", async () => {
 		const empty = ["volo.seasons", "volo.recent", "volo.next"];
 		for (const [input, text] of [
-			[{ view: "record" }, "I haven't played any softball yet."],
-			[{ view: "season", span: "latest" }, "I haven't played any softball yet."],
-			[{ view: "runs" }, "I haven't played any softball yet."],
-			[{ view: "recent" }, "I haven't played any softball yet."],
-			[{ view: "next" }, "I don't have a softball game on the schedule right now."],
+			[{ verb: "stats", metric: "record", by: "total" }, "I haven't played any softball yet."],
+			[{ verb: "stats", metric: "record", by: "game", period: "this_season" }, "I haven't played any softball yet."],
+			[{ verb: "stats", metric: "runs", by: "total" }, "I haven't played any softball yet."],
+			[{ verb: "list", sort: "newest" }, "I haven't played any softball yet."],
+			[{ verb: "now" }, "I don't have a softball game on the schedule right now."],
 		] as const) {
 			const o = await run(input, empty);
 			expect(o.ok).toBe(true);
@@ -153,21 +153,31 @@ describe("softball", () => {
 	});
 
 	test("no Data Worker: it can't reach it, no card", async () => {
-		const call = REGISTRY.call("softball", { view: "record" }, TODAY)!;
+		const call = REGISTRY.call("softball", { verb: "stats", metric: "record", by: "total" }, TODAY)!;
 		const o = await REGISTRY.run(call, { load: memoryLoader(() => ""), today: TODAY });
 		expect(o.ok).toBe(false);
 		expect(o.text).toBe("I can't reach my softball stats right now.");
 		expect(o.widgets).toEqual([]);
 	});
 
-	test("no tool of its own (now, list, stats), closed enums, a limit of 1 to 10; a topic with its suggestion", () => {
+	test("no tool of its own (now, list, stats), closed enums, at most 10 games; a topic with its suggestion", async () => {
 		expect(REGISTRY.tools(TODAY).find((t) => t.name === "softball")).toBeUndefined();
-		for (const bad of [{ view: "standings" }, { view: "record", span: "2025" }, { view: "recent", limit: 11 }, { view: "recent", limit: 0 }, { view: "record", sport: "volleyball" }])
+		for (const bad of [
+			{ verb: "stats", metric: "standings", by: "total" },
+			{ verb: "stats", metric: "record", by: "total", period: "last_year" },
+			{ verb: "stats", metric: "runs", by: "game" },
+			{ verb: "list", sort: "newest", limit: 0 },
+			{ verb: "stats", metric: "record", by: "total", sport: "volleyball" },
+			{ view: "record" },
+		])
 			expect(REGISTRY.call("softball", bad, TODAY)).toBeNull();
+		const calls: { source: string; tool: string; input: Record<string, unknown> }[] = [];
+		await REGISTRY.run(REGISTRY.call("softball", { verb: "list", sort: "newest", limit: 15 }, TODAY)!, { load: testLoader({ today: TODAY, calls }), today: TODAY });
+		expect(calls.map((c) => c.input.limit)).toEqual([10]);
 		expect(REGISTRY.topical.map((c) => c.name)).toContain("softball");
 		expect(REGISTRY.suggestion("how did your last softball season go?", TODAY)).toEqual({
 			id: "softball.season",
-			calls: [{ name: "softball", input: { view: "season", span: "latest", limit: 5 } }],
+			calls: [{ name: "softball", input: { verb: "stats", metric: "record", by: "game", period: "this_season", month: null, year: null } }],
 		});
 	});
 });

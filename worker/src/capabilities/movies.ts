@@ -7,8 +7,7 @@
 // a card's. The log is his AMC visits only: a film not in it is one he
 // hasn't seen at the theater, never one he's never seen.
 
-import { z } from "zod";
-import { askedBy, defineCapability, none, type None, type ToolContext } from "../core/capability";
+import { askedBy, defineCapability, none, VERB_INPUT, type None, type ToolContext, type VerbCall } from "../core/capability";
 import { longDate, monthYear, shortDate } from "@whois/chat-protocol/format";
 import { isHttpsUrl } from "@whois/chat-protocol/url";
 import type { AmcFilm } from "@whois/domain/amc";
@@ -16,11 +15,12 @@ import { titleKey, titleMatch } from "@whois/domain/amc-rules";
 import { amcFilm, amcRecent, amcUpcoming } from "../sources/amc";
 import { film } from "@whois/chat-protocol/cards";
 
-export const WHEN = ["next", "recent", "film"] as const;
-export type When = (typeof WHEN)[number];
+/** What a result answers: the next booking (now), the films seen lately
+ *  (list), or one film (find). */
+type When = "next" | "recent" | "film";
 
-/** How many films one answer may show: a card each. */
-const FILM_LIMITS = [1, 2, 3] as const;
+/** The most films one answer shows, a card each, and the usual. */
+const MAX_FILMS = 3;
 
 /** One film as its card shows it: the film's name, when, and its links. */
 interface FilmCard {
@@ -159,20 +159,12 @@ const brief = ({ name, date, day, genre }: FilmCard) => ({ name, date, day, ...(
 /** A film's words a sentence may use. */
 const filmFacts = (f: FilmCard, today: string) => [f.name, f.date, shortDate(f.date), longDate(f.date), monthYear(f.date), f.date.slice(0, 4), f.day, seenOn(f.date, today), ...(f.genre ? [f.genre] : [])];
 
-const MoviesInput = z
-	.object({
-		when: z.enum(WHEN).default("recent"),
-		limit: z.literal(FILM_LIMITS).default(3),
-		film: z.string().min(1).max(120).nullable().default(null),
-	})
-	.strict();
-
 /** The questions that run it free, offered after each other: what's
  *  booked, what he's seen lately, the last one he saw. */
-const QUESTIONS: { label: string; input: { when: (typeof WHEN)[number]; limit?: (typeof FILM_LIMITS)[number] } }[] = [
-	{ label: "what movie are you seeing next?", input: { when: "next" as const } },
-	{ label: "what movies have you seen lately?", input: { when: "recent" as const, limit: 3 as const } },
-	{ label: "what's the last movie you saw?", input: { when: "recent" as const, limit: 1 as const } },
+const QUESTIONS: { label: string; input: VerbCall }[] = [
+	{ label: "what movie are you seeing next?", input: { verb: "now" } },
+	{ label: "what movies have you seen lately?", input: { verb: "list", sort: "newest" } },
+	{ label: "what's the last movie you saw?", input: { verb: "list", sort: "newest", limit: 1 } },
 ];
 
 export const movies = defineCapability({
@@ -180,29 +172,26 @@ export const movies = defineCapability({
 	topic: "the movies he sees",
 	tree: { name: "movies", emoji: "🍿", brief: "AMC tickets, seen and upcoming" },
 	description: "The movies Tristan sees at the theater with his AMC A-List, one card a film with its poster: what he's booked next, what he's seen lately, or one film by title.",
-	input: MoviesInput,
-	// next is now(movies), recent list(movies), film find(movies).
+	input: VERB_INPUT,
 	tool: false,
 	verbs: {
 		list: {
 			answers: "the films he's seen lately at AMC, 1 to 3 (3 unless the question asks for one: \"the last movie you saw\")",
 			example: "what have you seen lately?",
 			takes: { sort: ["newest"] },
-			in: ({ limit }) => ({ when: "recent" as const, limit: Math.min(limit ?? 3, 3) as (typeof FILM_LIMITS)[number] }),
-			out: (q) => (q.when === "recent" ? { sort: "newest", limit: q.limit } : null),
+			usual: { limit: MAX_FILMS },
 		},
-		now: { answers: "the next film he's booked to see at AMC; nothing booked is an empty answer", example: "what movie are you seeing next?", in: () => ({ when: "next" as const }), out: (q) => (q.when === "next" ? {} : null) },
+		now: { answers: "the next film he's booked to see at AMC; nothing booked is an empty answer", example: "what movie are you seeing next?" },
 		find: {
 			answers: "whether he's seen a film at AMC (or what he thought of it): when, how many times, and a booking ahead; no match means not at the theater (the log is only AMC visits), not never",
 			example: "have you seen Dune?",
-			in: ({ query }) => ({ when: "film" as const, film: query }),
-			out: (q) => (q.when === "film" && q.film ? { query: q.film } : null),
 		},
 	},
 	// Film titles are AMC's and TMDB's, not his.
 	trust: "third-party",
 	sources: [amcUpcoming, amcRecent, amcFilm],
-	run: ({ when, limit, film: title }, ctx) => read(when, limit, title, ctx),
+	run: (q, ctx) =>
+		q.verb === "find" ? read("film", MAX_FILMS, q.query, ctx) : read(q.verb === "now" ? "next" : "recent", Math.min(("limit" in q && q.limit) || MAX_FILMS, MAX_FILMS), null, ctx),
 	toModel: (r) => {
 		if (!r) return null;
 		if (r.when === "film") {

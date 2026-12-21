@@ -78,8 +78,8 @@ describe("ask", () => {
 		const ev = await all(ask("how far have you biked?", src(), TODAY));
 		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "text", "suggest", "done"]);
 		expect(ev[0]).toEqual({ type: "start", v: 2, id: "m1" });
-		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: {}, state: "running" });
-		expect(ev[2]).toEqual({ type: "tool", id: "c1", name: "rides", args: {}, state: "done" });
+		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { verb: "stats", metric: "miles", by: "total" }, state: "running" });
+		expect(ev[2]).toEqual({ type: "tool", id: "c1", name: "rides", args: { verb: "stats", metric: "miles", by: "total" }, state: "done" });
 		expect(ev[4]).toEqual({
 			type: "text",
 			id: "t1",
@@ -105,8 +105,8 @@ describe("ask", () => {
 		expect(b).toEqual(a);
 	});
 	test("biking in a month", async () => {
-		const ev = await all(ask("how much did you ride in november?", src(), withModel(picks({ name: "rides", input: { month: "2026-11" } }))));
-		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { month: "2026-11" }, state: "running" });
+		const ev = await all(ask("how much did you ride in november?", src(), withModel(picks({ name: "rides", input: { verb: "stats", metric: "miles", by: "total", month: "2026-11" } }))));
+		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { verb: "stats", metric: "miles", by: "total", month: "2026-11" }, state: "running" });
 		expect(wordsOf(ev)).toBe(
 			"From November 1, 2026, when my log starts, to the end of November 2026 I rode 40.0 miles over 20 rides.",
 		);
@@ -118,7 +118,7 @@ describe("ask", () => {
 		expect((widgetOf(ev) as { data: { items?: unknown[] } }).data.items).toHaveLength(1);
 	});
 	test("a month before the log", async () => {
-		const ev = await all(ask("rides in may", src(), withModel(picks({ name: "rides", input: { month: "2026-05" } }))));
+		const ev = await all(ask("rides in may", src(), withModel(picks({ name: "rides", input: { verb: "stats", metric: "miles", by: "total", month: "2026-05" } }))));
 		expect(wordsOf(ev)).toStartWith("My ride log only starts on November 1, 2026, so I can't see May 2026.");
 	});
 	test("music, playing and not", async () => {
@@ -208,7 +208,7 @@ describe("ask", () => {
 	});
 	test("two tools: each widget names its tool line", async () => {
 		const np = { playing: true, track: "New Slang", artists: "The Shins" };
-		const ev = await all(ask("music and miles?", src(np), withModel(picks({ name: "now_playing" }, { name: "rides" }))));
+		const ev = await all(ask("music and miles?", src(np), withModel(picks({ name: "now_playing", input: { verb: "now" } }, { name: "rides", input: { verb: "stats", metric: "miles", by: "total" } }))));
 		const widgets = ev.filter((e) => e.type === "widget");
 		expect(widgets.map((w) => [w.id, w.tool])).toEqual([["w1", "c1"], ["w2", "c2"]]);
 	});

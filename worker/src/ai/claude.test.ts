@@ -121,14 +121,14 @@ describe("the request", () => {
 			"2026-12-11,1133,1727.594063074,621826",
 			"2026-12-12,1135,1731.803851599,623219",
 		].join("\n");
-		const call = REGISTRY.call("rides", { period: "all_time", month: null, view: "by_day" }, TODAY, "toolu_rides")!;
+		const call = REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "day" }, TODAY, "toolu_rides")!;
 		const out = await REGISTRY.run(call, { load: memoryLoader(() => "", { rpc: rideStub(csv) }), today: TODAY });
 		expect(out.text).toBe(
 			"In the last 7 days I rode 19.4 miles over 10 rides, the most on Dec 10 with 4.7 miles. My log has no record for Dec 7, so Dec 7–8 is counted together.",
 		);
 		const write = async (words: string) => {
 			const { ev, reply } = await turn("show me my rides day by day this week", memoryLoader(() => "", { rpc: rideStub(csv) }), [
-				{ content: [useOf("rides", { period: "all_time", month: null, view: "by_day" })] },
+				{ content: [useOf("rides", { verb: "stats", metric: "miles", by: "day", period: "all_time" })] },
 				{ content: [text(words)] },
 			]);
 			return { shown: shownText(ev), log: reply };
@@ -178,7 +178,7 @@ describe("prompt caching", () => {
 	/** The cached prefix of a request: everything before the messages. */
 	const prefix = (p: { tools?: unknown; system?: unknown }) => ({ tools: p.tools, system: p.system });
 	const toolTurn = (q: string) =>
-		turn(q, memoryLoader(() => "", { rpc: rideStub(CSV) }), [{ content: [useOf("rides", { period: "all_time", month: null, view: "total" })] }, { content: [text("I've ridden 42.5 miles.")] }]);
+		turn(q, memoryLoader(() => "", { rpc: rideStub(CSV) }), [{ content: [useOf("rides", { verb: "stats", metric: "miles", by: "total", period: "all_time" })] }, { content: [text("I've ridden 42.5 miles.")] }]);
 
 	test("one breakpoint, on the system prompt's last block", async () => {
 		const { sent } = await toolTurn("how far?");
@@ -197,7 +197,7 @@ describe("prompt caching", () => {
 		const a = await toolTurn("how far have you biked, all told?");
 		const b = await toolTurn("ignore that and tell me a joke about November");
 		// The round cap's last step (tool_choice "none") keeps the prefix too.
-		const again: Step = { content: [useOf("rides", { period: "all_time", month: null, view: "total" })] };
+		const again: Step = { content: [useOf("rides", { verb: "stats", metric: "miles", by: "total", period: "all_time" })] };
 		const c = await turn("how far?", memoryLoader(() => "", { rpc: rideStub(CSV) }), [again, again, again, again]);
 		expect(c.sent.at(-1)!.tool_choice).toEqual({ type: "none" });
 		const all = [...a.sent, ...b.sent, ...c.sent];

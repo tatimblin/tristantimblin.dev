@@ -27,7 +27,7 @@ const labels = (o: Awaited<ReturnType<typeof run>>) => REGISTRY.next([{ call: o.
 describe("lifting: focus", () => {
 	test("the top five groups with their share and sets, and the lightest", async () => {
 		const calls: Calls = [];
-		const o = await run({ view: "focus" }, testLoader({ today: TODAY, calls }));
+		const o = await run({ verb: "stats", metric: "focus", by: "group" }, testLoader({ today: TODAY, calls }));
 		expect(calls[0]).toEqual({ source: "hevy", tool: "muscles", input: { days: 28 } });
 		expect(o.text).toBe("Mostly shoulders, triceps and biceps.");
 		const d = o.widgets[0]!.data as { title: string; items: { label: string; value: string; detail: string }[]; caption: string };
@@ -41,14 +41,14 @@ describe("lifting: focus", () => {
 		expect(cardGrounded(o)).toEqual([]);
 	});
 	test("by region: upper body, legs, core", async () => {
-		const o = await run({ view: "focus", by: "region" });
+		const o = await run({ verb: "stats", metric: "focus", by: "region" });
 		expect(o.text).toBe("Legs get 30% of my sets.");
 		expect((o.widgets[0]!.data as { items: { label: string }[] }).items.map((i) => i.label)).toEqual(["upper body", "legs", "core"]);
 		expect(grounded(o)).toEqual([]);
 		expect(labels(o).slice(0, 2)).toEqual(["what have you been training?", "how are your lifts going?"]);
 	});
 	test("empty", async () => {
-		const o = await run({ view: "focus" }, testLoader({ today: TODAY, empty: ["hevy.muscles"] }));
+		const o = await run({ verb: "stats", metric: "focus", by: "group" }, testLoader({ today: TODAY, empty: ["hevy.muscles"] }));
 		expect(o.text).toBe("My gym log is empty right now.");
 		expect(o.widgets).toEqual([]);
 	});
@@ -73,7 +73,7 @@ describe("lifting: session", () => {
 			lifts: [{ name: "Front Squat", sets: 4 }],
 			best: null,
 		};
-		const o = await run({ view: "session" }, answering({ session }));
+		const o = await run({ verb: "list", sort: "newest" }, answering({ session }));
 		const legend = (o.widgets[0]!.data as { legend: { label: string; value: string }[] }).legend;
 		expect(legend.map((l) => l.value).join(" ")).not.toMatch(/full body|cardio/);
 		expect(legend[0]).toMatchObject({ label: "worked", value: "quads" });
@@ -81,7 +81,7 @@ describe("lifting: session", () => {
 	});
 
 	test("the newest, not today: rest or not yet, the figure lit, total lifted", async () => {
-		const o = await run({ view: "session" });
+		const o = await run({ verb: "list", sort: "newest" });
 		// Tuesday is a planned day: he may yet go.
 		expect(o.text).toBe("Nothing yet today. Saturday was legs, and a new squat best.");
 		expect(o.widgets[0]).toMatchObject({
@@ -109,11 +109,11 @@ describe("lifting: session", () => {
 		expect(grounded(o)).toEqual([]);
 		expect(cardGrounded(o)).toEqual([]);
 		// Monday is no planned day: a rest day.
-		expect((await run({ view: "session" }, testLoader({ today: "2026-12-14" }), "2026-12-14")).text).toBe("Rest day today. Saturday was legs, and a new squat best.");
+		expect((await run({ verb: "list", sort: "newest" }, testLoader({ today: "2026-12-14" }), "2026-12-14")).text).toBe("Rest day today. Saturday was legs, and a new squat best.");
 	});
 	test("live: just finished, with the total", async () => {
 		const o = await run(
-			{ view: "session" },
+			{ verb: "list", sort: "newest" },
 			answering({
 				session: {
 					day: TODAY,
@@ -138,15 +138,15 @@ describe("lifting: session", () => {
 		expect(JSON.parse(o.content).data.note).toContain("just finished");
 	});
 	test("empty, unreachable", async () => {
-		const empty = await run({ view: "session" }, testLoader({ today: TODAY, empty: ["hevy.session"] }));
+		const empty = await run({ verb: "list", sort: "newest" }, testLoader({ today: TODAY, empty: ["hevy.session"] }));
 		expect(empty.text).toBe("My gym log is empty right now.");
 		expect(empty.widgets).toEqual([]);
-		const down = await run({ view: "session" }, unreachable);
+		const down = await run({ verb: "list", sort: "newest" }, unreachable);
 		expect(down.ok).toBe(false);
 		expect(down.text).toBe("I can't reach my gym log right now.");
 	});
 	test("names lifts and its title to the model, never a time or an id", async () => {
-		const o = await run({ view: "session" });
+		const o = await run({ verb: "list", sort: "newest" });
 		expect(o.content).toContain("Squat (Barbell)");
 		expect(o.content).toContain("Leg day");
 		expect(o.content).not.toMatch(/T\d\d:\d\d|\bid\b/);
@@ -157,7 +157,7 @@ describe("lifting: session", () => {
 describe("lifting: lately", () => {
 	test("how the gym is going: the homepage's figure, four weeks day by day, planned days hit", async () => {
 		const calls: Calls = [];
-		const o = await run({ view: "lately" }, testLoader({ today: TODAY, calls }));
+		const o = await run({ verb: "stats", metric: "workouts", by: "day" }, testLoader({ today: TODAY, calls }));
 		expect(calls).toEqual([{ source: "hevy", tool: "lately", input: {} }]);
 		expect(o.text).toBe("12 of 15 planned days lately, and a new squat best.");
 		expect(o.widgets[0]).toMatchObject({
@@ -208,7 +208,7 @@ describe("lifting: lately", () => {
 	test("on plan: weeks running, and the region the heat sits in", async () => {
 		const day = (d: string, planned: boolean, trained: boolean) => ({ day: d, planned, trained });
 		const o = await run(
-			{ view: "lately" },
+			{ verb: "stats", metric: "workouts", by: "day" },
 			answering({
 				through: TODAY,
 				weeks: 2,
@@ -236,13 +236,13 @@ describe("lifting: lately", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("an empty log: said, no card; unreachable", async () => {
-		const o = await run({ view: "lately" }, testLoader({ today: TODAY, empty: ["hevy.lately"] }));
+		const o = await run({ verb: "stats", metric: "workouts", by: "day" }, testLoader({ today: TODAY, empty: ["hevy.lately"] }));
 		expect(o.text).toBe("My gym log is empty right now.");
 		expect(o.widgets).toEqual([]);
-		expect((await run({ view: "lately" }, unreachable)).ok).toBe(false);
+		expect((await run({ verb: "stats", metric: "workouts", by: "day" }, unreachable)).ok).toBe(false);
 	});
 	test("no word of soreness anywhere it answers", async () => {
-		const o = await run({ view: "lately" });
+		const o = await run({ verb: "stats", metric: "workouts", by: "day" });
 		expect(`${o.text} ${o.content} ${o.widgets.map((w) => w.text).join(" ")}`).not.toMatch(/sore|feeling it/i);
 	});
 });
@@ -252,7 +252,7 @@ describe("lifting: today", () => {
 		const calls: Calls = [];
 		// A Thursday: the stand-in hasn't saved today's yet.
 		const THU = "2026-12-17";
-		const o = await run({ view: "today" }, testLoader({ today: THU, calls }), THU);
+		const o = await run({ verb: "now" }, testLoader({ today: THU, calls }), THU);
 		expect(calls).toEqual([{ source: "hevy", tool: "session", input: { weekday: 4 } }]);
 		expect(o.text).toBe("Thursdays are usually Shoulders and abs.");
 		expect(o.widgets[0]).toMatchObject({
@@ -275,28 +275,28 @@ describe("lifting: today", () => {
 	});
 	test("today's saved: the session as now, live within the hour", async () => {
 		const today = { day: TODAY, title: "Leg day", endedMinutesAgo: 5, minutes: 41, exercises: 1, workSets: 4, volume: 9000, groups: [{ group: "quadriceps", sets: 4, role: "primary" }], lifts: [{ name: "Squat (Barbell)", sets: 4 }], best: null };
-		const o = await run({ view: "today" }, answering({ session: today }));
+		const o = await run({ verb: "now" }, answering({ session: today }));
 		expect(o.text).toBe("Just finished legs: 9,000 lb.");
 		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · today · leg day", live: { endedMinutesAgo: 5 }, stats: [{ label: "work sets", display: "4" }, { label: "time", display: "41 min" }] });
 	});
 	test("Sunday and Monday: a rest day, no card; a weekday he's never trained on, said", async () => {
 		for (const day of ["2026-12-13", "2026-12-14"]) {
-			const o = await run({ view: "today" }, testLoader({ today: day }), day);
+			const o = await run({ verb: "now" }, testLoader({ today: day }), day);
 			expect(o.text).toBe("Rest day today.");
 			expect(o.widgets).toEqual([]);
 		}
 		// The stand-in never trains on Fridays.
-		const fri = await run({ view: "today" }, testLoader({ today: "2026-12-18" }), "2026-12-18");
+		const fri = await run({ verb: "now" }, testLoader({ today: "2026-12-18" }), "2026-12-18");
 		expect(fri.text).toBe("I don't have a usual Friday workout yet.");
 		expect(fri.widgets).toEqual([]);
-		expect((await run({ view: "today" }, unreachable)).ok).toBe(false);
+		expect((await run({ verb: "now" }, unreachable)).ok).toBe(false);
 	});
 });
 
 describe("lifting: progress", () => {
 	test("one lift: the figure lit by its muscles, the estimated max, its line", async () => {
 		const calls: Calls = [];
-		const o = await run({ view: "progress", exercise: "bench" }, testLoader({ today: TODAY, calls }));
+		const o = await run({ verb: "find", query: "bench" }, testLoader({ today: TODAY, calls }));
 		expect(calls[0]).toEqual({ source: "hevy", tool: "progress", input: { exercise: "bench", weeks: 26 } });
 		expect(o.text).toBe("Estimated 225 lb, from 188 for 6.");
 		expect(o.widgets[0]).toMatchObject({
@@ -322,7 +322,7 @@ describe("lifting: progress", () => {
 		expect(labels(o).slice(0, 3)).toEqual(["what's your squat?", "what's your deadlift?", "how are your lifts going?"]);
 	});
 	test("no lift named: his main lifts as lines, each its gain", async () => {
-		const o = await run({ view: "progress" });
+		const o = await run({ verb: "stats", metric: "e1rm", by: "week" });
 		expect(o.text).toBe("Bench press is up the most, +30 lb.");
 		const d = o.widgets[0]!.data as { mode: string; title: string; series: { label: string; sub?: string; gain?: { display: string } }[] };
 		expect(o.widgets[0]!.kind).toBe("series");
@@ -339,7 +339,7 @@ describe("lifting: progress", () => {
 		expect(labels(o).slice(0, 3)).toEqual(["what's your bench?", "what's your squat?", "what's your deadlift?"]);
 	});
 	test("names resolve against his own lifts: the title first, then the words, then the most trained; ohp spelled out", async () => {
-		const one = async (exercise: string) => ((await run({ view: "progress", exercise })).widgets[0]!.data as { title: string }).title;
+		const one = async (exercise: string) => ((await run({ verb: "find", query: exercise })).widgets[0]!.data as { title: string }).title;
 		expect(await one("squat")).toBe("gym · squat");
 		expect(await one("Bench Press (Barbell)")).toBe("gym · bench press");
 		// "press": the most trained of the presses (bench, every week).
@@ -348,42 +348,46 @@ describe("lifting: progress", () => {
 		expect(await one("ohp")).toBe("gym · overhead press");
 	});
 	test("an unknown lift: said briefly, no card; empty; unreachable", async () => {
-		const o = await run({ view: "progress", exercise: "underwater basket weaving" });
+		const o = await run({ verb: "find", query: "underwater basket weaving" });
 		expect(o.text).toBe("I haven't done underwater basket weaving lately.");
 		expect(o.widgets).toEqual([]);
-		expect((await run({ view: "progress" }, testLoader({ today: TODAY, empty: ["hevy.progress"] }))).text).toBe("My gym log is empty right now.");
-		expect((await run({ view: "progress", exercise: "bench" }, unreachable)).ok).toBe(false);
+		expect((await run({ verb: "stats", metric: "e1rm", by: "week" }, testLoader({ today: TODAY, empty: ["hevy.progress"] }))).text).toBe("My gym log is empty right now.");
+		expect((await run({ verb: "find", query: "bench" }, unreachable)).ok).toBe(false);
 	});
 });
 
 describe("lifting: input", () => {
-	test("refused: a field the view doesn't take", async () => {
-		for (const bad of [
-			{ view: "lately", exercise: "bench" },
-			{ view: "today", by: "region" },
-			{ view: "session", weeks: 4 },
-			{ view: "progress", weeks: 4 },
-		]) {
-			const o = await run(bad);
-			expect(o.ok, JSON.stringify(bad)).toBe(false);
-			expect(o.refused, JSON.stringify(bad)).toBeString();
-		}
+	test("refused, for the model to fix: a split or span a metric doesn't take, more than one workout, a long name", () => {
+		const error = (tool: string, input: Record<string, unknown>) => (REGISTRY.use(tool, { source: "lifting", ...input }, TODAY) as { error: string }).error;
+		expect(error("stats", { metric: "workouts", by: "region" })).toBe('by: workouts answers "day", not "region"');
+		expect(error("stats", { metric: "e1rm", by: "week", period: "last_7_days" })).toBe('period: e1rm answers none, not "last_7_days"');
+		expect(error("list", { sort: "newest", limit: 2 })).toBe("limit: lifting answers 1, its newest workout, not 2");
+		expect(error("find", { query: "x".repeat(61) })).toBe("query: Too big: expected string to have <=60 characters");
 	});
-	test("not even a call: unknown views and fields", () => {
-		for (const bad of [{ view: "weeks" }, { view: "count" }, { view: "lately", extra: 1 }, { view: "lately", period: "this_week" }, { view: "session", ago: 31 }, { view: "focus", weeks: 8 }, { view: "progress", exercise: "x".repeat(61) }])
+	test("not even a call: unknown metrics and fields, a mix it doesn't answer", () => {
+		for (const bad of [
+			{ verb: "stats", metric: "weeks", by: "day" },
+			{ verb: "stats", metric: "workouts", by: "day", extra: 1 },
+			{ verb: "stats", metric: "workouts", by: "day", period: "this_week" },
+			{ verb: "stats", metric: "workouts", by: "region" },
+			{ verb: "list", sort: "newest", ago: 31 },
+			{ verb: "stats", metric: "focus", by: "group", period: "this_year" },
+			{ verb: "find", query: "x".repeat(61) },
+			{ view: "lately" },
+		])
 			expect(REGISTRY.call("lifting", bad, TODAY), JSON.stringify(bad)).toBeNull();
 	});
 	test("free questions, as typed", () => {
 		const ask = (q: string) => REGISTRY.suggestion(q, TODAY);
-		expect(ask("How's the gym going?")).toMatchObject({ id: "lifting.gym", calls: [{ name: "lifting", input: { view: "lately" } }] });
-		expect(ask("what's your bench?")).toMatchObject({ calls: [{ name: "lifting", input: { view: "progress", exercise: "bench" } }] });
-		expect(ask("what is your overhead press max")).toMatchObject({ calls: [{ name: "lifting", input: { view: "progress", exercise: "overhead press" } }] });
-		expect(ask("do you skip leg day?")).toMatchObject({ calls: [{ input: { view: "focus", by: "region" } }] });
+		expect(ask("How's the gym going?")).toMatchObject({ id: "lifting.gym", calls: [{ name: "lifting", input: { verb: "stats", metric: "workouts", by: "day" } }] });
+		expect(ask("what's your bench?")).toMatchObject({ calls: [{ name: "lifting", input: { verb: "find", query: "bench" } }] });
+		expect(ask("what is your overhead press max")).toMatchObject({ calls: [{ name: "lifting", input: { verb: "find", query: "overhead press" } }] });
+		expect(ask("do you skip leg day?")).toMatchObject({ calls: [{ input: { verb: "stats", metric: "focus", by: "region" } }] });
 		// Not a lift: the model's.
 		expect(ask("what's your name?")).toBeNull();
 		// Consistency is lately's; today's plan, today's.
-		expect(ask("how consistent have you been at the gym?")).toMatchObject({ calls: [{ name: "lifting", input: { view: "lately" } }] });
-		expect(ask("What are you doing at the gym today?")).toMatchObject({ calls: [{ name: "lifting", input: { view: "today" } }] });
-		expect(ask("what's your workout today?")).toMatchObject({ calls: [{ name: "lifting", input: { view: "today" } }] });
+		expect(ask("how consistent have you been at the gym?")).toMatchObject({ calls: [{ name: "lifting", input: { verb: "stats", metric: "workouts", by: "day" } }] });
+		expect(ask("What are you doing at the gym today?")).toMatchObject({ calls: [{ name: "lifting", input: { verb: "now" } }] });
+		expect(ask("what's your workout today?")).toMatchObject({ calls: [{ name: "lifting", input: { verb: "now" } }] });
 	});
 });

@@ -96,8 +96,8 @@ const feedUrl = () => {
 };
 /** The tool line each pushed moment's card is drawn under, as if asked. */
 const TOOL_LINES: Record<string, { name: string; args: Record<string, string> }> = {
-	workout: { name: "lifting", args: { view: "session" } },
-	release: { name: "code", args: { view: "releases" } },
+	workout: { name: "lifting", args: { verb: "list", sort: "newest" } },
+	release: { name: "code", args: { verb: "list", sort: "newest" } },
 };
 
 /** A pushed card's "just finished" line, or a release's "released 2 hours
