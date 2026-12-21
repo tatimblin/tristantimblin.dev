@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { bound, canonical, importKey, MAX_AGE_MS, MAX_BYTES, newCid, sign, turnRecord, verify } from "./transcript";
+import { b64url, bound, canonical, importKey, MAX_AGE_MS, MAX_BYTES, newCid, sign, turnRecord, unb64url, verify } from "./transcript";
 import { MAX_TURNS, type Transcript, type TranscriptTurn } from "@whois/chat-protocol/transcript";
 import { checkEvent } from "@whois/chat-protocol/events";
 
@@ -144,4 +144,16 @@ describe("bounds", () => {
 		const t = turnRecord("how far‮?", [], "Line one.\nLine\ttwo \u001b[31mred");
 		expect(t).toEqual({ q: "how far?", rounds: [], a: "Line one. Line two red" });
 	});
+});
+
+test("base64url: the same bytes as btoa's, unpadded, and back", () => {
+	const old = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+	for (let n = 0; n <= 40; n++) {
+		const b = crypto.getRandomValues(new Uint8Array(n));
+		const s = b64url(b.buffer as ArrayBuffer);
+		expect(s).toBe(old(b));
+		expect(unb64url(s)).toEqual(b);
+	}
+	expect(b64url(new Uint8Array([251, 255, 191]).buffer as ArrayBuffer)).toBe("-_-_");
+	expect(unb64url("not base64!")).toBeNull();
 });
