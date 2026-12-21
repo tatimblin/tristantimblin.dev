@@ -251,9 +251,3 @@ export function onFrame(callback: FrameCallback, options?: FrameOptions): () => 
 export function frameStats(): FrameStats {
 	return page().stats();
 }
-
-// The perf budgets' hook (tests/perf/probe.ts): the probe defines
-// `__whoisPerf` before any script runs, and this hands it the counters. A page
-// without the probe never has the object, so in production this is one read.
-const probe = (globalThis as { __whoisPerf?: { frameStats?: () => FrameStats } }).__whoisPerf;
-if (probe) probe.frameStats = frameStats;

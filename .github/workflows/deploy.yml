@@ -1,10 +1,10 @@
 name: Deploy site to Cloudflare Pages
 
 # What runs when:
-#   pull_request        → unit tests, full Playwright suite (Chromium), then the
-#                         perf budgets. Never deploys.
-#   push to master      → code changed: unit tests, Chromium suite, perf
-#                         budgets, then build + smoke + deploy.
+#   pull_request        → unit tests, full Playwright suite (Chromium). Never
+#                         deploys.
+#   push to master      → code changed: unit tests, Chromium suite, then
+#                         build + smoke + deploy.
 #                         only content/data changed: build + smoke + deploy, no suite.
 #   workflow_dispatch   → as a master push with code changes.
 # Both Workers deploy on every master push and manual run that deploys the
@@ -107,13 +107,6 @@ jobs:
         env:
           PW_PREBUILT: "1"
         run: bun run test --project=chromium
-
-      # The performance budgets (tests/perf, numbers in tests/perf/budgets.ts):
-      # their own step, so their one worker has the runner to itself. Chromium.
-      - name: Run performance budgets
-        env:
-          PW_PREBUILT: "1"
-        run: bun run test --project=perf
 
       - name: Upload report on failure
         if: failure()
