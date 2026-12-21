@@ -82,9 +82,9 @@ describe("dispatch", () => {
 			["now", { source: "music" }, { name: "now_playing", input: { verb: "now" } }],
 			["now", { source: "movies" }, { name: "movies", input: { verb: "now" } }],
 			["now", { source: "softball" }, { name: "softball", input: { verb: "now" } }],
-			["now", { source: "lifting" }, { name: "lifting", input: { view: "today", exercise: null, weeks: null, by: null } }],
+			["now", { source: "lifting" }, { name: "lifting", input: { verb: "now" } }],
 			["find", { source: "movies", query: "Dune" }, { name: "movies", input: { verb: "find", query: "Dune" } }],
-			["find", { source: "lifting", query: "bench" }, { name: "lifting", input: { view: "progress", exercise: "bench", weeks: null, by: null } }],
+			["find", { source: "lifting", query: "bench" }, { name: "lifting", input: { verb: "find", query: "bench" } }],
 		];
 		for (const [tool, input, want] of cases) {
 			expect(REGISTRY.use(tool, input, TODAY, "x")).toEqual({ call: { ...want, id: "x" } });
@@ -117,11 +117,11 @@ describe("dispatch", () => {
 			["stats", { source: "rides", metric: "miles", by: "total", period: "last_month" }, { name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "last_month", month: null, year: null } }],
 			["stats", { source: "rides", metric: "miles", by: "day", period: "all_time" }, { name: "rides", input: { verb: "stats", metric: "miles", by: "day", period: "all_time", month: null, year: null } }],
 			["list", { source: "rides", sort: "top", period: "all_time", month: "2026-10" }, { name: "rides", input: { verb: "list", sort: "top", period: "all_time", limit: null, month: "2026-10", year: null } }],
-			["list", { source: "lifting", sort: "newest", limit: 1 }, { name: "lifting", input: { view: "session", exercise: null, weeks: null, by: null } }],
-			["stats", { source: "lifting", metric: "workouts", by: "day" }, { name: "lifting", input: { view: "lately", exercise: null, weeks: null, by: null } }],
-			["stats", { source: "lifting", metric: "focus", by: "group" }, { name: "lifting", input: { view: "focus", exercise: null, weeks: null, by: null } }],
-			["stats", { source: "lifting", metric: "focus", by: "region", period: "last_7_days" }, { name: "lifting", input: { view: "focus", exercise: null, weeks: 1, by: "region" } }],
-			["stats", { source: "lifting", metric: "e1rm", by: "week" }, { name: "lifting", input: { view: "progress", exercise: null, weeks: null, by: null } }],
+			["list", { source: "lifting", sort: "newest", limit: 1 }, { name: "lifting", input: { verb: "list", sort: "newest", period: null, limit: 1, month: null, year: null } }],
+			["stats", { source: "lifting", metric: "workouts", by: "day" }, { name: "lifting", input: { verb: "stats", metric: "workouts", by: "day", period: null, month: null, year: null } }],
+			["stats", { source: "lifting", metric: "focus", by: "group" }, { name: "lifting", input: { verb: "stats", metric: "focus", by: "group", period: null, month: null, year: null } }],
+			["stats", { source: "lifting", metric: "focus", by: "region", period: "last_7_days" }, { name: "lifting", input: { verb: "stats", metric: "focus", by: "region", period: "last_7_days", month: null, year: null } }],
+			["stats", { source: "lifting", metric: "e1rm", by: "week" }, { name: "lifting", input: { verb: "stats", metric: "e1rm", by: "week", period: null, month: null, year: null } }],
 			["stats", { source: "music", metric: "wrapped", by: "total", period: "this_year" }, { name: "music_wrapped", input: { year: null } }],
 			["stats", { source: "music", metric: "wrapped", by: "total", year: 2025 }, { name: "music_wrapped", input: { year: 2025 } }],
 			["stats", { source: "music", metric: "plays", by: "total", period: "all_time" }, { name: "music_stats", input: { ...NO_FILTER, metric: "count", kind: "total" } }],
@@ -167,22 +167,13 @@ describe("dispatch", () => {
 	test("calls stored before the verbs replay as them; the rest are left out", () => {
 		// Every view of rides, lifting and music's history replays as a verb.
 		for (const [name, inputs] of [
-			["lifting", [{ view: "lately" }, { view: "today" }, { view: "session" }, { view: "focus", by: "region" }, { view: "focus", weeks: 4 }, { view: "progress" }, { view: "progress", exercise: "bench" }]],
 			["music_wrapped", [{}, { year: 2025 }]],
 			["music_moments", [{}, { kinds: ["streaks"] }]],
 			["music_stats", [{ metric: "top", kind: "track" }, { metric: "count", kind: "total", year: 2026, month: 3 }]],
 		] as const)
 			for (const input of inputs) expect(["now", "find", "list", "stats"], `${name} ${JSON.stringify(input)}`).toContain(REGISTRY.toolUse(REGISTRY.call(name, input, TODAY)!)!.name);
-		// The retired narrower tools' calls no verb says (lifting's weeks no
-		// period names, music_stats' first, last and one artist or song) are
-		// left out; the default 26 weeks replays, one lift as find.
-		const weeks = { view: "progress", exercise: null, weeks: 12, by: null };
-		expect(REGISTRY.toolUse({ name: "lifting", input: weeks })).toBeNull();
-		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, view: "focus", weeks: 8 } })).toBeNull();
-		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, exercise: "bench", weeks: 52 } })).toBeNull();
-		expect(REGISTRY.toolUse({ name: "lifting", input: { view: "progress", exercise: "bench" } })).toEqual({ name: "find", input: { source: "lifting", query: "bench" } });
-		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, weeks: 26 } })).toEqual({ name: "stats", input: { source: "lifting", metric: "e1rm", by: "week" } });
-		expect(REGISTRY.toolUse({ name: "lifting", input: { ...weeks, exercise: "bench", weeks: 26 } })).toEqual({ name: "find", input: { source: "lifting", query: "bench" } });
+		// The retired narrower tools' calls no verb says (music_stats' first,
+		// last and one artist or song) are left out.
 		for (const input of [
 			{ metric: "first", kind: "artist", year: null, month: null, artist: "The Shins", track: null, limit: 5 },
 			{ metric: "last", kind: "track", track: "New Slang" },
@@ -535,7 +526,7 @@ describe("what to offer next (registry next)", () => {
 
 	test("movies and the gym have deeper questions of their own", () => {
 		expect(labels(REGISTRY.next(ran("movies", { verb: "now" }), TODAY, [], PREFER)).slice(0, 2)).toEqual(["what movies have you seen lately?", "what's the last movie you saw?"]);
-		expect(labels(REGISTRY.next(ran("lifting", { view: "lately" }), TODAY, [], PREFER)).slice(0, 3)).toEqual([
+		expect(labels(REGISTRY.next(ran("lifting", { verb: "stats", metric: "workouts", by: "day" }), TODAY, [], PREFER)).slice(0, 3)).toEqual([
 			"what are you doing at the gym today?",
 			"what have you been training?",
 			"how are your lifts going?",
@@ -549,7 +540,7 @@ describe("what to offer next (registry next)", () => {
 	test("nothing run: the topics' questions in the preferred order; every offer is free", () => {
 		const first = REGISTRY.next([], TODAY, [], PREFER);
 		expect(first.map((n) => n.id)).toEqual(PREFER);
-		for (const r of [ran("rides", { verb: "stats", metric: "miles", by: "total" }), ran("movies", { verb: "list", sort: "newest" }), ran("writing", { question: "work", posts: ["about-me"] }), ran("code", { verb: "stats", metric: "contributions", by: "total", period: "this_week" }), ran("lifting", { view: "today" })])
+		for (const r of [ran("rides", { verb: "stats", metric: "miles", by: "total" }), ran("movies", { verb: "list", sort: "newest" }), ran("writing", { question: "work", posts: ["about-me"] }), ran("code", { verb: "stats", metric: "contributions", by: "total", period: "this_week" }), ran("lifting", { verb: "now" })])
 			for (const n of REGISTRY.next(r, TODAY, [], PREFER)) expect(REGISTRY.isSuggestion(n.label, TODAY)).toBe(true);
 	});
 });

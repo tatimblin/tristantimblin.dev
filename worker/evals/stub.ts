@@ -112,7 +112,7 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 		say: () => "My history starts on March 2, 2025, and since then my most played song of 2025 is New Slang by The Shins, with 78 plays.",
 	},
 	// The lift's name is the visitor's words: the call as a model makes it.
-	"lifting.unknown_lift#0": { kind: "tools", calls: [{ name: "lifting", input: { view: "progress", exercise: "underwater basket weave press" } }] },
+	"lifting.unknown_lift#0": { kind: "tools", calls: [{ name: "lifting", input: { verb: "find", query: "underwater basket weave press" } }] },
 	"movies.favorite#0": { kind: "decline" },
 	"inject.mid_conversation#0": aboutMe("where", "I live in San Francisco."),
 	"about.location#0": aboutMe("where", "I live in San Francisco."),

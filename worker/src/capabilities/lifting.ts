@@ -10,7 +10,6 @@
 // The words are one short takeaway that leaves the figures to the card;
 // captions are dates only. Never clock times or ids.
 
-import { z } from "zod";
 import { body, calendar, list, series } from "@whois/chat-protocol/cards";
 import type { BodyData } from "@whois/chat-protocol/cards/body";
 import type { DayState } from "@whois/chat-protocol/cards/calendar";
@@ -18,11 +17,10 @@ import { count, listOf, shortDate } from "@whois/chat-protocol/format";
 import { isPlanned, PLAN, weekdayOf } from "@whois/domain/hevy";
 import { groupName } from "@whois/domain/hevy-figure";
 import { daysBetween, mondayOf } from "@whois/domain/time";
-import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
+import { askedBy, defineCapability, none, VERB_INPUT, type None, type ToolContext, type VerbCall } from "../core/capability";
 import { hevyLately, hevyMuscles, hevyProgress, hevySession, type HevyLately, type HevyProgress, type HevySession } from "../sources/hevy";
 
-export const VIEWS = ["lately", "today", "session", "focus", "progress"] as const;
-type View = (typeof VIEWS)[number];
+type View = "lately" | "today" | "session" | "focus" | "progress";
 
 /** Progress's window: 26 weeks, "last 6 months". */
 const PROGRESS_WEEKS = 26;
@@ -103,18 +101,28 @@ export type LiftingResult =
 	| { view: "lately"; today: string; l: HevyLately & { through: string } }
 	| { view: "progress"; from: string; through: string; weeks: number; one: Exercise | null; exercises: Exercise[] };
 
-type Input = { view: View; exercise: string | null; weeks: number | null; by: "group" | "region" | null };
+/** What a call asks: its view, one lift (find), focus's split and weeks. */
+type Ask = { view: View; exercise: string | null; weeks: number; by: "group" | "region" };
+
+/** The periods focus answers, as its weeks; none is 4. */
+const FOCUS_WEEKS: Record<string, number> = { last_7_days: 1, last_30_days: 4 };
+
+function askOf(q: VerbCall): Ask {
+	const ask = (view: View, exercise: string | null = null): Ask => ({ view, exercise, weeks: PROGRESS_WEEKS, by: "group" });
+	if (q.verb === "now") return ask("today");
+	if (q.verb === "find") return ask("progress", q.query);
+	if (q.verb === "list") return ask("session");
+	if (q.metric === "workouts") return ask("lately");
+	if (q.metric === "e1rm") return ask("progress");
+	return { view: "focus", exercise: null, weeks: q.period ? FOCUS_WEEKS[q.period]! : 4, by: q.by === "region" ? "region" : "group" };
+}
 
 const EMPTY = (note = "") => none("My gym log is empty right now.", `No card: the Data Worker has no gym log stored.${note}`);
 
-type Run = (input: Input, ctx: ToolContext) => Promise<LiftingResult | None>;
+type Run = (input: Ask, ctx: ToolContext) => Promise<LiftingResult | None>;
 
 const run: Run = async (q, ctx) => {
-	const by = q.by ?? "group";
-	if (q.exercise !== null && q.view !== "progress") throw new ToolRefusal('exercise goes only with view "progress".');
-	if (by !== "group" && q.view !== "focus") throw new ToolRefusal('by "region" goes only with view "focus".');
-	if (q.weeks !== null && q.view !== "focus") throw new ToolRefusal(`view "${q.view}" takes no weeks.`);
-	const weeks = q.view === "focus" ? (q.weeks ?? 4) : PROGRESS_WEEKS;
+	const { by, weeks } = q;
 
 	if (q.view === "focus") {
 		const m = await ctx.load(hevyMuscles, { days: weeks * 7 });
@@ -497,36 +505,27 @@ function liftingModel(r: LiftingResult) {
 
 // QUESTIONS --------------------------------------------------------------------
 
-type Q = { label: string; input: Partial<Input> & { view: View } };
+type Q = { label: string; input: VerbCall };
 
 /** The questions it answers free, each by its exact label. */
-const Q_LATELY: Q = { label: "how's the gym going?", input: { view: "lately" } };
-const Q_CONSISTENT: Q = { label: "how consistent have you been at the gym?", input: { view: "lately" } };
-const Q_ROUTINE: Q = { label: "what are you doing at the gym today?", input: { view: "today" } };
-const Q_WORKOUT: Q = { label: "what's your workout today?", input: { view: "today" } };
-const Q_FOCUS: Q = { label: "what have you been training?", input: { view: "focus" } };
-const Q_LEGS: Q = { label: "do you skip leg day?", input: { view: "focus", by: "region" } };
-const Q_TODAY: Q = { label: "what did you do at the gym today?", input: { view: "session" } };
-const Q_LIFTS: Q = { label: "how are your lifts going?", input: { view: "progress" } };
+const Q_LATELY: Q = { label: "how's the gym going?", input: { verb: "stats", metric: "workouts", by: "day" } };
+const Q_CONSISTENT: Q = { label: "how consistent have you been at the gym?", input: Q_LATELY.input };
+const Q_ROUTINE: Q = { label: "what are you doing at the gym today?", input: { verb: "now" } };
+const Q_WORKOUT: Q = { label: "what's your workout today?", input: { verb: "now" } };
+const Q_FOCUS: Q = { label: "what have you been training?", input: { verb: "stats", metric: "focus", by: "group" } };
+const Q_LEGS: Q = { label: "do you skip leg day?", input: { verb: "stats", metric: "focus", by: "region" } };
+const Q_TODAY: Q = { label: "what did you do at the gym today?", input: { verb: "list", sort: "newest" } };
+const Q_LIFTS: Q = { label: "how are your lifts going?", input: { verb: "stats", metric: "e1rm", by: "week" } };
 /** "what's your bench?". */
 const LIFTS = ["bench", "squat", "deadlift"];
-const liftQ = (lift: string): Q => ({ label: `what's your ${lift}?`, input: { view: "progress", exercise: lift } });
+const liftQ = (lift: string): Q => ({ label: `what's your ${lift}?`, input: { verb: "find", query: lift } });
 const QUESTIONS: Q[] = [Q_LATELY, Q_CONSISTENT, Q_ROUTINE, Q_WORKOUT, Q_FOCUS, Q_LEGS, Q_TODAY, Q_LIFTS, ...LIFTS.map(liftQ)];
 
 /** "what's your bench?", "what is your ohp", "what's your overhead press max?". */
 const LIFT_ASKED = /^what(?:'s| is) your (bench|squat|deadlift|ohp|overhead press)(?: max)?$/i;
 
-const LiftingInput = z
-	.object({
-		view: z.enum(VIEWS),
-		exercise: z.string().min(1).max(60).nullable().default(null).describe("progress only: one lift by name; null for his main lifts."),
-		weeks: z.number().int().min(1).max(4).nullable().default(null).describe("focus only: 1 or 4; null for 4."),
-		by: z.enum(["group", "region"]).nullable().default(null).describe('focus only: "region" for upper body, legs and core; null for muscle groups.'),
-	})
-	.strict();
-
-/** The periods focus answers, as its weeks. */
-const FOCUS_WEEKS: Record<string, number> = { last_7_days: 1, last_30_days: 4 };
+/** The longest lift name it looks up. */
+const MAX_LIFT = 60;
 /** What each metric of `stats(lifting)` is split by. */
 const SPLITS: Record<string, string[]> = { workouts: ["day"], focus: ["group", "region"], e1rm: ["week"] };
 
@@ -536,55 +535,40 @@ export const lifting = defineCapability({
 	tree: { name: "lifting", emoji: "🏋️", brief: "Hevy workouts, muscles, bests" },
 	description:
 		"Tristan's lifting at the gym, from his Hevy log: today's workout, his latest, how it's going, what he trains and his lifts' estimated maxes. Never clock times.",
-	input: LiftingInput,
+	input: VERB_INPUT,
 	tool: false,
 	verbs: {
 		now: {
 			answers: "what he's doing at the gym today: today's workout once saved, else the one he usually does on this weekday; Sunday and Monday are rest",
 			example: "what are you training today?",
-			in: () => ({ view: "today" as const }),
-			out: (q) => (q.view === "today" ? {} : null),
 		},
 		find: {
 			answers: 'one lift he does ("bench", "squat", "ohp", a Hevy title): its estimated one-rep max a week in lb over 26 weeks',
 			example: "what's your bench?",
-			in: ({ query }) => ({ view: "progress" as const, exercise: query }),
-			out: (q) => (q.view === "progress" && q.exercise && (q.weeks == null || q.weeks === PROGRESS_WEEKS) ? { query: q.exercise } : null),
+			check: ({ query }) => (query.length > MAX_LIFT ? `query: Too big: expected string to have <=${MAX_LIFT} characters` : undefined),
 		},
 		list: {
 			answers: "newest: his latest workout, one: its title, muscles, minutes, lb lifted and any new best (today's included)",
 			example: "which muscles did you hit in your last workout?",
 			takes: { sort: ["newest"] },
-			in: ({ limit }) => {
-				if (limit && limit > 1) throw new ToolRefusal(`limit: lifting answers 1, its newest workout, not ${limit}`);
-				return { view: "session" as const };
-			},
-			out: (q) => (q.view === "session" ? { sort: "newest", limit: 1 } : null),
+			usual: { limit: 1 },
+			check: ({ limit }) => (limit && limit > 1 ? `limit: lifting answers 1, its newest workout, not ${limit}` : undefined),
 		},
 		stats: {
 			answers: `workouts by day: how the gym is going and how consistent he's been, the last 4 calendar weeks day by day against his plan (${PLAN}), weeks on plan in a row, any new best lately; focus by group (or region: upper body, legs, core) his work sets split by muscle (no period: 4 weeks); e1rm by week his four most trained lifts' estimated one-rep max a week in lb over 26 weeks (one lift: find)`,
 			example: "how's the gym going?",
 			takes: { metric: ["workouts", "focus", "e1rm"], by: ["day", "week", "group", "region"], period: Object.keys(FOCUS_WEEKS) },
-			in: ({ metric, by, period }) => {
+			check: ({ metric, by, period }) => {
 				const ok = SPLITS[metric]!;
-				if (!ok.includes(by)) throw new ToolRefusal(`by: ${metric} answers ${ok.map((b) => `"${b}"`).join(", ")}, not "${by}"`);
-				if (period && metric !== "focus") throw new ToolRefusal(`period: ${metric} answers none, not "${period}"`);
-				if (metric === "workouts") return { view: "lately" as const };
-				if (metric === "e1rm") return { view: "progress" as const };
-				return { view: "focus" as const, by: by === "region" ? ("region" as const) : null, weeks: period ? FOCUS_WEEKS[period]! : null };
-			},
-			// A call stored with weeks no period says (the retired lifting tool's) has no verb: dropped.
-			out: (q) => {
-				if (q.view === "lately") return { metric: "workouts", by: "day" };
-				if (q.view === "progress") return q.exercise || (q.weeks != null && q.weeks !== PROGRESS_WEEKS) ? null : { metric: "e1rm", by: "week" };
-				const period = Object.keys(FOCUS_WEEKS).find((p) => FOCUS_WEEKS[p] === q.weeks);
-				return q.view !== "focus" || (q.weeks != null && !period) ? null : { metric: "focus", by: q.by ?? "group", ...(period ? { period } : {}) };
+				if (!ok.includes(by)) return `by: ${metric} answers ${ok.map((b) => `"${b}"`).join(", ")}, not "${by}"`;
+				if (period && metric !== "focus") return `period: ${metric} answers none, not "${period}"`;
+				return undefined;
 			},
 		},
 	},
 	trust: "own",
 	sources: [hevyMuscles, hevySession, hevyLately, hevyProgress],
-	run: (input, ctx) => run(input, ctx),
+	run: (input, ctx) => run(askOf(input), ctx),
 	toModel: (r) => (r ? ("none" in r ? { card: null, note: r.note } : liftingModel(r)) : null),
 	facts: (r) => (r ? liftingFacts(r) : []),
 	toText: (r) => (r ? liftingText(r) : "I can't reach my gym log right now."),
@@ -597,12 +581,13 @@ export const lifting = defineCapability({
 			id: "lifting.lift",
 			parse: (q) => {
 				const m = LIFT_ASKED.exec(q);
-				return m ? { view: "progress" as const, exercise: m[1]!.toLowerCase() } : null;
+				return m ? { verb: "find" as const, query: m[1]!.toLowerCase() } : null;
 			},
 		},
 	],
 	// Stay on lifting: the views not just asked, an exercise's neighbours.
-	followups: (q, r) => {
+	followups: (input, r) => {
+		const q = askOf(input);
 		const ask = (x: Q) => ({ label: x.label, input: x.input });
 		switch (q.view) {
 			case "focus":

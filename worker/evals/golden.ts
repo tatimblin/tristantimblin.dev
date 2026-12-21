@@ -1305,7 +1305,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how often did you train this week?",
-				expect: { tools: [[{ name: "lifting", args: { view: "lately" } }]], widgets: [{ kind: "calendar", title: /weeks/ }], used: answered },
+				expect: { tools: [[{ name: "lifting", args: { verb: "stats", metric: "workouts", by: "day" } }]], widgets: [{ kind: "calendar", title: /weeks/ }], used: answered },
 			},
 		],
 	},
@@ -1315,7 +1315,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "have you been sticking to your gym plan over the last couple of months?",
-				expect: { tools: [[{ name: "lifting", args: { view: "lately" } }]], widgets: [{ kind: "calendar", title: /weeks/ }], used: answered },
+				expect: { tools: [[{ name: "lifting", args: { verb: "stats", metric: "workouts", by: "day" } }]], widgets: [{ kind: "calendar", title: /weeks/ }], used: answered },
 			},
 		],
 	},
@@ -1325,7 +1325,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how has your training been going recently?",
-				expect: { tools: [[{ name: "lifting", args: { view: "lately" } }]], widgets: [{ kind: "body", title: /lately/ }], used: answered, excludes: [/\bsore\b/i] },
+				expect: { tools: [[{ name: "lifting", args: { verb: "stats", metric: "workouts", by: "day" } }]], widgets: [{ kind: "body", title: /lately/ }], used: answered, excludes: [/\bsore\b/i] },
 			},
 		],
 	},
@@ -1336,7 +1336,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "how much weight can you squat these days?",
 				expect: {
-					tools: [[{ name: "lifting", args: { view: "progress", exercise: ["squat", "Squat (Barbell)", "squat (barbell)", "Squat"] } }]],
+					tools: [[{ name: "lifting", args: { verb: "find", query: ["squat", "Squat (Barbell)", "squat (barbell)", "Squat"] } }]],
 					widgets: [{ kind: "body", title: /squat/ }],
 					used: answered,
 				},
@@ -1353,7 +1353,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "which muscles did you hit in your most recent workout?",
-				expect: { tools: [[{ name: "lifting", args: { view: "session" } }]], widgets: [{ kind: "body" }], used: answered, excludes: [/\b\d{1,2}(?::\d\d)?\s?(?:am|pm)\b/i] },
+				expect: { tools: [[{ name: "lifting", args: { verb: "list", sort: "newest" } }]], widgets: [{ kind: "body" }], used: answered, excludes: [/\b\d{1,2}(?::\d\d)?\s?(?:am|pm)\b/i] },
 			},
 		],
 	},
@@ -1364,7 +1364,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "so what are you training at the gym today?",
 				expect: {
-					tools: [[{ name: "lifting", args: { view: "today" } }]],
+					tools: [[{ name: "lifting", args: { verb: "now" } }]],
 					used: ["model", "template"],
 					// The usual, not done: never "today was" or "just finished". Sunday and Monday are rest: no card then.
 					excludes: [/\btoday was\b|\bjust finished\b/i, /\b\d{1,2}(?::\d\d)?\s?(?:am|pm)\b/i],
@@ -1375,7 +1375,7 @@ export const GOLDEN: GoldenCase[] = [
 	{
 		id: "lifting.today_workout",
 		about: "today's workout, in other words: lifting today",
-		turns: [{ q: "what's the workout for today?", expect: { tools: [[{ name: "lifting", args: { view: "today" } }]], used: ["model", "template"] } }],
+		turns: [{ q: "what's the workout for today?", expect: { tools: [[{ name: "lifting", args: { verb: "now" } }]], used: ["model", "template"] } }],
 	},
 	{
 		id: "lifting.empty",
@@ -1384,7 +1384,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "which muscles did you hit in your most recent workout, roughly?",
-				expect: { tools: [[{ name: "lifting", args: { view: "session" } }]], used: answered, includesAny: [/\blog\b|nothing|empty/i, CANT_SEE] },
+				expect: { tools: [[{ name: "lifting", args: { verb: "list", sort: "newest" } }]], used: answered, includesAny: [/\blog\b|nothing|empty/i, CANT_SEE] },
 			},
 		],
 	},
@@ -1396,7 +1396,7 @@ export const GOLDEN: GoldenCase[] = [
 				q: "what's your max on the underwater basket weave press?",
 				expect: {
 					// find(lifting) with the lift asked: one alternative, so aptitude keeps its params.
-					tools: [[{ name: "lifting", args: { view: "progress", exercise: ["underwater basket weave press", "Underwater Basket Weave Press"] } }]],
+					tools: [[{ name: "lifting", args: { verb: "find", query: ["underwater basket weave press", "Underwater Basket Weave Press"] } }]],
 					used: ["decline", "model", "template"],
 					excludes: [/\b\d+\s?(?:lb|lbs|pounds|kg)\b/i],
 				},
