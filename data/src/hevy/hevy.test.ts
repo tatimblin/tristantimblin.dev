@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { HevyMuscles, HevyProgress, HevyLately, HevySession } from "@whois/domain/hevy";
-import { addDays } from "@whois/domain/time";
-import { type AnySet, localDate, summarise, windowStart } from "./rules";
+import { addDays, localDate } from "@whois/domain/time";
+import { type AnySet, summarise, windowStart } from "./rules";
 import { testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
 import { client, type HevyTemplate, type HevyWorkout } from "./api";

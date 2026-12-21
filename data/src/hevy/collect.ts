@@ -13,12 +13,12 @@
 // - The username and profile URL (the card links to them) are read once.
 // - Everything a delivery writes is one D1 batch: all of it or none.
 
-import { localDate } from "./rules";
+import { localDate } from "@whois/domain/time";
 import { chunks, type DB, type Statement } from "../db";
 import { type Client, type HevyTemplate, type HevyWorkout, TEMPLATE_PAGE_SIZE } from "./api";
 
 /** "YYYY-MM-DD" in Pacific time, the day the card is built on. */
-export const dayOf = (now: number) => localDate(new Date(now * 1000).toISOString());
+export const dayOf = (now: number) => localDate(new Date(now * 1000));
 
 /** Templates from the bulk list, page by page, until every id in `wanted` is
  *  on a page read or the pages run out. */

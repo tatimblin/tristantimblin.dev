@@ -4,10 +4,10 @@
 // `session`), in lb. `session` says one in its first hour as how long ago,
 // never the clock. No ids, times of day or individual sets. The clock is ctx.now.
 
-import { addDays, mondayOf } from "@whois/domain/time";
+import { addDays, localDate, mondayOf } from "@whois/domain/time";
 import { isPlanned, weekdayOf } from "@whois/domain/hevy";
 import { FIGURE_GROUPS, heatLevel, layerOpacity } from "@whois/domain/hevy-figure";
-import { credit, estimatedMax, HEAT_WINDOW_DAYS, lastDay, localDate, muscleHeat, WEEK_DAYS } from "./rules";
+import { credit, estimatedMax, HEAT_WINDOW_DAYS, lastDay, muscleHeat, WEEK_DAYS } from "./rules";
 import type { DB } from "../db";
 import type { HevyTemplate, HevyWorkout } from "./api";
 import { BadInput, type Ctx, wholeNumber } from "../source";

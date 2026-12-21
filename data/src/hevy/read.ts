@@ -1,8 +1,8 @@
 // D1's rows back into the shapes rules.ts takes (Hevy's own), so
 // the snapshot and the tools run the same pure code the nightly Action did.
 
-import { addDays } from "@whois/domain/time";
-import { localDate, summarise, windowStart } from "./rules";
+import { addDays, localDate } from "@whois/domain/time";
+import { summarise, windowStart } from "./rules";
 import type { DB } from "../db";
 import type { HevySet, HevyTemplate, HevyWorkout } from "./api";
 import { dayOf } from "./collect";
