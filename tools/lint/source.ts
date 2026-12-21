@@ -1,13 +1,14 @@
 /** What the lint tests read: the repo's source files, and the CSS in them. */
+import { globSync } from "node:fs";
 import { join } from "node:path";
 
-const ROOT = join(import.meta.dir, "..", "..");
+const ROOT = join(import.meta.dirname, "..", "..");
 
 /** Each file under `dirs` (relative to the repo) matching `pattern`, as an
  *  absolute path; dot-folders, node_modules and dist skipped. */
 export const files = (dirs: string[], pattern: string): string[] =>
 	dirs.flatMap((dir) =>
-		[...new Bun.Glob(pattern).scanSync(join(ROOT, dir))]
+		globSync(pattern, { cwd: join(ROOT, dir) })
 			.filter((p) => !/(^|\/)(node_modules|dist)\//.test(p))
 			.map((p) => join(ROOT, dir, p)),
 	);
