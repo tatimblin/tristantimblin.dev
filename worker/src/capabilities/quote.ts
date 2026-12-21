@@ -1,4 +1,4 @@
-// Showing Tristan's posts as one card (writing@1): the third tool of the
+// Showing Tristan's posts as one card (entries@1): the third tool of the
 // posts topic (`partOf`). The model picks up to five posts, each by slug,
 // each with or without a line of it, and they become one card: a row a
 // post, its title and month, and the line (with the sentence after it)
@@ -31,7 +31,7 @@ import { postsIndex, postUrl } from "../sources/posts";
 import type { WritingResult } from "../sources/posts-search";
 import { matchQuote } from "../sources/posts-quote";
 import { POSTS_HOME, postRow } from "./posts";
-import { writing as writingCard } from "@whois/chat-protocol/cards";
+import { entries } from "@whois/chat-protocol/cards";
 import { INTRO, sectionOf, TXT_SLUGS } from "./writing";
 
 /** The most rows a call shows. */
@@ -164,7 +164,7 @@ export const quote = defineCapability({
 		r && r.quotes.length
 			? r.quotes.map((q) => (q.line ? `In "${q.entry.title}" I wrote: "${q.line.text}"` : `"${q.entry.title}" (${longDate(q.entry.date)}).`)).join(" ")
 			: "I can't reach my posts right now.",
-	toWidget: (r) => (r && r.quotes.length ? writingCard.make({ name: "posts", title: "writing", rows: r.quotes.map((q) => postRow(q.entry, q.line)) }) : null),
+	toWidget: (r) => (r && r.quotes.length ? entries.make({ name: "posts", title: "writing", rows: r.quotes.map((q) => postRow(q.entry, q.line)) }) : null),
 	suggestions: [],
 	followups: () => ["posts.latest"],
 });

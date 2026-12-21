@@ -20,6 +20,9 @@ export const sentences = (parts: string[]) => parts.map((w) => (/[.!?…]["'”�
 /** Only absolute https links are drawn: the protocol's rule. */
 export const safeHref = (href: string | undefined) => (isHttpsUrl(href) ? href : undefined);
 
+/** A link to this site (a post, a demo): it opens in the same tab. */
+export const onSite = (href: string) => /^https:\/\/(?:www\.)?tristantimblin\.dev(?:[/?#]|$)/.test(href);
+
 /** `text` as the words and spaces it's typed in, so a paragraph appears a
  *  word at a time: "I rode 4 mi" → ["I", " ", "rode", " ", "4", " ", "mi"]. */
 export const typingChunks = (text: string) => text.split(/(\s+)/).filter(Boolean);

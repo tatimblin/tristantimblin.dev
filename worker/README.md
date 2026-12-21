@@ -104,7 +104,7 @@ call goes to the one that takes its values.
   sentences, from a post read this turn or earlier in the conversation; a
   quote that isn't is refused with the reason (an `is_error` result, the
   model may fix it: a turn that calls writing or quote has one more round).
-  They draw as one `writing@1` card, a row a quote: the post, linked to the
+  They draw as one `entries@1` card, a row a quote: the post, linked to the
   passage, with the line. On the chat a click moves to the post
   as a sheet over the chat, the line highlighted (`src/chat/sheet.ts`);
   Back returns to the chat as it was left (`src/chat/page.ts`). Anything a

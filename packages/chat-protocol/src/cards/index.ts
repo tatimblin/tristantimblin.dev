@@ -17,14 +17,13 @@ import { theme } from "./theme";
 import { topics } from "./topics";
 import { track } from "./track";
 import { wrapped } from "./wrapped";
-import { writing } from "./writing";
 
-export { body, calendar, entries, film, list, series, stat, tally, theme, topics, track, wrapped, writing };
+export { body, calendar, entries, film, list, series, stat, tally, theme, topics, track, wrapped };
 export type { DefinedCard, Widget } from "./define";
 
 export const CARDS: ReadonlyMap<string, DefinedCard> = (() => {
 	const m = new Map<string, DefinedCard>();
-	for (const w of [stat, list, tally, film, theme, track, wrapped, series, body, calendar, writing, entries, topics] as DefinedCard[]) {
+	for (const w of [stat, list, tally, film, theme, track, wrapped, series, body, calendar, entries, topics] as DefinedCard[]) {
 		if (m.has(w.key)) throw new Error(`duplicate widget ${w.key}`);
 		m.set(w.key, w);
 	}

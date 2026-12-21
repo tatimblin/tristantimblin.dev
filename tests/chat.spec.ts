@@ -1100,14 +1100,14 @@ test.describe("the chat (/)", () => {
 		const WRITING_CARD = {
 			name: "posts",
 			title: "writing",
-			rows: [{ title: POST, date: "2026-10-13", href: "https://tristantimblin.dev/txt/subhumans/#how-its-built", slug: "subhumans", anchor: "how-its-built", line: LINE }],
+			rows: [{ title: POST, lead: "Oct 2026", date: "2026-10-13", href: "https://tristantimblin.dev/txt/subhumans/#how-its-built", slug: "subhumans", anchor: "how-its-built", line: LINE }],
 		};
 		const SHEET = `/txt/subhumans/?q=${encodeURIComponent(LINE)}#how-its-built`;
 		const SHEET_URL = new RegExp(`/txt/subhumans/\\?q=${escapeRe(encodeURIComponent(LINE))}#how-its-built$`);
 		const answer = (words: string) => [
 			{ type: "start", v: 2, id: "m1" },
 			{ type: "tool", id: "c1", name: "quote", args: {}, state: "done" },
-			{ type: "widget", id: "w1", tool: "c1", kind: "writing", v: 1, status: "ready", data: WRITING_CARD, text: `writing: ${POST} (Oct 2026): “${LINE}”` },
+			{ type: "widget", id: "w1", tool: "c1", kind: "entries", v: 1, status: "ready", data: WRITING_CARD, text: `writing: ${POST} (Oct 2026): “${LINE}”` },
 			{ type: "text", id: "t1", delta: words, by: "model" },
 			{ type: "state", id: "x1", state: { v: 3, issuedAt: 1, cid: "abcdefghijklmnop", turns: 1, transcript: [], sig: "A".repeat(43) } },
 			{ type: "done" },

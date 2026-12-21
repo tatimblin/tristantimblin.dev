@@ -21,7 +21,6 @@ import { PRESETS } from "../theme";
 import type { TopicsData } from "./topics";
 import type { TrackData } from "./track";
 import type { WrappedData } from "./wrapped";
-import type { WritingData } from "./writing";
 
 interface Fixture<T> {
 	full: T;
@@ -208,33 +207,6 @@ export const FIXTURES = {
 		},
 		minimal: { title: "eating", rows: [{ title: "Souvla" }] },
 	} satisfies Fixture<EntriesData>,
-	"writing@1": {
-		full: {
-			name: "posts",
-			title: "writing · cars",
-			rows: [
-				{
-					title: "Connected Vehicles as a Health Device",
-					date: "2023-11-14",
-					href: "https://tristantimblin.dev/txt/why-i-joined-fisker/#intro",
-					slug: "why-i-joined-fisker",
-					anchor: "intro",
-					line: "That logger saw speed, distance and hard braking.",
-					next: "The car I work on sees far more, on every trip, and nobody has to install anything.",
-				},
-				{
-					title: "No Honey, We Have a Dashboard at Home",
-					date: "2023-05-22",
-					href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/",
-					slug: "no-honey-we-have-a-dashboard-at-home",
-				},
-			],
-		},
-		minimal: {
-			title: "demos · latest",
-			rows: [{ title: "Sutro", date: "2026-09-26", href: "https://tristantimblin.dev/demo/sutro/" }],
-		},
-	} satisfies Fixture<WritingData>,
 	"series@1": {
 		full: {
 			name: "hevy",
@@ -323,7 +295,37 @@ export const FIXTURES = {
  *  the catalogue (src/pages/design-system.astro) draws each, and
  *  cards.test.ts parses them. */
 export const VARIANTS = {
-	"writing@1": {
+	"entries@1": {
+		/** The writing tool's lines: a post's month as the lead, a row a
+		 *  line of it (the first opens in the tray at the line). */
+		posts: {
+			name: "posts",
+			title: "writing · cars",
+			rows: [
+				{
+					title: "Connected Vehicles as a Health Device",
+					lead: "Nov 2023",
+					date: "2023-11-14",
+					href: "https://tristantimblin.dev/txt/why-i-joined-fisker/#intro",
+					slug: "why-i-joined-fisker",
+					anchor: "intro",
+					line: "That logger saw speed, distance and hard braking.",
+					next: "The car I work on sees far more, on every trip, and nobody has to install anything.",
+				},
+				{
+					title: "No Honey, We Have a Dashboard at Home",
+					lead: "May 2023",
+					date: "2023-05-22",
+					href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/",
+					slug: "no-honey-we-have-a-dashboard-at-home",
+				},
+			],
+		},
+		/** The posts tool's demos: no slug, a link to the site in the same tab. */
+		demo: {
+			title: "demos · latest",
+			rows: [{ title: "Sutro", lead: "Sep 2026", date: "2026-09-26", href: "https://tristantimblin.dev/demo/sutro/" }],
+		},
 		/** The readers tool's most-read posts: a read count in the month's place. */
 		mostRead: {
 			name: "pageviews",
@@ -336,7 +338,7 @@ export const VARIANTS = {
 					href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/",
 					slug: "no-honey-we-have-a-dashboard-at-home",
 				},
-				{ title: "Trie Autocomplete", date: "2026-11-14", lead: "under 10", href: "https://tristantimblin.dev/demo/trie-autocomplete/" },
+				{ title: "Trie Autocomplete", date: "2026-11-14", lead: "a few reads", href: "https://tristantimblin.dev/demo/trie-autocomplete/" },
 			],
 		},
 	},
@@ -578,4 +580,4 @@ export const VARIANTS = {
 			],
 		},
 	},
-} satisfies { "writing@1": Record<string, WritingData>; "list@1": Record<string, ListData>; "stat@1": Record<string, StatData>; "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData>; "calendar@1": Record<string, CalendarData>; "tally@1": Record<string, z.input<typeof TallyData>> };
+} satisfies { "entries@1": Record<string, EntriesData>; "list@1": Record<string, ListData>; "stat@1": Record<string, StatData>; "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData>; "calendar@1": Record<string, CalendarData>; "tally@1": Record<string, z.input<typeof TallyData>> };

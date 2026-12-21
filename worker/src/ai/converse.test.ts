@@ -721,7 +721,7 @@ describe("posts", () => {
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "suggest", "done"]);
 		expect(ev.find((e) => e.type === "tool")).toMatchObject({ name: "posts", args: { query: "dashboards" } });
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({
-			kind: "writing",
+			kind: "entries",
 			data: { title: "writing · dashboards", rows: [{ title: "No Honey, We Have a Dashboard at Home", href: "https://tristantimblin.dev/txt/dash/" }] },
 		});
 		expect(words(ev)).toBe(reply);
@@ -771,7 +771,7 @@ describe("reading his writing", () => {
 		expect(two.ev.filter((e) => e.type === "tool" && e.state === "done").map((e) => (e as { name: string }).name)).toEqual(["writing", "quote"]);
 		const cards = widgetsOf(two.ev);
 		expect(cards).toHaveLength(1);
-		expect(cards[0]).toMatchObject({ kind: "writing", v: 1, data: { rows: [{ slug: "subhumans", title: "Introducing sub-human: subagents, for humans", href: "https://tristantimblin.dev/txt/subhumans/" }] } });
+		expect(cards[0]).toMatchObject({ kind: "entries", v: 1, data: { rows: [{ slug: "subhumans", title: "Introducing sub-human: subagents, for humans", href: "https://tristantimblin.dev/txt/subhumans/" }] } });
 		expect(lineOf(cards[0]!)).toStartWith("sub-human puts coworkers and friends back in the loop");
 		expect(words(two.ev)).toBe(reply);
 		expect(texts(two.ev).every((t) => t.by === "model")).toBe(true);

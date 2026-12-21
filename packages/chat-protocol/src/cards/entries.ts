@@ -1,15 +1,15 @@
-// kind "entries" v1: things Tristan has written about, one to eight rows,
-// the card any list of his own records draws in: places he's eaten and
-// what he thought (the cursive tool), and later whatever Cursive carries
-// next (a hotel, a book). writing@1 is the same card for his posts, drawn
-// by the same renderer.
+// kind "entries" v1: things Tristan has written or written about, one to
+// eight rows, the card any list of his own records draws in: his posts and
+// demos (the posts, writing, quote and readers tools), places he's eaten
+// and what he thought (the cursive tool), and later whatever Cursive
+// carries next (a hotel, a book).
 //
 // A row is a short `lead` in a fixed column on the left (a score "9/10",
-// or a month "Nov 2023" with its `date`), its title beside it, a link when
-// it has one, a dim `meta` line under the title ("Basque · Tolosa"), and
-// optionally one line of his own words in italics with the sentence after
-// it lighter. A row with a slug opens his post in the tray, as writing@1's
-// does.
+// a month "Nov 2023" with its `date`, a read count "30 reads"), its title
+// beside it, a link when it has one, a dim `meta` line under the title
+// ("Basque · Tolosa"), and optionally one line of his own words in italics
+// with the sentence after it lighter. A row with a slug opens his post in
+// the tray, at the line when it has one.
 //
 //   ╭┄ eating · madrid ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
 //   ┆ 10/10  Quispe                                        ┆
@@ -31,8 +31,8 @@ export const EntryRow = z.object({
 	title: z.string().check(z.minLength(1)),
 	/** Its link: the place's own site or its map, the post on the site. */
 	href: z.optional(HttpsUrl),
-	/** The left column, a few characters: "9/10", "Nov 2023". */
-	lead: z.optional(z.string().check(z.minLength(1), z.maxLength(10))),
+	/** The left column, a few characters: "9/10", "Nov 2023", "1,234 reads". */
+	lead: z.optional(z.string().check(z.minLength(1), z.maxLength(16))),
 	/** The day `lead` says, when it says one ("2023-11-14"). */
 	date: z.optional(IsoDate),
 	/** A dim line under the title: "Peruvian · Madrid". */
@@ -48,7 +48,7 @@ export type EntryRow = z.infer<typeof EntryRow>;
 
 export const EntriesData = z.object({
 	name: z.optional(WidgetName),
-	/** The header: "eating · madrid", "eating · best". */
+	/** The header: "eating · madrid", "writing · cars". */
 	title: z.string().check(z.minLength(1)),
 	rows: z.array(EntryRow).check(z.minLength(1), z.maxLength(MAX_ENTRIES)),
 	/** A line under the rows: "3 of 12 places". */

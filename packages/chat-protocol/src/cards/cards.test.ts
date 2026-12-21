@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 import * as z from "zod/mini";
-import { body, calendar, CARDS, cardKind, film, list, series, stat, tally, track, wrapped, writing } from ".";
+import { body, calendar, CARDS, cardKind, entries, film, list, series, stat, tally, track, wrapped } from ".";
 import { figureLabel, lineEnds, liveLine } from "./body";
 import { calendarRows, calendarWords, cellOpacity, legendLine } from "./calendar";
 import { FIXTURES, VARIANTS } from "./fixtures";
@@ -274,13 +274,14 @@ describe("calendar@1", () => {
 	});
 });
 
-describe("writing@1", () => {
-	test("a row's lead, when set, is said in its month's place: the readers tool's read counts", () => {
-		const d = VARIANTS["writing@1"].mostRead;
-		expect(writing.schema.safeParse(d).success).toBe(true);
-		expect(writing.text(d)).toBe(
-			"readers · most read, all time: No Honey, We Have a Dashboard at Home (30 reads, https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/); Trie Autocomplete (under 10, https://tristantimblin.dev/demo/trie-autocomplete/)",
+describe("entries@1, for posts", () => {
+	test("a post's lead: its month, or the readers tool's read count", () => {
+		const d = VARIANTS["entries@1"].mostRead;
+		expect(entries.schema.safeParse(d).success).toBe(true);
+		expect(entries.text(d)).toBe(
+			"readers · most read, all time: No Honey, We Have a Dashboard at Home (30 reads): (https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/); Trie Autocomplete (a few reads): (https://tristantimblin.dev/demo/trie-autocomplete/)",
 		);
-		expect(writing.schema.safeParse({ ...d, rows: [{ ...d.rows[0], lead: "" }] }).success).toBe(false);
+		expect(entries.text(VARIANTS["entries@1"].posts)).toStartWith("writing · cars: Connected Vehicles as a Health Device (Nov 2023): “That logger saw speed, distance and hard braking.” (https://");
+		expect(entries.schema.safeParse({ ...d, rows: [{ ...d.rows[0], lead: "" }] }).success).toBe(false);
 	});
 });
