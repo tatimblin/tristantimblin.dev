@@ -80,7 +80,7 @@ describe("dispatch", () => {
 		const cases: [string, Record<string, unknown>, ToolCall][] = [
 			["now", { source: "music" }, { name: "now_playing", input: { verb: "now" } }],
 			["now", { source: "movies" }, { name: "movies", input: { verb: "now" } }],
-			["now", { source: "softball" }, { name: "softball", input: { view: "next", span: "career", limit: 5 } }],
+			["now", { source: "softball" }, { name: "softball", input: { verb: "now" } }],
 			["now", { source: "lifting" }, { name: "lifting", input: { view: "today", exercise: null, weeks: null, by: null } }],
 			["find", { source: "movies", query: "Dune" }, { name: "movies", input: { verb: "find", query: "Dune" } }],
 			["find", { source: "lifting", query: "bench" }, { name: "lifting", input: { view: "progress", exercise: "bench", weeks: null, by: null } }],
@@ -97,7 +97,7 @@ describe("dispatch", () => {
 	test("list and stats go in as their source's capability call, and back", () => {
 		const cases: [string, Record<string, unknown>, ToolCall][] = [
 			["list", { source: "movies", sort: "newest", limit: 1 }, { name: "movies", input: { verb: "list", sort: "newest", period: null, limit: 1, month: null, year: null } }],
-			["list", { source: "softball", sort: "newest", limit: 5 }, { name: "softball", input: { view: "recent", span: "career", limit: 5 } }],
+			["list", { source: "softball", sort: "newest", limit: 5 }, { name: "softball", input: { verb: "list", sort: "newest", period: null, limit: 5, month: null, year: null } }],
 			["list", { source: "readers", sort: "top", period: "all_time", limit: 3 }, { name: "readers", input: { verb: "list", sort: "top", period: "all_time", limit: 3, month: null, year: null } }],
 			["list", { source: "code", sort: "top" }, { name: "code", input: { view: "projects", measure: "contributions", period: "this_week", weeks: null } }],
 			["list", { source: "code", sort: "newest", period: "last_30_days" }, { name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: 4 } }],
@@ -108,9 +108,9 @@ describe("dispatch", () => {
 			["stats", { source: "code", metric: "contributions", by: "week", period: "last_30_days" }, { name: "code", input: { view: "trend", measure: "contributions", period: "this_week", weeks: 4 } }],
 			["stats", { source: "code", metric: "languages", by: "total", period: "last_7_days" }, { name: "code", input: { view: "languages", measure: "contributions", period: "this_week", weeks: 1 } }],
 			["list", { source: "code", sort: "newest", period: "this_year" }, { name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: 52 } }],
-			["stats", { source: "softball", metric: "record", by: "total", period: "all_time" }, { name: "softball", input: { view: "record", span: "career", limit: 5 } }],
-			["stats", { source: "softball", metric: "record", by: "game", period: "this_season" }, { name: "softball", input: { view: "season", span: "latest", limit: 5 } }],
-			["stats", { source: "softball", metric: "runs", by: "total", period: "this_season" }, { name: "softball", input: { view: "runs", span: "latest", limit: 5 } }],
+			["stats", { source: "softball", metric: "record", by: "total", period: "all_time" }, { name: "softball", input: { verb: "stats", metric: "record", by: "total", period: "all_time", month: null, year: null } }],
+			["stats", { source: "softball", metric: "record", by: "game", period: "this_season" }, { name: "softball", input: { verb: "stats", metric: "record", by: "game", period: "this_season", month: null, year: null } }],
+			["stats", { source: "softball", metric: "runs", by: "total", period: "this_season" }, { name: "softball", input: { verb: "stats", metric: "runs", by: "total", period: "this_season", month: null, year: null } }],
 			["stats", { source: "rides", metric: "miles", by: "total", period: "all_time" }, { name: "rides", input: { period: "all_time", month: null, view: "total" } }],
 			["stats", { source: "rides", metric: "miles", by: "total", period: "all_time", month: "2026-10" }, { name: "rides", input: { period: "all_time", month: "2026-10", view: "total" } }],
 			["stats", { source: "rides", metric: "miles", by: "total", period: "last_month" }, { name: "rides", input: { period: "last_month", month: null, view: "total" } }],
@@ -172,7 +172,6 @@ describe("dispatch", () => {
 		// Every view of the moved four replays as a verb.
 		for (const [name, views] of [
 			["code", ["count", "days", "trend", "projects", "languages", "releases"]],
-			["softball", ["record", "season", "next", "recent", "runs"]],
 		] as const)
 			for (const view of views) expect(["now", "list", "stats"], `${name} ${view}`).toContain(REGISTRY.toolUse(REGISTRY.call(name, { view }, TODAY)!)!.name);
 		// So does every view of rides, lifting and music's history.
@@ -217,9 +216,8 @@ describe("dispatch", () => {
 		] as const)
 			expect(REGISTRY.toolUse(stored(tool, input)), JSON.stringify(input)).toEqual({ name: tool, input, id: "x" });
 	});
-	test("a limit a source can't give: lifting's one workout refused, softball's games clamped", () => {
+	test("a limit a source can't give: lifting's one workout refused", () => {
 		expect(REGISTRY.use("list", { source: "lifting", sort: "newest", limit: 2 }, TODAY)).toEqual({ error: "limit: lifting answers 1, its newest workout, not 2" });
-		expect(REGISTRY.use("list", { source: "softball", sort: "newest", limit: 15 }, TODAY)).toMatchObject({ call: { name: "softball", input: { view: "recent", limit: 10 } } });
 	});
 	test("each verb's description is its sentence and a line a source; its enum only the sources that answer it", () => {
 		const tool = (name: string) => REGISTRY.tools(TODAY).find((t) => t.name === name)!;

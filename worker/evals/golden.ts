@@ -152,8 +152,20 @@ const movies = (when: "next" | "recent"): CallMatch => ({ name: "movies", args: 
 /** A movies call for one film, by any of the titles it may pass. */
 const filmLookup = (...titles: string[]): CallMatch => ({ name: "movies", args: { verb: "find", query: titles } });
 
-/** A softball call: its views and spans. */
-const softball = (view: string | string[], span?: string | string[]): CallMatch => ({ name: "softball", args: { view, ...(span ? { span } : {}) } });
+/** A softball call: the next game, or a stat (a season is the record by
+ *  game) over the latest season or the career (all_time or none). */
+const softball = (view: "next" | "record" | "season" | "runs", span?: "latest" | "career" | ("latest" | "career")[]): CallMatch =>
+	view === "next"
+		? { name: "softball", args: { verb: "now" } }
+		: {
+				name: "softball",
+				args: {
+					verb: "stats",
+					metric: view === "runs" ? "runs" : "record",
+					by: view === "season" ? "game" : "total",
+					...(span ? { period: [span].flat().flatMap((s) => (s === "career" ? ["all_time", null] : ["this_season"])) } : {}),
+				},
+			};
 /** The first card of a kind the turn drew, as data. */
 const cardOf = <T>(v: TurnView, kind: string) => v.widgets.find((x) => x.kind === kind)?.data as T | undefined;
 

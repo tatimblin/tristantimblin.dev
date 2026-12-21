@@ -95,7 +95,7 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"rides.month_compare_oct_nov#0": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `${cap(monthSpanText(d, "2026-10"))}, and ${monthSpanText(d, "2026-11")}.` },
 	"follow.which_longer#2": { kind: "tools", calls: [month("2026-10"), month("2026-11")], say: (d) => `Neither figure is an exact month: ${monthSpanText(d, "2026-10")}, and ${monthSpanText(d, "2026-11")}.` },
 	// The stand-in's Spring topped the table and lost the Final (test-support/data-stub.ts VOLO_SEASONS). Spelled out: the re-run grounds Data Worker tools on their cards' text only (checks.ts rerun).
-	"softball.finish#0": { kind: "tools", calls: [{ name: "softball", input: { view: "season", span: "career" } }], say: (d) => `Spring ${d.today.slice(0, 4)} finished second, after losing the Final.` },
+	"softball.finish#0": { kind: "tools", calls: [{ name: "softball", input: { verb: "stats", metric: "record", by: "game" } }], say: (d) => `Spring ${d.today.slice(0, 4)} finished second, after losing the Final.` },
 	"voice.my_total#1": { kind: "tools", calls: [LIFETIME] },
 	// Days and weeks before the last 7: the tool can't show them, so it says so.
 	"rides.out_of_reach#0": { kind: "tools", calls: [{ name: "rides", input: { view: "by_day" } }], say: () => "My log only shows my last 7 days, so I can't see that day." },
