@@ -57,7 +57,7 @@ file). Files, in `src/<s>/` unless named:
    table or column; and `contract` when /ask reads a tool.
 
 Anything else in the folder is a module named for what it holds, tested
-beside it: a client besides `api.ts` (music's `scrobbler.ts`), a one-time import of committed history (`import.ts`), or
+beside it: a client besides `api.ts` (music's `scrobbler.ts`), or
 pure rules, with no D1 or network, that `collect`, `read` and `tools` share
 (github's `summarise.ts`, hevy's `rules.ts`, volo's `lib.ts`, amc's
 `rows.ts`, music's `aggregate.ts`). Rules the site or /ask needs too go in
@@ -68,7 +68,7 @@ Then register it:
 - a line in `SOURCES` (`src/sources.ts`);
 - its `runs` on a free slot of the schedule (the test names any clash), plus
   any binding or var in `wrangler.jsonc`
-  (secrets: `bunx wrangler@4 secret put`); `bun run typecheck`
+  (secrets: `bunx wrangler secret put`); `bun run typecheck`
   regenerates `worker-configuration.d.ts` from it;
 - with a snapshot: a `PULLS` entry in `tools/data/lib.ts`, its `files`
   each with a `check`, and a `transform` from the snapshot to the file's
@@ -101,7 +101,7 @@ schema and /ask together.
   `localDate` and `addDays` from `@whois/domain/time`).
 - An empty DB answers the same keys, `through` null.
 - A lookup that misses is `found: false` with `candidates`.
-- A `status` tool is optional (hevy and music have one).
+- A `status` tool is optional (music has one).
 - Tools are public: aggregates and what the site already shows, never a
   PRIVATE column.
 
@@ -120,20 +120,20 @@ it in KV from the file, so it's never echoed or in shell history:
 
 ```sh
 umask 077   # before saving the token to /tmp/refresh
-cd data && bunx wrangler@4 kv key put <key> --path /tmp/refresh --binding TOKENS --remote
+cd data && bunx wrangler kv key put <key> --path /tmp/refresh --binding TOKENS --remote
 rm /tmp/refresh
 ```
 
 Then don't use that token anywhere else: the next refresh, anyone's, spends
-it. (Bike's first seed came from the repo's secrets by
-`.github/workflows/bike-handoff.yml`, which can also re-seed from a fresh
-`LYFT_REFRESH_TOKEN` secret with `overwrite: yes`.)
+it. Bike's two static secrets, from the same capture, go in with
+`wrangler secret put LYFT_CLIENT_BASIC` and `LYFT_DEVICE_HEADERS` (a JSON
+object), pasted at the prompt.
 
 ## Music
 
 The plays come from the Spotify scrobbler (the `spotify-scrobbler` Worker,
 over the `SCROBBLER` service binding, `src/music/scrobbler.ts`). Every hour
-at :07 the Worker counts the new ones (`src/music/collect.ts`).
+at :05 the Worker counts the new ones (`src/music/collect.ts`).
 
 The source keeps every play, so D1 keeps only what the chat answers from
 (`migrations/0001_music.sql`):
@@ -203,16 +203,13 @@ does.
   (every template on a page read is kept); the username and profile URL are
   read once. Nothing reads Hevy on a schedule: edits and deletions after a
   save aren't followed, and there is no reconcile. The 05:45 run makes no
-  request; it only rebuilds the snapshot. `scripts/hevy-backfill.ts` posts
-  every stored workout id to the webhook, 1.2 s apart (`--dry-run`,
-  `--limit N`, `--local` for `bun run dev`; `HEVY_WEBHOOK_TOKEN` in the
-  environment), as if it had always run. Private tables keep every workout and every set
+  request; it only rebuilds the snapshot. Private tables keep every workout and every set
   (`hevy_workouts`, `hevy_sets`, `hevy_templates`), for future cards; the
   snapshot runs `src/hevy/rules.ts` `summarise()` on them, aggregates
   only. Tools (`src/hevy/tools.ts`; their answers' schemas are
   `packages/domain/src/hevy.ts`, which /ask parses them with, beside the
   plan, Tuesday to Saturday): `muscles` (`days`, 7 to 90, through
-  yesterday) and `status`; `session` (`ago`, 0 to 30, from the newest
+  yesterday); `session` (`ago`, 0 to 30, from the newest
   workout that has ended, today's included; `weekday`, 0 to 6, the newest
   on that weekday: his usual for it; its day, title, minutes, groups with
   their role, lifts, volume in lb, `best`, a new all-time best estimated max
@@ -227,11 +224,6 @@ does.
   and the gain, in whole lb). An empty DB answers the same keys with
   `through` (or `session`) null. Exercise names, workout titles and those
   lb are public; times of day and ids are not.
-  The morning run reads the card's window (edits, deletions). While he's
-  likely at the gym (the table above) the `recent` job reads only Hevy's
-  newest page, writes what's new or edited and any template it lacks,
-  and skips the snapshot; once D1 holds a workout from today it stops
-  without a request.
 - **github** (`src/github/`, secret `GITHUB_TOKEN`). The GraphQL API
   (`api.ts`, which refuses an empty calendar: a broken token reads as one)
   gives two years of contribution days, commits by repository, the past
@@ -243,7 +235,7 @@ does.
   `packages/domain/src/github.ts`): `contributions({ days })` (`from`/`through`,
   `contributions`, `active`, `busiest`, `commits`, `languages`, `projects`;
   nothing stored is the same keys with `through` null), `streaks()` (`from`/`through`, `active`, `current`,
-  `longest`), `stars({ limit })` and `upstream({ limit })` (`pulls`).
+  `longest`).
   **Releases** (`releases.ts`, `github_releases`): his own PUBLIC
   repositories' published releases, one row per repository per Pacific day
   (a repository that tags several crates at once, sonos-sdk-v0.15.2 and
@@ -282,12 +274,10 @@ does.
   API (`api.ts`); each run replaces a trailing 45 days (`collect.ts`). The
   snapshot (`read.ts`) is unfiltered; the nightly pull keeps only real posts
   and demos with `forSite(snapshot, { posts, demos })` (`@whois/domain/pageviews`).
-  The committed history imports once with `importSQL` (`src/pageviews/import.ts`).
   Tools (`tools.ts`; no clock: every window ends on the last day collected,
   `through`): `top({ window, kind, limit })` and `trend({ days, by })` (`days`
   up to 366, or `"all"` from the first counted day; `by` day, week or month)
-  answer `from`/`through`, and `page({ path })` (a slug or a path) answers reads,
-  `first`, `last` and `months`; a miss is `found: false` with `candidates`.
+  answer `from`/`through`.
   An empty DB answers the same keys, `through` null. /ask reads `trend` and
   `top` (its readers tool), with the schemas in `@whois/domain/pageviews-tools`.
 - **bike** (`src/bike/`, KV namespace `TOKENS`, secrets `LYFT_CLIENT_BASIC`
@@ -296,11 +286,9 @@ does.
   (`lyft_refresh_token`, rotated through `src/tokens.ts`) mints an access
   token for Bay Wheels' GraphQL. **The refresh token rotates on
   every use**: the new one is in KV before anything is written to D1, a
-  failed KV write fails the run, and nothing else may spend it (moved here
-  from the nightly by `.github/workflows/bike-handoff.yml`). `bike_daily` is
+  failed KV write fails the run, and nothing else may spend it. `bike_daily` is
   `src/data/bike-stats.csv` row for row, and the snapshot is that CSV,
-  served as `text/csv`. The committed CSV imports once with `importSQL`
-  (`src/bike/import.ts`). Tools (`src/bike/tools.ts`, each a rule from
+  served as `text/csv`. Tools (`src/bike/tools.ts`, each a rule from
   `packages/domain/src/bike-rules.ts`; /ask reads all four, with the schemas
   in `packages/domain/src/bike.ts`): `totals` (lifetime, and since
   `logStart`, the log's first day), `months({ months })` (per calendar
@@ -328,14 +316,12 @@ does.
   written, so hand edits stay. A Wikidata or TMDB failure writes nothing
   for that film and is retried tomorrow; it doesn't fail the run. The
   snapshot is `{ amc, films }`: today's `amc.json` and `amc-films.json`,
-  which the nightly pulls into both files (`tools/data/pull.ts`). The
-  committed files import once with `importSQL` (`src/amc/import.ts`).
+  which the nightly pulls into both files (`tools/data/pull.ts`).
   Tools (`src/amc/tools.ts`), seen (dated before Pacific today) and booked
   (today or later) read from the date alone, never the stored flag, so a
   late or failed run drops no film: `recent` (with each film's poster, picked
   as the homepage card picks it: `filmPoster` in
-  `packages/domain/src/amc-rules.ts`), `counts` (`by` genre, theatre, month or
-  year, optionally `from`/`through` inclusive dates), `film` (by name; a
+  `packages/domain/src/amc-rules.ts`), `film` (by name; a
   miss is `found: false` with `candidates`), and `upcoming` (films booked
   for today or later by date, with genre, IMDb id and poster; no theatre,
   time, seats or ids). Each answer's schema is in
@@ -345,7 +331,7 @@ does.
   `amc-rules.ts`, apart, so the homepage card doesn't bundle zod.)
 
   The token: "Rotating tokens" above. `TMDB_TOKEN` (a v4 read token or a
-  v3 key) is a Worker secret: `bunx wrangler@4 secret put TMDB_TOKEN`.
+  v3 key) is a Worker secret: `bunx wrangler secret put TMDB_TOKEN`.
   Without it, posters come from Cinemoo only.
 
 ## Volo (Wednesdays and Thursdays, 05:40 Pacific)
@@ -380,7 +366,7 @@ does.
 
 ```sh
 cd data
-bunx wrangler@4 d1 migrations apply tristantimblin-data --local
+bunx wrangler d1 migrations apply tristantimblin-data --local
 bun run dev                                   # wrangler dev --test-scheduled
 # runs what's due at `time` (ms): here 05:45 Pacific on a Tuesday, hevy's snapshot
 curl "http://localhost:8787/cdn-cgi/local/scheduled?time=$(date -j -f '%Y-%m-%d %H:%M %Z' '2027-01-05 05:45 PST' +%s)000"

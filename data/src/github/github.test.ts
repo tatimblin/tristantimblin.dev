@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import { testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
-import { GithubContributions, GithubDays, GithubLanguages, GithubProjects, GithubReleases, GithubStars, GithubStreaks, GithubUpstream } from "@whois/domain/github";
+import { GithubContributions, GithubDays, GithubLanguages, GithubProjects, GithubReleases, GithubStreaks } from "@whois/domain/github";
 import { client } from "./api";
 import { releasesOf } from "./collect";
 import { github } from "./index";
 import { DAYS, snapshot } from "./read";
 import { summarise } from "./summarise";
 import { better, signed, storeReleases, version, type Release } from "./releases";
-import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStars, githubStreaks, githubUpstream } from "./tools";
+import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStreaks } from "./tools";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
@@ -294,17 +294,9 @@ describe("tools", () => {
 		expect(r.longest?.days).toBe(5);
 	});
 
-	test("stars and upstream", async () => {
-		const db = testDB();
-		await runOnce(db);
-		expect(await githubStars(db, { limit: "1" })).toEqual({ stars: 38, repos: 2, top: [{ name: `${ME}/public-site`, url: `https://github.com/${ME}/public-site`, language: "TypeScript", stars: 30 }] });
-		expect(await githubUpstream(db, {})).toEqual({ pulls: [{ date: "2026-06-03", repo: "oss/lib", number: 77, url: "https://github.com/oss/lib/pull/77" }] });
-	});
-
 	test("bad inputs", async () => {
 		const db = testDB();
 		for (const days of ["0", "abc", "1.5", -3]) await expect(githubContributions(db, { days })).rejects.toBeInstanceOf(BadInput);
-		await expect(githubUpstream(db, { limit: "x" })).rejects.toBeInstanceOf(BadInput);
 		for (const days of ["0", "abc"]) {
 			await expect(githubDays(db, { days })).rejects.toBeInstanceOf(BadInput);
 			await expect(githubProjects(db, { days })).rejects.toBeInstanceOf(BadInput);
@@ -320,8 +312,6 @@ describe("tools", () => {
 	test("nothing stored: the same keys, through null", async () => {
 		const db = testDB();
 		expect(await githubStreaks(db)).toEqual({ from: null, through: null, active: 0, contributions: 0, current: { days: 0 }, longest: null });
-		expect(await githubStars(db, {})).toEqual({ stars: 0, repos: 0, top: [] });
-		expect(await githubUpstream(db, {})).toEqual({ pulls: [] });
 		expect(await githubContributions(db, {})).toEqual({ from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] });
 		expect(await githubDays(db, {})).toEqual({ from: null, through: null, days: [] });
 		expect(await githubProjects(db, {})).toEqual({ from: null, through: null, projects: [] });
@@ -339,8 +329,6 @@ describe("the Worker", () => {
 		expect(await worker.call("github", "days", { days: 7 })).toEqual(await githubDays(db, { days: 7 }));
 		expect(await worker.call("github", "projects", { days: 12, limit: 1 })).toEqual(await githubProjects(db, { days: 12, limit: 1 }));
 		expect(await worker.call("github", "languages", { days: 12 })).toEqual(await githubLanguages(db, { days: 12 }));
-		expect(await worker.call("github", "stars", { limit: 1 })).toEqual(await githubStars(db, { limit: 1 }));
-		expect(await worker.call("github", "upstream", { limit: 1 })).toEqual(await githubUpstream(db, { limit: 1 }));
 		expect((await worker.call("github", "releases", { limit: 1 })) as unknown).toMatchObject({ releases: [{ tag: "v1.1.0" }] });
 		expect((await worker.fetch(new Request("https://d/v1/github/contributions?days=nope"))).status).toBe(400);
 	});
@@ -364,8 +352,6 @@ describe("contract", () => {
 				const l = await githubLanguages(db, { days });
 				expect(GithubLanguages.parse(l)).toEqual(l);
 			}
-			GithubStars.parse(await githubStars(db, { limit: "20" }));
-			GithubUpstream.parse(await githubUpstream(db, {}));
 			for (const input of [{}, { days: "7" }, { limit: "1" }]) {
 				const r = await githubReleases(db, input, { now: NOW });
 				expect(GithubReleases.parse(r)).toEqual(r);

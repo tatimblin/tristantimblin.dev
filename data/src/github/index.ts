@@ -8,7 +8,7 @@ import { requireSecret, type Source } from "../source";
 import { collect } from "./collect";
 import { snapshot } from "./read";
 import { fromWebhook, MAX_BODY, removeRelease, signed, storeReleases } from "./releases";
-import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStars, githubStreaks, githubUpstream } from "./tools";
+import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStreaks } from "./tools";
 
 export const github: Source = {
 	name: "github",
@@ -59,8 +59,6 @@ export const github: Source = {
 		projects: (db, i) => githubProjects(db, { days: i.days, limit: i.limit }),
 		languages: (db, i) => githubLanguages(db, { days: i.days }),
 		streaks: (db) => githubStreaks(db),
-		stars: (db, i) => githubStars(db, { limit: i.limit }),
-		upstream: (db, i) => githubUpstream(db, { limit: i.limit }),
 		releases: (db, i, ctx) => githubReleases(db, { limit: i.limit, days: i.days }, ctx),
 	},
 };

@@ -28,16 +28,6 @@ export const AmcRecent = z.object({ total: z.number().int().min(0), films: z.arr
 /** `upcoming()`: the films booked for today or later, soonest first. */
 export const AmcUpcoming = z.object({ films: z.array(AmcFilm) });
 
-/** `counts({ by, from, through })`: films seen per key; from/through are the
- *  first and last showings counted, null when none were. */
-export const AmcCounts = z.object({
-	by: z.enum(["genre", "theatre", "month", "year"]),
-	from: IsoDay.nullable(),
-	through: IsoDay.nullable(),
-	total: z.number().int().min(0),
-	counts: z.array(z.object({ key: z.string(), films: z.number().int().min(1) })),
-});
-
 /** `film({ name })`: one film's showings, oldest first, or a miss with the
  *  names it might mean, the most recently seen first. */
 export const AmcFilmLookup = z.discriminatedUnion("found", [

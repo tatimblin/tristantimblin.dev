@@ -15,21 +15,15 @@
 			"migrations_dir": "migrations"
 		}
 	],
-	// Each source names its cron (src/sources.ts).
-	// - "7 * * * *": music, hourly. A run with nothing new is two small
-	//   requests; a rebuild takes up to 60 pages a run.
-	// - "47 13 * * *": the daily sources (hevy, github, pageviews, bike, amc),
-	//   before the 14:00 UTC nightly build. bike needs the TOKENS KV
-	//   namespace (the Lyft refresh token) and the LYFT_CLIENT_BASIC and
-	//   LYFT_DEVICE_HEADERS secrets: .github/workflows/bike-handoff.yml. amc
-	//   needs TOKENS (the Cinemoo refresh token) and the TMDB_TOKEN secret.
-	// - "47 13 * * 3,4": volo, Wednesdays and Thursdays only (src/volo/index.ts):
-	//   every run rotates its refresh token, and games are Tuesday nights.
+	// One cron every 5 minutes; each tick runs the source due on Pacific
+	// clock time (each source's `runs`, src/schedule.ts; README "The
+	// schedule"). bike needs the TOKENS KV namespace (the Lyft refresh token)
+	// and the LYFT_CLIENT_BASIC and LYFT_DEVICE_HEADERS secrets; amc needs
+	// TOKENS (the Cinemoo refresh token) and the TMDB_TOKEN secret.
 	"triggers": { "crons": ["*/5 * * * *"] },
 	// Rotating credentials, bound only here: the Lyft refresh token
-	// (lyft_refresh_token), seeded once by bike-handoff.yml, the Volo one
-	// (volo_refresh_token) and the Cinemoo one (cinemoo_refresh_token), by
-	// hand (README.md).
+	// (lyft_refresh_token), the Volo one (volo_refresh_token) and the Cinemoo
+	// one (cinemoo_refresh_token), each seeded by hand (README.md).
 	"kv_namespaces": [{ "binding": "TOKENS", "id": "b58b5007b95b4a1f9c9acb81a78b11bb" }],
 	"vars": {
 		// tristantimblin.goatcounter.com. Its read-stats key is the

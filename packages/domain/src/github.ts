@@ -81,18 +81,6 @@ export const GithubLanguages = z.object({
 });
 export type GithubLanguages = z.infer<typeof GithubLanguages>;
 
-/** github `stars({ limit })`: his own public, non-fork repositories. */
-export const GithubStars = z.object({
-	stars: z.number().int().min(0),
-	repos: z.number().int().min(0),
-	top: z.array(z.object({ name: z.string(), url: z.string(), language: z.string().nullable(), stars: z.number().int().min(0) })),
-});
-
-/** github `upstream({ limit })`: pull requests to other people's public repositories. */
-export const GithubUpstream = z.object({
-	pulls: z.array(z.object({ date: IsoDay, repo: z.string(), number: z.number().int(), url: z.string() })),
-});
-
 /** github `releases({ limit, days })`: his PUBLIC repositories' releases,
  *  newest first, one a repository a day. Nothing stored: no releases,
  *  `through` null. */

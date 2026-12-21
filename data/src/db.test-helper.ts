@@ -47,3 +47,13 @@ export function fakeKV(key: string, token: string | null, log: string[] = [], fa
 		},
 	};
 }
+
+/** Inserts plain-record rows into `table`, the first row's keys as columns. */
+export function seed(db: { sqlite: Database }, table: string, rows: Record<string, unknown>[]) {
+	if (!rows.length) return;
+	const cols = Object.keys(rows[0]!);
+	const insert = db.sqlite.prepare(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`);
+	db.sqlite.transaction(() => {
+		for (const r of rows) insert.run(...(cols.map((c) => r[c] ?? null) as never[]));
+	})();
+}

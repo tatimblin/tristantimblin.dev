@@ -5,7 +5,7 @@
 import { asGenre, filmKey, filmPoster, type Genre, titleKey, titleMatch } from "@whois/domain/amc-rules";
 import { localDate } from "@whois/domain/time";
 import type { DB } from "../db";
-import { BadInput, type Ctx, enumOf, wholeNumber } from "../source";
+import { BadInput, type Ctx, wholeNumber } from "../source";
 
 interface Seen {
 	name: string;
@@ -64,34 +64,6 @@ export async function amcRecent(db: DB, input: { limit?: unknown }, ctx: Ctx) {
 export async function amcUpcoming(db: DB, ctx: Ctx) {
 	const booked = await showings(db, "iso >= ?1", ctx.now);
 	return { films: booked.map(({ name, date, day, genre, imdb, poster }) => ({ name, date, day, genre, imdb, poster })) };
-}
-
-const BY = ["genre", "theatre", "month", "year"] as const;
-type By = (typeof BY)[number];
-
-/** An optional inclusive ISO date bound: missing or "" is none. */
-function day(input: unknown, name: string): string | null {
-	if (input === undefined || input === "") return null;
-	if (typeof input !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input)) throw new BadInput(`${name} is a date, like 2025-01-01`);
-	return input;
-}
-
-/** Films seen per genre, theatre, month or year; optionally only those seen
- *  from one date through another (inclusive). The answer's from/through are
- *  the first and last showings counted. */
-export async function amcCounts(db: DB, input: { by?: unknown; from?: unknown; through?: unknown }, ctx: Ctx) {
-	const by = enumOf(input.by, "by", BY, "genre");
-	const [from, through] = [day(input.from, "from"), day(input.through, "through")];
-	const films = (await seen(db, ctx.now)).filter((f) => (from === null || f.date >= from) && (through === null || f.date <= through));
-	const counts = new Map<string, number>();
-	for (const f of films) {
-		const k = by === "genre" ? f.genre : by === "theatre" ? (f.theatre ?? "Unknown") : f.date.slice(0, by === "month" ? 7 : 4);
-		counts.set(k, (counts.get(k) ?? 0) + 1);
-	}
-	const rows = [...counts].map(([key, n]) => ({ key, films: n }));
-	// Months and years in order; genres and theatres most first.
-	rows.sort(by === "month" || by === "year" ? (a, b) => a.key.localeCompare(b.key) : (a, b) => b.films - a.films || a.key.localeCompare(b.key));
-	return { by, from: films[0]?.date ?? null, through: films.at(-1)?.date ?? null, total: films.length, counts: rows };
 }
 
 /** One film's showings, by name: case, punctuation, a leading "The" and a

@@ -1,14 +1,13 @@
 import { describe, expect, mock, test } from "bun:test";
 import committed from "../../../src/data/pageviews.json";
-import { testDB } from "../db.test-helper";
+import { seed, testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
 import { collect } from "./collect";
 import { client, dateRange, hitsPage, requestChunks, retryDelay, type Get } from "./api";
-import { importSQL } from "./import";
 import { snapshot } from "./read";
 import { forSite, knownPaths, type Ledger } from "@whois/domain/pageviews";
 import { PageviewsTop, PageviewsTrend } from "@whois/domain/pageviews-tools";
-import { pageviewsPage, pageviewsTop, pageviewsTrend } from "./tools";
+import { pageviewsTop, pageviewsTrend } from "./tools";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
@@ -222,37 +221,20 @@ describe("api", () => {
 	});
 });
 
-describe("import", () => {
-	test("the committed ledger round-trips: import, snapshot, narrow gives the file back", async () => {
+describe("snapshot", () => {
+	test("the committed ledger round-trips: seed, snapshot, narrow gives the file back", async () => {
 		const db = testDB();
-		db.sqlite.exec(importSQL(committed));
+		seed(db, "pageviews_days", committed.days);
+		seed(db, "pageviews_paths", committed.pathDays);
+		seed(db, "pageviews_state", [
+			{ key: "updated", value: committed.updated },
+			{ key: "code", value: committed.code },
+		]);
 		const slugs = {
 			posts: Object.keys(committed.paths).filter((p) => p.startsWith("/txt/")).map((p) => p.split("/")[2]!),
 			demos: Object.keys(committed.paths).filter((p) => p.startsWith("/demo/")).map((p) => p.split("/")[2]!),
 		};
 		expect(forSite(await snapshot(db), slugs)).toEqual(committed as unknown as Ledger);
-		// A second import changes nothing.
-		db.sqlite.exec(importSQL(committed));
-		expect(forSite(await snapshot(db), slugs)).toEqual(committed as unknown as Ledger);
-	});
-
-	test("never overwrites what a run read, and the next run is nightly", async () => {
-		const db = testDB();
-		await collect(db, fakeGet(SITE), "tristantimblin", NOW);
-		db.sqlite.exec(
-			importSQL({ updated: "2026-12-01", code: "old", days: [{ date: "2026-07-30", visitors: 99 }], pathDays: [{ date: "2026-07-01", path: "/txt/mega-desk/", visitors: 2 }] }),
-		);
-		const snap = await snapshot(db);
-		expect(snap).toMatchObject({ updated: "2026-12-11", code: "tristantimblin" });
-		expect(snap.days.find((d) => d.date === "2026-07-30")?.visitors).toBe(10);
-		expect(snap.pathDays[0]).toEqual({ date: "2026-07-01", path: "/txt/mega-desk/", visitors: 2 });
-		expect((await collect(db, fakeGet(SITE), "tristantimblin", NOW)).reason).toBe("nightly");
-	});
-
-	test("refuses a malformed ledger and quotes strings", () => {
-		expect(() => importSQL({ days: [] })).toThrow(/not a pageviews ledger/);
-		expect(() => importSQL({ days: [{ date: "yesterday", visitors: 1 }], pathDays: [] })).toThrow(/bad day/);
-		expect(importSQL({ days: [], pathDays: [{ date: "2026-08-01", path: "/txt/it's/", visitors: 1 }] })).toContain("'/txt/it''s/'");
 	});
 });
 
@@ -312,27 +294,6 @@ describe("tools", () => {
 		});
 	});
 
-	test("one page by path or slug; a miss names the pages it might mean", async () => {
-		const db = await seeded();
-		expect(await pageviewsPage(db, { path: "mega-desk" })).toEqual({
-			path: "/txt/mega-desk/",
-			found: true,
-			through: "2026-12-11",
-			reads: 10,
-			recent: 6,
-			first: "2026-07-30",
-			last: "2026-12-11",
-			months: [
-				{ month: "2026-07", reads: 4 },
-				{ month: "2026-11", reads: 3 },
-				{ month: "2026-12", reads: 3 },
-			],
-		});
-		expect((await pageviewsPage(db, { path: "sutro" })).path).toBe("/demo/sutro/");
-		expect(await pageviewsPage(db, { path: "/txt/nope" })).toEqual({ path: "/txt/nope/", found: false, through: "2026-12-11", candidates: [] });
-		expect(await pageviewsPage(db, { path: "desk" })).toEqual({ path: "/txt/desk/", found: false, through: "2026-12-11", candidates: ["/txt/mega-desk/"] });
-	});
-
 	test("bad input is BadInput", async () => {
 		const db = testDB();
 		await expect(pageviewsTop(db, { window: "1y" })).rejects.toBeInstanceOf(BadInput);
@@ -340,9 +301,6 @@ describe("tools", () => {
 		for (const limit of ["0", "-1", "1.5", "lots"]) await expect(pageviewsTop(db, { limit })).rejects.toBeInstanceOf(BadInput);
 		await expect(pageviewsTrend(db, { days: "abc" })).rejects.toBeInstanceOf(BadInput);
 		await expect(pageviewsTrend(db, { by: "year" })).rejects.toBeInstanceOf(BadInput);
-		await expect(pageviewsPage(db, { path: "" })).rejects.toBeInstanceOf(BadInput);
-		await expect(pageviewsPage(db, { path: "/" })).rejects.toBeInstanceOf(BadInput);
-		await expect(pageviewsPage(db, { path: "/wp-admin/x" })).rejects.toBeInstanceOf(BadInput);
 	});
 
 	test("an empty DB answers with the same keys, through null", async () => {
@@ -353,7 +311,6 @@ describe("tools", () => {
 		expect(await pageviewsTop(empty, {})).toEqual({ window: "30d", kind: "all", from: null, through: null, pages: [] });
 		expect(await pageviewsTrend(empty, {})).toEqual({ days: 30, by: "day", from: null, through: null, total: 0, series: [] });
 		expect(await pageviewsTrend(empty, { days: "all" })).toEqual({ days: 0, by: "day", from: null, through: null, total: 0, series: [] });
-		expect(await pageviewsPage(empty, { path: "mega-desk" })).toEqual({ path: "/txt/mega-desk/", found: false, through: null, candidates: [] });
 	});
 });
 
@@ -373,7 +330,6 @@ describe("contract", () => {
 describe("the Worker", () => {
 	test("the tools are reachable by name over GET and RPC", async () => {
 		const worker = new Data({} as never, { DB: await seeded() } as Env);
-		expect(await (await worker.fetch(new Request("https://d/v1/pageviews/page?path=sutro"))).json()).toMatchObject({ path: "/demo/sutro/", found: true });
 		expect(await worker.call("pageviews", "top", { kind: "txt" })).toMatchObject({ through: "2026-12-11", pages: [{ path: "/txt/mega-desk/" }, { path: "/txt/an-old-draft/" }] });
 		expect(await worker.call("pageviews", "trend", { days: 7 })).toMatchObject({ from: "2026-12-05", total: 9 });
 		expect((await worker.fetch(new Request("https://d/v1/pageviews/top?window=1y"))).status).toBe(400);

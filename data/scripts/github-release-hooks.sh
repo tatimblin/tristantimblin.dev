@@ -13,7 +13,7 @@ URL=https://tristantimblin-data.tatimblin.workers.dev/v1/github/webhook
 
 cd "$(dirname "$0")/.."
 SECRET=$(openssl rand -hex 32)
-printf '%s' "$SECRET" | bunx wrangler@4 secret put GITHUB_WEBHOOK_SECRET >/dev/null
+printf '%s' "$SECRET" | bunx wrangler secret put GITHUB_WEBHOOK_SECRET >/dev/null
 echo "secret set"
 sleep 10 # let the Worker pick up the secret before the pings
 

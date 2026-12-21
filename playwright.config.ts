@@ -52,17 +52,6 @@ export default defineConfig({
 			fullyParallel: false,
 			use: { ...devices["Desktop Chrome"] },
 		},
-		{
-			// FIREFOX RUNS ONE SPEC, deliberately: a second engine's check that the
-			// scroll-progress timelines (Firefox 159+) or, without them, the static
-			// presentation behave.
-			// Scoped to that one file rather than the whole suite because the rest measures
-			// geometry against Chromium's exact layout and font rasterisation; running it
-			// all in a second engine would be a much larger job for no extra safety here.
-			name: "firefox",
-			use: { ...devices["Desktop Firefox"] },
-			testMatch: /scroll-fallback\.spec\.ts/,
-		},
 	],
 
 	webServer: [

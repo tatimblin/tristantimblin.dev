@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { HevyMuscles, HevyProgress, HevyLately, HevySession } from "@whois/domain/hevy";
-import { addDays } from "@whois/domain/time";
-import { type AnySet, localDate, summarise, windowStart } from "./rules";
+import { addDays, localDate } from "@whois/domain/time";
+import { type AnySet, summarise, windowStart } from "./rules";
 import { testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
 import { client, type HevyTemplate, type HevyWorkout } from "./api";
 import { collectOne } from "./collect";
 import { snapshot } from "./read";
-import { hevyLately, hevyMuscles, hevyProgress, hevySession, hevyStatus, LATELY_WEEKS } from "./tools";
+import { hevyLately, hevyMuscles, hevyProgress, hevySession, LATELY_WEEKS } from "./tools";
 import { heatLevel, layerOpacity } from "@whois/domain/hevy-figure";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
@@ -526,9 +526,7 @@ describe("privacy", () => {
 	test("the tools answer in aggregates, through yesterday", async () => {
 		const db = testDB();
 		await seed(db, history());
-		// status's webhookAt is the last delivery's time, by design.
-		const status = { ...(await hevyStatus(db)), webhookAt: null };
-		for (const out of [await hevyMuscles(db, {}, CTX), status, await hevyLately(db, {}, CTX)]) {
+		for (const out of [await hevyMuscles(db, {}, CTX), await hevyLately(db, {}, CTX)]) {
 			const json = JSON.stringify(out);
 			expect(json).not.toMatch(/T\d\d:\d\d/);
 			expect(json).not.toMatch(/Workout|Bench|Curl|Plank|w2026|secret-user-id|weight|reps|kg/);
@@ -564,12 +562,6 @@ describe("tools", () => {
 		expect(HevyMuscles.parse(await hevyMuscles(testDB(), {}, CTX))).toEqual({ from: null, through: null, groups: [] });
 	});
 
-	test("status: workouts held and the last run", async () => {
-		const db = testDB();
-		await seed(db, history());
-		expect(await hevyStatus(db)).toMatchObject({ workouts: history().length, firstMonth: "2026-06", lastRun: null });
-	});
-
 	test("inputs are checked", async () => {
 		const db = testDB();
 		for (const days of ["6", "x"]) await expect(hevyMuscles(db, { days }, CTX)).rejects.toBeInstanceOf(BadInput);
@@ -593,7 +585,6 @@ describe("tools", () => {
 		const keys = (o: object) => Object.keys(o).sort();
 		expect(keys(await hevyMuscles(empty, {}, CTX))).toEqual(keys(await hevyMuscles(db, {}, CTX)));
 		expect(await hevyMuscles(empty, {}, CTX)).toEqual({ from: null, through: null, groups: [] });
-		expect(await hevyStatus(empty)).toEqual({ workouts: 0, firstMonth: null, lastRun: null, webhookAt: null });
 	});
 });
 
@@ -624,7 +615,7 @@ describe("the webhook", () => {
 		expect(await count(db, "hevy_workouts")).toBe(history().length + 1);
 		const last = await db.prepare("SELECT value FROM hevy_state WHERE key = 'webhook_last'").first<{ value: string }>();
 		expect(JSON.parse(last!.value).body).toBe(JSON.stringify({ workoutId: FRIDAY.id }));
-		expect((await hevyStatus(db)).webhookAt).not.toBeNull();
+		expect(await db.prepare("SELECT value FROM hevy_state WHERE key = 'webhook_at'").first()).not.toBeNull();
 		// Hevy may send an id twice: the same rows, not more.
 		const sets = await count(db, "hevy_sets");
 		await deliver(db, hevy, JSON.stringify({ workoutId: FRIDAY.id }));
@@ -656,7 +647,6 @@ describe("the Worker", () => {
 		const worker = new Data({} as never, { DB: db } as Env);
 		expect(await (await worker.fetch(new Request("https://d/v1/hevy/muscles?days=7"))).json()).toEqual(await hevyMuscles(db, { days: 7 }, CTX));
 		expect(await worker.call("hevy", "muscles", { days: 7 })).toEqual(await hevyMuscles(db, { days: 7 }, CTX));
-		expect(await worker.call("hevy", "status")).toMatchObject({ workouts: history().length });
 		expect((await worker.fetch(new Request("https://d/v1/hevy/muscles?days=nope"))).status).toBe(400);
 		expect(await (await worker.fetch(new Request("https://d/v1/hevy/session?weekday=4"))).json()).toEqual(await hevySession(db, { weekday: 4 }, CTX));
 		// Retired: weeks (lately counts weeks on plan) and latest (session says live).

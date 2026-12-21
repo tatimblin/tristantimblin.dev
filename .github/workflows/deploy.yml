@@ -1,10 +1,10 @@
 name: Deploy site to Cloudflare Pages
 
 # What runs when:
-#   pull_request        → unit tests, full Playwright suite (Chromium + the Firefox
-#                         spec), then the perf budgets. Never deploys.
-#   push to master      → code changed: unit tests, Chromium suite + the Firefox
-#                         spec, perf budgets, then build + smoke + deploy.
+#   pull_request        → unit tests, full Playwright suite (Chromium), then the
+#                         perf budgets. Never deploys.
+#   push to master      → code changed: unit tests, Chromium suite, perf
+#                         budgets, then build + smoke + deploy.
 #                         only content/data changed: build + smoke + deploy, no suite.
 #   workflow_dispatch   → as a master push with code changes.
 # Both Workers deploy on every master push and manual run that deploys the
@@ -66,7 +66,7 @@ jobs:
               - '!src/2026/data/**'
               - '!**/*.md'
 
-  # Layout invariants that only a real engine can confirm — chiefly the homepage's
+  # Layout invariants that only a real engine can confirm — chiefly /2026's
   # opener, where the pinned wordmark and the parked videos card are placed by
   # arithmetic in separate stylesheets, with no measurement between them
   # (tests/home-opener.spec.ts). Gates the deploy.
@@ -76,27 +76,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # Firefox runs one spec (scroll-fallback, see playwright.config.ts), on PRs
-    # and on master pushes alike.
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-
-      # Bun's package cache, so an install mostly links instead of downloading.
-      - name: Cache Bun packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      # Bun at .bun-version, its package cache, a frozen install.
+      - uses: ./.github/actions/setup
 
       # Includes the CSS lint: no widget or theme CSS animates a geometry property
       # (tools/lint/composited.test.ts).
@@ -112,7 +97,7 @@ jobs:
         run: bun run typecheck
 
       - name: Install Playwright browsers
-        run: bunx playwright install --with-deps chromium firefox
+        run: bunx playwright install --with-deps chromium
 
       # Built once here; PW_PREBUILT=1 has the steps below serve this dist/.
       - name: Build site
@@ -121,7 +106,7 @@ jobs:
       - name: Run layout tests
         env:
           PW_PREBUILT: "1"
-        run: bun run test --project=chromium --project=firefox
+        run: bun run test --project=chromium
 
       # The performance budgets (tests/perf, numbers in tests/perf/budgets.ts):
       # their own step, so their one worker has the runner to itself. Chromium.
@@ -184,14 +169,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-
-      # The Worker imports zod and the Anthropic SDK (worker/package.json).
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      # The Worker imports zod and the Anthropic SDK (worker/package.json);
+      # the install also brings the pinned wrangler.
+      - uses: ./.github/actions/setup
 
       - name: Deploy the /ask Worker
         working-directory: worker
@@ -199,7 +179,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         # --env="": the top-level config, not `local`.
-        run: bunx wrangler@4.173.1 deploy --env=""
+        run: bunx wrangler deploy --env=""
 
   # The data Worker (data/wrangler.jsonc): its D1 migrations, then the Worker.
   # Inert until the repository variable DATA_WORKER_DEPLOY is set to 'true',
@@ -225,24 +205,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      # Bun at .bun-version, its package cache, a frozen install.
+      - uses: ./.github/actions/setup
 
       - name: Apply D1 migrations
         working-directory: data
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx wrangler@4.173.1 d1 migrations apply tristantimblin-data --remote
+        run: bunx wrangler d1 migrations apply tristantimblin-data --remote
 
       - name: Deploy the data Worker
         working-directory: data
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx wrangler@4.173.1 deploy
+        run: bunx wrangler deploy

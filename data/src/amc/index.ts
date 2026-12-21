@@ -9,7 +9,7 @@ import type { Source } from "../source";
 import { tokensOf } from "../tokens";
 import { collect } from "./collect";
 import { snapshot } from "./read";
-import { amcCounts, amcFilm, amcRecent, amcUpcoming } from "./tools";
+import { amcFilm, amcRecent, amcUpcoming } from "./tools";
 
 export const amc: Source = {
 	name: "amc",
@@ -28,7 +28,6 @@ export const amc: Source = {
 	snapshot: (db) => snapshot(db),
 	tools: {
 		recent: (db, i, ctx) => amcRecent(db, { limit: i.limit }, ctx),
-		counts: (db, i, ctx) => amcCounts(db, { by: i.by, from: i.from, through: i.through }, ctx),
 		film: (db, i, ctx) => amcFilm(db, { name: i.name }, ctx),
 		upcoming: (db, _i, ctx) => amcUpcoming(db, ctx),
 	},
