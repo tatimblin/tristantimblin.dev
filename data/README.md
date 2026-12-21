@@ -68,7 +68,7 @@ Then register it:
 - a line in `SOURCES` (`src/sources.ts`);
 - its `runs` on a free slot of the schedule (the test names any clash), plus
   any binding or var in `wrangler.jsonc`
-  (secrets: `bunx wrangler@4 secret put`); `bun run typecheck`
+  (secrets: `bunx wrangler secret put`); `bun run typecheck`
   regenerates `worker-configuration.d.ts` from it;
 - with a snapshot: a `PULLS` entry in `tools/data/lib.ts`, its `files`
   each with a `check`, and a `transform` from the snapshot to the file's
@@ -120,7 +120,7 @@ it in KV from the file, so it's never echoed or in shell history:
 
 ```sh
 umask 077   # before saving the token to /tmp/refresh
-cd data && bunx wrangler@4 kv key put <key> --path /tmp/refresh --binding TOKENS --remote
+cd data && bunx wrangler kv key put <key> --path /tmp/refresh --binding TOKENS --remote
 rm /tmp/refresh
 ```
 
@@ -336,7 +336,7 @@ does.
   `amc-rules.ts`, apart, so the homepage card doesn't bundle zod.)
 
   The token: "Rotating tokens" above. `TMDB_TOKEN` (a v4 read token or a
-  v3 key) is a Worker secret: `bunx wrangler@4 secret put TMDB_TOKEN`.
+  v3 key) is a Worker secret: `bunx wrangler secret put TMDB_TOKEN`.
   Without it, posters come from Cinemoo only.
 
 ## Volo (Wednesdays and Thursdays, 05:40 Pacific)
@@ -371,7 +371,7 @@ does.
 
 ```sh
 cd data
-bunx wrangler@4 d1 migrations apply tristantimblin-data --local
+bunx wrangler d1 migrations apply tristantimblin-data --local
 bun run dev                                   # wrangler dev --test-scheduled
 # runs what's due at `time` (ms): here 05:45 Pacific on a Tuesday, hevy's snapshot
 curl "http://localhost:8787/cdn-cgi/local/scheduled?time=$(date -j -f '%Y-%m-%d %H:%M %Z' '2027-01-05 05:45 PST' +%s)000"
