@@ -179,10 +179,6 @@ interface Capability<I extends Input = Input, R = unknown> {
 	verbs?: { [V in keyof VerbArgs]?: Verb<I, VerbArgs[V]> };
 	/** False for no tool of its own: the model reaches it through `verbs`. */
 	tool?: false;
-	/** A retired tool whose calls, kept in earlier turns, replay as this
-	 *  one's (configure_prompt's, as set_theme's): its name, and its input
-	 *  as this one's. */
-	was?: { name: string; as(input: Record<string, unknown>): z.input<I> };
 	/** The source a verb names it by, when it has no tree line of its own
 	 *  (music's history, partOf now_playing). Several capabilities may share
 	 *  one: a call goes to the one that takes its values. */
@@ -556,8 +552,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	 *  for a tool there is no more of: left out. */
 	function toolUse(c: ToolCall): ToolCall | null {
 		if (c.name === DECLINE_TOOL.name) return c;
-		const heir = capabilities.find((x) => x.was?.name === c.name);
-		if (heir) return toolUse({ ...c, name: heir.name, input: heir.was!.as(c.input) as Record<string, unknown> });
 		const cap = caps.get(c.name);
 		if (!cap) return null;
 		for (const v of verbs) {

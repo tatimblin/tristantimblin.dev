@@ -7,8 +7,7 @@
 // matcha-themed website"): its own colours, a short name, rainbow for a
 // loud look and lean for a calm one. Or it keeps the colours and changes
 // only the prompt line, between its two Powerlevel10k looks (lean, the
-// default: plain text over the ❯ line; rainbow: coloured segments): what
-// configure_prompt did, whose stored calls replay as this (`was`).
+// default: plain text over the ❯ line; rainbow: coloured segments).
 //
 // The first tool that does something rather than tell something
 // (`effect: "view"`): it changes the session's view (worker/src/session/),
@@ -207,6 +206,4 @@ export const setTheme = defineCapability({
 		{ id: "theme.set", parse: parseTheme },
 		{ id: "prompt.set", parse: parsePrompt },
 	],
-	// configure_prompt's calls, kept in transcripts before it folded in here.
-	was: { name: "configure_prompt", as: ({ style }) => ({ preset: "keep" as const, prompt: style as PromptStyle }) },
 });
