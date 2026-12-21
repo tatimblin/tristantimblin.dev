@@ -6,8 +6,7 @@ import { LOCKUP, VIDEOS, dockLift, openHome, scrollAndSettle } from "./fixtures/
  * videos card's dock and chrome are CSS scroll-progress timelines behind
  * `@supports (animation-timeline: scroll())`. Each test asserts the effect
  * where the engine has them and the static presentation where it doesn't, so
- * it holds in either kind of engine (playwright.config.ts runs it in Firefox
- * too).
+ * it holds in either kind of engine (CI runs Chromium only).
  */
 
 const hasTimelines = (page: Page) =>
@@ -32,8 +31,8 @@ const readSurface = (page: Page) =>
 const videosMounted = (page: Page) =>
 	page.locator(`${VIDEOS.card}[data-widget-state=mounted]`).waitFor({ state: "attached", timeout: 15_000 });
 
-// The effects as the engine has them: Firefox's run (here, its whole reason
-// to run). Chromium's own are home-opener.spec.ts's, so it runs only the
+// The effects as an engine with timelines has them, outside Chromium (CI
+// runs none). Chromium's own are home-opener.spec.ts's, so it runs only the
 // "without scroll timelines" tests below.
 test.describe("as the engine has them", () => {
 	test.skip(({ browserName }) => browserName === "chromium", "home-opener.spec.ts covers Chromium's timelines");

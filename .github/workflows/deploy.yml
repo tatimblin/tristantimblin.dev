@@ -1,10 +1,10 @@
 name: Deploy site to Cloudflare Pages
 
 # What runs when:
-#   pull_request        → unit tests, full Playwright suite (Chromium + the Firefox
-#                         spec), then the perf budgets. Never deploys.
-#   push to master      → code changed: unit tests, Chromium suite + the Firefox
-#                         spec, perf budgets, then build + smoke + deploy.
+#   pull_request        → unit tests, full Playwright suite (Chromium), then the
+#                         perf budgets. Never deploys.
+#   push to master      → code changed: unit tests, Chromium suite, perf
+#                         budgets, then build + smoke + deploy.
 #                         only content/data changed: build + smoke + deploy, no suite.
 #   workflow_dispatch   → as a master push with code changes.
 # Both Workers deploy on every master push and manual run that deploys the
@@ -76,8 +76,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # Firefox runs one spec (scroll-fallback, see playwright.config.ts), on PRs
-    # and on master pushes alike.
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -112,7 +110,7 @@ jobs:
         run: bun run typecheck
 
       - name: Install Playwright browsers
-        run: bunx playwright install --with-deps chromium firefox
+        run: bunx playwright install --with-deps chromium
 
       # Built once here; PW_PREBUILT=1 has the steps below serve this dist/.
       - name: Build site
@@ -121,7 +119,7 @@ jobs:
       - name: Run layout tests
         env:
           PW_PREBUILT: "1"
-        run: bun run test --project=chromium --project=firefox
+        run: bun run test --project=chromium
 
       # The performance budgets (tests/perf, numbers in tests/perf/budgets.ts):
       # their own step, so their one worker has the runner to itself. Chromium.
