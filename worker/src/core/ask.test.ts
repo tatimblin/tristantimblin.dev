@@ -208,7 +208,7 @@ describe("ask", () => {
 	});
 	test("two tools: each widget names its tool line", async () => {
 		const np = { playing: true, track: "New Slang", artists: "The Shins" };
-		const ev = await all(ask("music and miles?", src(np), withModel(picks({ name: "now_playing" }, { name: "rides" }))));
+		const ev = await all(ask("music and miles?", src(np), withModel(picks({ name: "now_playing", input: { verb: "now" } }, { name: "rides" }))));
 		const widgets = ev.filter((e) => e.type === "widget");
 		expect(widgets.map((w) => [w.id, w.tool])).toEqual([["w1", "c1"], ["w2", "c2"]]);
 	});

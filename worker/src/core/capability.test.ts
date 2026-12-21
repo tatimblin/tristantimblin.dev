@@ -78,7 +78,7 @@ describe("dispatch", () => {
 	});
 	test("now and find go in as their source's capability call, and back", () => {
 		const cases: [string, Record<string, unknown>, ToolCall][] = [
-			["now", { source: "music" }, { name: "now_playing", input: {} }],
+			["now", { source: "music" }, { name: "now_playing", input: { verb: "now" } }],
 			["now", { source: "movies" }, { name: "movies", input: { when: "next", limit: 3, film: null } }],
 			["now", { source: "softball" }, { name: "softball", input: { view: "next", span: "career", limit: 5 } }],
 			["now", { source: "lifting" }, { name: "lifting", input: { view: "today", exercise: null, weeks: null, by: null } }],
@@ -166,7 +166,6 @@ describe("dispatch", () => {
 		expect(error("stats", { source: "movies", metric: "record", by: "total" })).toMatch(/^source: /);
 	});
 	test("calls stored before the verbs replay as them; the rest are left out", () => {
-		expect(REGISTRY.toolUse({ name: "now_playing", input: {}, id: "a" })).toEqual({ name: "now", input: { source: "music" }, id: "a" });
 		expect(REGISTRY.toolUse({ name: "movies", input: { when: "next", limit: 1, film: null } })).toEqual({ name: "now", input: { source: "movies" } });
 		expect(REGISTRY.toolUse({ name: "movies", input: { when: "recent", limit: 1, film: null } })).toEqual({ name: "list", input: { source: "movies", sort: "newest", limit: 1 } });
 		// A readers trend replays by day, whatever its span groups by; code's weeks no period names, as the usual.

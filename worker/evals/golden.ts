@@ -412,7 +412,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "what song is on right now?",
-				expect: { tools: [[{ name: "now_playing" }]], used: answered },
+				expect: { tools: [[{ name: "now_playing", args: { verb: "now" } }]], used: answered },
 				data: (_, v) => {
 					const w = v.widgets.find((x) => x.kind === "track");
 					const track = (w?.data as { track?: string } | undefined)?.track;
@@ -429,7 +429,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "what are you listening to at the moment?",
-				expect: { tools: [[{ name: "now_playing" }]], used: answered },
+				expect: { tools: [[{ name: "now_playing", args: { verb: "now" } }]], used: answered },
 				data: (_, v) => (v.widgets.some((x) => x.kind === "track") ? { skip: "the feed has a track today" } : { includesAny: [/nothing|isn't showing|not playing|can't hear/i] }),
 			},
 		],

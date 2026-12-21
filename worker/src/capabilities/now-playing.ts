@@ -9,8 +9,7 @@
 // year. Given HISTORY_MS after the feed answers; late or failed, the card
 // goes without the line. Never blocks the card.
 
-import { z } from "zod";
-import { defineCapability, none, type None, type ToolContext } from "../core/capability";
+import { defineCapability, none, VERB_INPUT, type None, type ToolContext } from "../core/capability";
 import { spotify, type NowPlaying } from "../sources/spotify";
 import { musicHistory } from "../sources/music";
 import { ordinal, track, type TrackHistory } from "@whois/chat-protocol/cards/track";
@@ -74,10 +73,9 @@ export const nowPlaying = defineCapability({
 	topic: "what he's listening to",
 	tree: { name: "music", emoji: "🎧", brief: "Spotify: now playing, top artists" },
 	description: "What Tristan is playing on Spotify right now, or the last thing he played.",
-	input: z.object({}).strict(),
-	// Its one view is `now(music)`.
+	input: VERB_INPUT,
 	tool: false,
-	verbs: { now: { answers: "what he's playing on Spotify right now, or the last thing he played", example: "what are you listening to?", in: () => ({}), out: () => ({}) } },
+	verbs: { now: { answers: "what he's playing on Spotify right now, or the last thing he played", example: "what are you listening to?" } },
 	// Track, artist and album names come from Spotify, not from Tristan.
 	trust: "third-party",
 	sources: [spotify, musicHistory],
@@ -100,6 +98,6 @@ export const nowPlaying = defineCapability({
 	},
 	toText: (np) => nowPlayingText(np),
 	toWidget: (np) => (np ? track.make({ ...np, name: "spotify", title: np.playing ? "spotify · now playing" : "spotify · last played" }) : null),
-	suggestions: [{ id: "music.now", label: "what are you listening to?", input: {} }],
+	suggestions: [{ id: "music.now", label: "what are you listening to?", input: { verb: "now" } }],
 	next: ["rides.lifetime", "about.work"],
 });
