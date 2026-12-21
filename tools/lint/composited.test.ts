@@ -16,8 +16,9 @@
  * Spotify player's skeleton) are out of reach here and out of scope.
  */
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { cssOf, files } from "./source";
 
 const ROOT = join(import.meta.dir, "..", "..");
 
@@ -107,30 +108,6 @@ interface Finding {
 	line: number;
 }
 
-function* files(dir: string): Generator<string> {
-	for (const name of readdirSync(dir)) {
-		if (name === "node_modules" || name === "dist" || name.startsWith(".")) continue;
-		const path = join(dir, name);
-		if (statSync(path).isDirectory()) yield* files(path);
-		else if (/\.(css|astro)$/.test(name)) yield path;
-	}
-}
-
-/** The CSS in a file: all of a stylesheet, the <style> blocks of a component.
- *  Everything else is blanked (kept as newlines, so line numbers hold). */
-export function cssOf(path: string, text: string): string {
-	if (path.endsWith(".css")) return text;
-	let out = "";
-	let at = 0;
-	for (const m of text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
-		const start = m.index! + m[0].indexOf(">") + 1;
-		out += text.slice(at, start).replace(/[^\n]/g, " ");
-		out += m[1];
-		at = start + m[1].length;
-	}
-	return out + text.slice(at).replace(/[^\n]/g, " ");
-}
-
 /** Split on top-level commas (not those inside a cubic-bezier(), var()...). */
 function splitTop(value: string): string[] {
 	const parts: string[] = [];
@@ -167,7 +144,7 @@ export function transitioned(value: string, shorthand: boolean): string[] {
 }
 
 export function lint(file: string, text: string): Finding[] {
-	const css = cssOf(file, text).replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+	const css = cssOf(file, text);
 	const lineAt = (i: number) => css.slice(0, i).split("\n").length;
 	const found: Finding[] = [];
 
@@ -198,11 +175,7 @@ export function lint(file: string, text: string): Finding[] {
 
 describe("widget and theme CSS animates only composited properties", () => {
 	const findings: Finding[] = [];
-	for (const dir of SCANNED) {
-		for (const path of files(join(ROOT, dir))) {
-			findings.push(...lint(relative(ROOT, path), readFileSync(path, "utf8")));
-		}
-	}
+	for (const path of files(SCANNED, "**/*.{css,astro}")) findings.push(...lint(relative(ROOT, path), readFileSync(path, "utf8")));
 
 	test("no geometry property is transitioned or keyframed outside the allowlist", () => {
 		const bad = findings.filter((f) => !ALLOWED.some((a) => a.file === f.file && a.property === f.property));

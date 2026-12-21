@@ -6,8 +6,9 @@
  * the two pages that render it.
  */
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { files } from "./source";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const SCANNED = ["src", "theme", "packages"];
@@ -15,15 +16,6 @@ const SEALED = "src/2026/";
 const RENDERERS = new Set(["src/pages/index.astro", "src/pages/2026/index.astro"]);
 // `from "x"`, `import "x"`, `import("x")` and CSS `@import "x"` / `url("x")`.
 const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|@import\s+(?:url\()?)["']([^"']+)["']/g;
-
-function* files(dir: string): Generator<string> {
-	for (const name of readdirSync(dir)) {
-		if (name === "node_modules" || name === "dist" || name.startsWith(".")) continue;
-		const path = join(dir, name);
-		if (statSync(path).isDirectory()) yield* files(path);
-		else if (/\.(ts|tsx|js|mjs|astro|css|svelte)$/.test(name)) yield path;
-	}
-}
 
 /** Each import in `path` that resolves into src/2026/, as "file → specifier". */
 export function sealedImports(path: string, text: string): string[] {
@@ -37,7 +29,7 @@ export function sealedImports(path: string, text: string): string[] {
 
 describe("src/2026 is sealed", () => {
 	test("nothing outside it imports from it", () => {
-		const bad = SCANNED.flatMap((dir) => [...files(join(ROOT, dir))].flatMap((p) => sealedImports(p, readFileSync(p, "utf8"))));
+		const bad = files(SCANNED, "**/*.{ts,tsx,js,mjs,astro,css,svelte}").flatMap((p) => sealedImports(p, readFileSync(p, "utf8")));
 		expect(bad, "src/2026 is a reference: copy what you need out of it instead").toEqual([]);
 	});
 
