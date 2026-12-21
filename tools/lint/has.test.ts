@@ -12,39 +12,13 @@
  * re-matches only for its own subtree, and is not this rule's business.
  */
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { cssOf, files } from "./source";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const SCANNED = ["src", "theme"];
 const GRID = /\.ds-widget-grid(?![-\w])/;
-
-function* files(dir: string): Generator<string> {
-	for (const name of readdirSync(dir)) {
-		if (name === "node_modules" || name === "dist" || name.startsWith(".")) continue;
-		const path = join(dir, name);
-		if (statSync(path).isDirectory()) yield* files(path);
-		else if (/\.(css|astro)$/.test(name)) yield path;
-	}
-}
-
-/** The CSS in a file, comments blanked (newlines kept, so line numbers hold):
- *  all of a stylesheet, the <style> blocks of a component. */
-function cssOf(path: string, text: string): string {
-	const blank = (s: string) => s.replace(/[^\n]/g, " ");
-	let css = text;
-	if (path.endsWith(".astro")) {
-		css = "";
-		let at = 0;
-		for (const m of text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
-			const start = m.index! + m[0].indexOf(">") + 1;
-			css += blank(text.slice(at, start)) + m[1];
-			at = start + m[1].length;
-		}
-		css += blank(text.slice(at));
-	}
-	return css.replace(/\/\*[\s\S]*?\*\//g, blank);
-}
 
 /** The compound selector a `:has(` at `at` belongs to: back to the nearest
  *  combinator, or the open paren of a wrapper such as :global(), at depth 0. */
@@ -79,9 +53,7 @@ export function lint(file: string, text: string): string[] {
 describe("the widget grid is never a :has() subject", () => {
 	test("in src/ and theme/", () => {
 		const bad: string[] = [];
-		for (const dir of SCANNED) {
-			for (const path of files(join(ROOT, dir))) bad.push(...lint(relative(ROOT, path), readFileSync(path, "utf8")));
-		}
+		for (const path of files(SCANNED, "**/*.{css,astro}")) bad.push(...lint(relative(ROOT, path), readFileSync(path, "utf8")));
 		expect(bad, "key the rule on a class or a page hook instead (see this file's header)").toEqual([]);
 	});
 
