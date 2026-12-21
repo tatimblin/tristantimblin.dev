@@ -9,8 +9,10 @@
 // THE RULES
 // - `input` is a strict zod object, and every value a call carries has been
 //   parsed by it: the model's input, a suggestion's input, a test's. Fields
-//   with a default are presentation choices the model may make (`view`); a
-//   tool line shows only what differs from the defaults.
+//   with a default are presentation choices the model may make; a tool line
+//   shows only what differs from the defaults. A capability the model reaches
+//   through the generic tools (`verbs`) takes VERB_INPUT: the verb's own
+//   arguments, so a call stored is the call the model made.
 // - `run` reads data only through `ctx.load(source)`, and only from the
 //   sources the capability lists in `sources` (core/source.ts), so every
 //   surface (the Worker, the page, tests) runs the same code on its own
@@ -172,10 +174,9 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  (`followups`). */
 	followups?(input: z.output<I>, r: Some<R> | null, today: string): Next<I>[];
 	/** The generic tools (`VERBS`) it answers, as a source named by its
-	 *  tree line's `name` (or `source`). With `input` VERB_INPUT, a call's
-	 *  input is the verb and its args; else each verb maps its args in and
-	 *  back (`in`, `out`). */
-	verbs?: { [V in keyof VerbArgs]?: Verb<I, VerbArgs[V]> };
+	 *  tree line's `name` (or `source`), with `input` VERB_INPUT: a call's
+	 *  input is the verb and its args. */
+	verbs?: { [V in keyof VerbArgs]?: Verb<VerbArgs[V]> };
 	/** False for no tool of its own: the model reaches it through `verbs`. */
 	tool?: false;
 	/** The source a verb names it by, when it has no tree line of its own
@@ -190,7 +191,7 @@ const NAMED = ["month", "year"] as const;
 type Closed = "sort" | "metric" | "by" | "period";
 
 /** One verb as a capability answers it. */
-interface Verb<I extends Input, A> {
+interface Verb<A> {
 	/** Its line in the verb's description: what it answers, and a question. */
 	answers: string;
 	example: string;
@@ -200,19 +201,14 @@ interface Verb<I extends Input, A> {
 	takes?: Partial<Record<Closed, readonly string[]>>;
 	/** The named spans it takes (`Named`); another is refused. */
 	named?: readonly (typeof NAMED)[number][];
-	/** What a period or limit left out means (with VERB_INPUT): a call
-	 *  without one (nor a month or year by name, for the period) is parsed
-	 *  as asking it, so it is the same call as one that says it. */
+	/** What a period or limit left out means: a call without one (nor a
+	 *  month or year by name, for the period) is parsed as asking it, so it
+	 *  is the same call as one that says it. */
 	usual?: { period?: string; limit?: number };
 	/** Why a call it takes the values of still doesn't fit (a mix it
 	 *  doesn't answer, a month to come), for the model to fix; none when it
 	 *  fits. A suggestion or template it refuses goes to the model. */
 	check?(args: A, today: string): string | undefined;
-	/** Its args as its input; a ToolRefusal for a mix it doesn't answer. */
-	in?(args: A, today: string): z.input<I>;
-	/** A stored call's input as the verb's args, or null when that call
-	 *  isn't this verb: what replays it. */
-	out?(input: z.output<I>): Partial<A> | null;
 }
 
 /** The shared periods, then a source's own season (softball's): a verb's
@@ -526,8 +522,10 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	for (const c of capabilities)
 		for (const id of c.next ?? []) if (id !== HELP.id && !owner.has(id)) throw new Error(`${c.name}: unknown next ${id}`);
 
-	/** Each VERB_INPUT capability's input, narrowed (`verbInput`). */
-	const narrowed = new Map(capabilities.filter((c) => c.input === VERB_INPUT).map((c) => [c.name, verbInput(c.verbs ?? {})]));
+	/** Each VERB_INPUT capability's input, narrowed (`verbInput`): every
+	 *  capability with verbs, and only those. */
+	for (const c of capabilities) if (!c.verbs !== (c.input !== VERB_INPUT)) throw new Error(`${c.name}: verbs go with VERB_INPUT`);
+	const narrowed = new Map(capabilities.filter((c) => c.verbs).map((c) => [c.name, verbInput(c.verbs!)]));
 	const inputOf = (cap: Capability, today: string): z.ZodType => narrowed.get(cap.name) ?? (typeof cap.input === "function" ? cap.input(today) : (cap.input as z.ZodType));
 	/** Why a verb's call to a VERB_INPUT capability doesn't fit, beyond its
 	 *  values (its `check`), or nothing. */
@@ -538,10 +536,11 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	const issues = (e: z.ZodError) =>
 		e.issues.slice(0, 4).map((i) => `${i.path.join(".") || "input"}: ${cleanLine(i.message, { collapse: true }).slice(0, 100)}`).join("; ").slice(0, 300);
 
-	/** A model's tool call as the capability call it runs: a verb's through
-	 *  its source's mapping, then parsed by the capability's input. Or why it
-	 *  doesn't fit, for the model to fix next round; null for no such tool.
-	 *  Never throws. */
+	/** A model's tool call as the capability call it runs: a verb's as its
+	 *  source's capability's (the one that takes its values), the verb and
+	 *  its args, then parsed by the capability's input. Or why it doesn't
+	 *  fit, for the model to fix next round; null for no such tool. Never
+	 *  throws. */
 	function use(tool: string, raw: unknown, today: string, id?: string): { call: ToolCall } | { error: string } | null {
 		const verb = verbOf(tool);
 		let cap = caps.get(tool);
@@ -572,17 +571,9 @@ export function defineRegistry(list: Capability<any, any>[]) {
 				const all = [...new Set(answers.flatMap((c) => c.verbs![verb.name]!.takes?.[k] ?? []))];
 				return { error: `${k}: ${source} answers ${all.map((o) => `"${o}"`).join(", ")}, not "${args[k]}"` };
 			}
-			if (narrowed.has(cap.name)) {
-				raw = { verb: verb.name, ...args };
-				const why = checked(cap, raw as Record<string, unknown>, today);
-				if (why) return { error: why };
-			} else
-				try {
-					raw = cap.verbs![verb.name]!.in!(args as never, today);
-				} catch (e) {
-					if (e instanceof ToolRefusal) return { error: e.message };
-					throw e;
-				}
+			raw = { verb: verb.name, ...args };
+			const why = checked(cap, raw as Record<string, unknown>, today);
+			if (why) return { error: why };
 		} else if (!cap || cap.tool === false) return null;
 		const r = inputOf(cap, today).safeParse(raw ?? {});
 		if (!r.success) return { error: issues(r.error) };
@@ -598,25 +589,15 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		return { name, input: r.data as Record<string, unknown>, ...(id ? { id } : {}) };
 	}
 
-	/** A stored call as the model would make it now, for replaying an
-	 *  earlier turn (`use` in reverse): a verb's when one claims it (a call
-	 *  stored before it moved, too), else the capability's own tool. Null
-	 *  for a tool there is no more of: left out. */
-	function toolUse(c: ToolCall): ToolCall | null {
-		if (c.name === DECLINE_TOOL.name) return c;
+	/** A stored call as the model made it, for replaying an earlier turn
+	 *  (`use` in reverse): a verb's capability's as the verb, with its
+	 *  source and without its unset args; any other as it is. */
+	function toolUse(c: ToolCall): ToolCall {
 		const cap = caps.get(c.name);
-		if (!cap) return null;
-		if (narrowed.has(cap.name)) {
-			const { verb, ...args } = c.input;
-			return { name: String(verb), input: { source: sourceOf(cap), ...Object.fromEntries(Object.entries(args).filter(([, v]) => v != null)) }, ...(c.id ? { id: c.id } : {}) };
-		}
-		for (const v of verbs) {
-			const args = v.by.get(sourceOf(cap))?.includes(cap) ? cap.verbs![v.name]!.out!(c.input as never) : null;
-			if (args) return { name: v.name, input: { source: sourceOf(cap), ...args }, ...(c.id ? { id: c.id } : {}) };
-		}
-		return cap.tool === false ? null : c;
+		if (!cap?.verbs) return c;
+		const { verb, ...args } = c.input;
+		return { name: String(verb), input: { source: sourceOf(cap), ...Object.fromEntries(Object.entries(args).filter(([, v]) => v != null)) }, ...(c.id ? { id: c.id } : {}) };
 	}
-
 
 	/** What a tool line shows: the input without the fields at their default
 	 *  (or usual): those the call would have without them. */
@@ -836,7 +817,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 
 	/** A source's line in a verb's description: what it answers, the closed
 	 *  values it takes, and a question. */
-	function line(source: string, v: Verb<Input, unknown>) {
+	function line(source: string, v: Verb<unknown>) {
 		const takes = [...Object.entries(v.takes ?? {}).map(([k, xs]) => `${k} ${xs.join("|")}`), ...(v.named ?? [])];
 		return `${source}: ${[v.answers, ...takes].join("; ")} ("${v.example}")`;
 	}

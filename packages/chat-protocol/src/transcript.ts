@@ -4,8 +4,11 @@
 
 import * as z from "zod/mini";
 
-/** 3: calls' input may hold lists (writing's posts, quote's quotes). */
-export const TRANSCRIPT_VERSION = 3;
+/** 4: a verb's capability's call is the verb and its arguments
+ *  (`{ verb, sort, … }`), no longer a view; a conversation kept before is
+ *  dropped, not replayed. 3: calls' input may hold lists (writing's posts,
+ *  quote's quotes). */
+export const TRANSCRIPT_VERSION = 4;
 /** Turns kept: the newest, whole. */
 export const MAX_TURNS = 6;
 /** The longest visible answer a turn keeps. */

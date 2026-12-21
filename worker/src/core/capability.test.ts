@@ -70,10 +70,6 @@ describe("dispatch", () => {
 		expect(u).toEqual({ call: { name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: null, month: "2026-11", year: null }, id: "x" } });
 		const back = REGISTRY.toolUse((u as { call: ToolCall }).call)!;
 		expect(REGISTRY.use(back.name, back.input, TODAY, "x")).toEqual(u);
-		expect(REGISTRY.toolUse({ name: "activity", input: {} })).toBeNull();
-		// Retired tools in an old transcript are left out of the replay.
-		expect(REGISTRY.toolUse({ name: "profile", input: { topic: "work" } })).toBeNull();
-		expect(REGISTRY.toolUse({ name: "about", input: {} })).toBeNull();
 	});
 	test("now and find go in as their source's capability call, and back", () => {
 		const cases: [string, Record<string, unknown>, ToolCall][] = [

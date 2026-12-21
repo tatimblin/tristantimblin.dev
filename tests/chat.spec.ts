@@ -83,11 +83,11 @@ const STAT = { name: "bike", title: "bay wheels · lifetime", value: 40, display
  *  and a widget. */
 const STREAM = [
 	{ type: "start", v: 2, id: "m1" },
-	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "running" },
+	{ type: "tool", id: "c1", name: "rides", args: { verb: "stats", by: "day" }, state: "running" },
 	{ type: "text", id: "t1", delta: "I rode " },
 	{ type: "text", id: "t1", delta: "40 miles " },
 	{ type: "text", id: "t1", delta: "this year." },
-	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "done" },
+	{ type: "tool", id: "c1", name: "rides", args: { verb: "stats", by: "day" }, state: "done" },
 	{ type: "widget", id: "w1", tool: "c1", kind: "stat", v: 1, status: "ready", data: STAT, text: "bay wheels · lifetime: 40 mi" },
 	{ type: "done" },
 ];
@@ -137,8 +137,8 @@ const LIST = {
 };
 const LIST_STREAM = [
 	{ type: "start", v: 2, id: "m1" },
-	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "running" },
-	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "done" },
+	{ type: "tool", id: "c1", name: "rides", args: { verb: "stats", by: "day" }, state: "running" },
+	{ type: "tool", id: "c1", name: "rides", args: { verb: "stats", by: "day" }, state: "done" },
 	{ type: "text", id: "t1", delta: "A week of rides." },
 	{ type: "widget", id: "w1", tool: "c1", kind: "list", v: 1, status: "ready", data: LIST, text: "bay wheels · last 7 days: 23 mi" },
 	{ type: "done" },
@@ -538,7 +538,7 @@ test.describe("the chat (/)", () => {
 		await expect(answer.locator('[data-id="t1"]')).toHaveText("I rode 40 miles this year.");
 		// One tool line, now done.
 		await expect(answer.locator('[data-id="c1"]')).toHaveCount(1);
-		await expect(answer.locator('[data-id="c1"]')).toHaveText("▸ rides(view: by_day)");
+		await expect(answer.locator('[data-id="c1"]')).toHaveText("▸ rides(verb: stats, by: day)");
 		await expect(answer.locator('[data-id="c1"]')).toHaveAttribute("data-state", "done");
 		// One widget, after the text it came after.
 		const widget = answer.locator('[data-id="w1"]');
@@ -1109,7 +1109,7 @@ test.describe("the chat (/)", () => {
 			{ type: "tool", id: "c1", name: "quote", args: {}, state: "done" },
 			{ type: "widget", id: "w1", tool: "c1", kind: "entries", v: 1, status: "ready", data: WRITING_CARD, text: `writing: ${POST} (Oct 2026): “${LINE}”` },
 			{ type: "text", id: "t1", delta: words, by: "model" },
-			{ type: "state", id: "x1", state: { v: 3, issuedAt: 1, cid: "abcdefghijklmnop", turns: 1, transcript: [], sig: "A".repeat(43) } },
+			{ type: "state", id: "x1", state: { v: 4, issuedAt: 1, cid: "abcdefghijklmnop", turns: 1, transcript: [], sig: "A".repeat(43) } },
 			{ type: "done" },
 		];
 		const card = (page: Page) => widget(page, /^writing$/);

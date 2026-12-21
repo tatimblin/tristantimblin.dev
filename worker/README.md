@@ -21,43 +21,49 @@ softball, lifting: what's on now or next), `find` (movies, lifting: one
 named thing), `list` (rides, music, lifting, code, movies, softball,
 readers: items in an order) and `stats` (rides, music, lifting, code,
 softball, readers: a total, a point a day, week, month or game, or a split
-by group). A capability's `verbs` map each one's args to its input and
-back (stored calls replay as the verb), and declare the sorts, metrics,
-`by` values and periods each answers (`takes`: the verb's enums are their
-union; another is refused naming these) and whether it takes a month or
-year by name (`named`); `tool: false` leaves it no tool of its own (every
+by group). Such a capability's input is the verb's own arguments
+(`VERB_INPUT`: `{ verb, …args }`, less the `source`), so a stored call is
+the call the model made and replays as it. Its `verbs` declare the sorts,
+metrics, `by` values and periods each answers (`takes`: the verb's enums
+are their union; another is refused naming these), whether it takes a
+month or year by name (`named`), what a period or limit left out means
+(`usual`, so a call that says it is the same call), and a `check` for a
+mix it doesn't answer; `tool: false` leaves it no tool of its own (every
 source's capability: rides, music, lifting, code, movies, softball and
-readers). A
-source may be several capabilities (`source`: music's history tools); a
-call goes to the one that takes its values.
+readers). A source may be several capabilities (`source`: music's history
+tools); a call goes to the one that takes its values.
 
 - **rides**: Bay Wheels totals, months, weeks and best days, from the Data
   Worker's bike tools (`totals`, `months`, `week`, `best`): `stats(rides)`
   miles total or by day, `list(rides)` top.
 - **lifting**: the gym, from the Data Worker's hevy tools, one view a
-  question: `lately` (how it's going and how consistent, `stats` workouts
-  by day), `today` (today's workout once saved, else that weekday's usual,
-  `now`), `session` (`list` newest, one), `focus` (`stats` focus by group or
-  region), `progress` (`stats` e1rm by week; one lift, `find`).
+  question: how it's going and how consistent (`stats` workouts by day),
+  today's workout once saved, else that weekday's usual (`now`), the latest
+  workout (`list` newest, one), what he trains (`stats` focus by group or
+  region), his lifts' estimated maxes (`stats` e1rm by week; one lift,
+  `find`).
 - **music history** (`music_wrapped`, `music_stats`, `music_moments`, partOf
   now_playing, the source music): a year wrapped (`stats` wrapped), plays
   (`stats` plays), a top (`list` top_artists, top_songs, top_albums), the
   year's moments (`list` moments, or one kind by name: streaks, …). One
   artist or song, and first and last plays, aren't asked: the shrug.
 - **code**: GitHub contributions or active days in a week or a rolling 7 or
-  30 days, a `tally@1` card, from the Data Worker's github tools; views
-  `days`, `trend`, `projects`, `languages`, and `releases` (his public
-  repositories' GitHub releases, newest first, a `list@1`). A release just
+  30 days (`stats` total), a `tally@1` card, from the Data Worker's github
+  tools; the calendar (`stats` by day), the trend (by week), his languages,
+  the projects (`list` top), and his public repositories' GitHub releases
+  (`list` newest, a `list@1`). A release just
   published is also a moment (`src/moments.ts` `release()`, called by the
   Data Worker's GitHub webhook): a `stat@1` card, posted unasked for 12
   hours, replaced by a newer one.
 - **movies**: what he's booked to see or has seen at AMC, a `film@1` card a
   film, from the Data Worker's amc tools.
 - **softball**: his Volo softball (softball only, as the homepage's tile),
-  from the Data Worker's volo tools: `record` (`tally@1`), `season` (a
-  `calendar@1` row a season, W and L marked, and where it finished after the
-  playoffs), `next` and `recent` (`list@1`), `runs` (the running run
-  differential, `series@1`); `span` latest season or career. Never a place.
+  from the Data Worker's volo tools: the record (`stats` record total,
+  `tally@1`), how a season went (record by game, a `calendar@1` row a
+  season, W and L marked, and where it finished after the playoffs), the
+  next game and the latest results (`now`, `list` newest, `list@1`), the
+  running run differential (`stats` runs, `series@1`); `this_season` the
+  latest season, else the career. Never a place.
 - **now_playing**: one read of the spotify-stream-player feed, a `track@1`
   card with the track's cover and progress, which the page keeps live.
 - **profile**: the public facts the site publishes about Tristan.
@@ -163,14 +169,17 @@ source", including its `contract` test and its schema in
    in the real shape, relative to `today`) and in `EMPTY` (its answer on an
    empty DB).
 3. `src/capabilities/<name>.ts`: `defineCapability({ … })`
-   (`src/core/capability.ts` documents every field). `input` is a strict zod
-   object of closed enums and ranges; `sources` lists what `run` loads. The
-   model reaches it through `verbs`, not a tool of its own (`tool: false`):
-   one entry per verb it answers (`now`, `find`, `list`, `stats`), each with
-   `answers` and an `example` (its line in that verb's description; the
-   system prompt doesn't route), `takes` (the closed values it answers:
-   `sort`, `metric`, `by`, `period`), `in` (the verb's args as its input)
-   and `out` (a stored call back to the args, for replay). A question shape
+   (`src/core/capability.ts` documents every field). Its `input` is
+   `VERB_INPUT` (the verb's own arguments; `run` reads them as asked);
+   `sources` lists what `run` loads. The model reaches it through `verbs`,
+   not a tool of its own (`tool: false`): one entry per verb it answers
+   (`now`, `find`, `list`, `stats`), each with `answers` and an `example`
+   (its line in that verb's description; the system prompt doesn't route),
+   `takes` (the closed values it answers: `sort`, `metric`, `by`,
+   `period`), and as needed `named`, `usual` (what a period or limit left
+   out means) and `check` (why a mix of values it takes doesn't fit, in
+   words the model can fix). Its suggestions, templates and follow-ups
+   are verb calls too (`{ verb: "stats", metric: "miles", by: "total" }`). A question shape
    no verb fits isn't answered, not given a tool of its own; `toWidget`
    builds cards with a kind's `make` (`name: "<s>"`, `title` the
    header); its first suggestion is the opening's link. A topic needs a

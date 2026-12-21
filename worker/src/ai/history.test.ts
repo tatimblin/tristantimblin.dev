@@ -64,36 +64,12 @@ describe("historyMessages", () => {
 		expect(strip(msgs).startsWith(strip(shorter).slice(0, -1))).toBe(true);
 	});
 	test("no history, no messages", () => expect(historyMessages([])).toEqual([]));
-	test("a call to a tool no longer defined (activity, retired) is left out with its result; a round left empty goes", () => {
-		const retired: Transcript = [
-			{
-				q: "how many days did you train this week?",
-				rounds: [{ calls: [{ name: "activity", input: { source: "gym", measure: "days", period: "this_week" } }], results: [{ content: '{"summary":"3 days."}' }] }],
-				a: "I've trained on 3 days this week.",
-			},
-			{
-				q: "and rides and commits?",
-				rounds: [
-					{
-						calls: [
-							{ name: "activity", input: { source: "code", measure: "contributions", period: "this_week" } },
-							{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time" } },
-						],
-						results: [{ content: "code" }, { content: "rides" }],
-					},
-				],
-				a: "Some.",
-			},
-		];
-		const m = historyMessages(retired, REGISTRY.toolUse);
-		expect(m.map((x) => x.role)).toEqual(["user", "assistant", "user", "assistant", "user", "assistant"]);
-		const all = m.flatMap(blocks);
-		expect(all.filter((b) => b.type === "tool_use").map((b) => (b as { name?: string }).name)).toEqual(["stats"]);
-		// The kept call keeps its place's id, and its result follows it.
-		expect(all.find((b) => b.type === "tool_use")!.id).toBe("toolu_h1_0_1");
-		expect(all.find((b) => b.type === "tool_result")).toMatchObject({ tool_use_id: "toolu_h1_0_1", content: "rides" });
-		// Its result still grounds a follow-up.
-		expect(historySources(retired)).toContain('{"summary":"3 days."}');
+	test("a verb's capability's call goes back as the verb the model made: its source, its args, no unset ones", () => {
+		const uses = historyMessages(T, REGISTRY.toolUse)
+			.flatMap(blocks)
+			.filter((b) => b.type === "tool_use")
+			.map((b) => [(b as { name: string }).name, (b as { input: unknown }).input]);
+		expect(uses[0]).toEqual(["stats", { source: "rides", metric: "miles", by: "total", period: "all_time" }]);
 	});
 });
 

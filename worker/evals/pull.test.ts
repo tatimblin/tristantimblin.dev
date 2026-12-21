@@ -14,7 +14,7 @@ const session: SessionView = {
 			done: true,
 			events: [
 				{ type: "start", v: 2, id: "m1" },
-				{ type: "tool", id: "c1", name: "lifting", args: { view: "session" }, state: "done" },
+				{ type: "tool", id: "c1", name: "lifting", args: { verb: "list", sort: "newest" }, state: "done" },
 				{ type: "text", id: "p1", delta: "Legs and abs today." },
 				{ type: "done" },
 			],
@@ -42,13 +42,13 @@ describe("session:pull", () => {
 	test("the transcript: each question, its tools and its words", () => {
 		const t = transcript(session, turnsOf(session, "2026-12-19"));
 		expect(t).toContain("❯ how was the gym today?");
-		expect(t).toContain('▸ lifting({"view":"session"})');
+		expect(t).toContain('▸ lifting({"verb":"list","sort":"newest"})');
 		expect(t).toContain("“Dune.”");
 	});
 	test("a draft case: earlier turns as answered, the last one to fill in", () => {
 		const c = draftCase(ID, turnsOf(session, "2026-12-19"), 2);
 		expect(c).toContain('q: "how was the gym today?"');
-		expect(c).toContain('{ name: "lifting", args: {"view":"session"} }');
+		expect(c).toContain('{ name: "lifting", args: {"verb":"list","sort":"newest"} }');
 		expect(c).toContain("tools: [[/* TODO */]]");
 	});
 });
