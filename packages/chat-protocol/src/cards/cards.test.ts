@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 import * as z from "zod/mini";
-import { body, calendar, CARDS, cardKind, film, list, quote, series, stat, tally, track, wrapped, writing } from ".";
+import { body, calendar, CARDS, cardKind, film, list, series, stat, tally, track, wrapped, writing } from ".";
 import { figureLabel, lineEnds, liveLine } from "./body";
 import { calendarRows, calendarWords, cellOpacity, legendLine } from "./calendar";
 import { FIXTURES, VARIANTS } from "./fixtures";
@@ -78,15 +78,6 @@ describe("list@1", () => {
 		expect(ok({ title: "t", items: Array(21).fill({ label: "a" }) })).toBe(false);
 		expect(ok({ title: "t", items: [{ value: "1" }] })).toBe(false);
 		expect(ok({ title: "t", items: [{ label: "a", href: "http://x.y" }] })).toBe(false);
-	});
-});
-
-describe("quote@2", () => {
-	const ok = (d: unknown) => quote.schema.safeParse(d).success;
-	const LINE = FIXTURES["quote@2"].full;
-	test("rejects a slug or anchor that isn't one", () => {
-		expect(ok({ ...LINE, slug: "../etc" })).toBe(false);
-		expect(ok({ ...LINE, anchor: "a b" })).toBe(false);
 	});
 });
 

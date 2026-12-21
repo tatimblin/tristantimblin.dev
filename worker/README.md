@@ -105,8 +105,8 @@ call goes to the one that takes its values.
   sentences, from a post read this turn or earlier in the conversation; a
   quote that isn't is refused with the reason (an `is_error` result, the
   model may fix it: a turn that calls writing or quote has one more round).
-  Each becomes a `quote@2` card: the words, from the post's title and date,
-  its footer a real link to the passage. On the chat a click moves to the post
+  They draw as one `writing@1` card, a row a quote: the post, linked to the
+  passage, with the line. On the chat a click moves to the post
   as a sheet over the chat, the line highlighted (`src/chat/sheet.ts`);
   Back returns to the chat as it was left (`src/chat/page.ts`). Anything a
   reply puts in quotation marks must be in one source word for word, every

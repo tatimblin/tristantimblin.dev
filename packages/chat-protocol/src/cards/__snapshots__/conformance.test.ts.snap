@@ -8,10 +8,6 @@ exports[`list@1 text: written, deterministic, pinned 1`] = `"bay wheels · last 
 
 exports[`list@1 text: written, deterministic, pinned 2`] = `"commits: none"`;
 
-exports[`quote@2 text: written, deterministic, pinned 1`] = `"“Hacked-together tools have a knack for enduring, and a dashboard nobody owns is the one everybody opens.” — No Honey, We Have a Dashboard at Home, May 22, 2023 (https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench)"`;
-
-exports[`quote@2 text: written, deterministic, pinned 2`] = `"“Hacked-together tools have a knack for enduring.” — No Honey, We Have a Dashboard at Home, May 22, 2023 (https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/)"`;
-
 exports[`tally@1 text: written, deterministic, pinned 1`] = `"gym · this week: 3 days trained (Dec 7 – Dec 13, through Dec 11). planned so far: 4. workouts: 3, work sets: 52, planned days hit: 3"`;
 
 exports[`tally@1 text: written, deterministic, pinned 2`] = `"bay wheels · November 2026: 1 ride (Nov 1 – Nov 30)"`;

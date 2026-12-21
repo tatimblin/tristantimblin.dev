@@ -180,7 +180,7 @@ type NoteEvent = z.infer<typeof NoteEvent>;
 export type SessionEvent = z.infer<typeof SessionEvent>;
 
 // WIDGET KINDS --------------------------------------------------------------
-// Each kind (`stat@1`, `list@1`, `quote@2`, ...) is a module in
+// Each kind (`stat@1`, `list@1`, `writing@1`, ...) is a module in
 // cards/, with its data schema and its plain text; `cardKind` finds
 // one by kind and v.
 

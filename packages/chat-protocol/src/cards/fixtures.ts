@@ -13,7 +13,6 @@ import type { EntriesData } from "./entries";
 const cells = (states: string): CalendarCell[] => states.split(" ").map((state) => ({ state: state as CalendarCell["state"] }));
 import type { FilmData } from "./film";
 import type { ListData } from "./list";
-import type { QuoteLineData } from "./quote";
 import type { SeriesData } from "./series";
 import type { StatData } from "./stat";
 import type { TallyData } from "./tally";
@@ -86,26 +85,6 @@ export const FIXTURES = {
 		},
 		minimal: { title: "commits", items: [] },
 	} satisfies Fixture<ListData>,
-	"quote@2": {
-		full: {
-			name: "posts",
-			title: "txt / 001 · The workbench",
-			text: "Hacked-together tools have a knack for enduring, and a dashboard nobody owns is the one everybody opens.",
-			post: "No Honey, We Have a Dashboard at Home",
-			date: "2023-05-22",
-			slug: "no-honey-we-have-a-dashboard-at-home",
-			anchor: "the-workbench",
-			href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench",
-		},
-		minimal: {
-			title: "txt / 001",
-			text: "Hacked-together tools have a knack for enduring.",
-			post: "No Honey, We Have a Dashboard at Home",
-			date: "2023-05-22",
-			slug: "no-honey-we-have-a-dashboard-at-home",
-			href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/",
-		},
-	} satisfies Fixture<QuoteLineData>,
 	"tally@1": {
 		full: {
 			name: "hevy",

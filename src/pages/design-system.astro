@@ -64,7 +64,7 @@ import { PRESET_NAMES, PRESETS } from "@whois/chat-protocol/theme";
 import { articlePath } from "../chat/sheet";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import { tallyFigures, tallyWindow, unitFor } from "@whois/chat-protocol/cards/tally";
-import { mediumDate, monthYear } from "@whois/chat-protocol/format";
+import { monthYear } from "@whois/chat-protocol/format";
 import { ART_PX, clock, position } from "../chat/cards/track";
 import { historyLine } from "@whois/chat-protocol/cards/track";
 import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
@@ -218,7 +218,6 @@ const chatTwins = [
 	},
 	{ key: "list-code-projects", kind: "list@1", data: VARIANTS["list@1"].codeProjects },
 	{ key: "list-empty", kind: "list@1", data: FIXTURES["list@1"].minimal },
-	{ key: "quote-line", kind: "quote@2", data: FIXTURES["quote@2"].full },
 	{ key: "writing-lines", kind: "writing@1", data: FIXTURES["writing@1"].full },
 	{ key: "writing-demo", kind: "writing@1", data: FIXTURES["writing@1"].minimal },
 	{ key: "writing-reads", kind: "writing@1", data: VARIANTS["writing@1"].mostRead },
@@ -1488,14 +1487,7 @@ assertions:
 							<div data-from="astro">
 								<Card as="figure" headerAs="figcaption" title={d.title} clip={false} class="chat-widget">
 									<CardBody stack>
-										{t.kind === "quote@2" ? (
-											<Blockquote>
-												<Body>{d.text}</Body>
-												<Mono as="footer">
-													<Anchor href={articlePath(d) ?? d.href}>{`${d.post} · ${mediumDate(d.date)}`}</Anchor>
-												</Mono>
-											</Blockquote>
-										) : t.kind === "writing@1" || t.kind === "entries@1" ? (
+										{t.kind === "writing@1" || t.kind === "entries@1" ? (
 											<ol class="chat-entries">
 												{d.rows.map((r: any) => {
 													const newTab = t.kind === "entries@1";
@@ -1644,7 +1636,7 @@ assertions:
 										) : (
 											<Figure unit={d.unit} href={d.href} newTab>{d.display}</Figure>
 										)}
-										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
+										{d.items?.length && t.kind !== "list@1" ? <Stats items={d.items} /> : null}
 										{d.lists?.flatMap((l: WrappedList) => [
 											<Mono as="p" variant="text" size={1} tone="secondary">{l.label}</Mono>,
 											<Readout items={l.rows} empty="none" />,
