@@ -307,18 +307,3 @@ export async function hevyProgress(db: DB, input: { exercise?: unknown; weeks?: 
 			.sort((a, b) => b.weeks.length - a.weeks.length || b.weeks.at(-1)!.from.localeCompare(a.weeks.at(-1)!.from) || a.name.localeCompare(b.name));
 	}
 }
-
-/** How fresh the data is: workouts held, the first one's month, the last run. */
-export async function hevyStatus(db: DB) {
-	const held = await db.prepare("SELECT COUNT(*) AS n, MIN(start_time) AS first FROM hevy_workouts").first<{ n: number; first: string | null }>();
-	const run = await db
-		.prepare("SELECT started_at, ok, error FROM runs WHERE source = 'hevy' ORDER BY id DESC LIMIT 1")
-		.first<{ started_at: number; ok: number | null; error: string | null }>();
-	const hook = await db.prepare("SELECT value FROM hevy_state WHERE key = 'webhook_at'").first<{ value: string }>();
-	return {
-		workouts: held?.n ?? 0,
-		firstMonth: held?.first ? localDate(held.first).slice(0, 7) : null,
-		lastRun: run ? { at: new Date(run.started_at * 1000).toISOString(), ok: run.ok === 1, error: run.error } : null,
-		webhookAt: hook?.value ? new Date(Number(hook.value) * 1000).toISOString() : null,
-	};
-}

@@ -101,7 +101,7 @@ schema and /ask together.
   `localDate` and `addDays` from `@whois/domain/time`).
 - An empty DB answers the same keys, `through` null.
 - A lookup that misses is `found: false` with `candidates`.
-- A `status` tool is optional (hevy and music have one).
+- A `status` tool is optional (music has one).
 - Tools are public: aggregates and what the site already shows, never a
   PRIVATE column.
 
@@ -209,7 +209,7 @@ does.
   only. Tools (`src/hevy/tools.ts`; their answers' schemas are
   `packages/domain/src/hevy.ts`, which /ask parses them with, beside the
   plan, Tuesday to Saturday): `muscles` (`days`, 7 to 90, through
-  yesterday) and `status`; `session` (`ago`, 0 to 30, from the newest
+  yesterday); `session` (`ago`, 0 to 30, from the newest
   workout that has ended, today's included; `weekday`, 0 to 6, the newest
   on that weekday: his usual for it; its day, title, minutes, groups with
   their role, lifts, volume in lb, `best`, a new all-time best estimated max
@@ -240,7 +240,7 @@ does.
   `packages/domain/src/github.ts`): `contributions({ days })` (`from`/`through`,
   `contributions`, `active`, `busiest`, `commits`, `languages`, `projects`;
   nothing stored is the same keys with `through` null), `streaks()` (`from`/`through`, `active`, `current`,
-  `longest`), `stars({ limit })` and `upstream({ limit })` (`pulls`).
+  `longest`).
   **Releases** (`releases.ts`, `github_releases`): his own PUBLIC
   repositories' published releases, one row per repository per Pacific day
   (a repository that tags several crates at once, sonos-sdk-v0.15.2 and
@@ -282,8 +282,7 @@ does.
   Tools (`tools.ts`; no clock: every window ends on the last day collected,
   `through`): `top({ window, kind, limit })` and `trend({ days, by })` (`days`
   up to 366, or `"all"` from the first counted day; `by` day, week or month)
-  answer `from`/`through`, and `page({ path })` (a slug or a path) answers reads,
-  `first`, `last` and `months`; a miss is `found: false` with `candidates`.
+  answer `from`/`through`.
   An empty DB answers the same keys, `through` null. /ask reads `trend` and
   `top` (its readers tool), with the schemas in `@whois/domain/pageviews-tools`.
 - **bike** (`src/bike/`, KV namespace `TOKENS`, secrets `LYFT_CLIENT_BASIC`
@@ -327,8 +326,7 @@ does.
   (today or later) read from the date alone, never the stored flag, so a
   late or failed run drops no film: `recent` (with each film's poster, picked
   as the homepage card picks it: `filmPoster` in
-  `packages/domain/src/amc-rules.ts`), `counts` (`by` genre, theatre, month or
-  year, optionally `from`/`through` inclusive dates), `film` (by name; a
+  `packages/domain/src/amc-rules.ts`), `film` (by name; a
   miss is `found: false` with `candidates`), and `upcoming` (films booked
   for today or later by date, with genre, IMDb id and poster; no theatre,
   time, seats or ids). Each answer's schema is in

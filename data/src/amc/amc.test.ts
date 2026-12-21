@@ -9,8 +9,8 @@ import { CLIENT_ID, MCP_URL, REFRESH_KEY, rpcBody, TOKEN_URL, type Visit } from 
 import { collect } from "./collect";
 import { filmRow, orderRow } from "./rows";
 import { snapshot } from "./read";
-import { amcCounts, amcFilm, amcRecent, amcUpcoming } from "./tools";
-import { AmcCounts, AmcFilmLookup, AmcRecent, AmcUpcoming } from "@whois/domain/amc";
+import { amcFilm, amcRecent, amcUpcoming } from "./tools";
+import { AmcFilmLookup, AmcRecent, AmcUpcoming } from "@whois/domain/amc";
 
 // The Worker entry imports cloudflare:workers, which bun doesn't have.
 mock.module("cloudflare:workers", () => ({
@@ -134,30 +134,6 @@ describe("tools", () => {
 		expect((await amcUpcoming(db, { now: Date.parse("2027-01-02T20:00:00Z") / 1000 })).films).toEqual([]);
 	});
 
-	test("counts by genre, theatre, month and year, from and through inclusive dates", async () => {
-		const db = small();
-		expect((await amcCounts(db, {}, { now: NOW })).counts).toEqual([
-			{ key: "Sci-Fi", films: 2 },
-			{ key: "Biopic", films: 1 },
-		]);
-		expect((await amcCounts(db, { by: "theatre" }, { now: NOW })).counts[0]).toEqual({ key: "AMC Kabuki 8", films: 2 });
-		expect((await amcCounts(db, { by: "month" }, { now: NOW })).counts).toEqual([
-			{ key: "2024-01", films: 1 },
-			{ key: "2024-03", films: 2 },
-		]);
-		expect(await amcCounts(db, { by: "year", from: "2024-03-01", through: "2024-03-09" }, { now: NOW })).toEqual({
-			by: "year",
-			from: "2024-03-01",
-			through: "2024-03-09",
-			total: 2,
-			counts: [{ key: "2024", films: 2 }],
-		});
-		expect(await amcCounts(db, { by: "year", from: "2027-01-01" }, { now: NOW })).toEqual({ by: "year", from: null, through: null, total: 0, counts: [] });
-		await expect(amcCounts(db, { by: "price" }, { now: NOW })).rejects.toBeInstanceOf(BadInput);
-		await expect(amcCounts(db, { from: "2024" }, { now: NOW })).rejects.toBeInstanceOf(BadInput);
-		await expect(amcCounts(db, { through: 20240101 }, { now: NOW })).rejects.toBeInstanceOf(BadInput);
-	});
-
 	test("film: by name, punctuation aside, or a part of one; a miss offers candidates", async () => {
 		const db = small();
 		const dune = await amcFilm(db, { name: "dune part two" }, { now: NOW });
@@ -188,7 +164,6 @@ describe("tools", () => {
 		const ctx = { now: NOW };
 		expect(await amcRecent(db, {}, ctx)).toEqual({ total: 0, films: [] });
 		expect(await amcUpcoming(db, ctx)).toEqual({ films: [] });
-		expect(await amcCounts(db, {}, ctx)).toEqual({ by: "genre", from: null, through: null, total: 0, counts: [] });
 		expect(await amcFilm(db, { name: "Dune" }, ctx)).toEqual({ name: "Dune", found: false, candidates: [] });
 	});
 
@@ -204,7 +179,6 @@ describe("tools", () => {
 		const db = small();
 		const outputs = [
 			await amcRecent(db, { limit: 25 }, { now: NOW }),
-			...(await Promise.all(["genre", "theatre", "month", "year"].map((by) => amcCounts(db, { by }, { now: NOW })))),
 			await amcFilm(db, { name: "Ferrari" }, { now: NOW }),
 			await amcFilm(db, { name: "e" }, { now: NOW }),
 		];
@@ -506,7 +480,6 @@ describe("privacy", () => {
 		const outputs = [
 			await snapshot(db),
 			await amcRecent(db, { limit: 25 }, { now }),
-			...(await Promise.all(["genre", "theatre", "month", "year"].map((by) => amcCounts(db, { by }, { now })))),
 			await amcFilm(db, { name: "Dune" }, { now }),
 		];
 		const json = JSON.stringify(outputs);
@@ -521,7 +494,7 @@ describe("the Worker", () => {
 		const res = await worker.fetch(new Request("https://data/v1/amc/recent?limit=2"));
 		expect(res.status).toBe(200);
 		expect(((await res.json()) as { films: unknown[] }).films).toHaveLength(2);
-		expect((await worker.fetch(new Request("https://data/v1/amc/counts?by=price"))).status).toBe(400);
+		expect((await worker.fetch(new Request("https://data/v1/amc/recent?limit=x"))).status).toBe(400);
 		expect(await worker.call("amc", "film", { name: "Dune: Part Two" })).toMatchObject({ found: true, name: "Dune: Part Two" });
 		expect(await worker.call("amc", "upcoming")).toHaveProperty("films");
 	});
@@ -556,12 +529,11 @@ describe("contract", () => {
 	// (worker/src/sources/amc.ts): run the real tools, as the Worker calls
 	// them, on the committed history and on an empty DB.
 	test("every tool's answer parses with its @whois/domain schema", async () => {
-		const schemas = { recent: AmcRecent, upcoming: AmcUpcoming, counts: AmcCounts, film: AmcFilmLookup };
+		const schemas = { recent: AmcRecent, upcoming: AmcUpcoming, film: AmcFilmLookup };
 		expect(Object.keys(amc.tools).sort()).toEqual(Object.keys(schemas).sort());
 		const calls: [keyof typeof schemas, Record<string, unknown>][] = [
 			["recent", { limit: "25" }],
 			["upcoming", {}],
-			...["genre", "theatre", "month", "year"].map((by): [keyof typeof schemas, Record<string, unknown>] => ["counts", { by, from: "2024-01-01" }]),
 			["film", { name: "Dune" }],
 			["film", { name: "the" }],
 		];
