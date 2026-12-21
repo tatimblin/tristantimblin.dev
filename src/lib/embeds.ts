@@ -13,6 +13,18 @@
 //     latest deployed tag at an unversioned URL, so `version` is informational
 //     there: the release this site was last checked against.
 //
+// Hosting a new demo, the preferred way (a public repo; trie-autocomplete
+// does it): one self-contained ES module (CSS and small assets inlined,
+// styles scoped under a root class, nothing left behind on destroy()) built to
+// `dist/index.js`, which is NOT committed: the repo's Pages workflow builds
+// and deploys on `v*` tags, and its `github-pages` environment must allow
+// `v*` tags or the deploy is refused. The entry is `{"version", "url":
+// "https://tatimblin.github.io/<repo>/", "entry": "dist/index.js"}`. Tag only
+// releases that keep mount()'s contract: a new tag changes what the site
+// loads. Not jsDelivr (it needs the build committed at the tag, refuses repos
+// over 50 MB and caches its 403s) and not Release assets (no CORS, the wrong
+// content type, so import() fails). R2 is for private repos (painterly-scene).
+//
 // <Embed> (src/components/Embed.astro) imports the bundle and calls its
 // `mount(el, { assetBase }) => { destroy() }`.
 import registry from "../data/embeds.json";

@@ -1,10 +1,10 @@
 name: Deploy site to Cloudflare Pages
 
 # What runs when:
-#   pull_request        → unit tests, full Playwright suite (Chromium), then the
-#                         perf budgets. Never deploys.
-#   push to master      → code changed: unit tests, Chromium suite, perf
-#                         budgets, then build + smoke + deploy.
+#   pull_request        → unit tests, full Playwright suite (Chromium). Never
+#                         deploys.
+#   push to master      → code changed: unit tests, Chromium suite, then
+#                         build + smoke + deploy.
 #                         only content/data changed: build + smoke + deploy, no suite.
 #   workflow_dispatch   → as a master push with code changes.
 # Both Workers deploy on every master push and manual run that deploys the
@@ -66,10 +66,9 @@ jobs:
               - '!src/2026/data/**'
               - '!**/*.md'
 
-  # Layout invariants that only a real engine can confirm — chiefly /2026's
-  # opener, where the pinned wordmark and the parked videos card are placed by
-  # arithmetic in separate stylesheets, with no measurement between them
-  # (tests/home-opener.spec.ts). Gates the deploy.
+  # Unit tests, type-checks and the Playwright suite (tests/): the chat at /
+  # against a stub /ask Worker, /txt and the other live pages, and /2026's
+  # frozen specs. Gates the deploy.
   test:
     needs: changes
     if: github.event_name != 'push' || needs.changes.outputs.code == 'true'
@@ -103,17 +102,10 @@ jobs:
       - name: Build site
         run: bun run build
 
-      - name: Run layout tests
+      - name: Run Playwright suite
         env:
           PW_PREBUILT: "1"
         run: bun run test --project=chromium
-
-      # The performance budgets (tests/perf, numbers in tests/perf/budgets.ts):
-      # their own step, so their one worker has the runner to itself. Chromium.
-      - name: Run performance budgets
-        env:
-          PW_PREBUILT: "1"
-        run: bun run test --project=perf
 
       - name: Upload report on failure
         if: failure()

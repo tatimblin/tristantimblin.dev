@@ -8,7 +8,6 @@
  * both, and taking it off resumes from the same frame, so this sets it on
  * every halftone while the page is hidden and takes it off again on return —
  * only on those it paused itself (one authored `paused` stays paused).
- * The perf budget "a hidden tab" (tests/perf/idle.spec.ts) holds it.
  */
 const MARK = "data-paused-hidden";
 
