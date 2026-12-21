@@ -133,7 +133,7 @@ object), pasted at the prompt.
 
 The plays come from the Spotify scrobbler (the `spotify-scrobbler` Worker,
 over the `SCROBBLER` service binding, `src/music/scrobbler.ts`). Every hour
-at :07 the Worker counts the new ones (`src/music/collect.ts`).
+at :05 the Worker counts the new ones (`src/music/collect.ts`).
 
 The source keeps every play, so D1 keeps only what the chat answers from
 (`migrations/0001_music.sql`):
@@ -224,11 +224,6 @@ does.
   and the gain, in whole lb). An empty DB answers the same keys with
   `through` (or `session`) null. Exercise names, workout titles and those
   lb are public; times of day and ids are not.
-  The morning run reads the card's window (edits, deletions). While he's
-  likely at the gym (the table above) the `recent` job reads only Hevy's
-  newest page, writes what's new or edited and any template it lacks,
-  and skips the snapshot; once D1 holds a workout from today it stops
-  without a request.
 - **github** (`src/github/`, secret `GITHUB_TOKEN`). The GraphQL API
   (`api.ts`, which refuses an empty calendar: a broken token reads as one)
   gives two years of contribution days, commits by repository, the past

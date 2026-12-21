@@ -66,7 +66,7 @@ jobs:
               - '!src/2026/data/**'
               - '!**/*.md'
 
-  # Layout invariants that only a real engine can confirm — chiefly the homepage's
+  # Layout invariants that only a real engine can confirm — chiefly /2026's
   # opener, where the pinned wordmark and the parked videos card are placed by
   # arithmetic in separate stylesheets, with no measurement between them
   # (tests/home-opener.spec.ts). Gates the deploy.

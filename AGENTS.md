@@ -8,7 +8,7 @@ Guidance for AI agents working in this repo.
   shell in `src/layouts/Layout.astro` (the blog's in `BlogLayout` /
   `PostLayout`), global CSS in `src/styles/global.css`, posts as
   `src/content/txt/<slug>.mdx` with their images (`images/`) beside them. The
-  2026 homepage (served at `/` and `/2026`) is sealed off in `src/2026/` (its
+  2026 homepage (served at `/2026`; `/` is the chat) is sealed off in `src/2026/` (its
   README): its layout, its tiles in `src/2026/widgets/` (each a `<Name>.astro`
   and a `client.ts` that the design system's widget runtime mounts:
   `theme/design-system/src/lib/WIDGETS.md`) and their JSON in
@@ -98,8 +98,8 @@ the Worker through `PUBLIC_ASK_URL` (a repository variable, read at build).
 
 `data/` (`tristantimblin-data`) is the only thing bound to the D1 database.
 Each source (bike, hevy, github, amc, music, pageviews, volo) is a folder
-in `data/src/`, listed once in `data/src/sources.ts`, with its cron in
-`data/wrangler.jsonc`; each run collects into D1 and rebuilds the source's
+in `data/src/`, listed once in `data/src/sources.ts`, with its runs on
+Pacific time (one 5-minute cron in `data/wrangler.jsonc`); each run collects into D1 and rebuilds the source's
 snapshot. Its tools answer the /ask Worker over a service binding
 (`call(source, tool, input)`) and `GET /v1/<source>/<tool>`. The nightly
 (`.github/workflows/nightly.yml`, 14:00 UTC) pulls the snapshots into
