@@ -23,7 +23,7 @@ describe("the chat MCP tools", () => {
 	test("answer as the registry does on the golden data", async () => {
 		const d = evalData(today);
 		const s = session(today, [], d);
-		const call = REGISTRY.call("rides", { period: "all_time", view: "total" }, today)!;
+		const call = REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "total", period: "all_time" }, today)!;
 		const want = await REGISTRY.run(call, { load: dataLoader(d, stubLive()), today });
 		const got = await s.call("stats", { source: "rides", metric: "miles", by: "total", period: "all_time" });
 		expect(got).toMatchObject({ text: want.content, isError: false });

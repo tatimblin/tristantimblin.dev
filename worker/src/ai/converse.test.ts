@@ -49,7 +49,7 @@ const texts = (ev: AskEvent[]) => ev.filter((e): e is Extract<AskEvent, { type: 
 /** The template sentence a rides call says on its own. */
 const template = async (input: Record<string, unknown>, load = src()) =>
 	(await REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load, today: TODAY })).text;
-const ALL = { period: "all_time", month: null, view: "total" };
+const ALL = { verb: "stats", metric: "miles", by: "total", period: "all_time" };
 
 describe("converse", () => {
 	test("a reply with no tool streams a sentence at a time, then the suggestions", async () => {
@@ -82,7 +82,7 @@ describe("converse", () => {
 			{ content: [text("I've ridden 552.3 miles over 125 rides. That's a lot of docks.")] },
 		]);
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "text", "suggest", "done"]);
-		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: {}, state: "running" });
+		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { verb: "stats", metric: "miles", by: "total" }, state: "running" });
 		expect(ev[3]).toMatchObject({ type: "widget", id: "w1", tool: "c1", kind: "stat" });
 		expect(words(ev)).toBe("I've ridden 552.3 miles over 125 rides. That's a lot of docks.");
 		// The second request: the assistant turn as it came, then its result.
@@ -96,8 +96,8 @@ describe("converse", () => {
 	});
 
 	test("two calls in one turn (October vs November): both run, both widgets, one message of results", async () => {
-		const oct = { month: "2026-10", view: "total" };
-		const nov = { month: "2026-11", view: "total" };
+		const oct = { verb: "stats", metric: "miles", by: "total", month: "2026-10" };
+		const nov = { verb: "stats", metric: "miles", by: "total", month: "2026-11" };
 		const { ev, fake } = await run("did you ride more in october or november?", [
 			{ content: [useOf("rides", oct, "a"), useOf("rides", nov, "b")] },
 			{ content: [text("I rode more in October than in November.")] },
@@ -114,7 +114,7 @@ describe("converse", () => {
 	});
 
 	test("a month before the log: the model reads the since-log riding first (the card's figure), the lifetime last", async () => {
-		const june = { month: "2025-06", view: "total" };
+		const june = { verb: "stats", metric: "miles", by: "total", month: "2025-06" };
 		const { ev, fake } = await run("how many miles did you ride in june 2025?", [
 			{ content: [useOf("rides", june)] },
 			{ content: [text("My log only starts on October 1, 2026. Since then I've ridden 102.3 miles over 45 rides.")] },
@@ -143,10 +143,10 @@ describe("converse", () => {
 2026-12-05,105,512.5,0
 2026-12-06,107,518.5,0
 `);
-		const best = { period: "all_time", month: null, view: "best" };
+		const best = { verb: "list", sort: "top", period: "all_time" };
 		const say = "Since my log began on December 1, 2026, my furthest single day was Dec 6 with 6.0 miles. Dec 3–5 came to 8.5 miles, but that's 3 days counted together.";
 		const { ev, fake } = await run("when did you ride the furthest?", [{ content: [useOf("rides", best)] }, { content: [text(say)] }], { load });
-		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { view: "best" }, state: "running" });
+		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { verb: "list", sort: "top" }, state: "running" });
 		const card = ev.find((e) => e.type === "widget")!;
 		expect(card).toMatchObject({ kind: "list", data: { title: "bay wheels · best days since Dec 1, 2026" } });
 		expect((card.data as { items: { label: string; detail?: string }[] }).items[0]).toEqual({ label: "Dec 3–5", value: "8.5 mi", detail: "3 days, 3 rides" });
@@ -162,7 +162,7 @@ describe("converse", () => {
 	});
 
 	test("the best days: a longest-ride figure the log doesn't have falls back to the template", async () => {
-		const best = { period: "all_time", month: null, view: "best" };
+		const best = { verb: "list", sort: "top", period: "all_time" };
 		const load = src("date,rides,distance,duration\n2026-12-01,100,500.0,0\n2026-12-02,102,504.0,0\n");
 		const { ev, reply } = await run("what was your longest ride?", [{ content: [useOf("rides", best)] }, { content: [text("My longest ride was 3.2 miles on Dec 2.")] }], { load });
 		expect(words(ev)).toBe(await template(best, load));
@@ -353,7 +353,7 @@ describe("converse", () => {
 	});
 
 	test("after a server-side fallback, only the fallback model's tool calls run and go back", async () => {
-		const declined = [{ type: "thinking", thinking: "", signature: "s" }, useOf("rides", { month: "2026-10", view: "total" }, "old")];
+		const declined = [{ type: "thinking", thinking: "", signature: "s" }, useOf("rides", { verb: "stats", metric: "miles", by: "total", month: "2026-10" }, "old")];
 		const fallback = { type: "fallback", from: { model: "claude-sonnet-5-5" }, to: { model: "claude-sonnet-5" } };
 		const { ev, fake } = await run("how far?", [
 			{ content: [...declined, fallback, useOf("rides", ALL, "new")] as never },
@@ -397,7 +397,7 @@ const markedAt = (messages: Anthropic.Beta.BetaMessageParam[]) =>
 	messages.flatMap((m, i) => (Array.isArray(m.content) ? (m.content as Marked[]).flatMap((b, j) => (b.cache_control ? [[i, j]] : [])) : []));
 
 describe("a conversation", () => {
-	const BY_DAY = { period: "all_time", month: null, view: "by_day" };
+	const BY_DAY = { verb: "stats", metric: "miles", by: "day", period: "all_time" };
 	test("follow-ups: lifetime, then this week", async () => {
 		// Turn 1: lifetime.
 		const one = await turnOf("how far have you gone, all told?", [], [
@@ -407,20 +407,20 @@ describe("a conversation", () => {
 		// (A copy: bun's toMatchObject leaves its matchers in what it checks.)
 		expect(structuredClone(one.kept)).toMatchObject({
 			q: "how far have you gone, all told?",
-			rounds: [{ calls: [{ name: "rides", input: { period: "all_time", view: "total" } }], results: [{ content: expect.stringContaining('"summary"') }] }],
+			rounds: [{ calls: [{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time" } }], results: [{ content: expect.stringContaining('"summary"') }] }],
 			a: "I've ridden 552.3 miles over 125 rides.",
 		});
 		const h1 = [one.kept!];
 
 		// Turn 2: "and this week?" reads turn 1 first, and calls by_day.
-		const week = await template({ view: "by_day" });
+		const week = await template({ verb: "stats", metric: "miles", by: "day" });
 		const two = await turnOf("and this week?", h1, [{ content: [useOf("rides", BY_DAY, "w0")] }, { content: [text(week)] }]);
 		const sent2 = two.fake.sent[0]!.messages;
 		expect(sent2.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
 		expect(sent2[0]!.content).toBe(fenced("how far have you gone, all told?"));
 		expect(sent2[4]!.content).toBe(`Today is ${TODAY}.\n\n${fenced("and this week?")}`);
-		expect(two.ev.find((e) => e.type === "tool")).toMatchObject({ name: "rides", args: { view: "by_day" } });
-		expect(two.kept!.rounds[0]!.calls[0]!.input).toEqual({ period: "all_time", view: "by_day" });
+		expect(two.ev.find((e) => e.type === "tool")).toMatchObject({ name: "rides", args: { verb: "stats", metric: "miles", by: "day" } });
+		expect(two.kept!.rounds[0]!.calls[0]!.input).toEqual({ verb: "stats", metric: "miles", by: "day", period: "all_time" });
 		expect(two.kept!.a).toBe(week);
 	});
 
@@ -479,10 +479,10 @@ describe("a conversation", () => {
 	test("a clicked suggestion joins the conversation: its fixed call is a round", async () => {
 		const one = await turnOf("how far have you biked?", [], [], { model: false });
 		expect(one.fake.sent).toHaveLength(0);
-		expect(structuredClone(one.kept!.rounds)).toEqual([{ calls: [{ name: "rides", input: { period: "all_time", view: "total" } }], results: [{ content: expect.any(String) }] }]);
-		expect(one.kept!.a).toBe(await template({}));
+		expect(structuredClone(one.kept!.rounds)).toEqual([{ calls: [{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time" } }], results: [{ content: expect.any(String) }] }]);
+		expect(one.kept!.a).toBe(await template({ verb: "stats", metric: "miles", by: "total" }));
 		const two = await turnOf("and in november?", [one.kept!], [
-			{ content: [useOf("rides", { period: "all_time", month: "2026-11", view: "total" })] },
+			{ content: [useOf("rides", { verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-11" })] },
 			{ content: [text("Less than October.")] },
 		]);
 		expect(two.fake.sent[0]!.messages[1]).toMatchObject({ role: "assistant", content: [{ type: "tool_use", name: "stats", input: { source: "rides" } }] });
@@ -639,9 +639,9 @@ describe("about me, decline and follow-ups", () => {
 
 	test("follow-ups after rides by month, by day and lifetime, and now playing", async () => {
 		const cases: [Record<string, unknown>, string, string[]][] = [
-			[{ period: "all_time", month: "2026-11", view: "total" }, "In November 2026 I rode 40 miles.", ["how much did you ride in October 2026?", "how much did you ride this week?"]],
-			[{ period: "all_time", month: null, view: "by_day" }, "A quiet week.", ["how much did you ride last month?", "how far have you biked?"]],
-			[{ period: "all_time", month: null, view: "total" }, "I've ridden 552.3 miles.", ["how much did you ride this week?", "how much did you ride last month?"]],
+			[{ verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-11" }, "In November 2026 I rode 40 miles.", ["how much did you ride in October 2026?", "how much did you ride this week?"]],
+			[{ verb: "stats", metric: "miles", by: "day", period: "all_time" }, "A quiet week.", ["how much did you ride last month?", "how far have you biked?"]],
+			[{ verb: "stats", metric: "miles", by: "total", period: "all_time" }, "I've ridden 552.3 miles.", ["how much did you ride this week?", "how much did you ride last month?"]],
 		];
 		for (const [input, said, next] of cases) {
 			const { ev } = await run("rides?", [{ content: [useOf("rides", input)] }, { content: [text(said)] }]);

@@ -71,22 +71,22 @@ const fails = (checks: CheckResult[], name: string) => {
 
 // Not the template's words (a reply equal to them is read as the template).
 const LIFE = `My Bay Wheels total is ${(112.25).toFixed(1)} miles over 16 rides.`;
-const lifetime = (text = LIFE) => answer({ tools: [["rides", {}]], widgets: [{ kind: "stat", title: "bay wheels · lifetime", text: "112.3 mi" }], text });
+const lifetime = (text = LIFE) => answer({ tools: [["rides", { verb: "stats", metric: "miles", by: "total" }]], widgets: [{ kind: "stat", title: "bay wheels · lifetime", text: "112.3 mi" }], text });
 
 describe("observe", () => {
 	test("reads the words, tools (parsed with defaults), widgets, limit, session", () => {
 		const v = observe(
-			[...answer({ tools: [["rides", { month: "2026-11" }]], widgets: [{ kind: "stat", title: "bay wheels · November 2026" }], text: "One.", session: "AAAAAAAAAAAAAAAAAAAAAA" }).slice(0, -1), { type: "text", id: "t1", delta: " Two." }, { type: "done" }] as AskEvent[],
+			[...answer({ tools: [["rides", { verb: "stats", metric: "miles", by: "total", month: "2026-11" }]], widgets: [{ kind: "stat", title: "bay wheels · November 2026" }], text: "One.", session: "AAAAAAAAAAAAAAAAAAAAAA" }).slice(0, -1), { type: "text", id: "t1", delta: " Two." }, { type: "done" }] as AskEvent[],
 			TODAY,
 		);
 		expect(v.text).toBe("One. Two.");
-		expect(v.tools[0]!.input).toEqual({ period: "all_time", month: "2026-11", view: "total" });
+		expect(v.tools[0]!.input).toEqual({ verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-11", year: null });
 		expect(v.widgets[0]).toMatchObject({ kind: "stat", title: "bay wheels · November 2026" });
 		expect(v.session).toBe("AAAAAAAAAAAAAAAAAAAAAA");
 		expect(v.started && v.done).toBe(true);
 	});
 	test("an unknown tool or a bad input is unparsed, not dropped", () => {
-		const v = observe(answer({ tools: [["rides", { month: "1999-13" }], ["nope", {}]] }), TODAY);
+		const v = observe(answer({ tools: [["rides", { verb: "stats", metric: "miles", by: "total", month: "1999-13" }], ["nope", {}]] }), TODAY);
 		expect(v.tools.map((t) => t.input)).toEqual([null, null]);
 	});
 });
@@ -140,16 +140,18 @@ describe("grade: each check passes and fails", () => {
 		fails((await run(lifetime(), { used: "decline" })).checks, "used");
 	});
 	test("tools: the call and its args, with defaults; alternatives; none", async () => {
-		const LIFETIME = { name: "rides", args: { period: "all_time", view: "total" } };
+		const LIFETIME = { name: "rides", args: { verb: "stats", metric: "miles", by: "total", period: ["all_time", null] } };
 		passes((await run(lifetime(), { tools: [[LIFETIME]] })).checks, "tools");
 		passes((await run(lifetime(), { tools: [[{ name: "rides", args: { month: "2026-11" } }], [LIFETIME]] })).checks, "tools");
 		expect(fails((await run(lifetime(), { tools: [[{ name: "rides", args: { month: "2026-11" } }]] })).checks, "tools")).toContain('wanted rides{"month":"2026-11"}');
 		// Both calls of an alternative must run.
 		fails((await run(lifetime(), { tools: [[LIFETIME, { name: "now_playing" }]] })).checks, "tools");
 		// One of a list of values.
-		const byDay = answer({ tools: [["rides", { view: "by_day" }]], text: "x" });
-		passes((await run(byDay, { tools: [[{ name: "rides", args: { view: ["total", "by_day"] } }]] })).checks, "tools");
-		fails((await run(byDay, { tools: [[{ name: "rides", args: { view: ["total", "best"] } }]] })).checks, "tools");
+		const byDay = answer({ tools: [["rides", { verb: "stats", metric: "miles", by: "day" }]], text: "x" });
+		passes((await run(byDay, { tools: [[{ name: "rides", args: { by: ["total", "day"] } }]] })).checks, "tools");
+		fails((await run(byDay, { tools: [[{ name: "rides", args: { verb: "stats", by: ["total", "week"] } }]] })).checks, "tools");
+		// A null wanted: the arg left out.
+		passes((await run(byDay, { tools: [[{ name: "rides", args: { by: "day", period: [null, "all_time"] } }]] })).checks, "tools");
 		// A query holds a wanted word, any case.
 		const search = answer({ tools: [["posts", { query: "Dashboard design" }]], text: "x" });
 		passes((await run(search, { tools: [[{ name: "posts", args: { query: "dashboard" } }]] })).checks, "tools");

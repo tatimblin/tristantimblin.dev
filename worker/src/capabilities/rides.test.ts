@@ -20,10 +20,12 @@ const CSV = `date,rides,distance,duration
 2026-12-12,1135,1731.8,623219
 `;
 /** The repo's ride log. */
+/** Rides' miles, as stats asks them. */
+const MILES = { verb: "stats", metric: "miles", by: "total" } as const;
 const DEFAULT_CSV = new URL("../../../src/data/bike-stats.csv", import.meta.url);
 const r = ridesOf(parseRides(CSV))!;
 const cap = bikeRides as unknown as {
-	toWidget: (r: unknown, input: { view: string }) => { data: { items: { label: string; value?: string; detail?: string }[]; caption?: string } };
+	toWidget: (r: unknown, input: Record<string, unknown>) => { data: { items: { label: string; value?: string; detail?: string }[]; caption?: string } };
 	toModel: (r: unknown) => Record<string, any>;
 	facts: (r: unknown) => (string | number)[];
 };
@@ -38,11 +40,11 @@ const GAPS = `date,rides,distance,duration
 2026-12-01,1120,1705.1563562640001,614990
 2026-12-12,1135,1731.803851599,623219
 `;
-const sources = (input: { view?: string } = {}) => [...cap.facts(r).map(String), ridesText(r, input)];
+const sources = (input: object = {}) => [...cap.facts(r).map(String), ridesText(r, input)];
 
 describe("a night the log missed", () => {
 	test("the list folds it into the next day as a range, never a day off", () => {
-		const w = cap.toWidget(r, { view: "by_day" });
+		const w = cap.toWidget(r, { verb: "stats", metric: "miles", by: "day" });
 		expect(w.data.items).toEqual([
 			{ label: "Dec 6", value: "·" },
 			{ label: "Dec 7–8", value: "4.1 mi", detail: "2 days" },
@@ -60,7 +62,7 @@ describe("a night the log missed", () => {
 		);
 	});
 	test("a range grounds", () => {
-		expect(ungrounded("I rode 4.1 miles over Dec 7–8 and 19.4 in the last 7 days.", sources({ view: "by_day" }))).toEqual([]);
+		expect(ungrounded("I rode 4.1 miles over Dec 7–8 and 19.4 in the last 7 days.", sources({ verb: "stats", metric: "miles", by: "day" }))).toEqual([]);
 		expect(ungrounded("Dec 7 and 8 together came to 4.1 miles over 2 days.", sources())).toEqual([]);
 	});
 	test("the model is told the gap is unknown, not a day off", () => {
@@ -82,9 +84,9 @@ describe("the period or month a question can name", () => {
 	const TODAY = "2026-12-12";
 	const run = (input: Record<string, unknown>) => REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load: testLoader({ today: TODAY, rides: parseRides(CSV) }), today: TODAY });
 	test("a month by name parses whatever it is; the schema doesn't change with the date", () => {
-		expect(REGISTRY.call("rides", { month: "2025-06" }, TODAY)).toEqual({ name: "rides", input: { period: "all_time", month: "2025-06", view: "total" } });
-		expect(REGISTRY.call("rides", { month: "2024-10" }, TODAY)).not.toBeNull();
-		for (const bad of ["2026-13", "october", "2026-10-01"]) expect(REGISTRY.call("rides", { month: bad }, TODAY), bad).toBeNull();
+		expect(REGISTRY.call("rides", { ...MILES, month: "2025-06" }, TODAY)).toEqual({ name: "rides", input: { ...MILES, period: "all_time", month: "2025-06", year: null } });
+		expect(REGISTRY.call("rides", { ...MILES, month: "2024-10" }, TODAY)).not.toBeNull();
+		for (const bad of ["2026-13", "october", "2026-10-01"]) expect(REGISTRY.call("rides", { ...MILES, month: bad }, TODAY), bad).toBeNull();
 		const schema = (today: string) => JSON.stringify(REGISTRY.tools(today).find((t) => t.name === "stats")!.input_schema);
 		expect(schema("2026-12-31")).toBe(schema("2027-01-01"));
 		expect(schema(TODAY)).not.toContain("pattern");
@@ -94,11 +96,11 @@ describe("the period or month a question can name", () => {
 		expect(ridesText(june, { month: "2025-06" })).toStartWith("My ride log only starts on November 22, 2025, so I can't see June 2025.");
 	});
 	test("this and last month are the month's figure; a month to come or another period doesn't parse", async () => {
-		const monthOf = async (period: string) => (await run({ period })).result as { month: { month: string } };
+		const monthOf = async (period: string) => (await run({ ...MILES, period })).result as { month: { month: string } };
 		expect((await monthOf("last_month")).month.month).toBe("2026-11");
 		expect((await monthOf("this_month")).month.month).toBe("2026-12");
-		expect(REGISTRY.call("rides", { month: "2027-01" }, TODAY)).toBeNull();
-		for (const period of ["this_year", "last_week"]) expect(REGISTRY.call("rides", { period }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { ...MILES, month: "2027-01" }, TODAY)).toBeNull();
+		for (const period of ["this_year", "last_week"]) expect(REGISTRY.call("rides", { ...MILES, period }, TODAY)).toBeNull();
 	});
 });
 
@@ -111,14 +113,14 @@ describe("a month the log's gaps spill over", () => {
 		expect(ridesText(oct, { month: "2026-10" })).toBe(
 			"I can't count October 2026 exactly: my log has a gap across its start. From September 15 to October 31, 2026 I rode 97.3 miles over 52 rides.",
 		);
-		const w = cap.toWidget(oct, { view: "total" });
+		const w = cap.toWidget(oct, { verb: "stats", metric: "miles", by: "total" });
 		expect(w.data.caption).toBe("covers Sep 15 – Oct 31: gaps in my log");
 	});
 	test("November stops at its last snapshot, Nov 29", () => {
 		expect(ridesText(nov, { month: "2026-11" })).toBe(
 			"I can't count November 2026 exactly: my log has a gap across its end. From November 1 to November 29, 2026 I rode 54.6 miles over 29 rides.",
 		);
-		expect(cap.toWidget(nov, { view: "total" }).data.caption).toBe("covers Nov 1 – Nov 29: gaps in my log");
+		expect(cap.toWidget(nov, { verb: "stats", metric: "miles", by: "total" }).data.caption).toBe("covers Nov 1 – Nov 29: gaps in my log");
 	});
 	test("the model gets the span and is told not to compare months as exact", () => {
 		const m = cap.toModel(oct);
@@ -135,13 +137,13 @@ describe("a month the log's gaps spill over", () => {
 		const full = ridesOf(parseRides(GAPS.replace("2026-11-29,", "2026-11-30,")), { month: "2026-11" })!;
 		expect(full.month!.exact).toBe(true);
 		expect(ridesText(full, { month: "2026-11" })).toBe("In November 2026 I rode 54.6 miles over 29 rides.");
-		expect(cap.toWidget(full, { view: "total" }).data.caption).toBeUndefined();
+		expect(cap.toWidget(full, { verb: "stats", metric: "miles", by: "total" }).data.caption).toBeUndefined();
 		expect(cap.toModel(full).month.covers).toEqual({ from: "2026-11-01", to: "2026-11-30" });
 	});
 	test("this month, still running, says so", () => {
 		const dec = ridesOf(parseRides(GAPS.replace("2026-11-29,", "2026-11-30,")), { month: "2026-12" })!;
 		expect(ridesText(dec, { month: "2026-12" })).toBe("So far in December 2026, through December 12, 2026, I rode 28.6 miles over 16 rides.");
-		expect(cap.toWidget(dec, { view: "total" }).data.caption).toBe("so far, through Dec 12");
+		expect(cap.toWidget(dec, { verb: "stats", metric: "miles", by: "total" }).data.caption).toBe("so far, through Dec 12");
 	});
 });
 
@@ -185,7 +187,7 @@ describe("lifetime totals and the log's own", () => {
 		expect(ungrounded("Since November 22, 2025 I've ridden 794.2 miles over 434 rides.", src)).toEqual([]);
 	});
 	test("a month the log can't see gets a card of the riding since the log, as the text says", () => {
-		const w = cap.toWidget(r, { view: "total" }) as unknown as { data: Record<string, unknown> };
+		const w = cap.toWidget(r, { verb: "stats", metric: "miles", by: "total" }) as unknown as { data: Record<string, unknown> };
 		expect(w.data).toMatchObject({
 			title: "bay wheels · since Nov 22, 2025",
 			display: "794.2",
@@ -196,13 +198,13 @@ describe("lifetime totals and the log's own", () => {
 		// A month after the log starts with no record: the same card, and the text matches it.
 		const mar = ridesOf(parseRides(GAPS), { month: "2026-03" })!;
 		expect(mar.month!.known).toBe(false);
-		expect(cap.toWidget(mar, { view: "total" }).data).toMatchObject({ title: "bay wheels · since Nov 22, 2025", display: "794.2" });
+		expect(cap.toWidget(mar, { verb: "stats", metric: "miles", by: "total" }).data).toMatchObject({ title: "bay wheels · since Nov 22, 2025", display: "794.2" });
 		expect(ridesText(mar, { month: "2026-03" })).toBe(
 			"My ride log has no record for March 2026. It starts on November 22, 2025. Since then I've ridden 794.2 miles over 434 rides. Counting my riding from before the log, my Bay Wheels lifetime total is 1,731.8 miles over 1,135 rides.",
 		);
 		// The lifetime card is unchanged for "all".
 		const all = ridesOf(parseRides(GAPS))!;
-		expect(cap.toWidget(all, { view: "total" }).data).toMatchObject({ title: "bay wheels · lifetime" });
+		expect(cap.toWidget(all, { verb: "stats", metric: "miles", by: "total" }).data).toMatchObject({ title: "bay wheels · lifetime" });
 	});
 	test("the verb's line says which is which (the note above, the rest)", () => {
 		const d = REGISTRY.tools("2026-12-12").find((t) => t.name === "stats")!.description;
@@ -210,10 +212,10 @@ describe("lifetime totals and the log's own", () => {
 	});
 });
 
-describe("by_day: the log's last 7 days, never an earlier week", () => {
+describe("by day: the log's last 7 days, never an earlier week", () => {
 	test("weeks_ago is gone", () => {
-		expect(REGISTRY.call("rides", { view: "by_day", weeks_ago: 1 }, "2026-12-12")).toBeNull();
-		expect(REGISTRY.args(REGISTRY.call("rides", { view: "by_day" }, "2026-12-12")!, "2026-12-12")).toEqual({ view: "by_day" });
+		expect(REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "day", weeks_ago: 1 }, "2026-12-12")).toBeNull();
+		expect(REGISTRY.args(REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "day" }, "2026-12-12")!, "2026-12-12")).toEqual({ verb: "stats", metric: "miles", by: "day" });
 	});
 	test("last week isn't a period it takes, and a month is refused, never answered with the last 7 days", () => {
 		const byDay = { source: "rides", metric: "miles", by: "day" };
@@ -222,7 +224,7 @@ describe("by_day: the log's last 7 days, never an earlier week", () => {
 	});
 });
 
-describe("view best: the days with the most miles", () => {
+describe("list top: the days with the most miles", () => {
 	const TODAY = "2026-12-12";
 	// Sep 3–5 missed two nights (one span, the top entry), Sep 8–30 more
 	// than a week (left out), then October.
@@ -244,11 +246,11 @@ describe("view best: the days with the most miles", () => {
 	test("list(rides) top, and its args stay short", () => {
 		const def = REGISTRY.tools(TODAY).find((t) => t.name === "list")!;
 		expect(def.description).toMatch(/\nrides: top: his best days, the most miles in a day \(the furthest, longest or biggest\).+; sort top; period .+; month \(/);
-		expect(REGISTRY.use("list", { source: "rides", sort: "top" }, TODAY)).toEqual({ call: { name: "rides", input: { period: "all_time", month: null, view: "best" } } });
-		expect(REGISTRY.args(REGISTRY.call("rides", { view: "best" }, TODAY)!, TODAY)).toEqual({ view: "best" });
+		expect(REGISTRY.use("list", { source: "rides", sort: "top" }, TODAY)).toEqual({ call: { name: "rides", input: { verb: "list", sort: "top", period: "all_time", limit: null, month: null, year: null } } });
+		expect(REGISTRY.args(REGISTRY.call("rides", { verb: "list", sort: "top" }, TODAY)!, TODAY)).toEqual({ verb: "list", sort: "top" });
 	});
 	test("a span on top: flagged as its days, never one day's ride, with the best single day after it", async () => {
-		const out = await run({ view: "best" });
+		const out = await run({ verb: "list", sort: "top" });
 		expect(out.text).toBe(
 			"Since my log began on September 1, 2026, my biggest stretch was Sep 3–5 with 8.0 miles over 4 rides, but that covers 3 days my log counts together. My furthest single day was Sep 6 with 5.0 miles. My log keeps daily totals, not single rides.",
 		);
@@ -274,7 +276,7 @@ describe("view best: the days with the most miles", () => {
 		expect(ungrounded("My best was Sep 3 to 5, 8 miles over 3 days, and Oct 3 came to 4 miles over 2 rides; 5 days ridden.", out.facts)).toEqual([]);
 	});
 	test("a month: its days only", async () => {
-		const out = await run({ view: "best", month: "2026-10" });
+		const out = await run({ verb: "list", sort: "top", month: "2026-10" });
 		expect(out.text).toBe("In October 2026, my furthest day was Oct 3 with 4.0 miles over 2 rides. My log keeps daily totals, not single rides.");
 		expect(out.list.title).toBe("bay wheels · best days in October 2026");
 		expect(out.list.items.map((i) => i.label)).toEqual(["Oct 3", "Oct 2"]);
@@ -282,17 +284,17 @@ describe("view best: the days with the most miles", () => {
 		expect(ungrounded(out.text, out.facts)).toEqual([]);
 	});
 	test("a month with no data, after the log starts or before it", async () => {
-		const nov = await run({ view: "best", month: "2026-11" });
+		const nov = await run({ verb: "list", sort: "top", month: "2026-11" });
 		expect(nov.text).toBe("My ride log has no record for November 2026, so I can't pick a best day there.");
 		expect(nov.data).toMatchObject({ month: { key: "2026-11", known: false, why: "no record in the log" } });
 		expect(nov.data.bestDays).toBeUndefined();
 		expect(nov.list).toMatchObject({ items: [], caption: "no record in my log" });
-		const jun = await run({ view: "best", month: "2026-06" });
+		const jun = await run({ verb: "list", sort: "top", month: "2026-06" });
 		expect(jun.text).toBe("My ride log only starts on September 1, 2026, so I can't see June 2026.");
 		expect(jun.list.caption).toBe("my log starts Sep 1, 2026");
 	});
 	test("on the repo's log: the top 5, the span flagged, grounded", async () => {
-		const out = await run({ view: "best" }, readFileSync(DEFAULT_CSV, "utf8"));
+		const out = await run({ verb: "list", sort: "top" }, readFileSync(DEFAULT_CSV, "utf8"));
 		const top = out.data.bestDays.top as { date: string; from?: string; days?: number; miles: number }[];
 		expect(top).toHaveLength(5);
 		expect(top.map((d) => d.miles)).toEqual([...top.map((d) => d.miles)].sort((a, b) => b - a));
@@ -308,13 +310,13 @@ describe("view best: the days with the most miles", () => {
 			const out = await run(input, GAPS);
 			return REGISTRY.followups([{ call: out.call, result: out.result }], TODAY).map((f) => f.label);
 		};
-		expect(await labels({ view: "best", month: "2026-10" })).toEqual([
+		expect(await labels({ verb: "list", sort: "top", month: "2026-10" })).toEqual([
 			"how much did you ride in October 2026?",
 			"what was your best day in September 2026?",
 		]);
-		expect(await labels({ view: "best" })).toEqual(["what was your best day in November 2026?", "how much did you ride this week?"]);
+		expect(await labels({ verb: "list", sort: "top" })).toEqual(["what was your best day in November 2026?", "how much did you ride this week?"]);
 		// A month the log can't see offers no total for it.
-		expect(await labels({ view: "best", month: "2025-06" })).toEqual(["what was your best day ever?"]);
+		expect(await labels({ verb: "list", sort: "top", month: "2025-06" })).toEqual(["what was your best day ever?"]);
 	});
 	test("its template questions are free", () => {
 		expect(REGISTRY.isSuggestion("what was your best day ever?", TODAY)).toBe(true);
@@ -328,14 +330,14 @@ describe("on the test loader: answered, empty, unreachable, refused", () => {
 	const run = (input: Record<string, unknown>, load = testLoader({ today: TODAY, rides: parseRides(CSV) })) =>
 		REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load, today: TODAY });
 	test("answered: the lifetime card, sentence and facts agree", async () => {
-		const out = await run({});
+		const out = await run(MILES);
 		expect(out.ok).toBe(true);
 		expect(out.widgets[0]).toMatchObject({ kind: "stat", data: { name: "bike", title: "bay wheels · lifetime", value: 1731.8, display: "1,731.8" } });
 		expect(out.text).toStartWith("I've ridden 1,731.8 miles on Bay Wheels bikes over 1,135 rides.");
 		expect(ungrounded(out.text, out.facts)).toEqual([]);
 	});
 	test("empty: a log with no rows is none, said plainly, with no card", async () => {
-		const out = await run({}, testLoader({ today: TODAY, empty: ["bike.totals"] }));
+		const out = await run(MILES, testLoader({ today: TODAY, empty: ["bike.totals"] }));
 		expect(out.ok).toBe(true);
 		expect(out.text).toBe("My ride log is empty right now, so I can't tell you about my riding.");
 		expect(out.widgets).toEqual([]);
@@ -343,7 +345,7 @@ describe("on the test loader: answered, empty, unreachable, refused", () => {
 		expect(JSON.parse(out.content).data).toEqual({ note: "No card: the ride log has no rows." });
 	});
 	test("unreachable: the load threw, so the result is null and no card", async () => {
-		const out = await run({}, memoryLoader(() => ""));
+		const out = await run(MILES, memoryLoader(() => ""));
 		expect(out.ok).toBe(false);
 		expect(out.result).toBeNull();
 		expect(out.text).toBe("I can't reach my ride log right now.");
@@ -351,12 +353,13 @@ describe("on the test loader: answered, empty, unreachable, refused", () => {
 		expect(out.facts).toEqual([]);
 	});
 	test("refused: an input outside the tool's schema never runs", () => {
-		expect(REGISTRY.call("rides", { month: "2026-13" }, TODAY)).toBeNull();
-		expect(REGISTRY.call("rides", { month: "2027-01" }, TODAY)).toBeNull();
-		expect(REGISTRY.call("rides", { period: "yesterday" }, TODAY)).toBeNull();
-		expect(REGISTRY.call("rides", { view: "chart" }, TODAY)).toBeNull();
-		expect(REGISTRY.call("rides", { weeks_ago: 0 }, TODAY)).toBeNull();
-		expect(REGISTRY.call("rides", { miles: 10 }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { ...MILES, month: "2026-13" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { ...MILES, month: "2027-01" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { ...MILES, period: "yesterday" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { ...MILES, by: "chart" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { ...MILES, year: 2026 }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { ...MILES, weeks_ago: 0 }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { view: "total" }, TODAY)).toBeNull();
 	});
 });
 

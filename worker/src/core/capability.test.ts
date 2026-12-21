@@ -54,10 +54,11 @@ describe("the registry's tool definitions", () => {
 
 describe("dispatch", () => {
 	test("a model's input is parsed before it runs: defaults filled, bad input rejected", () => {
-		expect(REGISTRY.call("rides", { month: "2026-11" }, TODAY)).toEqual({ name: "rides", input: { period: "all_time", month: "2026-11", view: "total" } });
-		expect(REGISTRY.call("rides", { month: "2026-13" }, TODAY)).toBeNull();
-		expect(REGISTRY.call("rides", { period: "all_time", view: "chart" }, TODAY)).toBeNull();
-		expect(REGISTRY.call("rides", { period: "all_time", extra: 1 }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "total", month: "2026-11" }, TODAY)).toEqual({ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-11", year: null } });
+		expect(REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "total", month: "2026-13" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "total", period: "all_time", view: "chart" }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "total", period: "all_time", extra: 1 }, TODAY)).toBeNull();
+		expect(REGISTRY.call("rides", { month: "2026-11" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("now_playing", { x: 1 }, TODAY)).toBeNull();
 		expect(REGISTRY.call("weather", {}, TODAY)).toBeNull();
 		expect(REGISTRY.call("rides", "nope", TODAY)).toBeNull();
@@ -68,7 +69,7 @@ describe("dispatch", () => {
 		expect(bad && "error" in bad && bad.error).toMatch(/^month: .+; input: .*extra/);
 		expect(REGISTRY.use("weather", {}, TODAY)).toBeNull();
 		const u = REGISTRY.use("stats", { ...miles, month: "2026-11" }, TODAY, "x");
-		expect(u).toEqual({ call: { name: "rides", input: { period: "all_time", month: "2026-11", view: "total" }, id: "x" } });
+		expect(u).toEqual({ call: { name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-11", year: null }, id: "x" } });
 		const back = REGISTRY.toolUse((u as { call: ToolCall }).call)!;
 		expect(REGISTRY.use(back.name, back.input, TODAY, "x")).toEqual(u);
 		expect(REGISTRY.toolUse({ name: "activity", input: {} })).toBeNull();
@@ -111,11 +112,11 @@ describe("dispatch", () => {
 			["stats", { source: "softball", metric: "record", by: "total", period: "all_time" }, { name: "softball", input: { verb: "stats", metric: "record", by: "total", period: "all_time", month: null, year: null } }],
 			["stats", { source: "softball", metric: "record", by: "game", period: "this_season" }, { name: "softball", input: { verb: "stats", metric: "record", by: "game", period: "this_season", month: null, year: null } }],
 			["stats", { source: "softball", metric: "runs", by: "total", period: "this_season" }, { name: "softball", input: { verb: "stats", metric: "runs", by: "total", period: "this_season", month: null, year: null } }],
-			["stats", { source: "rides", metric: "miles", by: "total", period: "all_time" }, { name: "rides", input: { period: "all_time", month: null, view: "total" } }],
-			["stats", { source: "rides", metric: "miles", by: "total", period: "all_time", month: "2026-10" }, { name: "rides", input: { period: "all_time", month: "2026-10", view: "total" } }],
-			["stats", { source: "rides", metric: "miles", by: "total", period: "last_month" }, { name: "rides", input: { period: "last_month", month: null, view: "total" } }],
-			["stats", { source: "rides", metric: "miles", by: "day", period: "all_time" }, { name: "rides", input: { period: "all_time", month: null, view: "by_day" } }],
-			["list", { source: "rides", sort: "top", period: "all_time", month: "2026-10" }, { name: "rides", input: { period: "all_time", month: "2026-10", view: "best" } }],
+			["stats", { source: "rides", metric: "miles", by: "total", period: "all_time" }, { name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time", month: null, year: null } }],
+			["stats", { source: "rides", metric: "miles", by: "total", period: "all_time", month: "2026-10" }, { name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-10", year: null } }],
+			["stats", { source: "rides", metric: "miles", by: "total", period: "last_month" }, { name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "last_month", month: null, year: null } }],
+			["stats", { source: "rides", metric: "miles", by: "day", period: "all_time" }, { name: "rides", input: { verb: "stats", metric: "miles", by: "day", period: "all_time", month: null, year: null } }],
+			["list", { source: "rides", sort: "top", period: "all_time", month: "2026-10" }, { name: "rides", input: { verb: "list", sort: "top", period: "all_time", limit: null, month: "2026-10", year: null } }],
 			["list", { source: "lifting", sort: "newest", limit: 1 }, { name: "lifting", input: { view: "session", exercise: null, weeks: null, by: null } }],
 			["stats", { source: "lifting", metric: "workouts", by: "day" }, { name: "lifting", input: { view: "lately", exercise: null, weeks: null, by: null } }],
 			["stats", { source: "lifting", metric: "focus", by: "group" }, { name: "lifting", input: { view: "focus", exercise: null, weeks: null, by: null } }],
@@ -166,7 +167,6 @@ describe("dispatch", () => {
 	test("calls stored before the verbs replay as them; the rest are left out", () => {
 		// Every view of rides, lifting and music's history replays as a verb.
 		for (const [name, inputs] of [
-			["rides", [{ view: "total" }, { view: "by_day" }, { view: "best" }, { month: "2026-10" }]],
 			["lifting", [{ view: "lately" }, { view: "today" }, { view: "session" }, { view: "focus", by: "region" }, { view: "focus", weeks: 4 }, { view: "progress" }, { view: "progress", exercise: "bench" }]],
 			["music_wrapped", [{}, { year: 2025 }]],
 			["music_moments", [{}, { kinds: ["streaks"] }]],
@@ -232,13 +232,13 @@ describe("dispatch", () => {
 		expect(tool("find").description).toContain("movies: whether he's seen a film at AMC");
 	});
 	test("run refuses a call that doesn't fit", async () => {
-		await expect(REGISTRY.run({ name: "rides", input: { view: "chart" } }, { load: src, today: TODAY })).rejects.toThrow();
+		await expect(REGISTRY.run({ name: "rides", input: { verb: "stats", metric: "miles", by: "chart" } }, { load: src, today: TODAY })).rejects.toThrow();
 	});
 	test("a tool line shows only what differs from the defaults", () => {
 		const args = (input: Record<string, unknown>) => REGISTRY.args(REGISTRY.call("rides", input, TODAY)!, TODAY);
-		expect(args({})).toEqual({});
-		expect(args({ month: "2026-11" })).toEqual({ month: "2026-11" });
-		expect(args({ view: "by_day" })).toEqual({ view: "by_day" });
+		expect(args({ verb: "stats", metric: "miles", by: "total" })).toEqual({ verb: "stats", metric: "miles", by: "total" });
+		expect(args({ verb: "stats", metric: "miles", by: "total", month: "2026-11" })).toEqual({ verb: "stats", metric: "miles", by: "total", month: "2026-11" });
+		expect(args({ verb: "stats", metric: "miles", by: "day" })).toEqual({ verb: "stats", metric: "miles", by: "day" });
 	});
 	test("an invalid call from a model is dropped before anything runs", async () => {
 		const model = calling({ name: "stats", input: { source: "rides", metric: "miles", by: "total", month: "1999-13" } });
@@ -251,7 +251,7 @@ describe("dispatch", () => {
 		const model = calling({ name: "stats", input: { ...miles, month: "2026-11" } }, { name: "stats", input: { ...miles, month: "2026-10" } });
 		const ev = await all(ask("october or november?", src, { today: TODAY, model }));
 		const tools = ev.filter((e) => e.type === "tool" && e.state === "done");
-		expect(tools.map((t) => t.type === "tool" && t.args)).toEqual([{ month: "2026-11" }, { month: "2026-10" }]);
+		expect(tools.map((t) => t.type === "tool" && t.args)).toEqual([{ verb: "stats", metric: "miles", by: "total", month: "2026-11" }, { verb: "stats", metric: "miles", by: "total", month: "2026-10" }]);
 		const widgets = ev.filter((e) => e.type === "widget");
 		expect(widgets.map((w) => w.type === "widget" && (w.data as { title: string }).title)).toEqual([
 			"bay wheels · November 2026",
@@ -261,7 +261,7 @@ describe("dispatch", () => {
 	test("view by_day shows the last 7 days as a list", async () => {
 		const model = calling({ name: "stats", input: { source: "rides", metric: "miles", by: "day" } });
 		const ev = await all(ask("this week, by day", src, { today: TODAY, model }));
-		expect(ev.find((e) => e.type === "tool")).toMatchObject({ name: "rides", args: { view: "by_day" } });
+		expect(ev.find((e) => e.type === "tool")).toMatchObject({ name: "rides", args: { verb: "stats", metric: "miles", by: "day" } });
 		const w = ev.find((e) => e.type === "widget");
 		expect(w).toMatchObject({ kind: "list", v: 1, data: { name: "bike", title: "bay wheels · last 7 days" } });
 		// The log has no rows between Nov 30 and Dec 11, so Dec 11's riding
@@ -271,26 +271,25 @@ describe("dispatch", () => {
 	test("the template follows the input, like the card", async () => {
 		const text = async (input: Record<string, unknown>, csv = CSV) =>
 			(await REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load: memoryLoader(() => "", { rpc: rideStub(csv) }), today: TODAY })).text;
-		expect(await text({})).toBe("I've ridden 552.3 miles on Bay Wheels bikes over 125 rides.");
+		expect(await text({ verb: "stats", metric: "miles", by: "total" })).toBe("I've ridden 552.3 miles on Bay Wheels bikes over 125 rides.");
 		// No snapshot Oct 2–31 and the totals moved by Nov 1: the figure starts Oct 2, and says so.
-		expect(await text({ month: "2026-11" })).toBe(
+		expect(await text({ verb: "stats", metric: "miles", by: "total", month: "2026-11" })).toBe(
 			"I can't count November 2026 exactly: my log has a gap across its start. From October 2 to November 30, 2026 I rode 60.0 miles over 30 rides.",
 		);
 		// by_day is the last 7 days, whatever the month, as its list is. The
 		// log skips Dec 1–10, so Dec 11's row covers them, and says so.
 		const gap = "My log has no record for Dec 1–10, so Dec 1–11 is counted together.";
-		expect(await text({ view: "by_day" })).toBe(`In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 1–11. ${gap}`);
-		expect(await text({ month: "2026-11", view: "by_day" })).toBe(`In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 1–11. ${gap}`);
+		expect(await text({ verb: "stats", metric: "miles", by: "day" })).toBe(`In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 1–11. ${gap}`);
 		const daily = CSV.replace("2026-12-11,125,552.3", "2026-12-10,120,540.0,214400\n2026-12-11,125,552.3");
-		expect(await text({ view: "by_day" }, daily)).toBe("In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 11.");
-		expect(await text({ view: "by_day" }, daily.replace("2026-12-11,125,", "2026-12-11,121,"))).toBe(
+		expect(await text({ verb: "stats", metric: "miles", by: "day" }, daily)).toBe("In the last 7 days I rode 12.3 miles over 5 rides, all on Dec 11.");
+		expect(await text({ verb: "stats", metric: "miles", by: "day" }, daily.replace("2026-12-11,125,", "2026-12-11,121,"))).toBe(
 			"In the last 7 days I rode 12.3 miles over 1 ride, all on Dec 11.",
 		);
 		const two = CSV.replace("2026-12-11,125,552.3", "2026-12-10,124,550.0,217000\n2026-12-11,125,552.3");
-		expect(await text({ view: "by_day" }, two)).toBe(
+		expect(await text({ verb: "stats", metric: "miles", by: "day" }, two)).toBe(
 			"In the last 7 days I rode 12.3 miles over 5 rides, the most on Dec 1–10 with 10.0 miles. My log has no record for Dec 1–9, so Dec 1–10 is counted together.",
 		);
-		expect(await text({ view: "by_day" }, "date,rides,distance,duration\n2026-11-01,100,500.0,200000\n2026-12-11,100,500.0,200000\n")).toBe(
+		expect(await text({ verb: "stats", metric: "miles", by: "day" }, "date,rides,distance,duration\n2026-11-01,100,500.0,200000\n2026-12-11,100,500.0,200000\n")).toBe(
 			"I haven't ridden in the last 7 days.",
 		);
 	});
@@ -307,7 +306,7 @@ describe("suggestions", () => {
 		}
 		expect(REGISTRY.suggestion("how much did you ride last month?", TODAY)).toEqual({
 			id: "rides.last_month",
-			calls: [{ name: "rides", input: { period: "all_time", month: "2026-11", view: "total" } }],
+			calls: [{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-11", year: null } }],
 		});
 		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.suggestions.some((s) => s.id === id)).toBe(true);
 	});
@@ -507,7 +506,7 @@ describe("what to offer next (registry next)", () => {
 	};
 
 	test("after the bike chip: mostly bike questions, then other topics, never the one asked", () => {
-		const next = labels(REGISTRY.next(ran("rides", {}), TODAY, [], PREFER));
+		const next = labels(REGISTRY.next(ran("rides", { verb: "stats", metric: "miles", by: "total" }), TODAY, [], PREFER));
 		expect(next).toEqual(["how much did you ride this week?", "how much did you ride last month?", "what was your best day ever?", "what are you listening to?", "what do you do?"]);
 		expect(next).not.toContain("how far have you biked?");
 		expect(next.slice(0, 3).map(topicOf)).toEqual(["rides", "rides", "rides"]);
@@ -515,7 +514,7 @@ describe("what to offer next (registry next)", () => {
 
 	test("never a question asked earlier in the conversation, typed or clicked", () => {
 		const before = ["how much did you ride this week?", "what are you listening to?"].map((q) => (REGISTRY.suggestion(q, TODAY) as { calls: [never] }).calls[0]);
-		const next = labels(REGISTRY.next(ran("rides", {}), TODAY, before, PREFER));
+		const next = labels(REGISTRY.next(ran("rides", { verb: "stats", metric: "miles", by: "total" }), TODAY, before, PREFER));
 		expect(next).not.toContain("how much did you ride this week?");
 		expect(next).not.toContain("what are you listening to?");
 		expect(next).not.toContain("how far have you biked?");
@@ -523,13 +522,13 @@ describe("what to offer next (registry next)", () => {
 	});
 
 	test("last month asked by name isn't offered again", () => {
-		expect(labels(REGISTRY.next(ran("rides", { month: "2026-11" }), TODAY, [], PREFER))).not.toContain("how much did you ride last month?");
+		expect(labels(REGISTRY.next(ran("rides", { verb: "stats", metric: "miles", by: "total", month: "2026-11" }), TODAY, [], PREFER))).not.toContain("how much did you ride last month?");
 	});
 
 	test("when the topic's questions run out, all of them are other topics'", () => {
 		const asked = ["how much did you ride this week?", "how much did you ride last month?", "what was your best day ever?"];
 		const before = asked.map((q) => (REGISTRY.suggestion(q, TODAY) as { calls: [never] }).calls[0]);
-		const next = REGISTRY.next(ran("rides", {}), TODAY, before, PREFER);
+		const next = REGISTRY.next(ran("rides", { verb: "stats", metric: "miles", by: "total" }), TODAY, before, PREFER);
 		expect(next.map((n) => topicOf(n.label)).filter((t) => t === "rides")).toEqual([]);
 		expect(next).toHaveLength(5);
 	});
@@ -550,7 +549,7 @@ describe("what to offer next (registry next)", () => {
 	test("nothing run: the topics' questions in the preferred order; every offer is free", () => {
 		const first = REGISTRY.next([], TODAY, [], PREFER);
 		expect(first.map((n) => n.id)).toEqual(PREFER);
-		for (const r of [ran("rides", {}), ran("movies", { verb: "list", sort: "newest" }), ran("writing", { question: "work", posts: ["about-me"] }), ran("code", { verb: "stats", metric: "contributions", by: "total", period: "this_week" }), ran("lifting", { view: "today" })])
+		for (const r of [ran("rides", { verb: "stats", metric: "miles", by: "total" }), ran("movies", { verb: "list", sort: "newest" }), ran("writing", { question: "work", posts: ["about-me"] }), ran("code", { verb: "stats", metric: "contributions", by: "total", period: "this_week" }), ran("lifting", { view: "today" })])
 			for (const n of REGISTRY.next(r, TODAY, [], PREFER)) expect(REGISTRY.isSuggestion(n.label, TODAY)).toBe(true);
 	});
 });

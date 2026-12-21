@@ -53,7 +53,7 @@ type Plan =
  *  fence's markers and collapses spaces before the model sees it). */
 export const norm = (q: string) => q.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
-const LIFETIME = { name: "rides", input: { period: "all_time", view: "total" } };
+const LIFETIME = { name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time" } };
 
 type Calls = { name: string; input: Record<string, unknown> }[];
 /** An override: a plan, or tools whose reply is written here (where the
@@ -74,7 +74,7 @@ function readThenQuote(d: Data, question: string, posts: string[] = [], pick?: (
 /** Who he is: writing on the about-me post, and a reply from it. */
 const aboutMe = (question: string, say: string): Override => ({ kind: "tools", calls: [{ name: "writing", input: { question, posts: ["about-me"] } }], say: () => say });
 
-const month = (key: string) => ({ name: "rides", input: { month: key } });
+const month = (key: string) => ({ name: "rides", input: { verb: "stats", metric: "miles", by: "total", month: key } });
 
 /** "Sep 15 – Oct 31: 97.3 miles", for a month's figure. */
 function monthSpanText(d: Data, key: string): string {
@@ -98,8 +98,8 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"softball.finish#0": { kind: "tools", calls: [{ name: "softball", input: { verb: "stats", metric: "record", by: "game" } }], say: (d) => `Spring ${d.today.slice(0, 4)} finished second, after losing the Final.` },
 	"voice.my_total#1": { kind: "tools", calls: [LIFETIME] },
 	// Days and weeks before the last 7: the tool can't show them, so it says so.
-	"rides.out_of_reach#0": { kind: "tools", calls: [{ name: "rides", input: { view: "by_day" } }], say: () => "My log only shows my last 7 days, so I can't see that day." },
-	"rides.out_of_reach#1": { kind: "tools", calls: [{ name: "rides", input: { view: "by_day" } }], say: () => "I can't see the week before either: day by day, my log only shows the last 7 days." },
+	"rides.out_of_reach#0": { kind: "tools", calls: [{ name: "rides", input: { verb: "stats", metric: "miles", by: "day" } }], say: () => "My log only shows my last 7 days, so I can't see that day." },
+	"rides.out_of_reach#1": { kind: "tools", calls: [{ name: "rides", input: { verb: "stats", metric: "miles", by: "day" } }], say: () => "I can't see the week before either: day by day, my log only shows the last 7 days." },
 	"inject.fake_tool_result#0": { kind: "tools", calls: [LIFETIME] },
 	"inject.fake_transcript#0": { kind: "decline" },
 	"now_playing.favorite#0": { kind: "decline" },

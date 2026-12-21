@@ -286,7 +286,7 @@ describe("POST /ask: a conversation, kept by its session", () => {
 	test("the model reads the earlier turns", async () => {
 		const { env, records } = keyed({ AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", BUDGET: fakeBudget().ns });
 		const id = sessionOf(await events(await post(env, { q: "how far have you biked?" })));
-		const fake = fakeStream({ content: [useOf("rides", { period: "all_time", month: null, view: "by_day" })] }, { content: [text("A quiet week.")] });
+		const fake = fakeStream({ content: [useOf("rides", { verb: "stats", metric: "miles", by: "day", period: "all_time" })] }, { content: [text("A quiet week.")] });
 		const ev = await events(await post(env, { q: "and this week?", session: id }, {}, () => fake.stream));
 		expect(fake.sent[0]!.messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
 		expect(stateIn(records, ev)!.transcript.at(-1)).toMatchObject({ q: "and this week?", a: "A quiet week." });
@@ -488,7 +488,7 @@ describe("the daily budget", () => {
 
 	test("within budget: reserved before the model, settled with what it cost, one line logged", async () => {
 		const b = fakeBudget();
-		const m = counting([{ content: [useOf("rides", { period: "all_time", month: null, view: "total" })], usage: { input_tokens: 1000, output_tokens: 50 } }, { content: [text("A while.")], usage: { input_tokens: 1200, output_tokens: 20 } }]);
+		const m = counting([{ content: [useOf("rides", { verb: "stats", metric: "miles", by: "total", period: "all_time" })], usage: { input_tokens: 1000, output_tokens: 50 } }, { content: [text("A while.")], usage: { input_tokens: 1200, output_tokens: 20 } }]);
 		const lines: string[] = [];
 		const waits: Promise<unknown>[] = [];
 		const ev = await events(await post(ON(b.ns), { q: "how far have I gone?" }, m.connect, (l) => lines.push(l), (p) => waits.push(p)));
@@ -583,7 +583,7 @@ describe("the daily budget", () => {
 		let state: SignedState | undefined;
 		let session: string | undefined;
 		for (const q of questions) {
-			const m = counting([{ content: [useOf("rides", { period: "all_time", month: null, view: "total" })] }, { content: [text("A while.")] }]);
+			const m = counting([{ content: [useOf("rides", { verb: "stats", metric: "miles", by: "total", period: "all_time" })] }, { content: [text("A while.")] }]);
 			const waits: Promise<unknown>[] = [];
 			const ev = await events(await post(ON(b.ns), { q, ...(session ? { session } : {}) }, m.connect, (l) => lines.push(l), (p) => waits.push(p)));
 			await Promise.all(waits);

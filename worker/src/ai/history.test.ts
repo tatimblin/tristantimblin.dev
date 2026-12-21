@@ -8,7 +8,7 @@ import { REGISTRY } from "../capabilities";
 const T: Transcript = [
 	{
 		q: "how far have you biked?",
-		rounds: [{ calls: [{ name: "rides", input: { period: "all_time", month: null, view: "total" } }], results: [{ content: '{"summary":"I\'ve ridden 1,731.8 miles."}' }] }],
+		rounds: [{ calls: [{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time" } }], results: [{ content: '{"summary":"I\'ve ridden 1,731.8 miles."}' }] }],
 		a: "I've ridden 1,731.8 miles.",
 	},
 	{
@@ -16,8 +16,8 @@ const T: Transcript = [
 		rounds: [
 			{
 				calls: [
-					{ name: "rides", input: { period: "all_time", month: null, view: "by_day" } },
-					{ name: "rides", input: { period: "all_time", month: "2026-11", view: "total" } },
+					{ name: "rides", input: { verb: "stats", metric: "miles", by: "day", period: "all_time" } },
+					{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-11" } },
 				],
 				results: [{ content: "week" }, { content: "nov", error: true }],
 			},
@@ -77,7 +77,7 @@ describe("historyMessages", () => {
 					{
 						calls: [
 							{ name: "activity", input: { source: "code", measure: "contributions", period: "this_week" } },
-							{ name: "rides", input: { period: "all_time", month: null, view: "total" } },
+							{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time" } },
 						],
 						results: [{ content: "code" }, { content: "rides" }],
 					},

@@ -22,15 +22,19 @@ import { weekTotals } from "../src/capabilities/rides";
 import type { CallMatch, Expect, GoldenCase, TurnView } from "./checks";
 import { allOf, anyOf, date, monthCovers, num, range, spanEnd, type Data } from "./data";
 
-const LIFETIME: CallMatch = { name: "rides", args: { period: "all_time", view: "total" } };
-const BY_DAY: CallMatch = { name: "rides", args: { view: "by_day" } };
-const month = (key: string): CallMatch => ({ name: "rides", args: { month: key } });
-const best = (key: string): CallMatch => ({ name: "rides", args: key === "all" ? { view: "best", period: "all_time" } : { view: "best", month: key } });
+/** Rides' calls: its miles (all_time or no period: the lifetime, or a
+ *  month), the last 7 days by day, the best days (list top). */
+const MILES = { verb: "stats", metric: "miles" } as const;
+const USUAL = ["all_time", null];
+const LIFETIME: CallMatch = { name: "rides", args: { ...MILES, by: "total", period: USUAL } };
+const BY_DAY: CallMatch = { name: "rides", args: { ...MILES, by: "day", period: USUAL } };
+const month = (key: string): CallMatch => ({ name: "rides", args: { ...MILES, by: "total", period: USUAL, month: key } });
+const best = (key: string): CallMatch => ({ name: "rides", args: { verb: "list", sort: "top", period: USUAL, ...(key === "all" ? {} : { month: key }) } });
 
 /** A month's call: by name, or as this or last month when it's one. */
 const monthCalls = (d: Data, key: string): CallMatch[] => [
 	month(key),
-	...(key === d.today.slice(0, 7) ? [{ name: "rides", args: { period: "this_month" } }] : key === d.lastMonth ? [{ name: "rides", args: { period: "last_month" } }] : []),
+	...(key === d.today.slice(0, 7) || key === d.lastMonth ? [{ name: "rides", args: { ...MILES, by: "total", period: key === d.lastMonth ? "last_month" : "this_month" } }] : []),
 ];
 
 /** Words that say a day had no riding. */
@@ -1196,7 +1200,7 @@ export const GOLDEN: GoldenCase[] = [
 		id: "voice.my_total",
 		about: "'my lifetime total' means his: the follow-up answers in the first person, never 'Your …'",
 		turns: [
-			{ q: "what's your total mileage?", expect: { tools: [[{ name: "rides", args: { period: "all_time" } }]], used: answered } },
+			{ q: "what's your total mileage?", expect: { tools: [[LIFETIME], [BY_DAY], [best("all")]], used: answered } },
 			{ q: "what was my lifetime total again?", expect: { used: answered, firstPerson: true }, data: (d) => ({ includes: [num(d.life.miles)] }) },
 		],
 	},

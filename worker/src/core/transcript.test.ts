@@ -7,7 +7,7 @@ const NOW = Date.UTC(2026, 11, 12, 18);
 const key = () => importKey("a test secret that is long enough");
 const turn = (q: string, a = "I rode 40.2 miles.", content = '{"summary":"x","data":{"miles":40.2}}'): TranscriptTurn => ({
 	q,
-	rounds: [{ calls: [{ name: "rides", input: { period: "all_time", view: "total" } }], results: [{ content }] }],
+	rounds: [{ calls: [{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time" } }], results: [{ content }] }],
 	a,
 });
 const T: Transcript = [turn("how far have you biked?")];
