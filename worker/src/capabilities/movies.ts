@@ -179,6 +179,7 @@ export const movies = defineCapability({
 			answers: "the films he's seen lately at AMC, 1 to 3 (3 unless the question asks for one: \"the last movie you saw\")",
 			example: "what have you seen lately?",
 			takes: { sort: ["newest"] },
+			usual: { limit: MAX_FILMS },
 		},
 		now: { answers: "the next film he's booked to see at AMC; nothing booked is an empty answer", example: "what movie are you seeing next?" },
 		find: {

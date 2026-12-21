@@ -457,6 +457,7 @@ export const codeCap = defineCapability({
 				'GitHub contributions (private repositories counted) or active_days "total" over a week or 30 days (not this_year), with the busiest day; by day the calendar weeks day by day, how consistent, and his streak (no period: 4 weeks); contributions by week, the busiest week (no period: the last year); languages "total", his public commits by language (no period: the last year). A period the view cannot span gives its usual',
 			example: "how many GitHub contributions this week?",
 			takes: { metric: ["contributions", "active_days", "languages"], by: ["total", "day", "week"], period: [...PERIODS, "this_year"] },
+			usual: { period: "this_week" },
 			check: ({ metric, by, period }) => {
 				if (metric === "languages" && by !== "total") return `by: languages answers "total", not "${by}"`;
 				if (metric === "active_days" && by === "week") return 'by: active_days answers "total", "day", not "week"';

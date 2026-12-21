@@ -110,7 +110,9 @@ describe("code", () => {
 			["what have you shipped lately?", RELEASES],
 			["Any new releases?", RELEASES],
 		] as const)
-			expect(REGISTRY.suggestion(q, "2026-12-12")).toMatchObject({ calls: [{ name: "code", input: { ...input, period: null } }] });
+			expect(REGISTRY.suggestion(q, "2026-12-12")).toMatchObject({ calls: [{ name: "code", input }] });
+		// No period is the usual: a count's this week, the other views' own spans.
+		expect(REGISTRY.call("code", { verb: "stats", metric: "contributions", by: "total" }, "2026-12-12")).toEqual(REGISTRY.call("code", { verb: "stats", metric: "contributions", by: "total", period: "this_week" }, "2026-12-12"));
 		// Gym metrics, a period not in the vocabulary or a count's, stars, a mix it doesn't answer: not a call.
 		for (const bad of [
 			{ verb: "stats", metric: "workouts", by: "total" },

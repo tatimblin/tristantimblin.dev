@@ -244,11 +244,13 @@ export const readersCap = defineCapability({
 			answers: "visitors to his site: a total, or by day how traffic's been (a point a day, week or month, as the span fits)",
 			example: "how many people read your site this month?",
 			takes: { metric: ["visitors"], by: ["total", "day"], period: PERIODS },
+			usual: { period: USUAL },
 		},
 		list: {
 			answers: "his most-read posts and demos",
 			example: "what are your most read posts?",
 			takes: { sort: ["top"], period: PERIODS },
+			usual: { period: USUAL, limit: TOP },
 		},
 	},
 	trust: "own",

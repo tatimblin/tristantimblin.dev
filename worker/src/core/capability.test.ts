@@ -104,7 +104,7 @@ describe("dispatch", () => {
 			["stats", { source: "readers", metric: "visitors", by: "total", period: "this_month" }, { name: "readers", input: { verb: "stats", metric: "visitors", by: "total", period: "this_month", month: null, year: null } }],
 			["stats", { source: "readers", metric: "visitors", by: "day", period: "this_year" }, { name: "readers", input: { verb: "stats", metric: "visitors", by: "day", period: "this_year", month: null, year: null } }],
 			["stats", { source: "code", metric: "active_days", by: "total", period: "last_week" }, { name: "code", input: { verb: "stats", metric: "active_days", by: "total", period: "last_week", month: null, year: null } }],
-			["stats", { source: "code", metric: "contributions", by: "day" }, { name: "code", input: { verb: "stats", metric: "contributions", by: "day", period: null, month: null, year: null } }],
+			["stats", { source: "code", metric: "contributions", by: "day", period: "last_30_days" }, { name: "code", input: { verb: "stats", metric: "contributions", by: "day", period: "last_30_days", month: null, year: null } }],
 			["stats", { source: "code", metric: "contributions", by: "week", period: "last_30_days" }, { name: "code", input: { verb: "stats", metric: "contributions", by: "week", period: "last_30_days", month: null, year: null } }],
 			["stats", { source: "code", metric: "languages", by: "total", period: "last_7_days" }, { name: "code", input: { verb: "stats", metric: "languages", by: "total", period: "last_7_days", month: null, year: null } }],
 			["list", { source: "code", sort: "newest", period: "this_year" }, { name: "code", input: { verb: "list", sort: "newest", period: "this_year", limit: null, month: null, year: null } }],

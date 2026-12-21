@@ -200,6 +200,10 @@ interface Verb<I extends Input, A> {
 	takes?: Partial<Record<Closed, readonly string[]>>;
 	/** The named spans it takes (`Named`); another is refused. */
 	named?: readonly (typeof NAMED)[number][];
+	/** What a period or limit left out means (with VERB_INPUT): a call
+	 *  without one is parsed as asking it, so it is the same call as one
+	 *  that says it. */
+	usual?: { period?: string; limit?: number };
 	/** Why a call it takes the values of still doesn't fit (a mix it
 	 *  doesn't answer, a month to come), for the model to fix; none when it
 	 *  fits. A suggestion or template it refuses goes to the model. */
@@ -265,13 +269,17 @@ export type VerbCall = z.input<typeof VERB_INPUT>;
 function verbInput(verbs: NonNullable<Capability["verbs"]>) {
 	const options = (Object.keys(verbs) as VerbName[]).map((v) => {
 		const mine = verbs[v]!;
+		const { period, limit } = mine.usual ?? {};
 		const closed = Object.keys(VERBS[v].closed).map((k) => {
 			const values = mine.takes?.[k as Closed];
-			const e = values?.length ? z.enum(values as [string, ...string[]]) : z.null();
-			return [k, k === "period" ? e.nullable().default(null) : e] as const;
+			if (!values?.length) return [k, z.null().default(null)] as const;
+			const e = z.enum(values as [string, ...string[]]);
+			if (k !== "period") return [k, e] as const;
+			return [k, period ? e.nullable().default(period).transform((p) => p ?? period) : e.nullable().default(null)] as const;
 		});
 		const named = NAMED.filter((k) => k in VERBS[v].args && !mine.named?.includes(k)).map((k) => [k, z.null().default(null)] as const);
-		return z.object({ verb: z.literal(v), ...Object.fromEntries(closed), ...VERBS[v].args, ...Object.fromEntries(named) }).strict();
+		const usual = limit && v === "list" ? { limit: VERBS.list.args.limit.transform((n) => n ?? limit) } : {};
+		return z.object({ verb: z.literal(v), ...Object.fromEntries(closed), ...VERBS[v].args, ...Object.fromEntries(named), ...usual }).strict();
 	});
 	return z.discriminatedUnion("verb", options as [(typeof options)[number], ...(typeof options)[number][]]);
 }

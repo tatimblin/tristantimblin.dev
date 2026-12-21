@@ -400,12 +400,14 @@ export const softball = defineCapability({
 			answers: "his latest Volo softball results (1 for the last game, else 5)",
 			example: "how did your last softball games go?",
 			takes: { sort: ["newest"] },
+			usual: { limit: GAMES },
 		},
 		stats: {
 			answers:
 				'his Volo softball: record the win–loss record ("total"), or by game how a season went, W/L marked, and where it finished after the playoffs; runs "total" the running run differential, game by game. this_season is the latest season; all_time every season, each by name (use it for a past season, "last spring")',
 			example: "what's your softball record?",
 			takes: { metric: ["record", "runs"], by: ["total", "game"], period: ["this_season", "all_time"] },
+			usual: { period: "all_time" },
 			check: ({ metric, by }) => (metric === "runs" && by !== "total" ? `by: runs answers "total", not "${by}"` : undefined),
 		},
 	},
