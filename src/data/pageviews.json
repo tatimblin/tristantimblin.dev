@@ -1,5 +1,5 @@
 {
-	"updated": "2026-12-12",
+	"updated": "2026-12-19",
 	"source": "goatcounter",
 	"code": "tristantimblin",
 	"metric": "visitors",
@@ -547,6 +547,34 @@
 		{
 			"date": "2026-12-12",
 			"visitors": 9
+		},
+		{
+			"date": "2026-12-13",
+			"visitors": 7
+		},
+		{
+			"date": "2026-12-14",
+			"visitors": 13
+		},
+		{
+			"date": "2026-12-15",
+			"visitors": 8
+		},
+		{
+			"date": "2026-12-16",
+			"visitors": 7
+		},
+		{
+			"date": "2026-12-17",
+			"visitors": 13
+		},
+		{
+			"date": "2026-12-18",
+			"visitors": 22
+		},
+		{
+			"date": "2026-12-19",
+			"visitors": 20
 		}
 	],
 	"pathDays": [
@@ -804,52 +832,116 @@
 			"date": "2026-12-12",
 			"path": "/txt/webography/",
 			"visitors": 1
+		},
+		{
+			"date": "2026-12-13",
+			"path": "/demo/sutro/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-13",
+			"path": "/txt/no-honey-we-have-a-dashboard-at-home/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-14",
+			"path": "/txt/no-honey-we-have-a-dashboard-at-home/",
+			"visitors": 2
+		},
+		{
+			"date": "2026-12-14",
+			"path": "/txt/webography/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-15",
+			"path": "/txt/subhumans/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-17",
+			"path": "/demo/ball-sort-game/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-17",
+			"path": "/txt/mega-desk/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-19",
+			"path": "/demo/sutro/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-19",
+			"path": "/txt/about-me/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-19",
+			"path": "/txt/no-honey-we-have-a-dashboard-at-home/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-19",
+			"path": "/txt/subhumans/",
+			"visitors": 1
+		},
+		{
+			"date": "2026-12-19",
+			"path": "/txt/webography/",
+			"visitors": 1
 		}
 	],
 	"paths": {
 		"/demo/ball-sort-game/": {
-			"reads": 4,
-			"recent": 4
-		},
-		"/demo/meet-lolla/": {
 			"reads": 5,
 			"recent": 1
 		},
+		"/demo/meet-lolla/": {
+			"reads": 5,
+			"recent": 0
+		},
 		"/demo/sutro/": {
-			"reads": 4,
-			"recent": 1
+			"reads": 6,
+			"recent": 3
 		},
 		"/demo/trie-autocomplete/": {
 			"reads": 7,
-			"recent": 7
+			"recent": 1
+		},
+		"/txt/about-me/": {
+			"reads": 1,
+			"recent": 1
 		},
 		"/txt/asserting-on-agent-behavior/": {
 			"reads": 5,
 			"recent": 2
 		},
 		"/txt/mega-desk/": {
-			"reads": 2,
+			"reads": 3,
 			"recent": 1
 		},
 		"/txt/no-honey-we-have-a-dashboard-at-home/": {
-			"reads": 30,
-			"recent": 2
+			"reads": 34,
+			"recent": 5
 		},
 		"/txt/subhumans/": {
-			"reads": 16,
-			"recent": 6
+			"reads": 18,
+			"recent": 8
 		},
 		"/txt/tahoe-mountain-hair/": {
 			"reads": 1,
-			"recent": 1
+			"recent": 0
 		},
 		"/txt/webography/": {
-			"reads": 7,
-			"recent": 7
+			"reads": 9,
+			"recent": 9
 		},
 		"/txt/why-i-joined-fisker/": {
 			"reads": 22,
-			"recent": 6
+			"recent": 5
 		}
 	}
 }
