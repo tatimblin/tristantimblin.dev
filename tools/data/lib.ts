@@ -5,6 +5,7 @@
  */
 import { readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { addDays, localDate, TIME_ZONE } from "@whois/domain/time";
 
 /** A file's check: why `next` may not replace `prev` (null when there is no
  *  committed file), or null when it may. */
@@ -225,13 +226,20 @@ export function checkAmcFilms(next: string, prev: string | null): string | null 
  *  amc-films.json. */
 export const amcFiles = (snapshot: { amc: unknown; films: unknown }): string[] => [pretty(snapshot.amc), pretty(snapshot.films)];
 
-/** The latest Wednesday or Thursday 13:47 UTC at or before `now`: the last
- *  time the Worker's Volo cron ("47 13 * * 3,4") was due. */
+// The Worker's Volo run (data/src/volo/index.ts): Wednesdays and Thursdays
+// at 05:40 Pacific, so 13:40 UTC in winter and 12:40 UTC in summer.
+const VOLO_DAYS = [3, 4];
+const PACIFIC_CLOCK = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** The latest Wednesday or Thursday 05:40 Pacific at or before `now`: the
+ *  last time the Worker's Volo run was due. */
 export function lastVoloRun(now: number): number {
-	for (let day = 0; day < 8; day++) {
-		const d = new Date(now - day * 24 * HOUR);
-		d.setUTCHours(13, 47, 0, 0);
-		if (d.getTime() <= now && [3, 4].includes(d.getUTCDay())) return d.getTime();
+	const today = localDate(new Date(now));
+	for (let back = 0; back < 8; back++) {
+		const date = addDays(today, -back);
+		if (!VOLO_DAYS.includes(new Date(`${date}T00:00:00Z`).getUTCDay())) continue;
+		const run = [12, 13].map((h) => Date.parse(`${date}T${h}:40:00Z`)).find((t) => PACIFIC_CLOCK.format(t) === "05:40")!;
+		if (run <= now) return run;
 	}
 	throw new Error("unreachable");
 }
