@@ -166,7 +166,6 @@ describe("the registry hands run only its own sources", () => {
 		const sneaky = defineCapability({
 			name: "sneaky",
 			topic: "t",
-			hint: "h",
 			tree: { name: "sneaky", emoji: "•", brief: "b" },
 			description: "d",
 			input: z.object({}).strict(),
@@ -190,7 +189,6 @@ describe("the registry hands run only its own sources", () => {
 			defineCapability({
 				name,
 				topic: "t",
-				hint: "h",
 				tree: { name: "t", emoji: "•", brief: "b" },
 				description: "d",
 				input: z.object({}).strict(),

@@ -190,7 +190,6 @@ const promptText = (r: ThemeData) => `Prompt: ${r.theme.prompt}${r.shared ? `. I
 export const setTheme = defineCapability({
 	name: "set_theme",
 	topic: "the page's colours",
-	hint: "the page's colours",
 	tree: { name: "theme", emoji: "🎨", brief: "page colors and prompt: presets, or describe a look", ask: "switch to night", plus: "the paint" },
 	effect: "view",
 	description: `Changes this chat page's look. Use a preset when the request names one: paper (the default, and what reset means), night, sky or matcha. Otherwise set preset to custom and make a palette that evokes what was asked for: paper is the background, ink the text, accent one highlight colour, and a short evocative name; the prompt rainbow for a loud or playful look, lean for a calm one. To change only the prompt line (its two Powerlevel10k looks: lean, plain text on two lines, or rainbow, coloured segments on one), set preset to keep. Contrast that's too low is fixed for you. The change goes to the conversation's session, so anyone with its link sees it, and it lasts ${HOURS} hours after the last change. Draws a card of the theme's colours, which can be edited in place.`,

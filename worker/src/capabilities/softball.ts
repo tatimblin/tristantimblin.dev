@@ -388,7 +388,6 @@ const SoftballInput = z
 export const softball = defineCapability({
 	name: "softball",
 	topic: "his softball team",
-	hint: "how my softball team is doing",
 	tree: { name: "softball", emoji: "🥎", brief: "Volo seasons, games, record" },
 	description: "Tristan's rec softball (Volo): the win–loss record, how a season went game by game and where it finished after the playoffs, the next game, the latest results, and the run differential.",
 	input: SoftballInput,

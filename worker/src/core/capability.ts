@@ -88,9 +88,6 @@ interface Capability<I extends Input = Input, R = unknown> {
 	/** A phrase about Tristan, in the third person, linked in the opening and
 	 *  help headings: "his bike rides". */
 	topic: string;
-	/** Help's old copy, in the first person: "what I'm playing on Spotify".
-	 *  Nothing reads it since help became the `tree`; to retire. */
-	hint: string;
 	/** Its line in the help and shrug answers' tree (the topics@1 card):
 	 *  `name` one word ("rides"), `emoji`, and `brief`, what it covers
 	 *  ("Bay Wheels trips, miles, best days"), not its question restated.

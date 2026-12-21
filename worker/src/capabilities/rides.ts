@@ -303,7 +303,6 @@ function monthCaption(r: RidesResult, m: KnownMonth): string {
 export const bikeRides = defineCapability({
 	name: "rides",
 	topic: "his bike rides",
-	hint: "my Bay Wheels rides, all time or a month like November",
 	tree: { name: "rides", emoji: "🚲", brief: "Bay Wheels trips, miles, best days" },
 	description:
 		"Tristan's Bay Wheels bike riding, from his ride log: lifetime miles, rides and average speed (his whole account), a month's, the last 7 days day by day, and his best days. The log keeps daily totals, not single rides.",

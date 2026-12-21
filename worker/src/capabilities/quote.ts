@@ -103,7 +103,6 @@ export const quote = defineCapability({
 	name: "quote",
 	partOf: "posts",
 	topic: "what he's written",
-	hint: "what I've written",
 	description:
 		"Shows up to five of Tristan's posts as one card, each a row with the post's title, month and a link, and optionally a line of it (its own words, with the sentence after). Pass each post's slug, and for a line, its exact words (one unbroken run of at least five words, no ellipsis inside, never someone else's words the post quotes), only from a post writing read. A post without a line needs no reading: use it for posts named from the contents list (\"your oldest post\", \"what did you write in 2023?\"). A line that isn't the post's own words comes back as an error with the reason: fix it and call again. Then write one short line of your own, with no quotation marks: the card is the quote. For another line of a post read in an earlier turn (kept abbreviated), call writing with it again first.",
 	input,

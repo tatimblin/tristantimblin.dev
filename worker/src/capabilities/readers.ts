@@ -235,7 +235,6 @@ export const readersCap = defineCapability({
 	name: "readers",
 	partOf: "posts",
 	topic: "who reads his site",
-	hint: "how many people read my site",
 	description: "How many people read Tristan's site (GoatCounter visitors a day, since he started counting): a total over a period, the visitors over it as a line, or his most-read posts and demos over it.",
 	input: z.object({ view: z.enum(VIEWS).default("count"), period: z.enum(PERIODS).default("last_30_days"), limit: z.number().int().min(1).max(MAX_WRITING_ROWS).default(3) }).strict(),
 	// Its views are `stats` (count, trend) and `list` (top).

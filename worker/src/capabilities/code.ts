@@ -454,7 +454,6 @@ const QUESTIONS: { label: string; input: { view: View; measure?: Measure; period
 export const codeCap = defineCapability({
 	name: "code",
 	topic: "how much he's been coding",
-	hint: "how many GitHub contributions I've made lately",
 	tree: { name: "code", emoji: "💻", brief: "GitHub activity and projects", ask: "what have you been coding on lately?" },
 	description:
 		"How much Tristan has been coding and what he's shipped, from GitHub (his contribution calendar: commits, pull requests, issues, reviews; private repositories counted, never named): contributions or active days over a week, day by day with his streak, a week at a time over the year, the public projects he's been committing to, his languages, and his releases.",

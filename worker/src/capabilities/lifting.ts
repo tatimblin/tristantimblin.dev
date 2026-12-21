@@ -534,7 +534,6 @@ const SPLITS: Record<string, string[]> = { workouts: ["day"], focus: ["group", "
 export const lifting = defineCapability({
 	name: "lifting",
 	topic: "how his lifting is going",
-	hint: "how my lifting is going",
 	tree: { name: "lifting", emoji: "🏋️", brief: "Hevy workouts, muscles, bests" },
 	description:
 		"Tristan's lifting at the gym, from his Hevy log: today's workout, his latest, how it's going, what he trains and his lifts' estimated maxes. Never clock times.",

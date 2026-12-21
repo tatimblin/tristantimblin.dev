@@ -72,7 +72,6 @@ function nowPlayingText(np: Reading | null): string {
 export const nowPlaying = defineCapability({
 	name: "now_playing",
 	topic: "what he's listening to",
-	hint: "what I'm playing on Spotify",
 	tree: { name: "music", emoji: "🎧", brief: "Spotify: now playing, top artists" },
 	description: "What Tristan is playing on Spotify right now, or the last thing he played.",
 	input: z.object({}).strict(),

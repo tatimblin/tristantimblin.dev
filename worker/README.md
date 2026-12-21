@@ -235,7 +235,7 @@ type (hotels, books):
    would ("where have you stayed in Lisbon?"), graded from its card
    (`cursiveAnswer`).
 5. Only if visitors should be offered it: a question in `QUESTIONS`, and
-   the `topic` and `hint` (which change the prompt and the opening, so
+   the `topic` (which changes the prompt and the opening, so
    update their pins as in "Adding a source" step 5).
 
 The card needs no change: a kind with something a row can't show (a cover

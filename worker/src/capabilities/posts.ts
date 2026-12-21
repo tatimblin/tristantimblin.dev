@@ -150,7 +150,6 @@ const input = z
 export const posts = defineCapability({
 	name: "posts",
 	topic: "what he's written",
-	hint: "what I've written and the demos I've made",
 	tree: { name: "writing", emoji: "✍️", brief: "posts, essays, most read" },
 	description:
 		"Searches Tristan's own posts (written pieces at /txt) and demos (interactive experiments at /demo) on his site. Call it for \"what have you written about…\", \"do you have a post on…\", \"any demos?\", \"show me a demo\", \"your latest post\" or \"what did you write recently?\". Returns each match's slug, title, kind, number (\"txt / 005\"), date, one-line description and the passage of it that matched best, word for word: say nothing about a post beyond them, and for more of what one says (\"what's it about?\", \"how does it work?\") call writing with its slug in posts. No matches means nothing he's written is about that: say so, and don't offer unrelated posts.",

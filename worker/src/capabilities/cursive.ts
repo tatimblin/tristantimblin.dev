@@ -189,7 +189,6 @@ const input = z
 export const cursiveCap = defineCapability({
 	name: "cursive",
 	topic: "where he's eaten",
-	hint: "where I've eaten and what I thought, from my Cursive reviews",
 	tree: { name: "places", emoji: "🍜", brief: "restaurant reviews on Cursive" },
 	description:
 		"Tristan's own reviews on Cursive (cursive.info): the restaurants, cafés and bars he's eaten at, each with his score out of 10 and his words, and the web pages he's commented on. Call it for \"where have you eaten in Madrid?\", \"best steak you've had?\", \"anywhere you'd skip?\", \"where should I eat in SF?\" (answer with where he loved). Returns the matches, each with its name, city, what it serves, his score and his review whole: say nothing about a place beyond them, and quote only his words. No matches means he hasn't written about that: say so plainly, never suggest a place he hasn't reviewed.",

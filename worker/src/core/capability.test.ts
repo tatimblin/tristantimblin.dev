@@ -331,7 +331,7 @@ describe("suggestions", () => {
 		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.suggestions.some((s) => s.id === id)).toBe(true);
 	});
 	test("a registry with a next id that doesn't resolve, or a duplicate id, won't load", () => {
-		const base = { topic: "t", hint: "h", tree: { name: "t", emoji: "•", brief: "b" }, description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const base = { topic: "t", tree: { name: "t", emoji: "•", brief: "b" }, description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
 		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: [{ id: "a.x", label: "a?", input: {} }], next: ["nope"] })])).toThrow();
 		expect(() =>
 			defineRegistry([
@@ -341,7 +341,7 @@ describe("suggestions", () => {
 		).toThrow();
 	});
 	test("a second tool for a topic (partOf): no suggestion needed, not a topic of its own, a follow-up target", () => {
-		const base = { topic: "t", hint: "h", tree: { name: "t", emoji: "•", brief: "b" }, description: "d", trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const base = { topic: "t", tree: { name: "t", emoji: "•", brief: "b" }, description: "d", trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
 		const read = defineCapability({
 			...base,
 			name: "read",
@@ -373,7 +373,6 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 	const coffee = defineCapability({
 		name: "coffee",
 		topic: "his coffee",
-		hint: "how many coffees I've had",
 		tree: { name: "coffee", emoji: "☕", brief: "cups today" },
 		description: "How many coffees Tristan has had today.",
 		input: z.object({ size: z.enum(["cup", "pot"]).default("cup") }).strict(),
@@ -465,7 +464,7 @@ describe("the topics tree (help and the shrug)", () => {
 	});
 
 	test("a registry won't load with a topic missing its line, or a line that isn't one word", () => {
-		const base = { topic: "t", hint: "h", description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const base = { topic: "t", description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
 		const sug = [{ id: "a.x", label: "a?", input: {} }];
 		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: sug })])).toThrow("no tree line");
 		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: sug, tree: { name: "two words", emoji: "•", brief: "b" } })])).toThrow("one word");
