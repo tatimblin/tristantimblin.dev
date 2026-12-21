@@ -79,10 +79,10 @@ describe("dispatch", () => {
 	test("now and find go in as their source's capability call, and back", () => {
 		const cases: [string, Record<string, unknown>, ToolCall][] = [
 			["now", { source: "music" }, { name: "now_playing", input: { verb: "now" } }],
-			["now", { source: "movies" }, { name: "movies", input: { when: "next", limit: 3, film: null } }],
+			["now", { source: "movies" }, { name: "movies", input: { verb: "now" } }],
 			["now", { source: "softball" }, { name: "softball", input: { view: "next", span: "career", limit: 5 } }],
 			["now", { source: "lifting" }, { name: "lifting", input: { view: "today", exercise: null, weeks: null, by: null } }],
-			["find", { source: "movies", query: "Dune" }, { name: "movies", input: { when: "film", limit: 3, film: "Dune" } }],
+			["find", { source: "movies", query: "Dune" }, { name: "movies", input: { verb: "find", query: "Dune" } }],
 			["find", { source: "lifting", query: "bench" }, { name: "lifting", input: { view: "progress", exercise: "bench", weeks: null, by: null } }],
 		];
 		for (const [tool, input, want] of cases) {
@@ -96,7 +96,7 @@ describe("dispatch", () => {
 	});
 	test("list and stats go in as their source's capability call, and back", () => {
 		const cases: [string, Record<string, unknown>, ToolCall][] = [
-			["list", { source: "movies", sort: "newest", limit: 1 }, { name: "movies", input: { when: "recent", limit: 1, film: null } }],
+			["list", { source: "movies", sort: "newest", limit: 1 }, { name: "movies", input: { verb: "list", sort: "newest", period: null, limit: 1, month: null, year: null } }],
 			["list", { source: "softball", sort: "newest", limit: 5 }, { name: "softball", input: { view: "recent", span: "career", limit: 5 } }],
 			["list", { source: "readers", sort: "top", period: "all_time", limit: 3 }, { name: "readers", input: { view: "top", period: "all_time", limit: 3 } }],
 			["list", { source: "code", sort: "top" }, { name: "code", input: { view: "projects", measure: "contributions", period: "this_week", weeks: null } }],
@@ -166,8 +166,6 @@ describe("dispatch", () => {
 		expect(error("stats", { source: "movies", metric: "record", by: "total" })).toMatch(/^source: /);
 	});
 	test("calls stored before the verbs replay as them; the rest are left out", () => {
-		expect(REGISTRY.toolUse({ name: "movies", input: { when: "next", limit: 1, film: null } })).toEqual({ name: "now", input: { source: "movies" } });
-		expect(REGISTRY.toolUse({ name: "movies", input: { when: "recent", limit: 1, film: null } })).toEqual({ name: "list", input: { source: "movies", sort: "newest", limit: 1 } });
 		// A readers trend replays by day, whatever its span groups by; code's weeks no period names, as the usual.
 		expect(REGISTRY.toolUse({ name: "readers", input: { view: "trend", period: "all_time", limit: 3 } })).toEqual({ name: "stats", input: { source: "readers", metric: "visitors", by: "day", period: "all_time" } });
 		expect(REGISTRY.toolUse({ name: "code", input: { view: "days", measure: "contributions", period: "this_week", weeks: 6 } })).toEqual({ name: "stats", input: { source: "code", metric: "contributions", by: "day" } });
@@ -551,7 +549,7 @@ describe("what to offer next (registry next)", () => {
 	});
 
 	test("movies and the gym have deeper questions of their own", () => {
-		expect(labels(REGISTRY.next(ran("movies", { when: "next" }), TODAY, [], PREFER)).slice(0, 2)).toEqual(["what movies have you seen lately?", "what's the last movie you saw?"]);
+		expect(labels(REGISTRY.next(ran("movies", { verb: "now" }), TODAY, [], PREFER)).slice(0, 2)).toEqual(["what movies have you seen lately?", "what's the last movie you saw?"]);
 		expect(labels(REGISTRY.next(ran("lifting", { view: "lately" }), TODAY, [], PREFER)).slice(0, 3)).toEqual([
 			"what are you doing at the gym today?",
 			"what have you been training?",
@@ -566,7 +564,7 @@ describe("what to offer next (registry next)", () => {
 	test("nothing run: the topics' questions in the preferred order; every offer is free", () => {
 		const first = REGISTRY.next([], TODAY, [], PREFER);
 		expect(first.map((n) => n.id)).toEqual(PREFER);
-		for (const r of [ran("rides", {}), ran("movies", { when: "recent" }), ran("writing", { question: "work", posts: ["about-me"] }), ran("code", { measure: "contributions", period: "this_week" }), ran("lifting", { view: "today" })])
+		for (const r of [ran("rides", {}), ran("movies", { verb: "list", sort: "newest" }), ran("writing", { question: "work", posts: ["about-me"] }), ran("code", { measure: "contributions", period: "this_week" }), ran("lifting", { view: "today" })])
 			for (const n of REGISTRY.next(r, TODAY, [], PREFER)) expect(REGISTRY.isSuggestion(n.label, TODAY)).toBe(true);
 	});
 });

@@ -21,7 +21,7 @@ const grounded = (o: Awaited<ReturnType<typeof run>>) => ungrounded(o.text, [...
 
 describe("movies", () => {
 	test("next: the booking, one film card with its poster and IMDb page", async () => {
-		const o = await run({ when: "next" });
+		const o = await run({ verb: "now" });
 		expect(o.ok).toBe(true);
 		expect(o.calls).toEqual([{ source: "amc", tool: "upcoming", input: {} }]);
 		expect(o.text).toBe("I'm booked to see Avatar: Fire and Ash on Friday, Dec 18.");
@@ -45,7 +45,7 @@ describe("movies", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("recent: the latest three, newest first, a card each; no theatre anywhere", async () => {
-		const o = await run({ when: "recent" });
+		const o = await run({ verb: "list", sort: "newest" });
 		expect(o.calls).toEqual([{ source: "amc", tool: "recent", input: { limit: 3 } }]);
 		// The cards show all three: the sentence names the last.
 		expect(o.text).toBe("The last movie I saw was Hamnet on Tuesday, Dec 8.");
@@ -60,48 +60,50 @@ describe("movies", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("recent, limit 1: the last film", async () => {
-		const o = await run({ when: "recent", limit: 1 });
+		const o = await run({ verb: "list", sort: "newest", limit: 1 });
 		expect(o.calls[0]!.input).toEqual({ limit: 1 });
 		expect(o.text).toBe("The last movie I saw was Hamnet on Tuesday, Dec 8.");
 		expect(o.widgets).toHaveLength(1);
 		expect(grounded(o)).toEqual([]);
 	});
 	test("nothing booked: no card, an honest sentence, and a note to offer the latest seen", async () => {
-		const o = await run({ when: "next" }, ["amc.upcoming"]);
+		const o = await run({ verb: "now" }, ["amc.upcoming"]);
 		expect(o.ok).toBe(true);
 		expect(o.widgets).toEqual([]);
 		expect(o.text).toBe("I don't have any movies booked right now.");
 		expect(JSON.parse(o.content).data.note).toContain("Nothing booked");
 	});
 	test("nothing seen yet: no card, an honest sentence", async () => {
-		const o = await run({ when: "recent" }, ["amc.recent"]);
+		const o = await run({ verb: "list", sort: "newest" }, ["amc.recent"]);
 		expect(o.ok).toBe(true);
 		expect(o.widgets).toEqual([]);
 		expect(o.text).toBe("My movie log has nothing in it yet.");
 		expect(JSON.parse(o.content).data).toEqual({ when: "recent", films: [], note: "Nothing seen yet." });
 	});
 	test("no Data Worker: it can't reach it, no card", async () => {
-		const call = REGISTRY.call("movies", { when: "next" }, TODAY)!;
+		const call = REGISTRY.call("movies", { verb: "now" }, TODAY)!;
 		const o = await REGISTRY.run(call, { load: memoryLoader(() => ""), today: TODAY });
 		expect(o.ok).toBe(false);
 		expect(o.text).toBe("I can't reach my movie log right now.");
 		expect(o.widgets).toEqual([]);
 	});
-	test("no tool of its own (now, list, find), closed enums, a limit of 1 to 3; a topic with its suggestion", () => {
+	test("no tool of its own (now, list, find), closed enums, at most 3 films; a topic with its suggestion", async () => {
 		expect(REGISTRY.tools(TODAY).find((t) => t.name === "movies")).toBeUndefined();
 		// More than 3 asked of list is 3.
-		expect(REGISTRY.use("list", { source: "movies", sort: "newest", limit: 9 }, TODAY)).toEqual({ call: { name: "movies", input: { when: "recent", limit: 3, film: null } } });
-		for (const bad of [{ when: "soon" }, { when: "next", limit: 4 }, { when: "next", limit: 0 }, { when: "recent", theatre: "x" }, { when: "film", film: "" }, { when: "film", film: "x".repeat(121) }])
+		const nine = REGISTRY.use("list", { source: "movies", sort: "newest", limit: 9 }, TODAY);
+		expect(nine).toEqual({ call: { name: "movies", input: { verb: "list", sort: "newest", period: null, limit: 9, month: null, year: null } } });
+		expect((await run({ verb: "list", sort: "newest", limit: 9 })).widgets).toHaveLength(3);
+		for (const bad of [{ verb: "stats" }, { verb: "list", sort: "top" }, { verb: "list", sort: "newest", limit: 0 }, { verb: "now", theatre: "x" }, { verb: "find", query: "" }, { verb: "find", query: "x".repeat(121) }, { when: "next" }])
 			expect(REGISTRY.call("movies", bad, TODAY)).toBeNull();
 		expect(REGISTRY.topical.map((c) => c.name)).toContain("movies");
-		expect(REGISTRY.suggestion("what movie are you seeing next?", TODAY)).toEqual({ id: "movies.next", calls: [{ name: "movies", input: { when: "next", limit: 3, film: null } }] });
+		expect(REGISTRY.suggestion("what movie are you seeing next?", TODAY)).toEqual({ id: "movies.next", calls: [{ name: "movies", input: { verb: "now" } }] });
 	});
 });
 
 describe("movies, film: have you seen it?", () => {
 	const data = (o: Awaited<ReturnType<typeof run>>) => JSON.parse(o.content).data;
 	test("seen once: its film card, the day he saw it; no theatre", async () => {
-		const o = await run({ when: "film", film: "Hamnet" });
+		const o = await run({ verb: "find", query: "Hamnet" });
 		expect(o.ok).toBe(true);
 		expect(o.calls).toEqual([
 			{ source: "amc", tool: "film", input: { name: "Hamnet" } },
@@ -128,7 +130,7 @@ describe("movies, film: have you seen it?", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("seen twice: the latest showing on the card, the count in its header and the words", async () => {
-		const o = await run({ when: "film", film: "dune" });
+		const o = await run({ verb: "find", query: "dune" });
 		expect(o.text).toBe("Yes, I've seen Dune: Part Two twice at AMC, most recently in Mar 2024.");
 		expect(o.widgets.map((w) => w.data)).toEqual([
 			{
@@ -148,13 +150,13 @@ describe("movies, film: have you seen it?", () => {
 	});
 	test("a fuzzy title: case, a leading The and a year aside", async () => {
 		for (const film of ["THE WAKE UP DEAD MAN (2025)", "wake up dead man", "Wake Up Dead Man 2025"]) {
-			const o = await run({ when: "film", film });
+			const o = await run({ verb: "find", query: film });
 			expect((o.widgets[0]!.data as { film: string }).film).toBe("Wake Up Dead Man");
 			expect(o.text).toBe("Yes, I saw Wake Up Dead Man at AMC on Dec 1.");
 		}
 	});
 	test("a title several films share: the most recently seen, the others for the model", async () => {
-		const o = await run({ when: "film", film: "Spider-Man" });
+		const o = await run({ verb: "find", query: "Spider-Man" });
 		expect(o.calls.map((c) => c.input)).toEqual([{ name: "Spider-Man" }, {}, { name: "Spider-Man: Across the Spider-Verse" }]);
 		expect(o.text).toBe("Yes, I saw Spider-Man: Across the Spider-Verse at AMC in Jun 2023.");
 		expect(o.widgets).toHaveLength(1);
@@ -162,7 +164,7 @@ describe("movies, film: have you seen it?", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("not seen: no card, and never that he's never seen it, only not at the theater", async () => {
-		const o = await run({ when: "film", film: "Oppenheimer" });
+		const o = await run({ verb: "find", query: "Oppenheimer" });
 		expect(o.ok).toBe(true);
 		expect(o.widgets).toEqual([]);
 		expect(o.text).toBe("I haven't seen Oppenheimer at the theater. My movie log only has my AMC visits.");
@@ -171,31 +173,31 @@ describe("movies, film: have you seen it?", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 	test("an empty log: not seen either", async () => {
-		const o = await run({ when: "film", film: "Hamnet" }, ["amc.film", "amc.upcoming"]);
+		const o = await run({ verb: "find", query: "Hamnet" }, ["amc.film", "amc.upcoming"]);
 		expect(o.widgets).toEqual([]);
 		expect(o.text).toBe("I haven't seen Hamnet at the theater. My movie log only has my AMC visits.");
 	});
 	test("booked ahead, not seen yet: its booking's card", async () => {
-		const o = await run({ when: "film", film: "avatar fire and ash" });
+		const o = await run({ verb: "find", query: "avatar fire and ash" });
 		expect(o.text).toBe("Not yet, but I'm booked to see Avatar: Fire and Ash on Friday, Dec 18.");
 		expect(o.widgets.map((w) => [(w.data as { title: string }).title, (w.data as { film: string }).film, (w.data as { when: string }).when])).toEqual([["AMC · next", "Avatar: Fire and Ash", "upcoming"]]);
 		expect(data(o)).toMatchObject({ seen: null, booked: { name: "Avatar: Fire and Ash", date: "2026-12-18" } });
 		expect(grounded(o)).toEqual([]);
 	});
 	test("seen one film of a title and booked for another: both cards", async () => {
-		const o = await run({ when: "film", film: "Avatar" });
+		const o = await run({ verb: "find", query: "Avatar" });
 		expect(o.text).toBe("Yes, I saw Avatar: The Way of Water at AMC in Dec 2022, and I'm booked to see Avatar: Fire and Ash on Friday, Dec 18.");
 		expect(o.widgets.map((w) => (w.data as { title: string }).title)).toEqual(["AMC · seen", "AMC · next"]);
 		expect(grounded(o)).toEqual([]);
 	});
 	test("no title: it asks which", async () => {
-		const o = await run({ when: "film" });
+		const o = await run({ verb: "find", query: "  " });
 		expect(o.calls).toEqual([]);
 		expect(o.text).toBe("Which movie?");
 		expect(o.widgets).toEqual([]);
 	});
 	test("no Data Worker: it can't reach it", async () => {
-		const call = REGISTRY.call("movies", { when: "film", film: "Hamnet" }, TODAY)!;
+		const call = REGISTRY.call("movies", { verb: "find", query: "Hamnet" }, TODAY)!;
 		const o = await REGISTRY.run(call, { load: memoryLoader(() => ""), today: TODAY });
 		expect(o.ok).toBe(false);
 		expect(o.text).toBe("I can't reach my movie log right now.");

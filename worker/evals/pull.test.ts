@@ -25,7 +25,7 @@ const session: SessionView = {
 			done: true,
 			events: [
 				{ type: "start", v: 2, id: "m1" },
-				{ type: "tool", id: "c1", name: "movies", args: { when: "next" }, state: "done" },
+				{ type: "tool", id: "c1", name: "movies", args: { verb: "now" }, state: "done" },
 				{ type: "text", id: "p1", delta: "Dune." },
 				{ type: "done" },
 			],

@@ -256,6 +256,8 @@ export const VERB_INPUT = z.discriminatedUnion("verb", [
 	z.object({ verb: z.literal("stats"), metric: z.string(), by: z.string(), period: PERIOD_ARG, ...VERBS.stats.args }).strict(),
 ]);
 export type VerbInput = z.output<typeof VERB_INPUT>;
+/** A verb call as a suggestion or template writes it: unset args left out. */
+export type VerbCall = z.input<typeof VERB_INPUT>;
 
 /** A capability's VERB_INPUT narrowed to what its verbs take: each closed
  *  arg one of its values (a period it doesn't take, and a named span it

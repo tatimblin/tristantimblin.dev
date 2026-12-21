@@ -146,10 +146,10 @@ function statAnswer(v: TurnView): Expect {
 	return d?.value !== undefined ? { includes: [num(d.value)] } : { includesAny: [/nothing|empty|can't reach/i] };
 }
 
-/** A movies call. */
-const movies = (when: string): CallMatch => ({ name: "movies", args: { when } });
+/** A movies call: the next booking, or the films seen lately. */
+const movies = (when: "next" | "recent"): CallMatch => ({ name: "movies", args: when === "next" ? { verb: "now" } : { verb: "list", sort: "newest" } });
 /** A movies call for one film, by any of the titles it may pass. */
-const filmLookup = (...titles: string[]): CallMatch => ({ name: "movies", args: { when: "film", film: titles } });
+const filmLookup = (...titles: string[]): CallMatch => ({ name: "movies", args: { verb: "find", query: titles } });
 
 /** A softball call: its views and spans. */
 const softball = (view: string | string[], span?: string | string[]): CallMatch => ({ name: "softball", args: { view, ...(span ? { span } : {}) } });

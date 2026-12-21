@@ -55,7 +55,7 @@ describe("gen", () => {
 			{ id: "never-stats-lifting", tool: "mcp__chat__stats", params: { source: "^lifting$" }, called: false },
 			{ id: "declines", tool: "mcp__chat__decline" },
 		]);
-		expect(assertionsOf("x", { tools: [[{ name: "movies", args: { when: "next" } }]], used: ["model"] }, defs, today)).toContainEqual({ id: "no-decline", tool: "mcp__chat__decline", called: false });
+		expect(assertionsOf("x", { tools: [[{ name: "movies", args: { verb: "now" } }]], used: ["model"] }, defs, today)).toContainEqual({ id: "no-decline", tool: "mcp__chat__decline", called: false });
 		// A verb's call: each listed value mapped; a period whose null asks the same call also takes null.
 		expect(assertionsOf("x", { tools: [[{ name: "readers", args: { view: "trend", period: "this_year" } }]] }, defs, today)).toContainEqual({
 			id: "calls-stats",
@@ -66,7 +66,7 @@ describe("gen", () => {
 		expect(period("code.week")).toBe("^(?:this_week|null|last_7_days)$");
 		expect(period("readers.month")).toBe("^(?:this_month|last_30_days|null)$");
 		expect(period("softball.finish")).toBe("^(?:all_time|null)$");
-		expect(assertionsOf("x", { tools: [[{ name: "movies", args: { when: "recent" } }]] }, defs, today)).toContainEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:movies)$", sort: "^(?:newest)$" } });
+		expect(assertionsOf("x", { tools: [[{ name: "movies", args: { verb: "list", sort: "newest" } }]] }, defs, today)).toContainEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:movies)$", sort: "^(?:newest)$" } });
 		// Rides, lifting and music's history are verbs too.
 		const first = (id: string) => assertionsOf(id, GOLDEN.find((c) => c.id === id)!.turns[0]!.expect, defs, today)[0];
 		expect(first("rides.best_october")).toEqual({ id: "calls-list", tool: "mcp__chat__list", params: { source: "^(?:rides)$", sort: "^(?:top)$", period: "^(?:all_time|null)$", month: "^(?:2026-10)$" } });
