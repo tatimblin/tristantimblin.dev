@@ -3,11 +3,11 @@ import { describe, expect, mock, test } from "bun:test";
 import committedAmc from "../../../src/2026/data/amc.json";
 import committedFilms from "../../../src/2026/data/amc-films.json";
 import type { DB, Statement } from "../db";
-import { fakeKV, testDB } from "../db.test-helper";
+import { fakeKV, seed, testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
 import { CLIENT_ID, MCP_URL, REFRESH_KEY, rpcBody, TOKEN_URL, type Visit } from "./api";
 import { collect } from "./collect";
-import { fileRows, importSQL } from "./import";
+import { filmRow, orderRow } from "./rows";
 import { snapshot } from "./read";
 import { amcCounts, amcFilm, amcRecent, amcUpcoming } from "./tools";
 import { AmcCounts, AmcFilmLookup, AmcRecent, AmcUpcoming } from "@whois/domain/amc";
@@ -29,30 +29,22 @@ const { amc } = await import("./index");
 // 2026-12-12, after every showing in small() but its booking.
 const NOW = Date.parse("2026-12-12T14:00:00Z") / 1000;
 
+/** Seeds D1 with files shaped like the committed amc.json and amc-films.json. */
+function seedFiles(db: ReturnType<typeof testDB>, amc: { updated?: string; movies: object[] }, films: Record<string, object>) {
+	seed(db, "amc_orders", amc.movies.map((m, i) => orderRow(m as never, i)));
+	seed(db, "amc_films", Object.entries(films).map(([key, e]) => filmRow(key, e as never)));
+	if (amc.updated) seed(db, "amc_state", [{ key: "updated", value: amc.updated }]);
+}
+
 function imported() {
 	const db = testDB();
-	db.sqlite.exec(importSQL(committedAmc, committedFilms));
+	seedFiles(db, committedAmc, committedFilms);
 	return db;
 }
 
-describe("import and snapshot", () => {
+describe("snapshot", () => {
 	test("the snapshot is exactly the committed files", async () => {
 		expect(await snapshot(imported())).toEqual({ amc: committedAmc, films: committedFilms });
-	});
-
-	test("re-running the import is harmless, and never overwrites D1's rows", async () => {
-		const db = imported();
-		db.sqlite.exec("UPDATE amc_films SET primary_genre = 'Drama' WHERE key = 'air'");
-		db.sqlite.exec(importSQL(committedAmc, committedFilms));
-		const n = (t: string) => (db.sqlite.query(`SELECT count(*) AS n FROM ${t}`).get() as { n: number }).n;
-		expect([n("amc_orders"), n("amc_films")]).toEqual([committedAmc.movies.length, Object.keys(committedFilms).length]);
-		expect((await snapshot(db)).films.air!.primary_genre).toBe("Drama");
-	});
-
-	test("a malformed file is an error, not skipped", () => {
-		expect(() => fileRows({ movies: [{ name: "No date" }] }, {})).toThrow("bad movie");
-		expect(() => fileRows({ movies: [] }, { "Bad Key": {} })).toThrow("bad film");
-		expect(() => fileRows({}, {})).toThrow("no movies");
 	});
 
 	test("the snapshot never carries an order's raw visit", async () => {
@@ -78,7 +70,7 @@ function small(extra: object[] = []) {
 		"dune-part-two": { title: "Dune: Part Two", imdb_id: "tt15239678", primary_genre: "Sci-Fi", tmdb_poster: "/dune2.jpg" },
 		"booked-ahead": { title: "Booked Ahead", imdb_id: "tt0000001", primary_genre: "Drama", poster: "https://example.com/hand.jpg", tmdb_poster: "/ignored.jpg" },
 	};
-	db.sqlite.exec(importSQL({ updated: "2026-12-12T13:00:00Z", movies }, films));
+	seedFiles(db, { updated: "2026-12-12T13:00:00Z", movies }, films);
 	db.sqlite.exec(`UPDATE amc_orders SET raw = '{"seats":"SEAT-ZZ9","valueCents":"987654","orderNumber":"ORD-XYZ-555"}'`);
 	return db;
 }

@@ -1,10 +1,9 @@
 import { describe, expect, mock, test } from "bun:test";
 import committed from "../../../src/data/pageviews.json";
-import { testDB } from "../db.test-helper";
+import { seed, testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
 import { collect } from "./collect";
 import { client, dateRange, hitsPage, requestChunks, retryDelay, type Get } from "./api";
-import { importSQL } from "./import";
 import { snapshot } from "./read";
 import { forSite, knownPaths, type Ledger } from "@whois/domain/pageviews";
 import { PageviewsTop, PageviewsTrend } from "@whois/domain/pageviews-tools";
@@ -222,37 +221,20 @@ describe("api", () => {
 	});
 });
 
-describe("import", () => {
-	test("the committed ledger round-trips: import, snapshot, narrow gives the file back", async () => {
+describe("snapshot", () => {
+	test("the committed ledger round-trips: seed, snapshot, narrow gives the file back", async () => {
 		const db = testDB();
-		db.sqlite.exec(importSQL(committed));
+		seed(db, "pageviews_days", committed.days);
+		seed(db, "pageviews_paths", committed.pathDays);
+		seed(db, "pageviews_state", [
+			{ key: "updated", value: committed.updated },
+			{ key: "code", value: committed.code },
+		]);
 		const slugs = {
 			posts: Object.keys(committed.paths).filter((p) => p.startsWith("/txt/")).map((p) => p.split("/")[2]!),
 			demos: Object.keys(committed.paths).filter((p) => p.startsWith("/demo/")).map((p) => p.split("/")[2]!),
 		};
 		expect(forSite(await snapshot(db), slugs)).toEqual(committed as unknown as Ledger);
-		// A second import changes nothing.
-		db.sqlite.exec(importSQL(committed));
-		expect(forSite(await snapshot(db), slugs)).toEqual(committed as unknown as Ledger);
-	});
-
-	test("never overwrites what a run read, and the next run is nightly", async () => {
-		const db = testDB();
-		await collect(db, fakeGet(SITE), "tristantimblin", NOW);
-		db.sqlite.exec(
-			importSQL({ updated: "2026-12-01", code: "old", days: [{ date: "2026-07-30", visitors: 99 }], pathDays: [{ date: "2026-07-01", path: "/txt/mega-desk/", visitors: 2 }] }),
-		);
-		const snap = await snapshot(db);
-		expect(snap).toMatchObject({ updated: "2026-12-11", code: "tristantimblin" });
-		expect(snap.days.find((d) => d.date === "2026-07-30")?.visitors).toBe(10);
-		expect(snap.pathDays[0]).toEqual({ date: "2026-07-01", path: "/txt/mega-desk/", visitors: 2 });
-		expect((await collect(db, fakeGet(SITE), "tristantimblin", NOW)).reason).toBe("nightly");
-	});
-
-	test("refuses a malformed ledger and quotes strings", () => {
-		expect(() => importSQL({ days: [] })).toThrow(/not a pageviews ledger/);
-		expect(() => importSQL({ days: [{ date: "yesterday", visitors: 1 }], pathDays: [] })).toThrow(/bad day/);
-		expect(importSQL({ days: [], pathDays: [{ date: "2026-08-01", path: "/txt/it's/", visitors: 1 }] })).toContain("'/txt/it''s/'");
 	});
 });
 

@@ -57,7 +57,7 @@ file). Files, in `src/<s>/` unless named:
    table or column; and `contract` when /ask reads a tool.
 
 Anything else in the folder is a module named for what it holds, tested
-beside it: a client besides `api.ts` (music's `scrobbler.ts`), a one-time import of committed history (`import.ts`), or
+beside it: a client besides `api.ts` (music's `scrobbler.ts`), or
 pure rules, with no D1 or network, that `collect`, `read` and `tools` share
 (github's `summarise.ts`, hevy's `rules.ts`, volo's `lib.ts`, amc's
 `rows.ts`, music's `aggregate.ts`). Rules the site or /ask needs too go in
@@ -125,9 +125,9 @@ rm /tmp/refresh
 ```
 
 Then don't use that token anywhere else: the next refresh, anyone's, spends
-it. (Bike's first seed came from the repo's secrets by
-`.github/workflows/bike-handoff.yml`, which can also re-seed from a fresh
-`LYFT_REFRESH_TOKEN` secret with `overwrite: yes`.)
+it. Bike's two static secrets, from the same capture, go in with
+`wrangler secret put LYFT_CLIENT_BASIC` and `LYFT_DEVICE_HEADERS` (a JSON
+object), pasted at the prompt.
 
 ## Music
 
@@ -203,10 +203,7 @@ does.
   (every template on a page read is kept); the username and profile URL are
   read once. Nothing reads Hevy on a schedule: edits and deletions after a
   save aren't followed, and there is no reconcile. The 05:45 run makes no
-  request; it only rebuilds the snapshot. `scripts/hevy-backfill.ts` posts
-  every stored workout id to the webhook, 1.2 s apart (`--dry-run`,
-  `--limit N`, `--local` for `bun run dev`; `HEVY_WEBHOOK_TOKEN` in the
-  environment), as if it had always run. Private tables keep every workout and every set
+  request; it only rebuilds the snapshot. Private tables keep every workout and every set
   (`hevy_workouts`, `hevy_sets`, `hevy_templates`), for future cards; the
   snapshot runs `src/hevy/rules.ts` `summarise()` on them, aggregates
   only. Tools (`src/hevy/tools.ts`; their answers' schemas are
@@ -282,7 +279,6 @@ does.
   API (`api.ts`); each run replaces a trailing 45 days (`collect.ts`). The
   snapshot (`read.ts`) is unfiltered; the nightly pull keeps only real posts
   and demos with `forSite(snapshot, { posts, demos })` (`@whois/domain/pageviews`).
-  The committed history imports once with `importSQL` (`src/pageviews/import.ts`).
   Tools (`tools.ts`; no clock: every window ends on the last day collected,
   `through`): `top({ window, kind, limit })` and `trend({ days, by })` (`days`
   up to 366, or `"all"` from the first counted day; `by` day, week or month)
@@ -296,11 +292,9 @@ does.
   (`lyft_refresh_token`, rotated through `src/tokens.ts`) mints an access
   token for Bay Wheels' GraphQL. **The refresh token rotates on
   every use**: the new one is in KV before anything is written to D1, a
-  failed KV write fails the run, and nothing else may spend it (moved here
-  from the nightly by `.github/workflows/bike-handoff.yml`). `bike_daily` is
+  failed KV write fails the run, and nothing else may spend it. `bike_daily` is
   `src/data/bike-stats.csv` row for row, and the snapshot is that CSV,
-  served as `text/csv`. The committed CSV imports once with `importSQL`
-  (`src/bike/import.ts`). Tools (`src/bike/tools.ts`, each a rule from
+  served as `text/csv`. Tools (`src/bike/tools.ts`, each a rule from
   `packages/domain/src/bike-rules.ts`; /ask reads all four, with the schemas
   in `packages/domain/src/bike.ts`): `totals` (lifetime, and since
   `logStart`, the log's first day), `months({ months })` (per calendar
@@ -328,8 +322,7 @@ does.
   written, so hand edits stay. A Wikidata or TMDB failure writes nothing
   for that film and is retried tomorrow; it doesn't fail the run. The
   snapshot is `{ amc, films }`: today's `amc.json` and `amc-films.json`,
-  which the nightly pulls into both files (`tools/data/pull.ts`). The
-  committed files import once with `importSQL` (`src/amc/import.ts`).
+  which the nightly pulls into both files (`tools/data/pull.ts`).
   Tools (`src/amc/tools.ts`), seen (dated before Pacific today) and booked
   (today or later) read from the date alone, never the stored flag, so a
   late or failed run drops no film: `recent` (with each film's poster, picked

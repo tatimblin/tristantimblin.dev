@@ -1,8 +1,6 @@
 // Hevy is webhook-only: Hevy calls on every saved workout with its id, and
 // collectOne stores that workout. Nothing reads Hevy on a schedule; edits and
-// deletions after the save aren't followed (the owner's call). A backfill
-// (data/scripts/hevy-backfill.ts) posts every stored id to the same webhook,
-// as if it had always run.
+// deletions after the save aren't followed (the owner's call).
 //
 // - The workout as GET /v1/workouts/{id} answers it goes in
 //   hevy_workouts.json, and its sets in hevy_sets, replaced whole: Hevy may

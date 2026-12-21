@@ -42,7 +42,7 @@ export async function collect(db: DB, deps: Deps, now: number) {
 		db.prepare(SELECT_UPDATED).first<{ value: string }>(),
 		db.prepare(SELECT_FILMS).all<FilmRow>(),
 	]);
-	if (!filmRows.results.length) throw new Error("amc_films is empty: import the committed files first (src/amc/import.ts).");
+	if (!filmRows.results.length) throw new Error("amc_films is empty: restore it from the committed src/2026/data/amc-films.json first.");
 	const prev = amcFromRows(orders.results, state?.value);
 	const before = filmsFromRows(filmRows.results);
 

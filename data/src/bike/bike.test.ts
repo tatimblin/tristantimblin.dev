@@ -2,10 +2,9 @@ import { describe, expect, mock, test } from "bun:test";
 import { BikeBest, BikeMonths, BikeTotals, BikeWeek } from "@whois/domain/bike";
 import { readFileSync } from "node:fs";
 import type { Statement } from "../db";
-import { fakeKV, testDB } from "../db.test-helper";
+import { fakeKV, seed, testDB } from "../db.test-helper";
 import { BadInput, type Env } from "../source";
 import { collect, type Deps } from "./collect";
-import { importSQL } from "./import";
 import { tokensOf, type Tokens } from "../tokens";
 import { deviceHeaders, GQL_URL, REFRESH_KEY, TOKEN_URL } from "./api";
 import { snapshot } from "./read";
@@ -218,32 +217,22 @@ describe("collect", () => {
 	});
 });
 
-describe("import and snapshot", () => {
-	test("the committed CSV round-trips byte for byte, and re-importing changes nothing", async () => {
-		const db = testDB();
-		db.sqlite.exec(importSQL(CSV));
-		expect(await snapshot(db)).toBe(CSV);
-		db.sqlite.exec(importSQL(CSV));
-		expect(await snapshot(db)).toBe(CSV);
-	});
+/** Seeds bike_daily with a ledger CSV's rows. */
+function seedLedger(db: ReturnType<typeof testDB>, csv: string) {
+	const rows = csv.trim().split("\n").slice(1).map((l) => l.split(","));
+	seed(db, "bike_daily", rows.map(([date, rides, distance, duration]) => ({ date, rides: Number(rides), distance: Number(distance), duration: Number(duration) })));
+}
 
-	test("never overwrites what a run read; a run after the import appends", async () => {
+describe("snapshot", () => {
+	test("the committed CSV round-trips byte for byte", async () => {
 		const db = testDB();
-		await collect(db, deps([], fakeKV(REFRESH_KEY, "refresh-1")), NOW);
-		db.sqlite.exec(importSQL("date,rides,distance,duration\n2026-12-14,1,2,3\n2026-12-13,1135,1731.803851599,623219\n"));
-		expect(await snapshot(db)).toBe("date,rides,distance,duration\n2026-12-13,1135,1731.803851599,623219\n2026-12-14,1140,1740.25,625000\n");
-	});
-
-	test("refuses a malformed CSV", () => {
-		expect(() => importSQL("day,rides\n")).toThrow(/not the bike ledger/);
-		expect(() => importSQL("date,rides,distance,duration\n2026-12-01,null,1,2\n")).toThrow(/bad row/);
-		expect(() => importSQL("date,rides,distance,duration\n2026-12-01,1,1,2,9\n")).toThrow(/bad row/);
-		expect(() => importSQL("date,rides,distance,duration\n2026-12-01,1,,2\n")).toThrow(/bad row/);
+		seedLedger(db, CSV);
+		expect(await snapshot(db)).toBe(CSV);
 	});
 
 	test("the snapshot route serves it as text/csv; JSON snapshots stay JSON", async () => {
 		const db = testDB();
-		db.sqlite.exec(importSQL(CSV));
+		seedLedger(db, CSV);
 		db.sqlite.query("INSERT INTO snapshots (source, json, hash, built_at) VALUES ('bike', ?1, 'h', 0), ('hevy', '{}', 'h2', 0)").run(await snapshot(db));
 		const worker = new Data({} as never, { DB: db } as Env);
 		const csv = await worker.fetch(new Request("https://d/v1/snapshot/bike"));
@@ -256,7 +245,7 @@ describe("import and snapshot", () => {
 /** A DB holding the committed CSV. */
 async function imported() {
 	const db = testDB();
-	db.sqlite.exec(importSQL(CSV));
+	seedLedger(db, CSV);
 	return db;
 }
 
@@ -266,7 +255,7 @@ describe("tools", () => {
 		// The log's first and latest rows as of 2026-12-13, frozen: the nightly
 		// moves the committed file's.
 		const db = testDB();
-		db.sqlite.exec(importSQL("date,rides,distance,duration\n2025-11-22,701,937.6283337570001,396842\n2026-12-13,1135,1731.803851599,623219\n"));
+		seedLedger(db, "date,rides,distance,duration\n2025-11-22,701,937.6283337570001,396842\n2026-12-13,1135,1731.803851599,623219\n");
 		expect(await bikeTotals(db)).toEqual({
 			through: "2026-12-13",
 			rides: 1135,
@@ -284,10 +273,9 @@ describe("tools", () => {
 
 	test("months: the month's last row less the one before, flagged where the log doesn't cover it", async () => {
 		const db = testDB();
-		db.sqlite.exec(
-			importSQL(
-				"date,rides,distance,duration\n2026-09-15,10,100,36000\n2026-09-30,12,110,39600\n2026-10-31,20,150,50400\n2026-11-28,25,170,54000\n2026-12-13,27,180,57600\n",
-			),
+		seedLedger(
+			db,
+			"date,rides,distance,duration\n2026-09-15,10,100,36000\n2026-09-30,12,110,39600\n2026-10-31,20,150,50400\n2026-11-28,25,170,54000\n2026-12-13,27,180,57600\n",
 		);
 		expect(await bikeMonths(db, { months: "5" })).toEqual({
 			months: 5,
@@ -304,7 +292,7 @@ describe("tools", () => {
 		// A gap the totals didn't move across is days off: the edges stay, and
 		// the month the log is still in is exact so far.
 		const still = testDB();
-		still.sqlite.exec(importSQL("date,rides,distance,duration\n2026-09-01,1,10,0\n2026-09-28,3,14,0\n2026-10-03,3,14,0\n2026-10-30,5,20,0\n2026-11-02,5,20,0\n2026-11-10,6,21,0\n"));
+		seedLedger(still, "date,rides,distance,duration\n2026-09-01,1,10,0\n2026-09-28,3,14,0\n2026-10-03,3,14,0\n2026-10-30,5,20,0\n2026-11-02,5,20,0\n2026-11-10,6,21,0\n");
 		expect((await bikeMonths(still, { months: 3 })).series).toEqual([
 			{ month: "2026-09", known: true, rides: 2, miles: 4, hours: 0, from: "2026-09-01", exact: false },
 			{ month: "2026-10", known: true, rides: 2, miles: 6, hours: 0, exact: true },
@@ -318,7 +306,7 @@ describe("tools", () => {
 
 	test("week: seven days, a missed night folded into the next row's day", async () => {
 		const db = testDB();
-		db.sqlite.exec(importSQL("date,rides,distance,duration\n2026-12-05,10,100,0\n2026-12-06,10,100,0\n2026-12-08,12,104,0\n2026-12-11,13,106,0\n"));
+		seedLedger(db, "date,rides,distance,duration\n2026-12-05,10,100,0\n2026-12-06,10,100,0\n2026-12-08,12,104,0\n2026-12-11,13,106,0\n");
 		const w = await bikeWeek(db, {});
 		expect(w).toMatchObject({ ago: 0, from: "2026-12-05", through: "2026-12-11" });
 		expect(w.days.map((d) => [d.date, d.known, d.miles, d.from ?? ""])).toEqual([
@@ -337,7 +325,7 @@ describe("tools", () => {
 
 	test("best: the days with the most miles, all or a month", async () => {
 		const db = testDB();
-		db.sqlite.exec(importSQL("date,rides,distance,duration\n2026-09-30,10,100,0\n2026-10-01,12,105,0\n2026-10-03,15,112,0\n2026-10-04,16,113,0\n"));
+		seedLedger(db, "date,rides,distance,duration\n2026-09-30,10,100,0\n2026-10-01,12,105,0\n2026-10-03,15,112,0\n2026-10-04,16,113,0\n");
 		expect(await bikeBest(db, {})).toEqual({
 			scope: "all",
 			known: true,
@@ -378,7 +366,7 @@ describe("contract", () => {
 		] as const;
 		const db = testDB();
 		for (const [schema, answer] of await answers(db)) expect(schema.parse(answer)).toEqual(answer as never);
-		db.sqlite.exec(importSQL(CSV));
+		seedLedger(db, CSV);
 		const full = await answers(db);
 		for (const [schema, answer] of full) expect(schema.parse(answer)).toEqual(answer as never);
 		expect((await bikeMonths(db, { months: 36 })).series.some((m) => m.known && m.through)).toBe(true);
