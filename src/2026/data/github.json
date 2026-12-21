@@ -1,13 +1,8 @@
 {
-	"updated": "2026-12-20",
+	"updated": "2026-12-21",
 	"username": "tatimblin",
 	"stars": 39,
 	"days": [
-		[
-			"2024-12-18",
-			0,
-			null
-		],
 		[
 			"2024-12-19",
 			0,
@@ -3665,8 +3660,13 @@
 		],
 		[
 			"2026-12-20",
-			0,
-			null
+			42,
+			5
+		],
+		[
+			"2026-12-21",
+			6,
+			3
 		]
 	],
 	"repos": [
@@ -3909,7 +3909,7 @@
 			"Rust": 2
 		},
 		"2025-12-21": {
-			"Rust": 3
+			"Rust": 6
 		},
 		"2025-12-28": {
 			"Rust": 1,
@@ -4518,6 +4518,13 @@
 		},
 		"2026-12-19": {
 			"TypeScript": 14
+		},
+		"2026-12-20": {
+			"Rust": 13,
+			"TypeScript": 4
+		},
+		"2026-12-21": {
+			"TypeScript": 3
 		}
 	},
 	"languageColors": {
@@ -4560,6 +4567,30 @@
 			"repo": "vllm-project/vllm",
 			"number": 73697,
 			"url": "https://github.com/vllm-project/vllm/pull/73697"
+		},
+		{
+			"date": "2026-12-20",
+			"repo": "mvanhorn/cli-printing-press",
+			"number": 5585,
+			"url": "https://github.com/mvanhorn/cli-printing-press/pull/5585"
+		},
+		{
+			"date": "2026-12-20",
+			"repo": "samber/cc-skills-golang",
+			"number": 119,
+			"url": "https://github.com/samber/cc-skills-golang/pull/119"
+		},
+		{
+			"date": "2026-12-20",
+			"repo": "sanity-io/agent-toolkit",
+			"number": 135,
+			"url": "https://github.com/sanity-io/agent-toolkit/pull/135"
+		},
+		{
+			"date": "2026-12-20",
+			"repo": "wanshuiyin/Auto-claude-code-research-in-sleep",
+			"number": 546,
+			"url": "https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/pull/546"
 		}
 	]
 }

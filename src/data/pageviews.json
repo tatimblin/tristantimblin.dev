@@ -1,5 +1,5 @@
 {
-	"updated": "2026-12-19",
+	"updated": "2026-12-20",
 	"source": "goatcounter",
 	"code": "tristantimblin",
 	"metric": "visitors",
@@ -575,6 +575,10 @@
 		{
 			"date": "2026-12-19",
 			"visitors": 20
+		},
+		{
+			"date": "2026-12-20",
+			"visitors": 3
 		}
 	],
 	"pathDays": [
@@ -892,6 +896,11 @@
 			"date": "2026-12-19",
 			"path": "/txt/webography/",
 			"visitors": 1
+		},
+		{
+			"date": "2026-12-20",
+			"path": "/txt/asserting-on-agent-behavior/",
+			"visitors": 1
 		}
 	],
 	"paths": {
@@ -916,8 +925,8 @@
 			"recent": 1
 		},
 		"/txt/asserting-on-agent-behavior/": {
-			"reads": 5,
-			"recent": 2
+			"reads": 6,
+			"recent": 3
 		},
 		"/txt/mega-desk/": {
 			"reads": 3,
