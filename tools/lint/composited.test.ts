@@ -22,8 +22,8 @@ import { cssOf, files } from "./source";
 
 const ROOT = join(import.meta.dir, "..", "..");
 
-/** Where widget and theme CSS lives. */
-export const SCANNED = ["src/2026", "src/styles", "src/components", "src/layouts", "theme"];
+/** Where the site's CSS lives: /2026's widgets, the chat (the live /), the pages, the theme. */
+export const SCANNED = ["src/2026", "src/chat", "src/pages", "src/styles", "src/components", "src/layouts", "theme"];
 
 /** Properties whose animation re-lays out the page. */
 export const GEOMETRY = new Set([

@@ -152,7 +152,7 @@ freeze; only the chat's gzip budget, `tests/chat-bundle.spec.ts`, remains.)
 
 `tools/lint/composited.test.ts`, in `bun run test:unit`. Every `transition`,
 `transition-property` and `@keyframes` in the widgets' and the theme's CSS
-(`src/2026`, `src/styles`, `src/components`, `src/layouts`,
+(`src/2026`, `src/chat`, `src/pages`, `src/styles`, `src/components`, `src/layouts`,
 `theme`; stylesheets and `.astro` `<style>` blocks) may name only properties
 the compositor can animate. A geometry property (width, height, top/left,
 inset, margin, padding, block/inline-size, gap, font-size…, and
