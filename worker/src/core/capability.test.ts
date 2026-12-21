@@ -14,8 +14,6 @@ import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
 /** The tools sent strict: the verbs and decline. */
-/** A music_stats input's window at its defaults. */
-const NO_FILTER = { year: null, month: null, limit: 5 };
 const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";
 const src = memoryLoader(() => "", { rpc: rideStub(CSV), live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }), cursive: cursiveStub } });
 /** Claude on a fake stream, calling these tools and then saying nothing,
@@ -54,7 +52,7 @@ describe("the registry's tool definitions", () => {
 
 describe("dispatch", () => {
 	test("a model's input is parsed before it runs: defaults filled, bad input rejected", () => {
-		expect(REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "total", month: "2026-11" }, TODAY)).toEqual({ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-11", year: null } });
+		expect(REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "total", month: "2026-11" }, TODAY)).toEqual({ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: null, month: "2026-11", year: null } });
 		expect(REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "total", month: "2026-13" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "total", period: "all_time", view: "chart" }, TODAY)).toBeNull();
 		expect(REGISTRY.call("rides", { verb: "stats", metric: "miles", by: "total", period: "all_time", extra: 1 }, TODAY)).toBeNull();
@@ -69,7 +67,7 @@ describe("dispatch", () => {
 		expect(bad && "error" in bad && bad.error).toMatch(/^month: .+; input: .*extra/);
 		expect(REGISTRY.use("weather", {}, TODAY)).toBeNull();
 		const u = REGISTRY.use("stats", { ...miles, month: "2026-11" }, TODAY, "x");
-		expect(u).toEqual({ call: { name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-11", year: null }, id: "x" } });
+		expect(u).toEqual({ call: { name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: null, month: "2026-11", year: null }, id: "x" } });
 		const back = REGISTRY.toolUse((u as { call: ToolCall }).call)!;
 		expect(REGISTRY.use(back.name, back.input, TODAY, "x")).toEqual(u);
 		expect(REGISTRY.toolUse({ name: "activity", input: {} })).toBeNull();
@@ -122,14 +120,14 @@ describe("dispatch", () => {
 			["stats", { source: "lifting", metric: "focus", by: "group" }, { name: "lifting", input: { verb: "stats", metric: "focus", by: "group", period: null, month: null, year: null } }],
 			["stats", { source: "lifting", metric: "focus", by: "region", period: "last_7_days" }, { name: "lifting", input: { verb: "stats", metric: "focus", by: "region", period: "last_7_days", month: null, year: null } }],
 			["stats", { source: "lifting", metric: "e1rm", by: "week" }, { name: "lifting", input: { verb: "stats", metric: "e1rm", by: "week", period: null, month: null, year: null } }],
-			["stats", { source: "music", metric: "wrapped", by: "total", period: "this_year" }, { name: "music_wrapped", input: { year: null } }],
-			["stats", { source: "music", metric: "wrapped", by: "total", year: 2025 }, { name: "music_wrapped", input: { year: 2025 } }],
-			["stats", { source: "music", metric: "plays", by: "total", period: "all_time" }, { name: "music_stats", input: { ...NO_FILTER, metric: "count", kind: "total" } }],
-			["stats", { source: "music", metric: "plays", by: "total", month: "2026-03" }, { name: "music_stats", input: { ...NO_FILTER, metric: "count", kind: "total", year: 2026, month: 3 } }],
-			["list", { source: "music", sort: "top_songs", year: 2025, limit: 5 }, { name: "music_stats", input: { ...NO_FILTER, metric: "top", kind: "track", year: 2025 } }],
-			["list", { source: "music", sort: "top_artists", period: "all_time", limit: 10 }, { name: "music_stats", input: { ...NO_FILTER, metric: "top", kind: "artist", limit: 10 } }],
-			["list", { source: "music", sort: "moments", period: "this_year", limit: 3 }, { name: "music_moments", input: { year: null, kinds: ["discoveries", "streaks", "obsession", "comebacks", "late_night"], limit: 3 } }],
-			["list", { source: "music", sort: "streaks", period: "this_year", limit: 3 }, { name: "music_moments", input: { year: null, kinds: ["streaks"], limit: 3 } }],
+			["stats", { source: "music", metric: "wrapped", by: "total", period: "this_year" }, { name: "music_wrapped", input: { verb: "stats", metric: "wrapped", by: "total", period: "this_year", month: null, year: null } }],
+			["stats", { source: "music", metric: "wrapped", by: "total", year: 2025 }, { name: "music_wrapped", input: { verb: "stats", metric: "wrapped", by: "total", period: null, month: null, year: 2025 } }],
+			["stats", { source: "music", metric: "plays", by: "total", period: "all_time" }, { name: "music_stats", input: { verb: "stats", metric: "plays", by: "total", period: "all_time", month: null, year: null } }],
+			["stats", { source: "music", metric: "plays", by: "total", month: "2026-03" }, { name: "music_stats", input: { verb: "stats", metric: "plays", by: "total", period: null, month: "2026-03", year: null } }],
+			["list", { source: "music", sort: "top_songs", year: 2025, limit: 5 }, { name: "music_stats", input: { verb: "list", sort: "top_songs", period: null, limit: 5, month: null, year: 2025 } }],
+			["list", { source: "music", sort: "top_artists", period: "all_time", limit: 10 }, { name: "music_stats", input: { verb: "list", sort: "top_artists", period: "all_time", limit: 10, month: null, year: null } }],
+			["list", { source: "music", sort: "moments", period: "this_year", limit: 3 }, { name: "music_moments", input: { verb: "list", sort: "moments", period: "this_year", limit: 3, month: null, year: null } }],
+			["list", { source: "music", sort: "streaks", period: "this_year", limit: 3 }, { name: "music_moments", input: { verb: "list", sort: "streaks", period: "this_year", limit: 3, month: null, year: null } }],
 		];
 		for (const [tool, input, want] of cases) {
 			expect(REGISTRY.use(tool, input, TODAY, "x"), JSON.stringify(input)).toEqual({ call: { ...want, id: "x" } });
@@ -137,9 +135,6 @@ describe("dispatch", () => {
 		}
 		// What a source doesn't take is refused, naming what it does.
 		const error = (tool: string, input: Record<string, unknown>) => (REGISTRY.use(tool, input, TODAY) as { error: string }).error;
-		// A period or year a verb resolves from today: this year's, last month's.
-		expect(REGISTRY.use("stats", { source: "music", metric: "plays", by: "total", period: "last_month" }, TODAY)).toMatchObject({ call: { input: { year: 2026, month: 11 } } });
-		expect(REGISTRY.use("list", { source: "music", sort: "moments", period: "last_year" }, TODAY)).toMatchObject({ call: { input: { year: 2025 } } });
 		// Rides: by day is the last 7 days only; a month only where a source takes one.
 		expect(error("stats", { source: "rides", metric: "miles", by: "day", period: "this_month" })).toBe("by: day is the log's last 7 days, not this_month: ask it with no period");
 		expect(error("stats", { source: "rides", metric: "miles", by: "day", month: "2026-11" })).toMatch(/^by: day is the log's last 7 days/);
@@ -163,26 +158,6 @@ describe("dispatch", () => {
 		// A source that doesn't answer the verb isn't one of its sources.
 		expect(error("list", { source: "posts", sort: "newest" })).toMatch(/^source: /);
 		expect(error("stats", { source: "movies", metric: "record", by: "total" })).toMatch(/^source: /);
-	});
-	test("calls stored before the verbs replay as them; the rest are left out", () => {
-		// Every view of rides, lifting and music's history replays as a verb.
-		for (const [name, inputs] of [
-			["music_wrapped", [{}, { year: 2025 }]],
-			["music_moments", [{}, { kinds: ["streaks"] }]],
-			["music_stats", [{ metric: "top", kind: "track" }, { metric: "count", kind: "total", year: 2026, month: 3 }]],
-		] as const)
-			for (const input of inputs) expect(["now", "find", "list", "stats"], `${name} ${JSON.stringify(input)}`).toContain(REGISTRY.toolUse(REGISTRY.call(name, input, TODAY)!)!.name);
-		// The retired narrower tools' calls no verb says (music_stats' first,
-		// last and one artist or song) are left out.
-		for (const input of [
-			{ metric: "first", kind: "artist", year: null, month: null, artist: "The Shins", track: null, limit: 5 },
-			{ metric: "last", kind: "track", track: "New Slang" },
-			{ metric: "count", kind: "artist", artist: "6LACK" },
-			{ metric: "top", kind: "track", artist: "Mitski" },
-		])
-			expect(REGISTRY.toolUse({ name: "music_stats", input }), JSON.stringify(input)).toBeNull();
-		// A capability with no tool of its own isn't one.
-		for (const name of ["movies", "readers", "code", "softball", "rides", "lifting", "music_wrapped", "music_stats", "music_moments"]) expect(REGISTRY.use(name, {}, TODAY)).toBeNull();
 	});
 	test("a call as it's stored (its nulls left out) replays as the verb the model made", () => {
 		const stored = (name: string, input: Record<string, unknown>) => turnRecord("q", [{ calls: [(REGISTRY.use(name, input, TODAY, "x") as { call: ToolCall }).call], results: [] }], "a").rounds[0]!.calls[0]!;
@@ -297,7 +272,7 @@ describe("suggestions", () => {
 		}
 		expect(REGISTRY.suggestion("how much did you ride last month?", TODAY)).toEqual({
 			id: "rides.last_month",
-			calls: [{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-11", year: null } }],
+			calls: [{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: null, month: "2026-11", year: null } }],
 		});
 		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.suggestions.some((s) => s.id === id)).toBe(true);
 	});

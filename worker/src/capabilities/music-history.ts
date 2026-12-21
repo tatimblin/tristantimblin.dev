@@ -10,13 +10,12 @@
 // imported yet): an answer with `complete` false says from when it counts,
 // never "this year" for what is a few days of it.
 
-import { z } from "zod";
 import { list, stat, wrapped } from "@whois/chat-protocol/cards";
 import type { Widget } from "@whois/chat-protocol/cards";
 import { count, dayRange, listOf, longDate, mediumDate, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { MOMENT_KINDS, type MomentKind, type MusicEntry } from "@whois/domain/music";
 import { prevMonth } from "@whois/domain/time";
-import { defineCapability, none, ToolRefusal, type Next, type None } from "../core/capability";
+import { defineCapability, none, VERB_INPUT, type None, type VerbCall, type VerbInput } from "../core/capability";
 import { musicMoments, musicStats, musicWrapped, type Moments, type StatsResult, type Wrapped } from "../sources/music";
 
 /** The first year the tools take. */
@@ -37,31 +36,31 @@ const entryFacts = (e: MusicEntry) => [e.name, ...(e.artist ? [e.artist] : []), 
 /** "01 Mitski", the card's rank. */
 const ranked = (e: { name: string }, i: number) => `${String(i + 1).padStart(2, "0")} ${e.name}`;
 
+/** A verb's span. */
+type Span = { period?: string | null; year?: number | null; month?: string | null };
+const spanIn = (q: VerbCall): Span => (q.verb === "list" || q.verb === "stats" ? q : {});
+
 /** A verb's period or named span as a year and month (1–12): music_stats'
  *  span, null for all time (`all`, the usual). */
-function spanOf(a: { period?: string | null; year?: number | null; month?: string | null }, today: string): { year: number | null; month: number | null } {
+function spanOf(a: Span, today: string): { year: number | null; month: number | null } {
 	const key = a.month ?? (a.period === "this_month" ? today.slice(0, 7) : a.period === "last_month" ? prevMonth(today.slice(0, 7)) : null);
 	if (key) return { year: Number(key.slice(0, 4)), month: Number(key.slice(5)) };
 	const y = yearOf(today);
 	return { year: a.year ?? (a.period === "this_year" ? y : a.period === "last_year" ? y - 1 : null), month: null };
 }
-/** A stored year and month as the verb's span: a month, a year, or all time. */
-const spanArgs = (q: { year: number | null; month?: number | null }) =>
-	q.year == null ? { period: "all_time" } : q.month ? { month: `${q.year}-${String(q.month).padStart(2, "0")}` } : { year: q.year };
 /** A verb's year, or this year (null): wrapped's and the moments' span. */
-const yearAsked = (a: { period?: string | null; year?: number | null }, today: string) => a.year ?? (a.period === "last_year" ? yearOf(today) - 1 : null);
-/** A year, or this year: wrapped's and the moments' span. */
-const yearArgs = (q: { year: number | null }) => (q.year == null ? { period: "this_year" } : { year: q.year });
+const yearAsked = (a: Span, today: string) => a.year ?? (a.period === "last_year" ? yearOf(today) - 1 : null);
 
-const yearField = (today: string, what: string) =>
-	z
-		.number()
-		.int()
-		.min(FIRST_YEAR)
-		.max(yearOf(today))
-		.nullable()
-		.default(null)
-		.describe(`${what}, as a number (2025); null for this year, worked out from today's date.`);
+/** A year (by name, or a month's) the history can't have yet. */
+const toCome = ({ year, month }: Span, today: string) => {
+	const y = year ?? (month ? Number(month.slice(0, 4)) : null);
+	return y !== null && y > yearOf(today) ? `year: Too big: expected number to be <=${yearOf(today)}` : undefined;
+};
+
+/** The questions' inputs: a year wrapped, a moment (the year's, or this
+ *  year's), a top. */
+const wrappedInput = (year?: number | null): VerbCall => ({ verb: "stats", metric: "wrapped", by: "total", ...(year ? { year } : {}) });
+const momentInput = (sort: string, year?: number | null): VerbCall => ({ verb: "list", sort, ...(year ? { year } : {}) });
 
 // --- music_wrapped -----------------------------------------------------------
 
@@ -103,7 +102,7 @@ export const musicWrappedCap = defineCapability({
 	topic: "what he's listened to",
 	description:
 		"A year of Tristan's Spotify listening, like Spotify Wrapped: minutes, plays, distinct artists, his top 5 artists and songs, the top album and the share after midnight. complete is false when his history starts after Jan 1 of the year: the figures then cover only from..through, and historyStart says where it starts: say from when it counts, never the whole year.",
-	input: (today: string) => z.object({ year: yearField(today, "The year") }).strict(),
+	input: VERB_INPUT,
 	source: "music",
 	tool: false,
 	verbs: {
@@ -112,14 +111,14 @@ export const musicWrappedCap = defineCapability({
 			example: "what did you listen to this year?",
 			takes: { metric: ["wrapped"], by: ["total"], period: ["this_year", "last_year"] },
 			named: ["year"],
-			in: (a, today) => ({ year: yearAsked(a, today) }),
-			out: (q) => ({ metric: "wrapped", by: "total", ...yearArgs(q) }),
+			usual: { period: "this_year" },
+			check: toCome,
 		},
 	},
 	trust: "third-party",
 	sources: [musicWrapped],
-	run: async ({ year }, ctx): Promise<WrappedResult | None> => {
-		const y = year ?? yearOf(ctx.today);
+	run: async (q, ctx): Promise<WrappedResult | None> => {
+		const y = yearAsked(spanIn(q), ctx.today) ?? yearOf(ctx.today);
 		const w = await ctx.load(musicWrapped, { year: y });
 		const start = w.complete ? null : (w.since ?? null);
 		if (w.plays === 0) {
@@ -203,35 +202,37 @@ export const musicWrappedCap = defineCapability({
 			...(caption ? { caption } : {}),
 		});
 	},
-	suggestions: [{ id: "music.wrapped", label: "what did you listen to this year?", input: {} }],
+	suggestions: [{ id: "music.wrapped", label: "what did you listen to this year?", input: wrappedInput() }],
 	// "what did you listen to in 2025?": free, like the suggestion, for any
 	// year the tool takes; one before the history answers so.
 	templates: [
 		{
 			id: "music.year",
 			parse: (q) => {
-				if (/^what did you listen to this year$/i.test(q)) return {};
+				if (/^what did you listen to this year$/i.test(q)) return wrappedInput();
 				const m = /^what did you listen to in (\d{4})$/i.exec(q);
-				return m ? { year: Number(m[1]) } : null;
+				return m ? wrappedInput(Number(m[1])) : null;
 			},
 		},
 	],
 	// After a year: who was new, the longest streak, late nights, the top
 	// songs of the year before.
-	followups: ({ year }, _r, today) => {
+	followups: (q, _r, today) => {
+		const year = yearAsked(spanIn(q), today);
 		const y = year ?? yearOf(today);
 		const these = y === yearOf(today) ? "this year" : `in ${y}`;
 		return [
-			{ label: `who did you discover ${these}?`, tool: "music_moments", input: { ...(year ? { year } : {}), kinds: ["discoveries"] } },
-			{ label: `what was your longest streak ${these}?`, tool: "music_moments", input: { ...(year ? { year } : {}), kinds: ["streaks"] } },
-			{ label: "how much do you listen late at night?", tool: "music_moments", input: { kinds: ["late_night"] } },
-			...(y - 1 >= FIRST_YEAR ? [{ label: `top songs in ${y - 1}?`, tool: "music_stats", input: { metric: "top", kind: "track", year: y - 1 } }] : []),
+			{ label: `who did you discover ${these}?`, tool: "music_moments", input: momentInput("discoveries", year) },
+			{ label: `what was your longest streak ${these}?`, tool: "music_moments", input: momentInput("streaks", year) },
+			{ label: "how much do you listen late at night?", tool: "music_moments", input: momentInput("late_night") },
+			...(y - 1 >= FIRST_YEAR ? [{ label: `top songs in ${y - 1}?`, tool: "music_stats", input: { verb: "list", sort: "top_songs", year: y - 1 } }] : []),
 		];
 	},
 });
 
 // --- music_stats -------------------------------------------------------------
 
+/** What a top or a count asks the history. */
 type StatsInput = { metric: "top" | "count"; kind: "artist" | "track" | "album" | "total"; year: number | null; month: number | null; limit: number };
 
 export interface StatsAnswer {
@@ -266,8 +267,16 @@ export function statsText({ q, r, start }: StatsAnswer): string {
 const TOP_KINDS = { top_artists: "artist", top_songs: "track", top_albums: "album" } as const;
 /** The spans a top or count takes. */
 const STATS_PERIODS = ["this_month", "last_month", "this_year", "last_year", "all_time"];
-/** A stored call with an artist or song (the retired tool's) has no verb. */
-const unfiltered = (q: StatsInput & { artist?: string | null; track?: string | null }) => !q.artist && !q.track;
+/** A top's rows with none asked, and its most. */
+const TOP = 5;
+const MAX_TOP = 20;
+
+/** A list top or stats plays call, as the history asks it. */
+const statsAsk = (q: VerbInput, today: string): StatsInput => ({
+	...(q.verb === "list" ? { metric: "top", kind: TOP_KINDS[q.sort as keyof typeof TOP_KINDS] } : { metric: "count", kind: "total" }),
+	...spanOf(spanIn(q), today),
+	limit: Math.min((q.verb === "list" && q.limit) || TOP, MAX_TOP),
+});
 
 export const musicStatsCap = defineCapability({
 	name: "music_stats",
@@ -275,23 +284,7 @@ export const musicStatsCap = defineCapability({
 	topic: "what he's listened to",
 	description:
 		"Tristan's most played artists, songs or albums, or his plays and minutes, over a year, a month of a year, or all time. complete is false when the history starts after the period does: say from when it counts.",
-	input: (today: string) =>
-		z
-			.object({
-				metric: z.enum(["top", "count"]).describe("\"top\" or \"count\"."),
-				kind: z.enum(["artist", "track", "album", "total"]).describe("What to rank or count: artist, track (songs), album; \"total\" only with count."),
-				year: z
-					.number()
-					.int()
-					.min(FIRST_YEAR)
-					.max(yearOf(today))
-					.nullable()
-					.default(null)
-					.describe("The year, as a number, worked out from today's date for \"this year\" or \"last year\"; null for all time."),
-				month: z.number().int().min(1).max(12).nullable().default(null).describe("A month of the year, 1 to 12; null for the whole year. Needs a year."),
-				limit: z.number().int().min(1).max(20).default(5).describe("How many rows for \"top\", 1 to 20; 5 unless asked."),
-			})
-			.strict(),
+	input: VERB_INPUT,
 	source: "music",
 	tool: false,
 	verbs: {
@@ -300,23 +293,22 @@ export const musicStatsCap = defineCapability({
 			example: "top songs in 2025?",
 			takes: { sort: Object.keys(TOP_KINDS), period: STATS_PERIODS },
 			named: ["month", "year"],
-			in: (a, today) => ({ metric: "top" as const, kind: TOP_KINDS[a.sort as keyof typeof TOP_KINDS], ...spanOf(a, today), ...(a.limit ? { limit: a.limit } : {}) }),
-			out: (q) => (unfiltered(q) && q.metric === "top" && q.kind !== "total" ? { sort: `top_${q.kind === "track" ? "song" : q.kind}s`, ...spanArgs(q), limit: q.limit } : null),
+			usual: { period: "all_time", limit: TOP },
+			check: toCome,
 		},
 		stats: {
 			answers: "plays total: how many plays and minutes he listened (no period: all time)",
 			example: "how much music have you listened to this year?",
 			takes: { metric: ["plays"], by: ["total"], period: STATS_PERIODS },
 			named: ["month", "year"],
-			in: (a, today) => ({ metric: "count" as const, kind: "total" as const, ...spanOf(a, today) }),
-			out: (q) => (unfiltered(q) && q.metric === "count" && q.kind === "total" ? { metric: "plays", by: "total", ...spanArgs(q) } : null),
+			usual: { period: "all_time" },
+			check: toCome,
 		},
 	},
 	trust: "third-party",
 	sources: [musicStats],
-	run: async (q, ctx): Promise<StatsAnswer | None> => {
-		if (q.month !== null && q.year === null) throw new ToolRefusal("month needs a year.");
-		if ((q.kind === "total") !== (q.metric === "count")) throw new ToolRefusal('kind "total" goes with metric "count", and only it.');
+	run: async (input, ctx): Promise<StatsAnswer | None> => {
+		const q = statsAsk(input, ctx.today);
 		const r = await ctx.load(musicStats, {
 			metric: q.metric,
 			kind: q.kind,
@@ -385,18 +377,19 @@ export const musicStatsCap = defineCapability({
 			parse: (q) => {
 				const m = /^(?:what were your )?top (artists|songs|albums) in (?:([a-z]+) )?(\d{4})$/i.exec(q);
 				if (!m) return null;
-				const kind = ({ artists: "artist", songs: "track", albums: "album" } as const)[m[1]!.toLowerCase() as "artists"];
+				const sort = `top_${m[1]!.toLowerCase()}`;
 				const month = m[2] ? MONTHS.indexOf(m[2].toLowerCase()) + 1 : null;
 				if (month === 0) return null;
-				return { metric: "top" as const, kind, year: Number(m[3]), ...(month ? { month } : {}) };
+				return { verb: "list" as const, sort, ...(month ? { month: `${m[3]}-${String(month).padStart(2, "0")}` } : { year: Number(m[3]) }) };
 			},
 		},
 	],
-	followups: (q, _a, today) => {
+	followups: (input, _a, today) => {
+		const q = statsAsk(input, today);
 		const y = q.year ?? yearOf(today);
 		return [
-			...(q.metric === "top" && q.kind === "track" && !q.month ? [{ label: `top artists in ${y}?`, input: { metric: "top" as const, kind: "artist" as const, year: y } }] : []),
-			{ label: `what did you listen to in ${y}?`, tool: "music_wrapped", input: { year: y } },
+			...(q.metric === "top" && q.kind === "track" && !q.month ? [{ label: `top artists in ${y}?`, input: { verb: "list", sort: "top_artists", year: y } as VerbCall }] : []),
+			{ label: `what did you listen to in ${y}?`, tool: "music_wrapped", input: wrappedInput(y) },
 		];
 	},
 });
@@ -411,6 +404,18 @@ export interface MomentsResult {
 	start: string | null;
 	current: boolean;
 }
+
+/** How many of each moment's list with none asked, and the most. */
+const MOMENTS = 3;
+const MAX_MOMENTS = 10;
+
+/** A list moments (or one by name) call, as the history asks it: the year
+ *  (null, this year), the kinds and how many of each. */
+const momentsAsk = (q: VerbInput, today: string) => ({
+	year: yearAsked(spanIn(q), today),
+	kinds: q.verb === "list" && q.sort !== "moments" ? [q.sort as MomentKind] : [...MOMENT_KINDS],
+	limit: Math.min((q.verb === "list" && q.limit) || MOMENTS, MAX_MOMENTS),
+});
 
 /** The moments that mean nothing before the history reaches back: every
  *  artist is a discovery, no one has been away. */
@@ -557,14 +562,7 @@ export const musicMomentsCap = defineCapability({
 	topic: "what he's listened to",
 	description:
 		"The moments of a year of Tristan's Spotify listening: discoveries (artists first heard that year, with 5+ plays), streaks (the most days in a row he played an artist), obsession (the week one song took the biggest share of his plays), comebacks (artists back after 180+ days away) and late_night (the share of minutes from midnight to 5am, and his peak hour). Ask for the kinds the question is about. complete is false when his history starts after Jan 1: then the figures count from historyStart, and discoveries and comebacks can't be told.",
-	input: (today: string) =>
-		z
-			.object({
-				year: yearField(today, "The year"),
-				kinds: z.array(z.enum(MOMENT_KINDS)).min(1).max(MOMENT_KINDS.length).default([...MOMENT_KINDS]).describe("Which moments: the ones the question asks about."),
-				limit: z.number().int().min(1).max(10).default(3).describe("How many of each list, 1 to 10; 3 unless asked."),
-			})
-			.strict(),
+	input: VERB_INPUT,
 	source: "music",
 	tool: false,
 	verbs: {
@@ -573,13 +571,14 @@ export const musicMomentsCap = defineCapability({
 			example: "who did you discover this year?",
 			takes: { sort: ["moments", ...MOMENT_KINDS], period: ["this_year", "last_year"] },
 			named: ["year"],
-			in: (a, today) => ({ year: yearAsked(a, today), ...(a.sort !== "moments" ? { kinds: [a.sort as MomentKind] } : {}), ...(a.limit ? { limit: Math.min(a.limit, 10) } : {}) }),
-			out: (q) => ({ sort: q.kinds.length === 1 ? q.kinds[0]! : "moments", ...yearArgs(q), limit: q.limit }),
+			usual: { period: "this_year", limit: MOMENTS },
+			check: toCome,
 		},
 	},
 	trust: "third-party",
 	sources: [musicMoments],
-	run: async ({ year, kinds, limit }, ctx): Promise<MomentsResult> => {
+	run: async (q, ctx): Promise<MomentsResult> => {
+		const { year, kinds, limit } = momentsAsk(q, ctx.today);
 		const m = await ctx.load(musicMoments, { ...(year ? { year } : {}), kinds: kinds.join(","), limit });
 		const start = m.complete ? null : (m.since ?? null);
 		return { m, kinds, start, current: m.year === yearOf(ctx.today) };
@@ -626,20 +625,21 @@ export const musicMomentsCap = defineCapability({
 			parse: (q) => {
 				for (const [kind, re] of MOMENT_TEMPLATES) {
 					const m = re.exec(q);
-					if (m) return { ...(m[2] ? { year: Number(m[2]) } : {}), kinds: [kind] };
+					if (m) return momentInput(kind, m[2] ? Number(m[2]) : null);
 				}
 				return null;
 			},
 		},
 	],
 	// After one moment: the next ones not yet asked, then the year wrapped.
-	followups: ({ year, kinds }) => {
+	followups: (q, _r, today) => {
+		const { year, kinds } = momentsAsk(q, today);
 		const these = year ? `in ${year}` : "this year";
 		const rest = MOMENT_KINDS.filter((k) => !kinds.includes(k) && k !== "comebacks");
 		return [
 			// Late nights are asked without a year.
-			...rest.map((k) => ({ label: MOMENT_QUESTIONS[k](these), input: { ...(year && k !== "late_night" ? { year } : {}), kinds: [k] } })),
-			year ? { label: `what did you listen to in ${year}?`, tool: "music_wrapped", input: { year } } : "music.wrapped",
+			...rest.map((k) => ({ label: MOMENT_QUESTIONS[k](these), input: momentInput(k, k === "late_night" ? null : year) })),
+			year ? { label: `what did you listen to in ${year}?`, tool: "music_wrapped", input: wrappedInput(year) } : "music.wrapped",
 		];
 	},
 });

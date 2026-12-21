@@ -201,8 +201,8 @@ interface Verb<I extends Input, A> {
 	/** The named spans it takes (`Named`); another is refused. */
 	named?: readonly (typeof NAMED)[number][];
 	/** What a period or limit left out means (with VERB_INPUT): a call
-	 *  without one is parsed as asking it, so it is the same call as one
-	 *  that says it. */
+	 *  without one (nor a month or year by name, for the period) is parsed
+	 *  as asking it, so it is the same call as one that says it. */
 	usual?: { period?: string; limit?: number };
 	/** Why a call it takes the values of still doesn't fit (a mix it
 	 *  doesn't answer, a month to come), for the model to fix; none when it
@@ -269,17 +269,22 @@ export type VerbCall = z.input<typeof VERB_INPUT>;
 function verbInput(verbs: NonNullable<Capability["verbs"]>) {
 	const options = (Object.keys(verbs) as VerbName[]).map((v) => {
 		const mine = verbs[v]!;
-		const { period, limit } = mine.usual ?? {};
 		const closed = Object.keys(VERBS[v].closed).map((k) => {
 			const values = mine.takes?.[k as Closed];
 			if (!values?.length) return [k, z.null().default(null)] as const;
 			const e = z.enum(values as [string, ...string[]]);
-			if (k !== "period") return [k, e] as const;
-			return [k, period ? e.nullable().default(period).transform((p) => p ?? period) : e.nullable().default(null)] as const;
+			return [k, k === "period" ? e.nullable().default(null) : e] as const;
 		});
 		const named = NAMED.filter((k) => k in VERBS[v].args && !mine.named?.includes(k)).map((k) => [k, z.null().default(null)] as const);
-		const usual = limit && v === "list" ? { limit: VERBS.list.args.limit.transform((n) => n ?? limit) } : {};
-		return z.object({ verb: z.literal(v), ...Object.fromEntries(closed), ...VERBS[v].args, ...Object.fromEntries(named), ...usual }).strict();
+		const { period, limit } = mine.usual ?? {};
+		return z
+			.object({ verb: z.literal(v), ...Object.fromEntries(closed), ...VERBS[v].args, ...Object.fromEntries(named) })
+			.strict()
+			.overwrite((a: Record<string, unknown>) => ({
+				...a,
+				...(period && a.period === null && a.month == null && a.year == null ? { period } : {}),
+				...(limit && a.limit === null ? { limit } : {}),
+			}));
 	});
 	return z.discriminatedUnion("verb", options as [(typeof options)[number], ...(typeof options)[number][]]);
 }
@@ -524,11 +529,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	/** Each VERB_INPUT capability's input, narrowed (`verbInput`). */
 	const narrowed = new Map(capabilities.filter((c) => c.input === VERB_INPUT).map((c) => [c.name, verbInput(c.verbs ?? {})]));
 	const inputOf = (cap: Capability, today: string): z.ZodType => narrowed.get(cap.name) ?? (typeof cap.input === "function" ? cap.input(today) : (cap.input as z.ZodType));
-	/** The fields a call's input has, by name: its verb's, for VERB_INPUT. */
-	const shapeOf = (cap: Capability, input: Record<string, unknown>, today: string): z.ZodRawShape => {
-		const s = inputOf(cap, today);
-		return s instanceof z.ZodDiscriminatedUnion ? ((s.options as z.ZodObject[]).find((o) => o.shape.verb!.safeParse(input.verb).success)?.shape ?? {}) : (s as z.ZodObject).shape;
-	};
 	/** Why a verb's call to a VERB_INPUT capability doesn't fit, beyond its
 	 *  values (its `check`), or nothing. */
 	const checked = (cap: Capability, input: Record<string, unknown>, today: string) =>
@@ -618,15 +618,16 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	}
 
 
-	/** What a tool line shows: the input without the fields at their default. */
+	/** What a tool line shows: the input without the fields at their default
+	 *  (or usual): those the call would have without them. */
 	function args(c: ToolCall, today: string): ToolEvent["args"] {
 		const cap = caps.get(c.name);
-		const shape = cap ? shapeOf(cap, c.input, today) : {};
+		const schema = cap && inputOf(cap, today);
 		const out: ToolEvent["args"] = {};
 		for (const [k, v] of Object.entries(c.input)) {
-			const field = shape[k] as z.ZodType | undefined;
-			const d = field?.safeParse(undefined);
-			if (d?.success && d.data === v) continue;
+			const { [k]: _, ...rest } = c.input;
+			const d = schema?.safeParse(rest);
+			if (d?.success && canonical((d.data as Record<string, unknown>)[k]) === canonical(v)) continue;
 			// A free-text field (a search's query) is printed on one clean line;
 			// a list of short words (slugs) as a list. Anything else (a list of
 			// objects) isn't shown.

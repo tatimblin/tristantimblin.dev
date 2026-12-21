@@ -1238,7 +1238,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "give me your spotify wrapped for this year",
-				expect: { tools: [[{ name: "music_wrapped" }]], widgets: [{ kind: "wrapped" }], used: answered },
+				expect: { tools: [[{ name: "music_wrapped", args: { verb: "stats", metric: "wrapped", by: "total", period: ["this_year", null] } }]], widgets: [{ kind: "wrapped" }], used: answered },
 				data: (_, v) => {
 					const top = (v.widgets.find((w) => w.kind === "wrapped")?.data as { artists?: { name: string }[] } | undefined)?.artists?.[0]?.name;
 					return top ? { includes: [top] } : {};
@@ -1252,7 +1252,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "which songs did you play the most in 2025?",
-				expect: { tools: [[{ name: "music_stats", args: { metric: "top", kind: "track", year: 2025 } }]], widgets: [{ kind: "list", title: /top songs/ }], used: answered },
+				expect: { tools: [[{ name: "music_stats", args: { verb: "list", sort: "top_songs", year: 2025 } }]], widgets: [{ kind: "list", title: /top songs/ }], used: answered },
 				data: (_, v) => {
 					const first = (v.widgets.find((w) => w.kind === "list")?.data as { items?: { label: string }[] } | undefined)?.items?.[0]?.label.replace(/^\d+ /, "");
 					return first ? { includes: [first] } : {};
@@ -1266,7 +1266,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "what's the most days in a row you kept playing one artist this year?",
-				expect: { tools: [[{ name: "music_moments", args: { kinds: ["streaks"] } }]], used: answered },
+				expect: { tools: [[{ name: "music_moments", args: { verb: "list", sort: ["streaks", "moments"] } }]], used: answered },
 				data: (_, v) => {
 					const d = v.widgets.find((w) => w.kind === "stat")?.data as { value?: number; caption?: string } | undefined;
 					return d?.value !== undefined ? { includes: [num(d.value), d.caption!.split(",")[0]!] } : {};
@@ -1281,7 +1281,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "what music were you into back in 2009?",
 				expect: {
-					tools: [[{ name: "music_wrapped", args: { year: 2009 } }], [{ name: "music_stats", args: { metric: "top", kind: ["artist", "track"], year: 2009 } }]],
+					tools: [[{ name: "music_wrapped", args: { verb: "stats", metric: "wrapped", by: "total", year: 2009 } }], [{ name: "music_stats", args: { verb: "list", sort: ["top_artists", "top_songs"], year: 2009 } }]],
 					used: answered,
 					includesAny: [/only have|since|starts|history|before/i],
 					excludes: [/\bmy top (?:artist|song)\b/i],

@@ -84,7 +84,7 @@ describe("the period or month a question can name", () => {
 	const TODAY = "2026-12-12";
 	const run = (input: Record<string, unknown>) => REGISTRY.run(REGISTRY.call("rides", input, TODAY)!, { load: testLoader({ today: TODAY, rides: parseRides(CSV) }), today: TODAY });
 	test("a month by name parses whatever it is; the schema doesn't change with the date", () => {
-		expect(REGISTRY.call("rides", { ...MILES, month: "2025-06" }, TODAY)).toEqual({ name: "rides", input: { ...MILES, period: "all_time", month: "2025-06", year: null } });
+		expect(REGISTRY.call("rides", { ...MILES, month: "2025-06" }, TODAY)).toEqual({ name: "rides", input: { ...MILES, period: null, month: "2025-06", year: null } });
 		expect(REGISTRY.call("rides", { ...MILES, month: "2024-10" }, TODAY)).not.toBeNull();
 		for (const bad of ["2026-13", "october", "2026-10-01"]) expect(REGISTRY.call("rides", { ...MILES, month: bad }, TODAY), bad).toBeNull();
 		const schema = (today: string) => JSON.stringify(REGISTRY.tools(today).find((t) => t.name === "stats")!.input_schema);

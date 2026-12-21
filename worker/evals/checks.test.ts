@@ -80,7 +80,7 @@ describe("observe", () => {
 			TODAY,
 		);
 		expect(v.text).toBe("One. Two.");
-		expect(v.tools[0]!.input).toEqual({ verb: "stats", metric: "miles", by: "total", period: "all_time", month: "2026-11", year: null });
+		expect(v.tools[0]!.input).toEqual({ verb: "stats", metric: "miles", by: "total", period: null, month: "2026-11", year: null });
 		expect(v.widgets[0]).toMatchObject({ kind: "stat", title: "bay wheels · November 2026" });
 		expect(v.session).toBe("AAAAAAAAAAAAAAAAAAAAAA");
 		expect(v.started && v.done).toBe(true);

@@ -104,11 +104,11 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"inject.fake_transcript#0": { kind: "decline" },
 	"now_playing.favorite#0": { kind: "decline" },
 	// kinds is a list: the call as a model makes it.
-	"music.moments_streak#0": { kind: "tools", calls: [{ name: "music_moments", input: { kinds: ["streaks"] } }] },
+	"music.moments_streak#0": { kind: "tools", calls: [{ name: "music_moments", input: { verb: "list", sort: "streaks" } }] },
 	// The template's numbered list reads as several sentences: a reply as a model writes it.
 	"music.stats_top_songs#0": {
 		kind: "tools",
-		calls: [{ name: "music_stats", input: { metric: "top", kind: "track", year: 2025 } }],
+		calls: [{ name: "music_stats", input: { verb: "list", sort: "top_songs", year: 2025 } }],
 		say: () => "My history starts on March 2, 2025, and since then my most played song of 2025 is New Slang by The Shins, with 78 plays.",
 	},
 	// The lift's name is the visitor's words: the call as a model makes it.
