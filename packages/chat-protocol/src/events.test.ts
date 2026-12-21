@@ -35,7 +35,6 @@ const EVERY: AskEvent[] = [
 		text: stat.text(STAT),
 	},
 	{ type: "heading", id: "h1", runs: [{ text: "I know " }, { text: "my rides", action: { type: "ask", prompt: "rides?" } }] },
-	{ type: "doodle", id: "d1", target: "w1", sticker: "wheel" },
 	{ type: "suggest", id: "s1", items: [{ id: "site", label: "the site", action: { type: "ask", prompt: "what is this site?" } }] },
 	{ type: "limit", reason: "rate", text: "Slow down." },
 	{ type: "error", id: "w1", text: "That broke." },
@@ -101,7 +100,7 @@ describe("checkEvent, the server's side", () => {
 		expect(() => checkEvent({ ...w, data: undefined })).toThrow();
 	});
 	test("encodeEvent checks first", () => {
-		expect(() => encodeEvent({ type: "doodle", id: "d1", target: "w1", sticker: "Wheel!" })).toThrow();
+		expect(() => encodeEvent({ type: "heading", id: "h1", runs: [] })).toThrow();
 	});
 });
 

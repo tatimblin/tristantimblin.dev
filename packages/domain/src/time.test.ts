@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addDays, isMonth, localDate, mondayOf, monthEnd, periodRange, prevMonth, TIME_ZONE } from "./time";
+import { addDays, daysBetween, isMonth, localDate, mondayOf, monthEnd, periodRange, prevMonth, TIME_ZONE } from "./time";
 
 describe("localDate", () => {
 	test("is the Pacific day, not UTC's", () => {
@@ -25,6 +25,13 @@ describe("localDate", () => {
 		expect(localDate(new Date("2026-11-02T07:59:59Z"))).toBe("2026-11-01");
 		expect(localDate(new Date("2026-11-02T08:00:00Z"))).toBe("2026-11-02");
 	});
+});
+
+test("daysBetween: whole days, across a DST change and a year", () => {
+	expect(daysBetween("2026-12-01", "2026-12-01")).toBe(0);
+	expect(daysBetween("2026-03-07", "2026-03-09")).toBe(2);
+	expect(daysBetween("2026-12-31", "2027-01-01")).toBe(1);
+	expect(daysBetween("2026-12-08", "2026-12-01")).toBe(-7);
 });
 
 describe("addDays", () => {

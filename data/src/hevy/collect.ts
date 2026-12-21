@@ -1,8 +1,6 @@
 // Hevy is webhook-only: Hevy calls on every saved workout with its id, and
 // collectOne stores that workout. Nothing reads Hevy on a schedule; edits and
-// deletions after the save aren't followed (the owner's call). A backfill
-// (data/scripts/hevy-backfill.ts) posts every stored id to the same webhook,
-// as if it had always run.
+// deletions after the save aren't followed (the owner's call).
 //
 // - The workout as GET /v1/workouts/{id} answers it goes in
 //   hevy_workouts.json, and its sets in hevy_sets, replaced whole: Hevy may
@@ -15,12 +13,12 @@
 // - The username and profile URL (the card links to them) are read once.
 // - Everything a delivery writes is one D1 batch: all of it or none.
 
-import { localDate } from "./rules";
+import { localDate } from "@whois/domain/time";
 import { chunks, type DB, type Statement } from "../db";
 import { type Client, type HevyTemplate, type HevyWorkout, TEMPLATE_PAGE_SIZE } from "./api";
 
 /** "YYYY-MM-DD" in Pacific time, the day the card is built on. */
-export const dayOf = (now: number) => localDate(new Date(now * 1000).toISOString());
+export const dayOf = (now: number) => localDate(new Date(now * 1000));
 
 /** Templates from the bulk list, page by page, until every id in `wanted` is
  *  on a page read or the pages run out. */

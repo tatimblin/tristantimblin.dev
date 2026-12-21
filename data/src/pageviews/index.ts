@@ -6,7 +6,7 @@ import { requireSecret, type Source } from "../source";
 import { collect } from "./collect";
 import { client, DEFAULT_CODE } from "./api";
 import { snapshot } from "./read";
-import { pageviewsPage, pageviewsTop, pageviewsTrend } from "./tools";
+import { pageviewsTop, pageviewsTrend } from "./tools";
 
 export const pageviews: Source = {
 	name: "pageviews",
@@ -21,6 +21,5 @@ export const pageviews: Source = {
 	tools: {
 		top: (db, i) => pageviewsTop(db, { window: i.window, kind: i.kind, limit: i.limit }),
 		trend: (db, i) => pageviewsTrend(db, { days: i.days, by: i.by }),
-		page: (db, i) => pageviewsPage(db, { path: i.path }),
 	},
 };

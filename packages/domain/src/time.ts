@@ -7,11 +7,18 @@ export const TIME_ZONE = "America/Los_Angeles";
 
 const DAY_MS = 864e5;
 
-/** The Pacific date of `now`, "YYYY-MM-DD". */
-export const localDate = (now = new Date()) => now.toLocaleDateString("en-CA", { timeZone: TIME_ZONE });
+// en-CA formats as YYYY-MM-DD. One formatter for every call: hevy's rules
+// run it for every workout on every one of a chart's days.
+const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** The Pacific date of `now` (a Date, or an ISO instant), "YYYY-MM-DD". */
+export const localDate = (now: Date | string = new Date()) => LOCAL_DATE.format(typeof now === "string" ? new Date(now) : now);
 
 /** The date `n` days after `date` (before it, for a negative `n`). */
 export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+
+/** Whole days from `from` to `to` (negative when `to` is earlier). */
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
 /** The Monday of a date's week. */
 export const mondayOf = (date: string) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));

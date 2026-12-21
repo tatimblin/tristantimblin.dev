@@ -27,7 +27,7 @@
 }
 
 /* clip={false}: the frame and the fill stay, the clip goes, so something
-   laid over the card's corner (the chat's sticker) is not cut off. With no
+   laid over the card's corner is not cut off. With no
    clip the header's square fill would show past the rounded corner, so it
    rounds itself to the corner inside the edge; and a title too long for
    the row would run out of the card rather than be cut, so it wraps. */

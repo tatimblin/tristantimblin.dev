@@ -27,15 +27,14 @@ import type { SessionPort } from "./capability";
 export type { Outcome, ToolCall } from "./capability";
 export type { Load } from "./source";
 
-/** One answer being built: where data comes from, the date, the registry,
- *  the stream's ids, and whether a sticker has been slapped on yet. */
+/** One answer being built: where data comes from, the date, the registry
+ *  and the stream's ids. */
 export interface Turn {
 	load: Load;
 	/** "YYYY-MM-DD": what "last month" is relative to. */
 	today: string;
 	registry: Registry;
 	id: Ids;
-	stuck: boolean;
 	/** Whether a widget has been drawn this turn (a late widget then isn't). */
 	drew?: boolean;
 	/** The conversation before this question (verified), oldest first. */
@@ -103,11 +102,6 @@ export interface Limit {
 
 export const NOT_ON = "Typed questions need the AI, and it isn't switched on yet. Try one of the suggestions.";
 export const NO_ANSWER = "I couldn't come up with an answer just now. Try again in a moment, or pick a suggestion.";
-
-// STICKERS. One of Tristan's drawings gets slapped on a widget only when it
-// is plainly about the same thing, like the bike wheel on a ride count: a
-// capability's `sticker`. At most one per answer, and none when no drawing
-// fits: music has none yet.
 
 // WHEN A HEADING SHOWS. By how much the thing matters to Tristan, not by
 // how much there is to say. A heading is for who he is: the opening, "who
@@ -236,12 +230,11 @@ export const followups = (t: Turn, ran: Ran[]): AskEvent => suggest(t, ran);
 
 /** A tool call after it ran: its outcome, what it draws, and the id of its
  *  tool line. */
-export type Ran = Outcome & { widgets: Widget[]; sticker?: string; line: string };
+export type Ran = Outcome & { widgets: Widget[]; line: string };
 
 /** Runs calls (already parsed by the registry) at once, and tells the
  *  visitor as it goes: every tool line `running`, then, in call order as
- *  each result is in, its line `done` or `error` and its widget (with the
- *  answer's one sticker, if its capability has one). Results are pushed onto
+ *  each result is in, its line `done` or `error` and its widget. Results are pushed onto
  *  `ran`. In call order, so the same answer always has the same ids. */
 export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGenerator<AskEvent> {
 	const lines = calls.map((call) => ({ type: "tool", id: t.id("c"), name: call.name, args: t.registry.args(call, t.today) }) as const);
@@ -257,14 +250,9 @@ export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGe
 		ran.push({ ...out, line: line.id });
 		yield { ...line, state: out.ok ? "done" : "error" };
 		for (const w of out.widgets) {
-			const widget = t.id("w");
 			const { kind, v, data, text } = w;
 			t.drew = true;
-			yield { type: "widget", id: widget, tool: line.id, kind, v, status: "ready", data, text };
-			if (out.sticker && !t.stuck) {
-				t.stuck = true;
-				yield { type: "doodle", id: t.id("d"), target: widget, sticker: out.sticker };
-			}
+			yield { type: "widget", id: t.id("w"), tool: line.id, kind, v, status: "ready", data, text };
 		}
 	}
 }
@@ -318,7 +306,7 @@ export async function* ask(question: string, load: Load, opts: AskOptions = {}):
 	// for matching a suggestion.
 	const q = cleanLine(question.slice(0, MAX_QUESTION), { collapse: true });
 	const today = opts.today ?? localDate();
-	const t: Turn = { load, today, registry: reg, id: ids(), stuck: false, history: opts.history ?? [], rounds: [], signal: opts.signal };
+	const t: Turn = { load, today, registry: reg, id: ids(), history: opts.history ?? [], rounds: [], signal: opts.signal };
 	if (opts.session) t.session = opts.session.open;
 	yield start(t.id);
 	const s = opts.session;

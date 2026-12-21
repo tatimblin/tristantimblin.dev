@@ -4,7 +4,7 @@
 // free. Each lives in one file under src/capabilities/, and a registry built
 // from the list derives everything that used to be kept by hand: the model's
 // tool definitions, dispatch and validation, the fixed suggestion steps, the
-// opening's and help's links, and the stickers.
+// opening's and help's links.
 //
 // THE RULES
 // - `input` is a strict zod object, and every value a call carries has been
@@ -33,7 +33,6 @@ import { canonical } from "./transcript";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import type { Load, RpcInput, Source } from "./source";
 import type { SessionView, ViewPatch } from "@whois/chat-protocol/session";
-import { legacyEmojiQuestion } from "./legacy-emoji";
 
 export type { Widget } from "@whois/chat-protocol/cards";
 
@@ -89,9 +88,6 @@ interface Capability<I extends Input = Input, R = unknown> {
 	/** A phrase about Tristan, in the third person, linked in the opening and
 	 *  help headings: "his bike rides". */
 	topic: string;
-	/** Help's old copy, in the first person: "what I'm playing on Spotify".
-	 *  Nothing reads it since help became the `tree`; to retire. */
-	hint: string;
 	/** Its line in the help and shrug answers' tree (the topics@1 card):
 	 *  `name` one word ("rides"), `emoji`, and `brief`, what it covers
 	 *  ("Bay Wheels trips, miles, best days"), not its question restated.
@@ -156,9 +152,6 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  (converse.ts MAX_ROUNDS + 1): reading, then quoting, then a retry of
 	 *  a quote refused. */
 	extraRound?: boolean;
-	/** One of Tristan's drawings (public/stickers/<name>.svg), slapped on
-	 *  this capability's widget. Only when it plainly fits. */
-	sticker?: string;
 	/** The first one is what the opening's link for `topic` asks. */
 	suggestions: Suggestion<I>[];
 	/** What to ask it, for the agent card (agent-card.ts), when its
@@ -183,10 +176,6 @@ interface Capability<I extends Input = Input, R = unknown> {
 	verbs?: { [V in keyof VerbArgs]?: Verb<I, VerbArgs[V]> };
 	/** False for no tool of its own: the model reaches it through `verbs`. */
 	tool?: false;
-	/** A retired tool whose calls, kept in earlier turns, replay as this
-	 *  one's (configure_prompt's, as set_theme's): its name, and its input
-	 *  as this one's. */
-	was?: { name: string; as(input: Record<string, unknown>): z.input<I> };
 	/** The source a verb names it by, when it has no tree line of its own
 	 *  (music's history, partOf now_playing). Several capabilities may share
 	 *  one: a call goes to the one that takes its values. */
@@ -560,8 +549,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	 *  for a tool there is no more of: left out. */
 	function toolUse(c: ToolCall): ToolCall | null {
 		if (c.name === DECLINE_TOOL.name) return c;
-		const heir = capabilities.find((x) => x.was?.name === c.name);
-		if (heir) return toolUse({ ...c, name: heir.name, input: heir.was!.as(c.input) as Record<string, unknown> });
 		const cap = caps.get(c.name);
 		if (!cap) return null;
 		for (const v of verbs) {
@@ -595,7 +582,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	 *  the capability's `run`, then everything derived from the result. The
 	 *  call it returns is the parsed one. Throws for an unknown tool or a bad
 	 *  input; a tool that throws comes back with `ok: false`. */
-	async function run(c: ToolCall, ctx: ToolContext): Promise<Outcome & { widgets: Widget[]; sticker?: string }> {
+	async function run(c: ToolCall, ctx: ToolContext): Promise<Outcome & { widgets: Widget[] }> {
 		const cap = caps.get(c.name);
 		const parsed = call(c.name, c.input, ctx.today, c.id);
 		if (!cap || !parsed) throw new Error(`bad tool call ${c.name}`);
@@ -637,7 +624,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 			...(kept !== undefined ? { remembered: JSON.stringify({ summary: text, data: kept }) } : {}),
 			facts: (empty ? empty.facts : cap.facts(result)).map((f) => cleanLine(String(f))),
 			widgets: Array.isArray(drawn) ? drawn : drawn ? [drawn] : [],
-			...(cap.sticker ? { sticker: cap.sticker } : {}),
 		};
 	}
 
@@ -660,9 +646,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	/** The fixed step for a suggested question (by label, any case, without
 	 *  its trailing "?"), or null for anything else. */
 	function suggestion(q: string, today: string): Fixed | null {
-		// An old tab's emoji question (legacy-emoji.ts), for this release.
-		const e = legacyEmojiQuestion(q);
-		if (e) return suggestion(e, today);
 		const n = normal(q);
 		if (n === normal(HELP.label) || HELP_ASKS.test(n)) return { id: HELP.id, help: true };
 		for (const { id, label } of suggestions) {
@@ -853,7 +836,5 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		checksQuotes: (name: string) => caps.get(name)?.quotes === true,
 		/** The capability topics, for a system prompt. */
 		topics: () => topical.map((c) => c.topic),
-		/** The drawings capabilities stick on their widgets. */
-		stickers: new Set(capabilities.flatMap((c) => (c.sticker ? [c.sticker] : []))),
 	};
 }

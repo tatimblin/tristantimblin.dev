@@ -10,9 +10,6 @@ import { version } from "./releases";
 
 const dayBefore = (date: string, n: number) => addDays(date, -n);
 
-const login = async (db: DB) =>
-	(await db.prepare("SELECT value FROM github_state WHERE key = 'login'").first<{ value: string }>())?.value ?? "";
-
 /** Commits a Pacific day from `from` on (a day's margin before it, as
  *  commit days sit at Pacific midnight, then the local date decides), with
  *  each repository's name, URL and language: name and URL null for a
@@ -163,29 +160,6 @@ export async function githubStreaks(db: DB) {
 		current: live ? run : { days: 0 },
 		longest: longest.days ? longest : null,
 	};
-}
-
-/** His own public, non-fork repositories by stars (default 5, up to 20),
- *  and the total. */
-export async function githubStars(db: DB, input: { limit?: unknown }) {
-	const limit = wholeNumber(input.limit, "limit", { max: 20, dflt: 5 });
-	const total = await db.prepare("SELECT coalesce(sum(stars), 0) AS n, count(*) AS repos FROM github_stars").first<{ n: number; repos: number }>();
-	const { results } = await db
-		.prepare("SELECT name, url, lang AS language, stars FROM github_stars ORDER BY stars DESC, name LIMIT ?1")
-		.bind(limit)
-		.all<{ name: string; url: string; language: string | null; stars: number }>();
-	return { stars: total?.n ?? 0, repos: total?.repos ?? 0, top: results };
-}
-
-/** Pull requests to other people's public repositories, newest first
- *  (default 10, up to 50). */
-export async function githubUpstream(db: DB, input: { limit?: unknown }) {
-	const limit = wholeNumber(input.limit, "limit", { max: 50, dflt: 10 });
-	const { results } = await db
-		.prepare("SELECT repo, number, url, occurred_at FROM github_prs WHERE lower(owner) != lower(?1) ORDER BY occurred_at DESC LIMIT ?2")
-		.bind(await login(db), limit)
-		.all<{ repo: string; number: number; url: string; occurred_at: number }>();
-	return { pulls: results.map((r) => ({ date: localDate(new Date(r.occurred_at * 1000)), repo: r.repo, number: r.number, url: r.url })) };
 }
 
 /** His public repositories' releases, newest first (default 10, up to 20),

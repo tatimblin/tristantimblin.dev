@@ -14,13 +14,13 @@
 
 import { z } from "zod";
 import { defineCapability, things } from "../core/capability";
-import { listOf, longDate } from "@whois/chat-protocol/format";
+import { listOf, longDate, monthYear } from "@whois/chat-protocol/format";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
 import type { Passage, PostEntry, PostKind } from "@whois/domain/posts";
 import { passageUrl, postsIndex, postUrl, queryTerms, stem, SITE_ORIGIN, words } from "../sources/posts";
 import { searchPosts, type Hit, type SearchResult } from "../sources/posts-search";
-import { writing } from "@whois/chat-protocol/cards";
-import type { WritingRow } from "@whois/chat-protocol/cards/writing";
+import { entries } from "@whois/chat-protocol/cards";
+import type { EntryRow } from "@whois/chat-protocol/cards/entries";
 
 /** The longest query the tool searches with. */
 const MAX_QUERY = 80;
@@ -60,11 +60,12 @@ const forModel = (h: Hit) => ({
 	...(h.passage ? { passage: { section: h.passage.heading ?? "Intro", text: h.passage.text } } : {}),
 });
 
-/** A post as a row of the writing card: its title, month and link, and
+/** A post as a row of the entries card: its title, month and link, and
  *  with `at`, a line of one passage (and the sentence after it), linked to
  *  that section. */
-export const postRow = (e: PostEntry, at?: { passage: Passage; text: string; next?: string }): WritingRow => ({
+export const postRow = (e: PostEntry, at?: { passage: Passage; text: string; next?: string }): EntryRow & { href: string; date: string } => ({
 	title: e.title,
+	lead: monthYear(e.date),
 	date: e.date,
 	href: at ? passageUrl(e, at.passage) : postUrl(e),
 	...(e.kind === "txt" ? { slug: e.slug } : {}),
@@ -150,7 +151,6 @@ const input = z
 export const posts = defineCapability({
 	name: "posts",
 	topic: "what he's written",
-	hint: "what I've written and the demos I've made",
 	tree: { name: "writing", emoji: "✍️", brief: "posts, essays, most read" },
 	description:
 		"Searches Tristan's own posts (written pieces at /txt) and demos (interactive experiments at /demo) on his site. Call it for \"what have you written about…\", \"do you have a post on…\", \"any demos?\", \"show me a demo\", \"your latest post\" or \"what did you write recently?\". Returns each match's slug, title, kind, number (\"txt / 005\"), date, one-line description and the passage of it that matched best, word for word: say nothing about a post beyond them, and for more of what one says (\"what's it about?\", \"how does it work?\") call writing with its slug in posts. No matches means nothing he's written is about that: say so, and don't offer unrelated posts.",
@@ -205,7 +205,7 @@ export const posts = defineCapability({
 	toText: (r) => postsText(r),
 	// The posts as the writing card, a row each; none found is said in words,
 	// with where everything is.
-	toWidget: (r) => (r && r.hits.length ? writing.make({ name: "posts", title: cardTitle(r), rows: r.hits.map((h) => postRow(h.entry)) }) : null),
+	toWidget: (r) => (r && r.hits.length ? entries.make({ name: "posts", title: cardTitle(r), rows: r.hits.map((h) => postRow(h.entry)) }) : null),
 	suggestions: [{ id: "posts.latest", label: "what have you written lately?", input: { sort: "newest", limit: 3 } }],
 	// Free like a suggestion, offered as follow-ups: "show me a demo" (the
 	// newest), and "what have you written about developer tools?" for a

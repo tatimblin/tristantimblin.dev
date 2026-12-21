@@ -101,7 +101,6 @@ export const musicWrappedCap = defineCapability({
 	name: "music_wrapped",
 	partOf: "now_playing",
 	topic: "what he's listened to",
-	hint: "what I listened to in a year",
 	description:
 		"A year of Tristan's Spotify listening, like Spotify Wrapped: minutes, plays, distinct artists, his top 5 artists and songs, the top album and the share after midnight. complete is false when his history starts after Jan 1 of the year: the figures then cover only from..through, and historyStart says where it starts: say from when it counts, never the whole year.",
 	input: (today: string) => z.object({ year: yearField(today, "The year") }).strict(),
@@ -274,7 +273,6 @@ export const musicStatsCap = defineCapability({
 	name: "music_stats",
 	partOf: "now_playing",
 	topic: "what he's listened to",
-	hint: "what I've listened to",
 	description:
 		"Tristan's most played artists, songs or albums, or his plays and minutes, over a year, a month of a year, or all time. complete is false when the history starts after the period does: say from when it counts.",
 	input: (today: string) =>
@@ -557,7 +555,6 @@ export const musicMomentsCap = defineCapability({
 	name: "music_moments",
 	partOf: "now_playing",
 	topic: "what he's listened to",
-	hint: "my year in music",
 	description:
 		"The moments of a year of Tristan's Spotify listening: discoveries (artists first heard that year, with 5+ plays), streaks (the most days in a row he played an artist), obsession (the week one song took the biggest share of his plays), comebacks (artists back after 180+ days away) and late_night (the share of minutes from midnight to 5am, and his peak hour). Ask for the kinds the question is about. complete is false when his history starts after Jan 1: then the figures count from historyStart, and discoveries and comebacks can't be told.",
 	input: (today: string) =>

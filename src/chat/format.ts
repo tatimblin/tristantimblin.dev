@@ -2,6 +2,7 @@
 // unit tested without a browser.
 
 import type { ToolEvent } from "@whois/chat-protocol/events";
+import { isHttpsUrl } from "@whois/chat-protocol/url";
 
 /** The line that shows a tool ran: "▸ rides(view: by_day)". */
 export function toolLine(e: Pick<ToolEvent, "name" | "args">): string {
@@ -16,15 +17,11 @@ export function toolLine(e: Pick<ToolEvent, "name" | "args">): string {
  *  into the words after it. */
 export const sentences = (parts: string[]) => parts.map((w) => (/[.!?…]["'”’)\]]*$/.test(w) ? w : `${w}.`)).join(" ");
 
-/** Only absolute https links are drawn. */
-export const safeHref = (href: string | undefined) => {
-	if (!href) return undefined;
-	try {
-		return new URL(href).protocol === "https:" ? href : undefined;
-	} catch {
-		return undefined;
-	}
-};
+/** Only absolute https links are drawn: the protocol's rule. */
+export const safeHref = (href: string | undefined) => (isHttpsUrl(href) ? href : undefined);
+
+/** A link to this site (a post, a demo): it opens in the same tab. */
+export const onSite = (href: string) => /^https:\/\/(?:www\.)?tristantimblin\.dev(?:[/?#]|$)/.test(href);
 
 /** `text` as the words and spaces it's typed in, so a paragraph appears a
  *  word at a time: "I rode 4 mi" → ["I", " ", "rode", " ", "4", " ", "mi"]. */

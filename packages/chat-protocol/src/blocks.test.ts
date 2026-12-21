@@ -28,11 +28,10 @@ describe("protocol v2's repeated ids", () => {
 		const w = { type: "widget", id: "w1", kind: "stat", v: 1, text: "rides" } as const;
 		expect(ops({ ...w, status: "ready", data: {} }, { ...w, status: "ready", data: {} })).toEqual(["add", "replace"]);
 	});
-	test("suggest, heading and doodle replace too", () => {
+	test("suggest and heading replace too", () => {
 		const s: AskEvent = { type: "suggest", id: "s1", items: [] };
 		const h: AskEvent = { type: "heading", id: "h1", runs: [{ text: "x" }] };
-		const d: AskEvent = { type: "doodle", id: "d1", target: "w1", sticker: "wheel" };
-		expect(ops(s, s, h, h, d, d)).toEqual(["add", "replace", "add", "replace", "add", "replace"]);
+		expect(ops(s, s, h, h)).toEqual(["add", "replace", "add", "replace"]);
 	});
 	test("an id belongs to the type that used it first", () => {
 		expect(ops({ type: "text", id: "x1", delta: "a" }, { type: "heading", id: "x1", runs: [{ text: "b" }] })).toEqual(["add", "skip"]);

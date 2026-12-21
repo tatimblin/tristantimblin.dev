@@ -43,14 +43,8 @@ export class Live extends DurableObject {
 		return new Response(null, { status: 101, webSocket: client });
 	}
 
-	/** Pages only listen: anything they send is ignored. */
+	/** Pages only listen: anything they send is ignored. A page's close
+	 *  needs no handler: the runtime answers it (compat date ≥ 2026-04-07,
+	 *  web_socket_auto_reply_to_close). */
 	async webSocketMessage(): Promise<void> {}
-
-	async webSocketClose(ws: WebSocket, code: number): Promise<void> {
-		try {
-			ws.close(code === 1005 ? 1000 : code, "bye");
-		} catch {
-			// already closed
-		}
-	}
 }

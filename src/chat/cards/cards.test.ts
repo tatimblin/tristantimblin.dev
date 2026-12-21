@@ -156,12 +156,18 @@ describe("tally@1", () => {
 	});
 });
 
-test("writing@1: a row's lead, when set, takes its month's place", () => {
-	const els = (renderWidget(event("writing@1", VARIANTS["writing@1"].mostRead)) as unknown as FakeElement).all();
+test("entries@1 for posts: the lead as given; a post opens in the tray, a demo on the site in the same tab, a place elsewhere in a new tab", () => {
+	const all = (d: unknown) => (renderWidget(event("entries@1", d)) as unknown as FakeElement).all();
+	const els = all(VARIANTS["entries@1"].mostRead);
 	const leads = els.filter((e) => (e.getAttribute("class") ?? "").includes("chat-entries__lead")).map((e) => e.textContent);
-	expect(leads).toEqual(["30 reads", "under 10"]);
-	const plain = (renderWidget(event("writing@1", FIXTURES["writing@1"].minimal)) as unknown as FakeElement).all();
-	expect(plain.filter((e) => (e.getAttribute("class") ?? "").includes("chat-entries__lead")).map((e) => e.textContent)).toEqual(["Sep 2026"]);
+	expect(leads).toEqual(["30 reads", "a few reads"]);
+	const links = els.filter((e) => e.tagName === "a");
+	expect(links.map((a) => a.getAttribute("href"))).toEqual(["/txt/no-honey-we-have-a-dashboard-at-home/", "https://tristantimblin.dev/demo/trie-autocomplete/"]);
+	expect(links.map((a) => a.getAttribute("target"))).toEqual([null, null]);
+	const demo = all(VARIANTS["entries@1"].demo).find((e) => e.tagName === "a")!;
+	expect(demo.getAttribute("target")).toBeNull();
+	const place = all({ title: "eating", rows: [{ title: "Quispe", href: "https://quispe.es/" }] }).find((e) => e.tagName === "a")!;
+	expect(place.getAttribute("target")).toBe("_blank");
 });
 
 describe("series@1 and body@1", () => {

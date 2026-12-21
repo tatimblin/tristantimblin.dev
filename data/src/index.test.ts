@@ -43,8 +43,8 @@ describe("tool lookup", () => {
 	});
 
 	test("real tools still resolve on both paths", async () => {
-		expect(await worker().call("hevy", "status")).toBeDefined();
-		expect((await worker().fetch(new Request("https://data.test/v1/hevy/status"))).status).toBe(200);
+		expect(await worker().call("hevy", "muscles")).toBeDefined();
+		expect((await worker().fetch(new Request("https://data.test/v1/hevy/muscles"))).status).toBe(200);
 	});
 });
 

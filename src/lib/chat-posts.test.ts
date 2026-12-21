@@ -37,6 +37,7 @@ describe("plainText", () => {
 			"![alt text](./images/a.webp \"a title\")",
 			"",
 			"| a | table |",
+			"| - | ----- |",
 			"",
 			"> A quote",
 			"- a list item",
@@ -46,7 +47,7 @@ describe("plainText", () => {
 		const { headings, blocks } = plainText(body);
 		expect(headings).toEqual([{ text: "The workbench", anchor: "the-workbench" }]);
 		expect(blocks).toEqual([
-			{ text: "First bold and em with a link and code. Same paragraph, tagged ." },
+			{ text: "First bold and em with a link and code. Same paragraph, tagged." },
 			{ heading: headings[0], text: "A quote", quoted: true },
 			{ heading: headings[0], text: "a list item" },
 		]);

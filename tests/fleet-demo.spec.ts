@@ -13,8 +13,7 @@ import { test, expect, type FrameLocator, type Page } from "./fixtures/test";
  *  3. A COMMAND THAT DISPATCHES NOWHERE. Palette → extension host → simulator →
  *     notification crosses workers; a break leaves a palette that does nothing.
  *
- * Chromium only (playwright.config.ts's firefox project is an include list); don't
- * add this to it. The embed and its bundle-size guard live in tatimblin/vscode-fleet;
+ * Chromium only. The embed and its bundle-size guard live in tatimblin/vscode-fleet;
  * this checks that the site serves and boots it.
  */
 

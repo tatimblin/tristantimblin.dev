@@ -4,7 +4,7 @@
  * (rules.test.ts).
  */
 import { FIGURE_GROUPS, PLAN_DAYS } from "@whois/domain/hevy";
-import { addDays, mondayOf, TIME_ZONE } from "@whois/domain/time";
+import { addDays, localDate, mondayOf } from "@whois/domain/time";
 import type { HevySet, HevyTemplate, HevyWorkout } from "./api";
 
 /** A set as a workout gives it (`type`) or as /exercise_history does (`set_type`). */
@@ -41,21 +41,6 @@ const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 // and nothing once it is HEAT_WINDOW_DAYS old (by then it is under 1%).
 export const HEAT_WINDOW_DAYS = 21;
 export const HEAT_HALF_LIFE_DAYS = 3;
-
-// Days are bucketed in the owner's time zone: a 9 PM Pacific workout is
-// tomorrow in UTC, and the chart would put it in the wrong day. en-CA formats
-// as YYYY-MM-DD. One formatter for every call (not @whois/domain's localDate,
-// which builds one per call and takes a Date): this runs for every workout on
-// every one of the chart's days.
-const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", {
-	timeZone: TIME_ZONE,
-	year: "numeric",
-	month: "2-digit",
-	day: "2-digit",
-});
-
-/** "2026-12-02" for an instant, in TIME_ZONE. */
-export const localDate = (iso: string) => LOCAL_DATE.format(new Date(iso));
 
 /** Whole days from `from` to `to`, both "YYYY-MM-DD". */
 export const daysBetween = (from: string, to: string) =>

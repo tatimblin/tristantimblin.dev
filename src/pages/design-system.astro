@@ -62,9 +62,9 @@ import Knob from "@whois/design-system/Knob";
 import ThemePage from "@whois/design-system/ThemePage";
 import { PRESET_NAMES, PRESETS } from "@whois/chat-protocol/theme";
 import { articlePath } from "../chat/sheet";
+import { onSite } from "../chat/format";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import { tallyFigures, tallyWindow, unitFor } from "@whois/chat-protocol/cards/tally";
-import { mediumDate, monthYear } from "@whois/chat-protocol/format";
 import { ART_PX, clock, position } from "../chat/cards/track";
 import { historyLine } from "@whois/chat-protocol/cards/track";
 import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
@@ -218,10 +218,9 @@ const chatTwins = [
 	},
 	{ key: "list-code-projects", kind: "list@1", data: VARIANTS["list@1"].codeProjects },
 	{ key: "list-empty", kind: "list@1", data: FIXTURES["list@1"].minimal },
-	{ key: "quote-line", kind: "quote@2", data: FIXTURES["quote@2"].full },
-	{ key: "writing-lines", kind: "writing@1", data: FIXTURES["writing@1"].full },
-	{ key: "writing-demo", kind: "writing@1", data: FIXTURES["writing@1"].minimal },
-	{ key: "writing-reads", kind: "writing@1", data: VARIANTS["writing@1"].mostRead },
+	{ key: "entries-posts", kind: "entries@1", data: VARIANTS["entries@1"].posts },
+	{ key: "entries-demo", kind: "entries@1", data: VARIANTS["entries@1"].demo },
+	{ key: "entries-reads", kind: "entries@1", data: VARIANTS["entries@1"].mostRead },
 	{ key: "entries-places", kind: "entries@1", data: FIXTURES["entries@1"].full },
 	{ key: "entries-minimal", kind: "entries@1", data: FIXTURES["entries@1"].minimal },
 ];
@@ -857,7 +856,7 @@ const faces = [
 				mono voice on the header fill (<code>--panel-header-bg</code>), cut off by the same dashed edge, with the <code>meta</code> slot on the right — Card and Widget both render it, and so can a page by hand. <code>squeeze="title"</code> leaves the meta unclipped and ellipsises the title
 				instead. <code>chrome={"{false}"}</code> is no frame, fill or clip at all;
 				<code>clip={"{false}"}</code> keeps the frame and the fill but lets content overhang
-				the edge (a sticker on the corner), and lets a long title wrap.
+				the edge, and lets a long title wrap.
 				<code>CardBody stack</code> stacks the body's children a small step apart outside
 				a widget grid.
 			</p>
@@ -1488,18 +1487,11 @@ assertions:
 							<div data-from="astro">
 								<Card as="figure" headerAs="figcaption" title={d.title} clip={false} class="chat-widget">
 									<CardBody stack>
-										{t.kind === "quote@2" ? (
-											<Blockquote>
-												<Body>{d.text}</Body>
-												<Mono as="footer">
-													<Anchor href={articlePath(d) ?? d.href}>{`${d.post} · ${mediumDate(d.date)}`}</Anchor>
-												</Mono>
-											</Blockquote>
-										) : t.kind === "writing@1" || t.kind === "entries@1" ? (
+										{t.kind === "entries@1" ? (
 											<ol class="chat-entries">
 												{d.rows.map((r: any) => {
-													const newTab = t.kind === "entries@1";
-													const lead = t.kind === "writing@1" ? (r.lead ?? monthYear(r.date)) : (r.lead ?? "");
+													const newTab = r.href && !onSite(r.href);
+													const lead = r.lead ?? "";
 													const tray = r.slug && articlePath({ slug: r.slug, anchor: r.anchor, text: r.line });
 													return (
 														<li class="chat-entries__row">
@@ -1644,7 +1636,7 @@ assertions:
 										) : (
 											<Figure unit={d.unit} href={d.href} newTab>{d.display}</Figure>
 										)}
-										{d.items?.length && t.kind !== "list@1" && t.kind !== "quote@2" ? <Stats items={d.items} /> : null}
+										{d.items?.length && t.kind !== "list@1" ? <Stats items={d.items} /> : null}
 										{d.lists?.flatMap((l: WrappedList) => [
 											<Mono as="p" variant="text" size={1} tone="secondary">{l.label}</Mono>,
 											<Readout items={l.rows} empty="none" />,

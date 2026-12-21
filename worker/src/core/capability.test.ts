@@ -274,8 +274,6 @@ describe("dispatch", () => {
 			"bay wheels · November 2026",
 			"bay wheels · October 2026",
 		]);
-		// Still one sticker per answer.
-		expect(ev.filter((e) => e.type === "doodle")).toHaveLength(1);
 	});
 	test("view by_day shows the last 7 days as a list", async () => {
 		const model = calling({ name: "stats", input: { source: "rides", metric: "miles", by: "day" } });
@@ -331,7 +329,7 @@ describe("suggestions", () => {
 		for (const c of REGISTRY.capabilities) for (const id of c.next ?? []) expect(REGISTRY.suggestions.some((s) => s.id === id)).toBe(true);
 	});
 	test("a registry with a next id that doesn't resolve, or a duplicate id, won't load", () => {
-		const base = { topic: "t", hint: "h", tree: { name: "t", emoji: "•", brief: "b" }, description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const base = { topic: "t", tree: { name: "t", emoji: "•", brief: "b" }, description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
 		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: [{ id: "a.x", label: "a?", input: {} }], next: ["nope"] })])).toThrow();
 		expect(() =>
 			defineRegistry([
@@ -341,7 +339,7 @@ describe("suggestions", () => {
 		).toThrow();
 	});
 	test("a second tool for a topic (partOf): no suggestion needed, not a topic of its own, a follow-up target", () => {
-		const base = { topic: "t", hint: "h", tree: { name: "t", emoji: "•", brief: "b" }, description: "d", trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const base = { topic: "t", tree: { name: "t", emoji: "•", brief: "b" }, description: "d", trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
 		const read = defineCapability({
 			...base,
 			name: "read",
@@ -373,7 +371,6 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 	const coffee = defineCapability({
 		name: "coffee",
 		topic: "his coffee",
-		hint: "how many coffees I've had",
 		tree: { name: "coffee", emoji: "☕", brief: "cups today" },
 		description: "How many coffees Tristan has had today.",
 		input: z.object({ size: z.enum(["cup", "pot"]).default("cup") }).strict(),
@@ -384,7 +381,6 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 		facts: (n) => (n === null ? [] : [n]),
 		toText: (n, { size }) => `I've had ${n} ${size}s today.`,
 		toWidget: (n) => (n === null ? null : stat.make({ name: "coffee", title: "coffee · today", value: n, display: String(n) })),
-		sticker: "mug",
 		suggestions: [{ id: "coffee.today", label: "how much coffee?", input: {} }],
 		next: ["coffee.today"],
 	});
@@ -395,11 +391,10 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 	const heading = open.find((e) => e.type === "heading") as HeadingEvent;
 	expect(heading.runs.map((r) => r.text).join("")).toBe("Hi, I'm an uploaded copy of Tristan. So far I know one thing about him: his coffee.");
 	const ev = await all(ask("How much coffee", src, { today: TODAY, registry: reg }));
-	expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
-	expect(ev[5]).toMatchObject({ delta: "I've had 3 cups today." });
+	expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "text", "suggest", "done"]);
+	expect(ev[4]).toMatchObject({ delta: "I've had 3 cups today." });
 	// Its one question asked, only help is left to offer.
-	expect(ev[6]).toMatchObject({ items: [{ id: "help" }] });
-	expect(ev[4]).toMatchObject({ sticker: "mug" });
+	expect(ev[5]).toMatchObject({ items: [{ id: "help" }] });
 	const help = await all(ask("help", src, { today: TODAY, registry: reg }));
 	expect(help.find((e) => e.type === "text")).toMatchObject({ delta: HELP_TEXT });
 	expect(help.find((e) => e.type === "widget")).toMatchObject({
@@ -465,7 +460,7 @@ describe("the topics tree (help and the shrug)", () => {
 	});
 
 	test("a registry won't load with a topic missing its line, or a line that isn't one word", () => {
-		const base = { topic: "t", hint: "h", description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
+		const base = { topic: "t", description: "d", input: z.object({}).strict(), trust: "own" as const, sources: [], run: () => 1, toModel: () => 1, facts: () => [], toText: () => "", toWidget: () => null };
 		const sug = [{ id: "a.x", label: "a?", input: {} }];
 		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: sug })])).toThrow("no tree line");
 		expect(() => defineRegistry([defineCapability({ ...base, name: "a", suggestions: sug, tree: { name: "two words", emoji: "•", brief: "b" } })])).toThrow("one word");

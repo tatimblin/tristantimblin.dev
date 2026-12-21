@@ -93,16 +93,22 @@ export function turnRecord(q: string, rounds: TranscriptRound[], a: string): Tra
 	return cleanDeep({ q: q.slice(0, 200), rounds: kept, a: cleanLine(a, { collapse: true, max: MAX_ANSWER }) }, cleanLine);
 }
 
-export const b64url = (buf: ArrayBuffer) =>
-	btoa(String.fromCharCode(...new Uint8Array(buf)))
-		.replace(/\+/g, "-")
-		.replace(/\//g, "_")
-		.replace(/=+$/, "");
+// The TC39 base64 methods (workerd and Bun have them); TypeScript types
+// them from 6.0's lib.esnext.typedarrays.
+declare global {
+	interface Uint8Array {
+		toBase64(options?: { alphabet?: "base64" | "base64url"; omitPadding?: boolean }): string;
+	}
+	interface Uint8ArrayConstructor {
+		fromBase64(s: string, options?: { alphabet?: "base64" | "base64url"; lastChunkHandling?: "loose" | "strict" | "stop-before-partial" }): Uint8Array<ArrayBuffer>;
+	}
+}
 
-function unb64url(s: string): Uint8Array<ArrayBuffer> | null {
+export const b64url = (buf: ArrayBuffer) => new Uint8Array(buf).toBase64({ alphabet: "base64url", omitPadding: true });
+
+export function unb64url(s: string): Uint8Array<ArrayBuffer> | null {
 	try {
-		const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4));
-		return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+		return Uint8Array.fromBase64(s, { alphabet: "base64url" });
 	} catch {
 		return null;
 	}

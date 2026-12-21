@@ -3,7 +3,7 @@
 // asks `stats(readers)` and `list(readers)`; its input, `{ view, period,
 // limit }`, has three views on generic cards: a count
 // (figured as counts.ts figures one, drawn as stat@1, the styled count card),
-// the trend (series@1, a line by day, week or month) and the most-read posts (writing@1, the posts card, the reads in the
+// the trend (series@1, a line by day, week or month) and the most-read posts (entries@1, the posts card, the reads in the
 // month's place). Part of the posts topic, so the opening doesn't change.
 //
 // Every window ends on the last day counted (the nightly read, yesterday):
@@ -11,11 +11,10 @@
 
 import { z } from "zod";
 import { askedBy, defineCapability, none, type None, type ToolContext } from "../core/capability";
-import { PERIOD_LABEL, periodRange, type Period as Shared } from "@whois/domain/time";
+import { daysBetween, PERIOD_LABEL, periodRange, type Period as Shared } from "@whois/domain/time";
 import { count, shortDate } from "@whois/chat-protocol/format";
-import { series, stat, writing } from "@whois/chat-protocol/cards";
+import { entries, series, stat } from "@whois/chat-protocol/cards";
 import { deltaWords } from "@whois/chat-protocol/cards/tally";
-import { MAX_WRITING_ROWS, type WritingRow } from "@whois/chat-protocol/cards/writing";
 import type { PageviewsTrend } from "@whois/domain/pageviews-tools";
 import { postsIndex } from "../sources/posts";
 import { pageviewsTop, pageviewsTrend } from "../sources/pageviews";
@@ -31,11 +30,12 @@ type Period = (typeof PERIODS)[number];
 /** Below this a page's reads are noise (src/lib/pageviews.ts MIN_SHOWN): not said. */
 const MIN_SHOWN = 10;
 
+/** The most posts the most-read view shows. */
+const MAX_TOP = 5;
+
 const NOTE =
 	"GoatCounter's visitors: people counted once a day by its script in a real browser (not bots), so one person on two days counts twice. Read once a day; every window ends on the last day counted.";
 
-const DAY_MS = 864e5;
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
 const plural = (n: number, one: string, other: string) => `${count(n)} ${n === 1 ? one : other}`;
 
 /** The span a period names, a rolling one ending on the last day counted. */
@@ -51,7 +51,7 @@ type Span = ReturnType<typeof spanOf>;
  *  first day) or month (its 1st). */
 const points = (t: PageviewsTrend) => t.series.map((p) => ({ x: "date" in p ? p.date : "week" in p ? p.week : `${p.month}-01`, y: p.visitors }));
 
-type Top = { view: "top"; label: string; rows: (WritingRow & { reads: number })[]; through: string };
+type Top = { view: "top"; label: string; rows: (ReturnType<typeof postRow> & { reads: number })[]; through: string };
 type Trend = { view: "trend"; label: string; by: PageviewsTrend["by"]; from: string; through: string; total: number; points: { x: string; y: number }[]; first: string };
 type Count = { view: "count" } & Exclude<Counted, None>;
 export type ReadersResult = Top | Trend | Count | None;
@@ -131,7 +131,7 @@ async function top(period: Period, limit: number, through: string, ctx: ToolCont
 			const e = byUrl.get(p.path);
 			return e ? [{ ...postRow(e), lead: p.reads >= MIN_SHOWN ? plural(p.reads, "read", "reads") : "a few reads", reads: p.reads }] : [];
 		})
-		.slice(0, Math.min(limit, MAX_WRITING_ROWS));
+		.slice(0, Math.min(limit, MAX_TOP));
 	if (!rows.length) return none(`Nothing's been read in ${label}.`, "No card: no post or demo has a read in the window.", [through]);
 	return { view: "top", label, rows, through };
 }
@@ -220,7 +220,7 @@ function toWidget(r: ReadersResult) {
 			});
 		}
 		case "top":
-			return writing.make({ name: "pageviews", title: `readers · most read, ${r.label}`, rows: r.rows.map(({ reads: _, ...row }) => row) });
+			return entries.make({ name: "pageviews", title: `readers · most read, ${r.label}`, rows: r.rows.map(({ reads: _, ...row }) => row) });
 	}
 }
 
@@ -235,9 +235,8 @@ export const readersCap = defineCapability({
 	name: "readers",
 	partOf: "posts",
 	topic: "who reads his site",
-	hint: "how many people read my site",
 	description: "How many people read Tristan's site (GoatCounter visitors a day, since he started counting): a total over a period, the visitors over it as a line, or his most-read posts and demos over it.",
-	input: z.object({ view: z.enum(VIEWS).default("count"), period: z.enum(PERIODS).default("last_30_days"), limit: z.number().int().min(1).max(MAX_WRITING_ROWS).default(3) }).strict(),
+	input: z.object({ view: z.enum(VIEWS).default("count"), period: z.enum(PERIODS).default("last_30_days"), limit: z.number().int().min(1).max(MAX_TOP).default(3) }).strict(),
 	// Its views are `stats` (count, trend) and `list` (top).
 	tool: false,
 	verbs: {
@@ -252,7 +251,7 @@ export const readersCap = defineCapability({
 			answers: "his most-read posts and demos",
 			example: "what are your most read posts?",
 			takes: { sort: ["top"], period: PERIODS },
-			in: ({ period, limit }) => ({ view: "top" as const, period: (period ?? "last_30_days") as Period, limit: Math.min(limit ?? 3, MAX_WRITING_ROWS) }),
+			in: ({ period, limit }) => ({ view: "top" as const, period: (period ?? "last_30_days") as Period, limit: Math.min(limit ?? 3, MAX_TOP) }),
 			out: (q) => (q.view === "top" ? { sort: "top", period: q.period, limit: q.limit } : null),
 		},
 	},

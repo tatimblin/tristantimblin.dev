@@ -1,4 +1,4 @@
-// Showing Tristan's posts as one card (writing@1): the third tool of the
+// Showing Tristan's posts as one card (entries@1): the third tool of the
 // posts topic (`partOf`). The model picks up to five posts, each by slug,
 // each with or without a line of it, and they become one card: a row a
 // post, its title and month, and the line (with the sentence after it)
@@ -31,7 +31,7 @@ import { postsIndex, postUrl } from "../sources/posts";
 import type { WritingResult } from "../sources/posts-search";
 import { matchQuote } from "../sources/posts-quote";
 import { POSTS_HOME, postRow } from "./posts";
-import { writing as writingCard } from "@whois/chat-protocol/cards";
+import { entries } from "@whois/chat-protocol/cards";
 import { INTRO, sectionOf, TXT_SLUGS } from "./writing";
 
 /** The most rows a call shows. */
@@ -103,7 +103,6 @@ export const quote = defineCapability({
 	name: "quote",
 	partOf: "posts",
 	topic: "what he's written",
-	hint: "what I've written",
 	description:
 		"Shows up to five of Tristan's posts as one card, each a row with the post's title, month and a link, and optionally a line of it (its own words, with the sentence after). Pass each post's slug, and for a line, its exact words (one unbroken run of at least five words, no ellipsis inside, never someone else's words the post quotes), only from a post writing read. A post without a line needs no reading: use it for posts named from the contents list (\"your oldest post\", \"what did you write in 2023?\"). A line that isn't the post's own words comes back as an error with the reason: fix it and call again. Then write one short line of your own, with no quotation marks: the card is the quote. For another line of a post read in an earlier turn (kept abbreviated), call writing with it again first.",
 	input,
@@ -165,7 +164,7 @@ export const quote = defineCapability({
 		r && r.quotes.length
 			? r.quotes.map((q) => (q.line ? `In "${q.entry.title}" I wrote: "${q.line.text}"` : `"${q.entry.title}" (${longDate(q.entry.date)}).`)).join(" ")
 			: "I can't reach my posts right now.",
-	toWidget: (r) => (r && r.quotes.length ? writingCard.make({ name: "posts", title: "writing", rows: r.quotes.map((q) => postRow(q.entry, q.line)) }) : null),
+	toWidget: (r) => (r && r.quotes.length ? entries.make({ name: "posts", title: "writing", rows: r.quotes.map((q) => postRow(q.entry, q.line)) }) : null),
 	suggestions: [],
 	followups: () => ["posts.latest"],
 });

@@ -95,10 +95,6 @@ describe("set_theme", () => {
 		expect(p.text).toBe("Prompt: lean.");
 		expect(p.widgets[0]!.data).toMatchObject({ theme: DEFAULT_THEME, shared: false, only: "prompt" });
 	});
-	test("configure_prompt is gone: its stored calls replay as set_theme's", () => {
-		expect(REGISTRY.tools(TODAY).map((t) => t.name)).not.toContain("configure_prompt");
-		expect(REGISTRY.toolUse({ name: "configure_prompt", input: { style: "rainbow" }, id: "x" })).toEqual(REGISTRY.toolUse({ name: "set_theme", input: { preset: "keep", prompt: "rainbow" }, id: "x" }));
-	});
 	test("a custom palette that doesn't fit says why, for the model", () => {
 		expect(REGISTRY.use("set_theme", { preset: "custom", name: "x" }, TODAY)).toMatchObject({ error: expect.stringContaining("custom needs a name") });
 		expect(REGISTRY.use("set_theme", { ...LATTE, paper: "red" }, TODAY)).toMatchObject({ error: expect.stringMatching(/^paper: /) });

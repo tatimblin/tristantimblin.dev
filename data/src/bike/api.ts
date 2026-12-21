@@ -48,7 +48,7 @@ export interface Grant {
 /** The refresh grant (MobileAuthService.getAccessToken): exchange the stored
  *  refresh token, store the rotated one, return the access token. */
 export async function grant(f: Fetch, tokens: Tokens, creds: { basic: string; headers: Record<string, string> }): Promise<Grant> {
-	const { result, rotated } = await rotate(tokens, REFRESH_KEY, "from a fresh capture (the bike-handoff workflow)", async (refresh) => {
+	const { result, rotated } = await rotate(tokens, REFRESH_KEY, "from a fresh Lyft app capture (data/README.md)", async (refresh) => {
 		const res = await f(TOKEN_URL, {
 			method: "POST",
 			headers: { authorization: `Basic ${creds.basic}`, "content-type": "application/x-www-form-urlencoded", ...creds.headers },

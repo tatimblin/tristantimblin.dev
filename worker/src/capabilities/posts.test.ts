@@ -6,7 +6,7 @@ import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader } from "../core/source";
 import type { PostEntry } from "@whois/domain/posts";
 import { postsIndex } from "../sources/posts";
-import { writing } from "@whois/chat-protocol/cards";
+import { entries } from "@whois/chat-protocol/cards";
 import { unknownNames, ungrounded } from "../ai/grounding";
 import { DEMO_QUESTION, parseTagQuestion, postsText, tagQuestion } from "./posts";
 import { rideStub } from "../../test-support/data-stub";
@@ -39,7 +39,7 @@ const loader = (index: PostEntry[] | string = FIXTURE) =>
 const ctx = (index?: PostEntry[] | string) => ({ load: loader(index), today: TODAY });
 
 const run = async (input: Record<string, unknown>, index?: PostEntry[] | string) => REGISTRY.run(REGISTRY.call("posts", input, TODAY)!, ctx(index));
-const rows = (o: Awaited<ReturnType<typeof run>>) => writing.schema.parse(o.widgets[0]!.data);
+const rows = (o: Awaited<ReturnType<typeof run>>) => entries.schema.parse(o.widgets[0]!.data);
 
 describe("posts", () => {
 	test("a topic: the matches, best first, as the writing card, a row a post linking it", async () => {
@@ -48,7 +48,7 @@ describe("posts", () => {
 		expect(o.text).toBe('I\'ve written one thing about dashboards: "No Honey, We Have a Dashboard at Home" (May 22, 2023).');
 		const card = rows(o);
 		expect(card.title).toBe("writing · dashboards");
-		expect(card.rows).toEqual([{ title: "No Honey, We Have a Dashboard at Home", date: "2023-05-22", href: "https://tristantimblin.dev/txt/dash/", slug: "dash" }]);
+		expect(card.rows).toEqual([{ title: "No Honey, We Have a Dashboard at Home", lead: "May 2023", date: "2023-05-22", href: "https://tristantimblin.dev/txt/dash/", slug: "dash" }]);
 	});
 
 	test("what the model reads: the facts it may say, and the note not to say more", async () => {
@@ -105,7 +105,7 @@ describe("posts", () => {
 		const demo = await run({ kind: "demo", sort: "newest", limit: 1 });
 		expect(demo.text).toBe('My latest demo is "Sutro" (September 26, 2026).');
 		// A demo's row has no slug: it opens the demo's page, not the tray.
-		expect(rows(demo)).toEqual({ name: "posts", title: "demos · latest", rows: [{ title: "Sutro", date: "2026-09-26", href: "https://tristantimblin.dev/demo/sutro/" }] });
+		expect(rows(demo)).toEqual({ name: "posts", title: "demos · latest", rows: [{ title: "Sutro", lead: "Sep 2026", date: "2026-09-26", href: "https://tristantimblin.dev/demo/sutro/" }] });
 		expect((await run({ kind: "demo", sort: "newest", limit: 1 }, [FIXTURE[1]!])).text).toBe("I haven't put up any demos yet.");
 	});
 
@@ -170,7 +170,7 @@ describe("free questions and follow-ups", () => {
 
 	test("after a demo: the latest writing, its tag, the lifetime miles", async () => {
 		const ev = await answer("show me a demo");
-		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "writing", v: 1, data: { title: "demos · latest" } });
+		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "entries", v: 1, data: { title: "demos · latest" } });
 		expect(await after({ kind: "demo", sort: "newest", limit: 1 })).toEqual(["what have you written lately?", "what have you written about webgl?"]);
 		// After the latest: a tag, then a demo (the latest is what ran).
 		expect(await after({ sort: "newest", limit: 3 })).toEqual(["what have you written about webgl?", "show me a demo"]);
@@ -180,7 +180,7 @@ describe("free questions and follow-ups", () => {
 describe("the card", () => {
 	test("its text, one plain line", async () => {
 		const o = await run({ sort: "newest", limit: 3 });
-		expect(o.widgets[0]!.text).toBe("writing · latest: Sutro (Sep 2026, https://tristantimblin.dev/demo/sutro/); Asserting on Agent Behavior (Feb 2026, https://tristantimblin.dev/txt/agents/); Trie type-ahead (Nov 2023, https://tristantimblin.dev/demo/trie/)");
+		expect(o.widgets[0]!.text).toBe("writing · latest: Sutro (Sep 2026): (https://tristantimblin.dev/demo/sutro/); Asserting on Agent Behavior (Feb 2026): (https://tristantimblin.dev/txt/agents/); Trie type-ahead (Nov 2023): (https://tristantimblin.dev/demo/trie/)");
 	});
 });
 

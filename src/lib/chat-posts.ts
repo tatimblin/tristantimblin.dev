@@ -30,6 +30,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseFrontmatter } from "@astrojs/markdown-remark";
 import GithubSlugger from "github-slugger";
+import type { Nodes } from "mdast";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { mdxFromMarkdown } from "mdast-util-mdx";
+import { gfm } from "micromark-extension-gfm";
+import { mdxjs } from "micromark-extension-mdxjs";
 import { PostsIndex, type Passage, type PostEntry, type PostKind } from "@whois/domain/posts";
 import { demoHref, padNo, postHref, postPlaces } from "./blog";
 
@@ -50,21 +56,31 @@ function isoDay(v: unknown, where: string): string {
 }
 
 /** Inline markdown as plain text: links and emphasis to their words, code
- *  spans to their text, tags dropped, and struck-out words (`~~…~~`)
- *  dropped whole: the author crossed them out, so they aren't his to quote
- *  (the tray's highlight skips the page's <del> the same way). */
-export function inline(s: string): string {
-	return s
-		.replace(/~~[\s\S]*?~~/g, " ")
-		.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-		.replace(/\[([^\]]*)\]\[[^\]]*\]/g, "$1")
-		.replace(/<[^>]*>/g, " ")
-		.replace(/`([^`]*)`/g, "$1")
-		.replace(/(\*\*|__)(.+?)\1/g, "$2")
-		.replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,;:!?]|$)/g, "$1$2")
-		.replace(/\s+/g, " ")
-		.trim();
+ *  spans to their text, inline components to their words, and images,
+ *  expressions and struck-out words (`~~…~~`) dropped whole: the author
+ *  crossed them out, so they aren't his to quote (the tray's highlight skips
+ *  the page's <del> the same way). */
+export function inline(node: Nodes): string {
+	return phrasing(node).replace(/\s+/g, " ").trim();
+}
+
+function phrasing(node: Nodes): string {
+	switch (node.type) {
+		case "text":
+		case "inlineCode":
+			return node.value;
+		case "break":
+			return " ";
+		case "delete":
+		case "image":
+		case "imageReference":
+		case "footnoteReference":
+		case "mdxTextExpression":
+		case "html":
+			return " ";
+		default:
+			return "children" in node ? node.children.map((c) => phrasing(c as Nodes)).join("") : "";
+	}
 }
 
 /** A section heading as the site renders it: its text, and the id the
@@ -87,90 +103,56 @@ export interface Block {
 	by?: string;
 }
 
-/** A post's body as its headings and its prose, plain text, in order. MDX
- *  `import`/`export` lines, components (`<Sequence … />`, one line or many),
- *  fenced code, images, tables, HTML comments and markup are dropped; a
- *  paragraph, or a list item, is one block. Inline code keeps its words. */
+/** Prose-free nodes: MDX `import`/`export`, components (with whatever
+ *  they hold), expressions, fenced code, tables, rules and HTML. */
+const SKIP = new Set(["mdxjsEsm", "mdxJsxFlowElement", "mdxFlowExpression", "code", "table", "thematicBreak", "html", "definition", "footnoteDefinition"]);
+
+/** A block quote's attribution: a paragraph of `— Name`. */
+const BY = /^(?:—|–|--?)\s*(?=\S)/;
+
+/** A post's body as its headings and its prose, plain text, in order,
+ *  from the MDX parse (remark-mdx and GFM, as the site's pipeline reads
+ *  it). A paragraph, or a list item's paragraph, is one block; everything
+ *  in SKIP, and images, are dropped. Inline code keeps its words. */
 export function plainText(body: string): { headings: Heading[]; blocks: Block[] } {
 	const headings: Heading[] = [];
 	const blocks: Block[] = [];
 	const slugger = new GithubSlugger();
-	const lines = body.replace(/<!--[\s\S]*?-->/g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").split("\n");
-	let para: string[] = [];
-	// A block quote being read: where its blocks start, and its attribution.
-	let quote: { from: number; by?: string } | null = null;
-	const flush = () => {
-		const p = inline(para.join(" "));
-		const heading = headings.at(-1);
-		if (p) blocks.push({ ...(heading ? { heading } : {}), text: p, ...(quote ? { quoted: true as const } : {}) });
-		para = [];
-	};
-	/** The quote ends: its blocks take its attribution. */
-	const endQuote = () => {
-		if (!quote) return;
-		flush();
-		const by = quote.by;
-		if (by) for (const b of blocks.slice(quote.from)) b.by = by;
-		quote = null;
-	};
-	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i]!;
-		const t = line.trim();
-		// A block quote: someone else's words, in blocks of their own. A bare
-		// `>` breaks its paragraphs; a line of `— Name` is its attribution.
-		if (t.startsWith(">")) {
-			if (!quote) {
-				flush();
-				quote = { from: blocks.length };
-			}
-			const q = t.replace(/^>\s?/, "").trim();
-			if (!q) flush();
-			else if (/^(?:—|–|--?)\s*\S/.test(q)) {
-				flush();
-				quote.by = inline(q.replace(/^(?:—|–|--?)\s*/, ""));
-			} else para.push(q);
-			continue;
-		}
-		endQuote();
-		// Fenced code: skip to the closing fence.
-		const fence = /^(`{3,}|~{3,})/.exec(t);
-		if (fence) {
-			flush();
-			while (++i < lines.length && !lines[i]!.trim().startsWith(fence[1]!));
-			continue;
-		}
-		if (/^(import|export)\s/.test(t)) {
-			flush();
-			continue;
-		}
-		// A component, or block-level HTML: skip to where it closes.
-		const comp = /^<([A-Za-z][\w.]*)/.exec(t);
-		if (comp) {
-			flush();
-			const close = new RegExp(`(/>|</${comp[1]!.replace(".", "\\.")}>)\\s*$`);
-			while (!close.test(lines[i]!.trim()) && i + 1 < lines.length) i++;
-			continue;
-		}
-		const h = /^#{1,6}\s+(.*?)\s*#*$/.exec(t);
-		if (h) {
-			flush();
-			const text = inline(h[1]!);
+	const tree = fromMarkdown(body.replace(/<!--[\s\S]*?-->/g, ""), {
+		extensions: [mdxjs(), gfm()],
+		mdastExtensions: [mdxFromMarkdown(), gfmFromMarkdown()],
+	});
+	const walk = (node: Nodes, quoted: boolean) => {
+		if (SKIP.has(node.type)) return;
+		if (node.type === "heading") {
+			const text = inline(node);
 			// The slugger sees every heading, as the site's does, so a repeat
 			// numbers the same way.
 			if (text) headings.push({ text, anchor: slugger.slug(text) });
-			continue;
+			return;
 		}
-		// Images on their own line, tables, rules: no prose.
-		if (!t || /^!\[/.test(t) || /^\|/.test(t) || /^([-*_])(\s*\1){2,}$/.test(t)) {
-			flush();
-			continue;
+		if (node.type === "paragraph") {
+			const text = inline(node);
+			const heading = headings.at(-1);
+			if (text) blocks.push({ ...(heading ? { heading } : {}), text, ...(quoted ? { quoted: true as const } : {}) });
+			return;
 		}
-		// A list item starts a block of its own.
-		if (/^(?:[-*+]|\d+[.)])\s+/.test(t)) flush();
-		para.push(t.replace(/^(?:[-*+]|\d+[.)])\s+/, ""));
-	}
-	endQuote();
-	flush();
+		if (node.type === "blockquote") {
+			// Someone else's words, in blocks of their own; a last paragraph of
+			// `— Name` is their attribution.
+			const from = blocks.length;
+			for (const c of node.children) walk(c, true);
+			const last = blocks.at(-1);
+			if (blocks.length > from + 1 && last && BY.test(last.text)) {
+				blocks.pop();
+				const by = last.text.replace(BY, "");
+				for (const b of blocks.slice(from)) b.by = by;
+			}
+			return;
+		}
+		if ("children" in node) for (const c of node.children) walk(c as Nodes, quoted);
+	};
+	walk(tree, false);
 	return { headings, blocks };
 }
 

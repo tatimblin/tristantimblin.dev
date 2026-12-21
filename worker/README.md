@@ -2,15 +2,14 @@
 
 A Cloudflare Worker that answers questions about Tristan for the
 chat at [`/`](../src/pages/index.astro). It streams NDJSON events,
-protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `doodle`,
-`suggest`, `limit`, `error`, `state`, `note`, `done`; a `doodle` is one of
-Tristan's drawings, slapped on the widget its `target` names), from the shared core in `src/core/`. The zod schemas in
+protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `suggest`,
+`limit`, `error`, `state`, `note`, `done`), from the shared core in `src/core/`. The zod schemas in
 `@whois/chat-protocol` (`packages/chat-protocol`: the events, the blocks
 reducer, sanitizing and the card kinds, shared with the page) are the
 protocol, rules included.
 
 The capabilities, each one file in `src/capabilities/` (its tool,
-template sentence, card, suggestions and sticker), listed in
+template sentence, card and suggestions), listed in
 `src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
 the tool definitions, dispatch, suggestions, the opening's links and the
 system prompt's topics from them (each tool's own description says what it
@@ -105,8 +104,8 @@ call goes to the one that takes its values.
   sentences, from a post read this turn or earlier in the conversation; a
   quote that isn't is refused with the reason (an `is_error` result, the
   model may fix it: a turn that calls writing or quote has one more round).
-  Each becomes a `quote@2` card: the words, from the post's title and date,
-  its footer a real link to the passage. On the chat a click moves to the post
+  They draw as one `entries@1` card, a row a quote: the post, linked to the
+  passage, with the line. On the chat a click moves to the post
   as a sheet over the chat, the line highlighted (`src/chat/sheet.ts`);
   Back returns to the chat as it was left (`src/chat/page.ts`). Anything a
   reply puts in quotation marks must be in one source word for word, every
@@ -235,7 +234,7 @@ type (hotels, books):
    would ("where have you stayed in Lisbon?"), graded from its card
    (`cursiveAnswer`).
 5. Only if visitors should be offered it: a question in `QUESTIONS`, and
-   the `topic` and `hint` (which change the prompt and the opening, so
+   the `topic` (which changes the prompt and the opening, so
    update their pins as in "Adding a source" step 5).
 
 The card needs no change: a kind with something a row can't show (a cover

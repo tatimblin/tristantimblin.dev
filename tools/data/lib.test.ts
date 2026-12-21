@@ -95,20 +95,27 @@ describe("volo staleness", () => {
 	const at = (iso) => Date.parse(iso);
 	const stale = (built, now) => staleness(built, at(now), PULLS.volo.maxAgeMs(at(now)));
 
-	test("the last due run is the latest Wednesday or Thursday 13:47 UTC", () => {
-		// 2026-12-16 is a Wednesday.
-		expect(new Date(lastVoloRun(at("2026-12-16T14:00:00Z"))).toISOString()).toBe("2026-12-16T13:47:00.000Z");
-		expect(new Date(lastVoloRun(at("2026-12-16T13:00:00Z"))).toISOString()).toBe("2026-12-10T13:47:00.000Z");
-		expect(new Date(lastVoloRun(at("2026-12-17T14:00:00Z"))).toISOString()).toBe("2026-12-17T13:47:00.000Z");
-		expect(new Date(lastVoloRun(at("2026-12-22T14:00:00Z"))).toISOString()).toBe("2026-12-17T13:47:00.000Z");
+	test("the last due run is the latest Wednesday or Thursday 05:40 Pacific", () => {
+		const last = (now: string) => new Date(lastVoloRun(at(now))).toISOString();
+		// Winter (PST, UTC-8): 13:40 UTC. 2026-12-16 is a Wednesday.
+		expect(last("2026-12-16T14:00:00Z")).toBe("2026-12-16T13:40:00.000Z");
+		expect(last("2026-12-16T13:39:00Z")).toBe("2026-12-10T13:40:00.000Z");
+		expect(last("2026-12-17T14:00:00Z")).toBe("2026-12-17T13:40:00.000Z");
+		expect(last("2026-12-22T14:00:00Z")).toBe("2026-12-17T13:40:00.000Z");
+		// Summer (PDT, UTC-7): 12:40 UTC. 2026-07-15 is a Wednesday.
+		expect(last("2026-07-15T12:40:00Z")).toBe("2026-07-15T12:40:00.000Z");
+		expect(last("2026-07-15T12:39:00Z")).toBe("2026-07-09T12:40:00.000Z");
+		expect(last("2026-07-20T14:00:00Z")).toBe("2026-07-16T12:40:00.000Z");
+		// Just after Pacific midnight, the Pacific date (Thursday) decides, not UTC's (Friday).
+		expect(last("2026-07-17T06:59:00Z")).toBe("2026-07-16T12:40:00.000Z");
 	});
 
 	test("Friday to Tuesday, last Thursday's snapshot is fine; a missed run is not", () => {
-		const thursday = "2026-12-17T13:47:05Z";
+		const thursday = "2026-12-17T13:40:05Z";
 		for (const now of ["2026-12-18T14:00:00Z", "2026-12-20T14:00:00Z", "2026-12-22T14:00:00Z", "2026-12-23T13:00:00Z"]) expect(stale(thursday, now)).toBeNull();
 		// Wednesday's run is due by the nightly's 14:00: Thursday's is a failed run.
 		expect(stale(thursday, "2026-12-23T14:00:00Z")).toMatch(/built 144h ago/);
-		expect(stale("2026-12-23T13:47:05Z", "2026-12-23T14:00:00Z")).toBeNull();
+		expect(stale("2026-12-23T13:40:05Z", "2026-12-23T14:00:00Z")).toBeNull();
 		// Bike keeps its 26h.
 		expect(PULLS.bike.maxAgeMs).toBeUndefined();
 		expect(staleness(thursday, at("2026-12-18T16:00:00Z"))).toMatch(/built 26h ago/);

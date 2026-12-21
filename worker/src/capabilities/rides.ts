@@ -2,7 +2,7 @@
 // bike tools (src/sources/bike.ts): lifetime totals, a month, 7 days, the
 // best days. The figures are the tools'; this words them.
 
-import { addDays, isMonth, monthEnd, periodRange, prevMonth, type Period as Shared } from "@whois/domain/time";
+import { addDays, daysBetween, isMonth, monthEnd, periodRange, prevMonth, type Period as Shared } from "@whois/domain/time";
 import { z } from "zod";
 import { defineCapability, none, ToolRefusal, type None } from "../core/capability";
 import { count, dayRange, listOf, longDate, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
@@ -62,7 +62,7 @@ const bestInput = (key: string) => (key === "all" ? { view: "best" as const } : 
 const dayLabel = (d: { date: string; from?: string }) => (d.from ? dayRange(d.from, d.date) : shortDate(d.date));
 
 /** Days a week entry covers, both ends counted. */
-const spanDays = (d: { date: string; from?: string }) => (d.from ? (Date.parse(d.date) - Date.parse(d.from)) / 864e5 + 1 : 1);
+const spanDays = (d: { date: string; from?: string }) => (d.from ? daysBetween(d.from, d.date) + 1 : 1);
 
 /** Everything the rides tool answers with: the totals (of a log with
  *  rows), the last 7 days, and the month or the best days when asked. */
@@ -303,7 +303,6 @@ function monthCaption(r: RidesResult, m: KnownMonth): string {
 export const bikeRides = defineCapability({
 	name: "rides",
 	topic: "his bike rides",
-	hint: "my Bay Wheels rides, all time or a month like November",
 	tree: { name: "rides", emoji: "🚲", brief: "Bay Wheels trips, miles, best days" },
 	description:
 		"Tristan's Bay Wheels bike riding, from his ride log: lifetime miles, rides and average speed (his whole account), a month's, the last 7 days day by day, and his best days. The log keeps daily totals, not single rides.",
@@ -527,7 +526,6 @@ export const bikeRides = defineCapability({
 			caption: week > 0 ? `${miles(week)} mi in the last 7 days` : "no rides in the last 7 days",
 		});
 	},
-	sticker: "wheel",
 	suggestions: [
 		{ id: "rides.lifetime", label: "how far have you biked?", input: {} },
 		{ id: "rides.last_month", label: "how much did you ride last month?", input: (today) => ({ month: lastMonth(today) }) },

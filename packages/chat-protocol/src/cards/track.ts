@@ -12,6 +12,7 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import * as z from "zod/mini";
+import { mediumDate, monthYear } from "../format";
 import { cleanLine } from "../sanitize";
 import { defineCard } from "./define";
 import { HttpsUrl, IsoDate, WidgetName } from "./schema";
@@ -33,18 +34,12 @@ export const TrackHistory = z.object({
 });
 export type TrackHistory = z.infer<typeof TrackHistory>;
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 /** 1 → "1st", 42 → "42nd", 113 → "113th". */
 export function ordinal(n: number): string {
 	const teen = n % 100 >= 11 && n % 100 <= 13;
 	const suffix = teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
 	return `${n}${suffix}`;
 }
-
-/** "Mar 2021"; with the day, "Dec 12, 2026". */
-const monthYear = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
-const dayMonthYear = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;
 
 /** "214th play · first heard Mar 2021 · #1 artist in 2026"; while the
  *  history starts this year, "2nd play · #3 artist · since Dec 12, 2026". */
@@ -53,7 +48,7 @@ export function historyLine(h: TrackHistory): string {
 		`${ordinal(h.plays)} play`,
 		...(h.firstHeard && !h.since ? [`first heard ${monthYear(h.firstHeard)}`] : []),
 		...(h.artistRank ? [`#${h.artistRank} artist${h.year && !h.since ? ` in ${h.year}` : ""}`] : []),
-		...(h.since ? [`since ${dayMonthYear(h.since)}`] : []),
+		...(h.since ? [`since ${mediumDate(h.since)}`] : []),
 	].join(" · ");
 }
 

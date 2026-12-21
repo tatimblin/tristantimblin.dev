@@ -14,7 +14,7 @@
 //   always has the same ids. They mean nothing across streams.
 // - A repeated id updates what that id drew, never draws it twice: `text`
 //   appends its delta, `tool` updates the tool line (running → done), and
-//   `widget`, `heading`, `suggest` and `doodle` replace it. An id belongs to
+//   `widget`, `heading` and `suggest` replace it. An id belongs to
 //   the type that used it first. (`blocks.ts` is these rules
 //   as code, for any surface.)
 // - Forward compatible: a client skips a line that isn't JSON, has a `type`
@@ -99,10 +99,6 @@ export type HeadingRun = z.infer<typeof HeadingRun>;
  *  underline. A surface without large type (SSH) prints it as text. */
 export const HeadingEvent = z.object({ type: z.literal("heading"), id: Id, runs: z.array(HeadingRun).check(z.minLength(1)) });
 
-/** One of Tristan's drawings, by name, slapped on the widget whose id is
- *  `target`, like a sticker. Only when the drawing fits what it's about. */
-const DoodleEvent = z.object({ type: z.literal("doodle"), id: Id, target: Id, sticker: z.string().check(z.regex(/^[a-z][a-z0-9-]*$/)) });
-
 /** Questions (or links) to offer next. `id` per item is stable (a registry
  *  id like `rides.lifetime`); a repeated event id replaces the set. */
 export const SuggestEvent = z.object({
@@ -154,7 +150,6 @@ export const AskEvent = z.discriminatedUnion("type", [
 	ToolEvent,
 	WidgetEvent,
 	HeadingEvent,
-	DoodleEvent,
 	SuggestEvent,
 	LimitEvent,
 	ErrorEvent,
@@ -170,7 +165,6 @@ export type TextEvent = z.infer<typeof TextEvent>;
 export type ToolEvent = z.infer<typeof ToolEvent>;
 export type WidgetEvent = z.infer<typeof WidgetEvent>;
 export type HeadingEvent = z.infer<typeof HeadingEvent>;
-type DoodleEvent = z.infer<typeof DoodleEvent>;
 export type SuggestEvent = z.infer<typeof SuggestEvent>;
 type LimitEvent = z.infer<typeof LimitEvent>;
 export type ErrorEvent = z.infer<typeof ErrorEvent>;
@@ -180,7 +174,7 @@ type NoteEvent = z.infer<typeof NoteEvent>;
 export type SessionEvent = z.infer<typeof SessionEvent>;
 
 // WIDGET KINDS --------------------------------------------------------------
-// Each kind (`stat@1`, `list@1`, `quote@2`, ...) is a module in
+// Each kind (`stat@1`, `list@1`, `entries@1`, ...) is a module in
 // cards/, with its data schema and its plain text; `cardKind` finds
 // one by kind and v.
 
@@ -192,7 +186,7 @@ export const headingText = (h: Pick<HeadingEvent, "runs">) => h.runs.map((r) => 
 /** Ids for one stream: `next("w")` → "w1", then "w2"; each prefix counts on
  *  its own, so ids don't shift when another kind of event is added. The
  *  prefixes in use: m (start), t (text), c (tool call), w (widget), h
- *  (heading), d (doodle), s (suggest), x (state), k (session), n (note). */
+ *  (heading), s (suggest), x (state), k (session), n (note). */
 export function ids() {
 	const counts = new Map<string, number>();
 	return (prefix: string) => {

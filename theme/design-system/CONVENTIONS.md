@@ -142,7 +142,7 @@ Work top-down. Stop at the first rule that matches.
 |------|------|
 | `src/tokens/tokens.generated.css` | The base token set: a frozen snapshot of what the former upstream package (`@maximeheckel/design-system`) generated, now hand-owned — there is no generator. Edit in place only to change a base value; a site retune belongs in `tokens.overrides.css`. |
 | `src/tokens/tokens.overrides.css` | Where the site's own theme-independent tokens live (it wins over generated): the type roles and scale steps, the motion vocabulary, the EDGES block (border, radius, link tokens on `:root`; the composites `--border`, `--shadow-panel`, `--panel-header-bg`, `--link-color` on `:root, [data-palette]`), the INSTRUMENT UI block (on `:root, [data-palette]`). |
-| `src/tokens/theme.css` | The theme: the three registered colours (`@property`, paper's as the initial values) and every colour derived from them (page, panel, edge, inks, washes, accent and `--on-accent`, code block, halftone ink, shadows, data colours), on `:root, [data-palette]`. Nothing branches on light or dark: a value that must differ on a dark paper is colour math on the paper's lightness (`oklch(from var(--theme-paper) …)` with `clamp(a, (0.5 - l) * 1000, b)`, in any channel, alpha included; `--pole-ink` / `--pole-paper` are that switch as black or white). |
+| `src/tokens/theme.css` | The theme: the three registered colours (`@property`, paper's as the initial values) and every colour derived from them (page, panel, edge, inks, washes, accent and `--on-accent`, code block, halftone ink, shadows, data colours), on `:root, [data-palette]`. Nothing branches on light or dark: a value that must differ on a dark paper is colour math on the paper's lightness (`oklch(from var(--theme-paper) …)` with `clamp(a, (0.5 - l) * 1000, b)`, in any channel, alpha included; `--pole-ink` is that switch as black or white). |
 | `src/tokens/bridge.css` | Edit to add a legacy-name alias (e.g. mapping a site/Web-Component `--color-*` name onto a DS token). |
 | `src/components/*.astro`, `src/styles/*.css` | Edit freely: the package is this site's. For a component that is still a port (`Grid`, `List`, `Anchor`, `Icon`, `VisuallyHidden`) keep the prop names. New component ⇒ add its `@import` to `src/styles/index.css` (in a layer) — or, while only the catalogue renders it, import the file from the component wrapped in `@layer ds.components` — **and** a section to the catalogue page. |
 | `src/lib/*.ts` | Client helpers a widget's script imports; keep them DOM-free at import time. |
@@ -496,18 +496,18 @@ Rules:
 ### Tokens available
 
 All resolve globally from `@whois/design-system/tokens.css` (imported in
-Layout): spacing `--space-0..15`, radii `--border-radius-0..3` (+ `-tile`,
+Layout): spacing `--space-1..15`, radii `--border-radius-0..2` (+ `-tile`,
 `-pill`), type `--font-size-0..9` (no `-2`; `0` = 12px and `9` = 72px are the
 site's steps below and above the generated scale), weights
-`--font-weight-400/500/600/700` (`700` is the site's; DM Sans
+`--font-weight-400/500/700` (`700` is the site's; DM Sans
 ships 400/500/700 and Roboto Mono 400/500), the leadings `--line-height-heading/-body/-ui`,
 the trackings `--tracking-heading`, `--tracking-caps`,
 `--tracking-mono` (the values are in `tokens.overrides.css`), the theme colors `--text-primary/secondary/tertiary`,
 `--accent`, `--accent-hover`, `--on-accent`, `--background`,
 `--card-background`, `--border-color` (site CSS may read it; the package reads
-`--hairline`), `--danger`/`--warning`/`--success`, the `--gray/blue/green/red/
-orange/pink-*` scales, `--hyperlink`, the `--token-*` code palette, and
-`--shadow-color`; plus the instrument tokens (previous section:
+`--hairline`), `--danger`/`--warning`/`--success`, the few palette steps
+still read (`--gray-300`, `--blue-400..600`), `--hyperlink` and the
+`--code-token-*` code palette; plus the instrument tokens (previous section:
 `--wash-*`, `--tone-*`, `--hairline*`, `--bar-width`, `--tick-pitch`,
 `--ticks-image*`, `--focus-ring*`, `--shadow-3`, the
 voices, the durations, `--ease-reveal` and the reveal's

@@ -87,7 +87,7 @@ export const newSessionId = () => b64url(crypto.getRandomValues(new Uint8Array(1
 
 /** `events` added to a turn's kept log, compacted as the page's reducer
  *  draws them (@whois/chat-protocol/blocks): a text delta joins its
- *  paragraph's first event; a tool line, card, heading, sticker,
+ *  paragraph's first event; a tool line, card, heading,
  *  suggestion set or note with an id already kept replaces it in place.
  *  Drawn again, the log looks the same as the stream did. Mutates `log`. */
 export function compact(log: AskEvent[], events: readonly AskEvent[]): AskEvent[] {

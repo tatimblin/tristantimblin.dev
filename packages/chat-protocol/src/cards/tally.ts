@@ -47,8 +47,6 @@ export const TallyData = z.object({
 	/** A goal for the window: the gym plan's days. */
 	target: z.optional(z.object({ label: z.string().check(z.minLength(1)), value: z.number().check(z.nonnegative()), display: z.string().check(z.minLength(1)) })),
 	items: z.optional(z.array(StatFigure).check(z.maxLength(4))),
-	/** Per-day or per-week values, for drawing later. */
-	series: z.optional(z.array(z.object({ label: z.string().check(z.minLength(1)), value: z.number() })).check(z.maxLength(31))),
 	caption: z.optional(z.string().check(z.minLength(1))),
 	href: z.optional(HttpsUrl),
 });

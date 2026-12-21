@@ -178,7 +178,6 @@ const QUESTIONS: { label: string; input: { when: (typeof WHEN)[number]; limit?: 
 export const movies = defineCapability({
 	name: "movies",
 	topic: "the movies he sees",
-	hint: "what I'm seeing next at the movies",
 	tree: { name: "movies", emoji: "🍿", brief: "AMC tickets, seen and upcoming" },
 	description: "The movies Tristan sees at the theater with his AMC A-List, one card a film with its poster: what he's booked next, what he's seen lately, or one film by title.",
 	input: MoviesInput,

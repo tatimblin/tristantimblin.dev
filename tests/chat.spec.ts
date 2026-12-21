@@ -80,7 +80,7 @@ const SUGGEST = { type: "suggest", id: "s1", items: [{ id: "rides.lifetime", lab
 const STAT = { name: "bike", title: "bay wheels · lifetime", value: 40, display: "40", unit: "mi", items: [{ label: "rides", value: "12" }] };
 
 /** An answer that streams: a repeated text id, a tool going running → done,
- *  a widget, and a sticker on it. */
+ *  and a widget. */
 const STREAM = [
 	{ type: "start", v: 2, id: "m1" },
 	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "running" },
@@ -89,7 +89,6 @@ const STREAM = [
 	{ type: "text", id: "t1", delta: "this year." },
 	{ type: "tool", id: "c1", name: "rides", args: { view: "by_day" }, state: "done" },
 	{ type: "widget", id: "w1", tool: "c1", kind: "stat", v: 1, status: "ready", data: STAT, text: "bay wheels · lifetime: 40 mi" },
-	{ type: "doodle", id: "d1", target: "w1", sticker: "wheel" },
 	{ type: "done" },
 ];
 
@@ -311,7 +310,7 @@ test.describe("the chat (/)", () => {
 		await expect(page.locator("#chat-suggest button")).toHaveText(["how far have you biked?"]);
 	});
 
-	test("a suggestion draws the rides widget with an unclipped sticker", async ({ page }) => {
+	test("a suggestion draws the rides widget", async ({ page }) => {
 		await open(page);
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
 		await expect(turns(page).nth(0).locator(".chat-question")).toHaveText("how far have you biked?");
@@ -320,22 +319,6 @@ test.describe("the chat (/)", () => {
 		await expect(box.locator(".ds-figure")).toHaveText(/^[\d,.]+ mi$/);
 		await expect(box.getByRole("listitem")).toHaveText([/ rides$/, / mph average$/]);
 		await expect(log(page).locator(".chat-tool").first()).toHaveText(/^▸ rides\(/);
-		const sticker = box.locator(".chat-sticker");
-		await expect(sticker).toBeVisible();
-		await expect(sticker).toHaveAttribute("aria-hidden", "true");
-		// Nothing between the sticker and the scrolling column clips it, and it
-		// lies inside the column's box, so the column can't either.
-		const clipped = await sticker.evaluate((img) => {
-			const scroller = document.getElementById("chat-scroll")!;
-			for (let n = img.parentElement; n && n !== scroller; n = n.parentElement) {
-				const s = getComputedStyle(n);
-				if (s.overflowX !== "visible" || s.overflowY !== "visible") return `clipped by ${n.className}`;
-			}
-			const r = img.getBoundingClientRect();
-			const c = scroller.getBoundingClientRect();
-			return r.left >= c.left && r.right <= c.right ? "" : `outside the column: ${r.left}–${r.right} in ${c.left}–${c.right}`;
-		});
-		expect(clipped).toBe("");
 	});
 
 	test("the year in music, typed: free, the wrapped card with its top artists and songs", async ({ page }) => {
@@ -557,13 +540,12 @@ test.describe("the chat (/)", () => {
 		await expect(answer.locator('[data-id="c1"]')).toHaveCount(1);
 		await expect(answer.locator('[data-id="c1"]')).toHaveText("▸ rides(view: by_day)");
 		await expect(answer.locator('[data-id="c1"]')).toHaveAttribute("data-state", "done");
-		// One widget, wearing its sticker, after the text it came after.
+		// One widget, after the text it came after.
 		const widget = answer.locator('[data-id="w1"]');
 		await expect(widget).toHaveCount(1);
 		await expect(widget.getByRole("figure", { name: "bay wheels · lifetime" })).toBeVisible();
 		await expect(widget.locator(".ds-figure")).toHaveText("40 mi");
 		await expect(widget.getByRole("listitem")).toHaveText(["12 rides"]);
-		await expect(widget.locator(".chat-sticker")).toHaveCount(1);
 		expect(await answer.locator(":scope > [data-id]").evaluateAll((ns) => ns.map((n) => (n as HTMLElement).dataset.id))).toEqual(["c1", "t1", "w1"]);
 		// Nothing for the unknown type or the bad line.
 		await expect(answer.locator('[data-id="x1"]')).toHaveCount(0);
@@ -578,40 +560,21 @@ test.describe("the chat (/)", () => {
 	test("reads at 390px wide with no sideways scroll", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await open(page);
-		// Every frame, how far anything pokes past the column sideways, and
-		// how many frames the sticker's slap was sampled in.
+		// Every frame, how far anything pokes past the column sideways.
 		await page.evaluate(() => {
-			const w = window as { __wide?: number; __slapFrames?: number };
+			const w = window as { __wide?: number };
 			w.__wide = 0;
-			w.__slapFrames = 0;
 			const scroller = document.getElementById("chat-scroll")!;
 			const tick = () => {
 				w.__wide = Math.max(w.__wide!, scroller.scrollWidth - scroller.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth);
-				const s = document.querySelector(".chat-sticker");
-				if (s?.getAnimations().some((a) => a.playState === "running")) w.__slapFrames!++;
 				requestAnimationFrame(tick);
 			};
 			requestAnimationFrame(tick);
 		});
 		await page.locator("#chat-suggest button", { hasText: "how far have you biked?" }).click();
-		await expect(widget(page).locator(".chat-sticker")).toBeVisible({ timeout: 15_000 });
+		await expect(widget(page)).toBeVisible({ timeout: 15_000 });
 		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
-		// The sticker lands inside the column, and no frame of its slap ran
-		// past it.
-		const sticker = log(page).locator(".chat-sticker");
-		await expect.poll(() => sticker.evaluate((n) => n.getAnimations().every((a) => a.playState === "finished"))).toBe(true);
-		const slap = await page.evaluate(() => {
-			const w = window as { __wide?: number; __slapFrames?: number };
-			return { frames: w.__slapFrames!, wide: w.__wide! };
-		});
-		expect(slap.frames).toBeGreaterThan(3);
-		expect(slap.wide).toBe(0);
-		const inside = await sticker.evaluate((img) => {
-			const r = img.getBoundingClientRect();
-			const c = document.getElementById("chat-scroll")!.getBoundingClientRect();
-			return r.left >= c.left && r.right <= c.right;
-		});
-		expect(inside).toBe(true);
+		expect(await page.evaluate(() => (window as { __wide?: number }).__wide!)).toBe(0);
 		const overflow = await page.evaluate(() => {
 			const scroller = document.getElementById("chat-scroll")!;
 			return {
@@ -1137,14 +1100,14 @@ test.describe("the chat (/)", () => {
 		const WRITING_CARD = {
 			name: "posts",
 			title: "writing",
-			rows: [{ title: POST, date: "2026-10-13", href: "https://tristantimblin.dev/txt/subhumans/#how-its-built", slug: "subhumans", anchor: "how-its-built", line: LINE }],
+			rows: [{ title: POST, lead: "Oct 2026", date: "2026-10-13", href: "https://tristantimblin.dev/txt/subhumans/#how-its-built", slug: "subhumans", anchor: "how-its-built", line: LINE }],
 		};
 		const SHEET = `/txt/subhumans/?q=${encodeURIComponent(LINE)}#how-its-built`;
 		const SHEET_URL = new RegExp(`/txt/subhumans/\\?q=${escapeRe(encodeURIComponent(LINE))}#how-its-built$`);
 		const answer = (words: string) => [
 			{ type: "start", v: 2, id: "m1" },
 			{ type: "tool", id: "c1", name: "quote", args: {}, state: "done" },
-			{ type: "widget", id: "w1", tool: "c1", kind: "writing", v: 1, status: "ready", data: WRITING_CARD, text: `writing: ${POST} (Oct 2026): “${LINE}”` },
+			{ type: "widget", id: "w1", tool: "c1", kind: "entries", v: 1, status: "ready", data: WRITING_CARD, text: `writing: ${POST} (Oct 2026): “${LINE}”` },
 			{ type: "text", id: "t1", delta: words, by: "model" },
 			{ type: "state", id: "x1", state: { v: 3, issuedAt: 1, cid: "abcdefghijklmnop", turns: 1, transcript: [], sig: "A".repeat(43) } },
 			{ type: "done" },

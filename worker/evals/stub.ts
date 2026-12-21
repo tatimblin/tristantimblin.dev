@@ -282,14 +282,23 @@ export interface StubOptions {
 function paced(res: Response, ms: number): Response {
 	if (!ms || !res.body) return res;
 	const wait = (): Promise<void> => new Promise((r) => setTimeout(r, ms));
-	const body = res.body.pipeThrough(
-		new TransformStream<Uint8Array, Uint8Array>({
-			async transform(chunk, ctl) {
-				await wait();
-				ctl.enqueue(chunk);
-			},
-		}),
-	);
+	// A reader pulled by hand, not pipeThrough: Bun 1.2 crashes the process
+	// when a page leaves while a piped chunk is still waiting.
+	const reader = res.body.getReader();
+	let gone = false;
+	const body = new ReadableStream<Uint8Array>({
+		async pull(ctl) {
+			const { done, value } = await reader.read();
+			if (gone) return;
+			if (done) return ctl.close();
+			await wait();
+			if (!gone) ctl.enqueue(value);
+		},
+		cancel(reason) {
+			gone = true;
+			return reader.cancel(reason);
+		},
+	});
 	return new Response(body, { status: res.status, headers: res.headers });
 }
 

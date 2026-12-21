@@ -85,7 +85,7 @@ describe("readers", () => {
 	test("most read: the posts card, its reads in the month's place, under 10 not said", async () => {
 		const o = await run({ view: "top", period: "all_time", limit: 5 });
 		const w = o.widgets[0]!;
-		expect(w.kind).toBe("writing");
+		expect(w.kind).toBe("entries");
 		const d = w.data as { title: string; rows: { title: string; lead: string; href: string }[] };
 		expect(d.title).toBe("readers · most read, all time");
 		expect(d.rows.map((r) => r.lead)).toEqual(["30 reads", "22 reads", "16 reads", "a few reads"]);

@@ -81,7 +81,7 @@ describe("converse", () => {
 			{ content: [useOf("rides", ALL)] },
 			{ content: [text("I've ridden 552.3 miles over 125 rides. That's a lot of docks.")] },
 		]);
-		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "doodle", "text", "text", "suggest", "done"]);
+		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "text", "suggest", "done"]);
 		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: {}, state: "running" });
 		expect(ev[3]).toMatchObject({ type: "widget", id: "w1", tool: "c1", kind: "stat" });
 		expect(words(ev)).toBe("I've ridden 552.3 miles over 125 rides. That's a lot of docks.");
@@ -102,7 +102,7 @@ describe("converse", () => {
 			{ content: [useOf("rides", oct, "a"), useOf("rides", nov, "b")] },
 			{ content: [text("I rode more in October than in November.")] },
 		]);
-		expect(types(ev)).toEqual(["start", "tool:running", "tool:running", "tool:done", "widget", "doodle", "tool:done", "widget", "text", "suggest", "done"]);
+		expect(types(ev)).toEqual(["start", "tool:running", "tool:running", "tool:done", "widget", "tool:done", "widget", "text", "suggest", "done"]);
 		const widgets = ev.filter((e) => e.type === "widget");
 		expect(widgets.map((w) => [w.id, w.tool, (w.data as { title: string }).title])).toEqual([
 			["w1", "c1", "bay wheels · October 2026"],
@@ -283,8 +283,6 @@ describe("converse", () => {
 		expect(fake.sent.slice(0, 3).map((p) => p.tool_choice)).toEqual([undefined, undefined, undefined]);
 		expect(fake.sent[3]!.tool_choice).toEqual({ type: "none" });
 		expect(ev.filter((e) => e.type === "tool" && e.state === "done").map((e) => (e as { id: string }).id)).toEqual(["c1", "c2", "c3"]);
-		// One sticker an answer, however many widgets.
-		expect(ev.filter((e) => e.type === "doodle")).toHaveLength(1);
 		const t = await template(ALL);
 		expect(texts(ev)).toEqual([{ type: "text", id: "t1", delta: [t, t, t].join(" "), by: "template" }]);
 		expect(reply).toEqual([expect.objectContaining({ used: "template", reason: "tool_cap", rounds: 3, steps: 4, tools: 3 })]);
@@ -723,7 +721,7 @@ describe("posts", () => {
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "suggest", "done"]);
 		expect(ev.find((e) => e.type === "tool")).toMatchObject({ name: "posts", args: { query: "dashboards" } });
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({
-			kind: "writing",
+			kind: "entries",
 			data: { title: "writing · dashboards", rows: [{ title: "No Honey, We Have a Dashboard at Home", href: "https://tristantimblin.dev/txt/dash/" }] },
 		});
 		expect(words(ev)).toBe(reply);
@@ -773,7 +771,7 @@ describe("reading his writing", () => {
 		expect(two.ev.filter((e) => e.type === "tool" && e.state === "done").map((e) => (e as { name: string }).name)).toEqual(["writing", "quote"]);
 		const cards = widgetsOf(two.ev);
 		expect(cards).toHaveLength(1);
-		expect(cards[0]).toMatchObject({ kind: "writing", v: 1, data: { rows: [{ slug: "subhumans", title: "Introducing sub-human: subagents, for humans", href: "https://tristantimblin.dev/txt/subhumans/" }] } });
+		expect(cards[0]).toMatchObject({ kind: "entries", v: 1, data: { rows: [{ slug: "subhumans", title: "Introducing sub-human: subagents, for humans", href: "https://tristantimblin.dev/txt/subhumans/" }] } });
 		expect(lineOf(cards[0]!)).toStartWith("sub-human puts coworkers and friends back in the loop");
 		expect(words(two.ev)).toBe(reply);
 		expect(texts(two.ev).every((t) => t.by === "model")).toBe(true);

@@ -8,10 +8,6 @@ exports[`list@1 text: written, deterministic, pinned 1`] = `"bay wheels · last 
 
 exports[`list@1 text: written, deterministic, pinned 2`] = `"commits: none"`;
 
-exports[`quote@2 text: written, deterministic, pinned 1`] = `"“Hacked-together tools have a knack for enduring, and a dashboard nobody owns is the one everybody opens.” — No Honey, We Have a Dashboard at Home, May 22, 2023 (https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/#the-workbench)"`;
-
-exports[`quote@2 text: written, deterministic, pinned 2`] = `"“Hacked-together tools have a knack for enduring.” — No Honey, We Have a Dashboard at Home, May 22, 2023 (https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/)"`;
-
 exports[`tally@1 text: written, deterministic, pinned 1`] = `"gym · this week: 3 days trained (Dec 7 – Dec 13, through Dec 11). planned so far: 4. workouts: 3, work sets: 52, planned days hit: 3"`;
 
 exports[`tally@1 text: written, deterministic, pinned 2`] = `"bay wheels · November 2026: 1 ride (Nov 1 – Nov 30)"`;
@@ -58,10 +54,6 @@ exports[`calendar@1 text: written, deterministic, pinned 2`] = `
 Dec 14  ■ ■ ▣ · · · ·
 Dec 14 – Dec 16"
 `;
-
-exports[`writing@1 text: written, deterministic, pinned 1`] = `"writing · cars: Connected Vehicles as a Health Device (Nov 2023): “That logger saw speed, distance and hard braking.” (https://tristantimblin.dev/txt/why-i-joined-fisker/#intro); No Honey, We Have a Dashboard at Home (May 2023, https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/)"`;
-
-exports[`writing@1 text: written, deterministic, pinned 2`] = `"demos · latest: Sutro (Sep 2026, https://tristantimblin.dev/demo/sutro/)"`;
 
 exports[`entries@1 text: written, deterministic, pinned 1`] = `"eating · madrid: Quispe (10/10, Peruvian · Madrid): “Really impressive menu and good cocktails.” (https://resy.com/cities/madrid-spain/venues/quispe); Makáá (9/10, Madrid): (https://www.google.com/maps/place/?q=place_id:ChIJIfCQnywpQg0Rnpc4GXIbeN4); Restaurante Her (4/10, Mediterranean, Pizza · Madrid). 3 of 3 places in Madrid"`;
 

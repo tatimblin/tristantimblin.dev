@@ -25,7 +25,7 @@ import type { ListData } from "@whois/chat-protocol/cards/list";
 import type { SeriesData } from "@whois/chat-protocol/cards/series";
 import type { StatData } from "@whois/chat-protocol/cards/stat";
 import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
-import { addDays, mondayOf, periodRange, type Period as Shared } from "@whois/domain/time";
+import { addDays, daysBetween, mondayOf, periodRange, type Period as Shared } from "@whois/domain/time";
 import { count, mediumDate, shortDate } from "@whois/chat-protocol/format";
 import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStreaks } from "../sources/github";
 import { compared, countFacts, countModel, countText, countWidget, soFar, weekWords, type Counted, type Say } from "./counts";
@@ -62,9 +62,6 @@ const SAY: Record<Measure, Say> = {
 };
 
 type CountResult = Counted & { view: "count"; measure: Measure; period: Period };
-
-const DAY_MS = 864e5;
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
 type Span = { contributions: number; active: number; busiest?: { date: string; contributions: number } | null };
 
@@ -454,7 +451,6 @@ const QUESTIONS: { label: string; input: { view: View; measure?: Measure; period
 export const codeCap = defineCapability({
 	name: "code",
 	topic: "how much he's been coding",
-	hint: "how many GitHub contributions I've made lately",
 	tree: { name: "code", emoji: "💻", brief: "GitHub activity and projects", ask: "what have you been coding on lately?" },
 	description:
 		"How much Tristan has been coding and what he's shipped, from GitHub (his contribution calendar: commits, pull requests, issues, reviews; private repositories counted, never named): contributions or active days over a week, day by day with his streak, a week at a time over the year, the public projects he's been committing to, his languages, and his releases.",
