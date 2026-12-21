@@ -1,10 +1,9 @@
 // Tristan's GitHub contribution calendar (commits, pull requests, issues and
 // reviews, private repositories counted but never named), one count a day,
-// through the Data Worker's github tools (src/sources/github.ts). Its input,
-// `{ view, measure, period, weeks }`, has six views, which the model asks as
-// `stats(code)` (count, languages by total; days by day; trend by week) and
-// `list(code)` (projects top, releases newest); a period there is the
-// views' weeks (ROLLING).
+// through the Data Worker's github tools (src/sources/github.ts). Six views,
+// which the model asks as `stats(code)` (count, languages by total; days by
+// day; trend by week) and `list(code)` (projects top, releases newest); a
+// period is a count's span, and the other views' weeks (ROLLING).
 //
 //   count      contributions, or days with any, this or last week or a rolling 7 or 30 days (tally@1, counts.ts)
 //   days       the last few calendar weeks day by day, busier days darker, and the streak (calendar@1)
@@ -18,20 +17,18 @@
 // Projects, languages and releases are PUBLIC repositories only: the Data
 // Worker never names (nor counts there) a private one.
 
-import { z } from "zod";
 import { calendar, list, series, stat } from "@whois/chat-protocol/cards";
 import type { CalendarCell, CalendarData } from "@whois/chat-protocol/cards/calendar";
 import type { ListData } from "@whois/chat-protocol/cards/list";
 import type { SeriesData } from "@whois/chat-protocol/cards/series";
 import type { StatData } from "@whois/chat-protocol/cards/stat";
-import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
+import { askedBy, defineCapability, none, VERB_INPUT, type None, type ToolContext, type VerbCall } from "../core/capability";
 import { addDays, daysBetween, mondayOf, periodRange, type Period as Shared } from "@whois/domain/time";
 import { count, mediumDate, shortDate } from "@whois/chat-protocol/format";
 import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStreaks } from "../sources/github";
 import { compared, countFacts, countModel, countText, countWidget, soFar, weekWords, type Counted, type Say } from "./counts";
 
-export const VIEWS = ["count", "days", "trend", "projects", "languages", "releases"] as const;
-type View = (typeof VIEWS)[number];
+type View = "count" | "days" | "trend" | "projects" | "languages" | "releases";
 
 /** The weeks each view but count takes, and its default: releases has
  *  none, the latest RELEASES whenever they were. */
@@ -49,8 +46,7 @@ const RELEASES = 10;
 /** His GitHub profile: where the cards link. */
 const PROFILE = "https://github.com/tatimblin";
 
-const MEASURES = ["contributions", "days"] as const;
-type Measure = (typeof MEASURES)[number];
+type Measure = "contributions" | "days";
 
 /** The shared periods a count answers. */
 const PERIODS = ["this_week", "last_week", "last_7_days", "last_30_days"] as const satisfies readonly Shared[];
@@ -411,24 +407,23 @@ function weeksOf(view: Exclude<View, "count">, period: string | null | undefined
 	return w && w >= WEEKS_OF[view].min && w <= WEEKS_OF[view].max ? w : null;
 }
 
-/** A view's weeks as the period that asks them: none for its usual, or
- *  weeks no period names (stored before the verbs; they replay as the usual). */
-const periodOf = (weeks: number | null) => {
-	const p = Object.entries(ROLLING).find(([, w]) => w === weeks)?.[0];
-	return p ? { period: p } : {};
-};
+/** What a call asks: its view, a count's measure and span, the other
+ *  views' weeks (null for the view's usual). */
+type Ask = { view: View; measure: Measure; period: Period; weeks: number | null };
 
-type Input = { view: View; measure: Measure; period: Period; weeks: number | null };
+function askOf(q: VerbCall): Ask {
+	const period = "period" in q ? (q.period ?? null) : null;
+	const ask = (view: Exclude<View, "count">): Ask => ({ view, measure: "contributions", period: "this_week", weeks: weeksOf(view, period) });
+	if (q.verb === "list") return ask(q.sort === "top" ? "projects" : "releases");
+	if (q.verb !== "stats" || q.metric === "languages") return ask("languages");
+	if (q.by === "total") return { view: "count", measure: q.metric === "active_days" ? "days" : "contributions", period: (period ?? "this_week") as Period, weeks: null };
+	return ask(q.by === "day" ? "days" : "trend");
+}
 
-async function read(q: Input, ctx: ToolContext): Promise<Result> {
-	if (q.view === "count") {
-		if (q.weeks !== null) throw new ToolRefusal('view "count" takes no weeks: its period is the span.');
-		return { view: "count", measure: q.measure, period: q.period, ...(await code(q.measure, q.period, ctx)) } as CountResult;
-	}
-	const range = WEEKS_OF[q.view];
-	if (q.weeks !== null && (q.weeks < range.min || q.weeks > range.max)) throw new ToolRefusal(`view "${q.view}" takes weeks from ${range.min} to ${range.max}, not ${q.weeks}.`);
+async function read(q: Ask, ctx: ToolContext): Promise<Result> {
+	if (q.view === "count") return { view: "count", measure: q.measure, period: q.period, ...(await code(q.measure, q.period, ctx)) } as CountResult;
 	if (q.view === "releases") return { view: q.view, ...(await releases(q.weeks, ctx)) } as Result;
-	const weeks = q.weeks ?? range.dflt!;
+	const weeks = q.weeks ?? WEEKS_OF[q.view].dflt!;
 	const r = await (q.view === "days" ? days : q.view === "trend" ? trend : q.view === "projects" ? projects : languages)(weeks, ctx);
 	return { view: q.view, ...r } as Result;
 }
@@ -436,16 +431,16 @@ async function read(q: Input, ctx: ToolContext): Promise<Result> {
 const isCount = (r: Result): r is CountResult => r.view === "count";
 
 /** The questions it answers free, offered after each other. */
-const QUESTIONS: { label: string; input: { view: View; measure?: Measure; period?: Period } }[] = [
-	{ label: "how many GitHub contributions this week?", input: { view: "count", measure: "contributions", period: "this_week" } },
-	{ label: "have you been coding every day lately?", input: { view: "days" } },
-	{ label: "what have you been coding on lately?", input: { view: "projects" } },
-	{ label: "what languages do you code in most?", input: { view: "languages" } },
-	{ label: "how much have you coded over the last year?", input: { view: "trend" } },
-	{ label: "what have you shipped lately?", input: { view: "releases" } },
-	{ label: "any new releases?", input: { view: "releases" } },
-	{ label: "how many GitHub contributions in the last 30 days?", input: { view: "count", measure: "contributions", period: "last_30_days" } },
-	{ label: "how many days were you active on GitHub last week?", input: { view: "count", measure: "days", period: "last_week" } },
+const QUESTIONS: { label: string; input: VerbCall }[] = [
+	{ label: "how many GitHub contributions this week?", input: { verb: "stats", metric: "contributions", by: "total", period: "this_week" } },
+	{ label: "have you been coding every day lately?", input: { verb: "stats", metric: "contributions", by: "day" } },
+	{ label: "what have you been coding on lately?", input: { verb: "list", sort: "top" } },
+	{ label: "what languages do you code in most?", input: { verb: "stats", metric: "languages", by: "total" } },
+	{ label: "how much have you coded over the last year?", input: { verb: "stats", metric: "contributions", by: "week" } },
+	{ label: "what have you shipped lately?", input: { verb: "list", sort: "newest" } },
+	{ label: "any new releases?", input: { verb: "list", sort: "newest" } },
+	{ label: "how many GitHub contributions in the last 30 days?", input: { verb: "stats", metric: "contributions", by: "total", period: "last_30_days" } },
+	{ label: "how many days were you active on GitHub last week?", input: { verb: "stats", metric: "active_days", by: "total", period: "last_week" } },
 ];
 
 export const codeCap = defineCapability({
@@ -454,14 +449,7 @@ export const codeCap = defineCapability({
 	tree: { name: "code", emoji: "💻", brief: "GitHub activity and projects", ask: "what have you been coding on lately?" },
 	description:
 		"How much Tristan has been coding and what he's shipped, from GitHub (his contribution calendar: commits, pull requests, issues, reviews; private repositories counted, never named): contributions or active days over a week, day by day with his streak, a week at a time over the year, the public projects he's been committing to, his languages, and his releases.",
-	input: z
-		.object({
-			view: z.enum(VIEWS).default("count"),
-			measure: z.enum(MEASURES).default("contributions"),
-			period: z.enum(PERIODS).default("this_week"),
-			weeks: z.number().int().min(1).max(52).nullable().default(null),
-		})
-		.strict(),
+	input: VERB_INPUT,
 	tool: false,
 	verbs: {
 		stats: {
@@ -469,35 +457,24 @@ export const codeCap = defineCapability({
 				'GitHub contributions (private repositories counted) or active_days "total" over a week or 30 days (not this_year), with the busiest day; by day the calendar weeks day by day, how consistent, and his streak (no period: 4 weeks); contributions by week, the busiest week (no period: the last year); languages "total", his public commits by language (no period: the last year). A period the view cannot span gives its usual',
 			example: "how many GitHub contributions this week?",
 			takes: { metric: ["contributions", "active_days", "languages"], by: ["total", "day", "week"], period: [...PERIODS, "this_year"] },
-			in: ({ metric, by, period }): Partial<Input> => {
-				if (metric === "languages" && by !== "total") throw new ToolRefusal(`by: languages answers "total", not "${by}"`);
-				if (metric === "active_days" && by === "week") throw new ToolRefusal('by: active_days answers "total", "day", not "week"');
-				if (metric === "languages") return { view: "languages", weeks: weeksOf("languages", period) };
-				if (by === "total") return { view: "count", measure: metric === "active_days" ? "days" : "contributions", ...(period ? { period: period as Period } : {}) };
-				const view = by === "day" ? "days" : "trend";
-				return { view, weeks: weeksOf(view, period) };
+			check: ({ metric, by, period }) => {
+				if (metric === "languages" && by !== "total") return `by: languages answers "total", not "${by}"`;
+				if (metric === "active_days" && by === "week") return 'by: active_days answers "total", "day", not "week"';
+				// A count spans a week or 30 days, never the year.
+				if (metric !== "languages" && by === "total" && period && !(PERIODS as readonly string[]).includes(period))
+					return `period: Invalid option: expected one of ${PERIODS.map((p) => `"${p}"`).join("|")}`;
+				return undefined;
 			},
-			out: (q) =>
-				q.view === "count"
-					? { metric: q.measure === "days" ? "active_days" : "contributions", by: "total", period: q.period }
-					: q.view === "days" || q.view === "trend" || q.view === "languages"
-						? { metric: q.view === "languages" ? "languages" : "contributions", by: q.view === "days" ? "day" : q.view === "trend" ? "week" : "total", ...periodOf(q.weeks) }
-						: null,
 		},
 		list: {
 			answers: "top: the public projects he's committed to on the most days lately (no period: 2 weeks; up to 4); newest: what he's shipped, his public projects' GitHub releases (no period: the latest 10, whenever)",
 			example: "what have you shipped lately?",
 			takes: { sort: ["top", "newest"], period: ["last_7_days", "last_30_days", "this_year"] },
-			in: ({ sort, period }): Partial<Input> => {
-				const view = sort === "top" ? "projects" : "releases";
-				return { view, weeks: weeksOf(view, period) };
-			},
-			out: (q) => (q.view === "projects" || q.view === "releases" ? { sort: q.view === "projects" ? "top" : "newest", ...periodOf(q.weeks) } : null),
 		},
 	},
 	trust: "own",
 	sources: [githubContributions, githubDays, githubStreaks, githubProjects, githubLanguages, githubReleases],
-	run: (input, ctx) => read(input, ctx),
+	run: (q, ctx) => read(askOf(q), ctx),
 	toModel: (r) => (r ? (isCount(r) ? countModel(r) : "none" in r ? { view: r.view, card: null, note: r.note } : { view: r.view, ...(r.model as object) }) : null),
 	facts: (r) => (r ? (isCount(r) ? countFacts(r) : r.facts) : []),
 	toText: (r) => (r ? (isCount(r) ? countText(r, SAY[r.measure]) : r.text) : "I can't reach my GitHub log right now."),
@@ -510,5 +487,11 @@ export const codeCap = defineCapability({
 	suggestions: [{ id: "code.week", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
 	templates: [{ id: "code.ask", parse: askedBy(QUESTIONS) }],
 	// Stay on code: every question but the one just asked.
-	followups: (q) => QUESTIONS.filter((x) => x.input.view !== q.view || (q.view === "count" && (x.input.measure !== q.measure || x.input.period !== q.period))),
+	followups: (input) => {
+		const q = askOf(input);
+		return QUESTIONS.filter((x) => {
+			const a = askOf(x.input);
+			return a.view !== q.view || (q.view === "count" && (a.measure !== q.measure || a.period !== q.period));
+		});
+	},
 });

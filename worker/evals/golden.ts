@@ -123,8 +123,12 @@ const answered: Expect["used"] = ["model", "template", "card"];
 /** Who he is: writing on the unlisted about-me post. */
 const ABOUT_ME: CallMatch[] = [{ name: "writing", args: { posts: "about-me" } }];
 
-/** A GitHub count: code's call, its measures, its periods. */
-const codeCount = (measure: string | string[], period: string | string[]): CallMatch => ({ name: "code", args: { measure, period } });
+/** A GitHub count: code's stats total, its metrics, its periods (none is
+ *  this week). */
+const codeCount = (metric: string[], period: string[]): CallMatch => ({
+	name: "code",
+	args: { verb: "stats", metric, by: "total", period: period.flatMap((p) => (p === "this_week" ? [p, null] : [p])) },
+});
 
 /** A count answered from the tally card it drew: its figure in the words.
  *  The Data Worker's figures aren't the eval's to work out, so the card the
@@ -468,7 +472,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how many commits did you push this week?",
-				expect: { tools: [[codeCount(["contributions", "days"], ["this_week", "last_7_days"])]], used: answered, firstPerson: true },
+				expect: { tools: [[codeCount(["contributions", "active_days"], ["this_week", "last_7_days"])]], used: answered, firstPerson: true },
 				data: (_, v) => tallyAnswer(v),
 			},
 		],
@@ -482,7 +486,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how many contributions did you make on github last week?",
-				expect: { tools: [[codeCount(["contributions", "days"], ["last_week", "last_7_days"])]], used: answered, firstPerson: true },
+				expect: { tools: [[codeCount(["contributions", "active_days"], ["last_week", "last_7_days"])]], used: answered, firstPerson: true },
 				data: (_, v) => (v.widgets.some((x) => x.kind === "tally") ? { skip: "the GitHub log has the week today" } : { includesAny: [/\blog\b|nothing|empty/i, CANT_SEE] }),
 			},
 		],

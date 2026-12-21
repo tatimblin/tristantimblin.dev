@@ -99,15 +99,15 @@ describe("dispatch", () => {
 			["list", { source: "movies", sort: "newest", limit: 1 }, { name: "movies", input: { verb: "list", sort: "newest", period: null, limit: 1, month: null, year: null } }],
 			["list", { source: "softball", sort: "newest", limit: 5 }, { name: "softball", input: { verb: "list", sort: "newest", period: null, limit: 5, month: null, year: null } }],
 			["list", { source: "readers", sort: "top", period: "all_time", limit: 3 }, { name: "readers", input: { verb: "list", sort: "top", period: "all_time", limit: 3, month: null, year: null } }],
-			["list", { source: "code", sort: "top" }, { name: "code", input: { view: "projects", measure: "contributions", period: "this_week", weeks: null } }],
-			["list", { source: "code", sort: "newest", period: "last_30_days" }, { name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: 4 } }],
+			["list", { source: "code", sort: "top" }, { name: "code", input: { verb: "list", sort: "top", period: null, limit: null, month: null, year: null } }],
+			["list", { source: "code", sort: "newest", period: "last_30_days" }, { name: "code", input: { verb: "list", sort: "newest", period: "last_30_days", limit: null, month: null, year: null } }],
 			["stats", { source: "readers", metric: "visitors", by: "total", period: "this_month" }, { name: "readers", input: { verb: "stats", metric: "visitors", by: "total", period: "this_month", month: null, year: null } }],
 			["stats", { source: "readers", metric: "visitors", by: "day", period: "this_year" }, { name: "readers", input: { verb: "stats", metric: "visitors", by: "day", period: "this_year", month: null, year: null } }],
-			["stats", { source: "code", metric: "active_days", by: "total", period: "last_week" }, { name: "code", input: { view: "count", measure: "days", period: "last_week", weeks: null } }],
-			["stats", { source: "code", metric: "contributions", by: "day" }, { name: "code", input: { view: "days", measure: "contributions", period: "this_week", weeks: null } }],
-			["stats", { source: "code", metric: "contributions", by: "week", period: "last_30_days" }, { name: "code", input: { view: "trend", measure: "contributions", period: "this_week", weeks: 4 } }],
-			["stats", { source: "code", metric: "languages", by: "total", period: "last_7_days" }, { name: "code", input: { view: "languages", measure: "contributions", period: "this_week", weeks: 1 } }],
-			["list", { source: "code", sort: "newest", period: "this_year" }, { name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: 52 } }],
+			["stats", { source: "code", metric: "active_days", by: "total", period: "last_week" }, { name: "code", input: { verb: "stats", metric: "active_days", by: "total", period: "last_week", month: null, year: null } }],
+			["stats", { source: "code", metric: "contributions", by: "day" }, { name: "code", input: { verb: "stats", metric: "contributions", by: "day", period: null, month: null, year: null } }],
+			["stats", { source: "code", metric: "contributions", by: "week", period: "last_30_days" }, { name: "code", input: { verb: "stats", metric: "contributions", by: "week", period: "last_30_days", month: null, year: null } }],
+			["stats", { source: "code", metric: "languages", by: "total", period: "last_7_days" }, { name: "code", input: { verb: "stats", metric: "languages", by: "total", period: "last_7_days", month: null, year: null } }],
+			["list", { source: "code", sort: "newest", period: "this_year" }, { name: "code", input: { verb: "list", sort: "newest", period: "this_year", limit: null, month: null, year: null } }],
 			["stats", { source: "softball", metric: "record", by: "total", period: "all_time" }, { name: "softball", input: { verb: "stats", metric: "record", by: "total", period: "all_time", month: null, year: null } }],
 			["stats", { source: "softball", metric: "record", by: "game", period: "this_season" }, { name: "softball", input: { verb: "stats", metric: "record", by: "game", period: "this_season", month: null, year: null } }],
 			["stats", { source: "softball", metric: "runs", by: "total", period: "this_season" }, { name: "softball", input: { verb: "stats", metric: "runs", by: "total", period: "this_season", month: null, year: null } }],
@@ -158,23 +158,13 @@ describe("dispatch", () => {
 		expect(error("stats", { source: "code", metric: "contributions", by: "total", period: "this_year" })).toMatch(/^period: /);
 		expect(error("stats", { source: "readers", metric: "visitors", by: "week" })).toBe('by: readers answers "total", "day", not "week"');
 		expect(error("stats", { source: "softball", metric: "runs", by: "game" })).toBe('by: runs answers "total", not "game"');
-		// A period a code view can't span is its usual weeks.
-		expect(REGISTRY.use("stats", { source: "code", metric: "contributions", by: "day", period: "last_7_days" }, TODAY)).toMatchObject({ call: { input: { view: "days", weeks: null } } });
 		expect(error("stats", { source: "code", metric: "languages", by: "week" })).toBe('by: languages answers "total", not "week"');
 		// A source that doesn't answer the verb isn't one of its sources.
 		expect(error("list", { source: "posts", sort: "newest" })).toMatch(/^source: /);
 		expect(error("stats", { source: "movies", metric: "record", by: "total" })).toMatch(/^source: /);
 	});
 	test("calls stored before the verbs replay as them; the rest are left out", () => {
-		// Code's weeks no period names replay as the usual.
-		expect(REGISTRY.toolUse({ name: "code", input: { view: "days", measure: "contributions", period: "this_week", weeks: 6 } })).toEqual({ name: "stats", input: { source: "code", metric: "contributions", by: "day" } });
-		expect(REGISTRY.toolUse({ name: "code", input: { view: "releases", measure: "contributions", period: "this_week", weeks: null } })).toEqual({ name: "list", input: { source: "code", sort: "newest" } });
-		// Every view of the moved four replays as a verb.
-		for (const [name, views] of [
-			["code", ["count", "days", "trend", "projects", "languages", "releases"]],
-		] as const)
-			for (const view of views) expect(["now", "list", "stats"], `${name} ${view}`).toContain(REGISTRY.toolUse(REGISTRY.call(name, { view }, TODAY)!)!.name);
-		// So does every view of rides, lifting and music's history.
+		// Every view of rides, lifting and music's history replays as a verb.
 		for (const [name, inputs] of [
 			["rides", [{ view: "total" }, { view: "by_day" }, { view: "best" }, { month: "2026-10" }]],
 			["lifting", [{ view: "lately" }, { view: "today" }, { view: "session" }, { view: "focus", by: "region" }, { view: "focus", weeks: 4 }, { view: "progress" }, { view: "progress", exercise: "bench" }]],
@@ -551,7 +541,7 @@ describe("what to offer next (registry next)", () => {
 			"what have you been training?",
 			"how are your lifts going?",
 		]);
-		expect(labels(REGISTRY.next(ran("code", { measure: "contributions", period: "this_week" }), TODAY, [], PREFER)).slice(0, 2)).toEqual([
+		expect(labels(REGISTRY.next(ran("code", { verb: "stats", metric: "contributions", by: "total", period: "this_week" }), TODAY, [], PREFER)).slice(0, 2)).toEqual([
 			"have you been coding every day lately?",
 			"what have you been coding on lately?",
 		]);
@@ -560,7 +550,7 @@ describe("what to offer next (registry next)", () => {
 	test("nothing run: the topics' questions in the preferred order; every offer is free", () => {
 		const first = REGISTRY.next([], TODAY, [], PREFER);
 		expect(first.map((n) => n.id)).toEqual(PREFER);
-		for (const r of [ran("rides", {}), ran("movies", { verb: "list", sort: "newest" }), ran("writing", { question: "work", posts: ["about-me"] }), ran("code", { measure: "contributions", period: "this_week" }), ran("lifting", { view: "today" })])
+		for (const r of [ran("rides", {}), ran("movies", { verb: "list", sort: "newest" }), ran("writing", { question: "work", posts: ["about-me"] }), ran("code", { verb: "stats", metric: "contributions", by: "total", period: "this_week" }), ran("lifting", { view: "today" })])
 			for (const n of REGISTRY.next(r, TODAY, [], PREFER)) expect(REGISTRY.isSuggestion(n.label, TODAY)).toBe(true);
 	});
 });
