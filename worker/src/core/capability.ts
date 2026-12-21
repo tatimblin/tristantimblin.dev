@@ -33,7 +33,6 @@ import { canonical } from "./transcript";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import type { Load, RpcInput, Source } from "./source";
 import type { SessionView, ViewPatch } from "@whois/chat-protocol/session";
-import { legacyEmojiQuestion } from "./legacy-emoji";
 
 export type { Widget } from "@whois/chat-protocol/cards";
 
@@ -660,9 +659,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	/** The fixed step for a suggested question (by label, any case, without
 	 *  its trailing "?"), or null for anything else. */
 	function suggestion(q: string, today: string): Fixed | null {
-		// An old tab's emoji question (legacy-emoji.ts), for this release.
-		const e = legacyEmojiQuestion(q);
-		if (e) return suggestion(e, today);
 		const n = normal(q);
 		if (n === normal(HELP.label) || HELP_ASKS.test(n)) return { id: HELP.id, help: true };
 		for (const { id, label } of suggestions) {
