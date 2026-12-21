@@ -17,7 +17,7 @@ import type { DayState } from "@whois/chat-protocol/cards/calendar";
 import { count, listOf, shortDate } from "@whois/chat-protocol/format";
 import { isPlanned, PLAN, weekdayOf } from "@whois/domain/hevy";
 import { groupName } from "@whois/domain/hevy-figure";
-import { mondayOf } from "@whois/domain/time";
+import { daysBetween, mondayOf } from "@whois/domain/time";
 import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
 import { hevyLately, hevyMuscles, hevyProgress, hevySession, type HevyLately, type HevyProgress, type HevySession } from "../sources/hevy";
 
@@ -34,7 +34,6 @@ const WINDOW = "last 6 months";
 const oneDecimal = (n: number) => String(Math.round(n * 10) / 10);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
 /** "Dec 13 – Dec 16": a card's caption. */
 const span = (from: string, to: string) => (from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`);
 

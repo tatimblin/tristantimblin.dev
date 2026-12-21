@@ -11,7 +11,7 @@
 
 import { z } from "zod";
 import { askedBy, defineCapability, none, type None, type ToolContext } from "../core/capability";
-import { PERIOD_LABEL, periodRange, type Period as Shared } from "@whois/domain/time";
+import { daysBetween, PERIOD_LABEL, periodRange, type Period as Shared } from "@whois/domain/time";
 import { count, shortDate } from "@whois/chat-protocol/format";
 import { series, stat, writing } from "@whois/chat-protocol/cards";
 import { deltaWords } from "@whois/chat-protocol/cards/tally";
@@ -34,8 +34,6 @@ const MIN_SHOWN = 10;
 const NOTE =
 	"GoatCounter's visitors: people counted once a day by its script in a real browser (not bots), so one person on two days counts twice. Read once a day; every window ends on the last day counted.";
 
-const DAY_MS = 864e5;
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
 const plural = (n: number, one: string, other: string) => `${count(n)} ${n === 1 ? one : other}`;
 
 /** The span a period names, a rolling one ending on the last day counted. */

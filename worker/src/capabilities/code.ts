@@ -25,7 +25,7 @@ import type { ListData } from "@whois/chat-protocol/cards/list";
 import type { SeriesData } from "@whois/chat-protocol/cards/series";
 import type { StatData } from "@whois/chat-protocol/cards/stat";
 import { askedBy, defineCapability, none, ToolRefusal, type None, type ToolContext } from "../core/capability";
-import { addDays, mondayOf, periodRange, type Period as Shared } from "@whois/domain/time";
+import { addDays, daysBetween, mondayOf, periodRange, type Period as Shared } from "@whois/domain/time";
 import { count, mediumDate, shortDate } from "@whois/chat-protocol/format";
 import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStreaks } from "../sources/github";
 import { compared, countFacts, countModel, countText, countWidget, soFar, weekWords, type Counted, type Say } from "./counts";
@@ -62,9 +62,6 @@ const SAY: Record<Measure, Say> = {
 };
 
 type CountResult = Counted & { view: "count"; measure: Measure; period: Period };
-
-const DAY_MS = 864e5;
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
 type Span = { contributions: number; active: number; busiest?: { date: string; contributions: number } | null };
 

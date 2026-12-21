@@ -2,7 +2,7 @@
 // bike tools (src/sources/bike.ts): lifetime totals, a month, 7 days, the
 // best days. The figures are the tools'; this words them.
 
-import { addDays, isMonth, monthEnd, periodRange, prevMonth, type Period as Shared } from "@whois/domain/time";
+import { addDays, daysBetween, isMonth, monthEnd, periodRange, prevMonth, type Period as Shared } from "@whois/domain/time";
 import { z } from "zod";
 import { defineCapability, none, ToolRefusal, type None } from "../core/capability";
 import { count, dayRange, listOf, longDate, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
@@ -62,7 +62,7 @@ const bestInput = (key: string) => (key === "all" ? { view: "best" as const } : 
 const dayLabel = (d: { date: string; from?: string }) => (d.from ? dayRange(d.from, d.date) : shortDate(d.date));
 
 /** Days a week entry covers, both ends counted. */
-const spanDays = (d: { date: string; from?: string }) => (d.from ? (Date.parse(d.date) - Date.parse(d.from)) / 864e5 + 1 : 1);
+const spanDays = (d: { date: string; from?: string }) => (d.from ? daysBetween(d.from, d.date) + 1 : 1);
 
 /** Everything the rides tool answers with: the totals (of a log with
  *  rows), the last 7 days, and the month or the best days when asked. */
