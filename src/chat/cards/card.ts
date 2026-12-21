@@ -1,7 +1,7 @@
 // What every kind draws in: the design system's Card as a <figure>, its
 // title the header (the <figcaption>, which names the figure), and a body
-// that stacks what the kind puts in it. Not clipped: a sticker is slapped
-// on its corner (transcript.ts). Built by the DS's runtime twins
+// that stacks what the kind puts in it. Not clipped, so a long title
+// wraps. Built by the DS's runtime twins
 // (@whois/design-system/dom), so it is the same markup the Astro
 // components render; the /design-system catalogue shows each kind both
 // ways and tests/ds-dom.spec.ts checks they match.

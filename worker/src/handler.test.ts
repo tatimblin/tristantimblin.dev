@@ -26,7 +26,7 @@ describe("handle", () => {
 		const res = await handle(post("how far have you biked"), {}, { load: src });
 		expect(res.headers.get("content-type")).toStartWith("application/x-ndjson");
 		const ev = await events(res);
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "text", "suggest", "done"]);
 	});
 	test("a bad event never goes out: the answer ends with an error instead", async () => {
 		// A track that isn't a string makes a widget that fails its schema.
@@ -261,7 +261,7 @@ describe("POST /ask: a conversation, kept by its session", () => {
 		const res = await post(env, { q: "how far have you biked?" });
 		expect(res.headers.get("access-control-allow-origin")).toBe("https://tristantimblin.dev");
 		const ev = await events(res);
-		expect(ev.map((e) => e.type)).toEqual(["start", "session", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "session", "tool", "tool", "widget", "text", "suggest", "done"]);
 		expect(ev[1]).toMatchObject({ type: "session", id: "k1", turn: 1 });
 		expect(sessionOf(ev)).toMatch(/^[A-Za-z0-9_-]{22}$/);
 		const state = stateIn(records, ev)!;
@@ -317,12 +317,12 @@ describe("POST /ask: a conversation, kept by its session", () => {
 		delete env.CHAT_SIGNING_KEY;
 		expect(signingKey(env, quiet)).toBeNull();
 		const ev = await events(await post(env, { q: "how far have you biked?" }));
-		expect(ev.map((e) => e.type)).toEqual(["start", "session", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "session", "tool", "tool", "widget", "text", "suggest", "done"]);
 		expect(stateIn(records, ev)).toBeUndefined();
 	});
 	test("without the SESSION binding: no session, no state, every question alone", async () => {
 		const ev = await events(await post({ CHAT_SIGNING_KEY: KEY }, { q: "how far have you biked?" }));
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "text", "suggest", "done"]);
 	});
 	test("without a key in local dev: a random key for the isolate, logged once", async () => {
 		const lines: string[] = [];
@@ -430,13 +430,13 @@ describe("POST /ask: a conversation, kept by its session", () => {
 		expect(turnMsgs.at(-1)).toMatchObject({ type: "turn", n: 1, q: "how far have you biked?", events: [], end: true });
 		// Every event the page draws, none of the frame, never the state.
 		const relayedTypes = turnMsgs.flatMap((m) => m.events.map((e) => e.type));
-		expect(relayedTypes).toEqual(["tool", "tool", "widget", "doodle", "text", "suggest"]);
+		expect(relayedTypes).toEqual(["tool", "tool", "widget", "text", "suggest"]);
 		const got = await handle(new Request(`https://w/session/${id}`, { headers: { origin: "https://tristantimblin.dev" } }), env, { load: src });
 		const v = (await got.json()) as { turns: { n: number; q: string; done: boolean; events: AskEvent[] }[] };
 		expect(v.turns).toHaveLength(1);
 		expect(v.turns[0]).toMatchObject({ n: 1, q: "how far have you biked?", done: true });
 		// Kept compact: the tool line once, done.
-		expect(v.turns[0]!.events.map((e) => e.type)).toEqual(["tool", "widget", "doodle", "text", "suggest"]);
+		expect(v.turns[0]!.events.map((e) => e.type)).toEqual(["tool", "widget", "text", "suggest"]);
 		expect(v.turns[0]!.events[0]).toMatchObject({ type: "tool", state: "done" });
 	});
 });
@@ -516,7 +516,7 @@ describe("the daily budget", () => {
 		const b = fakeBudget(0);
 		const m = counting([]);
 		const ev = await events(await post(ON(b.ns), { q: "how far have you biked?" }, m.connect));
-		expect(ev.map((e) => e.type)).toEqual(["start", "session", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "session", "tool", "tool", "widget", "text", "suggest", "done"]);
 		expect(b.calls).toEqual([]);
 		expect(m.made()).toBe(0);
 	});

@@ -2,15 +2,14 @@
 
 A Cloudflare Worker that answers questions about Tristan for the
 chat at [`/`](../src/pages/index.astro). It streams NDJSON events,
-protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `doodle`,
-`suggest`, `limit`, `error`, `state`, `note`, `done`; a `doodle` is one of
-Tristan's drawings, slapped on the widget its `target` names), from the shared core in `src/core/`. The zod schemas in
+protocol v2 (`start`, `text`, `tool`, `widget`, `heading`, `suggest`,
+`limit`, `error`, `state`, `note`, `done`), from the shared core in `src/core/`. The zod schemas in
 `@whois/chat-protocol` (`packages/chat-protocol`: the events, the blocks
 reducer, sanitizing and the card kinds, shared with the page) are the
 protocol, rules included.
 
 The capabilities, each one file in `src/capabilities/` (its tool,
-template sentence, card, suggestions and sticker), listed in
+template sentence, card and suggestions), listed in
 `src/capabilities/index.ts`; the registry (`src/core/capability.ts`) derives
 the tool definitions, dispatch, suggestions, the opening's links and the
 system prompt's topics from them (each tool's own description says what it

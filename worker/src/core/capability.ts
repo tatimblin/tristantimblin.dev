@@ -4,7 +4,7 @@
 // free. Each lives in one file under src/capabilities/, and a registry built
 // from the list derives everything that used to be kept by hand: the model's
 // tool definitions, dispatch and validation, the fixed suggestion steps, the
-// opening's and help's links, and the stickers.
+// opening's and help's links.
 //
 // THE RULES
 // - `input` is a strict zod object, and every value a call carries has been
@@ -152,9 +152,6 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  (converse.ts MAX_ROUNDS + 1): reading, then quoting, then a retry of
 	 *  a quote refused. */
 	extraRound?: boolean;
-	/** One of Tristan's drawings (public/stickers/<name>.svg), slapped on
-	 *  this capability's widget. Only when it plainly fits. */
-	sticker?: string;
 	/** The first one is what the opening's link for `topic` asks. */
 	suggestions: Suggestion<I>[];
 	/** What to ask it, for the agent card (agent-card.ts), when its
@@ -585,7 +582,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 	 *  the capability's `run`, then everything derived from the result. The
 	 *  call it returns is the parsed one. Throws for an unknown tool or a bad
 	 *  input; a tool that throws comes back with `ok: false`. */
-	async function run(c: ToolCall, ctx: ToolContext): Promise<Outcome & { widgets: Widget[]; sticker?: string }> {
+	async function run(c: ToolCall, ctx: ToolContext): Promise<Outcome & { widgets: Widget[] }> {
 		const cap = caps.get(c.name);
 		const parsed = call(c.name, c.input, ctx.today, c.id);
 		if (!cap || !parsed) throw new Error(`bad tool call ${c.name}`);
@@ -627,7 +624,6 @@ export function defineRegistry(list: Capability<any, any>[]) {
 			...(kept !== undefined ? { remembered: JSON.stringify({ summary: text, data: kept }) } : {}),
 			facts: (empty ? empty.facts : cap.facts(result)).map((f) => cleanLine(String(f))),
 			widgets: Array.isArray(drawn) ? drawn : drawn ? [drawn] : [],
-			...(cap.sticker ? { sticker: cap.sticker } : {}),
 		};
 	}
 
@@ -840,7 +836,5 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		checksQuotes: (name: string) => caps.get(name)?.quotes === true,
 		/** The capability topics, for a system prompt. */
 		topics: () => topical.map((c) => c.topic),
-		/** The drawings capabilities stick on their widgets. */
-		stickers: new Set(capabilities.flatMap((c) => (c.sticker ? [c.sticker] : []))),
 	};
 }

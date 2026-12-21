@@ -75,8 +75,7 @@ export interface ChatElements {
 	suggestBar: HTMLElement;
 	/** A visually hidden status region: each finished answer, said once. */
 	status: HTMLElement;
-	/** The opening's events, as JSON, built into the page; its
-	 *  data-stickers, the drawings stickers may use. */
+	/** The opening's events, as JSON, built into the page. */
 	opening: HTMLElement;
 	/** The art over the intro: a click focuses the prompt line. */
 	art?: HTMLElement | null;
@@ -165,7 +164,6 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		wait,
 		suggest: setSuggestions,
 		changed,
-		stickers: new Set<string>(JSON.parse(opening.dataset.stickers ?? "[]")),
 		track: (slot, data) => live.watch(slot, data),
 	});
 	// Everyone else's turns on the link, and the session itself.

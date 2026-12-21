@@ -5,7 +5,7 @@
 // the core's blocks() reducer (@whois/chat-protocol/blocks), so a repeated id
 // updates what it drew instead of drawing again: a text delta is appended to
 // its paragraph, a tool line goes running → done on the same node, a widget
-// is swapped for its new version in the same place, keeping its sticker. That's
+// is swapped for its new version in the same place. That's
 // what streaming answers rely on.
 //
 // Everything printed is text (textContent or text nodes), never HTML, and
@@ -35,8 +35,6 @@ export interface TranscriptOptions {
 	suggest: (s: SuggestEvent) => void;
 	/** The drawing grew (to keep the view at the bottom). */
 	changed: () => void;
-	/** The drawings stickers may use, by name (public/stickers/<name>.svg). */
-	stickers: ReadonlySet<string>;
 	/** A now playing card was drawn (live-track.ts keeps the newest live). */
 	track?: (slot: HTMLElement, data: TrackData) => void;
 }
@@ -116,7 +114,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 		section.classList.add("is-running");
 
 		let view = blocks();
-		// What each id drew, and each doodle's sticker.
+		// What each id drew.
 		let nodes = new Map<string, HTMLElement>();
 		let drawn = false;
 		// A widget's words, for the status region: its event's own text.
@@ -139,9 +137,6 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 			changed();
 			return old;
 		};
-		// Where a sticker for a widget goes: on its box, or on its hidden
-		// placeholder while it loads (carried over when it's ready).
-		const stickerHost = (n: HTMLElement | undefined) => n?.querySelector<HTMLElement>(".chat-widget") ?? (n?.classList.contains("chat-slot") ? n : null);
 
 		async function draw(event: AskEvent, { instant = false }: { instant?: boolean } = {}) {
 			const change = view.apply(cleanEvent(event));
@@ -184,14 +179,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 						if (track) opts.track!(node, track);
 						return;
 					}
-					const old = swap(e.id, node);
-					// Keep its stickers on the new version.
-					const host = stickerHost(node);
-					const stickers = old ? [...old.querySelectorAll(".chat-sticker")] : [];
-					if (host && stickers.length) {
-						host.append(...stickers);
-						host.classList.add("has-sticker");
-					}
+					swap(e.id, node);
 					if (track) opts.track!(node, track);
 					return;
 				}
@@ -200,25 +188,6 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					const h = renderHeading(e, act);
 					if (again) swap(e.id, h);
 					else add(e.id, h);
-					return;
-				}
-				case "doodle": {
-					// A sticker: one of Tristan's drawings slapped on the corner of
-					// the widget it targets, a little crooked, as if by hand.
-					const host = stickerHost(nodes.get(e.target));
-					if (again) nodes.get(e.id)?.remove();
-					if (!host || !opts.stickers.has(e.sticker)) return;
-					const img = el("img", "chat-sticker");
-					img.src = `/stickers/${e.sticker}.svg`;
-					img.alt = "";
-					img.setAttribute("aria-hidden", "true");
-					img.dataset.id = e.id;
-					img.style.setProperty("--tilt", `${(Math.random() * 16 - 8).toFixed(1)}deg`);
-					nodes.set(e.id, img);
-					host.append(img);
-					// The box keeps room for it, so its words wrap short of it.
-					host.classList.add("has-sticker");
-					changed();
 					return;
 				}
 				case "suggest":

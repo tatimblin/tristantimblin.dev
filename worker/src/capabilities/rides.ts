@@ -526,7 +526,6 @@ export const bikeRides = defineCapability({
 			caption: week > 0 ? `${miles(week)} mi in the last 7 days` : "no rides in the last 7 days",
 		});
 	},
-	sticker: "wheel",
 	suggestions: [
 		{ id: "rides.lifetime", label: "how far have you biked?", input: {} },
 		{ id: "rides.last_month", label: "how much did you ride last month?", input: (today) => ({ month: lastMonth(today) }) },

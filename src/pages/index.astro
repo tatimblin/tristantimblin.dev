@@ -36,10 +36,8 @@ import "@whois/wobble-text/styles.css";
 
 // The opening's suggestions, written from the registry the Worker answers
 // from (worker/src/opening.ts), so the first paint asks nothing. `<` is
-// escaped so no string can close the script. Its data-stickers are the
-// drawings a sticker may use.
+// escaped so no string can close the script.
 const OPENING = JSON.stringify(chatOpening.events.find((e) => e.type === "suggest") ?? null).replace(/</g, "\\u003c");
-const STICKERS = JSON.stringify(chatOpening.stickers);
 
 ---
 
@@ -131,7 +129,7 @@ const STICKERS = JSON.stringify(chatOpening.stickers);
 		if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent)))
 			document.querySelector('meta[name="viewport"]')?.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, interactive-widget=resizes-content");
 	</script>
-	<script type="application/json" id="chat-opening" data-stickers={STICKERS} set:html={OPENING} />
+	<script type="application/json" id="chat-opening" set:html={OPENING} />
 	<script>
 		// Starts the chat on every arrival, and keeps it while a post is read
 		// from a quote card: src/chat/page.ts. The heading and the blurb wobble.

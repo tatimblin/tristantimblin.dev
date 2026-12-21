@@ -274,8 +274,6 @@ describe("dispatch", () => {
 			"bay wheels · November 2026",
 			"bay wheels · October 2026",
 		]);
-		// Still one sticker per answer.
-		expect(ev.filter((e) => e.type === "doodle")).toHaveLength(1);
 	});
 	test("view by_day shows the last 7 days as a list", async () => {
 		const model = calling({ name: "stats", input: { source: "rides", metric: "miles", by: "day" } });
@@ -383,7 +381,6 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 		facts: (n) => (n === null ? [] : [n]),
 		toText: (n, { size }) => `I've had ${n} ${size}s today.`,
 		toWidget: (n) => (n === null ? null : stat.make({ name: "coffee", title: "coffee · today", value: n, display: String(n) })),
-		sticker: "mug",
 		suggestions: [{ id: "coffee.today", label: "how much coffee?", input: {} }],
 		next: ["coffee.today"],
 	});
@@ -394,11 +391,10 @@ test("a new capability is one module: registered, it's a tool, a suggestion, a l
 	const heading = open.find((e) => e.type === "heading") as HeadingEvent;
 	expect(heading.runs.map((r) => r.text).join("")).toBe("Hi, I'm an uploaded copy of Tristan. So far I know one thing about him: his coffee.");
 	const ev = await all(ask("How much coffee", src, { today: TODAY, registry: reg }));
-	expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
-	expect(ev[5]).toMatchObject({ delta: "I've had 3 cups today." });
+	expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "text", "suggest", "done"]);
+	expect(ev[4]).toMatchObject({ delta: "I've had 3 cups today." });
 	// Its one question asked, only help is left to offer.
-	expect(ev[6]).toMatchObject({ items: [{ id: "help" }] });
-	expect(ev[4]).toMatchObject({ sticker: "mug" });
+	expect(ev[5]).toMatchObject({ items: [{ id: "help" }] });
 	const help = await all(ask("help", src, { today: TODAY, registry: reg }));
 	expect(help.find((e) => e.type === "text")).toMatchObject({ delta: HELP_TEXT });
 	expect(help.find((e) => e.type === "widget")).toMatchObject({

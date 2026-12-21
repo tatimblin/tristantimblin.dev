@@ -81,7 +81,7 @@ describe("converse", () => {
 			{ content: [useOf("rides", ALL)] },
 			{ content: [text("I've ridden 552.3 miles over 125 rides. That's a lot of docks.")] },
 		]);
-		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "doodle", "text", "text", "suggest", "done"]);
+		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "text", "suggest", "done"]);
 		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: {}, state: "running" });
 		expect(ev[3]).toMatchObject({ type: "widget", id: "w1", tool: "c1", kind: "stat" });
 		expect(words(ev)).toBe("I've ridden 552.3 miles over 125 rides. That's a lot of docks.");
@@ -102,7 +102,7 @@ describe("converse", () => {
 			{ content: [useOf("rides", oct, "a"), useOf("rides", nov, "b")] },
 			{ content: [text("I rode more in October than in November.")] },
 		]);
-		expect(types(ev)).toEqual(["start", "tool:running", "tool:running", "tool:done", "widget", "doodle", "tool:done", "widget", "text", "suggest", "done"]);
+		expect(types(ev)).toEqual(["start", "tool:running", "tool:running", "tool:done", "widget", "tool:done", "widget", "text", "suggest", "done"]);
 		const widgets = ev.filter((e) => e.type === "widget");
 		expect(widgets.map((w) => [w.id, w.tool, (w.data as { title: string }).title])).toEqual([
 			["w1", "c1", "bay wheels · October 2026"],
@@ -283,8 +283,6 @@ describe("converse", () => {
 		expect(fake.sent.slice(0, 3).map((p) => p.tool_choice)).toEqual([undefined, undefined, undefined]);
 		expect(fake.sent[3]!.tool_choice).toEqual({ type: "none" });
 		expect(ev.filter((e) => e.type === "tool" && e.state === "done").map((e) => (e as { id: string }).id)).toEqual(["c1", "c2", "c3"]);
-		// One sticker an answer, however many widgets.
-		expect(ev.filter((e) => e.type === "doodle")).toHaveLength(1);
 		const t = await template(ALL);
 		expect(texts(ev)).toEqual([{ type: "text", id: "t1", delta: [t, t, t].join(" "), by: "template" }]);
 		expect(reply).toEqual([expect.objectContaining({ used: "template", reason: "tool_cap", rounds: 3, steps: 4, tools: 3 })]);

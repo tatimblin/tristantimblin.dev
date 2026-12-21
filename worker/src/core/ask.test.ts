@@ -74,13 +74,13 @@ const SUGGEST = {
 };
 
 describe("ask", () => {
-	test("biking: start, tool running and done, widget, its wheel sticker, text, done", async () => {
+	test("biking: start, tool running and done, widget, text, done", async () => {
 		const ev = await all(ask("how far have you biked?", src(), TODAY));
-		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "doodle", "text", "suggest", "done"]);
+		expect(ev.map((e) => e.type)).toEqual(["start", "tool", "tool", "widget", "text", "suggest", "done"]);
 		expect(ev[0]).toEqual({ type: "start", v: 2, id: "m1" });
 		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: {}, state: "running" });
 		expect(ev[2]).toEqual({ type: "tool", id: "c1", name: "rides", args: {}, state: "done" });
-		expect(ev[5]).toEqual({
+		expect(ev[4]).toEqual({
 			type: "text",
 			id: "t1",
 			delta: "I've ridden 552.3 miles on Bay Wheels bikes over 125 rides.",
@@ -98,8 +98,6 @@ describe("ask", () => {
 		expect((ev[3] as { text: string }).text).toBe(
 			"bay wheels · lifetime: 552.3 mi (12.3 mi in the last 7 days). rides: 125, average: 9.1 mph",
 		);
-		// The sticker names the widget it lands on.
-		expect(ev[4]).toEqual({ type: "doodle", id: "d1", target: "w1", sticker: "wheel" });
 	});
 	test("the same question gets the same ids", async () => {
 		const a = await all(ask("how far have you biked?", src(), TODAY));
@@ -136,13 +134,6 @@ describe("ask", () => {
 		expect(wordsOf(ev)).toStartWith("Nothing's playing right now.");
 		ev = await all(ask("what are you listening to?", src(null), TODAY));
 		expect(drawn(ev).map((e) => e.type)).toEqual(["tool", "text", "suggest", "done"]);
-	});
-	test("no sticker when no drawing fits or nothing was drawn", async () => {
-		const np = { playing: true, track: "New Slang", artists: "The Shins" };
-		const music = await all(ask("what are you listening to?", src(np), TODAY));
-		expect(music.some((e) => e.type === "doodle")).toBe(false);
-		const help = await all(ask("help", src(), TODAY));
-		expect(help.some((e) => e.type === "doodle")).toBe(false);
 	});
 	test("a tool that throws ends in error and still answers", async () => {
 		const broken = memoryLoader(() => { throw new Error("x"); }, { live: { spotify: async () => null } });
@@ -215,12 +206,11 @@ describe("ask", () => {
 			{ type: "done" },
 		]);
 	});
-	test("two tools: each widget names its tool line, and the sticker its widget", async () => {
+	test("two tools: each widget names its tool line", async () => {
 		const np = { playing: true, track: "New Slang", artists: "The Shins" };
 		const ev = await all(ask("music and miles?", src(np), withModel(picks({ name: "now_playing" }, { name: "rides" }))));
 		const widgets = ev.filter((e) => e.type === "widget");
 		expect(widgets.map((w) => [w.id, w.tool])).toEqual([["w1", "c1"], ["w2", "c2"]]);
-		expect(ev.find((e) => e.type === "doodle")).toEqual({ type: "doodle", id: "d1", target: "w2", sticker: "wheel" });
 	});
 	test("a model that throws partway ends the answer where it was", async () => {
 		const model: Model = async function* (_q, t) {

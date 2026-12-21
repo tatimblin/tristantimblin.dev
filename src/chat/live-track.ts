@@ -95,7 +95,7 @@ export function liveTracks(o: LiveTrackOptions) {
 		settle();
 	};
 
-	/** Draws the live card's data as of now, in place, keeping its stickers;
+	/** Draws the live card's data as of now, in place;
 	 *  a tick swaps the bar and the times only. */
 	const paint = (full: boolean) => {
 		if (!live) return;
@@ -110,11 +110,6 @@ export function liveTracks(o: LiveTrackOptions) {
 		const fresh = drawTrack(live.data, now());
 		fresh.dataset.kind = old.dataset.kind ?? "track@1";
 		if (old.dataset.name) fresh.dataset.name = old.dataset.name;
-		const stickers = [...old.querySelectorAll(".chat-sticker")];
-		if (stickers.length) {
-			fresh.append(...stickers);
-			fresh.classList.add("has-sticker");
-		}
 		old.replaceWith(fresh);
 	};
 

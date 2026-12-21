@@ -1,6 +1,6 @@
 /* THE CHAT'S STYLES: the /chat page (ChatLayout) and what its client draws
-   at runtime (turns, tool lines, headings .th, widgets .chat-widget,
-   stickers), all under .chat-page; and the writing tray, a /txt page
+   at runtime (turns, tool lines, headings .th, widgets .chat-widget),
+   all under .chat-page; and the writing tray, a /txt page
    dressed as a sheet over the chat (src/chat/sheet.ts). A plain
    stylesheet, not a layout's scoped <style>, because the chat is drawn on
    both kinds of page (its live <main> is carried behind the open tray and
@@ -10,19 +10,10 @@
 
 .chat-page {
 	/* Bespoke: a heading's largest size (past --font-size-6, short of -7),
-	   a widget's widest, the sticker's size, offset, paper edge and slap,
-	   and the beat of the dots that say an answer is still coming. */
+	   a widget's widest, and the beat of the dots that say an answer is
+	   still coming. */
 	--chat-heading-max: 27px;
 	--chat-widget-max: 60ch;
-	--sticker-width: 88px;
-	--sticker-width-narrow: 64px;
-	--sticker-top: -0.6em;
-	--sticker-right: -1.2em;
-	--sticker-right-narrow: -0.4em;
-	--sticker-edge: 2px;
-	--sticker-shadow: 0 3px 4px rgb(0 0 0 / 0.18);
-	--sticker-slap-duration: 320ms;
-	--sticker-slap-ease: cubic-bezier(0.2, 1.4, 0.4, 1);
 	--chat-dots-duration: 1.2s;
 	/* WHISPER. The quiet column's width and how far down the window it
 	   starts (the site header counts toward it, .chat-column); the
@@ -1258,49 +1249,6 @@
 	background: var(--panel-header-bg);
 }
 
-/* A card wearing a sticker keeps the room it covers clear, so its words
-   wrap short of it: its header's and its body's inline-end padding become
-   the sticker's width inside the card plus a step. Padding on what's in
-   the card, not the card's own padding or their margins: those would
-   count the sticker's overhang as overflow, and give the column a sliver
-   of sideways scroll. */
-.chat-page .chat-widget.has-sticker > :not(.chat-sticker) {
-	padding-inline-end: calc(var(--sticker-width) + var(--sticker-right) + var(--space-2));
-}
-
-/* A sticker: his drawing with a paper edge, slapped on the card's corner. */
-.chat-page .chat-sticker {
-	position: absolute;
-	top: var(--sticker-top);
-	right: var(--sticker-right);
-	width: var(--sticker-width);
-	height: auto;
-	pointer-events: none;
-	transform: rotate(var(--tilt, -6deg));
-	/* Where the slap starts: bigger and more crooked. Declared here, not
-	   on .chat-page, so it reads this sticker's own --tilt. */
-	--sticker-slap-from: rotate(calc(var(--tilt, -6deg) - 12deg)) scale(1.6);
-	filter: drop-shadow(var(--sticker-edge) 0 0 var(--background))
-		drop-shadow(calc(-1 * var(--sticker-edge)) 0 0 var(--background))
-		drop-shadow(0 var(--sticker-edge) 0 var(--background))
-		drop-shadow(0 calc(-1 * var(--sticker-edge)) 0 var(--background)) drop-shadow(var(--sticker-shadow));
-	animation: chat-slap var(--sticker-slap-duration) var(--sticker-slap-ease) both;
-}
-@keyframes chat-slap {
-	from {
-		opacity: 0;
-		transform: var(--sticker-slap-from);
-	}
-	to {
-		opacity: 1;
-		transform: rotate(var(--tilt, -6deg)) scale(1);
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	.chat-page .chat-sticker {
-		animation: none;
-	}
-}
 /* A phone's column is narrow: the card and its rows give the words more of
    it. */
 @media (max-width: 639px) {
@@ -1318,18 +1266,6 @@
 	}
 	.chat-page .chat-entries__quote {
 		padding-inline-start: var(--space-2);
-	}
-}
-@media (max-width: 640px) {
-	.chat-page .chat-sticker {
-		width: var(--sticker-width-narrow);
-		right: var(--sticker-right-narrow);
-		/* The sticker's edge is near the column's: the slap starts smaller
-		   and nudged inward, so no frame of it pokes past the column. */
-		--sticker-slap-from: translate(-30%, 10%) rotate(calc(var(--tilt, -6deg) - 12deg)) scale(1.25);
-	}
-	.chat-page .chat-widget.has-sticker > :not(.chat-sticker) {
-		padding-inline-end: calc(var(--sticker-width-narrow) + var(--sticker-right-narrow) + var(--space-2));
 	}
 }
 
