@@ -90,10 +90,9 @@
 	--whisper-accent: var(--theme-accent);
 	--whisper-line: color-mix(in oklab, var(--theme-ink) 15%, var(--theme-paper));
 
-	/* THE POLES: black on a light paper, white on a dark one (the ink's
-	   side), and the other way round (the paper's side). */
+	/* THE POLE: black on a light paper, white on a dark one (the ink's
+	   side). */
 	--pole-ink: oklch(from var(--theme-paper) clamp(0, (0.5 - l) * 1000, 1) 0 0);
-	--pole-paper: oklch(from var(--theme-paper) clamp(0, (l - 0.5) * 1000, 1) 0 0);
 
 	/* SURFACES, INK, EDGES, WASHES. The palette IS the page: the paper is the
 	   page and a panel on it, the ink every heading and line of text, the
