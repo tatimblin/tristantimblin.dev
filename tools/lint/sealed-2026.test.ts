@@ -2,8 +2,8 @@
  * THE 2026 HOMEPAGE IS SEALED OFF. src/2026/ keeps the old homepage as a
  * reference (its README); the site going forward must not grow back into it.
  * Every import in src/, theme/ and packages/ is read, and one that resolves
- * into src/2026/ fails the test, unless it is from src/2026/ itself or one of
- * the two pages that render it.
+ * into src/2026/ fails the test, unless it is from src/2026/ itself or the
+ * page that renders it, src/pages/2026/index.astro (/ is the chat).
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ import { files } from "./source";
 const ROOT = join(import.meta.dir, "..", "..");
 const SCANNED = ["src", "theme", "packages"];
 const SEALED = "src/2026/";
-const RENDERERS = new Set(["src/pages/index.astro", "src/pages/2026/index.astro"]);
+const RENDERERS = new Set(["src/pages/2026/index.astro"]);
 // `from "x"`, `import "x"`, `import("x")` and CSS `@import "x"` / `url("x")`.
 const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|@import\s+(?:url\()?)["']([^"']+)["']/g;
 

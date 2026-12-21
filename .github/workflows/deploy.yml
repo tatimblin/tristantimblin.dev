@@ -66,10 +66,9 @@ jobs:
               - '!src/2026/data/**'
               - '!**/*.md'
 
-  # Layout invariants that only a real engine can confirm — chiefly /2026's
-  # opener, where the pinned wordmark and the parked videos card are placed by
-  # arithmetic in separate stylesheets, with no measurement between them
-  # (tests/home-opener.spec.ts). Gates the deploy.
+  # Unit tests, type-checks and the Playwright suite (tests/): the chat at /
+  # against a stub /ask Worker, /txt and the other live pages, and /2026's
+  # frozen specs. Gates the deploy.
   test:
     needs: changes
     if: github.event_name != 'push' || needs.changes.outputs.code == 'true'
@@ -103,7 +102,7 @@ jobs:
       - name: Build site
         run: bun run build
 
-      - name: Run layout tests
+      - name: Run Playwright suite
         env:
           PW_PREBUILT: "1"
         run: bun run test --project=chromium

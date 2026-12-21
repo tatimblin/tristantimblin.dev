@@ -1,9 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Layout-invariant tests (see tests/home-opener.spec.ts). The opener's arithmetic is
- * geometric and spans a viewport × preference matrix, so it can only be confirmed
- * by measuring real boxes in a real engine.
+ * The browser suite: the chat at / against a stub /ask Worker (tests/chat*.spec.ts),
+ * /txt and the other live pages, and the frozen /2026 page's specs (its opener's
+ * geometry, e.g. tests/home-opener.spec.ts, can only be confirmed by measuring
+ * real boxes in a real engine).
  *
  * Serves the BUILT site via `astro preview` rather than the dev server, for two
  * reasons: `astro dev` daemonizes itself in Astro 7 (it returns immediately, which
