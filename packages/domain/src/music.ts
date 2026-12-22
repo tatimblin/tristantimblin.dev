@@ -26,6 +26,15 @@ export type MomentKind = (typeof MOMENT_KINDS)[number];
 export const Year = z.number().int().min(2000).max(2100);
 const Month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
+/** Pictures on Spotify's image CDN, an album's covers or an artist's
+ *  photos, in Spotify's sizes. */
+const Images = z.array(z.object({ url: z.string(), width: z.number().nullable(), height: z.number().nullable() }));
+/** An entry's page on Spotify. Both are left out when the scrobbler has
+ *  none; one that doesn't parse is dropped, so bad art costs the picture
+ *  and never the answer. */
+const Pictures = Images.optional().catch(undefined);
+const Link = z.string().optional().catch(undefined);
+
 /** A ranked row: an artist, a track or an album, its plays and minutes.
  *  `artist` is a track's or an album's first credited artist. */
 export const MusicEntry = z.object({
@@ -33,6 +42,11 @@ export const MusicEntry = z.object({
 	artist: Name.optional(),
 	plays: Count,
 	minutes: Count,
+	/** A track's or an album's cover. */
+	album_images: Pictures,
+	/** The artist's photo. */
+	artist_images: Pictures,
+	url: Link,
 });
 export type MusicEntry = z.infer<typeof MusicEntry>;
 
@@ -130,13 +144,13 @@ export const Moments = z.object({
 	 *  Optional: a scrobbler from before the contract added it omits it. */
 	since: IsoDay.nullable().optional(),
 	/** Artists first heard in the year, with ≥5 plays in it. */
-	discoveries: z.array(z.object({ name: Name, plays: Count, minutes: Count, first_day: IsoDay })).optional(),
+	discoveries: z.array(z.object({ name: Name, plays: Count, minutes: Count, first_day: IsoDay, artist_images: Pictures, url: Link })).optional(),
 	/** The longest runs of days with a play, per artist; a run may start the year before. */
 	streaks: z.array(z.object({ name: Name, days: z.number().int().min(1), from: IsoDay, to: IsoDay })).optional(),
 	/** The Monday-started week one track took the biggest share of. */
-	obsession: z.object({ track: Name, artist: Name, week_of: IsoDay, plays: Count, share: Share }).nullable().optional(),
+	obsession: z.object({ track: Name, artist: Name, week_of: IsoDay, plays: Count, share: Share, album_images: Pictures, url: Link }).nullable().optional(),
 	/** Artists back after a gap of 180 days or more. */
-	comebacks: z.array(z.object({ name: Name, gap_days: Count, back_day: IsoDay, plays_after: Count })).optional(),
+	comebacks: z.array(z.object({ name: Name, gap_days: Count, back_day: IsoDay, plays_after: Count, artist_images: Pictures, url: Link })).optional(),
 	/** As in wrapped, with the minutes in each local hour. */
 	late_night: z.object({ share: Share, peak_hour: Hour.nullable(), hours: z.array(z.number().min(0)).length(24) }).optional(),
 });

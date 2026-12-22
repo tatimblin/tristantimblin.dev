@@ -128,7 +128,10 @@ const twinView = (t: { kind: string; data: unknown }): any => {
 	if (t.kind === "card@1") {
 		const [p, q] = d.parts;
 		// The movies' rows: their links are IMDb's, so a new tab (the page's rule for any off-site link).
-		if (p.type === "rows" && p.form === "images" && (p.rows.length > 1 || p.rows[0].media)) return { as: "images", title: d.title, rows: p.rows, large: p.rows.length === 1 };
+		// Under a figure (wrapped's minutes) when that comes first.
+		const pics = p.type === "figure" ? q : p;
+		if (pics?.type === "rows" && pics.form === "images" && (pics.rows.length > 1 || pics.rows[0].media))
+			return { as: "images", title: d.title, figure: p === pics ? undefined : p, rows: pics.rows, large: pics.rows.length === 1, lines: [d.caption ?? []].flat() };
 		// Rows with values (a top artist's plays, their bars): a Readout, list@1's.
 		if (p.type === "rows" && !led(p.rows))
 			return { as: "list@1", title: d.title, items: p.rows.map((r: any) => ({ label: r.title, value: r.value, detail: r.detail, href: safeHref(r.href), bar: r.bar })), caption: d.caption };
@@ -256,6 +259,9 @@ const chatTwins = [
 	{ key: "card-readers-top", kind: "card@1", data: VARIANTS["card@1"].readersTop },
 	{ key: "card-movies", kind: "card@1", data: VARIANTS["card@1"].moviesList },
 	{ key: "card-film", kind: "card@1", data: VARIANTS["card@1"].film },
+	{ key: "card-top-songs", kind: "card@1", data: VARIANTS["card@1"].topSongs },
+	{ key: "card-obsession", kind: "card@1", data: VARIANTS["card@1"].obsession },
+	{ key: "card-wrapped", kind: "card@1", data: VARIANTS["card@1"].wrappedArt },
 	{ key: "card-minimal", kind: "card@1", data: FIXTURES["card@1"].minimal },
 	{ key: "card-rides-bars", kind: "card@1", data: VARIANTS["card@1"].ridesMonths },
 	{ key: "card-softball-bars", kind: "card@1", data: VARIANTS["card@1"].softballRuns },
@@ -1526,6 +1532,8 @@ assertions:
 							<div data-from="astro">
 								<Card as="figure" headerAs="figcaption" title={d.title} clip={false} class="chat-widget">
 									<CardBody stack>
+										{kind === "images" && d.figure && <Figure unit={d.figure.unit}>{d.figure.display}</Figure>}
+										{kind === "images" && d.figure?.stats && <Stats items={d.figure.stats} />}
 										{kind === "images" ? (
 											<ol class={`chat-entries chat-entries--images${d.large ? " is-large" : ""}`}>
 												{d.rows.map((r: any) => {
@@ -1545,10 +1553,12 @@ assertions:
 																		r.title
 																	)}
 																</Body>
-																{(r.lead || r.detail) && (
+																{(r.lead || r.value || r.detail) && (
 																	<Mono as="span" variant="text" size={1} tone="tertiary" class="chat-entries__meta">
 																		{r.lead && (r.date ? <time datetime={r.date}>{r.lead}</time> : r.lead)}
-																		{r.lead && r.detail ? " · " : null}
+																		{r.lead && (r.value || r.detail) ? " · " : null}
+																		{r.value}
+																		{r.value && r.detail ? " · " : null}
 																		{r.detail}
 																	</Mono>
 																)}

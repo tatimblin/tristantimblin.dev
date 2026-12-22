@@ -12,7 +12,7 @@
 // no rows.
 // In the images form the picture takes the lead's column (40px, one size a
 // card, an empty slot where a row has none, so the titles line up; one
-// row's 128px), and the lead goes under the title with the detail.
+// row's 128px), and the lead goes under the title with the value and detail.
 
 import { anchor, blockquote, body, h, mono, newTabCue, readout, type Child } from "@whois/design-system/dom";
 import { NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
@@ -67,7 +67,7 @@ export function mediaSize(rows: Pick<Row, "media">[]) {
 }
 
 /** The images form: a column of pictures, an empty slot where a row has
- *  none; the lead and detail one line under the title. */
+ *  none; the lead, value and detail one line under the title. */
 function imageList(rows: Row[]) {
 	const { width, height, style: size } = mediaSize(rows);
 	return h(
@@ -75,7 +75,8 @@ function imageList(rows: Row[]) {
 		{ class: `chat-entries chat-entries--images${rows.length === 1 ? " is-large" : ""}` },
 		...rows.map((r) => {
 			const src = safeHref(r.media?.src);
-			const about = [r.lead && (r.date ? h("time", { datetime: r.date }, r.lead) : r.lead), r.lead && r.detail ? " · " : null, r.detail ?? null];
+			const said = [r.lead && (r.date ? h("time", { datetime: r.date }, r.lead) : r.lead), r.value, r.detail].filter((x) => !!x);
+			const about = said.flatMap((x, i) => (i ? [" · ", x] : [x]));
 			return h(
 				"li",
 				{ class: "chat-entries__row" },
@@ -86,7 +87,7 @@ function imageList(rows: Row[]) {
 					"div",
 					{ class: "chat-entries__entry" },
 					body({ as: "span" }, title(r)),
-					r.lead || r.detail ? mono({ as: "span", variant: "text", size: 1, tone: "tertiary", class: "chat-entries__meta" }, ...about) : null,
+					about.length ? mono({ as: "span", variant: "text", size: 1, tone: "tertiary", class: "chat-entries__meta" }, ...about) : null,
 				),
 			);
 		}),

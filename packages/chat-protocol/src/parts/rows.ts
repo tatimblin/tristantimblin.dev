@@ -38,7 +38,7 @@ export const Row = z.object({
 	line: z.optional(Line),
 	next: z.optional(Line),
 	/** Its picture, in the images form: a film's poster (2:3), an album's
-	 *  cover (1:1), hotlinked. Decorative by default: the title names it. */
+	 *  cover or an artist's photo (1:1), hotlinked. Decorative by default: the title names it. */
 	media: z.optional(z.object({ src: HttpsUrl, ratio: z.union([z.literal(1), z.literal(2 / 3)]), alt: z.optional(Line) })),
 	/** Its value as a share of the rows' largest, 0 to 1: a thin bar beside
 	 *  the value of a row with one (a top artist's plays). Drawn, never said; a page
@@ -62,7 +62,8 @@ export const RowsPart = z.object({
 	type: z.literal("rows"),
 	...PartMeta,
 	/** Dense (the default) draws no pictures; images draws each row's at
-	 *  one size, an empty slot where a row has none, and one row's large. */
+	 *  one size, an empty slot where a row has none, and one row's large,
+	 *  with the lead, value and detail on one line under the title. */
 	form: z.optional(z.enum(["dense", "images"])),
 	rows: z
 		.array(Row)

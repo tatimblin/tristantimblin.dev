@@ -426,6 +426,36 @@ export const VARIANTS = {
 				},
 			],
 		},
+		/** The music tool's top songs: a cover a row, an empty slot where one has none. */
+		topSongs: {
+			name: "spotify",
+			title: "spotify · top songs · 2026",
+			parts: [
+				{
+					type: "rows",
+					source: "music",
+					form: "images",
+					rows: [
+						{ title: "01 New Slang", value: "98 plays", detail: "The Shins", href: "https://open.spotify.com/track/new-slang", media: { src: "https://i.scdn.co/image/new-slang", ratio: 1 } },
+						{ title: "02 Simulation Swarm", value: "71 plays", detail: "Big Thief", href: "https://open.spotify.com/track/simulation-swarm" },
+					],
+				},
+			],
+			caption: "my listening history starts Mar 2, 2026",
+		},
+		/** The music tool's obsession: one song, its cover large. */
+		obsession: {
+			name: "spotify",
+			title: "spotify · obsession · 2026",
+			parts: [
+				{
+					type: "rows",
+					source: "music",
+					form: "images",
+					rows: [{ title: "Nobody", value: "41 plays", detail: "62% of the week of Mar 9 · Mitski", href: "https://open.spotify.com/track/nobody", media: { src: "https://i.scdn.co/image/nobody", ratio: 1 } }],
+				},
+			],
+		},
 		/** The rides tool's lifetime: the miles, the rides and speed, a note under them. */
 		rides: {
 			name: "bike",
@@ -553,7 +583,26 @@ export const VARIANTS = {
 			],
 			caption: "Dec 7 – Dec 20",
 		},
-		/** The music tool's wrapped: the minutes over its two ranked lists, the top album and late nights under them. */
+		/** The music tool's wrapped: the minutes over the top artist, song and album, the late nights under them. */
+		wrappedArt: {
+			name: "spotify",
+			title: "spotify · 2026 wrapped",
+			parts: [
+				{ type: "figure", source: "music", display: "41,280", value: 41280, unit: "min", stats: [{ label: "plays", value: "12,904" }] },
+				{
+					type: "rows",
+					source: "music",
+					form: "images",
+					rows: [
+						{ title: "The Shins", lead: "top artist", value: "612 plays", href: "https://open.spotify.com/artist/the-shins", media: { src: "https://i.scdn.co/image/the-shins", ratio: 1 } },
+						{ title: "New Slang", lead: "top song", value: "98 plays", detail: "The Shins", href: "https://open.spotify.com/track/new-slang", media: { src: "https://i.scdn.co/image/new-slang", ratio: 1 } },
+						{ title: "Oh, Inverted World", lead: "top album", value: "240 plays", detail: "The Shins", href: "https://open.spotify.com/album/oh-inverted-world" },
+					],
+				},
+			],
+			caption: ["late nights: 18% after midnight", "so far, through Dec 15"],
+		},
+		/** The same with no pictures: its two ranked lists, the top album and late nights under them. */
 		wrapped: {
 			name: "spotify",
 			title: "spotify · 2026 wrapped",

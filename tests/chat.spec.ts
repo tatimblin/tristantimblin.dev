@@ -320,7 +320,7 @@ test.describe("the chat (/)", () => {
 		await expect(log(page).locator(".chat-tool").first()).toHaveText(/^▸ rides\(/);
 	});
 
-	test("the year in music, typed: free, the wrapped card with its top artists and songs", async ({ page }) => {
+	test("the year in music, typed: free, the wrapped card with its top artist, song and album", async ({ page }) => {
 		await open(page);
 		await input(page).fill("what did you listen to this year?");
 		await input(page).press("Enter");
@@ -329,13 +329,15 @@ test.describe("the chat (/)", () => {
 		await expect(card).toHaveAttribute("data-kind", "card@1");
 		await expect(log(page).locator(".chat-tool").first()).toHaveText(/^▸ music_wrapped\(/);
 		await expect(card.locator(".ds-figure")).toHaveText(/^[\d,]+ min$/);
-		// Two ranked Readouts: five artists, then five songs, each with its plays.
-		const lists = card.locator(".ds-readout");
-		await expect(lists).toHaveCount(2);
-		await expect(lists.nth(0).getByRole("listitem")).toHaveCount(5);
-		await expect(lists.nth(0).getByRole("listitem").first()).toHaveText(/^01 \S.* [\d,]+ plays$/);
-		await expect(lists.nth(1).getByRole("listitem")).toHaveCount(5);
-		await expect(lists.nth(1).getByRole("listitem").first()).toHaveText(/^01 \S.* [\d,]+ plays \S/);
+		// The top artist, song and album: a square picture each, the title linked to Spotify, its plays.
+		const rows = card.locator(".chat-entries--images .chat-entries__row");
+		await expect(rows.locator(".chat-entries__meta")).toHaveText([/^top artist · [\d,]+ plays$/, /^top song · [\d,]+ plays · \S/, /^top album · [\d,]+ plays · \S/]);
+		for (const row of await rows.all()) {
+			await expect(row.getByRole("link")).toHaveAttribute("href", /^https:\/\/open\.spotify\.com\//);
+			const box = (await row.locator("img").boundingBox())!;
+			expect(Math.round(box.width)).toBe(40);
+			expect(Math.round(box.height)).toBe(40);
+		}
 		await expect(card).toContainText("late nights:");
 		// The template's words, not the model's (the stub's AI is off).
 		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText(/my top artist (?:is|was) /);

@@ -9,11 +9,16 @@
 // The history may not reach back to what's asked (the Spotify export isn't
 // imported yet): an answer with `complete` false says from when it counts,
 // never "this year" for what is a few days of it.
+//
+// Lists are drawn with their covers and artist photos when the scrobbler
+// has them, each title linked to Spotify. The model reads neither: `plain`
+// takes the images and links off what it's given.
 
 import { card, type Widget } from "@whois/chat-protocol/cards";
-import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
+import { albumArt } from "@whois/chat-protocol/cards/track";
+import { lateNightLine, wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
 import type { FigurePart } from "@whois/chat-protocol/parts/figure";
-import type { Row } from "@whois/chat-protocol/parts/rows";
+import type { Row, RowsPart } from "@whois/chat-protocol/parts/rows";
 import { count, dayRange, listOf, longDate, mediumDate, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { MOMENT_KINDS, type MomentKind, type MusicEntry } from "@whois/domain/music";
 import { prevMonth } from "@whois/domain/time";
@@ -38,9 +43,42 @@ const entryFacts = (e: MusicEntry) => [e.name, ...(e.artist ? [e.artist] : []), 
 /** "01 Mitski", the card's rank. */
 const ranked = (e: { name: string }, i: number) => `${String(i + 1).padStart(2, "0")} ${e.name}`;
 
+/** An entry less its images and link: what the model reads. */
+const plain = <T extends Pick<MusicEntry, "album_images" | "artist_images" | "url">>({ album_images: _a, artist_images: _p, url: _u, ...e }: T) => e;
+
+/** A row, with the picture and the Spotify page it may be drawn with. */
+type Pictured = { row: Row; images?: MusicEntry["album_images"]; url?: string };
+
+/** The most rows drawn with pictures: a longer list stays dense. */
+const MAX_PICTURED = 10;
+
+/** A link to Spotify, and nowhere else. */
+const isSpotify = (u?: string): u is string => !!u && URL.canParse(u) && new URL(u).origin === "https://open.spotify.com";
+
+/** The rows with their pictures, each linked to Spotify, when the list is
+ *  short enough and any has one (an empty slot where a row has none); else
+ *  dense, with neither. */
+function rowsPart(items: Pictured[]): RowsPart {
+	// Drawn 40px wide, a lone row 128px: twice that for a 2x screen, at least.
+	const min = items.length === 1 ? 256 : 128;
+	const art = items.length <= MAX_PICTURED ? items.map(({ images }) => albumArt(images?.[0]?.url, images, min)) : [];
+	if (!art.some(Boolean)) return { type: "rows", source: "music", rows: items.map((x) => x.row) };
+	const rows = items.map(({ row, url }, i): Row => ({ ...row, ...(isSpotify(url) ? { href: url } : {}), ...(art[i] ? { media: { src: art[i], ratio: 1 } } : {}) }));
+	return { type: "rows", source: "music", form: "images", rows };
+}
+
 /** A card of rows: a top, the discoveries, the comebacks. */
-const rowsCard = (title: string, rows: Row[], caption?: string) =>
-	card.make({ name: "spotify", title, parts: [{ type: "rows", source: "music", rows }], ...(caption ? { caption } : {}) });
+const rowsCard = (title: string, items: Pictured[], caption?: string) =>
+	card.make({ name: "spotify", title, parts: [rowsPart(items)], ...(caption ? { caption } : {}) });
+
+/** A top's rows: "01 New Slang", its plays, a song's or album's artist. An
+ *  artist's picture is their own, never a cover. */
+const topRows = (kind: StatsInput["kind"], entries: MusicEntry[]): Pictured[] =>
+	entries.map((e, i) => ({
+		row: { title: ranked(e, i), value: plays(e.plays), ...(e.artist ? { detail: e.artist } : {}) },
+		images: kind === "artist" ? e.artist_images : e.album_images,
+		url: e.url,
+	}));
 
 /** A card of one figure: the plays, a streak, the obsession, the late nights. */
 const figureCard = (title: string, f: Omit<FigurePart, "type" | "source">) => card.make({ name: "spotify", title, parts: [{ type: "figure", source: "music", ...f }] });
@@ -105,6 +143,16 @@ function wrappedCaption(r: WrappedResult): string | undefined {
 	return r.current ? `so far, through ${shortDate(r.w.through)}` : undefined;
 }
 
+/** The year's top artist, song and album as one list, when any has a
+ *  picture; null when none does (the card then ranks the top fives). */
+function wrappedTops(w: Wrapped): RowsPart | null {
+	const top = (lead: string, e: MusicEntry | null | undefined, images: MusicEntry["album_images"]): Pictured[] =>
+		e ? [{ row: { title: e.name, lead, value: plays(e.plays), ...(e.artist ? { detail: e.artist } : {}) }, images, url: e.url }] : [];
+	const [artist, song, album] = [w.top_artists[0], w.top_tracks[0], w.top_album];
+	const part = rowsPart([...top("top artist", artist, artist?.artist_images), ...top("top song", song, song?.album_images), ...top("top album", album, album?.album_images)]);
+	return part.form === "images" ? part : null;
+}
+
 export const musicWrappedCap = defineCapability({
 	name: "music_wrapped",
 	partOf: "now_playing",
@@ -157,9 +205,9 @@ export const musicWrappedCap = defineCapability({
 			plays: w.plays,
 			artists: w.artists,
 			...(w.complete ? { newArtists: w.new_artists } : {}),
-			topArtists: w.top_artists,
-			topTracks: w.top_tracks,
-			topAlbum: w.top_album,
+			topArtists: w.top_artists.map(plain),
+			topTracks: w.top_tracks.map(plain),
+			topAlbum: w.top_album && plain(w.top_album),
 			lateNightPercent: pct(w.late_night_share),
 			peakHour: w.peak_hour,
 			...(w.complete
@@ -192,9 +240,11 @@ export const musicWrappedCap = defineCapability({
 		if (!r) return null;
 		const { w } = r;
 		const caption = wrappedCaption(r);
-		// The minutes, then the top artists and songs: one set, drawn together
-		// (PR 4's default set); the top album and the late nights under them.
-		const lines = [...wrappedLines({ album: w.top_album ?? undefined, lateNight: w.late_night_share }), ...(caption ? [caption] : [])];
+		// The minutes, then the top artist, song and album with their
+		// pictures, or with none the top fives: one set, drawn together (PR 4's
+		// default set); the late nights (and the album, not pictured) under them.
+		const tops = wrappedTops(w);
+		const lines = [...(tops ? [lateNightLine(w.late_night_share)] : wrappedLines({ album: w.top_album ?? undefined, lateNight: w.late_night_share })), ...(caption ? [caption] : [])];
 		return card.make({
 			name: "spotify",
 			title: w.complete ? `spotify · ${w.year} wrapped` : `spotify · since ${mediumDate(r.start ?? w.from)}`,
@@ -212,7 +262,9 @@ export const musicWrappedCap = defineCapability({
 						...(w.complete ? [{ label: "new", value: count(w.new_artists) }] : []),
 					],
 				},
-				...wrappedLists({ artists: w.top_artists, tracks: w.top_tracks }).map(({ label, rows }) => ({ type: "rows" as const, source: "music", label, rows: rows.map(({ label, ...r }) => ({ title: label, ...r })) })),
+				...(tops
+					? [tops]
+					: wrappedLists({ artists: w.top_artists, tracks: w.top_tracks }).map(({ label, rows }) => ({ type: "rows" as const, source: "music", label, rows: rows.map(({ label, ...r }) => ({ title: label, ...r })) }))),
 			],
 			...(lines.length ? { caption: lines } : {}),
 		});
@@ -220,14 +272,17 @@ export const musicWrappedCap = defineCapability({
 	// The set, or one of its lists alone: who, or which songs.
 	offers: ({ w, start }) => {
 		const year = w.complete ? String(w.year) : `since ${mediumDate(start ?? w.from)}`;
-		const lists = wrappedLists({ artists: w.top_artists, tracks: w.top_tracks }).filter((l) => l.rows.length);
+		const lists = [
+			{ label: "top artists", rows: topRows("artist", w.top_artists) },
+			{ label: "top songs", rows: topRows("track", w.top_tracks) },
+		].filter((l) => l.rows.length);
 		return {
 			key: "wrapped",
-			label: `minutes, top artists and songs, ${year}`,
+			label: `minutes, ${wrappedTops(w) ? "top artist, song and album" : "top artists and songs"}, ${year}`,
 			others: lists.map(({ label, rows }) => ({
 				key: label.replace(" ", "_"),
 				label: `${label}, ${year}`,
-				widget: rowsCard(`spotify · ${label} · ${year}`, rows.map(({ label: title, ...r }) => ({ title, ...r }))),
+				widget: rowsCard(`spotify · ${label} · ${year}`, rows),
 			})),
 		};
 	},
@@ -244,13 +299,20 @@ export const musicWrappedCap = defineCapability({
 			},
 		},
 	],
-	// After a year: who was new, the longest streak, late nights, the top
-	// songs of the year before.
-	followups: (q, _r, today) => {
+	// After a year: its top fives when the card has only the first of each,
+	// who was new, the longest streak, late nights, the top songs of the year
+	// before.
+	followups: (q, r, today) => {
 		const year = yearAsked(spanIn(q), today);
 		const y = year ?? yearOf(today);
 		const these = y === yearOf(today) ? "this year" : `in ${y}`;
 		return [
+			...(r && wrappedTops(r.w)
+				? [
+						{ label: `top artists in ${y}?`, tool: "music_stats", input: { verb: "list", sort: "top_artists", year: y } as VerbCall },
+						{ label: `top songs in ${y}?`, tool: "music_stats", input: { verb: "list", sort: "top_songs", year: y } as VerbCall },
+					]
+				: []),
 			{ label: `who did you discover ${these}?`, tool: "music_moments", input: momentInput("discoveries", year) },
 			{ label: `what was your longest streak ${these}?`, tool: "music_moments", input: momentInput("streaks", year) },
 			{ label: "how much do you listen late at night?", tool: "music_moments", input: momentInput("late_night") },
@@ -352,6 +414,7 @@ export const musicStatsCap = defineCapability({
 		if ("none" in a) return { note: a.note };
 		return {
 			...a.r,
+			...(a.r.rows ? { rows: a.r.rows.map(plain) } : {}),
 			...(a.start ? { historyStart: a.start } : {}),
 			...(a.r.complete ? {} : { note: `The history starts on ${a.start ?? a.r.from}, after the period does: the figures count from then.` }),
 		};
@@ -379,11 +442,7 @@ export const musicStatsCap = defineCapability({
 		if (q.metric === "top") {
 			const rows = r.rows ?? [];
 			if (!rows.length) return null;
-			return rowsCard(
-				`spotify · top ${KIND_PLURAL[q.kind]} · ${when}`,
-				rows.map((e, i) => ({ title: ranked(e, i), value: plays(e.plays), ...(e.artist ? { detail: e.artist } : {}) })),
-				caption,
-			);
+			return rowsCard(`spotify · top ${KIND_PLURAL[q.kind]} · ${when}`, topRows(q.kind, rows), caption);
 		}
 		if (!r.plays && !r.complete) return null;
 		return figureCard(`spotify · listening · ${when}`, {
@@ -504,7 +563,7 @@ function momentWidgets(r: MomentsResult): Widget[] {
 			out.push(
 				rowsCard(
 					`spotify · discovered in ${m.year}`,
-					m.discoveries.map((d) => ({ title: d.name, value: plays(d.plays), detail: `first ${shortDate(d.first_day)}` })),
+					m.discoveries.map((d) => ({ row: { title: d.name, value: plays(d.plays), detail: `first ${shortDate(d.first_day)}` }, images: d.artist_images, url: d.url })),
 					caption,
 				),
 			);
@@ -522,22 +581,27 @@ function momentWidgets(r: MomentsResult): Widget[] {
 		}
 		if (k === "obsession" && m.obsession) {
 			const o = m.obsession;
+			const title = `spotify · obsession · ${m.year}`;
+			// Its cover, large, with the figures beside it; with none, the song as the figure.
+			const cover: Pictured = { row: { title: o.track, value: plays(o.plays), detail: `${pct(o.share)}% of the week of ${shortDate(o.week_of)} · ${o.artist}` }, images: o.album_images, url: o.url };
 			out.push(
-				figureCard(`spotify · obsession · ${m.year}`, {
-					display: o.track,
-					stats: [
-						{ label: "plays", value: count(o.plays) },
-						{ label: "of the week", value: `${pct(o.share)}%` },
-					],
-					note: `${o.artist} · week of ${shortDate(o.week_of)}`,
-				}),
+				rowsPart([cover]).form === "images"
+					? rowsCard(title, [cover])
+					: figureCard(title, {
+							display: o.track,
+							stats: [
+								{ label: "plays", value: count(o.plays) },
+								{ label: "of the week", value: `${pct(o.share)}%` },
+							],
+							note: `${o.artist} · week of ${shortDate(o.week_of)}`,
+						}),
 			);
 		}
 		if (k === "comebacks" && m.comebacks?.length)
 			out.push(
 				rowsCard(
 					`spotify · comebacks in ${m.year}`,
-					m.comebacks.map((c) => ({ title: c.name, value: `${count(c.gap_days)} days away`, detail: `back ${shortDate(c.back_day)}, ${plays(c.plays_after)}` })),
+					m.comebacks.map((c) => ({ row: { title: c.name, value: `${count(c.gap_days)} days away`, detail: `back ${shortDate(c.back_day)}, ${plays(c.plays_after)}` }, images: c.artist_images, url: c.url })),
 					caption,
 				),
 			);
@@ -606,6 +670,9 @@ export const musicMomentsCap = defineCapability({
 		const { m } = r;
 		return {
 			...m,
+			...(m.discoveries ? { discoveries: m.discoveries.map(plain) } : {}),
+			...(m.obsession ? { obsession: plain(m.obsession) } : {}),
+			...(m.comebacks ? { comebacks: m.comebacks.map(plain) } : {}),
 			...(m.late_night ? { late_night: { percent: pct(m.late_night.share), peak_hour: m.late_night.peak_hour } } : {}),
 			...(r.start ? { historyStart: r.start } : {}),
 			...(m.complete

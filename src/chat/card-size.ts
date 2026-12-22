@@ -28,9 +28,14 @@ function partItems(p: Loose, cols: number, hero: boolean): number[] {
 			// Beside a chart or a grid, it's in their row (./cards/figure.ts).
 			return hero ? [] : [20, ...(list(p.stats).length ? [34] : []), ...(p.note ? [18] : [])];
 		case "rows": {
-			if (rows.some((r) => r.media)) return [192];
 			// Its label is a subhead line over it.
 			const label = p.label ? 25 : 0;
+			const media = rows.find((r) => r.media)?.media as Loose | undefined;
+			if (media) {
+				// Pictures one size (./cards/rows.ts mediaSize), 12px between them.
+				const ratio = typeof media.ratio === "number" && media.ratio > 0 ? media.ratio : 2 / 3;
+				return [label + rows.length * Math.round((rows.length === 1 ? 128 : 40) / ratio) + 12 * (rows.length - 1)];
+			}
 			// The entries form: a row's title, then its detail and its quoted
 			// lines, beside a lead column, wrapped at words (so ~4/5 full).
 			if (rows.some((r) => r.line || r.next)) {
@@ -63,6 +68,6 @@ export function cardHeight(w: WidgetEvent, width: number): number {
 	if (w.kind === "topics") return 77 + 40 * list(d.items).length;
 	const parts = list(d.parts);
 	const hero = parts.some((p) => p.type === "figure") && parts.some((p) => p.type === "chart" || p.type === "grid");
-	const items = [...parts.flatMap((p) => partItems(p, cols, hero)), ...(d.caption ? [18] : [])];
+	const items = [...parts.flatMap((p) => partItems(p, cols, hero)), ...[d.caption ?? []].flat().map(() => 18)];
 	return FRAME + items.reduce((a, b) => a + b, 0) + GAP * Math.max(0, items.length - 1);
 }

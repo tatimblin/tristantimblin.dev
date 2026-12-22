@@ -453,10 +453,18 @@ const SONGS: [string, string][] = [
 	["Simulation Swarm", "Big Thief"],
 	["Supercut", "Lorde"],
 ];
+/** A picture in Spotify's three sizes, and a page there: made-up ids. */
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, "-");
+const images = (name: string) => [640, 300, 64].map((n) => ({ url: `https://i.scdn.co/image/${slug(name)}-${n}`, width: n, height: n }));
+const page = (kind: string, name: string) => ({ url: `https://open.spotify.com/${kind}/${slug(name)}` });
+/** Who and what has no picture: a row keeps its empty slot. */
+const NO_ART = ["Big Thief", "Simulation Swarm"];
+const photo = (name: string) => ({ ...(NO_ART.includes(name) ? {} : { artist_images: images(name) }), ...page("artist", name) });
+const cover = (kind: "track" | "album", name: string) => ({ ...(NO_ART.includes(name) ? {} : { album_images: images(name) }), ...page(kind, name) });
 /** A year's figures in the stand-in: a whole year 1.0, a part of one less. */
 const scaled = (share: number) => ({
-	artists: ARTISTS.map((name, i) => ({ name, plays: Math.round((600 - i * 90) * share), minutes: Math.round((1800 - i * 270) * share) })),
-	tracks: SONGS.map(([name, artist], i) => ({ name, artist, plays: Math.round((98 - i * 9) * share), minutes: Math.round((320 - i * 30) * share) })),
+	artists: ARTISTS.map((name, i) => ({ name, plays: Math.round((600 - i * 90) * share), minutes: Math.round((1800 - i * 270) * share), ...photo(name) })),
+	tracks: SONGS.map(([name, artist], i) => ({ name, artist, plays: Math.round((98 - i * 9) * share), minutes: Math.round((320 - i * 30) * share), ...cover("track", name) })),
 });
 
 /** A year with no plays: outside the history. */
@@ -498,7 +506,7 @@ function musicWrapped(year: number, today: string) {
 		new_artists: Math.round(312 * share),
 		top_artists: artists,
 		top_tracks: tracks,
-		top_album: { name: "Oh, Inverted World", artist: "The Shins", plays: Math.round(402 * share), minutes: Math.round(1200 * share) },
+		top_album: { name: "Oh, Inverted World", artist: "The Shins", plays: Math.round(402 * share), minutes: Math.round(1200 * share), ...cover("album", "Oh, Inverted World") },
 		late_night_share: 0.18,
 		peak_hour: 23,
 	};
@@ -546,10 +554,10 @@ function musicMomentsTool(i: Record<string, unknown>, today: string) {
 		to: w.through,
 		complete: w.complete,
 		since: MUSIC_SINCE,
-		...(kinds.includes("discoveries") ? { discoveries: has ? [{ name: "Olivia Dean", plays: 380, minutes: 1100, first_day: `${year}-02-14` }, { name: "Geese", plays: 41, minutes: 130, first_day: `${year}-06-01` }].slice(0, n) : [] } : {}),
+		...(kinds.includes("discoveries") ? { discoveries: has ? [{ name: "Olivia Dean", plays: 380, minutes: 1100, first_day: `${year}-02-14`, ...photo("Olivia Dean") }, { name: "Geese", plays: 41, minutes: 130, first_day: `${year}-06-01`, ...photo("Geese") }].slice(0, n) : [] } : {}),
 		...(kinds.includes("streaks") ? { streaks: has ? [{ name: "Mitski", days: 23, from: `${year}-03-03`, to: `${year}-03-25` }, { name: "The Shins", days: 12, from: `${year}-07-01`, to: `${year}-07-12` }].slice(0, n) : [] } : {}),
-		...(kinds.includes("obsession") ? { obsession: has ? { track: "Nobody", artist: "Mitski", week_of: `${year}-03-09`, plays: 41, share: 0.62 } : null } : {}),
-		...(kinds.includes("comebacks") ? { comebacks: has ? [{ name: "Lorde", gap_days: 412, back_day: `${year}-06-16`, plays_after: 30 }].slice(0, n) : [] } : {}),
+		...(kinds.includes("obsession") ? { obsession: has ? { track: "Nobody", artist: "Mitski", week_of: `${year}-03-09`, plays: 41, share: 0.62, ...cover("track", "Nobody") } : null } : {}),
+		...(kinds.includes("comebacks") ? { comebacks: has ? [{ name: "Lorde", gap_days: 412, back_day: `${year}-06-16`, plays_after: 30, ...photo("Lorde") }].slice(0, n) : [] } : {}),
 		...(kinds.includes("late_night") ? { late_night: { share: has ? 0.18 : 0, peak_hour: has ? 23 : null, hours: Array.from({ length: 24 }, (_, h) => (has ? (h === 23 ? 3000 : 1000) : 0)) } } : {}),
 	};
 }

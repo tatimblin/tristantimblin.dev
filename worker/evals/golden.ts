@@ -1240,9 +1240,10 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "give me your spotify wrapped for this year",
-				expect: { tools: [[{ name: "music_wrapped", args: { verb: "stats", metric: "wrapped", by: "total", period: ["this_year", null] } }]], widgets: [{ kind: "rows", text: "top artists" }], used: answered },
+				expect: { tools: [[{ name: "music_wrapped", args: { verb: "stats", metric: "wrapped", by: "total", period: ["this_year", null] } }]], widgets: [{ kind: "rows", text: "top artist" }], used: answered },
 				data: (_, v) => {
-					const top = (v.widgets.find((w) => w.kind === "rows" && (w.data as { label?: string }).label === "top artists")?.data as { rows?: { title: string }[] } | undefined)?.rows?.[0]?.title.replace(/^\d+ /, "");
+					const rows = v.widgets.filter((w) => w.kind === "rows").flatMap((w) => (w.data as { rows?: { title: string; lead?: string }[] }).rows ?? []);
+					const top = rows.find((r) => r.lead === "top artist")?.title;
 					return top ? { includes: [top] } : {};
 				},
 			},
