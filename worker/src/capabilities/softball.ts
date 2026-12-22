@@ -403,6 +403,7 @@ export const softball = defineCapability({
 		if (!r) return null;
 		return card.make(r.card);
 	},
+	offers: (r) => ({ key: r.view }),
 	suggestions: [{ id: "softball.season", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
 	templates: [{ id: "softball.ask", parse: askedBy(QUESTIONS) }],
 	followups: (input) => {

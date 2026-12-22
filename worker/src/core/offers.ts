@@ -97,6 +97,8 @@ export function offerBook() {
 		return n === 1 ? base : `${base}.${n}`;
 	};
 	const onScreen = () => blocks.filter((b) => b.drawn);
+	/** What show put on screen, once it has. */
+	let shown: Block[] | null = null;
 
 	return {
 		/** Every block's text: what a reply this turn may state (grounding). */
@@ -104,6 +106,9 @@ export function offerBook() {
 		get size() {
 			return blocks.length;
 		},
+		/** The ids on screen, in order: the defaults drawn, or what show put
+		 *  there (the evals' best-block grade). */
+		screen: () => (shown ?? onScreen()).map((b) => b.id),
 		/** A call's offers, as it returns: the defaults to draw (each with the
 		 *  widget event id `wid` makes), in order, less those past the caps or
 		 *  already on screen; and what its result lists. A default that isn't
@@ -148,6 +153,7 @@ export function offerBook() {
 			for (const b of picked as Block[]) if (fits([...chosen, b])) chosen.push(b);
 			const on = onScreen();
 			const said = chosen.length ? `Shown: ${chosen.map((b) => `${b.id} (${typeOf(b.widget)}, ${b.label})`).join("; ")}` : "Shown: no card";
+			shown = chosen;
 			if (chosen.length === on.length && chosen.every((b, i) => b === on[i])) return { events: [], said };
 			const events: AskEvent[] = [];
 			let into = on[0]?.drawn;

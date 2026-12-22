@@ -481,6 +481,7 @@ export const codeCap = defineCapability({
 		if (!r) return null;
 		return isCount(r) ? countWidget(r) : card.make(r.card);
 	},
+	offers: (r) => ({ key: isCount(r) ? "total" : r.view }),
 	suggestions: [{ id: "code.week", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
 	templates: [{ id: "code.ask", parse: askedBy(QUESTIONS) }],
 	// Stay on code: every question but the one just asked.
