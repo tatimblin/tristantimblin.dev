@@ -13,18 +13,24 @@ import { expect, test } from "@playwright/test";
  *   ClientRouter, the header, Layout's) and what they import.
  * - CHAT_INITIAL: the chat page's own scripts loaded with the shell, before
  *   its first paint is done: the wobble and the early-tap hold.
- * - CHAT_LAZY: what's reachable only through a dynamic import: the client
- *   (src/chat/page.ts) and the cards, loaded after the shell
- *   (src/pages/index.astro). Each is modulepreloaded (astro.config.ts).
- * - The total of all three stays under the one budget the chat had before
- *   the split, CHAT_JS_GZIP.
+ * - CHAT_CLIENT: what the page's own dynamic import reaches: the client
+ *   (src/chat/page.ts), loaded after the shell (src/pages/index.astro).
+ *   Each of its chunks is modulepreloaded (astro.config.ts).
+ * - CHAT_CARDS: what only the client's dynamic import reaches: the card
+ *   layer (src/chat/card-layer.ts), loaded when the browser is first idle.
+ *   Not preloaded: it would share the link with the shell again.
+ * - The total of all four stays under CHAT_JS_GZIP.
  *
  * TO CHANGE A BUDGET: change it here, in the same commit as the change that
  * needs it, and say why in the commit. Raised deliberately, never to turn a
  * red build green. Each sits ~10-15% over what the scripts are; the total
  * stays at 48,200.
  *
- * History: 2026-12-22: shell first, the client a dynamic import: site
+ * History: 2026-12-22: the card layer lazy: site 7,402, the chat's initial
+ * 4,468, the client 29,212 (35,071 before), the cards 8,190; 49,272 in all.
+ * The total ceiling went from 48,200 to 50,000 for it: a chunk split off
+ * gzips apart from the rest, and the two trade their names (+2.3 KB),
+ * which buys the client 5.9 KB lighter before it's ready. 2026-12-22: shell first, the client a dynamic import: site
  * 7,437, the chat's initial 4,511, lazy 34,977; 46,925 in all (45,040
  * before, one budget). 2026-12-18: 41,892 with the model-picked theme
  * card, editable in place, and its contrast math (#255). 2026-12-16: 36,292
@@ -33,10 +39,11 @@ import { expect, test } from "@playwright/test";
  * 2026-12-13: 35,619 (6 files), from 78,470 (8) before the page stopped
  * bundling its own engine.
  */
-const CHAT_JS_GZIP = 48200;
+const CHAT_JS_GZIP = 50000;
 const SITE_GZIP = 8500;
 const CHAT_INITIAL_GZIP = 5200;
-const CHAT_LAZY_GZIP = 38500;
+const CHAT_CLIENT_GZIP = 33000;
+const CHAT_CARDS_GZIP = 9500;
 
 const DIST = join(import.meta.dirname, "..", "dist");
 const ASTRO = join(DIST, "_astro");
@@ -78,34 +85,44 @@ function closure(from: string[], dynamic = false): Set<string> {
 const gzip = (files: Iterable<string>) => [...files].reduce((n, f) => n + chunk(f).gzip, 0);
 const minus = (a: Set<string>, b: Set<string>) => new Set([...a].filter((f) => !b.has(f)));
 
-/** The chat page's chunks: every page's, its own initial ones, and its lazy ones. */
+/** The chat page's chunks: every page's, its own initial ones, the client
+ *  its script imports, and the cards the client imports. */
 function split() {
 	const page = entries("index.html");
 	const everyPage = new Set(entries("404.html"));
 	const site = closure(page.filter((f) => everyPage.has(f)));
 	const initial = closure(page);
-	return { site, initial: minus(initial, site), lazy: minus(closure(page, true), initial) };
+	const client = minus(closure(page.flatMap((f) => chunk(f).dynamic)), initial);
+	const cards = minus(minus(closure(page, true), initial), client);
+	return { site, initial: minus(initial, site), client, cards };
 }
 
-test("the chat's scripts are within their gzip budgets: the site's, the shell's and the client's", () => {
-	const { site, initial, lazy } = split();
-	const [s, i, l] = [gzip(site), gzip(initial), gzip(lazy)];
-	const largest = [...lazy].sort((a, b) => chunk(b).gzip - chunk(a).gzip)[0]!;
+test("the chat's scripts are within their gzip budgets: the site's, the shell's, the client's and the cards'", () => {
+	const { site, initial, client, cards } = split();
+	const [s, i, c, k] = [gzip(site), gzip(initial), gzip(client), gzip(cards)];
+	const largest = [...client].sort((a, b) => chunk(b).gzip - chunk(a).gzip)[0]!;
 	test.info().annotations.push(
-		{ type: "gzip", description: `site ${s} (budget ${SITE_GZIP}), the chat's initial ${i} (budget ${CHAT_INITIAL_GZIP}), lazy ${l} (budget ${CHAT_LAZY_GZIP}); total ${s + i + l} (budget ${CHAT_JS_GZIP})` },
-		{ type: "largest lazy chunk", description: `${largest}: ${chunk(largest).gzip}` },
+		{
+			type: "gzip",
+			description: `site ${s} (budget ${SITE_GZIP}), the chat's initial ${i} (budget ${CHAT_INITIAL_GZIP}), the client ${c} (budget ${CHAT_CLIENT_GZIP}), the cards ${k} (budget ${CHAT_CARDS_GZIP}); total ${s + i + c + k} (budget ${CHAT_JS_GZIP})`,
+		},
+		{ type: "largest client chunk", description: `${largest}: ${chunk(largest).gzip}` },
 	);
 	expect(site.size, "every page's scripts").toBeGreaterThan(0);
 	expect(initial.size, "the chat's initial scripts").toBeGreaterThan(0);
-	expect(lazy.size, "the chat's client, loaded after the shell").toBeGreaterThan(0);
+	expect(client.size, "the chat's client, loaded after the shell").toBeGreaterThan(0);
+	expect([...cards].some((f) => f.startsWith("chat-cards.")), "the card layer, its own chunk after the client").toBe(true);
 	expect(s, "every page's scripts, gzipped").toBeLessThanOrEqual(SITE_GZIP);
 	expect(i, "the chat page's own initial scripts, gzipped").toBeLessThanOrEqual(CHAT_INITIAL_GZIP);
-	expect(l, "the chat's client and cards, loaded after the shell, gzipped").toBeLessThanOrEqual(CHAT_LAZY_GZIP);
-	expect(s + i + l, "all of the chat page's scripts, gzipped").toBeLessThanOrEqual(CHAT_JS_GZIP);
+	expect(c, "the chat's client, loaded after the shell, gzipped").toBeLessThanOrEqual(CHAT_CLIENT_GZIP);
+	expect(k, "the card layer, loaded when the browser is idle, gzipped").toBeLessThanOrEqual(CHAT_CARDS_GZIP);
+	expect(s + i + c + k, "all of the chat page's scripts, gzipped").toBeLessThanOrEqual(CHAT_JS_GZIP);
 });
 
-test("each chunk of the chat's client is modulepreloaded, at low priority", () => {
+test("the client's chunks are modulepreloaded, at low priority, and the cards' aren't", () => {
 	const html = readFileSync(join(DIST, "index.html"), "utf8");
 	const preloaded = new Set([...html.matchAll(/<link rel="modulepreload" href="\/_astro\/([^"]+\.js)" fetchpriority="low">/g)].map((m) => m[1]!));
-	expect([...split().lazy].filter((f) => !preloaded.has(f)), "lazy chunks not preloaded").toEqual([]);
+	const { client, cards } = split();
+	expect([...client].filter((f) => !preloaded.has(f)), "client chunks not preloaded").toEqual([]);
+	expect([...cards].filter((f) => preloaded.has(f)), "card chunks preloaded with the shell").toEqual([]);
 });
