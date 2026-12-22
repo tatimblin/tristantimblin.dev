@@ -9,8 +9,8 @@
 
 import type * as z from "zod/mini";
 import { body, calendar, CARDS, entries, film, list, series, stat, tally, track, wrapped, type DefinedCard } from "../cards";
-import { filmRow } from "../cards/film";
 import { lineEnds } from "../cards/body";
+import { mediumDate } from "../format";
 import { unitFor, metricAfter } from "../cards/tally";
 import { wrappedLines, wrappedLists } from "../cards/wrapped";
 import type { Frame } from "./frame";
@@ -64,8 +64,23 @@ export const UPGRADE: ReadonlyMap<string, Upgrade> = new Map([
 		framed({ title, caption }, { type: "body", ...d }, ...(line ? [{ type: "chart" as const, series: [{ label: title, points: line.points }], ends: lineEnds(line) }] : [])),
 	),
 	up(track, ({ name: _, title, ...d }) => framed({ title }, { type: "track", ...d })),
-	// One film, its poster large.
-	up(film, (d) => framed(d, { type: "rows", form: "images", rows: [filmRow(d)] })),
+	// One film, its poster large: the row the movies tool draws a film as.
+	up(film, (d) =>
+		framed(d, {
+			type: "rows",
+			form: "images",
+			rows: [
+				{
+					title: d.film,
+					lead: mediumDate(d.date),
+					date: d.date,
+					...(d.genre ? { detail: d.genre } : {}),
+					...(d.href ? { href: d.href } : {}),
+					...(d.poster ? { media: { src: d.poster, ratio: 2 / 3 } } : {}),
+				},
+			],
+		}),
+	),
 ]);
 
 /** An old kind's widget as a card@1, to send in its place (a stored

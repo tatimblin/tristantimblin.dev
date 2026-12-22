@@ -10,13 +10,13 @@
 // he hasn't seen at the theater, never one he's never seen.
 
 import { askedBy, defineCapability, none, VERB_INPUT, type None, type ToolContext, type VerbCall } from "../core/capability";
-import { longDate, monthYear, shortDate } from "@whois/chat-protocol/format";
+import { longDate, mediumDate, monthYear, shortDate } from "@whois/chat-protocol/format";
 import { isHttpsUrl } from "@whois/chat-protocol/url";
 import type { AmcFilm } from "@whois/domain/amc";
 import { titleKey, titleMatch } from "@whois/domain/amc-rules";
 import { amcFilm, amcRecent, amcUpcoming } from "../sources/amc";
 import { card } from "@whois/chat-protocol/cards";
-import { filmRow } from "@whois/chat-protocol/cards/film";
+import type { Row } from "@whois/chat-protocol/parts/rows";
 
 /** What a result answers: the next booking (now), the films seen lately
  *  (list), or one film (find). */
@@ -143,10 +143,20 @@ async function read(when: When, limit: number, title: string | null, ctx: ToolCo
 	return { when, ...none("My movie log has nothing in it yet.", "Nothing seen yet.") };
 }
 
+/** A film as a row: its name, the day ("Nov 21, 2026"), its genre, its
+ *  IMDb page and its poster. */
+const filmRow = (f: FilmCard): Row => ({
+	title: f.name,
+	lead: mediumDate(f.date),
+	date: f.date,
+	...(f.genre ? { detail: f.genre } : {}),
+	...(f.href ? { href: f.href } : {}),
+	...(f.poster ? { media: { src: f.poster, ratio: 2 / 3 } } : {}),
+});
+
 /** Films as one card, a row each with its poster (one film's large):
  *  seen (how many times in its header) or booked. */
-const filmsCard = (title: string, films: FilmCard[]) =>
-	card.make({ name: "amc", title, parts: [{ type: "rows", source: "movies", form: "images", rows: films.map(({ name, ...f }) => filmRow({ film: name, ...f })) }] });
+const filmsCard = (title: string, films: FilmCard[]) => card.make({ name: "amc", title, parts: [{ type: "rows", source: "movies", form: "images", rows: films.map(filmRow) }] });
 
 /** What the model reads of a film. */
 const brief = ({ name, date, day, genre }: FilmCard) => ({ name, date, day, ...(genre ? { genre } : {}) });

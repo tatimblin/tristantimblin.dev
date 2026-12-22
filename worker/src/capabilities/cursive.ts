@@ -20,7 +20,6 @@ import { askedBy, defineCapability, none, type None } from "../core/capability";
 import { listOf, monthYear } from "@whois/chat-protocol/format";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
 import { card } from "@whois/chat-protocol/cards";
-import { MAX_ENTRIES } from "@whois/chat-protocol/cards/entries";
 import type { Row } from "@whois/chat-protocol/parts/rows";
 import { cursive as cursiveSource, type CursiveRecord } from "../sources/cursive";
 import { CURSIVE_KINDS, isKind, KIND_KEYS, type CursiveKindKey } from "./cursive-types";
@@ -184,7 +183,7 @@ const input = z
 		city: z.string().default("").describe('A city to keep to, as its own name ("Madrid", "San Francisco"); "" for anywhere.'),
 		words: z.string().default("").describe('Words to look for in the name, what it serves and his review ("steak", "pasta"); "" for none.'),
 		order: z.enum(ORDERS).default("best").describe('"best" for his favourites first, "worst" for the ones he\'d skip, "newest" for the latest he wrote.'),
-		limit: z.literal(LIMITS).default(5).describe(`How many to show, 1 to ${MAX_ENTRIES}: 1, the one you'd pick, unless the visitor asks for more or for a list ("every place", "a few").`),
+		limit: z.literal(LIMITS).default(5).describe(`How many to show, 1 to ${LIMITS.length}: 1, the one you'd pick, unless the visitor asks for more or for a list ("every place", "a few").`),
 	})
 	.strict();
 
