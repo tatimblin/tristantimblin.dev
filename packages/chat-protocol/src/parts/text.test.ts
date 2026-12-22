@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CARDS } from "../cards";
 import { FIXTURES, VARIANTS } from "../cards/fixtures";
 import { frameText } from "./text";
+import { trackCard } from "./track";
 import { UPGRADE } from "./upgrade";
 
 const fixtures: Record<string, Record<string, unknown>> = FIXTURES;
@@ -60,4 +61,12 @@ describe("frameText", () => {
 		const row = { title: "Hamnet", lead: "Nov 17, 2026", detail: "Drama", media: { src: "https://image.tmdb.org/t/p/w185/x.jpg", ratio: 2 / 3 } as const };
 		expect(frameText({ title: "AMC · seen", parts: [{ type: "rows", form: "images", rows: [row] }] })).toBe("AMC · seen: Hamnet (Nov 17, 2026, Drama)");
 	});
+});
+
+test("trackCard's text is its frame's, without the frame's text for every part", () => {
+	for (const d of [FIXTURES["track@1"].full, FIXTURES["track@1"].minimal]) {
+		const w = trackCard(CARDS.get("track@1")!.schema.parse(d) as never);
+		expect(w.text).toBe(frameText(w.data as never));
+		expect(CARDS.get("card@1")!.schema.safeParse(w.data).success).toBe(true);
+	}
 });

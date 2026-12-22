@@ -1,7 +1,7 @@
 // What Tristan is playing on Spotify, from the live feed
 // (src/sources/spotify.ts). An answer with no track is `none`; null only
-// when nothing answered (the load threw). The reading is already the track@1
-// card's data, with the track's progress, which the page moves on and keeps
+// when nothing answered (the load threw). The reading is already the track
+// part's data, with the track's progress, which the page moves on and keeps
 // live; the model reads the names only.
 //
 // Beside the feed, the scrobbler's history of the track (src/sources/music.ts
@@ -12,7 +12,8 @@
 import { defineCapability, none, VERB_INPUT, type None, type ToolContext } from "../core/capability";
 import { spotify, type NowPlaying } from "../sources/spotify";
 import { musicHistory } from "../sources/music";
-import { ordinal, track, type TrackHistory } from "@whois/chat-protocol/cards/track";
+import { ordinal, type TrackHistory } from "@whois/chat-protocol/cards/track";
+import { trackCard } from "@whois/chat-protocol/parts/track";
 import { longDate } from "@whois/chat-protocol/format";
 
 /** How long the history may take once the feed has answered. */
@@ -97,7 +98,7 @@ export const nowPlaying = defineCapability({
 		return [np.track, np.artists, np.album, np.href, ...history].filter((f): f is string | number => f !== undefined && f !== "");
 	},
 	toText: (np) => nowPlayingText(np),
-	toWidget: (np) => (np ? track.make({ ...np, name: "spotify", title: np.playing ? "spotify · now playing" : "spotify · last played" }) : null),
+	toWidget: (np) => (np ? trackCard({ ...np, name: "spotify", title: np.playing ? "spotify · now playing" : "spotify · last played" }) : null),
 	suggestions: [{ id: "music.now", label: "what are you listening to?", input: { verb: "now" } }],
 	next: ["rides.lifetime", "about.work"],
 });

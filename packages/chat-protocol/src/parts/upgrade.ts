@@ -8,7 +8,7 @@
 // `rows: []`, drawn "none".
 
 import type * as z from "zod/mini";
-import { body, calendar, entries, film, list, series, stat, tally, track, wrapped, type DefinedCard } from "../cards";
+import { body, calendar, CARDS, entries, film, list, series, stat, tally, track, wrapped, type DefinedCard } from "../cards";
 import { filmRow } from "../cards/film";
 import { lineEnds } from "../cards/body";
 import { unitFor, metricAfter } from "../cards/tally";
@@ -67,3 +67,16 @@ export const UPGRADE: ReadonlyMap<string, Upgrade> = new Map([
 	// One film, its poster large.
 	up(film, (d) => framed(d, { type: "rows", form: "images", rows: [filmRow(d)] })),
 ]);
+
+/** An old kind's widget as a card@1, to send in its place (a stored
+ *  session's, a stored moment's): its data upgraded with its `name` kept,
+ *  its text as it was. Any other widget, or one whose data its kind
+ *  doesn't read, as it is. */
+export function upgradeWidget<W extends { kind: string; v: number; data?: unknown }>(w: W): W {
+	const key = `${w.kind}@${w.v}`;
+	const up = UPGRADE.get(key);
+	const read = up && CARDS.get(key)!.schema.safeParse(w.data);
+	if (!up || !read?.success) return w;
+	const { name } = read.data as { name?: string };
+	return { ...w, kind: "card", v: 1, data: { ...(name ? { name } : {}), ...up(read.data) } };
+}

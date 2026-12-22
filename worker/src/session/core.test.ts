@@ -180,6 +180,20 @@ describe("SessionState: one turn at a time, kept and relayed", () => {
 		expect(all.map((m) => m.type)).toEqual(["view", "turn", "turn"]);
 		expect(all[1]).toMatchObject({ n: 1, start: true, end: true });
 	});
+	test("replay and hello: a widget kept as an old kind (stat@1) is sent as the card@1 it upgrades to, its text as it was", async () => {
+		const { ns, state } = sessions();
+		const id = newSessionId();
+		const stub = ns.getByName(id);
+		const stat = { name: "bike", title: "bay wheels · lifetime", display: "552.3", unit: "mi", items: [{ label: "rides", value: "125" }], caption: "12.3 mi in the last 7 days" };
+		const old: AskEvent = { type: "widget", id: "w1", tool: "c1", kind: "stat", v: 1, status: "ready", data: stat, text: "bay wheels · lifetime: 552.3 mi (12.3 mi in the last 7 days). rides: 125" };
+		const card = { ...old, kind: "card", v: 1, data: { name: "bike", title: "bay wheels · lifetime", parts: [{ type: "figure", display: "552.3", unit: "mi", stats: [{ label: "rides", value: "125" }], note: "12.3 mi in the last 7 days" }] } };
+		await stub.begin("how far have you biked?", undefined, true);
+		await stub.relay(1, [old, { type: "text", id: "t1", delta: "Far." }]);
+		await stub.finish(1);
+		expect((await stub.replay())!.turns![0]!.events).toEqual([card, { type: "text", id: "t1", delta: "Far." }]);
+		const hello = ((await state(id).open(0, 0)) as { hello: SessionMessage[] }).hello;
+		expect((hello[1] as { events: unknown[] }).events[0]).toEqual(card);
+	});
 	test("a named session that has expired, or never was, is gone: begin starts nothing there", async () => {
 		const { ns, clock, records } = sessions();
 		const id = newSessionId();

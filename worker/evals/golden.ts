@@ -1307,7 +1307,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how often did you train this week?",
-				expect: { tools: [[{ name: "lifting", args: { verb: "stats", metric: "workouts", by: "day" } }]], widgets: [{ kind: "calendar", title: /weeks/ }], used: answered },
+				expect: { tools: [[{ name: "lifting", args: { verb: "stats", metric: "workouts", by: "day" } }]], widgets: [{ kind: "grid", title: /weeks/ }], used: answered },
 			},
 		],
 	},
@@ -1317,7 +1317,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "have you been sticking to your gym plan over the last couple of months?",
-				expect: { tools: [[{ name: "lifting", args: { verb: "stats", metric: "workouts", by: "day" } }]], widgets: [{ kind: "calendar", title: /weeks/ }], used: answered },
+				expect: { tools: [[{ name: "lifting", args: { verb: "stats", metric: "workouts", by: "day" } }]], widgets: [{ kind: "grid", title: /weeks/ }], used: answered },
 			},
 		],
 	},

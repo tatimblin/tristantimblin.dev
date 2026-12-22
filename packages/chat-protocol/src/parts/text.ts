@@ -11,10 +11,10 @@ import { figureWords, liveLine } from "../cards/body";
 import { calendarRows, legendLine } from "../cards/calendar";
 import { seriesWords } from "../cards/series";
 import { deltaWords, windowLine } from "../cards/tally";
-import { historyLine } from "../cards/track";
 import type { Frame } from "./frame";
 import type { Part } from "./index";
 import type { Row } from "./rows";
+import { trackWords } from "./track";
 
 /** "552.3 mi", a figure as said with its unit. */
 const said = (h: { display: string; unit?: string }) => (h.unit ? `${h.display} ${h.unit}` : h.display);
@@ -63,10 +63,8 @@ export function partText(p: Part): string {
 			]
 				.filter(Boolean)
 				.join(". ");
-		case "track": {
-			const by = [p.artists, p.album].filter(Boolean).join(" · ");
-			return `${p.track}${by ? ` (${by})` : ""}${p.history ? `. ${historyLine(p.history)}` : ""}`;
-		}
+		case "track":
+			return trackWords(p);
 	}
 }
 

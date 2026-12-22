@@ -14,6 +14,7 @@
 import { DEFAULT_VIEW, SESSION_TTL_MS, View, type SessionMessage, type SessionTurn, type SessionView, type TurnMessage, type ViewPatch } from "@whois/chat-protocol/session";
 import { DEFAULT_THEME } from "@whois/chat-protocol/theme";
 import type { AskEvent } from "@whois/chat-protocol/events";
+import { upgradeWidget } from "@whois/chat-protocol/parts/upgrade";
 import { b64url } from "../core/transcript";
 
 /** Turns one conversation may have before typed questions stop reaching
@@ -81,6 +82,11 @@ export const shown = (r: SessionRecord): SessionView => ({ type: "view", view: r
 
 /** Who asked a turn, on its messages: the asking page skips them. */
 const fromOf = (t: StoredTurn) => (t.from ? { from: t.from } : {});
+
+/** A kept turn as it's sent: a widget of an old kind (kept before card@1)
+ *  as the card@1 it upgrades to, so a page reads only the kinds the tools
+ *  draw now. */
+const sent = (t: StoredTurn): StoredTurn => ({ ...t, events: t.events.map((e) => ((e as AskEvent).type === "widget" ? upgradeWidget(e as Extract<AskEvent, { type: "widget" }>) : e)) });
 
 /** A new session id: 128 random bits, base64url (22 characters). */
 export const newSessionId = () => b64url(crypto.getRandomValues(new Uint8Array(16)).buffer as ArrayBuffer);
@@ -151,7 +157,7 @@ export class SessionState {
 	async replay(): Promise<SessionView | null> {
 		const r = await this.record();
 		if (!r) return null;
-		const turns = (await this.store.turns()).sort((a, b) => a.n - b.n);
+		const turns = (await this.store.turns()).sort((a, b) => a.n - b.n).map(sent);
 		return { ...shown(r), turns };
 	}
 
@@ -164,7 +170,7 @@ export class SessionState {
 		if (count >= MAX_SOCKETS) return { status: 429 };
 		const r = await this.record();
 		if (!r) return { status: 404 };
-		const turns = (await this.store.turns()).filter((t) => t.n > after).sort((a, b) => a.n - b.n);
+		const turns = (await this.store.turns()).filter((t) => t.n > after).sort((a, b) => a.n - b.n).map(sent);
 		return { hello: [shown(r), ...turns.map((t): TurnMessage => ({ type: "turn", n: t.n, q: t.q, events: t.events, start: true, ...(t.done ? { end: true } : {}), ...fromOf(t) }))] };
 	}
 

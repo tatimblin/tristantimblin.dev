@@ -3,6 +3,7 @@ import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
 import { memoryLoader, type Load } from "../core/source";
 import { testLoader } from "../../test-support/data-stub";
+import { frameOf, partOf, rowsOf } from "../../test-support/cards";
 
 // A Tuesday: the stand-in trained Saturday (legs), Thursday (shoulders and
 // abs), Wednesday (pull) and Tuesday (push) the week before.
@@ -30,12 +31,12 @@ describe("lifting: focus", () => {
 		const o = await run({ verb: "stats", metric: "focus", by: "group" }, testLoader({ today: TODAY, calls }));
 		expect(calls[0]).toEqual({ source: "hevy", tool: "muscles", input: { days: 28 } });
 		expect(o.text).toBe("Mostly shoulders, triceps and biceps.");
-		const d = o.widgets[0]!.data as { title: string; items: { label: string; value: string; detail: string }[]; caption: string };
-		expect(o.widgets[0]!.kind).toBe("list");
+		const d = frameOf(o.widgets[0]!);
+		const rows = rowsOf(o.widgets[0]!);
 		expect(d.title).toBe("gym · last 28 days");
-		expect(d.items).toHaveLength(6);
-		expect(d.items[0]).toEqual({ label: "shoulders", value: "16%", detail: "42 sets" });
-		expect(d.items.at(-1)).toEqual({ label: "lightest: lower back", value: "2%", detail: "6 sets" });
+		expect(rows).toHaveLength(6);
+		expect(rows[0]).toEqual({ title: "shoulders", value: "16%", detail: "42 sets" });
+		expect(rows.at(-1)).toEqual({ title: "lightest: lower back", value: "2%", detail: "6 sets" });
 		expect(d.caption).toBe("Nov 17 – Dec 14");
 		expect(grounded(o)).toEqual([]);
 		expect(cardGrounded(o)).toEqual([]);
@@ -43,7 +44,7 @@ describe("lifting: focus", () => {
 	test("by region: upper body, legs, core", async () => {
 		const o = await run({ verb: "stats", metric: "focus", by: "region" });
 		expect(o.text).toBe("Legs get 30% of my sets.");
-		expect((o.widgets[0]!.data as { items: { label: string }[] }).items.map((i) => i.label)).toEqual(["upper body", "legs", "core"]);
+		expect(rowsOf(o.widgets[0]!).map((i) => i.title)).toEqual(["upper body", "legs", "core"]);
 		expect(grounded(o)).toEqual([]);
 		expect(labels(o).slice(0, 2)).toEqual(["what have you been training?", "how are your lifts going?"]);
 	});
@@ -74,7 +75,7 @@ describe("lifting: session", () => {
 			best: null,
 		};
 		const o = await run({ verb: "list", sort: "newest" }, answering({ session }));
-		const legend = (o.widgets[0]!.data as { legend: { label: string; value: string }[] }).legend;
+		const legend = partOf(o.widgets[0]!, "body").legend!;
 		expect(legend.map((l) => l.value).join(" ")).not.toMatch(/full body|cardio/);
 		expect(legend[0]).toMatchObject({ label: "worked", value: "quads" });
 		expect(o.text).not.toMatch(/full body|cardio/);
@@ -85,25 +86,31 @@ describe("lifting: session", () => {
 		// Tuesday is a planned day: he may yet go.
 		expect(o.text).toBe("Nothing yet today. Saturday was legs, and a new squat best.");
 		expect(o.widgets[0]).toMatchObject({
-			kind: "body",
+			kind: "card",
 			data: {
 				name: "hevy",
 				// Its title in the header; its time beside the sets; the news in the legend.
 				title: "gym · saturday · leg day",
-				headline: { display: "19,856", unit: "lb lifted" },
-				stats: [
-					{ label: "work sets", display: "13" },
-					{ label: "time", display: "62 min" },
-				],
-				legend: [
-					{ label: "worked", value: "quads, hamstrings, calves", hot: true },
-					{ label: "a little", value: "glutes, lower back" },
-					{ label: "new best", value: "squat 275 lb", hot: true },
+				parts: [
+					{
+						type: "body",
+						source: "lifting",
+						headline: { display: "19,856", unit: "lb lifted" },
+						stats: [
+							{ label: "work sets", display: "13" },
+							{ label: "time", display: "62 min" },
+						],
+						legend: [
+							{ label: "worked", value: "quads, hamstrings, calves", hot: true },
+							{ label: "a little", value: "glutes, lower back" },
+							{ label: "new best", value: "squat 275 lb", hot: true },
+						],
+					},
 				],
 				caption: "Dec 12",
 			},
 		});
-		const groups = (o.widgets[0]!.data as { groups: { group: string; level: number }[] }).groups;
+		const groups = partOf(o.widgets[0]!, "body").groups;
 		expect(groups).toContainEqual({ group: "quadriceps", level: 1 });
 		expect(groups).toContainEqual({ group: "glutes", level: 0.55 });
 		expect(grounded(o)).toEqual([]);
@@ -133,7 +140,7 @@ describe("lifting: session", () => {
 			}),
 		);
 		expect(o.text).toBe("Just finished legs: 12,450 lb.");
-		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · today", live: { endedMinutesAgo: 35 }, headline: { display: "12,450", unit: "lb lifted" } });
+		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · today", parts: [{ live: { endedMinutesAgo: 35 }, headline: { display: "12,450", unit: "lb lifted" } }] });
 		expect(grounded(o)).toEqual([]);
 		expect(JSON.parse(o.content).data.note).toContain("just finished");
 	});
@@ -161,38 +168,45 @@ describe("lifting: lately", () => {
 		expect(calls).toEqual([{ source: "hevy", tool: "lately", input: {} }]);
 		expect(o.text).toBe("12 of 15 planned days lately, and a new squat best.");
 		expect(o.widgets[0]).toMatchObject({
-			kind: "body",
+			kind: "card",
 			data: {
 				name: "hevy",
 				title: "gym · worked lately",
 				// Beside the figure, only news: a new best.
-				headline: { display: "275", unit: "lb" },
-				legend: [{ label: "new best", value: "squat · Dec 12", hot: true }],
+				parts: [{ type: "body", headline: { display: "275", unit: "lb" }, legend: [{ label: "new best", value: "squat · Dec 12", hot: true }] }],
 				caption: "Dec 15",
 			},
 		});
-		const d = o.widgets[0]!.data as { groups: { group: string; level: number }[]; stats?: unknown };
+		const d = partOf(o.widgets[0]!, "body");
 		expect(d.stats).toBeUndefined();
 		expect(d.groups[0]).toEqual({ group: "quadriceps", level: 0.55 });
 		for (const g of d.groups) expect([1, 0.55, 0.25]).toContain(g.level);
 		// Then the weeks, day by day.
 		expect(o.widgets[1]).toMatchObject({
-			kind: "calendar",
+			kind: "card",
 			data: {
 				name: "hevy",
 				title: "gym · last 4 weeks",
-				legend: [
-					{ state: "on", label: "trained" },
-					{ state: "miss", label: "missed" },
-				],
-				stats: [
-					{ label: "planned days", display: "12/15" },
-					{ label: "weeks on plan", display: "0" },
+				parts: [
+					{
+						type: "grid",
+						legend: [
+							{ state: "on", label: "trained" },
+							{ state: "miss", label: "missed" },
+						],
+					},
+					{
+						type: "figure",
+						stats: [
+							{ label: "planned days", value: "12/15" },
+							{ label: "weeks on plan", value: "0" },
+						],
+					},
 				],
 				caption: "Nov 23 – Dec 15",
 			},
 		});
-		const states = (o.widgets[1]!.data as { rows: { label: string; cells: { state: string }[] }[] }).rows.map((w) => `${w.label} ${w.cells.map((x) => x.state).join(" ")}`);
+		const states = partOf(o.widgets[1]!, "grid").rows.map((w) => `${w.label} ${w.cells.map((x) => x.state).join(" ")}`);
 		// The stand-in trains Tue, Wed, Thu and Sat; Friday's a planned day missed. Today (Tuesday) not yet.
 		expect(states).toEqual([
 			"Nov 23 off on on on miss on off",
@@ -231,8 +245,8 @@ describe("lifting: lately", () => {
 		);
 		expect(o.text).toBe("On plan two weeks running, mostly upper body.");
 		// No news: the figure alone.
-		expect(o.widgets[0]!.data).toEqual({ name: "hevy", title: "gym · worked lately", groups: expect.any(Array), caption: "Dec 15" });
-		expect((o.widgets[1]!.data as { rows: { cells: { state: string }[] }[] }).rows[1]!.cells.map((x) => x.state)).toEqual(["off", "today", "future", "future", "future", "future", "future"]);
+		expect(o.widgets[0]!.data).toEqual({ name: "hevy", title: "gym · worked lately", parts: [{ type: "body", source: "lifting", groups: expect.any(Array) }], caption: "Dec 15" });
+		expect(partOf(o.widgets[1]!, "grid").rows[1]!.cells.map((x) => x.state)).toEqual(["off", "today", "future", "future", "future", "future", "future"]);
 		expect(grounded(o)).toEqual([]);
 	});
 	test("an empty log: said, no card; unreachable", async () => {
@@ -256,14 +270,14 @@ describe("lifting: today", () => {
 		expect(calls).toEqual([{ source: "hevy", tool: "session", input: { weekday: 4 } }]);
 		expect(o.text).toBe("Thursdays are usually Shoulders and abs.");
 		expect(o.widgets[0]).toMatchObject({
-			kind: "body",
+			kind: "card",
 			data: {
 				title: "gym · thursdays · shoulders and abs",
-				legend: [{ label: "usually", value: "shoulders, abs", hot: true }, { label: "a little", value: "triceps" }],
+				parts: [{ type: "body", legend: [{ label: "usually", value: "shoulders, abs", hot: true }, { label: "a little", value: "triceps" }] }],
 				caption: "Dec 10",
 			},
 		});
-		const d = o.widgets[0]!.data as { live?: unknown; headline?: unknown };
+		const d = partOf(o.widgets[0]!, "body");
 		expect(d.live).toBeUndefined();
 		expect(d.headline).toBeUndefined();
 		const data = JSON.parse(o.content).data;
@@ -277,7 +291,7 @@ describe("lifting: today", () => {
 		const today = { day: TODAY, title: "Leg day", endedMinutesAgo: 5, minutes: 41, exercises: 1, workSets: 4, volume: 9000, groups: [{ group: "quadriceps", sets: 4, role: "primary" }], lifts: [{ name: "Squat (Barbell)", sets: 4 }], best: null };
 		const o = await run({ verb: "now" }, answering({ session: today }));
 		expect(o.text).toBe("Just finished legs: 9,000 lb.");
-		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · today · leg day", live: { endedMinutesAgo: 5 }, stats: [{ label: "work sets", display: "4" }, { label: "time", display: "41 min" }] });
+		expect(o.widgets[0]!.data).toMatchObject({ title: "gym · today · leg day", parts: [{ live: { endedMinutesAgo: 5 }, stats: [{ label: "work sets", display: "4" }, { label: "time", display: "41 min" }] }] });
 	});
 	test("Sunday and Monday: a rest day, no card; a weekday he's never trained on, said", async () => {
 		for (const day of ["2026-12-13", "2026-12-14"]) {
@@ -300,20 +314,26 @@ describe("lifting: progress", () => {
 		expect(calls[0]).toEqual({ source: "hevy", tool: "progress", input: { exercise: "bench", weeks: 26 } });
 		expect(o.text).toBe("Estimated 225 lb, from 188 for 6.");
 		expect(o.widgets[0]).toMatchObject({
-			kind: "body",
+			kind: "card",
 			data: {
 				title: "gym · bench press",
-				groups: [
-					{ group: "chest", level: 1 },
-					{ group: "triceps", level: 0.55 },
-					{ group: "shoulders", level: 0.55 },
+				parts: [
+					{
+						type: "body",
+						groups: [
+							{ group: "chest", level: 1 },
+							{ group: "triceps", level: 0.55 },
+							{ group: "shoulders", level: 0.55 },
+						],
+						headline: { display: "225", unit: "lb" },
+						stats: [
+							{ label: "best set", display: "188 × 6" },
+							{ label: "since Jun 22", display: "+30 lb" },
+						],
+					},
+					// The max by week under the figure, its ends labelled.
+					{ type: "chart", series: [{ label: "gym · bench press" }], ends: ["Jun 22 · 195", "Dec 7 · 225"] },
 				],
-				headline: { display: "225", unit: "lb" },
-				stats: [
-					{ label: "best set", display: "188 × 6" },
-					{ label: "since Jun 22", display: "+30 lb" },
-				],
-				line: { from: "195", to: "225" },
 				caption: "Jun 22 – Dec 14",
 			},
 		});
@@ -324,10 +344,8 @@ describe("lifting: progress", () => {
 	test("no lift named: his main lifts as lines, each its gain", async () => {
 		const o = await run({ verb: "stats", metric: "e1rm", by: "week" });
 		expect(o.text).toBe("Bench press is up the most, +30 lb.");
-		const d = o.widgets[0]!.data as { mode: string; title: string; series: { label: string; sub?: string; gain?: { display: string } }[] };
-		expect(o.widgets[0]!.kind).toBe("series");
-		expect(d.mode).toBe("line");
-		expect(d.title).toBe("gym · lifts, last 6 months");
+		const d = partOf(o.widgets[0]!, "chart");
+		expect(frameOf(o.widgets[0]!).title).toBe("gym · lifts, last 6 months");
 		expect(d.series.map((x) => `${x.label} (${x.sub}) ${x.gain?.display}`)).toEqual([
 			"bench press (barbell) +30 lb",
 			"deadlift (barbell) +30 lb",
@@ -339,7 +357,7 @@ describe("lifting: progress", () => {
 		expect(labels(o).slice(0, 3)).toEqual(["what's your bench?", "what's your squat?", "what's your deadlift?"]);
 	});
 	test("names resolve against his own lifts: the title first, then the words, then the most trained; ohp spelled out", async () => {
-		const one = async (exercise: string) => ((await run({ verb: "find", query: exercise })).widgets[0]!.data as { title: string }).title;
+		const one = async (exercise: string) => frameOf((await run({ verb: "find", query: exercise })).widgets[0]!).title;
 		expect(await one("squat")).toBe("gym · squat");
 		expect(await one("Bench Press (Barbell)")).toBe("gym · bench press");
 		// "press": the most trained of the presses (bench, every week).
