@@ -11,32 +11,30 @@ export interface ReadoutItem {
 	value?: string;
 	detail?: string;
 	href?: string;
-	/** This row's link in a new tab or not, over the readout's `newTab`. */
+	/** This row's link opens in a new tab, and says so. */
 	newTab?: boolean;
 }
 
 export interface ReadoutProps extends Attrs {
 	empty?: string;
-	newTab?: boolean;
 	class?: string;
 }
 
 export function readout(items: readonly ReadoutItem[], p: ReadoutProps = {}): HTMLElement {
-	const { empty, newTab = false, class: className, ...rest } = p;
-	const rows = items.map((it) => {
-		const tab = it.newTab ?? newTab;
-		return h(
+	const { empty, class: className, ...rest } = p;
+	const rows = items.map((it) =>
+		h(
 			"li",
 			{ class: "ds-readout__row" },
 			it.href
-				? anchor({ class: "ds-readout__label", href: it.href, ...(tab ? { target: "_blank", rel: NEW_TAB_REL } : {}) }, it.label, tab ? newTabCue() : null)
+				? anchor({ class: "ds-readout__label", href: it.href, ...(it.newTab ? { target: "_blank", rel: NEW_TAB_REL } : {}) }, it.label, it.newTab ? newTabCue() : null)
 				: h("span", { class: "ds-readout__label" }, it.label),
 			it.value ? " " : null,
 			it.value ? h("span", { class: "ds-readout__value" }, it.value) : null,
 			it.detail ? " " : null,
 			it.detail ? h("span", { class: "ds-readout__detail" }, it.detail) : null,
-		);
-	});
+		),
+	);
 	if (!items.length && empty) rows.push(h("li", { class: "ds-readout__row ds-readout__row--empty" }, empty));
 	return h("ul", { class: cx("ds-readout", "ds-list-bare", className), ...rest }, ...rows);
 }
