@@ -1123,6 +1123,23 @@
 	stroke: var(--border-color);
 	stroke-dasharray: 2 3;
 }
+/* Bars (the chart's bars mode): the line's accent, filled; marked, as the
+   grid's glyphs are: on (W) filled, miss (L) hollow, today the secondary
+   ink, off and to come dim. */
+.chat-page .chat-spark__bar {
+	fill: var(--accent);
+}
+.chat-page .chat-spark__bar.is-miss {
+	fill: none;
+	stroke: var(--accent);
+}
+.chat-page .chat-spark__bar.is-today {
+	fill: var(--text-secondary);
+}
+.chat-page .chat-spark__bar.is-off,
+.chat-page .chat-spark__bar.is-future {
+	fill: var(--text-tertiary);
+}
 .chat-page .chat-axis {
 	display: flex;
 	justify-content: space-between;
