@@ -2,8 +2,8 @@
 // session's messages, the theme, the cards the page draws) are written once,
 // in zod/mini, and the Worker checks with zod itself. The page's build
 // resolves `zod/mini` to this file instead (astro.config.ts, the client
-// only), so the same schemas run on a few hundred bytes rather than zod's
-// ~7 KB gzipped.
+// only), so the same schemas run on about 1 KB gzipped rather than zod's
+// ~7 KB.
 //
 // It answers what zod answers for every schema the page parses: the same
 // accept or refuse, and the same data out (unknown keys stripped, defaults
@@ -12,7 +12,8 @@
 // both. What it leaves out: zod's issues (a refusal is `{ success: false }`
 // with a bare error; the page only asks whether data fits), async, and
 // every part of zod/mini no protocol schema uses. A schema that reaches
-// for one fails the page's build (a missing export), not quietly.
+// for one fails the page's build (astro.config.ts turns Vite's warning
+// about the missing export into an error), not quietly.
 //
 // Each factory is pure (the annotation tells the bundler so), so a schema
 // nothing reads is left out of the page's scripts, as with zod.
@@ -26,8 +27,9 @@ type Shape = Record<string, Schema>;
 
 interface Schema {
 	r: Run;
-	/** An object's fields and whether it refuses unknown keys (extend, omit). */
+	/** An object's fields, for extend and omit. */
 	shape?: Shape;
+	/** An object refuses keys it doesn't know. */
 	strict?: boolean;
 	/** Checks are functions, or a schema used as one (`z.int()`). */
 	check(...checks: (Run | Schema)[]): Schema;
@@ -65,6 +67,12 @@ function schema(r: Run, shape?: Shape, strict?: boolean): Schema {
 const is = (test: (v: any) => unknown): Run => (v) => (test(v) ? v : NO);
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+/** zod's plain object, for a record: not a Date, a Map, a boxed number. */
+const isPlain = (v: unknown): v is Record<string, unknown> => {
+	if (!isObject(v)) return false;
+	const ctor = v.constructor;
+	return typeof ctor !== "function" || (isObject(ctor.prototype) && own(ctor.prototype, "isPrototypeOf"));
+};
 
 // ---- types ------------------------------------------------------------------
 
@@ -132,9 +140,9 @@ export function union(options: Schema[]) {
 		return NO;
 	});
 }
-/** A union keyed by one field: with each option's key a distinct literal,
- *  as every protocol union's is, the first option that reads it is the one
- *  the key picks. */
+/** A union keyed by one field. Each option's key is a distinct literal
+ *  (zod refuses to build one that isn't), so the first option that reads
+ *  the value is the one its key picks. */
 /* @__NO_SIDE_EFFECTS__ */
 export function discriminatedUnion(_key: string, options: Schema[]) {
 	return union(options);
@@ -175,7 +183,7 @@ export function object(shape: Shape, strict?: boolean) {
 	return schema(
 		(v) => {
 			if (!isObject(v)) return NO;
-			if (strict) for (const k of Object.keys(v)) if (!own(shape, k)) return NO;
+			if (strict) for (const k in v) if (!own(shape, k)) return NO;
 			const out: Record<string, unknown> = {};
 			for (const k in shape) {
 				const x = shape[k]!.r(v[k]);
@@ -197,7 +205,7 @@ export function strictObject(shape: Shape) {
 /* @__NO_SIDE_EFFECTS__ */
 export function record(key: Schema, value: Schema) {
 	return schema((v) => {
-		if (!isObject(v)) return NO;
+		if (!isPlain(v)) return NO;
 		const out: Record<string, unknown> = {};
 		for (const k of Object.keys(v)) {
 			if (k === "__proto__") continue;

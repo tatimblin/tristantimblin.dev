@@ -43,17 +43,21 @@ const widgetChunkNames: Plugin = {
 	},
 };
 
-// The page's scripts run the protocol's zod/mini schemas on zod-lite
-// (packages/chat-protocol/src/zod-lite.ts, which says why), not on zod:
-// the same schemas, the same answers (its parity test), ~7 KB less. Only
-// the browser's build: the prerender and the Worker keep zod.
-// tests/chat-bundle.spec.ts checks no zod reaches a page.
+// The browser's build swaps zod/mini for zod-lite
+// (packages/chat-protocol/src/zod-lite.ts says why). The same schemas run
+// on it, with the same answers, for ~6 KB less. The prerender and the
+// Worker keep zod. tests/chat-bundle.spec.ts checks no zod reaches a page.
 const ZOD_LITE = fileURLToPath(new URL('./packages/chat-protocol/src/zod-lite.ts', import.meta.url));
 const zodLite: Plugin = {
 	name: 'zod-lite',
 	enforce: 'pre',
 	applyToEnvironment: (environment) => environment.name === 'client',
 	resolveId: (id) => (id === 'zod/mini' ? ZOD_LITE : null),
+	// A schema calling a zod/mini function zod-lite lacks is a warning to
+	// Vite (an import that's undefined): make it fail the build instead.
+	onLog(_level, log) {
+		if (log.code === 'IMPORT_IS_UNDEFINED' && log.message.includes('zod-lite')) this.error(`zod-lite lacks a zod/mini function a schema uses: ${log.message}`);
+	},
 };
 
 // The chat's client (src/chat/page.ts and what it imports) is a dynamic

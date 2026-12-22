@@ -154,6 +154,8 @@ const PALETTE: unknown[] = [
 	"https://example.com/a", " https://example.com/a ", "http://example.com", "javascript:alert(1)",
 	"abcdefghijklmnopqrstuv", "‮\x1b[2Jx", "<img src=x onerror=alert(1)>", "a".repeat(300),
 	[], [1], ["x"], {}, { extra: 1 },
+	// Not from JSON, but read the same: not plain, a key inherited.
+	new Date(0), new Map(), Object.create({ extra: 1 }),
 ];
 
 /** Strings at a length a check is on either side of. */
@@ -214,25 +216,26 @@ function leaves(v: unknown, out: unknown[] = []): unknown[] {
 	return out;
 }
 
-let pool: unknown[] | undefined;
+const POOL = [...new Set(TARGETS.flatMap((x) => leaves(x.bases)))];
+
+/** Random runs of changes a base gets, after each single one. */
+const COMBOS = 200;
 
 /** A target's inputs: each base, each single change at each place in it,
  *  then random runs of two to four changes. */
-export function inputs(t: Target, combos = 200): unknown[] {
+export function inputs(t: Target): unknown[] {
 	const rnd = random(t.name.length * 7919 + t.bases.length);
-	pool ??= [...new Set(TARGETS.flatMap((x) => leaves(x.bases)))];
 	const out: unknown[] = [];
 	for (const base of t.bases) {
 		out.push(base);
-		for (const p of paths(base)) for (const c of changes(get(base, p), pool!, rnd)) out.push(at(base, p, () => c));
-		for (let i = 0; i < combos; i++) {
+		for (const p of paths(base)) for (const c of changes(get(base, p), POOL, rnd)) out.push(at(base, p, () => c));
+		for (let i = 0; i < COMBOS; i++) {
 			let v = base;
 			for (let n = 2 + Math.floor(rnd() * 3); n > 0; n--) {
 				const ps = paths(v);
 				const p = ps[Math.floor(rnd() * ps.length)]!;
-				const cs = changes(get(v, p), pool!, rnd);
+				const cs = changes(get(v, p), POOL, rnd);
 				v = at(v, p, () => cs[Math.floor(rnd() * cs.length)]);
-				if (v === DELETE) v = undefined;
 			}
 			out.push(v);
 		}
@@ -244,7 +247,7 @@ export function inputs(t: Target, combos = 200): unknown[] {
 
 /** A value as a string that tells apart what equality might not: -0,
  *  undefined vs a key left out, key order, an object's prototype. */
-export function canon(v: unknown): string {
+function canon(v: unknown): string {
 	if (v === undefined) return "u";
 	if (typeof v === "number") return Object.is(v, -0) ? "-0" : String(v);
 	if (typeof v !== "object" || v === null) return JSON.stringify(v) ?? String(v);
@@ -257,7 +260,7 @@ export function canon(v: unknown): string {
 }
 
 /** What `read` answers for `x`: its value, or what it threw. */
-export function answer(read: Read, x: unknown): string {
+function answer(read: Read, x: unknown): string {
 	try {
 		return canon(read(x));
 	} catch (e) {
@@ -268,6 +271,7 @@ export function answer(read: Read, x: unknown): string {
 /** Which zod this world runs: zod's schemas carry `_zod`, zod-lite's don't. */
 export const world = () => ("_zod" in Theme ? "zod" : "zod-lite");
 
+/** Hashed, so 380,000 answers cross the child's stdout as a few MB. */
 const hash = (s: string) => createHash("sha1").update(s).digest("base64");
 
 /** Every target's answers, each hashed. */

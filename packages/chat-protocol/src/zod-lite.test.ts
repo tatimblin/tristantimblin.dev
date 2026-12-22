@@ -13,7 +13,8 @@ import { parseEvent } from "./events";
 const here = (f: string) => JSON.stringify(new URL(f, import.meta.url).pathname);
 
 /** The second process: zod/mini is zod-lite there (as in the page's build,
- *  astro.config.ts), for the parity cases and all they import. */
+ *  astro.config.ts), for the parity cases and all they import. The filter
+ *  is zod's file layout; if it ever misses, world() below says so. */
 const LITE_WORLD = `
 Bun.plugin({
 	name: "zod-lite",
@@ -40,7 +41,8 @@ test(
 			expect(l.length, t.name).toBe(z.length);
 			// Each target has cases read and cases refused.
 			const refused = z.filter((a) => REFUSED.has(a as string)).length;
-			expect([t.name, refused > 0, refused < z.length]).toEqual([t.name, true, true]);
+			expect(refused, t.name).toBeGreaterThan(0);
+			expect(refused, t.name).toBeLessThan(z.length);
 			cases += z.length;
 			const xs = z.some((a, i) => a !== l[i]) ? inputs(t) : [];
 			z.forEach((a, i) => {
