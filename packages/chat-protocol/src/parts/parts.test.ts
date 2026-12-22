@@ -76,6 +76,20 @@ describe("each part's caps", () => {
 		expect(ok("chart", { series: [s, s], ends: ["a", "b"] })).toBe(false);
 	});
 
+	test("chart: a line or bars; a bar's mark a grid state, W or L", () => {
+		const s = (mark?: string) => ({ label: "runs", points: [{ ...point, mark }] });
+		expect(ok("chart", { mode: "line", series: [s()] })).toBe(true);
+		expect(ok("chart", { mode: "bars", series: [s("W"), s("L"), s("miss"), s("today")] })).toBe(true);
+		expect(ok("chart", { mode: "columns", series: [s()] })).toBe(false);
+		expect(ok("chart", { mode: "bars", series: [s("X")] })).toBe(false);
+	});
+
+	test("rows: a row's bar, a share from 0 to 1", () => {
+		expect(ok("rows", { rows: [{ ...row, bar: 0 }, { ...row, bar: 1 }] })).toBe(true);
+		expect(ok("rows", { rows: [{ ...row, bar: 1.2 }] })).toBe(false);
+		expect(ok("rows", { rows: [{ ...row, bar: -0.1 }] })).toBe(false);
+	});
+
 	test("grid: a cell a column, the weekdays by default", () => {
 		const week = Array(7).fill({ state: "on" });
 		expect(ok("grid", { rows: [{ label: "Dec 14", cells: week }] })).toBe(true);
@@ -116,6 +130,27 @@ describe("readFrame: a client reads the parts it can", () => {
 		expect(readFrame({ title: "t", parts: [{ type: "nope" }] })).toBeNull();
 		expect(readFrame({ title: "", parts: [figure] })).toBeNull();
 		expect(readFrame({ title: "t", parts: Array(5).fill(figure) })).toBeNull();
+	});
+});
+
+describe("bars, to a page from before them: fields it doesn't know, dropped, not refused", () => {
+	// An older page's parts are these objects without mode, mark and bar:
+	// a field it doesn't know is stripped (no part is a strictObject), so it
+	// draws the bars as a line and a barred row plain. A field none knows
+	// stands in for them here.
+	const chart = { type: "chart", series: [{ label: "runs", points: [{ x: "2026-12-01", y: 3, later: "W" }] }], later: "bars" };
+	const rows = { type: "rows", rows: [{ title: "01 The Shins", value: "612 plays", later: 1 }] };
+	test("a field a part, a series' point or a row doesn't know is left out, the part kept", () => {
+		expect(readFrame({ title: "t", parts: [chart, rows] })?.parts).toEqual([
+			{ type: "chart", series: [{ label: "runs", points: [{ x: "2026-12-01", y: 3 }] }] },
+			{ type: "rows", rows: [{ title: "01 The Shins", value: "612 plays" }] },
+		]);
+	});
+	test("the words are the same with bars as with the line, with a row's bar as without", () => {
+		for (const v of [VARIANTS["card@1"].ridesMonths, VARIANTS["card@1"].softballRuns, VARIANTS["card@1"].ridesMonthsBoth, VARIANTS["card@1"].topArtists]) {
+			const plain = JSON.parse(JSON.stringify(v), (k, x) => (k === "mode" || k === "mark" || k === "bar" ? undefined : x));
+			expect(CARDS.get("card@1")!.text(Frame.parse(v))).toBe(CARDS.get("card@1")!.text(Frame.parse(plain)));
+		}
 	});
 });
 

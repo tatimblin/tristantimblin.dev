@@ -5,8 +5,11 @@
 // and the dot is a zero-length segment with a round cap, a circle at any
 // stretch. chat.css colours it. Used by series@1 and body@1; the geometry
 // is its own function so the catalogue's build-time twin draws the same.
+// Bars (the chart part's bars mode) share the box and baseline: barsGeometry.
 
 import type { Point } from "@whois/chat-protocol/cards/series";
+
+type Mark = NonNullable<Point["mark"]>;
 
 /** The viewBox: wide and short; the box sets the real size. */
 export const SPARK_W = 100;
@@ -33,6 +36,29 @@ export function sparkGeometry(points: readonly Point[]): { line: string; dot: st
 	return { line: xy.join(" "), dot: `M${xy.at(-1)}h0`, base: String(SPARK_H - PAD) };
 }
 
+/** W and L tint as the grid's on and miss. */
+const STATE: Partial<Record<Mark, Mark>> = { W: "on", L: "miss" };
+
+/** A bar a point in even slots, up (or down) from zero on the series' own
+ *  scale, a zero a stub on the baseline (BarGraph's rule): each bar's box
+ *  and class (a mark tints it as the grid's glyph, chat.css), and the
+ *  baseline's y (zero's). */
+export function barsGeometry(points: readonly Point[]): { bars: { x: string; y: string; w: string; h: string; cls: string }[]; base: string } {
+	const ys = points.map((p) => p.y);
+	const lo = Math.min(0, ...ys);
+	const span = Math.max(0, ...ys) - lo;
+	const at = (v: number) => (span > 0 ? SPARK_H - PAD - ((v - lo) / span) * (SPARK_H - 2 * PAD) : SPARK_H - PAD);
+	const zero = at(0);
+	const slot = SPARK_W / points.length;
+	const w = Math.min(slot * 0.6, 5);
+	const bars = points.map((p, i) => {
+		const y = at(p.y);
+		const [top, bottom] = p.y < 0 ? [zero, Math.max(y, zero + 1)] : [Math.min(y, zero - 1), zero];
+		return { x: n2(slot * (i + 0.5) - w / 2), y: n2(top), w: n2(w), h: n2(bottom - top), cls: `chat-spark__bar${p.mark ? ` is-${STATE[p.mark] ?? p.mark}` : ""}` };
+	});
+	return { bars, base: n2(zero) };
+}
+
 const NS = "http://www.w3.org/2000/svg";
 function s(tag: string, attrs: Record<string, string>, ...kids: Element[]): SVGElement {
 	const n = document.createElementNS(NS, tag);
@@ -41,14 +67,34 @@ function s(tag: string, attrs: Record<string, string>, ...kids: Element[]): SVGE
 	return n;
 }
 
+/** The box, an image named `label`, its baseline at `base`. */
+const box = (label: string, cls: string, base: string, ...kids: Element[]) =>
+	s(
+		"svg",
+		{ class: cls, viewBox: `0 0 ${SPARK_W} ${SPARK_H}`, preserveAspectRatio: "none", role: "img", "aria-label": label },
+		s("line", { class: "chat-spark__base", x1: "0", x2: String(SPARK_W), y1: base, y2: base, "vector-effect": "non-scaling-stroke" }),
+		...kids,
+	);
+
 /** The line as an image named `label`. */
 export function spark(points: readonly Point[], label: string, cls = "chat-spark"): SVGElement {
 	const g = sparkGeometry(points);
-	return s(
-		"svg",
-		{ class: cls, viewBox: `0 0 ${SPARK_W} ${SPARK_H}`, preserveAspectRatio: "none", role: "img", "aria-label": label },
-		s("line", { class: "chat-spark__base", x1: "0", x2: String(SPARK_W), y1: g.base, y2: g.base, "vector-effect": "non-scaling-stroke" }),
+	return box(
+		label,
+		cls,
+		g.base,
 		s("polyline", { class: "chat-spark__line", points: g.line, fill: "none", "vector-effect": "non-scaling-stroke" }),
 		s("path", { class: "chat-spark__dot", d: g.dot, "vector-effect": "non-scaling-stroke" }),
+	);
+}
+
+/** The bars as an image named `label`. */
+export function bars(points: readonly Point[], label: string, cls = "chat-spark"): SVGElement {
+	const g = barsGeometry(points);
+	return box(
+		label,
+		cls,
+		g.base,
+		...g.bars.map((b) => s("rect", { class: b.cls, x: b.x, y: b.y, width: b.w, height: b.h })),
 	);
 }
