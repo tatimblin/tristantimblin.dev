@@ -1908,6 +1908,19 @@ test.describe("the chat (/)", () => {
 		await expect(page.locator(".chat-intro-line")).toBeHidden();
 	});
 
+	test("the opening's suggestions in the page's HTML are the ones the client draws: labels, order and markup", async ({ page, request }) => {
+		const html = await (await request.get("/")).text();
+		const shell = html.match(/<nav id="chat-suggest"[^>]*>([\s\S]*?)<\/nav>/)![1]!;
+		expect(shell).toContain('<button class="chat-suggestion" type="button">');
+		// The same page with none in its HTML: the client draws its own.
+		await page.route((url) => url.pathname === "/", (route) => route.fulfill({ contentType: "text/html", body: html.replace(shell, "") }));
+		await open(page);
+		const drawn = await suggestBar(page).innerHTML();
+		// Both as the browser parses them, so an entity written either way compares equal.
+		expect(drawn).toBe(await page.evaluate((s) => Object.assign(document.createElement("template"), { innerHTML: s }).innerHTML, shell));
+		await expect(suggestBar(page).getByRole("button")).toHaveText(["how far have you biked?", "what are you listening to?", "what do you do?", "what movie are you seeing next?", "what have you written lately?"]);
+	});
+
 	test("the suggestions are in the ink, italic, at 4.5:1 or more on every paper", async ({ page }) => {
 		await open(page);
 		const looks = Object.fromEntries(Object.entries(PRESETS).map(([n, t]) => [n, themeVars(t)]));

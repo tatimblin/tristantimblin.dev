@@ -38,11 +38,18 @@ export function spokenText(node: Node): string {
 	return out.join("").replace(/\s+/g, " ").trim();
 }
 
-/** An action as its control: a <button> that asks. */
+/** An action as its control: a <button> that asks. index.astro draws the
+ *  opening's suggestions in the same markup, and the client adopts them
+ *  (`onAction`). */
 export function actionControl(label: string, action: Action, act: Act, cls: string): HTMLElement {
 	const b = el("button", cls, label);
 	b.type = "button";
 	if (action.prompt !== label) b.title = action.prompt;
+	return onAction(b, action, act);
+}
+
+/** Makes `b` ask `action` when clicked. */
+export function onAction(b: HTMLElement, action: Action, act: Act): HTMLElement {
 	b.addEventListener("click", (e) => act(action, byPointer(e) ? b : undefined));
 	return b;
 }
