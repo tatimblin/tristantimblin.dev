@@ -449,6 +449,19 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 				{ x: "2026-12-01", y: 24 },
 			]);
 		});
+		test("over it, this year's miles and rides so far: not exact when a month of it has no record", async () => {
+			const { months } = await offers(LIFETIME, rows, "2026-12-12");
+			const points = partOf(months!, "chart").series[0]!.points;
+			const miles = Math.round(points.reduce((n, p) => n + p.y, 0) * 10) / 10;
+			expect(partOf(months!, "figure")).toMatchObject({ source: "rides", value: miles, unit: "mi", metric: "in 2026", exact: false, window: { from: "2026-01-01", to: "2026-12-12" } });
+			expect(months!.text).toContain(`${miles.toLocaleString("en-US", { minimumFractionDigits: 1 })} mi (in 2026) (Jan 1 – Dec 12, not exact)`);
+			// Every month of it, whole: exact, and the log's own change over the year.
+			const whole = logOf("2025-11-22", "2026-12-12");
+			const year = partOf((await offers(LIFETIME, whole, "2026-12-12")).months!, "figure");
+			const [dec31, latest] = [whole.find((d) => d.date === "2025-12-31")!, whole.at(-1)!];
+			expect(year).toMatchObject({ value: latest.miles - dec31.miles, exact: true, stats: [{ label: "rides", value: String(latest.rides - dec31.rides) }] });
+			expect(ungrounded(`I've ridden ${year.display} miles in 2026.`, [(await offers(LIFETIME, whole, "2026-12-12")).months!.text])).toEqual([]);
+		});
 		test("a month with no record is no point, never a 0, and is named; the month after it isn't exact", async () => {
 			const { months } = await offers(LIFETIME, rows, "2026-12-12");
 			const points = partOf(months!, "chart").series[0]!.points;
@@ -593,7 +606,7 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 			expect(listed).toEqual([
 				{ id: "rides.week", type: "rows", label: "last 7 days, day by day", default: true },
 				{ id: "rides.days", type: "grid+figure", label: "days ridden this month" },
-				{ id: "rides.months", type: "chart", label: "miles by month" },
+				{ id: "rides.months", type: "figure+chart", label: "miles this year, by month" },
 			]);
 			// The repo's log moves nightly: the chart's last month as it says it.
 			const [, latest] = /· ([\d.,]+) mi$/.exec(partOf(o.others[1]!.widget, "chart").ends![1])!;

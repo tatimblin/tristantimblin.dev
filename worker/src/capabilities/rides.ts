@@ -314,8 +314,34 @@ const mileage = (n: number) => ({ value: Math.round(n * 10) / 10, display: miles
  *  not one reaching back over months the log can't see. */
 const starts = (m: BikeMonth) => m.known && (!m.from || m.from > `${prevMonth(m.month)}-01`);
 
-/** "miles by month": a line of the miles each month of the last 12 the
- *  log covers. A month it has no record of isn't a point (never a 0): the
+/** The miles and rides this year so far (the log's latest day's year),
+ *  summed from the chart's months, and the days they cover: not exact
+ *  when a month of it has no record, spans a gap, or the log starts
+ *  after Jan 1. Null when the chart has no month of the year. */
+function yearFigure(r: RidesResult, window: BikeMonth[]): FigurePart | null {
+	const year = r.through.slice(0, 4);
+	const months = window.filter((m) => m.month.startsWith(year));
+	const known = months.filter((m): m is KnownMonth => m.known);
+	if (!known.length) return null;
+	const first = monthSpan(r, known[0]!);
+	const last = monthSpan(r, known.at(-1)!);
+	const total = known.reduce((n, m) => n + m.miles, 0);
+	const exact =
+		first.start === `${year}-01-01` && known.length === months.length && months.length === Number(r.through.slice(5, 7)) && known.every((m) => !monthSpan(r, m).gapBefore && !monthSpan(r, m).gapAfter);
+	return {
+		type: "figure",
+		source: "rides",
+		...mileage(total),
+		unit: "mi",
+		metric: `in ${year}`,
+		window: { label: year, from: first.start, to: last.end, through: last.end, rolling: false, partial: true },
+		exact,
+		stats: [{ label: "rides", value: count(known.reduce((n, m) => n + m.rides, 0)) }],
+	};
+}
+
+/** "miles by month": this year's miles so far (`yearFigure`) over a line
+ *  of the miles each month of the last 12 the log covers. A month it has no record of isn't a point (never a 0): the
  *  line runs past it, named under it; a month whose figure isn't the
  *  month (a gap across its edge) is named too. Null under two points. */
 export function monthsCard(r: RidesResult) {
@@ -336,10 +362,11 @@ export function monthsCard(r: RidesResult) {
 		const s = monthSpan(r, m);
 		return s.gapBefore || s.gapAfter;
 	});
+	const year = yearFigure(r, window);
 	return card.make({
 		name: "bike",
 		title: "bay wheels · miles by month",
-		parts: [{ type: "chart", source: "rides", series: [{ label: "miles a month", points }], ends: [end(known[0]!), end(known.at(-1)!)] }],
+		parts: [...(year ? [year] : []), { type: "chart", source: "rides", series: [{ label: "miles a month", points }], ends: [end(known[0]!), end(known.at(-1)!)] }],
 		caption: [
 			dates(monthSpan(r, known[0]!).start, monthSpan(r, known.at(-1)!).end),
 			...(missing.length ? [`no record for ${listOf(missing.map(name))}`] : []),
@@ -676,7 +703,7 @@ export const bikeRides = defineCapability({
 	// lifetime, the last 7 days and the miles by month.
 	offers: (r, q) => {
 		if (r.best) return { key: "best", label: "best days, ranked" };
-		const months = offered("months", "miles by month", monthsCard(r));
+		const months = offered("months", "miles this year, by month", monthsCard(r));
 		const days = offered("days", "days ridden this month", daysCard(r));
 		if (viewOf(q) === "by_day")
 			return { key: "week", label: "last 7 days, day by day", others: [...days, ...months, { key: "total", label: "miles, lifetime", widget: lifetimeCard(r) }].slice(0, 2) };
