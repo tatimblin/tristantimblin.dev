@@ -67,7 +67,7 @@ import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import { UPGRADE } from "@whois/chat-protocol/parts/upgrade";
 import { tallyFigures, tallyWindow, unitFor } from "@whois/chat-protocol/cards/tally";
 import { ART_PX, clock, position } from "../chat/cards/track";
-import { mediaSize } from "../chat/cards/rows";
+import { led, mediaSize } from "../chat/cards/rows";
 import { historyLine } from "@whois/chat-protocol/cards/track";
 import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
 import { seriesWords } from "@whois/chat-protocol/cards/series";
@@ -75,7 +75,7 @@ import { figureLabel, lineEnds, liveLine } from "@whois/chat-protocol/cards/body
 import { MISSING_TAIL, progressBar, progressLine, type TopicsData } from "@whois/chat-protocol/cards/topics";
 import { calendarWords, cellGlyph, cellOpacity, columnsOf, GLYPHS, labelWidth } from "@whois/chat-protocol/cards/calendar";
 import { figureImg, figureLayers, layerStyle } from "../chat/cards/body";
-import { SPARK_H, SPARK_W, sparkGeometry } from "../chat/cards/spark";
+import { barsGeometry, SPARK_H, SPARK_W, sparkGeometry } from "../chat/cards/spark";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -129,10 +129,14 @@ const twinView = (t: { kind: string; data: unknown }): any => {
 		const [p, q] = d.parts;
 		// The movies' rows: their links are IMDb's, so a new tab (the page's rule for any off-site link).
 		if (p.type === "rows" && p.form === "images" && (p.rows.length > 1 || p.rows[0].media)) return { as: "images", title: d.title, rows: p.rows, large: p.rows.length === 1 };
+		// Rows with values (a top artist's plays, their bars): a Readout, list@1's.
+		if (p.type === "rows" && !led(p.rows))
+			return { as: "list@1", title: d.title, items: p.rows.map((r: any) => ({ label: r.title, value: r.value, detail: r.detail, href: r.href, bar: r.bar })), caption: d.caption };
 		if (p.type === "rows") return { as: "entries@1", title: d.title, rows: p.rows.map((r: any) => ({ ...r, meta: r.detail })), caption: d.caption };
 		const headline = p.display && { display: p.display, unit: p.unit };
 		const stats = p.stats?.map((x: any) => ({ label: x.label, display: x.value }));
-		if (q?.type === "chart") return { as: "series@1", ...twinView({ kind: "series@1", data: { title: d.title, headline, stats, series: q.series, caption: d.caption } }) };
+		if (q?.type === "chart")
+			return { as: "series@1", ...twinView({ kind: "series@1", data: { title: d.title, headline, stats, series: q.series, caption: d.caption, bars: q.mode === "bars" } }) };
 		return { as: "stat@1", title: d.title, display: p.display, unit: p.unit, href: p.href, items: p.stats, caption: p.note };
 	}
 	if (t.kind === "track@1") {
@@ -161,7 +165,7 @@ const twinView = (t: { kind: string; data: unknown }): any => {
 	if (t.kind === "wrapped@1") return { ...d, lists: wrappedLists(d), lines: wrappedLines(d) };
 	// series@1 and body@1: the lines' geometry and words, the figure's
 	// layers, as their renderers work them out.
-	if (t.kind === "series@1") return { ...d, rows: d.series.map((s: any) => ({ ...s, geo: sparkGeometry(s.points), words: seriesWords(s) })) };
+	if (t.kind === "series@1") return { ...d, rows: d.series.map((s: any) => ({ ...s, geo: d.bars ? barsGeometry(s.points) : sparkGeometry(s.points), words: seriesWords(s) })) };
 	// calendar@1: its words, its labels' width, its heads, each cell's glyph and strength.
 	if (t.kind === "calendar@1")
 		return {
@@ -253,6 +257,10 @@ const chatTwins = [
 	{ key: "card-movies", kind: "card@1", data: VARIANTS["card@1"].moviesList },
 	{ key: "card-film", kind: "card@1", data: VARIANTS["card@1"].film },
 	{ key: "card-minimal", kind: "card@1", data: FIXTURES["card@1"].minimal },
+	{ key: "card-rides-bars", kind: "card@1", data: VARIANTS["card@1"].ridesMonths },
+	{ key: "card-softball-bars", kind: "card@1", data: VARIANTS["card@1"].softballRuns },
+	{ key: "card-rides-bars-both", kind: "card@1", data: VARIANTS["card@1"].ridesMonthsBoth },
+	{ key: "card-top-artists", kind: "card@1", data: VARIANTS["card@1"].topArtists },
 ];
 
 // The theme card (theme@2) is a control as much as a card: on /chat the
@@ -1604,8 +1612,16 @@ assertions:
 															</span>
 															<svg class="chat-spark" viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" role="img" aria-label={s.words}>
 																<line class="chat-spark__base" x1="0" x2={String(SPARK_W)} y1={s.geo.base} y2={s.geo.base} vector-effect="non-scaling-stroke" />
-																<polyline class="chat-spark__line" points={s.geo.line} fill="none" vector-effect="non-scaling-stroke" />
-																<path class="chat-spark__dot" d={s.geo.dot} vector-effect="non-scaling-stroke" />
+																{s.geo.bars ? (
+																	s.geo.bars.map((b: any) => (
+																		<rect class={`chat-spark__bar${b.state ? ` is-${b.state}` : ""}`} x={b.x} y={b.y} width={b.w} height={b.h} vector-effect="non-scaling-stroke" />
+																	))
+																) : (
+																	<>
+																		<polyline class="chat-spark__line" points={s.geo.line} fill="none" vector-effect="non-scaling-stroke" />
+																		<path class="chat-spark__dot" d={s.geo.dot} vector-effect="non-scaling-stroke" />
+																	</>
+																)}
 															</svg>
 															{s.gain && (
 																<span class="chat-lines__gain">
