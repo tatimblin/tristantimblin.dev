@@ -46,7 +46,7 @@ async function person(browser: Browser, url = "/", paceMs = 0): Promise<{ contex
 		);
 	const page = await context.newPage();
 	await page.goto(url);
-	await expect(page.getByRole("navigation", { name: "Suggested questions" }).getByRole("button").first()).toBeVisible({ timeout: 15_000 });
+	await expect(page.locator("#chat-form")).toHaveAttribute("data-ready", "", { timeout: 15_000 });
 	await ready(page);
 	return { context, page };
 }

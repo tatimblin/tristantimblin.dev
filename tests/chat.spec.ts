@@ -38,15 +38,17 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The chat's address, the home page, with nothing after it. */
 const HOME = /^https?:\/\/[^/]+\/$/;
 
-/** The opening's suggestions bar: there once the page has started. */
+/** The opening's suggestions bar: in the page's HTML (index.astro). */
 const suggestBar = (page: Page) => page.getByRole("navigation", { name: "Suggested questions" });
+/** The client is in (src/chat/client.ts marks the form). */
+const started = (page: Page) => expect(page.locator("#chat-form")).toHaveAttribute("data-ready", "", { timeout: 15_000 });
 
-/** Opens the chat (/) and waits for it to start: the suggestions drawn, the log
- *  not busy. */
+/** Opens the chat (/) and waits for it to start: the client in, the log not
+ *  busy. */
 async function open(page: Page) {
 	await page.route(SSE, (route) => route.abort());
 	await page.goto("/");
-	await expect(suggestBar(page).getByRole("button").first()).toBeVisible({ timeout: 15_000 });
+	await started(page);
 	await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
 }
 
@@ -1906,6 +1908,89 @@ test.describe("the chat (/)", () => {
 		await expect(turns(page).last().locator(".chat-widget")).toBeVisible({ timeout: 15_000 });
 		// The opening's comment goes once the conversation starts.
 		await expect(page.locator(".chat-intro-line")).toBeHidden();
+	});
+
+	test.describe("before the client is in (it comes after the first paint, src/chat/early.ts)", () => {
+		/** Holds the client's chunk (src/chat/page.ts's) until `release()`;
+		 *  `asked` collects each question the Worker is asked. */
+		async function holdClient(page: Page) {
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			await page.route(/\/_astro\/page\.[\w-]+\.js$/, async (route) => {
+				await held;
+				await route.continue();
+			});
+			const asked: string[] = [];
+			page.on("request", (r) => {
+				if (r.method() === "POST" && r.url() === `${ASK}/ask`) asked.push((r.postDataJSON() as { q: string }).q);
+			});
+			await page.route(SSE, (route) => route.abort());
+			// The preloads hold the load event: wait for the parse only.
+			await page.goto("/", { waitUntil: "domcontentloaded" });
+			await expect(page.locator("#chat-form")).not.toHaveAttribute("data-ready");
+			return { release, asked };
+		}
+
+		test("a suggestion tapped shows as pressed, and is asked once, when the client is in", async ({ page }) => {
+			const { release, asked } = await holdClient(page);
+			const chip = suggestBar(page).getByRole("button", { name: "what do you do?" });
+			await chip.click();
+			await chip.click();
+			await expect(chip).toHaveAttribute("data-pressed", "");
+			await expect(input(page)).toBeEditable();
+			release();
+			await started(page);
+			await expect(turns(page)).toHaveCount(1, { timeout: 15_000 });
+			await expect(turns(page).first().locator(".chat-echo")).toContainText("what do you do?");
+			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+			await expect(suggestBar(page).locator("[data-pressed]")).toHaveCount(0);
+			expect(asked).toEqual(["what do you do?"]);
+			// On a mouse, the prompt line takes the focus back, as after any click.
+			await expect(input(page)).toBeFocused();
+		});
+
+		test("typing after a suggestion is tapped lets it go: the typing stays, nothing is asked", async ({ page }) => {
+			const { release, asked } = await holdClient(page);
+			const chip = suggestBar(page).getByRole("button", { name: "what do you do?" });
+			await chip.click();
+			await input(page).pressSequentially("hello");
+			await expect(chip).not.toHaveAttribute("data-pressed");
+			release();
+			await started(page);
+			await expect(input(page)).toHaveValue("hello");
+			await expect(turns(page)).toHaveCount(0);
+			expect(asked).toEqual([]);
+		});
+
+		test("Enter in the prompt line keeps the question there, typeable, and asks it once, when the client is in", async ({ page }) => {
+			const { release, asked } = await holdClient(page);
+			await input(page).fill("what do you do?");
+			await input(page).press("Enter");
+			await input(page).press("Enter");
+			await expect(input(page)).toHaveValue("what do you do?");
+			await expect(input(page)).toBeEditable();
+			expect(page.url()).toMatch(HOME);
+			release();
+			await started(page);
+			await expect(turns(page)).toHaveCount(1, { timeout: 15_000 });
+			await expect(turns(page).first().locator(".chat-echo")).toContainText("what do you do?");
+			await expect(input(page)).toHaveValue("");
+			await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+			expect(asked).toEqual(["what do you do?"]);
+		});
+	});
+
+	test("the opening's suggestions in the page's HTML are the ones the client draws: labels, order and markup", async ({ page, request }) => {
+		const html = await (await request.get("/")).text();
+		const shell = html.match(/<nav id="chat-suggest"[^>]*>([\s\S]*?)<\/nav>/)![1]!;
+		expect(shell).toContain('<button class="chat-suggestion" type="button">');
+		// The same page with none in its HTML: the client draws its own.
+		await page.route((url) => url.pathname === "/", (route) => route.fulfill({ contentType: "text/html", body: html.replace(shell, "") }));
+		await open(page);
+		const drawn = await suggestBar(page).innerHTML();
+		// Both as the browser parses them, so an entity written either way compares equal.
+		expect(drawn).toBe(await page.evaluate((s) => Object.assign(document.createElement("template"), { innerHTML: s }).innerHTML, shell));
+		await expect(suggestBar(page).getByRole("button")).toHaveText(["how far have you biked?", "what are you listening to?", "what do you do?", "what movie are you seeing next?", "what have you written lately?"]);
 	});
 
 	test("the suggestions are in the ink, italic, at 4.5:1 or more on every paper", async ({ page }) => {

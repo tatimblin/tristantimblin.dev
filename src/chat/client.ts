@@ -31,7 +31,8 @@ import { look, themeOnPage } from "./look";
 import { ASKER, shared } from "./shared";
 import { statusLine } from "./status";
 import { ghost } from "./ghost";
-import { actionControl, el } from "./dom";
+import { actionControl, el, onAction } from "./dom";
+import type { Early } from "./early";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
 import { transcript } from "./transcript";
@@ -83,6 +84,9 @@ export interface ChatElements {
 	art?: HTMLElement | null;
 	/** Where the login banner's date goes. */
 	lastLogin?: HTMLElement | null;
+	/** What the page's shell was asked before the client was in (early.ts):
+	 *  asked once, as soon as the chat starts. */
+	early?: Early | null;
 }
 
 /** Under automation (navigator.webdriver) the page opens no stream and posts
@@ -128,7 +132,7 @@ export function lastLoginText(now: Date): string {
 
 /** Starts the chat in the page's elements. Returns a function that tears it
  *  down, for when the page is swapped away. */
-export async function start({ scroller, log, form, input, suggestBar, status, opening, art, lastLogin }: ChatElements): Promise<() => void> {
+export async function start({ scroller, log, form, input, suggestBar, status, opening, art, lastLogin, early }: ChatElements): Promise<() => void> {
 	let stopped = false;
 	const isStopped = () => stopped;
 	const abort = new AbortController();
@@ -148,8 +152,14 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		// The same set again: keep the buttons, and the focus on one.
 		const key = JSON.stringify(s.items.map((i) => [i.label, i.action]));
 		if (suggestBar.dataset.key === key) return;
+		// The page's own buttons, unbound (index.astro draws the opening's in
+		// actionControl's markup): adopted, so nothing is redrawn under a
+		// finger or the first paint.
+		const shell = suggestBar.dataset.key === undefined ? ([...suggestBar.children] as HTMLElement[]) : [];
 		suggestBar.dataset.key = key;
-		suggestBar.replaceChildren(...s.items.map((item) => actionControl(item.label, item.action, act, "chat-suggestion")));
+		if (shell.length === s.items.length && s.items.every((item, i) => shell[i]!.textContent === item.label))
+			shell.forEach((b, i) => onAction(b, s.items[i]!.action, act));
+		else suggestBar.replaceChildren(...s.items.map((item) => actionControl(item.label, item.action, act, "chat-suggestion")));
 	};
 
 	const live = liveTracks({
@@ -319,6 +329,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		if (stopped) return;
 		stopped = true;
 		abort.abort();
+		delete form.dataset.ready;
 		suggestBar.replaceChildren();
 		delete suggestBar.dataset.key;
 		announce.now("");
@@ -364,7 +375,8 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 			},
 		}).catch(() => {});
 
-	// The opening: its suggestions in the bar; the intro is the page's.
+	// The opening: its suggestions in the bar (the page's, adopted); the
+	// intro is the page's.
 	const first = openingSuggestions(opening);
 	if (first) setSuggestions(first);
 	if (lastLogin) lastLogin.textContent = lastLoginText(new Date());
@@ -379,5 +391,8 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		},
 		{ signal },
 	);
+	form.dataset.ready = "";
+	// What was asked before the client was in, once, now its listeners are on.
+	early?.();
 	return stop;
 }

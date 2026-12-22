@@ -596,8 +596,11 @@
 	text-align: start;
 	text-decoration: none;
 }
+/* Pressed before the client was in (src/chat/early.ts): held, asked once
+   it is. */
 .chat-page .chat-suggestion:hover,
-.chat-page .chat-suggestion:focus-visible {
+.chat-page .chat-suggestion:focus-visible,
+.chat-page .chat-suggestion[data-pressed] {
 	text-decoration: underline;
 	text-decoration-color: var(--text-secondary);
 	text-underline-offset: 0.2em;
