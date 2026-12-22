@@ -118,8 +118,20 @@ const edgeTokens = [
 // the variants they don't cover: a linked headline, linked rows.
 /** What the build-time twin draws: a kind's data, or the shape its
  *  renderer works it into, so the twin template stays one shape. */
-const twinView = (t: { kind: string; data: unknown }) => {
+const twinView = (t: { kind: string; data: unknown }): any => {
 	const d = t.data as any;
+	// card@1: drawn by the template of the kind its parts were: posts and
+	// places as entries@1, a figure as stat@1, a figure and its line as
+	// series@1; rows with pictures by their own (`as` names the template).
+	if (t.kind === "card@1") {
+		const [p, q] = d.parts;
+		if (p.type === "rows" && p.form === "images") return { as: "images", title: d.title, rows: p.rows, large: p.rows.length === 1 };
+		if (p.type === "rows") return { as: "entries@1", title: d.title, rows: p.rows.map((r: any) => ({ ...r, meta: r.detail })), caption: d.caption };
+		const headline = p.display && { display: p.display, unit: p.unit };
+		const stats = p.stats?.map((x: any) => ({ label: x.label, display: x.value }));
+		if (q?.type === "chart") return { as: "series@1", ...twinView({ kind: "series@1", data: { title: d.title, headline, stats, series: q.series, caption: d.caption } }) };
+		return { as: "stat@1", title: d.title, display: p.display, unit: p.unit, href: p.href, items: p.stats, caption: p.note };
+	}
 	if (t.kind === "track@1") {
 		// The card as stat's shape, plus its bar: drawn as of 0 (no `at`, so
 		// both halves draw the same moment).
@@ -223,6 +235,14 @@ const chatTwins = [
 	{ key: "entries-reads", kind: "entries@1", data: VARIANTS["entries@1"].mostRead },
 	{ key: "entries-places", kind: "entries@1", data: FIXTURES["entries@1"].full },
 	{ key: "entries-minimal", kind: "entries@1", data: FIXTURES["entries@1"].minimal },
+	{ key: "card-places", kind: "card@1", data: FIXTURES["card@1"].full },
+	{ key: "card-posts", kind: "card@1", data: VARIANTS["card@1"].posts },
+	{ key: "card-readers-count", kind: "card@1", data: VARIANTS["card@1"].readersCount },
+	{ key: "card-readers-trend", kind: "card@1", data: VARIANTS["card@1"].readersTrend },
+	{ key: "card-readers-top", kind: "card@1", data: VARIANTS["card@1"].readersTop },
+	{ key: "card-movies", kind: "card@1", data: VARIANTS["card@1"].moviesList },
+	{ key: "card-film", kind: "card@1", data: VARIANTS["card@1"].film },
+	{ key: "card-minimal", kind: "card@1", data: FIXTURES["card@1"].minimal },
 ];
 
 // The theme card (theme@2) is a control as much as a card: on /chat the
@@ -1480,6 +1500,7 @@ assertions:
 			<div class="ds-demo__twins" style="--voice-mono-family: var(--font-code); --voice-figure-family: var(--font-code); --voice-figure-size: var(--font-size-6);">
 				{chatTwins.map((t) => {
 					const d = twinView(t);
+					const kind = d.as ?? t.kind;
 					return (
 						<div class="ds-demo__twin" data-twin={t.key}>
 							<Mono>{t.key} · build time</Mono>
@@ -1487,7 +1508,40 @@ assertions:
 							<div data-from="astro">
 								<Card as="figure" headerAs="figcaption" title={d.title} clip={false} class="chat-widget">
 									<CardBody stack>
-										{t.kind === "entries@1" ? (
+										{kind === "images" ? (
+											<ol class={`chat-entries chat-entries--images${d.large ? " is-large" : ""}`}>
+												{d.rows.map((r: any) => {
+													const width = d.large ? 128 : 40;
+													const height = Math.round(width / (d.rows.find((x: any) => x.media)?.media.ratio ?? 2 / 3));
+													const size = `aspect-ratio: ${width} / ${height}`;
+													return (
+														<li class="chat-entries__row">
+															{r.media ? (
+																<img class="chat-entries__media" src={r.media.src} alt={r.media.alt ?? ""} width={width} height={height} loading="lazy" decoding="async" style={size} />
+															) : (
+																<span class="chat-entries__media" aria-hidden="true" style={size} />
+															)}
+															<div class="chat-entries__entry">
+																<Body as="span">
+																	{r.href ? (
+																		<Anchor href={r.href} target="_blank" rel={NEW_TAB_REL}>{r.title}<VisuallyHidden as="span">{NEW_TAB_CUE}</VisuallyHidden></Anchor>
+																	) : (
+																		r.title
+																	)}
+																</Body>
+																{(r.lead || r.detail) && (
+																	<Mono as="span" variant="text" size={1} tone="tertiary" class="chat-entries__meta">
+																		{r.lead && (r.date ? <time datetime={r.date}>{r.lead}</time> : r.lead)}
+																		{r.lead && r.detail ? " · " : null}
+																		{r.detail}
+																	</Mono>
+																)}
+															</div>
+														</li>
+													);
+												})}
+											</ol>
+										) : kind === "entries@1" ? (
 											<ol class="chat-entries">
 												{d.rows.map((r: any) => {
 													const newTab = r.href && !onSite(r.href);
@@ -1523,9 +1577,9 @@ assertions:
 													);
 												})}
 											</ol>
-										) : t.kind === "list@1" ? (
+										) : kind === "list@1" ? (
 											<Readout items={d.items} empty="none" newTab />
-										) : t.kind === "series@1" ? (
+										) : kind === "series@1" ? (
 											<>
 												{(d.headline || d.stats?.length) && (
 													<div class="chat-hero">
@@ -1555,7 +1609,7 @@ assertions:
 													))}
 												</ul>
 											</>
-										) : t.kind === "calendar@1" ? (
+										) : kind === "calendar@1" ? (
 											<>
 												<div class="chat-cal" role="img" aria-label={d.words} style={d.labelStyle}>
 													<p class="chat-cal__row">
@@ -1582,7 +1636,7 @@ assertions:
 													</div>
 												)}
 											</>
-										) : t.kind === "body@1" ? (
+										) : kind === "body@1" ? (
 											<>
 												<div class="chat-body">
 													<div class="chat-figure" role="img" aria-label={d.figLabel}>
@@ -1625,7 +1679,7 @@ assertions:
 													</p>
 												)}
 											</>
-										) : t.kind === "track@1" ? (
+										) : kind === "track@1" ? (
 											<div class="chat-track__head">
 												{d.art && <img class="chat-track__art" src={d.art} alt="" width={ART_PX} height={ART_PX} loading="lazy" decoding="async" />}
 												<div class="chat-track__meta">
@@ -1636,13 +1690,13 @@ assertions:
 										) : (
 											<Figure unit={d.unit} href={d.href} newTab>{d.display}</Figure>
 										)}
-										{d.items?.length && t.kind !== "list@1" ? <Stats items={d.items} /> : null}
+										{d.items?.length && kind !== "list@1" ? <Stats items={d.items} /> : null}
 										{d.lists?.flatMap((l: WrappedList) => [
 											<Mono as="p" variant="text" size={1} tone="secondary">{l.label}</Mono>,
 											<Readout items={l.rows} empty="none" />,
 										])}
 										{d.lines?.map((line: string) => <Mono as="p" variant="text" size={1} tone="secondary">{line}</Mono>)}
-										{d.caption && t.kind !== "track@1" && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
+										{d.caption && kind !== "track@1" && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
 										{d.bar && (
 											<div class={d.bar.playing ? "chat-track is-playing" : "chat-track"}>
 												<div

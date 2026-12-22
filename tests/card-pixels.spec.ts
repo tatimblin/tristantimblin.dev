@@ -49,7 +49,8 @@ for (const col of COLUMNS)
 				.ds-demo__twin > [data-from=dom] { inline-size: ${col.width}px; }
 				[data-token-controls] { display: none !important; }
 				[data-from=dom].chat-page { min-height: 0 !important; transition: none !important; }
-				[data-from=dom].chat-page::after { content: none !important; }`,
+				[data-from=dom].chat-page::after { content: none !important; }
+				[data-shot-off] { display: none !important; }`,
 		});
 		await page.locator("[data-from=dom]").evaluateAll((els) => els.forEach((e) => e.classList.add("chat-page")));
 		// Every image loaded and decoded, the lazy ones too.
@@ -64,8 +65,13 @@ for (const col of COLUMNS)
 		});
 		const keys = await page.locator("[data-twin]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.twin!));
 		expect(keys.length).toBeGreaterThanOrEqual(7);
-		for (const key of keys)
+		// Each shot with the other twins hidden, so every twin sits in the same
+		// place: one added above another can't move it by a fraction of a
+		// pixel, which redraws its text.
+		for (const key of keys) {
+			await page.locator("[data-twin]").evaluateAll((els, k) => els.forEach((e) => e.toggleAttribute("data-shot-off", (e as HTMLElement).dataset.twin !== k)), key);
 			await expect
 				.soft(page.locator(`[data-twin="${key}"] > [data-from=dom]`), key)
 				.toHaveScreenshot(`${key}-${col.name}.png`, { maxDiffPixels: 0, threshold: 0, animations: "disabled", caret: "hide" });
+		}
 	});

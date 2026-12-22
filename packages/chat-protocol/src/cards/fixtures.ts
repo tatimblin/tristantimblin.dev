@@ -327,10 +327,11 @@ export const FIXTURES = {
  *  cards.test.ts parses them. */
 export const VARIANTS = {
 	"card@1": {
-		/** The writing tool's line: a post's month as the lead, the line under its title. */
+		/** The writing tool's lines (entries@1's posts): a post's month as
+		 *  the lead, a line under its title, opening in the tray at it. */
 		posts: {
 			name: "posts",
-			title: "writing",
+			title: "writing · cars",
 			parts: [
 				{
 					type: "rows",
@@ -345,6 +346,13 @@ export const VARIANTS = {
 							anchor: "intro",
 							line: "That logger saw speed, distance and hard braking.",
 							next: "The car I work on sees far more, on every trip, and nobody has to install anything.",
+						},
+						{
+							title: "No Honey, We Have a Dashboard at Home",
+							lead: "May 2023",
+							date: "2023-05-22",
+							href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/",
+							slug: "no-honey-we-have-a-dashboard-at-home",
 						},
 					],
 				},
