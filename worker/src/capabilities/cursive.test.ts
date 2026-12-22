@@ -83,20 +83,26 @@ describe("picking", () => {
 });
 
 describe("cursive", () => {
-	test("his favourites: a sentence naming them with scores, and one entries card", async () => {
+	test("his favourites: a sentence naming them with scores, and one card of rows", async () => {
 		const o = await run({ about: "places", order: "best", limit: 2 });
 		expect(o.text).toBe("My favourite places: Quispe (10/10) and Makáá (9/10).");
 		expect(o.widgets).toHaveLength(1);
 		expect(o.widgets[0]).toMatchObject({
-			kind: "entries",
+			kind: "card",
 			v: 1,
 			data: {
 				name: "cursive",
 				title: "eating · best",
 				caption: "2 of 5 places",
-				rows: [
-					{ title: "Quispe", href: "https://resy.com/cities/madrid/quispe", lead: "10/10", meta: "Peruvian · Madrid", line: "Really impressive menu and good cocktails.", next: "We got a wide range of small dishes, all very good and interesting." },
-					{ title: "Makáá", href: "https://maps.google.com/?cid=1", lead: "9/10", meta: "Madrid" },
+				parts: [
+					{
+						type: "rows",
+						source: "cursive",
+						rows: [
+							{ title: "Quispe", href: "https://resy.com/cities/madrid/quispe", lead: "10/10", detail: "Peruvian · Madrid", line: "Really impressive menu and good cocktails.", next: "We got a wide range of small dishes, all very good and interesting." },
+							{ title: "Makáá", href: "https://maps.google.com/?cid=1", lead: "9/10", detail: "Madrid" },
+						],
+					},
 				],
 			},
 		});
@@ -110,7 +116,7 @@ describe("cursive", () => {
 		const latest = await run({ order: "newest", limit: 1 });
 		expect(latest.text).toBe("The place I've written about lately: Corner Bakery Co.");
 		// No score: the month on the left, the date kept for the time element.
-		expect(latest.widgets[0]).toMatchObject({ data: { title: "eating · latest", rows: [{ title: "Corner Bakery Co", lead: "Dec 2026", date: "2026-12-10", meta: "San Francisco" }] } });
+		expect(latest.widgets[0]).toMatchObject({ data: { title: "eating · latest", parts: [{ rows: [{ title: "Corner Bakery Co", lead: "Dec 2026", date: "2026-12-10", detail: "San Francisco" }] }] } });
 	});
 	test("nothing found is said, with no card and no place named", async () => {
 		const o = await run({ city: "Tokyo" });

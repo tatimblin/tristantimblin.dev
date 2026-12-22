@@ -38,7 +38,7 @@ import { postsIndex, postUrl } from "../sources/posts";
 import { bestSentence, sentencesOf } from "../sources/posts-search";
 import { articleText, readWriting, type WritingResult } from "../sources/posts-search";
 import { matchQuote } from "../sources/posts-quote";
-import { entries } from "@whois/chat-protocol/cards";
+import { card } from "@whois/chat-protocol/cards";
 import { DEMO_INPUT, DEMO_QUESTION, LATEST_ABOUT_INPUT, POSTS_HOME, postRow } from "./posts";
 
 /** The index as bundled at deploy: the posts the model can name (the
@@ -76,7 +76,7 @@ export const sectionOf = (p: Pick<Passage, "heading">) => p.heading ?? INTRO;
 
 /** The writing card for a line of a post. */
 export const quoteCard = (e: PostEntry, p: Passage, text: string, next?: string) =>
-	entries.make({ name: "posts", title: "writing", rows: [postRow(e, { passage: p, text, next })] });
+	card.make({ name: "posts", title: "writing", parts: [{ type: "rows", source: "writing", rows: [postRow(e, { passage: p, text, next })] }] });
 
 /** Opens on a quotation mark: words quoted inline, maybe someone else's
  *  (dialogue, or a quote run into his own paragraph). */

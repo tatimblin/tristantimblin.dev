@@ -1,10 +1,10 @@
 // How many people read Tristan's site: GoatCounter's daily visitors, through
 // the Data Worker's pageviews tools (src/sources/pageviews.ts). The model
-// asks `stats(readers)` and `list(readers)`, three views on generic cards:
-// a count (stats total)
-// (figured as counts.ts figures one, drawn as stat@1, the styled count card),
-// the trend (stats by day; series@1, a line by day, week or month) and the most-read posts (list top; entries@1, the posts card, the reads in the
-// month's place). Part of the posts topic, so the opening doesn't change.
+// asks `stats(readers)` and `list(readers)`, three views, each a card@1: a
+// count (stats total, figured as counts.ts figures one; a figure), the trend
+// (stats by day; a figure beside a line by day, week or month) and the
+// most-read posts (list top; rows, the reads in the month's place). Part of
+// the posts topic, so the opening doesn't change.
 //
 // Every window ends on the last day counted (the nightly read, yesterday):
 // a rolling span counts back from it, a calendar one runs from its first day.
@@ -12,7 +12,7 @@
 import { askedBy, defineCapability, none, VERB_INPUT, type None, type ToolContext, type VerbCall } from "../core/capability";
 import { daysBetween, PERIOD_LABEL, periodRange, type Period as Shared } from "@whois/domain/time";
 import { count, shortDate } from "@whois/chat-protocol/format";
-import { entries, series, stat } from "@whois/chat-protocol/cards";
+import { card } from "@whois/chat-protocol/cards";
 import { deltaWords } from "@whois/chat-protocol/cards/tally";
 import type { PageviewsTrend } from "@whois/domain/pageviews-tools";
 import { postsIndex } from "../sources/posts";
@@ -194,34 +194,51 @@ function toWidget(r: ReadersResult) {
 	if ("none" in r) return null;
 	switch (r.view) {
 		case "count": {
-			// stat@1, the styled count card (tally@1 is drawn as a skeleton).
+			// The count with the window it covers, and the one before.
 			const c = r.card;
 			const w = c.window;
-			return stat.make({
+			return card.make({
 				name: "pageviews",
 				title: `readers · ${w.label}`,
-				display: c.display,
-				value: c.value,
-				unit: c.value === 1 ? "visitor" : "visitors",
-				caption: `${shortDate(w.from)} – ${shortDate(w.through)}${w.partial ? ", so far" : ""}`,
-				items: [...(c.compare ? [{ label: c.compare.label, value: `${c.compare.display} (${deltaWords(c.compare.delta, count)})` }] : []), ...(c.items ?? [])],
-				...(c.href ? { href: c.href } : {}),
+				parts: [
+					{
+						type: "figure",
+						source: "readers",
+						display: c.display,
+						value: c.value,
+						unit: c.value === 1 ? "visitor" : "visitors",
+						note: `${shortDate(w.from)} – ${shortDate(w.through)}${w.partial ? ", so far" : ""}`,
+						stats: [...(c.compare ? [{ label: c.compare.label, value: `${c.compare.display} (${deltaWords(c.compare.delta, count)})` }] : []), ...(c.items ?? [])],
+						...(c.href ? { href: c.href } : {}),
+					},
+				],
 			});
 		}
 		case "trend": {
+			// The total and the busiest day beside the line.
 			const peak = busiest(r);
-			return series.make({
+			return card.make({
 				name: "pageviews",
 				title: `readers · ${r.label}`,
-				headline: { display: count(r.total), unit: r.total === 1 ? "visitor" : "visitors" },
-				...(peak && peak.y ? { stats: [{ label: `busiest ${r.by}`, display: `${peakLabel(r, peak.x)} (${count(peak.y)})` }] } : {}),
-				series: [{ label: "visitors", sub: unitOf[r.by], points: r.points }],
-				mode: "line",
+				parts: [
+					{
+						type: "figure",
+						source: "readers",
+						display: count(r.total),
+						unit: r.total === 1 ? "visitor" : "visitors",
+						...(peak && peak.y ? { stats: [{ label: `busiest ${r.by}`, value: `${peakLabel(r, peak.x)} (${count(peak.y)})` }] } : {}),
+					},
+					{ type: "chart", source: "readers", series: [{ label: "visitors", sub: unitOf[r.by], points: r.points }] },
+				],
 				caption: `${shortDate(r.from)} – ${shortDate(r.through)}`,
 			});
 		}
 		case "top":
-			return entries.make({ name: "pageviews", title: `readers · most read, ${r.label}`, rows: r.rows.map(({ reads: _, ...row }) => row) });
+			return card.make({
+				name: "pageviews",
+				title: `readers · most read, ${r.label}`,
+				parts: [{ type: "rows", source: "readers", rows: r.rows.map(({ reads: _, ...row }) => row) }],
+			});
 	}
 }
 

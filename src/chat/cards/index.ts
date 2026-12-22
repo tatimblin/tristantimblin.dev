@@ -1,13 +1,14 @@
 // The cards the page draws, by `kind@v`. A kind in STYLED has a designed
-// card: theme@2 and topics@1 their own renderers, and the kinds in UPGRADE
-// (@whois/chat-protocol/parts) a frame of parts (./frame.ts). Every other
-// kind in CARDS is drawn as a skeleton (./skeleton.ts), so a new kind shows
-// on the page with no change here. A kind the client doesn't know, or data
-// that doesn't fit, shows the widget's `text` instead (protocol v2's
-// fallback).
+// card: theme@2 and topics@1 their own renderers, card@1 its frame of parts
+// (./frame.ts), and the old kinds in UPGRADE (@whois/chat-protocol/parts)
+// the frame they upgrade to. Every other kind in CARDS is drawn as a
+// skeleton (./skeleton.ts), so a new kind shows on the page with no change
+// here. A kind the client doesn't know, or data that doesn't fit, shows
+// the widget's `text` instead (protocol v2's fallback).
 
-import { CARDS } from "@whois/chat-protocol/cards";
+import { card, CARDS } from "@whois/chat-protocol/cards";
 import { widgetData, type WidgetEvent } from "@whois/chat-protocol/events";
+import type { Frame } from "@whois/chat-protocol/parts/frame";
 import { UPGRADE } from "@whois/chat-protocol/parts/upgrade";
 import { el, type Act } from "../dom";
 import type { Render } from "./card";
@@ -17,7 +18,12 @@ import { themeCard } from "./theme";
 import { topicsCard } from "./topics";
 
 /** The kinds with a designed card. */
-export const STYLED: ReadonlyMap<string, Render> = new Map([themeCard, topicsCard, ...[...UPGRADE].map(([key, up]): [string, Render] => [key, (d) => frame(up(d))])]);
+export const STYLED: ReadonlyMap<string, Render> = new Map([
+	themeCard,
+	topicsCard,
+	[card.key, (d) => frame(d as Frame)],
+	...[...UPGRADE].map(([key, up]): [string, Render] => [key, (d) => frame(up(d))]),
+]);
 
 /** `kind@v`'s renderer: its styled card, else the skeleton for a kind in
  *  CARDS; undefined for one the client doesn't know. */

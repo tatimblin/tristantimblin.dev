@@ -17,7 +17,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 import { REGISTRY } from "../../src/capabilities";
 import type { Ran } from "../../src/core/ask";
-import { grade, merge, type CheckResult, type TurnView, type Used } from "../checks";
+import { grade, merge, widgetViews, type CheckResult, type TurnView, type Used } from "../checks";
 import { GOLDEN } from "../golden";
 import { evalData, session } from "./chat";
 import { SERVER } from "./gen";
@@ -158,12 +158,7 @@ export async function gradeReport(r: AptitudeReport): Promise<Graded | null> {
 		const parsed = u && "call" in u ? u.call : null;
 		lines.push({ id: `c${i + 1}`, name: parsed?.name ?? call.name, args: {}, input: parsed?.input ?? null, state: a.isError ? "error" : "done" });
 	}
-	const widgets = ran.flatMap((x, i) =>
-		x.widgets.map((w, j) => {
-			const title = (w.data as { title?: unknown } | undefined)?.title;
-			return { id: `w${i + 1}.${j + 1}`, kind: w.kind, text: w.text, data: w.data, ...(typeof title === "string" ? { title } : {}) };
-		}),
-	);
+	const widgets = ran.flatMap((x, i) => x.widgets.flatMap((w, j) => widgetViews({ id: `w${i + 1}.${j + 1}`, ...w })));
 	const declined = s.calls.some((x) => x.name === "decline") && !lines.length;
 	const used: Used = declined ? "decline" : "model";
 	const view: TurnView = {

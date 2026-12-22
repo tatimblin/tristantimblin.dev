@@ -21,6 +21,7 @@ import { PRESETS } from "../theme";
 import type { TopicsData } from "./topics";
 import type { TrackData } from "./track";
 import type { WrappedData } from "./wrapped";
+import type { Frame } from "../parts/frame";
 
 interface Fixture<T> {
 	full: T;
@@ -33,7 +34,37 @@ const weekly = (from: string, ys: number[]) => ys.map((y, i) => ({ x: addDays(fr
 /** Bench press's estimated max by week, Sep 21 to Dec 7. */
 const BENCH = weekly("2026-09-21", [195, 200, 200, 205, 205, 210, 205, 215, 215, 220, 220, 225]);
 
+/** A TMDB poster, as the movies tool hotlinks them. */
+const poster = (id: string) => `https://image.tmdb.org/t/p/w185/${id}.jpg`;
+
 export const FIXTURES = {
+	"card@1": {
+		/** The cursive tool's places: a score, a dim line, his words. */
+		full: {
+			name: "cursive",
+			title: "eating · madrid",
+			parts: [
+				{
+					type: "rows",
+					source: "cursive",
+					rows: [
+						{
+							title: "Quispe",
+							href: "https://resy.com/cities/madrid-spain/venues/quispe",
+							lead: "10/10",
+							detail: "Peruvian · Madrid",
+							line: "Really impressive menu and good cocktails.",
+							next: "We got a wide range of small dishes, all very good and interesting.",
+						},
+						{ title: "Makáá", href: "https://www.google.com/maps/place/?q=place_id:ChIJIfCQnywpQg0Rnpc4GXIbeN4", lead: "9/10", detail: "Madrid" },
+						{ title: "Restaurante Her", lead: "4/10", detail: "Mediterranean, Pizza · Madrid" },
+					],
+				},
+			],
+			caption: "3 of 3 places in Madrid",
+		},
+		minimal: { title: "readers · all time", parts: [{ type: "figure", display: "412" }] },
+	} satisfies Fixture<Frame>,
 	"stat@1": {
 		full: {
 			name: "bike",
@@ -295,6 +326,116 @@ export const FIXTURES = {
  *  the catalogue (src/pages/design-system.astro) draws each, and
  *  cards.test.ts parses them. */
 export const VARIANTS = {
+	"card@1": {
+		/** The writing tool's lines (entries@1's posts): a post's month as
+		 *  the lead, a line under its title, opening in the tray at it. */
+		posts: {
+			name: "posts",
+			title: "writing · cars",
+			parts: [
+				{
+					type: "rows",
+					source: "writing",
+					rows: [
+						{
+							title: "Connected Vehicles as a Health Device",
+							lead: "Nov 2023",
+							date: "2023-11-14",
+							href: "https://tristantimblin.dev/txt/why-i-joined-fisker/#intro",
+							slug: "why-i-joined-fisker",
+							anchor: "intro",
+							line: "That logger saw speed, distance and hard braking.",
+							next: "The car I work on sees far more, on every trip, and nobody has to install anything.",
+						},
+						{
+							title: "No Honey, We Have a Dashboard at Home",
+							lead: "May 2023",
+							date: "2023-05-22",
+							href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/",
+							slug: "no-honey-we-have-a-dashboard-at-home",
+						},
+					],
+				},
+			],
+		},
+		/** The readers tool's count: visitors over a window, against the one before. */
+		readersCount: {
+			name: "pageviews",
+			title: "readers · the last 30 days",
+			parts: [
+				{
+					type: "figure",
+					source: "readers",
+					display: "412",
+					value: 412,
+					unit: "visitors",
+					note: "Nov 12 – Dec 11",
+					stats: [{ label: "the 30 days before", value: "380 (32 more)" }],
+				},
+			],
+		},
+		/** The readers tool's trend: the total beside a line by week. */
+		readersTrend: {
+			name: "pageviews",
+			title: "readers · this year",
+			parts: [
+				{ type: "figure", source: "readers", display: "1,204", unit: "visitors", stats: [{ label: "busiest week", value: "Nov 16 (212)" }] },
+				{ type: "chart", source: "readers", series: [{ label: "visitors", sub: "by week", points: weekly("2026-09-21", [40, 62, 55, 90, 212, 120, 98, 75]) }] },
+			],
+			caption: "Jul 30 – Dec 11",
+		},
+		/** The readers tool's most read: a read count in the month's place. */
+		readersTop: {
+			name: "pageviews",
+			title: "readers · most read, all time",
+			parts: [
+				{
+					type: "rows",
+					source: "readers",
+					rows: [
+						{
+							title: "No Honey, We Have a Dashboard at Home",
+							date: "2023-05-22",
+							lead: "30 reads",
+							href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/",
+							slug: "no-honey-we-have-a-dashboard-at-home",
+						},
+						{ title: "Trie Autocomplete", date: "2026-11-14", lead: "a few reads", href: "https://tristantimblin.dev/demo/trie-autocomplete/" },
+					],
+				},
+			],
+		},
+		/** The movies tool's films seen lately: a poster a row, an empty slot where one has none. */
+		moviesList: {
+			name: "amc",
+			title: "AMC · seen",
+			parts: [
+				{
+					type: "rows",
+					source: "movies",
+					form: "images",
+					rows: [
+						{ title: "You Can See Everything", lead: "Nov 21, 2026", date: "2026-11-21", detail: "Drama", href: "https://www.imdb.com/title/tt45368240/", media: { src: poster("Ap8QwmKfSjYbWC4XIP8w9pdn72O"), ratio: 2 / 3 } },
+						{ title: "Hamnet", lead: "Nov 17, 2026", date: "2026-11-17", detail: "Drama", href: "https://www.imdb.com/title/tt14905854/", media: { src: poster("hamnet"), ratio: 2 / 3 } },
+						{ title: "A Film Nobody Indexed", lead: "Nov 13, 2026", date: "2026-11-13" },
+					],
+				},
+			],
+		},
+		/** The movies tool's next booking: one film, its poster large. */
+		film: {
+			name: "amc",
+			title: "AMC · next",
+			parts: [
+				{
+					type: "rows",
+					source: "movies",
+					form: "images",
+					rows: [{ title: "Avatar: Fire and Ash", lead: "Dec 18, 2026", date: "2026-12-18", detail: "Science Fiction", href: "https://www.imdb.com/title/tt1757678/", media: { src: poster("avatar"), ratio: 2 / 3 } }],
+				},
+			],
+		},
+	},
 	"entries@1": {
 		/** The writing tool's lines: a post's month as the lead, a row a
 		 *  line of it (the first opens in the tray at the line). */
@@ -580,4 +721,4 @@ export const VARIANTS = {
 			],
 		},
 	},
-} satisfies { "entries@1": Record<string, EntriesData>; "list@1": Record<string, ListData>; "stat@1": Record<string, StatData>; "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData>; "calendar@1": Record<string, CalendarData>; "tally@1": Record<string, z.input<typeof TallyData>> };
+} satisfies { "card@1": Record<string, Frame>; "entries@1": Record<string, EntriesData>; "list@1": Record<string, ListData>; "stat@1": Record<string, StatData>; "series@1": Record<string, SeriesData>; "body@1": Record<string, BodyData>; "calendar@1": Record<string, CalendarData>; "tally@1": Record<string, z.input<typeof TallyData>> };

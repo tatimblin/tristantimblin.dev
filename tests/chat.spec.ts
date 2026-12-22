@@ -144,17 +144,12 @@ const LIST_STREAM = [
 	{ type: "done" },
 ];
 
-/** A film seen, as the movies tool draws it: its poster on TMDB's image CDN
- *  (answered by tests/fixtures/test.ts with a stub poster, never TMDB). */
+/** The films seen lately, as the movies tool draws them: a card of rows,
+ *  their posters on TMDB's image CDN (answered by tests/fixtures/test.ts
+ *  with a stub poster, never TMDB); and an old film@1, as a stored session
+ *  replays it. */
+const FILMS = VARIANTS["card@1"].moviesList;
 const FILM = FIXTURES["film@1"].full;
-/** Kinds drawn as skeleton cards (src/chat/cards/skeleton.ts): each as
- *  one widget event of its full fixture, and a field of its data the dump
- *  shows. */
-const SKELETONS = [{ key: "film@1", field: "date", value: "2026-11-21" }].map(({ key, ...rest }) => {
-	const [kind, v] = key.split("@");
-	const data = FIXTURES[key as "film@1"].full;
-	return { kind: kind!, v: Number(v), data, text: CARDS.get(key)!.text(data as never), ...rest };
-});
 
 test.describe("the chat (/)", () => {
 	test.beforeEach(async ({ page }) => {
@@ -820,29 +815,6 @@ test.describe("the chat (/)", () => {
 		await expect(log(page)).toHaveAttribute("aria-busy", "false");
 	});
 
-	for (const sk of SKELETONS)
-		test(`a ${sk.kind}@${sk.v} widget draws as a skeleton card: its kind, its data, its text`, async ({ page }) => {
-			await page.setViewportSize({ width: 390, height: 844 });
-			await stubWorker(page, [
-				{ type: "start", v: 2, id: "m1" },
-				{ type: "tool", id: "c1", name: "lifting", args: {}, state: "done" },
-				{ type: "widget", id: "w1", tool: "c1", kind: sk.kind, v: sk.v, status: "ready", data: sk.data, text: sk.text },
-				{ type: "done" },
-			]);
-			await open(page);
-			await askTyped(page, "a question for the skeleton");
-			const card = widget(page, String(sk.data.title));
-			await expect(card).toBeVisible({ timeout: 15_000 });
-			await expect(card).toHaveAttribute("data-kind", `${sk.kind}@${sk.v}`);
-			await expect(card.getByText(`${sk.kind}@${sk.v}`, { exact: true })).toBeVisible();
-			const term = card.locator(".chat-skeleton-data > dt", { hasText: new RegExp(`^${sk.field}$`) }).first();
-			await expect(term).toBeVisible();
-			await expect(term.locator("xpath=following-sibling::dd[1]")).toHaveText(sk.value);
-			await expect(card).toHaveAccessibleDescription(sk.text);
-			// Inside the column: no sideways scroll at a phone's width.
-			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-		});
-
 	test("a tally@1 widget draws as stat's card: the record and its unit, the figures, the window across years; no skeleton", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		const data = VARIANTS["tally@1"].softballRecord;
@@ -865,48 +837,57 @@ test.describe("the chat (/)", () => {
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 	});
 
-	test("a film@1 skeleton draws its poster first: an image named for the film, lazy, 2:3, its size set before it loads", async ({ page }) => {
-		await page.setViewportSize({ width: 390, height: 844 });
-		// w3 is raw: a poster that isn't https is no event a Worker may send
-		// (checkEvent refuses it), and the page must still draw no image from it.
-		const plainHttp = { type: "widget", id: "w3", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, film: "Plain HTTP", poster: "http://image.tmdb.org/t/p/w185/x.jpg" }, text: "Plain HTTP: seen" };
-		await stubWorker(
-			page,
-			ndjson([
-				{ type: "start", v: 2, id: "m1" },
-				{ type: "tool", id: "c1", name: "movies", args: { when: "recent" }, state: "done" },
-				{ type: "widget", id: "w1", tool: "c1", kind: "film", v: 1, status: "ready", data: FILM, text: CARDS.get("film@1")!.text(FILM) },
-				{ type: "widget", id: "w2", tool: "c1", kind: "film", v: 1, status: "ready", data: { ...FILM, film: "No Poster", poster: undefined }, text: "No Poster: seen Saturday, November 21, 2026 (Drama)" },
-			]) +
-				`${JSON.stringify(plainHttp)}\n` +
-				ndjson([{ type: "done" }]),
-		);
-		await open(page);
-		await askTyped(page, "what have you seen recently?");
-		// Each card's header is "AMC · seen": find them by widget id.
-		const slot = (id: string) => log(page).locator(`[data-id="${id}"]`).getByRole("figure");
-		const card = slot("w1");
-		await expect(card).toBeVisible({ timeout: 15_000 });
-		await expect(card).toHaveAccessibleName(FILM.title);
-		const img = card.getByRole("img", { name: "You Can See Everything" });
-		await expect(img).toHaveAttribute("src", FILM.poster);
-		await expect(img).toHaveAttribute("loading", "lazy");
-		await expect(img).toHaveAttribute("width", "128");
-		await expect(img).toHaveAttribute("height", "192");
-		// The stub poster loaded (no network), and the box is 2:3 whatever its pixels.
-		await expect.poll(() => img.evaluate((n: HTMLImageElement) => n.complete && n.naturalWidth > 0)).toBe(true);
-		const box = (await img.boundingBox())!;
-		expect(Math.abs(box.height / box.width - 1.5)).toBeLessThan(0.02);
-		// At the top of the box: above the kind label and the data.
-		const label = (await card.getByText("film@1", { exact: true }).boundingBox())!;
-		expect(box.y + box.height).toBeLessThanOrEqual(label.y);
-		// No https poster, no image: the data alone.
-		await expect(slot("w2")).toBeVisible();
-		await expect(slot("w2").getByRole("img")).toHaveCount(0);
-		// A poster that isn't https fails the kind's schema: the widget's text instead.
-		await expect(slot("w3")).toHaveCount(0);
-		await expect(log(page).getByText("Plain HTTP: seen")).toBeVisible();
-	});
+	// The chat's 440px column, and a phone's (375px wide, a 359px column).
+	for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }])
+		test(`the films seen lately draw as one card at ${viewport.width}px: a 2:3 poster a row, sized before it loads, an empty slot for none; no sideways scroll`, async ({ page }) => {
+			await page.setViewportSize(viewport);
+			// w3 is raw: a poster that isn't https is no event a Worker may send
+			// (checkEvent refuses it), and the page draws the card's text instead.
+			const http = structuredClone(FILMS);
+			http.parts[0]!.rows[0]!.media!.src = "http://image.tmdb.org/t/p/w185/x.jpg";
+			await stubWorker(
+				page,
+				ndjson([
+					{ type: "start", v: 2, id: "m1" },
+					{ type: "tool", id: "c1", name: "movies", args: { verb: "list" }, state: "done" },
+					{ type: "widget", id: "w1", tool: "c1", kind: "card", v: 1, status: "ready", data: FILMS, text: CARDS.get("card@1")!.text(FILMS) },
+					{ type: "widget", id: "w2", tool: "c1", kind: "film", v: 1, status: "ready", data: FILM, text: CARDS.get("film@1")!.text(FILM) },
+				]) +
+					`${JSON.stringify({ type: "widget", id: "w3", tool: "c1", kind: "card", v: 1, status: "ready", data: http, text: "AMC · seen: in words" })}\n` +
+					ndjson([{ type: "done" }]),
+			);
+			await open(page);
+			await askTyped(page, "what have you seen recently?");
+			const slot = (id: string) => log(page).locator(`[data-id="${id}"]`).getByRole("figure");
+			const card = slot("w1");
+			await expect(card).toBeVisible({ timeout: 15_000 });
+			await expect(card).toHaveAccessibleName(FILMS.title);
+			// Decorative: the title beside it names the film.
+			const imgs = card.locator("img.chat-entries__media");
+			await expect(imgs).toHaveCount(2);
+			await expect(card.locator("span.chat-entries__media[aria-hidden=true]")).toHaveCount(1);
+			const img = imgs.first();
+			await expect(img).toHaveAttribute("alt", "");
+			await expect(img).toHaveAttribute("src", FILMS.parts[0]!.rows[0]!.media!.src);
+			await expect(img).toHaveAttribute("loading", "lazy");
+			await expect(img).toHaveAttribute("width", "40");
+			await expect(img).toHaveAttribute("height", "60");
+			await expect(card.getByRole("link", { name: /You Can See Everything/ })).toHaveAttribute("target", "_blank");
+			// Its size is set before it loads (no shift when it does), and is 2:3 whatever its pixels.
+			const empty = (await card.locator("span.chat-entries__media").boundingBox())!;
+			await expect.poll(() => img.evaluate((n: HTMLImageElement) => n.complete && n.naturalWidth > 0)).toBe(true);
+			const box = (await img.boundingBox())!;
+			expect([Math.round(box.width), Math.round(box.height)]).toEqual([40, 60]);
+			expect([Math.round(empty.width), Math.round(empty.height)]).toEqual([40, 60]);
+			// An old film@1 (a stored session): one row, its poster large.
+			const large = slot("w2").locator("img.chat-entries__media");
+			await expect(large).toHaveAttribute("width", "128");
+			expect(Math.round((await large.boundingBox())!.width)).toBe(128);
+			// A poster that isn't https fails the card's schema: its text instead.
+			await expect(slot("w3")).toHaveCount(0);
+			await expect(log(page).getByText("AMC · seen: in words")).toBeVisible();
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+		});
 
 	for (const width of [1280, 390]) {
 		test(`a list's values line up (${width}px)`, async ({ page }) => {

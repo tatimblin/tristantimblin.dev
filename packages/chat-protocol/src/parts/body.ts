@@ -4,6 +4,7 @@
 
 import * as z from "zod/mini";
 import { BodyData } from "../cards/body";
+import { PartMeta } from "../cards/schema";
 
-export const BodyPart = z.extend(z.omit(BodyData, { name: true, title: true, line: true, caption: true }), { type: z.literal("body") });
+export const BodyPart = z.extend(z.omit(BodyData, { name: true, title: true, line: true, caption: true }), { type: z.literal("body"), ...PartMeta });
 export type BodyPart = z.infer<typeof BodyPart>;

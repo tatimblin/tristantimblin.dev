@@ -19,8 +19,8 @@ import { cleanLine } from "@whois/chat-protocol/sanitize";
 import type { Passage, PostEntry, PostKind } from "@whois/domain/posts";
 import { passageUrl, postsIndex, postUrl, queryTerms, stem, SITE_ORIGIN, words } from "../sources/posts";
 import { searchPosts, type Hit, type SearchResult } from "../sources/posts-search";
-import { entries } from "@whois/chat-protocol/cards";
-import type { EntryRow } from "@whois/chat-protocol/cards/entries";
+import { card } from "@whois/chat-protocol/cards";
+import type { Row } from "@whois/chat-protocol/parts/rows";
 
 /** The longest query the tool searches with. */
 const MAX_QUERY = 80;
@@ -60,10 +60,10 @@ const forModel = (h: Hit) => ({
 	...(h.passage ? { passage: { section: h.passage.heading ?? "Intro", text: h.passage.text } } : {}),
 });
 
-/** A post as a row of the entries card: its title, month and link, and
+/** A post as a row of the posts card: its title, month and link, and
  *  with `at`, a line of one passage (and the sentence after it), linked to
  *  that section. */
-export const postRow = (e: PostEntry, at?: { passage: Passage; text: string; next?: string }): EntryRow & { href: string; date: string } => ({
+export const postRow = (e: PostEntry, at?: { passage: Passage; text: string; next?: string }): Row & { href: string; date: string } => ({
 	title: e.title,
 	lead: monthYear(e.date),
 	date: e.date,
@@ -205,7 +205,7 @@ export const posts = defineCapability({
 	toText: (r) => postsText(r),
 	// The posts as the writing card, a row each; none found is said in words,
 	// with where everything is.
-	toWidget: (r) => (r && r.hits.length ? entries.make({ name: "posts", title: cardTitle(r), rows: r.hits.map((h) => postRow(h.entry)) }) : null),
+	toWidget: (r) => (r && r.hits.length ? card.make({ name: "posts", title: cardTitle(r), parts: [{ type: "rows", source: "posts", rows: r.hits.map((h) => postRow(h.entry)) }] }) : null),
 	suggestions: [{ id: "posts.latest", label: "what have you written lately?", input: { sort: "newest", limit: 3 } }],
 	// Free like a suggestion, offered as follow-ups: "show me a demo" (the
 	// newest), and "what have you written about developer tools?" for a

@@ -1,16 +1,17 @@
 // kind "film" v1: one movie at AMC, seen or booked: its name, the day, its
-// genre, its poster and its IMDb page. One card a film: "what have you seen
-// lately?" draws up to three. The poster is the point of the card on the
-// page; its text is the words.
+// genre, its poster and its IMDb page, a card a film. The movies tool now
+// draws films as rows (card@1, `filmRow`); an old film@1 still draws, as a
+// one-row images card (../parts/upgrade.ts).
 //
-//   ╭┄ AMC · seen ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
-//   ┆ You Can See Everything         ┆   (linked to IMDb)
-//   ┆ Saturday, November 21, 2026    ┆
-//   ┆ Drama                          ┆
-//   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+//   ╭┄ AMC · seen ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+//   ┆ ▯▯▯▯  You Can See Everything           ┆   (the title linked to IMDb)
+//   ┆ ▯▯▯▯  Nov 21, 2026 · Drama             ┆   (the poster 128px)
+//   ┆ ▯▯▯▯                                   ┆
+//   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import * as z from "zod/mini";
-import { longDate } from "../format";
+import { longDate, mediumDate } from "../format";
+import type { Row } from "../parts/rows";
 import { defineCard } from "./define";
 import { HttpsUrl, IsoDate, WidgetName } from "./schema";
 
@@ -40,7 +41,17 @@ export const film = defineCard({
 	kind: "film",
 	v: 1,
 	schema: FilmData,
-	media: { field: "poster", ratio: 2 / 3, alt: "film" },
 	// "You Can See Everything: seen Saturday, November 21, 2026 (Drama)"
 	text: (d) => `${d.film}: ${d.when === "seen" ? "seen" : "booked for"} ${filmDay(d)}${d.genre ? ` (${d.genre})` : ""}`,
+});
+
+/** A film as a row: its name, the day ("Nov 21, 2026"), its genre, its
+ *  IMDb page and its poster. The movies tool's rows, and film@1's upgrade. */
+export const filmRow = (f: { film: string; date: string; genre?: string; poster?: string; href?: string }): Row => ({
+	title: f.film,
+	lead: mediumDate(f.date),
+	date: f.date,
+	...(f.genre ? { detail: f.genre } : {}),
+	...(f.href ? { href: f.href } : {}),
+	...(f.poster ? { media: { src: f.poster, ratio: 2 / 3 } } : {}),
 });

@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { CARDS } from "../cards";
 import { FIXTURES, VARIANTS } from "../cards/fixtures";
-import { Frame } from "./frame";
+import { Frame, readFrame } from "./frame";
 import { PARTS } from "./index";
 import { UPGRADE } from "./upgrade";
 
 const fixtures: Record<string, { full: unknown; minimal: unknown }> = FIXTURES;
 const variants: Record<string, Record<string, unknown>> = VARIANTS;
 
-test("UPGRADE covers every kind in CARDS but film@1, theme@2 and topics@1", () => {
-	expect([...UPGRADE.keys()].sort()).toEqual([...CARDS.keys()].filter((k) => !["film@1", "theme@2", "topics@1"].includes(k)).sort());
+test("UPGRADE covers every kind in CARDS but card@1, theme@2 and topics@1", () => {
+	expect([...UPGRADE.keys()].sort()).toEqual([...CARDS.keys()].filter((k) => !["card@1", "theme@2", "topics@1"].includes(k)).sort());
 });
 
 describe("every fixture and variant of an upgraded kind is a frame", () => {
@@ -55,6 +55,16 @@ describe("each part's caps", () => {
 		expect(ok("rows", { rows: [{ ...row, detail: "x".repeat(81) }] })).toBe(false);
 	});
 
+	test("rows: a poster (2:3) or a cover (1:1), https; the dense or images form", () => {
+		const media = (m: object) => ok("rows", { form: "images", rows: [{ ...row, media: { src: "https://image.tmdb.org/t/p/w185/x.jpg", ratio: 2 / 3, ...m } }] });
+		expect(media({})).toBe(true);
+		expect(media({ ratio: 1 })).toBe(true);
+		expect(media({ ratio: 16 / 9 })).toBe(false);
+		expect(media({ src: "http://image.tmdb.org/x.jpg" })).toBe(false);
+		expect(ok("rows", { form: "dense", rows: [row] })).toBe(true);
+		expect(ok("rows", { form: "grid", rows: [row] })).toBe(false);
+	});
+
 	test("chart: 1 to 6 series; ends label one", () => {
 		const s = { label: "miles", points: [point] };
 		expect(ok("chart", { series: Array(6).fill(s) })).toBe(true);
@@ -86,5 +96,23 @@ describe("each part's caps", () => {
 		expect(Frame.safeParse({ title: "t", parts: Array(5).fill(figure) }).success).toBe(false);
 		expect(Frame.safeParse({ title: "", parts: [figure] }).success).toBe(false);
 		expect(Frame.safeParse({ title: "t", parts: [{ type: "nope" }] }).success).toBe(false);
+	});
+
+	test("a part's label and source: words and a source's name", () => {
+		expect(ok("figure", { display: "3", label: "total", source: "rides" })).toBe(true);
+		expect(ok("figure", { display: "3", source: "Rides!" })).toBe(false);
+	});
+});
+
+describe("readFrame: a client reads the parts it can", () => {
+	const figure = { type: "figure", display: "3" };
+	test("a part that doesn't fit is left out, the rest kept", () => {
+		expect(readFrame({ title: "t", parts: [{ type: "figure" }, figure] })).toEqual({ title: "t", parts: [{ ...figure, exact: true }] });
+		expect(readFrame({ title: "t", parts: [{ type: "nope" }, figure] })?.parts).toHaveLength(1);
+	});
+	test("null with no part left, or a frame that doesn't fit", () => {
+		expect(readFrame({ title: "t", parts: [{ type: "nope" }] })).toBeNull();
+		expect(readFrame({ title: "", parts: [figure] })).toBeNull();
+		expect(readFrame({ title: "t", parts: Array(5).fill(figure) })).toBeNull();
 	});
 });

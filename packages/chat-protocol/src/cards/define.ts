@@ -13,8 +13,7 @@
 //   links `HttpsUrl`: build on the primitives in ./schema.ts.
 //
 // ADDING A KIND
-// 1. ./<kind>.ts: its zod schema and `defineCard({ kind, v, schema, text })`,
-//    with `media: { field, ratio }` when its skeleton should show an image.
+// 1. ./<kind>.ts: its zod schema and `defineCard({ kind, v, schema, text })`.
 // 2. A line in CARDS (./index.ts).
 // 3. `full` and `minimal` payloads in FIXTURES (./fixtures.ts). The
 //    conformance suite (./conformance.test.ts) holds the kind to them; its
@@ -40,10 +39,9 @@ interface CardKind<S extends z.ZodMiniType = z.ZodMiniType> {
 	v: number;
 	schema: S;
 	text(data: z.output<S>): string;
-	/** Until the kind has a styled card, the image its skeleton draws on
-	 *  top: the https URL in `field`, `ratio` its width over its height,
-	 *  named by the text in `alt` (else the card's title). */
-	media?: { field: keyof z.output<S> & string; ratio: number; alt?: keyof z.output<S> & string };
+	/** How a client reads data its schema refuses, when it can read some of
+	 *  it (card@1: the parts it can); null when it can't. */
+	read?(data: unknown): z.output<S> | null;
 }
 
 export type DefinedCard<S extends z.ZodMiniType = z.ZodMiniType> = CardKind<S> & {
@@ -51,8 +49,10 @@ export type DefinedCard<S extends z.ZodMiniType = z.ZodMiniType> = CardKind<S> &
 	key: string;
 	/** A widget of this kind with its text written. Its data is checked
 	 *  where every event is, in `checkEvent`, so a bad shape becomes the
-	 *  answer's error event rather than a throw inside the tool's run. */
-	make(data: z.output<S>): Widget;
+	 *  answer's error event rather than a throw inside the tool's run; until
+	 *  then it is as built, a default (a figure's `exact`) left out, though
+	 *  its text is written with the default in. */
+	make(data: z.input<S>): Widget;
 };
 
 export function defineCard<S extends z.ZodMiniType>(w: CardKind<S>): DefinedCard<S> {
@@ -60,6 +60,10 @@ export function defineCard<S extends z.ZodMiniType>(w: CardKind<S>): DefinedCard
 	return {
 		...w,
 		key: `${w.kind}@${w.v}`,
-		make: (data) => ({ kind: w.kind, v: w.v, data, text: w.text(data) }),
+		make: (data) => {
+			// The text from the data as its schema reads it (its defaults filled in), else as built.
+			const read = w.schema.safeParse(data);
+			return { kind: w.kind, v: w.v, data, text: w.text((read.success ? read.data : data) as z.output<S>) };
+		},
 	};
 }

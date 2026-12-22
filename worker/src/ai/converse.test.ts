@@ -705,8 +705,8 @@ describe("posts", () => {
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "suggest", "done"]);
 		expect(ev.find((e) => e.type === "tool")).toMatchObject({ name: "posts", args: { query: "dashboards" } });
 		expect(ev.find((e) => e.type === "widget")).toMatchObject({
-			kind: "entries",
-			data: { title: "writing · dashboards", rows: [{ title: "No Honey, We Have a Dashboard at Home", href: "https://tristantimblin.dev/txt/dash/" }] },
+			kind: "card",
+			data: { title: "writing · dashboards", parts: [{ type: "rows", rows: [{ title: "No Honey, We Have a Dashboard at Home", href: "https://tristantimblin.dev/txt/dash/" }] }] },
 		});
 		expect(words(ev)).toBe(reply);
 		// The model read the note not to say more than the result.
@@ -737,7 +737,7 @@ describe("reading his writing", () => {
 	const HOOKS = "It runs as a Claude Code hooks module";
 	const widgetsOf = (ev: AskEvent[]) => ev.filter((e): e is Extract<AskEvent, { type: "widget" }> => e.type === "widget");
 	/** A writing card's first row's line. */
-	const lineOf = (w: { data: unknown }) => (w.data as { rows: { line?: string }[] }).rows[0]!.line;
+	const lineOf = (w: { data: unknown }) => (w.data as { parts: { rows: { line?: string }[] }[] }).parts[0]!.rows[0]!.line;
 
 	test("\"what's it about?\" after the latest post: writing on the slug it was shown, quote, a line of its own; the card is the quote", async () => {
 		const one = await turnOf("what's your latest post?", [], [{ content: [use("posts", LATEST)] }, { content: [text('My latest post is "Introducing sub-human: subagents, for humans".')] }], { load });
@@ -755,7 +755,7 @@ describe("reading his writing", () => {
 		expect(two.ev.filter((e) => e.type === "tool" && e.state === "done").map((e) => (e as { name: string }).name)).toEqual(["writing", "quote"]);
 		const cards = widgetsOf(two.ev);
 		expect(cards).toHaveLength(1);
-		expect(cards[0]).toMatchObject({ kind: "entries", v: 1, data: { rows: [{ slug: "subhumans", title: "Introducing sub-human: subagents, for humans", href: "https://tristantimblin.dev/txt/subhumans/" }] } });
+		expect(cards[0]).toMatchObject({ kind: "card", v: 1, data: { parts: [{ type: "rows", rows: [{ slug: "subhumans", title: "Introducing sub-human: subagents, for humans", href: "https://tristantimblin.dev/txt/subhumans/" }] }] } });
 		expect(lineOf(cards[0]!)).toStartWith("sub-human puts coworkers and friends back in the loop");
 		expect(words(two.ev)).toBe(reply);
 		expect(texts(two.ev).every((t) => t.by === "model")).toBe(true);
@@ -777,7 +777,7 @@ describe("reading his writing", () => {
 		expect(results).toContain('"is_error":true');
 		expect(results).toContain("Brace Sproul");
 		expect(widgetsOf(ev)).toHaveLength(1);
-		expect(widgetsOf(ev)[0]!.data).toMatchObject({ rows: [{ slug: "subhumans", anchor: "how-its-built" }] });
+		expect(widgetsOf(ev)[0]!.data).toMatchObject({ parts: [{ rows: [{ slug: "subhumans", anchor: "how-its-built" }] }] });
 		// Four requests: three rounds of tools (one past MAX_ROUNDS), then words.
 		expect(fake.sent).toHaveLength(4);
 	});
@@ -910,7 +910,7 @@ describe("reading his writing", () => {
 		expect(reply[0]).toMatchObject({ used: "template" });
 		expect(words(ev)).toStartWith('In "Introducing sub-human: subagents, for humans" I wrote: "');
 		expect(texts(ev).at(-1)!.by).toBe("template");
-		expect(widgetsOf(ev)[0]!.data).toMatchObject({ rows: [{ slug: "subhumans", anchor: "how-its-built" }] });
+		expect(widgetsOf(ev)[0]!.data).toMatchObject({ parts: [{ rows: [{ slug: "subhumans", anchor: "how-its-built" }] }] });
 	});
 
 	test("quote with nothing read this turn or before: refused, so the model reads first", async () => {

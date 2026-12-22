@@ -1,11 +1,12 @@
 // A rows part: 1 to 20 rows, each a title with what goes with it: a short
 // lead on the left (a score, a month, a read count), a value on the right,
-// a dim detail, a link or a post to open, and a line of his own words. What
-// list@1 and entries@1 were, and wrapped@1's ranked lists. `label` names
-// the rows when a card has more than one list ("top artists").
+// a dim detail, a link or a post to open, a line of his own words, and in
+// the images form a picture (a film's poster). What list@1, entries@1 and
+// film@1 were, and wrapped@1's ranked lists. `label` names the rows when a
+// card has more than one list ("top artists").
 
 import * as z from "zod/mini";
-import { Anchor, HttpsUrl, IsoDate, Slug } from "../cards/schema";
+import { Anchor, HttpsUrl, IsoDate, PartMeta, Slug } from "../cards/schema";
 
 const Line = z.string().check(z.minLength(1));
 
@@ -31,13 +32,18 @@ export const Row = z.object({
 	/** One line of his own words about it, and the sentence after it. */
 	line: z.optional(Line),
 	next: z.optional(Line),
+	/** Its picture, in the images form: a film's poster (2:3), an album's
+	 *  cover (1:1), hotlinked. Decorative by default: the title names it. */
+	media: z.optional(z.object({ src: HttpsUrl, ratio: z.union([z.literal(1), z.literal(2 / 3)]), alt: z.optional(Line) })),
 });
 export type Row = z.infer<typeof Row>;
 
 export const RowsPart = z.object({
 	type: z.literal("rows"),
-	/** "top artists": a caption over the rows. */
-	label: z.optional(Line),
+	...PartMeta,
+	/** Dense (the default) draws no pictures; images draws each row's at
+	 *  one size, an empty slot where a row has none, and one row's large. */
+	form: z.optional(z.enum(["dense", "images"])),
 	rows: z
 		.array(Row)
 		.check(

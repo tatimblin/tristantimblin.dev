@@ -4,7 +4,7 @@ import { REGISTRY } from ".";
 import type { TurnContext } from "../core/capability";
 import { memoryLoader } from "../core/source";
 import type { PostEntry } from "@whois/domain/posts";
-import type { EntriesData } from "@whois/chat-protocol/cards/entries";
+import { rowsOf } from "../../test-support/cards";
 import { MAX_QUOTES, readPosts } from "./quote";
 
 const TODAY = "2026-12-12";
@@ -35,7 +35,7 @@ describe("quote", () => {
 		);
 		expect(o.ok).toBe(true);
 		expect(o.widgets).toHaveLength(1);
-		const rows = (o.widgets[0]!.data as EntriesData).rows;
+		const rows = rowsOf(o.widgets[0]!);
 		expect(rows.map((r) => r.slug)).toEqual(["no-honey-we-have-a-dashboard-at-home", "subhumans"]);
 		expect(rows[1]!.line).toBe("It runs as a Claude Code hooks module and adds a networking layer between sessions.");
 		expect(rows[1]!.next).toBeString();
@@ -59,14 +59,14 @@ describe("quote", () => {
 		expect(readPosts({ ran: [], history: [] })).toEqual([]);
 		expect(readPosts(undefined)).toBeNull();
 	});
-	test("a row a line (entries@1): the post's words, its ISO date, and a link to the line; the facts are the post's", async () => {
+	test("a row a line (card@1 rows): the post's words, its ISO date, and a link to the line; the facts are the post's", async () => {
 		const turn = await turnAfter("", ["subhumans"]);
 		const o = await run("quote", { quotes: [{ post: "subhumans", text: "It runs as a Claude Code hooks module" }] }, undefined, turn);
 		const post = POSTS.find((e) => e.slug === "subhumans")!;
 		const text = "It runs as a Claude Code hooks module and adds a networking layer between sessions.";
 		expect(o.widgets).toHaveLength(1);
-		expect(o.widgets[0]).toMatchObject({ kind: "entries", v: 1, data: { name: "posts", rows: [{ line: text, title: post.title, date: post.date, slug: "subhumans" }] } });
-		const row = (o.widgets[0]!.data as EntriesData).rows[0]!;
+		expect(o.widgets[0]).toMatchObject({ kind: "card", v: 1, data: { name: "posts", title: "writing", parts: [{ type: "rows", source: "quote", rows: [{ line: text, title: post.title, date: post.date, slug: "subhumans" }] }] } });
+		const row = rowsOf(o.widgets[0]!)[0]!;
 		expect(row.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 		expect(row.href).toStartWith("https://");
 		expect(o.text).toBe(`In "${post.title}" I wrote: "${text}"`);
@@ -77,7 +77,7 @@ describe("quote", () => {
 	test("a post without a line needs no reading: the oldest, as a row with no line", async () => {
 		const o = await run("quote", { quotes: [{ post: "no-honey-we-have-a-dashboard-at-home", text: "" }] }, undefined, { ran: [], history: [] });
 		expect(o.ok).toBe(true);
-		expect((o.widgets[0]!.data as EntriesData).rows).toEqual([
+		expect(rowsOf(o.widgets[0]!)).toEqual([
 			{ title: "No Honey, We Have a Dashboard at Home", lead: "May 2023", date: "2023-05-22", href: "https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/", slug: "no-honey-we-have-a-dashboard-at-home" },
 		]);
 		expect(o.text).toBe('"No Honey, We Have a Dashboard at Home" (May 22, 2023).');

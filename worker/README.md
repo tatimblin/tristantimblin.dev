@@ -55,8 +55,9 @@ tools); a call goes to the one that takes its values.
   published is also a moment (`src/moments.ts` `release()`, called by the
   Data Worker's GitHub webhook): a `stat@1` card, posted unasked for 12
   hours, replaced by a newer one.
-- **movies**: what he's booked to see or has seen at AMC, a `film@1` card a
-  film, from the Data Worker's amc tools.
+- **movies**: what he's booked to see or has seen at AMC, a `card@1` of
+  rows with their posters (one film's large), from the Data Worker's amc
+  tools.
 - **softball**: his Volo softball (softball only, as the homepage's tile),
   from the Data Worker's volo tools: the record (`stats` record total,
   `tally@1`), how a season went (record by game, a `calendar@1` row a
@@ -110,7 +111,7 @@ tools); a call goes to the one that takes its values.
   sentences, from a post read this turn or earlier in the conversation; a
   quote that isn't is refused with the reason (an `is_error` result, the
   model may fix it: a turn that calls writing or quote has one more round).
-  They draw as one `entries@1` card, a row a quote: the post, linked to the
+  They draw as one `card@1` of rows, a row a quote: the post, linked to the
   passage, with the line. On the chat a click moves to the post
   as a sheet over the chat, the line highlighted (`src/chat/sheet.ts`);
   Back returns to the chat as it was left (`src/chat/page.ts`). Anything a
@@ -223,7 +224,7 @@ A new card kind: the recipe at the top of
 ## Adding a Cursive kind
 
 The `cursive` tool (`src/capabilities/cursive.ts`) answers from everything
-Tristan writes on Cursive, one card for all of it (`entries@1`: a row each,
+Tristan writes on Cursive, one card for all of it (`card@1`, rows: a row each,
 his score out of 10 or the month on the left, the name a link, a dim line,
 the start of his words). Each kind of thing is one entry in `CURSIVE_KINDS`
 (`src/capabilities/cursive-types.ts`). When Cursive starts carrying a new
@@ -246,9 +247,9 @@ type (hotels, books):
    the `topic` (which changes the prompt and the opening, so
    update their pins as in "Adding a source" step 5).
 
-The card needs no change: a kind with something a row can't show (a cover
-image, a stay's dates) is a new field on `EntryRow`
-(`packages/chat-protocol/src/cards/entries.ts`), drawn in
+The card needs no change: a kind with something a row can't show (a stay's
+dates) is a new field on `Row` (`packages/chat-protocol/src/parts/rows.ts`;
+a cover image is `media`, in the images form), drawn in
 `src/chat/cards/rows.ts` and its twin in `src/pages/design-system.astro`.
 
 ## Who answers what

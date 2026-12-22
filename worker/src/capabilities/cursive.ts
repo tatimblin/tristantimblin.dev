@@ -1,7 +1,7 @@
 // What Tristan has written on Cursive (cursive.info): the places he's
 // eaten and what he thought of them, and the pages he's commented on. One
 // tool for every kind of thing he writes about there, each kind an entry in
-// CURSIVE_KINDS (./cursive-types.ts), drawn as one card, entries@1: a row a
+// CURSIVE_KINDS (./cursive-types.ts), drawn as one card of rows: a row a
 // record, his score out of 10 on the left (or the month, when he gave
 // none), the name a link, a dim line under it ("Peruvian · Madrid"), and
 // the start of what he wrote.
@@ -19,7 +19,9 @@ import { z } from "zod";
 import { askedBy, defineCapability, none, type None } from "../core/capability";
 import { listOf, monthYear } from "@whois/chat-protocol/format";
 import { cleanLine } from "@whois/chat-protocol/sanitize";
-import { entries, MAX_ENTRIES, type EntryRow } from "@whois/chat-protocol/cards/entries";
+import { card } from "@whois/chat-protocol/cards";
+import { MAX_ENTRIES } from "@whois/chat-protocol/cards/entries";
+import type { Row } from "@whois/chat-protocol/parts/rows";
 import { cursive as cursiveSource, type CursiveRecord } from "../sources/cursive";
 import { CURSIVE_KINDS, isKind, KIND_KEYS, type CursiveKindKey } from "./cursive-types";
 
@@ -149,11 +151,11 @@ function cardTitle(r: Found): string {
 }
 
 /** An entry as a row of the card. */
-export const entryRow = (e: Entry): EntryRow => ({
+export const entryRow = (e: Entry): Row => ({
 	title: e.name,
 	...(e.href ? { href: e.href } : {}),
 	...(score(e) ? { lead: score(e)! } : e.written ? { lead: monthYear(e.written), date: e.written } : {}),
-	...(e.meta ? { meta: e.meta.slice(0, 80) } : {}),
+	...(e.meta ? { detail: e.meta.slice(0, 80) } : {}),
 	...firstLines(e.body),
 });
 
@@ -246,10 +248,10 @@ export const cursiveCap = defineCapability({
 	toText: (r) => cursiveText(r),
 	toWidget: (r) =>
 		r && r.entries.length
-			? entries.make({
+			? card.make({
 					name: "cursive",
 					title: cardTitle(r),
-					rows: r.entries.map(entryRow),
+					parts: [{ type: "rows", source: "cursive", rows: r.entries.map(entryRow) }],
 					...(r.total > r.entries.length ? { caption: `${r.entries.length} of ${r.total} ${what(r)}` } : {}),
 				})
 			: null,

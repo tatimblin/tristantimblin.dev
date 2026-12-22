@@ -36,3 +36,9 @@ export const Slug = z.string().check(z.regex(/^[a-z0-9-]+$/));
 
 /** A heading's id on the page. */
 export const Anchor = z.string().check(z.regex(/^[\p{L}\p{N}_-]+$/u));
+
+/** What every part (../parts) carries beside its own fields: a `label`
+ *  naming it in its card ("top artists"), and the `source` it came from,
+ *  the tool's name (`rides`): what a card mixing sources says before each
+ *  part's words. */
+export const PartMeta = { label: z.optional(z.string().check(z.minLength(1))), source: z.optional(WidgetName) };

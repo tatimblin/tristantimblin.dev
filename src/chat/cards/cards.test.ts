@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { CARDS } from "@whois/chat-protocol/cards";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
-import type { WidgetEvent } from "@whois/chat-protocol/events";
+import { parseEvent, type WidgetEvent } from "@whois/chat-protocol/events";
+import { parseSessionMessage } from "@whois/chat-protocol/session";
+import { readMoments } from "../live-moments";
 import { renderWidget, STYLED } from "./index";
 
 /* Just enough of a document for the DS twins (h.ts): elements with
@@ -89,14 +91,77 @@ for (const key of CARDS.keys())
 			});
 	});
 
-test("a skeleton draws its kind's declared media, sized by its ratio, named by its alt field, and none without it", () => {
-	const film = FIXTURES["film@1"];
-	const img = (data: unknown) => (renderWidget(event("film@1", data)) as unknown as FakeElement).all().find((e) => e.tagName === "img");
-	const poster = img(film.full)!;
-	expect(poster.getAttribute("src")).toBe(film.full.poster);
-	expect([poster.getAttribute("width"), poster.getAttribute("height")]).toEqual(["128", "192"]);
-	expect(poster.getAttribute("alt")).toBe(film.full.film);
-	expect(img(film.minimal)).toBeUndefined();
+describe("card@1 rows in the images form", () => {
+	const draw = (d: unknown) => (renderWidget(event("card@1", d)) as unknown as FakeElement).all();
+	const media = (els: FakeElement[]) => els.filter((e) => (e.getAttribute("class") ?? "").includes("chat-entries__media"));
+
+	test("a poster a row, 40px at 2:3 with its size set, decorative; an empty slot for a row with none", () => {
+		const [a, b, empty] = media(draw(VARIANTS["card@1"].moviesList));
+		expect([a!.tagName, b!.tagName, empty!.tagName]).toEqual(["img", "img", "span"]);
+		expect(a!.getAttribute("src")).toBe(VARIANTS["card@1"].moviesList.parts[0]!.rows[0]!.media!.src);
+		expect([a!.getAttribute("width"), a!.getAttribute("height"), a!.getAttribute("alt"), a!.getAttribute("loading")]).toEqual(["40", "60", "", "lazy"]);
+		expect(empty!.getAttribute("aria-hidden")).toBe("true");
+		expect(empty!.getAttribute("style")).toBe(a!.getAttribute("style"));
+	});
+
+	test("one row: its poster large (128px, film@1's), the day and genre under the title, the title its IMDb link in a new tab", () => {
+		const els = draw(VARIANTS["card@1"].film);
+		const [img] = media(els);
+		expect([img!.getAttribute("width"), img!.getAttribute("height"), img!.getAttribute("style")]).toEqual(["128", "192", "aspect-ratio: 128 / 192"]);
+		expect(els.find((e) => (e.getAttribute("class") ?? "").includes("chat-entries__meta"))!.textContent).toBe("Dec 18, 2026 · Science Fiction");
+		expect(els.find((e) => e.tagName === "time")!.getAttribute("datetime")).toBe("2026-12-18");
+		expect(els.find((e) => e.tagName === "a")!.getAttribute("target")).toBe("_blank");
+	});
+
+	test("one row with no picture: no empty slot, drawn dense", () => {
+		const els = (renderWidget(event("film@1", FIXTURES["film@1"].minimal)) as unknown as FakeElement).all();
+		expect(media(els)).toEqual([]);
+		expect(els.find((e) => e.tagName === "ol")!.getAttribute("class")).toBe("chat-entries");
+	});
+
+	test("an old film@1 draws as one such row, its poster large", () => {
+		const [img] = media((renderWidget(event("film@1", FIXTURES["film@1"].full)) as unknown as FakeElement).all());
+		expect([img!.getAttribute("src"), img!.getAttribute("width"), img!.getAttribute("height")]).toEqual([FIXTURES["film@1"].full.poster, "128", "192"]);
+	});
+});
+
+test("card@1's posts draw as entries@1's did, element for element", () => {
+	const tree = (e: FakeElement | string): unknown => (typeof e === "string" ? e : [e.tagName, e.getAttribute("class"), e.getAttribute("href"), e.children.map(tree)]);
+	const card = (k: string, d: unknown) => tree((renderWidget(event(k, d)) as unknown as FakeElement).firstElementChild!.children[1]!);
+	const posts = VARIANTS["card@1"].posts;
+	expect(card("card@1", posts)).toEqual(card("entries@1", { title: posts.title, rows: posts.parts[0]!.rows }));
+});
+
+test("a card@1 part that doesn't fit is left out, the rest drawn; with none left, the text", () => {
+	const figure = { type: "figure", display: "3", unit: "rides" };
+	const els = (renderWidget(event("card@1", { title: "t", parts: [{ type: "figure" }, figure] })) as unknown as FakeElement).all();
+	expect(els[1]!.tagName).toBe("figure");
+	expect(els.some((e) => e.textContent === "3")).toBe(true);
+	const none = renderWidget({ ...event("card@1", { title: "t", parts: [figure] }), data: { title: "t", parts: [{ type: "nope" }] } }) as unknown as FakeElement;
+	expect(none.tagName).toBe("p");
+});
+
+describe("old events still draw, through their upgrade", () => {
+	const kinds = ["stat@1", "entries@1", "film@1"];
+	test("a stored session's turn (stat@1, entries@1 and film@1) replays as styled cards", () => {
+		const events = kinds.map((k, i) => ({ ...event(k, fixtures[k]!.full), id: `w${i + 1}` }));
+		const view = parseSessionMessage({ type: "view", view: {}, expiresAt: 1, turns: [{ n: 1, q: "q", events, done: true }] });
+		const replayed = (view as { turns: { events: unknown[] }[] }).turns[0]!.events.map((e) => parseEvent(e) as WidgetEvent);
+		for (const [i, w] of replayed.entries()) {
+			const card = (renderWidget(w) as unknown as FakeElement).firstElementChild as FakeElement;
+			expect(card.tagName).toBe("figure");
+			expect(card.dataset.kind).toBe(kinds[i]!);
+			expect(card.getAttribute("class")).not.toContain("chat-skeleton");
+		}
+	});
+	test("a stored stat@1 moment (a release) still draws, its figure and caption", () => {
+		const stat = { kind: "stat", v: 1, text: "release", data: { name: "github", title: "GitHub · new release", display: "v0.1.6", unit: "dotgrid", caption: "released just now" } };
+		const [m] = readMoments({ moments: [{ kind: "release", key: "release:tatimblin/dotgrid@v0.1.6", at: 0, leftMs: 60_000, widget: stat }] }, 0);
+		const els = (renderWidget(m!.widget) as unknown as FakeElement).all();
+		expect(els[1]!.dataset.kind).toBe("stat@1");
+		expect(els.some((e) => e.textContent === "released just now")).toBe(true);
+		expect(els.some((e) => (e.getAttribute("class") ?? "").includes("ds-figure") && e.textContent.startsWith("v0.1.6"))).toBe(true);
+	});
 });
 
 test("a kind the client doesn't know, or data that doesn't fit, is the widget's text", () => {
