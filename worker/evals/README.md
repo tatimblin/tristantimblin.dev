@@ -33,7 +33,9 @@ Every turn gets the baseline checks unless its case opts out:
   (`unknownNames`); and with no tool, or after posts, writing or quote,
   every quote word for word, every piece of a cut quote from one source
   (`misquoted`);
-- `max_sentences`: a model reply runs to three sentences at most.
+- `max_sentences`: a model reply runs to three sentences at most;
+- `no_words`: a turn that draws a card (fixed copy's tree aside) has a
+  sentence too, the model's or the template's.
 
 And whatever the case asks for:
 

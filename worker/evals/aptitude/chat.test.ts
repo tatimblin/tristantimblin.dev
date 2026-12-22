@@ -89,6 +89,26 @@ test("grade reads a session's calls and its last words", () => {
 	expect(s).toMatchObject({ today, reply: "I rode a lot.", calls: [{ name: "rides", input: { month: "all" }, error: false }], seconds: 3, foreign: [] });
 });
 
+test("grade: a show before any words is followed by the reply the Worker asks for; none is no reply", () => {
+	const dir = mkdtempSync(join(tmpdir(), "aptitude-log-"));
+	const read = (after: object[]) => {
+		const f = join(dir, `s${after.length}.jsonl`);
+		const lines = [
+			{ type: "user", timestamp: "2026-12-16T00:00:00Z", message: { content: `Today is ${today}.\n\nq` } },
+			{ type: "assistant", message: { id: "m1", content: [{ type: "tool_use", id: "t1", name: "mcp__chat__stats", input: { source: "rides" } }] } },
+			{ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "{}" }] } },
+			{ type: "assistant", message: { id: "m2", content: [{ type: "tool_use", id: "t2", name: "mcp__chat__show", input: { ids: ["rides.months"] } }] } },
+			{ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t2", content: "Shown: rides.months" }] } },
+			...after,
+		];
+		writeFileSync(f, lines.map((l) => JSON.stringify(l)).join("\n"));
+		return readSession(f);
+	};
+	expect(read([{ type: "assistant", message: { id: "m3", content: [{ type: "text", text: "A good year." }] } }])).toMatchObject({ reply: "A good year.", calls: [{ name: "stats" }, { name: "show" }], pastCap: false });
+	expect(read([])).toMatchObject({ reply: "", calls: [{ name: "stats" }, { name: "show" }] });
+	expect(read([{ type: "assistant", message: { id: "m3", content: [{ type: "tool_use", id: "t3", name: "mcp__chat__stats", input: {} }] } }])).toMatchObject({ reply: "", pastCap: true, calls: [{ name: "stats" }, { name: "show" }] });
+});
+
 describe("grading an open question's card", () => {
 	test("words about the card are flagged; the answer's own aren't", () => {
 		for (const t of ["The chart shows it month by month.", "See below.", "That card has the rest."]) expect(CARD_TALK.test(t), t).toBe(true);

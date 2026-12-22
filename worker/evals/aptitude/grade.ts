@@ -14,8 +14,10 @@
 // (there is no template fallback outside the Worker).
 //
 // With CHAT_SHOW (`--show`), read as the Worker runs it: a reply that calls
-// show alone ends the turn there (its words are the reply; anything after
-// is never asked), and a show beside data tools is refused. The open
+// show alone after its words ends the turn there (anything after is never
+// asked); before any words, the next reply's words are the reply (the
+// Worker asks for them, and that step may only write); and a show beside
+// data tools is refused. Any card with no sentence fails `no_words`. The open
 // questions (../open.ts, `open.<id>`) are graded on the card: the best
 // block first, off-target, over-show, an override, the words restating the
 // card; every run on whether the model reached for a data tool past the
@@ -120,18 +122,29 @@ export function readSession(path: string): Session {
 	let rounds = 0;
 	let pastCap = false;
 	let extra = false;
+	let owed = false;
 	for (const r of replies) {
 		const uses = r.blocks.filter((b) => b.type === "tool_use");
 		const ours = uses.filter((b) => b.name?.startsWith(PREFIX));
 		foreign.push(...uses.filter((b) => !b.name?.startsWith(PREFIX)).map((b) => b.name ?? "?"));
 		const name = (b: Block) => b.name!.slice(PREFIX.length);
 		const data = ours.filter((b) => isData(name(b)));
-		// Show alone: the turn's end, its words the reply.
+		const words = r.blocks.flatMap((b) => (b.type === "text" && b.text?.trim() ? [b.text.trim()] : []));
+		// After a show with no words: this reply's words, and nothing it
+		// calls (the step may only write: a call is the cap).
+		if (owed) {
+			reply = words;
+			if (uses.length) pastCap = true;
+			break;
+		}
+		// Show alone: the turn's end, its words the reply; with none yet,
+		// the next reply's.
 		if (ours.length && ours.every((b) => name(b) === SHOW_TOOL.name)) {
-			const words = r.blocks.flatMap((b) => (b.type === "text" && b.text?.trim() ? [b.text.trim()] : []));
 			reply = [...reply, ...words];
 			calls.push({ name: SHOW_TOOL.name, input: ours[0]!.input ?? {}, error: errors.has(ours[0]!.id ?? "") });
-			break;
+			if (reply.length) break;
+			owed = true;
+			continue;
 		}
 		for (const b of r.blocks) {
 			if (b.type === "tool_use") {
@@ -222,6 +235,7 @@ function kindsOf(failed: CheckResult[], s: Session, wantsDecline: boolean, expec
 		else if (f.check === "max_sentences") k.add("too_long");
 		else if (f.check === "voice" || f.check === "first_person") k.add("voice");
 		else if (f.check.startsWith("widget") || f.check === "no_widget_text") k.add("wrong_args");
+		else if (f.check === "no_words") k.add("no_reply");
 		else k.add("wording");
 	}
 	if (!s.reply && !s.calls.some((c) => c.name === "decline")) k.add("no_reply");
@@ -310,11 +324,12 @@ export async function gradeReport(r: AptitudeReport, o: { show?: boolean } = {})
 			talks: used === "model" && CARD_TALK.test(s.reply),
 		};
 		const failed: CheckResult[] = [
+			...(used === "model" && widgets.length && !s.reply ? [{ check: "no_words", ok: false, detail: "a card and no sentence" }] : []),
 			...(card.best ? [] : [{ check: "best_block", ok: false, detail: `showed [${ids.join(", ")}], best ${open.best.join(" | ") || "none"}${said ? ` (or ${lead} with ${said} said)` : ""}` }]),
 			...(card.restates ? [{ check: "restates_card", ok: false }] : []),
 			...(card.talks ? [{ check: "talks_about_card", ok: false, detail: CARD_TALK.exec(s.reply)![0] }] : []),
 		];
-		return { ...base, golden: { pass: failed.length === 0, used, failed }, kinds: failed.length ? ["wording"] : [], card };
+		return { ...base, golden: { pass: failed.length === 0, used, failed }, kinds: failed.length ? kindsOf(failed, s, false, [], []) : [], card };
 	}
 	const t = c!.turns[0]!;
 	const expect = merge(t.expect, t.data?.(d, view));
@@ -405,6 +420,8 @@ export function summarize(rows: Graded[]) {
 		meanOutputTokens: mean(rows.flatMap((r) => (r.usage ? [r.usage.output] : []))),
 		meanInputTokens: mean(rows.flatMap((r) => (r.usage ? [r.usage.input + r.usage.cacheRead + r.usage.cacheWrite] : []))),
 		models: [...new Set(rows.map((r) => r.model).filter(Boolean))],
+		/** The share of runs that drew a card and wrote no sentence. */
+		noWords: rows.length ? Math.round((rows.filter((r) => r.golden.failed.some((f) => f.check === "no_words")).length / rows.length) * 1000) / 10 : null,
 		cards: cardRates(rows),
 	};
 }
