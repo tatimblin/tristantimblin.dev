@@ -39,8 +39,7 @@ export interface TranscriptOptions {
 	suggest: (s: SuggestEvent) => void;
 	/** The drawing grew (to keep the view at the bottom). */
 	changed: () => void;
-	/** A now playing part was drawn by the card layer, which also brings
-	 *  what keeps the newest live (live-track.ts). */
+	/** A now playing part was drawn, with the layer that drew it (live-track.ts keeps the newest live). */
 	track?: (slot: HTMLElement, data: LiveTrack, cards: Layer) => void;
 }
 

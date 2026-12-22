@@ -163,9 +163,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		else suggestBar.replaceChildren(...s.items.map((item) => actionControl(item.label, item.action, act, "chat-suggestion")));
 	};
 
-	/** The newest now playing card, kept live (live-track.ts). It comes with
-	 *  the card layer, which draws the card: made by the first track card,
-	 *  or by moments' watch for music. */
+	/** The live now playing track, made from the card layer when first wanted. */
 	let live: LiveTracks | null = null;
 	const liveIn = (cards: Layer) =>
 		(live ??= cards.liveTracks({
