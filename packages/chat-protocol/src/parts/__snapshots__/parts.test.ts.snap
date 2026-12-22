@@ -1,0 +1,37 @@
+// Bun Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`every card@1 fixture and variant is a frame, its text pinned full 1`] = `"eating · madrid: Quispe (10/10, Peruvian · Madrid): “Really impressive menu and good cocktails.” (https://resy.com/cities/madrid-spain/venues/quispe); Makáá (9/10, Madrid): (https://www.google.com/maps/place/?q=place_id:ChIJIfCQnywpQg0Rnpc4GXIbeN4); Restaurante Her (4/10, Mediterranean, Pizza · Madrid). 3 of 3 places in Madrid"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned minimal 1`] = `"readers · all time: 412"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned posts 1`] = `"writing · cars: Connected Vehicles as a Health Device (Nov 2023): “That logger saw speed, distance and hard braking.” (https://tristantimblin.dev/txt/why-i-joined-fisker/#intro); No Honey, We Have a Dashboard at Home (May 2023): (https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/)"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned readersCount 1`] = `"readers · the last 30 days: 412 visitors (Nov 12 – Dec 11). the 30 days before: 380 (32 more)"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned readersTrend 1`] = `"readers · this year: 1,204 visitors. busiest week: Nov 16 (212). visitors, by week: 40 to 75. Jul 30 – Dec 11"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned readersTop 1`] = `"readers · most read, all time: No Honey, We Have a Dashboard at Home (30 reads): (https://tristantimblin.dev/txt/no-honey-we-have-a-dashboard-at-home/); Trie Autocomplete (a few reads): (https://tristantimblin.dev/demo/trie-autocomplete/)"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned moviesList 1`] = `"AMC · seen: You Can See Everything (Nov 21, 2026, Drama): (https://www.imdb.com/title/tt45368240/); Hamnet (Nov 17, 2026, Drama): (https://www.imdb.com/title/tt14905854/); A Film Nobody Indexed (Nov 13, 2026)"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned rides 1`] = `"bay wheels · lifetime: 552.3 mi (12.3 mi in the last 7 days). rides: 125, average: 9.1 mph"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned softball 1`] = `"softball · every season: 58–27–1 record (Jun 7, 2022 – Dec 15, 2026). seasons: 11, title: 1"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned code 1`] = `
+"GitHub · last 2 weeks
+        M T W T F S S
+Dec 7   ■ ■ ■ ■ ■ □ ■
+Dec 14  ■ ■ ■ ▣ · · ·
+■ committed  □ nothing
+active days: 9 of 10, streak: 3 days
+Dec 7 – Dec 20"
+`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned wrapped 1`] = `"spotify · 2026 wrapped: 41,280 min. plays: 12,904. top artists: 01 The Shins: 612 plays; 02 Mitski: 540 plays. top songs: 01 New Slang: 98 plays (The Shins). top album: Oh, Inverted World by The Shins. late nights: 18% after midnight"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned lifting 1`] = `"gym · bench press: 225 lb. best set: 185 × 6. worked: chest; a little: triceps. Sep 21 · 195 to Dec 7 · 225. Sep 21 – Dec 13"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned nowPlaying 1`] = `"spotify · now playing: New Slang (The Shins). 214th play · first heard Mar 2021"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned film 1`] = `"AMC · next: Avatar: Fire and Ash (Dec 18, 2026, Science Fiction): (https://www.imdb.com/title/tt1757678/)"`;

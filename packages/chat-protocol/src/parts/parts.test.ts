@@ -24,6 +24,14 @@ describe("every fixture and variant of an upgraded kind is a frame", () => {
 	}
 });
 
+describe("every card@1 fixture and variant is a frame, its text pinned", () => {
+	for (const [name, data] of Object.entries({ ...fixtures["card@1"], ...variants["card@1"] }))
+		test(name, () => {
+			const f = Frame.parse(data);
+			expect(CARDS.get("card@1")!.text(f)).toMatchSnapshot();
+		});
+});
+
 describe("each part's caps", () => {
 	const ok = (type: keyof typeof PARTS, p: object) => PARTS[type].safeParse({ type, ...p }).success;
 	const row = { title: "a" };
