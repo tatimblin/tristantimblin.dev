@@ -47,10 +47,9 @@ const { heading } = Astro.props;
 	</Grid>
 </div>
 <script>
-	// The halftone is defined when the browser is first idle, so its script is
-	// no part of the page's first load. Until then the element is its own
-	// stylesheet's box, at the height above, in the paper the shader paints:
-	// the same box and colour the first draw lands in, so nothing moves.
+	// The halftone is defined when the browser is first idle, off the first
+	// load. Until then the element is its stylesheet's box, in the shader's
+	// paper, so its first draw moves nothing.
 	const define = () => void import("@tristimb/dotted-grid");
 	if (typeof requestIdleCallback === "function") requestIdleCallback(define, { timeout: 2000 });
 	else setTimeout(define, 200);
