@@ -119,12 +119,23 @@ interface ToolLine {
 	state: "running" | "done" | "error";
 }
 
-interface WidgetView {
+export interface WidgetView {
 	id: string;
 	kind: string;
 	title?: string;
 	text: string;
 	data: unknown;
+}
+
+/** A widget as the checks see it. A card@1 is a view a part, each the
+ *  part's type for its kind and the part for its data, under the frame's
+ *  title and the card's text: a case asks for "rows" and reads its rows as
+ *  it read an old kind's. */
+export function widgetViews(w: { id: string; kind: string; text: string; data?: unknown }): WidgetView[] {
+	const d = w.data as { title?: unknown; parts?: { type: string }[] } | undefined;
+	const title = typeof d?.title === "string" ? { title: d.title } : {};
+	if (w.kind === "card" && Array.isArray(d?.parts)) return d.parts.map((p, i) => ({ id: `${w.id}.${i + 1}`, kind: p.type, text: w.text, data: p, ...title }));
+	return [{ id: w.id, kind: w.kind, text: w.text, data: w.data, ...title }];
 }
 
 /** One answer, read off its events. */
@@ -156,8 +167,7 @@ export function observe(events: AskEvent[], today: string): TurnView {
 			const parsed = REGISTRY.call(e.name, e.args, today);
 			tools.set(e.id, { id: e.id, name: e.name, args: e.args, input: parsed?.input ?? null, state: e.state });
 		} else if (e.type === "widget") {
-			const title = (e.data as { title?: unknown } | undefined)?.title;
-			widgets.set(e.id, { id: e.id, kind: e.kind, text: e.text, data: e.data, ...(typeof title === "string" ? { title } : {}) });
+			for (const view of widgetViews(e)) widgets.set(view.id, view);
 		} else if (e.type === "limit") v.limit = { reason: e.reason, text: e.text };
 		else if (e.type === "error") v.errors.push(e.text);
 		else if (e.type === "note") v.notes.push(e.text);

@@ -169,6 +169,15 @@ describe("grade: each check passes and fails", () => {
 		fails((await run(lifetime(), { widgets: [{ kind: "stat", title: "November" }] })).checks, "widget:stat");
 		fails((await run(lifetime(), { widgets: [{ kind: "list" }] })).checks, "widget:list");
 	});
+	test("a card@1 is a view a part: its type the kind, the frame's title, the card's text", () => {
+		const data = { name: "amc", title: "AMC · seen", parts: [{ type: "figure", display: "3" }, { type: "rows", rows: [{ title: "Hamnet" }] }] };
+		const v = observe([{ type: "widget", id: "w1", kind: "card", v: 1, status: "ready", data, text: "AMC · seen: 3. Hamnet" }], TODAY);
+		expect(v.widgets.map((w) => [w.id, w.kind, w.title, w.text])).toEqual([
+			["w1.1", "figure", "AMC · seen", "AMC · seen: 3. Hamnet"],
+			["w1.2", "rows", "AMC · seen", "AMC · seen: 3. Hamnet"],
+		]);
+		expect(v.widgets[1]!.data).toEqual(data.parts[1]);
+	});
 	test("includes, includes_any, excludes: strings (any case) and patterns", async () => {
 		const g = (x: Expect) => run(lifetime(), x);
 		passes((await g({ includes: ["bay wheels", num(112.25)] })).checks, "includes");
