@@ -592,6 +592,18 @@ test.describe("the chat (/)", () => {
 		expect(lines).toBeGreaterThan(1);
 	});
 
+	test("the suggestions are out of sight while an answer comes in, so it doesn't push them about, and back where it ended", async ({ page }) => {
+		await slowMusic(page);
+		await open(page);
+		await suggestBar(page).getByRole("button", { name: "what are you listening to?" }).click();
+		await expect(turns(page).nth(0).locator('.chat-tool[data-state="running"]')).toBeVisible({ timeout: 5_000 });
+		// Hidden, it's out of the accessibility tree too: found by its id.
+		await expect(page.locator("#chat-suggest")).toHaveCSS("visibility", "hidden");
+		await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+		await expect(page.locator("#chat-suggest")).toHaveCSS("visibility", "visible");
+		await expect(suggestBar(page).getByRole("button").first()).toBeVisible();
+	});
+
 	test("a running answer shows its dots and hides the next prompt; text typed meanwhile runs next", async ({ page }) => {
 		await slowMusic(page);
 		await open(page);
