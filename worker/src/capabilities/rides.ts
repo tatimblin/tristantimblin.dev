@@ -368,7 +368,8 @@ export function monthsCard(r: RidesResult) {
 		title: "bay wheels · miles by month",
 		parts: [...(year ? [year] : []), { type: "chart", source: "rides", series: [{ label: "miles a month", points }], ends: [end(known[0]!), end(known.at(-1)!)] }],
 		caption: [
-			dates(monthSpan(r, known[0]!).start, monthSpan(r, known.at(-1)!).end),
+			// The chart's days, unless the year's figure over it already names them.
+			...(year?.window?.from === monthSpan(r, known[0]!).start ? [] : [dates(monthSpan(r, known[0]!).start, monthSpan(r, known.at(-1)!).end)]),
 			...(missing.length ? [`no record for ${listOf(missing.map(name))}`] : []),
 			...(inexact.length ? [`${listOf(inexact.map(name))} not exact: gaps in my log`] : []),
 		],

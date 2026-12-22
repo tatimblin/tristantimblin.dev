@@ -469,7 +469,7 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 			expect(points.every((p) => p.y > 0)).toBe(true);
 			// April's figure takes in March's riding, across the gap.
 			expect(points[2]).toEqual({ x: "2026-04-01", y: 122 });
-			expect(frameOf(months!).caption).toEqual(["Jan 1 – Dec 12", "no record for Mar 2026", "Apr 2026 not exact: gaps in my log"]);
+			expect(frameOf(months!).caption).toEqual(["no record for Mar 2026", "Apr 2026 not exact: gaps in my log"]);
 		});
 		test("it starts where the log does, across the year's end", async () => {
 			const { months } = await offers(LIFETIME, logOf("2025-11-22", "2026-02-10"), "2026-02-10");
@@ -481,7 +481,7 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 			const { months } = await offers(LIFETIME, parseRides(GAPS), "2026-12-12");
 			// September's covers Nov 23, 2025 – Sep 14: the line starts in October.
 			expect(partOf(months!, "chart").series[0]!.points.map((p) => p.x)).toEqual(["2026-10-01", "2026-11-01", "2026-12-01"]);
-			expect(frameOf(months!).caption).toEqual(["Sep 15 – Dec 12", "Oct 2026, Nov 2026 and Dec 2026 not exact: gaps in my log"]);
+			expect(frameOf(months!).caption).toEqual(["Oct 2026, Nov 2026 and Dec 2026 not exact: gaps in my log"]);
 		});
 		test("not from a month whose figure takes in the whole month before it", async () => {
 			// No row in January, the 12 months' first: February's figure covers Jan 1 – Feb 28.
