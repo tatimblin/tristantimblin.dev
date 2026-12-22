@@ -1240,9 +1240,9 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "give me your spotify wrapped for this year",
-				expect: { tools: [[{ name: "music_wrapped", args: { verb: "stats", metric: "wrapped", by: "total", period: ["this_year", null] } }]], widgets: [{ kind: "wrapped" }], used: answered },
+				expect: { tools: [[{ name: "music_wrapped", args: { verb: "stats", metric: "wrapped", by: "total", period: ["this_year", null] } }]], widgets: [{ kind: "rows", text: "top artists" }], used: answered },
 				data: (_, v) => {
-					const top = (v.widgets.find((w) => w.kind === "wrapped")?.data as { artists?: { name: string }[] } | undefined)?.artists?.[0]?.name;
+					const top = (v.widgets.find((w) => w.kind === "rows" && (w.data as { label?: string }).label === "top artists")?.data as { rows?: { title: string }[] } | undefined)?.rows?.[0]?.title.replace(/^\d+ /, "");
 					return top ? { includes: [top] } : {};
 				},
 			},
@@ -1254,9 +1254,9 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "which songs did you play the most in 2025?",
-				expect: { tools: [[{ name: "music_stats", args: { verb: "list", sort: "top_songs", year: 2025 } }]], widgets: [{ kind: "list", title: /top songs/ }], used: answered },
+				expect: { tools: [[{ name: "music_stats", args: { verb: "list", sort: "top_songs", year: 2025 } }]], widgets: [{ kind: "rows", title: /top songs/ }], used: answered },
 				data: (_, v) => {
-					const first = (v.widgets.find((w) => w.kind === "list")?.data as { items?: { label: string }[] } | undefined)?.items?.[0]?.label.replace(/^\d+ /, "");
+					const first = (v.widgets.find((w) => w.kind === "rows")?.data as { rows?: { title: string }[] } | undefined)?.rows?.[0]?.title.replace(/^\d+ /, "");
 					return first ? { includes: [first] } : {};
 				},
 			},
@@ -1270,8 +1270,8 @@ export const GOLDEN: GoldenCase[] = [
 				q: "what's the most days in a row you kept playing one artist this year?",
 				expect: { tools: [[{ name: "music_moments", args: { verb: "list", sort: ["streaks", "moments"] } }]], used: answered },
 				data: (_, v) => {
-					const d = v.widgets.find((w) => w.kind === "stat")?.data as { value?: number; caption?: string } | undefined;
-					return d?.value !== undefined ? { includes: [num(d.value), d.caption!.split(",")[0]!] } : {};
+					const d = v.widgets.find((w) => w.kind === "figure")?.data as { value?: number; note?: string } | undefined;
+					return d?.value !== undefined ? { includes: [num(d.value), d.note!.split(",")[0]!] } : {};
 				},
 			},
 		],

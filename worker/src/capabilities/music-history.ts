@@ -10,8 +10,10 @@
 // imported yet): an answer with `complete` false says from when it counts,
 // never "this year" for what is a few days of it.
 
-import { list, stat, wrapped } from "@whois/chat-protocol/cards";
-import type { Widget } from "@whois/chat-protocol/cards";
+import { card, type Widget } from "@whois/chat-protocol/cards";
+import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
+import type { FigurePart } from "@whois/chat-protocol/parts/figure";
+import type { Row } from "@whois/chat-protocol/parts/rows";
 import { count, dayRange, listOf, longDate, mediumDate, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { MOMENT_KINDS, type MomentKind, type MusicEntry } from "@whois/domain/music";
 import { prevMonth } from "@whois/domain/time";
@@ -35,6 +37,13 @@ const hourLabel = (h: number) => (h === 0 ? "midnight" : h === 12 ? "noon" : h <
 const entryFacts = (e: MusicEntry) => [e.name, ...(e.artist ? [e.artist] : []), e.plays, e.minutes];
 /** "01 Mitski", the card's rank. */
 const ranked = (e: { name: string }, i: number) => `${String(i + 1).padStart(2, "0")} ${e.name}`;
+
+/** A card of rows: a top, the discoveries, the comebacks. */
+const rowsCard = (title: string, rows: Row[], caption?: string) =>
+	card.make({ name: "spotify", title, parts: [{ type: "rows", source: "music", rows }], ...(caption ? { caption } : {}) });
+
+/** A card of one figure: the plays, a streak, the obsession, the late nights. */
+const figureCard = (title: string, f: Omit<FigurePart, "type" | "source">) => card.make({ name: "spotify", title, parts: [{ type: "figure", source: "music", ...f }] });
 
 /** A verb's span. */
 type Span = { period?: string | null; year?: number | null; month?: string | null };
@@ -183,23 +192,29 @@ export const musicWrappedCap = defineCapability({
 		if (!r) return null;
 		const { w } = r;
 		const caption = wrappedCaption(r);
-		return wrapped.make({
+		// The minutes, then the top artists and songs: one set, drawn together
+		// (PR 4's default set); the top album and the late nights under them.
+		const lines = [...wrappedLines({ album: w.top_album ?? undefined, lateNight: w.late_night_share }), ...(caption ? [caption] : [])];
+		return card.make({
 			name: "spotify",
 			title: w.complete ? `spotify · ${w.year} wrapped` : `spotify · since ${mediumDate(r.start ?? w.from)}`,
-			display: count(w.minutes),
-			value: w.minutes,
-			unit: "min",
-			items: [
-				{ label: "plays", value: count(w.plays) },
-				{ label: "artists", value: count(w.artists) },
-				// Before the history's start every artist is "new": left out.
-				...(w.complete ? [{ label: "new", value: count(w.new_artists) }] : []),
+			parts: [
+				{
+					type: "figure",
+					source: "music",
+					display: count(w.minutes),
+					value: w.minutes,
+					unit: "min",
+					stats: [
+						{ label: "plays", value: count(w.plays) },
+						{ label: "artists", value: count(w.artists) },
+						// Before the history's start every artist is "new": left out.
+						...(w.complete ? [{ label: "new", value: count(w.new_artists) }] : []),
+					],
+				},
+				...wrappedLists({ artists: w.top_artists, tracks: w.top_tracks }).map(({ label, rows }) => ({ type: "rows" as const, source: "music", label, rows: rows.map(({ label, ...r }) => ({ title: label, ...r })) })),
 			],
-			artists: w.top_artists.map((e) => ({ name: e.name, plays: e.plays })),
-			tracks: w.top_tracks.map((e) => ({ name: e.name, ...(e.artist ? { artist: e.artist } : {}), plays: e.plays })),
-			...(w.top_album ? { album: { name: w.top_album.name, ...(w.top_album.artist ? { artist: w.top_album.artist } : {}), plays: w.top_album.plays } } : {}),
-			lateNight: w.late_night_share,
-			...(caption ? { caption } : {}),
+			...(lines.length ? { caption: lines } : {}),
 		});
 	},
 	suggestions: [{ id: "music.wrapped", label: "what did you listen to this year?", input: wrappedInput() }],
@@ -350,22 +365,19 @@ export const musicStatsCap = defineCapability({
 		if (q.metric === "top") {
 			const rows = r.rows ?? [];
 			if (!rows.length) return null;
-			return list.make({
-				name: "spotify",
-				title: `spotify · top ${KIND_PLURAL[q.kind]} · ${when}`,
-				items: rows.map((e, i) => ({ label: ranked(e, i), value: plays(e.plays), ...(e.artist ? { detail: e.artist } : {}) })),
-				...(caption ? { caption } : {}),
-			});
+			return rowsCard(
+				`spotify · top ${KIND_PLURAL[q.kind]} · ${when}`,
+				rows.map((e, i) => ({ title: ranked(e, i), value: plays(e.plays), ...(e.artist ? { detail: e.artist } : {}) })),
+				caption,
+			);
 		}
 		if (!r.plays && !r.complete) return null;
-		return stat.make({
-			name: "spotify",
-			title: `spotify · listening · ${when}`,
+		return figureCard(`spotify · listening · ${when}`, {
 			display: count(r.plays ?? 0),
 			value: r.plays ?? 0,
 			unit: "plays",
-			items: [{ label: "minutes", value: count(r.minutes ?? 0) }],
-			...(caption ? { caption } : {}),
+			stats: [{ label: "minutes", value: count(r.minutes ?? 0) }],
+			...(caption ? { note: caption } : {}),
 		});
 	},
 	suggestions: [],
@@ -470,67 +482,58 @@ export function momentsText(r: MomentsResult): string {
 function momentWidgets(r: MomentsResult): Widget[] {
 	const { m } = r;
 	const caption = m.complete ? undefined : `my listening history starts ${mediumDate(r.start ?? m.from)}`;
-	const cap = caption ? { caption } : {};
 	const out: Widget[] = [];
 	for (const k of r.kinds) {
 		if (!m.complete && NEEDS_HISTORY.includes(k)) continue;
 		if (k === "discoveries" && m.discoveries?.length)
 			out.push(
-				list.make({
-					name: "spotify",
-					title: `spotify · discovered in ${m.year}`,
-					items: m.discoveries.map((d) => ({ label: d.name, value: plays(d.plays), detail: `first ${shortDate(d.first_day)}` })),
-					...cap,
-				}),
+				rowsCard(
+					`spotify · discovered in ${m.year}`,
+					m.discoveries.map((d) => ({ title: d.name, value: plays(d.plays), detail: `first ${shortDate(d.first_day)}` })),
+					caption,
+				),
 			);
 		if (k === "streaks" && m.streaks?.length) {
 			const [top, ...rest] = m.streaks;
 			out.push(
-				stat.make({
-					name: "spotify",
-					title: `spotify · longest streak · ${m.year}`,
+				figureCard(`spotify · longest streak · ${m.year}`, {
 					display: String(top!.days),
 					value: top!.days,
 					unit: top!.days === 1 ? "day" : "days",
-					...(rest.length ? { items: rest.slice(0, 4).map((s) => ({ label: s.name, value: `${s.days} days` })) } : {}),
-					caption: `${top!.name}, ${dayRange(top!.from, top!.to)}${caption ? `; ${caption}` : ""}`,
+					...(rest.length ? { stats: rest.slice(0, 4).map((s) => ({ label: s.name, value: `${s.days} days` })) } : {}),
+					note: `${top!.name}, ${dayRange(top!.from, top!.to)}${caption ? `; ${caption}` : ""}`,
 				}),
 			);
 		}
 		if (k === "obsession" && m.obsession) {
 			const o = m.obsession;
 			out.push(
-				stat.make({
-					name: "spotify",
-					title: `spotify · obsession · ${m.year}`,
+				figureCard(`spotify · obsession · ${m.year}`, {
 					display: o.track,
-					items: [
+					stats: [
 						{ label: "plays", value: count(o.plays) },
 						{ label: "of the week", value: `${pct(o.share)}%` },
 					],
-					caption: `${o.artist} · week of ${shortDate(o.week_of)}`,
+					note: `${o.artist} · week of ${shortDate(o.week_of)}`,
 				}),
 			);
 		}
 		if (k === "comebacks" && m.comebacks?.length)
 			out.push(
-				list.make({
-					name: "spotify",
-					title: `spotify · comebacks in ${m.year}`,
-					items: m.comebacks.map((c) => ({ label: c.name, value: `${count(c.gap_days)} days away`, detail: `back ${shortDate(c.back_day)}, ${plays(c.plays_after)}` })),
-					...cap,
-				}),
+				rowsCard(
+					`spotify · comebacks in ${m.year}`,
+					m.comebacks.map((c) => ({ title: c.name, value: `${count(c.gap_days)} days away`, detail: `back ${shortDate(c.back_day)}, ${plays(c.plays_after)}` })),
+					caption,
+				),
 			);
 		if (k === "late_night" && m.late_night)
 			out.push(
-				stat.make({
-					name: "spotify",
-					title: `spotify · late nights · ${m.year}`,
+				figureCard(`spotify · late nights · ${m.year}`, {
 					display: String(pct(m.late_night.share)),
 					value: pct(m.late_night.share),
 					unit: "%",
-					...(m.late_night.peak_hour !== null ? { items: [{ label: "peak hour", value: hourLabel(m.late_night.peak_hour) }] } : {}),
-					caption: `of my listening, midnight to 5am${caption ? `; ${caption}` : ""}`,
+					...(m.late_night.peak_hour !== null ? { stats: [{ label: "peak hour", value: hourLabel(m.late_night.peak_hour) }] } : {}),
+					note: `of my listening, midnight to 5am${caption ? `; ${caption}` : ""}`,
 				}),
 			);
 	}

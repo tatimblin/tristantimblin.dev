@@ -3,6 +3,7 @@ import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
 import { memoryLoader, type Load } from "../core/source";
 import { MUSIC_SINCE, testLoader } from "../../test-support/data-stub";
+import { frameOf, partOf } from "../../test-support/cards";
 
 const TODAY = "2026-12-15";
 
@@ -28,31 +29,39 @@ describe("music_wrapped", () => {
 		);
 		expect(o.widgets).toHaveLength(1);
 		const w = o.widgets[0]!;
-		expect(w.kind).toBe("wrapped");
-		expect(w.data).toMatchObject({
+		// The minutes, then the top artists and songs: one set, drawn together.
+		expect(frameOf(w)).toMatchObject({
 			name: "spotify",
 			title: "spotify · 2026 wrapped",
-			display: "41,280",
-			unit: "min",
-			items: [
-				{ label: "plays", value: "12,904" },
-				{ label: "artists", value: "1,021" },
-				{ label: "new", value: "312" },
+			parts: [
+				{
+					type: "figure",
+					source: "music",
+					display: "41,280",
+					unit: "min",
+					stats: [
+						{ label: "plays", value: "12,904" },
+						{ label: "artists", value: "1,021" },
+						{ label: "new", value: "312" },
+					],
+				},
+				{ type: "rows", label: "top artists" },
+				{ type: "rows", label: "top songs" },
 			],
-			album: { name: "Oh, Inverted World", artist: "The Shins", plays: 402 },
-			lateNight: 0.18,
-			caption: "so far, through Dec 15",
+			caption: ["top album: Oh, Inverted World by The Shins", "late nights: 18% after midnight", "so far, through Dec 15"],
 		});
-		expect((w.data as { artists: unknown[]; tracks: unknown[] }).artists).toHaveLength(5);
-		expect((w.data as { tracks: { name: string }[] }).tracks[0]).toEqual({ name: "New Slang", artist: "The Shins", plays: 98 });
+		const [, artists, songs] = frameOf(w).parts as { rows: unknown[] }[];
+		expect(artists!.rows).toHaveLength(5);
+		expect(songs!.rows[0]).toEqual({ title: "01 New Slang", value: "98 plays", detail: "The Shins" });
 		expect(grounded(o)).toEqual([]);
 	});
 	test("a year the history starts in: says so, never calls it the year", async () => {
 		const o = await run("music_wrapped", { ...WRAPPED, year: 2025 });
 		expect(o.text).toStartWith("I only have my listening history since March 2, 2025, so this isn't all of 2025. From March 2, 2025 to December 31, 2025, my top artist was");
-		expect(o.widgets[0]!.data).toMatchObject({ title: "spotify · since Mar 2, 2025", caption: "my listening history starts Mar 2, 2025" });
+		expect(frameOf(o.widgets[0]!)).toMatchObject({ title: "spotify · since Mar 2, 2025" });
+		expect(frameOf(o.widgets[0]!).caption).toContain("my listening history starts Mar 2, 2025");
 		// Every artist is new before the history reaches back: left out.
-		expect((o.widgets[0]!.data as { items: { label: string }[] }).items.map((i) => i.label)).toEqual(["plays", "artists"]);
+		expect(partOf(o.widgets[0]!, "figure").stats!.map((i) => i.label)).toEqual(["plays", "artists"]);
 		expect(JSON.parse(o.content).data).toMatchObject({ complete: false, historyStart: MUSIC_SINCE, note: expect.stringContaining("not all of 2025") });
 		expect(grounded(o)).toEqual([]);
 	});
@@ -114,13 +123,13 @@ describe("music_stats", () => {
 		expect(o.text).toBe(
 			"I only have my listening history since March 2, 2025, so this counts from then. My top songs in 2025: 1. New Slang by The Shins (78 plays), 2. Nobody by Mitski (71 plays), 3. Dive by Olivia Dean (64 plays).",
 		);
-		expect(o.widgets[0]).toMatchObject({ kind: "list", data: { title: "spotify · top songs · 2025", items: [{ label: "01 New Slang", value: "78 plays", detail: "The Shins" }, {}, {}], caption: "my listening history starts Mar 2, 2025" } });
+		expect(o.widgets[0]).toMatchObject({ kind: "card", data: { title: "spotify · top songs · 2025", parts: [{ type: "rows", source: "music", rows: [{ title: "01 New Slang", value: "78 plays", detail: "The Shins" }, {}, {}] }], caption: "my listening history starts Mar 2, 2025" } });
 		expect(grounded(o)).toEqual([]);
 	});
 	test("a month's count: its card", async () => {
 		const count = await run("music_stats", { verb: "stats", metric: "plays", by: "total", month: "2026-03" });
 		expect(count.text).toBe("In March 2026 I listened for 41,280 minutes over 12,904 plays.");
-		expect(count.widgets[0]).toMatchObject({ kind: "stat", data: { title: "spotify · listening · March 2026", display: "12,904", unit: "plays", items: [{ label: "minutes", value: "41,280" }] } });
+		expect(count.widgets[0]).toMatchObject({ kind: "card", data: { title: "spotify · listening · March 2026", parts: [{ type: "figure", display: "12,904", unit: "plays", stats: [{ label: "minutes", value: "41,280" }] }] } });
 		expect(grounded(count)).toEqual([]);
 	});
 	test("refused: a year to come, free text", async () => {
@@ -149,24 +158,24 @@ describe("music_stats", () => {
 describe("music_moments", () => {
 	test("a whole year: one card per moment, grounded", async () => {
 		const o = await run("music_moments", { verb: "list", sort: "moments" });
-		expect(o.widgets.map((w) => `${w.kind}:${(w.data as { title: string }).title}`)).toEqual([
-			"list:spotify · discovered in 2026",
-			"stat:spotify · longest streak · 2026",
-			"stat:spotify · obsession · 2026",
-			"list:spotify · comebacks in 2026",
-			"stat:spotify · late nights · 2026",
+		expect(o.widgets.map((w) => `${frameOf(w).parts[0]!.type}:${frameOf(w).title}`)).toEqual([
+			"rows:spotify · discovered in 2026",
+			"figure:spotify · longest streak · 2026",
+			"figure:spotify · obsession · 2026",
+			"rows:spotify · comebacks in 2026",
+			"figure:spotify · late nights · 2026",
 		]);
 		expect(o.text).toBe(
 			"New to me this year: Olivia Dean (380 plays, first on Feb 14) and Geese (41 plays, first on Jun 1). My longest streak this year was Mitski, 23 days in a row from March 3 to March 25. My biggest obsession this year was Nobody by Mitski: 41 plays the week of March 9, 62% of everything I played that week. Back this year: Lorde after 412 days away. 18% of my listening this year was after midnight, and I listen most around 11pm.",
 		);
-		expect(o.widgets[1]!.data).toMatchObject({ display: "23", unit: "days", items: [{ label: "The Shins", value: "12 days" }], caption: "Mitski, Mar 3–25" });
+		expect(partOf(o.widgets[1]!, "figure")).toMatchObject({ display: "23", unit: "days", stats: [{ label: "The Shins", value: "12 days" }], note: "Mitski, Mar 3–25" });
 		expect(grounded(o)).toEqual([]);
 	});
 	test("a year the history starts in: no discoveries or comebacks, and says why", async () => {
 		const o = await run("music_moments", { verb: "list", sort: "moments", year: 2025 });
 		expect(o.text).toStartWith("I only have my listening history since March 2, 2025, so this isn't all of 2025. I can't tell who's new to me until the rest of my history is in. My longest streak in 2025");
 		expect(o.text).toContain("I can't tell who came back until the rest of my history is in.");
-		expect(o.widgets.map((w) => w.kind)).toEqual(["stat", "stat", "stat"]);
+		expect(o.widgets.map((w) => frameOf(w).parts.map((p) => p.type).join("+"))).toEqual(["figure", "figure", "figure"]);
 		expect(JSON.parse(o.content).data.note).toContain("Discoveries and comebacks can't be told yet");
 	});
 	test("asks the Data Worker with flat inputs", async () => {
