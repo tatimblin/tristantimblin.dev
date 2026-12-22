@@ -175,8 +175,9 @@ export interface Carded {
 	talks: boolean;
 }
 
-/** Words about the card rather than the answer. */
-export const CARD_TALK = /\b(?:the|this|that) (?:card|chart|graph|calendar|grid)\b|\b(?:below|above)\b/i;
+/** Words about the card rather than the answer: "the chart shows", "see
+ *  below"; not "this calendar year" or "above average". */
+export const CARD_TALK = /\b(?:the|this|that) (?:card|chart|graph|grid|calendar(?! (?:year|month|week)))\b|\b(?:below|above)(?=\s*(?:[.!?,;:]|$))/i;
 
 /** The figure a block offered this turn displays (its first figure part),
  *  by its id ("rides.months"; a repeat's ".2" aside). */

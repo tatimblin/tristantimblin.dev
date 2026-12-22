@@ -92,7 +92,7 @@ test("grade reads a session's calls and its last words", () => {
 describe("grading an open question's card", () => {
 	test("words about the card are flagged; the answer's own aren't", () => {
 		for (const t of ["The chart shows it month by month.", "See below.", "That card has the rest."]) expect(CARD_TALK.test(t), t).toBe(true);
-		for (const t of ["I've ridden 751.8 miles this year.", "Mostly on weekdays."]) expect(CARD_TALK.test(t), t).toBe(false);
+		for (const t of ["I've ridden 751.8 miles this year.", "Mostly on weekdays.", "Nothing for this calendar year alone.", "A bit above my usual pace."]) expect(CARD_TALK.test(t), t).toBe(false);
 	});
 	test("a block's figure, by its id, from what ran (CHAT_SHOW on)", async () => {
 		const tools = session(today, [], undefined, true);
