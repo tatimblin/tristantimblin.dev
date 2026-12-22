@@ -2041,6 +2041,19 @@ test.describe("the chat (/)", () => {
 			expect(await answer.evaluate((a) => [...a.children].map((c) => c.className))).toEqual(["chat-tool", "chat-slot", "chat-text"]);
 		});
 
+		test("a card layer that can't load leaves each card's text, and holds no place for the next", async ({ page }) => {
+			await page.route(/\/_astro\/chat-cards\.[\w-]+\.js$/, (route) => route.abort());
+			await stubWorker(page, [{ type: "start", v: 2, id: "m1" }, rides("w1", "bay wheels · lifetime"), { type: "done" }]);
+			await open(page);
+			for (const n of [1, 2]) {
+				await askTyped(page, "how far have you biked?");
+				await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+				const answer = turns(page).nth(n - 1).locator(".chat-answer");
+				await expect(answer.locator(".chat-text")).toHaveText("bay wheels · lifetime: 40 mi");
+				await expect(answer.locator(".chat-slot")).toHaveCount(0);
+			}
+		});
+
 		test("several cards that come first are drawn in their order, each in its own place", async ({ page }) => {
 			const release = await holdCards(page);
 			await stubWorker(page, [

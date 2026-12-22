@@ -200,18 +200,30 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	 *  its answer's end: suggestions are ignored and the log is busy. */
 	const begin = () => {
 		busy = true;
+		// The suggestions go out of sight while it runs (chat.css), and a
+		// focused one would drop the focus to the page: it goes where it
+		// would at the end (refocus), the prompt line on a mouse, else the
+		// log, without popping a keyboard.
+		if (suggestBar.contains(document.activeElement)) {
+			if (finePointer) line.focus();
+			else {
+				log.tabIndex = -1;
+				log.focus({ preventScroll: true });
+			}
+		}
 		log.setAttribute("aria-busy", "true");
 		ghostLine.refresh();
 	};
 
-	/** Focus that fell to the page (a suggestion bar redrawn), or that a
+	/** Focus that fell to the page (a suggestion bar redrawn) or was parked
+	 *  on the log (begin), or that a
 	 *  mouse click left on a button, goes back to the prompt line, where a
 	 *  keyboard did nothing to pop. On a touch screen that would pop the
 	 *  keyboard: focus that fell goes to the first new suggestion after a key
 	 *  pressed one, else to the bar itself. */
 	const refocus = (clicked?: HTMLElement) => {
 		const at = document.activeElement;
-		const fell = !at || at === document.body;
+		const fell = !at || at === document.body || at === log;
 		if (finePointer) {
 			if (fell || (clicked && (at === clicked || !clicked.isConnected))) line.focus();
 		} else if (fell) {

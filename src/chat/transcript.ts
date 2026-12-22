@@ -23,14 +23,12 @@ import { cleanEvent } from "@whois/chat-protocol/sanitize";
 import { el, hiddenText, spokenText, type Act } from "./dom";
 import { sentences, toolLine, typingChunks } from "./format";
 import { renderHeading } from "./heading";
-import { cardsIn, DRAWN_KINDS, loadCards } from "./card-layer";
+import { cardsFailed, cardsIn, DRAWN_KINDS, loadCards, type Layer } from "./card-layer";
 import { cardHeight } from "./card-size";
 import type { WidgetEvent } from "@whois/chat-protocol/events";
 import type { Frame } from "@whois/chat-protocol/parts/frame";
 import type { TrackPart } from "@whois/chat-protocol/parts/track";
 import type { LiveTrack } from "./live-track";
-
-type Layer = typeof import("./cards");
 
 export interface TranscriptOptions {
 	/** What a heading phrase does. */
@@ -197,7 +195,9 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 				case "widget": {
 					drawn = true;
 					const cards = cardsIn();
-					if (cards || e.status !== "ready" || !DRAWN_KINDS.has(`${e.kind}@${e.v}`)) {
+					if (cards || cardsFailed() || e.status !== "ready" || !DRAWN_KINDS.has(`${e.kind}@${e.v}`)) {
+						// Failed: this one's text, and another try for the next.
+						if (!cards && cardsFailed()) void loadCards().catch(() => {});
 						const node = card(e, cards);
 						if (again) swap(e.id, node);
 						else add(e.id, node);
@@ -215,7 +215,9 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					else add(e.id, hold);
 					const fill = (cards: Layer | null) => {
 						// Replaced, removed or reset meanwhile: the newer one stands.
-						if (nodes.get(e.id) !== hold || !hold.isConnected) return;
+						// (Not isConnected: the chat may be off the page, kept
+						// behind the tray, page.ts.)
+						if (nodes.get(e.id) !== hold || hold.parentNode !== answer) return;
 						const node = card(e, cards);
 						swap(e.id, node);
 						watch(e, node, cards);

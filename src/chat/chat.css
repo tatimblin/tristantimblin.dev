@@ -548,11 +548,11 @@
 	outline: var(--focus-ring);
 	outline-offset: var(--control-ring-offset, var(--focus-ring-offset));
 }
-/* While an answer comes in, the suggestions (ignored then, client.ts) are
-   out of sight, their room kept: the answer pushes them down as it grows,
+/* While an answer comes in, the suggestions (ignored then, client.ts) and
+   the comment over them are out of sight, their room kept: the answer pushes them down as it grows,
    and they'd jump with every line of it (a layout shift). They show again
-   where it ended, the next ones in them. */
-.chat-page .chat-log[aria-busy="true"] ~ .chat-suggest {
+   when it ends, with the next suggestions. */
+.chat-page .chat-log[aria-busy="true"] ~ :is(.chat-intro-line, .chat-suggest) {
 	visibility: hidden;
 }
 /* The bar takes the focus only when a touch's suggestion was redrawn

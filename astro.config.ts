@@ -19,9 +19,8 @@ const unlisted = new Set(posts.filter((e) => 'unlisted' in e && e.unlisted).map(
 // entry of src/2026/widgets/index.ts) is a chunk named after its widget,
 // _astro/widget-<name>.<hash>.js, rather than one of eight "client" chunks:
 // so a network panel, a budget or a test can tell which card loaded what.
-// The chat's card layer (src/chat/cards, a lazy import of
-// src/chat/card-layer.ts) is _astro/chat-cards.<hash>.js the same way: the
-// budget and the specs that hold it back find it by that name.
+// The chat's lazy card layer is _astro/chat-cards.<hash>.js, the name the
+// budget and the specs find it by (src/chat/card-layer.ts).
 // It renames the chunk and leaves the file name to Astro's own function.
 const WIDGET_CLIENT = /\/src\/2026\/widgets\/([^/]+)\/client\.ts$/;
 const CHAT_CARDS = /\/src\/chat\/cards\/index\.ts$/;

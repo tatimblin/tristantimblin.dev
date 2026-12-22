@@ -2,9 +2,10 @@
 // it is in (./card-layer.ts): the height of the block that holds its place,
 // so the answer doesn't jump when the card comes. Read from the kind and
 // the parts alone, with the data unchecked (the layer's schemas check it),
-// so nothing here can throw on a shape it doesn't expect. Measured on the
-// phone's column (12px mono, 16px lines): close for the usual cards, and
-// a long text only roughly, by its length in the column's characters.
+// so nothing here can throw on a shape it doesn't expect. Every number is
+// a height measured on the phone's column, in CSS px (12px mono, a
+// character 7.2px wide): close for the usual cards, and a long text only
+// roughly, by its length in the column's characters.
 
 import type { WidgetEvent } from "@whois/chat-protocol/events";
 
@@ -22,14 +23,14 @@ const lines = (text: unknown, cols: number) => (typeof text === "string" && text
 /** The items one part puts in the card's body, by height. */
 function partItems(p: Loose, cols: number, hero: boolean): number[] {
 	const rows = list(p.rows);
-	// A rows part's label is a subhead line over it.
-	const label = p.label ? 25 : 0;
 	switch (p.type) {
 		case "figure":
 			// Beside a chart or a grid, it's in their row (./cards/figure.ts).
 			return hero ? [] : [20, ...(list(p.stats).length ? [34] : []), ...(p.note ? [18] : [])];
-		case "rows":
+		case "rows": {
 			if (rows.some((r) => r.media)) return [192];
+			// Its label is a subhead line over it.
+			const label = p.label ? 25 : 0;
 			// The entries form: a row's title, then its detail and its quoted
 			// lines, beside a lead column, wrapped at words (so ~4/5 full).
 			if (rows.some((r) => r.line || r.next)) {
@@ -38,6 +39,7 @@ function partItems(p: Loose, cols: number, hero: boolean): number[] {
 			}
 			// The readout: a line a row, or more where its words wrap.
 			return [label + rows.reduce((h, r) => h + LINE * Math.max(1, lines(`${r.lead ?? ""} ${r.title ?? ""} ${r.value ?? ""}`, cols * 0.8)), 0)];
+		}
 		case "chart":
 			return [hero ? 89 : 48 * Math.max(1, list(p.series).length) + 10];
 		case "grid":
@@ -53,7 +55,9 @@ function partItems(p: Loose, cols: number, hero: boolean): number[] {
 
 /** The card's height in CSS px, for a widget whose `kind@v` the page draws. */
 export function cardHeight(w: WidgetEvent, width: number): number {
-	const cols = Math.floor(width / 7.2) - 4;
+	// The characters a line holds: the card's padding off. No width (the
+	// chat kept off the page, page.ts): a phone's.
+	const cols = Math.floor((width > 0 ? width : 359) / 7.2) - 4;
 	const d = (w.data && typeof w.data === "object" ? w.data : {}) as Loose;
 	if (w.kind === "theme") return 288;
 	if (w.kind === "topics") return 77 + 40 * list(d.items).length;

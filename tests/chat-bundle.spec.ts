@@ -27,10 +27,12 @@ import { expect, test } from "@playwright/test";
  * stays at 48,200.
  *
  * History: 2026-12-22: the card layer lazy: site 7,402, the chat's initial
- * 4,468, the client 29,212 (35,071 before), the cards 8,190; 49,272 in all.
+ * 4,468, the client 29,378 (35,071 before), the cards 8,074; 49,322 in all.
  * The total ceiling went from 48,200 to 50,000 for it: a chunk split off
- * gzips apart from the rest, and the two trade their names (+2.3 KB),
- * which buys the client 5.9 KB lighter before it's ready. 2026-12-22: shell first, the client a dynamic import: site
+ * gzips apart from the rest, and the bindings it shares with the client
+ * are exported and imported by name (+2.3 KB in all), for a client 5.7 KB
+ * lighter before it's ready.
+ * 2026-12-22: shell first, the client a dynamic import: site
  * 7,437, the chat's initial 4,511, lazy 34,977; 46,925 in all (45,040
  * before, one budget). 2026-12-18: 41,892 with the model-picked theme
  * card, editable in place, and its contrast math (#255). 2026-12-16: 36,292
@@ -93,25 +95,29 @@ function split() {
 	const site = closure(page.filter((f) => everyPage.has(f)));
 	const initial = closure(page);
 	const client = minus(closure(page.flatMap((f) => chunk(f).dynamic)), initial);
-	const cards = minus(minus(closure(page, true), initial), client);
-	return { site, initial: minus(initial, site), client, cards };
+	const all = closure(page, true);
+	const cards = minus(closure([...all].filter((f) => f.startsWith("chat-cards."))), new Set([...initial, ...client]));
+	// Anything else lazy is a chunk no budget names.
+	const other = minus(all, new Set([...initial, ...client, ...cards]));
+	return { site, initial: minus(initial, site), client, cards, other };
 }
 
 test("the chat's scripts are within their gzip budgets: the site's, the shell's, the client's and the cards'", () => {
-	const { site, initial, client, cards } = split();
+	const { site, initial, client, cards, other } = split();
+	expect([...other], "lazy chunks outside the client and the cards").toEqual([]);
 	const [s, i, c, k] = [gzip(site), gzip(initial), gzip(client), gzip(cards)];
-	const largest = [...client].sort((a, b) => chunk(b).gzip - chunk(a).gzip)[0]!;
+	const largest = [...client, ...cards].sort((a, b) => chunk(b).gzip - chunk(a).gzip)[0]!;
 	test.info().annotations.push(
 		{
 			type: "gzip",
 			description: `site ${s} (budget ${SITE_GZIP}), the chat's initial ${i} (budget ${CHAT_INITIAL_GZIP}), the client ${c} (budget ${CHAT_CLIENT_GZIP}), the cards ${k} (budget ${CHAT_CARDS_GZIP}); total ${s + i + c + k} (budget ${CHAT_JS_GZIP})`,
 		},
-		{ type: "largest client chunk", description: `${largest}: ${chunk(largest).gzip}` },
+		{ type: "largest lazy chunk", description: `${largest}: ${chunk(largest).gzip}` },
 	);
 	expect(site.size, "every page's scripts").toBeGreaterThan(0);
 	expect(initial.size, "the chat's initial scripts").toBeGreaterThan(0);
 	expect(client.size, "the chat's client, loaded after the shell").toBeGreaterThan(0);
-	expect([...cards].some((f) => f.startsWith("chat-cards.")), "the card layer, its own chunk after the client").toBe(true);
+	expect(cards.size, "the card layer, its own chunk after the client").toBeGreaterThan(0);
 	expect(s, "every page's scripts, gzipped").toBeLessThanOrEqual(SITE_GZIP);
 	expect(i, "the chat page's own initial scripts, gzipped").toBeLessThanOrEqual(CHAT_INITIAL_GZIP);
 	expect(c, "the chat's client, loaded after the shell, gzipped").toBeLessThanOrEqual(CHAT_CLIENT_GZIP);
