@@ -36,8 +36,8 @@ import type { Early } from "./early";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
 import { transcript } from "./transcript";
-import { prefetchCards } from "./card-layer";
-import { liveTracks } from "./live-track";
+import { loadCards, prefetchCards, type Layer } from "./card-layer";
+import type { LiveTracks } from "./live-track";
 import { FIRST_MS, moments, type Moment } from "./moments";
 import { liveMoments, type PushedMoment } from "./live-moments";
 import type { TrackData } from "@whois/chat-protocol/cards/track";
@@ -163,23 +163,28 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		else suggestBar.replaceChildren(...s.items.map((item) => actionControl(item.label, item.action, act, "chat-suggestion")));
 	};
 
-	const live = liveTracks({
-		url: feedUrl(),
-		signal,
-		onVisibility: (fn, s) => document.addEventListener("visibilitychange", fn, { signal: s }),
-		evicted: () => changed(),
-		onSight: (el, fn) => {
-			const io = new IntersectionObserver(([e]) => fn(!!e?.isIntersecting));
-			io.observe(el);
-			return () => io.disconnect();
-		},
-	});
+	/** The newest now playing card, kept live (live-track.ts). It comes with
+	 *  the card layer, which draws the card: made by the first track card,
+	 *  or by moments' watch for music. */
+	let live: LiveTracks | null = null;
+	const liveIn = (cards: Layer) =>
+		(live ??= cards.liveTracks({
+			url: feedUrl(),
+			signal,
+			onVisibility: (fn, s) => document.addEventListener("visibilitychange", fn, { signal: s }),
+			evicted: () => changed(),
+			onSight: (el, fn) => {
+				const io = new IntersectionObserver(([e]) => fn(!!e?.isIntersecting));
+				io.observe(el);
+				return () => io.disconnect();
+			},
+		}));
 	const chat = transcript(log, {
 		act: (a, clicked) => act(a, clicked),
 		wait,
 		suggest: setSuggestions,
 		changed,
-		track: (slot, data) => live.watch(slot, data),
+		track: (slot, data, cards) => liveIn(cards).watch(slot, data),
 	});
 	// Everyone else's turns on the link, and the session itself.
 	const others = shared(chat, { changed, said: (words) => !stopped && announce.say(words) });
@@ -309,7 +314,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		looks.leave();
 		waited = false;
 		log.replaceChildren();
-		live.drop();
+		live?.drop();
 		announce.now("Cleared. A new conversation starts with the next question.");
 		changed();
 	};
@@ -357,18 +362,18 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const asked = () => !!log.querySelector('.chat-turn:not(.chat-unasked) [data-part="track"]');
 	const pushed = liveMoments({ url: askUrl() ? `${askUrl().replace(/^http/, "ws")}/live` : null, signal });
 	const playing = () => {
-		const d = live.latest();
-		const watched = performance.now() < watchEnd || !!live.current;
+		const d = live?.latest();
+		const watched = performance.now() < watchEnd || !!live?.current;
 		return d?.playing && watched && !asked() ? [{ kind: "track" as const, key: "track", at: 0, d }] : [];
 	};
 	if (postsUnasked())
 		void moments<Moment & ({ d: TrackData } | PushedMoment)>({
 			open: () => {
-				if (feedUrl()) live.hold(WATCH_FOR);
+				if (feedUrl()) void loadCards().then((cards) => liveIn(cards).hold(WATCH_FOR), () => {});
 				pushed.open();
 			},
 			alive: () => [...playing(), ...pushed.alive()],
-			settled: () => (!feedUrl() || !!live.latest() || live.failed()) && pushed.settled(),
+			settled: () => (!feedUrl() || !!live?.latest() || !!live?.failed()) && pushed.settled(),
 			quiet: () => !busy && input.value === "",
 			lastActive: () => lastActive,
 			hidden: () => document.hidden,

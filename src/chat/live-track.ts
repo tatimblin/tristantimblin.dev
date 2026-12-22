@@ -17,6 +17,9 @@
 //
 // A stream that never answers, within TIMEOUT_MS of opening, takes the live
 // card out of the chat: nothing can keep it true.
+//
+// It comes with the card layer (./cards/index.ts), which draws the card, so
+// it's never a wait of its own.
 
 import { stream, type StreamOptions } from "@tristimb/spotify-stream-player/stream";
 import { trackFromStream, type TrackData } from "@whois/chat-protocol/cards/track";

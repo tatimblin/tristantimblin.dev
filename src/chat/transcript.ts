@@ -39,8 +39,9 @@ export interface TranscriptOptions {
 	suggest: (s: SuggestEvent) => void;
 	/** The drawing grew (to keep the view at the bottom). */
 	changed: () => void;
-	/** A now playing part was drawn (live-track.ts keeps the newest live). */
-	track?: (slot: HTMLElement, data: LiveTrack) => void;
+	/** A now playing part was drawn by the card layer, which also brings
+	 *  what keeps the newest live (live-track.ts). */
+	track?: (slot: HTMLElement, data: LiveTrack, cards: Layer) => void;
 }
 
 /** A ready card's track part, with the card's title when the card is the
@@ -146,8 +147,9 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 		};
 		/** A drawn now playing part is kept live (live-track.ts). */
 		const watch = (e: WidgetEvent, node: HTMLElement, cards: Layer | null) => {
-			const track = cards && opts.track && node.classList.contains("chat-slot") ? trackOf(e, cards.widgetData) : null;
-			if (track) opts.track!(node, track);
+			if (!cards || !opts.track || !node.classList.contains("chat-slot")) return;
+			const track = trackOf(e, cards.widgetData);
+			if (track) opts.track(node, track, cards);
 		};
 		const swap = (id: string, node: HTMLElement) => {
 			const old = nodes.get(id);
