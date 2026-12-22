@@ -25,7 +25,7 @@ const ALLOWED: Record<string, string> = {
 	"body@1 minimal": "no headline: 'title: words', not 'title. words'",
 	"body@1 session": "no headline: as minimal",
 	"body@1 usual": "no headline: as minimal",
-	"film@1 full": "a row under the header ('Sat, Nov 21', the genre, the IMDb link), not 'film: seen Saturday, November 21, 2026'",
+	"film@1 full": "a row under the header ('Nov 21, 2026', the genre, the IMDb link), not 'film: seen Saturday, November 21, 2026'",
 	"film@1 minimal": "as full",
 };
 
@@ -62,7 +62,7 @@ describe("frameText", () => {
 		expect(mixed).toBe("rides + gym\nrides: 3 rides\nlifting: 4 days");
 	});
 	test("a row with a poster says its words, not its picture", () => {
-		const row = { title: "Hamnet", lead: "Tue, Nov 17", detail: "Drama", media: { src: "https://image.tmdb.org/t/p/w185/x.jpg", ratio: 2 / 3 } as const };
-		expect(frameText({ title: "AMC · seen", parts: [{ type: "rows", form: "images", rows: [row] }] })).toBe("AMC · seen: Hamnet (Tue, Nov 17, Drama)");
+		const row = { title: "Hamnet", lead: "Nov 17, 2026", detail: "Drama", media: { src: "https://image.tmdb.org/t/p/w185/x.jpg", ratio: 2 / 3 } as const };
+		expect(frameText({ title: "AMC · seen", parts: [{ type: "rows", form: "images", rows: [row] }] })).toBe("AMC · seen: Hamnet (Nov 17, 2026, Drama)");
 	});
 });

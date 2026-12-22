@@ -108,7 +108,7 @@ describe("card@1 rows in the images form", () => {
 		const els = draw(VARIANTS["card@1"].film);
 		const [img] = media(els);
 		expect([img!.getAttribute("width"), img!.getAttribute("height"), img!.getAttribute("style")]).toEqual(["128", "192", "aspect-ratio: 128 / 192"]);
-		expect(els.find((e) => (e.getAttribute("class") ?? "").includes("chat-entries__meta"))!.textContent).toBe("Fri, Dec 18 · Science Fiction");
+		expect(els.find((e) => (e.getAttribute("class") ?? "").includes("chat-entries__meta"))!.textContent).toBe("Dec 18, 2026 · Science Fiction");
 		expect(els.find((e) => e.tagName === "time")!.getAttribute("datetime")).toBe("2026-12-18");
 		expect(els.find((e) => e.tagName === "a")!.getAttribute("target")).toBe("_blank");
 	});

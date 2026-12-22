@@ -10,7 +10,7 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import * as z from "zod/mini";
-import { longDate, shortDate } from "../format";
+import { longDate, mediumDate } from "../format";
 import type { Row } from "../parts/rows";
 import { defineCard } from "./define";
 import { HttpsUrl, IsoDate, WidgetName } from "./schema";
@@ -45,11 +45,11 @@ export const film = defineCard({
 	text: (d) => `${d.film}: ${d.when === "seen" ? "seen" : "booked for"} ${filmDay(d)}${d.genre ? ` (${d.genre})` : ""}`,
 });
 
-/** A film as a row: its name, the day ("Sat, Nov 21"), its genre, its IMDb
- *  page and its poster. The movies tool's rows, and film@1's upgrade. */
-export const filmRow = (f: { film: string; date: string; day: string; genre?: string; poster?: string; href?: string }): Row => ({
+/** A film as a row: its name, the day ("Nov 21, 2026"), its genre, its
+ *  IMDb page and its poster. The movies tool's rows, and film@1's upgrade. */
+export const filmRow = (f: { film: string; date: string; genre?: string; poster?: string; href?: string }): Row => ({
 	title: f.film,
-	lead: `${f.day.slice(0, 3)}, ${shortDate(f.date)}`,
+	lead: mediumDate(f.date),
 	date: f.date,
 	...(f.genre ? { detail: f.genre } : {}),
 	...(f.href ? { href: f.href } : {}),

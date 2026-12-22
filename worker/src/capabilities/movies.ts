@@ -1,6 +1,7 @@
 // The films Tristan sees with his AMC A-List: what he's booked to see next,
 // what he's seen lately, and whether he's seen one film ("have you seen
-// Dune?"), each film its own card (film@1, with its poster). Only the films
+// Dune?"), as rows with their posters (card@1): the films seen lately one
+// card, the next booking and a film looked up one large poster. Only the films
 // themselves: no counts by genre or favourites, no theatre (the homepage
 // card shows none). The Data Worker answers (sources/amc.ts amcUpcoming,
 // amcRecent and amcFilm); filmCard below is the one place its films become
@@ -13,7 +14,8 @@ import { isHttpsUrl } from "@whois/chat-protocol/url";
 import type { AmcFilm } from "@whois/domain/amc";
 import { titleKey, titleMatch } from "@whois/domain/amc-rules";
 import { amcFilm, amcRecent, amcUpcoming } from "../sources/amc";
-import { film } from "@whois/chat-protocol/cards";
+import { card } from "@whois/chat-protocol/cards";
+import { filmRow } from "@whois/chat-protocol/cards/film";
 
 /** What a result answers: the next booking (now), the films seen lately
  *  (list), or one film (find). */
@@ -140,19 +142,10 @@ async function read(when: When, limit: number, title: string | null, ctx: ToolCo
 	return { when, ...none("My movie log has nothing in it yet.", "Nothing seen yet.") };
 }
 
-/** A film's card: seen (how many times in its header) or booked. */
-const card = (f: FilmCard, when: "seen" | "upcoming", title: string) =>
-	film.make({
-		name: "amc",
-		title,
-		film: f.name,
-		when,
-		date: f.date,
-		day: f.day,
-		...(f.genre ? { genre: f.genre } : {}),
-		...(f.poster ? { poster: f.poster } : {}),
-		...(f.href ? { href: f.href } : {}),
-	});
+/** Films as one card, a row each with its poster (one film's large):
+ *  seen (how many times in its header) or booked. */
+const filmsCard = (title: string, films: FilmCard[]) =>
+	card.make({ name: "amc", title, parts: [{ type: "rows", source: "movies", form: "images", rows: films.map(({ name, ...f }) => filmRow({ film: name, ...f })) }] });
 
 /** What the model reads of a film. */
 const brief = ({ name, date, day, genre }: FilmCard) => ({ name, date, day, ...(genre ? { genre } : {}) });
@@ -227,10 +220,11 @@ export const movies = defineCapability({
 	toWidget: (r) => {
 		if (!r) return null;
 		if (r.when === "film") {
-			const seen = r.seen ? [card(r.seen.film, "seen", r.seen.times === 1 ? "AMC · seen" : `AMC · seen ${timesWord(r.seen.times)}`)] : [];
-			return [...seen, ...(r.booked ? [card(r.booked, "upcoming", "AMC · next")] : [])];
+			const seen = r.seen ? [filmsCard(r.seen.times === 1 ? "AMC · seen" : `AMC · seen ${timesWord(r.seen.times)}`, [r.seen.film])] : [];
+			return [...seen, ...(r.booked ? [filmsCard("AMC · next", [r.booked])] : [])];
 		}
-		return r.films.map((f) => card(f, r.when === "next" ? "upcoming" : "seen", r.when === "next" ? "AMC · next" : "AMC · seen"));
+		// The next booking alone; the films seen lately together.
+		return r.when === "next" ? filmsCard("AMC · next", r.films.slice(0, 1)) : filmsCard("AMC · seen", r.films);
 	},
 	suggestions: [{ id: "movies.next", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
 	templates: [{ id: "movies.ask", parse: askedBy(QUESTIONS) }],

@@ -6,9 +6,9 @@
 // draws, through ../parts/upgrade.ts.
 //
 //   ╭┄ AMC · seen ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
-//   ┆ ▯  Sat, Nov 21   You Can See Everything ┆   (rows, images form)
-//   ┆                  Drama               ┆
-//   ┆ ▯  Tue, Nov 17   Hamnet              ┆
+//   ┆ ▯  You Can See Everything           ┆   (rows, images form)
+//   ┆    Nov 21, 2026 · Drama             ┆
+//   ┆ ▯  Hamnet                           ┆
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import { Frame, readFrame } from "../parts/frame";

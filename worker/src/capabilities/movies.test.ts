@@ -4,6 +4,7 @@ import { ungrounded } from "../ai/grounding";
 import { memoryLoader } from "../core/source";
 import { filmCard } from "./movies";
 import { testLoader } from "../../test-support/data-stub";
+import { frameOf, rowsOf } from "../../test-support/cards";
 
 const TODAY = "2026-12-12";
 
@@ -20,42 +21,50 @@ async function run(input: Record<string, unknown>, empty: string[] = []) {
 const grounded = (o: Awaited<ReturnType<typeof run>>) => ungrounded(o.text, [...o.facts, ...o.widgets.map((w) => w.text)]);
 
 describe("movies", () => {
-	test("next: the booking, one film card with its poster and IMDb page", async () => {
+	test("next: the booking, one row with its poster (drawn large) and IMDb page", async () => {
 		const o = await run({ verb: "now" });
 		expect(o.ok).toBe(true);
 		expect(o.calls).toEqual([{ source: "amc", tool: "upcoming", input: {} }]);
 		expect(o.text).toBe("I'm booked to see Avatar: Fire and Ash on Friday, Dec 18.");
 		expect(o.widgets).toHaveLength(1);
-		expect(o.widgets[0]).toMatchObject({
-			kind: "film",
+		expect(o.widgets[0]).toEqual({
+			kind: "card",
 			v: 1,
 			data: {
 				name: "amc",
 				title: "AMC · next",
-				film: "Avatar: Fire and Ash",
-				when: "upcoming",
-				date: "2026-12-18",
-				day: "Friday",
-				genre: "Sci-Fi",
-				poster: "https://image.tmdb.org/t/p/w185/stub-avatar.jpg",
-				href: "https://www.imdb.com/title/tt1757678/",
+				parts: [
+					{
+						type: "rows",
+						source: "movies",
+						form: "images",
+						rows: [
+							{
+								title: "Avatar: Fire and Ash",
+								lead: "Dec 18, 2026",
+								date: "2026-12-18",
+								detail: "Sci-Fi",
+								href: "https://www.imdb.com/title/tt1757678/",
+								media: { src: "https://image.tmdb.org/t/p/w185/stub-avatar.jpg", ratio: 2 / 3 },
+							},
+						],
+					},
+				],
 			},
-			text: "Avatar: Fire and Ash: booked for Friday, December 18, 2026 (Sci-Fi)",
+			text: "AMC · next: Avatar: Fire and Ash (Dec 18, 2026, Sci-Fi): (https://www.imdb.com/title/tt1757678/)",
 		});
 		expect(grounded(o)).toEqual([]);
 	});
-	test("recent: the latest three, newest first, a card each; no theatre anywhere", async () => {
+	test("recent: the latest three, newest first, a row each on one card; no theatre anywhere", async () => {
 		const o = await run({ verb: "list", sort: "newest" });
 		expect(o.calls).toEqual([{ source: "amc", tool: "recent", input: { limit: 3 } }]);
 		// The cards show all three: the sentence names the last.
 		expect(o.text).toBe("The last movie I saw was Hamnet on Tuesday, Dec 8.");
-		expect(o.widgets.map((w) => [w.kind, (w.data as { title: string }).title, (w.data as { film: string }).film, (w.data as { when: string }).when])).toEqual([
-			["film", "AMC · seen", "Hamnet", "seen"],
-			["film", "AMC · seen", "Wake Up Dead Man", "seen"],
-			["film", "AMC · seen", "A Film Nobody Indexed", "seen"],
-		]);
-		// No poster, no IMDb id, the "Other" bucket: none of them on the card.
-		expect(o.widgets[2]!.data).toEqual({ name: "amc", title: "AMC · seen", film: "A Film Nobody Indexed", when: "seen", date: "2026-11-17", day: "Tuesday" });
+		expect(o.widgets).toHaveLength(1);
+		expect(frameOf(o.widgets[0]!).title).toBe("AMC · seen");
+		expect(rowsOf(o.widgets[0]!).map((r) => r.title)).toEqual(["Hamnet", "Wake Up Dead Man", "A Film Nobody Indexed"]);
+		// No poster, no IMDb id, the "Other" bucket: none of them on the row.
+		expect(rowsOf(o.widgets[0]!)[2]).toEqual({ title: "A Film Nobody Indexed", lead: "Nov 17, 2026", date: "2026-11-17" });
 		expect(JSON.stringify([o.content, o.widgets])).not.toContain("Metreon");
 		expect(grounded(o)).toEqual([]);
 	});
@@ -63,7 +72,7 @@ describe("movies", () => {
 		const o = await run({ verb: "list", sort: "newest", limit: 1 });
 		expect(o.calls[0]!.input).toEqual({ limit: 1 });
 		expect(o.text).toBe("The last movie I saw was Hamnet on Tuesday, Dec 8.");
-		expect(o.widgets).toHaveLength(1);
+		expect(rowsOf(o.widgets[0]!).map((r) => r.title)).toEqual(["Hamnet"]);
 		expect(grounded(o)).toEqual([]);
 	});
 	test("nothing booked: no card, an honest sentence, and a note to offer the latest seen", async () => {
@@ -92,7 +101,7 @@ describe("movies", () => {
 		// More than 3 asked of list is 3.
 		const nine = REGISTRY.use("list", { source: "movies", sort: "newest", limit: 9 }, TODAY);
 		expect(nine).toEqual({ call: { name: "movies", input: { verb: "list", sort: "newest", period: null, limit: 9, month: null, year: null } } });
-		expect((await run({ verb: "list", sort: "newest", limit: 9 })).widgets).toHaveLength(3);
+		expect(rowsOf((await run({ verb: "list", sort: "newest", limit: 9 })).widgets[0]!)).toHaveLength(3);
 		for (const bad of [{ verb: "stats" }, { verb: "list", sort: "top" }, { verb: "list", sort: "newest", limit: 0 }, { verb: "now", theatre: "x" }, { verb: "find", query: "" }, { verb: "find", query: "x".repeat(121) }, { when: "next" }])
 			expect(REGISTRY.call("movies", bad, TODAY)).toBeNull();
 		expect(REGISTRY.topical.map((c) => c.name)).toContain("movies");
@@ -102,7 +111,7 @@ describe("movies", () => {
 
 describe("movies, film: have you seen it?", () => {
 	const data = (o: Awaited<ReturnType<typeof run>>) => JSON.parse(o.content).data;
-	test("seen once: its film card, the day he saw it; no theatre", async () => {
+	test("seen once: its row, the day he saw it; no theatre", async () => {
 		const o = await run({ verb: "find", query: "Hamnet" });
 		expect(o.ok).toBe(true);
 		expect(o.calls).toEqual([
@@ -111,20 +120,17 @@ describe("movies, film: have you seen it?", () => {
 		]);
 		expect(o.text).toBe("Yes, I saw Hamnet at AMC on Dec 8.");
 		expect(o.widgets).toHaveLength(1);
-		expect(o.widgets[0]).toMatchObject({
-			kind: "film",
-			data: {
-				name: "amc",
-				title: "AMC · seen",
-				film: "Hamnet",
-				when: "seen",
+		expect(o.widgets[0]).toMatchObject({ kind: "card", data: { name: "amc", title: "AMC · seen", parts: [{ type: "rows", form: "images" }] } });
+		expect(rowsOf(o.widgets[0]!)).toEqual([
+			{
+				title: "Hamnet",
+				lead: "Dec 8, 2026",
 				date: "2026-12-08",
-				day: "Tuesday",
-				genre: "Drama",
-				poster: "https://image.tmdb.org/t/p/w185/stub-hamnet.jpg",
+				detail: "Drama",
 				href: "https://www.imdb.com/title/tt14905854/",
+				media: { src: "https://image.tmdb.org/t/p/w185/stub-hamnet.jpg", ratio: 2 / 3 },
 			},
-		});
+		]);
 		expect(data(o)).toMatchObject({ when: "film", asked: "Hamnet", seen: { name: "Hamnet", date: "2026-12-08", times: 1 }, booked: null });
 		expect(JSON.stringify([o.content, o.widgets])).not.toContain("Metreon");
 		expect(grounded(o)).toEqual([]);
@@ -132,17 +138,15 @@ describe("movies, film: have you seen it?", () => {
 	test("seen twice: the latest showing on the card, the count in its header and the words", async () => {
 		const o = await run({ verb: "find", query: "dune" });
 		expect(o.text).toBe("Yes, I've seen Dune: Part Two twice at AMC, most recently in Mar 2024.");
-		expect(o.widgets.map((w) => w.data)).toEqual([
+		expect(o.widgets.map((w) => frameOf(w).title)).toEqual(["AMC · seen twice"]);
+		expect(rowsOf(o.widgets[0]!)).toEqual([
 			{
-				name: "amc",
-				title: "AMC · seen twice",
-				film: "Dune: Part Two",
-				when: "seen",
+				title: "Dune: Part Two",
+				lead: "Mar 9, 2024",
 				date: "2024-03-09",
-				day: "Saturday",
-				genre: "Sci-Fi",
-				poster: "https://image.tmdb.org/t/p/w185/stub-dune-2.jpg",
+				detail: "Sci-Fi",
 				href: "https://www.imdb.com/title/tt15239678/",
+				media: { src: "https://image.tmdb.org/t/p/w185/stub-dune-2.jpg", ratio: 2 / 3 },
 			},
 		]);
 		expect(data(o).seen).toMatchObject({ times: 2, first: { date: "2024-03-01", day: "Friday" } });
@@ -151,7 +155,7 @@ describe("movies, film: have you seen it?", () => {
 	test("a fuzzy title: case, a leading The and a year aside", async () => {
 		for (const film of ["THE WAKE UP DEAD MAN (2025)", "wake up dead man", "Wake Up Dead Man 2025"]) {
 			const o = await run({ verb: "find", query: film });
-			expect((o.widgets[0]!.data as { film: string }).film).toBe("Wake Up Dead Man");
+			expect(rowsOf(o.widgets[0]!)[0]!.title).toBe("Wake Up Dead Man");
 			expect(o.text).toBe("Yes, I saw Wake Up Dead Man at AMC on Dec 1.");
 		}
 	});
@@ -180,14 +184,14 @@ describe("movies, film: have you seen it?", () => {
 	test("booked ahead, not seen yet: its booking's card", async () => {
 		const o = await run({ verb: "find", query: "avatar fire and ash" });
 		expect(o.text).toBe("Not yet, but I'm booked to see Avatar: Fire and Ash on Friday, Dec 18.");
-		expect(o.widgets.map((w) => [(w.data as { title: string }).title, (w.data as { film: string }).film, (w.data as { when: string }).when])).toEqual([["AMC · next", "Avatar: Fire and Ash", "upcoming"]]);
+		expect(o.widgets.map((w) => [frameOf(w).title, rowsOf(w)[0]!.title])).toEqual([["AMC · next", "Avatar: Fire and Ash"]]);
 		expect(data(o)).toMatchObject({ seen: null, booked: { name: "Avatar: Fire and Ash", date: "2026-12-18" } });
 		expect(grounded(o)).toEqual([]);
 	});
 	test("seen one film of a title and booked for another: both cards", async () => {
 		const o = await run({ verb: "find", query: "Avatar" });
 		expect(o.text).toBe("Yes, I saw Avatar: The Way of Water at AMC in Dec 2022, and I'm booked to see Avatar: Fire and Ash on Friday, Dec 18.");
-		expect(o.widgets.map((w) => (w.data as { title: string }).title)).toEqual(["AMC · seen", "AMC · next"]);
+		expect(o.widgets.map((w) => frameOf(w).title)).toEqual(["AMC · seen", "AMC · next"]);
 		expect(grounded(o)).toEqual([]);
 	});
 	test("no title: it asks which", async () => {

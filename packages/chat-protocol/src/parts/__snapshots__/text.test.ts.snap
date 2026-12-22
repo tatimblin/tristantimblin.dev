@@ -105,11 +105,11 @@ Jun 4 – Dec 16"
 ,
   },
   "film@1 full": {
-    "card": "AMC · seen: You Can See Everything (Sat, Nov 21, Drama): (https://www.imdb.com/title/tt45368240/)",
+    "card": "AMC · seen: You Can See Everything (Nov 21, 2026, Drama): (https://www.imdb.com/title/tt45368240/)",
     "old": "You Can See Everything: seen Saturday, November 21, 2026 (Drama)",
   },
   "film@1 minimal": {
-    "card": "AMC · next: A film whose name runs on long enough to be cut at forty columns: Part Two (Fri, Dec 18)",
+    "card": "AMC · next: A film whose name runs on long enough to be cut at forty columns: Part Two (Dec 18, 2026)",
     "old": "A film whose name runs on long enough to be cut at forty columns: Part Two: booked for Friday, December 18, 2026",
   },
   "list@1 codeProjects": {
