@@ -85,6 +85,11 @@ describe("observe", () => {
 		expect(v.session).toBe("AAAAAAAAAAAAAAAAAAAAAA");
 		expect(v.started && v.done).toBe(true);
 	});
+	test("a repeated widget id replaces the whole card, and a remove takes it off (show's swap)", () => {
+		const card = (id: string, parts: string[]): AskEvent => ({ type: "widget", id, kind: "card", v: 1, status: "ready", data: { title: id, parts: parts.map((type) => ({ type })) }, text: id });
+		const v = observe([{ type: "start", v: 2, id: "m1" }, card("w1", ["figure", "rows", "rows"]), card("w2", ["rows"]), card("w1", ["chart"]), { type: "remove", id: "w2" }, { type: "done" }], TODAY);
+		expect(v.widgets.map((w) => `${w.id} ${w.kind}`)).toEqual(["w1.1 chart"]);
+	});
 	test("an unknown tool or a bad input is unparsed, not dropped", () => {
 		const v = observe(answer({ tools: [["rides", { verb: "stats", metric: "miles", by: "total", month: "1999-13" }], ["nope", {}]] }), TODAY);
 		expect(v.tools.map((t) => t.input)).toEqual([null, null]);

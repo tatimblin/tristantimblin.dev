@@ -166,8 +166,10 @@ export function observe(events: AskEvent[], today: string): TurnView {
 		else if (e.type === "tool") {
 			const parsed = REGISTRY.call(e.name, e.args, today);
 			tools.set(e.id, { id: e.id, name: e.name, args: e.args, input: parsed?.input ?? null, state: e.state });
-		} else if (e.type === "widget") {
-			for (const view of widgetViews(e)) widgets.set(view.id, view);
+		} else if (e.type === "widget" || e.type === "remove") {
+			// A repeated id replaces the whole card; a remove takes it off.
+			for (const k of widgets.keys()) if (k === e.id || k.startsWith(`${e.id}.`)) widgets.delete(k);
+			if (e.type === "widget") for (const view of widgetViews(e)) widgets.set(view.id, view);
 		} else if (e.type === "limit") v.limit = { reason: e.reason, text: e.text };
 		else if (e.type === "error") v.errors.push(e.text);
 		else if (e.type === "note") v.notes.push(e.text);

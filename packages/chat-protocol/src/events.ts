@@ -17,6 +17,9 @@
 //   `widget`, `heading` and `suggest` replace it. An id belongs to
 //   the type that used it first. (`blocks.ts` is these rules
 //   as code, for any surface.)
+// - `remove` takes what an id drew off the screen (a card the model's
+//   `show` swapped for another). A client that doesn't know it skips it
+//   and keeps the card: the old answer, still right.
 // - Forward compatible: a client skips a line that isn't JSON, has a `type`
 //   it doesn't know, or doesn't fit its schema, and draws the rest. A widget
 //   whose `kind@v` it can't draw shows its `text`.
@@ -141,6 +144,10 @@ const BusyEvent = z.object({ type: z.literal("busy"), text: z.string() });
  *  conversation)". */
 const NoteEvent = z.object({ type: z.literal("note"), id: Id, text: z.string().check(z.minLength(1), z.maxLength(200)) });
 
+/** What `id` drew comes off the screen (a default card that the model's
+ *  `show` replaced: worker/src/core/offers.ts). */
+const RemoveEvent = z.object({ type: z.literal("remove"), id: Id });
+
 /** The end of one answer. */
 const DoneEvent = z.object({ type: z.literal("done") });
 
@@ -157,6 +164,7 @@ export const AskEvent = z.discriminatedUnion("type", [
 	SessionEvent,
 	BusyEvent,
 	NoteEvent,
+	RemoveEvent,
 	DoneEvent,
 ]);
 export type AskEvent = z.infer<typeof AskEvent>;

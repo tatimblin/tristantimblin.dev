@@ -94,14 +94,18 @@ export const newSessionId = () => b64url(crypto.getRandomValues(new Uint8Array(1
 /** `events` added to a turn's kept log, compacted as the page's reducer
  *  draws them (@whois/chat-protocol/blocks): a text delta joins its
  *  paragraph's first event; a tool line, card, heading,
- *  suggestion set or note with an id already kept replaces it in place.
+ *  suggestion set or note with an id already kept replaces it in place;
+ *  a remove takes what its id drew out.
  *  Drawn again, the log looks the same as the stream did. Mutates `log`. */
 export function compact(log: AskEvent[], events: readonly AskEvent[]): AskEvent[] {
 	for (const e of events) {
 		const id = e.type !== "error" && "id" in e ? e.id : undefined;
 		const at = id === undefined ? -1 : log.findIndex((k) => k.type !== "error" && "id" in k && k.id === id);
 		const prev = at >= 0 ? log[at]! : undefined;
-		if (!prev) log.push(e);
+		// A card taken off (show's swap): gone from the replay too.
+		if (e.type === "remove") {
+			if (prev) log.splice(at, 1);
+		} else if (!prev) log.push(e);
 		// An id belongs to the type that used it first (the page skips the other).
 		else if (prev.type !== e.type) continue;
 		else if (prev.type === "text" && e.type === "text") log[at] = { ...prev, delta: prev.delta + e.delta };
