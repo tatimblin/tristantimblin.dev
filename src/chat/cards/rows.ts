@@ -7,7 +7,9 @@
 // under the title a dim detail, then the row's line in a Blockquote, in
 // italics, the sentence after it lighter. Any other rows are a Readout:
 // the title (a link by the same rule), the value and a dim detail in the
-// columns of one grid, so the values line up; "none" when there are no rows.
+// columns of one grid, so the values line up, a row's `bar` a thin bar
+// under it (the Readout's; drawn in this form only); "none" when there are
+// no rows.
 // In the images form the picture takes the lead's column (40px, one size a
 // card, an empty slot where a row has none, so the titles line up; one
 // row's 128px), and the lead goes under the title with the detail.
@@ -92,7 +94,7 @@ function imageList(rows: Row[]) {
 }
 
 /** A lead column: a row has a lead, a line or a post, or every row is a title alone. */
-const led = (rows: Row[]) => rows.some((r) => r.lead || r.line || r.slug) || (rows.length > 0 && rows.every((r) => !r.value && !r.detail));
+export const led = (rows: Row[]) => rows.some((r) => r.lead || r.line || r.slug) || (rows.length > 0 && rows.every((r) => !r.value && !r.detail));
 
 export function rowsPart(p: RowsPart): Child[] {
 	// One row with no picture needs no empty slot to line up with: drawn dense.
@@ -104,7 +106,7 @@ export function rowsPart(p: RowsPart): Child[] {
 				: readout(
 						p.rows.map((r) => {
 							const href = safeHref(r.href);
-							return { label: r.title, value: r.value, detail: r.detail, href, newTab: !!href && !onSite(href) };
+							return { label: r.title, value: r.value, detail: r.detail, href, newTab: !!href && !onSite(href), bar: r.bar };
 						}),
 						{ empty: "none" },
 					);

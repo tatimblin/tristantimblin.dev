@@ -35,6 +35,23 @@
 	overflow-wrap: break-word;
 	color: var(--text-secondary);
 }
+/* A row's bar: a thin line beside its value, its share of the rest of
+ * the row (a zero still a pixel), in BarGraph's ink. Bars take a column of
+ * their own after the values, the details one after them, so every bar
+ * starts at one edge and the columns keep lining up. */
+.ds-readout:has(.ds-readout__bar) {
+	grid-template-columns: minmax(0, max-content) max-content minmax(var(--space-7), 1fr) auto;
+}
+.ds-readout:has(.ds-readout__bar) .ds-readout__detail {
+	grid-column: 4;
+}
+.ds-readout__bar {
+	grid-area: 1 / 3;
+	align-self: center;
+	inline-size: max(1px, calc(var(--readout-bar) * 100%));
+	block-size: 3px;
+	background: var(--text-secondary);
+}
 .ds-readout__row--empty {
 	display: block;
 	color: var(--text-secondary);

@@ -357,3 +357,12 @@ test("rows draw as entries with a lead, a line or a post, or titles alone; else 
 	expect(list({ title: "t", items: [{ label: "a" }] })).toBe("chat-entries");
 	expect(entries({ title: "t", rows: [{ title: "a", meta: "m" }] })).toBe("ds-readout ds-list-bare");
 });
+
+test("a row's bar: a thin bar under its row in the Readout, hidden from the tree; a row without one as it was", () => {
+	const els = (renderWidget(sent("card@1", VARIANTS["card@1"].topArtists)) as unknown as FakeElement).all();
+	const bars = els.filter((e) => e.getAttribute("class") === "ds-readout__bar");
+	expect(bars.map((e) => e.getAttribute("style"))).toEqual(["--readout-bar:1", "--readout-bar:0.88", "--readout-bar:0.51", "--readout-bar:0.27", "--readout-bar:0.15"]);
+	expect(bars.every((e) => e.getAttribute("aria-hidden") === "true")).toBe(true);
+	const plain = (renderWidget(sent("card@1", { title: "t", parts: [{ type: "rows", rows: [{ title: "a", value: "1" }] }] })) as unknown as FakeElement).all();
+	expect(plain.some((e) => e.getAttribute("class") === "ds-readout__bar")).toBe(false);
+});

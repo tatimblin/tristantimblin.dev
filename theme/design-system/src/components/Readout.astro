@@ -12,7 +12,9 @@
 //   ]} empty="none" />
 //
 // A row's label is a link when it has an `href`; its `newTab` opens it in a
-// new tab and says so. `empty` is the row shown when there are no items.
+// new tab and says so; its `bar` (0 to 1) draws a thin bar under it, that
+// share of the row's width, decoration (the value says it). `empty` is the
+// row shown when there are no items.
 //
 // The runtime twin is ../dom/readout.ts; tests/ds-dom.spec.ts holds them
 // together.
@@ -28,6 +30,8 @@ interface Item {
 	href?: string;
 	/** This row's link opens in a new tab, and says so. */
 	newTab?: boolean;
+	/** A thin bar under the row, this share (0 to 1) of its width. */
+	bar?: number;
 }
 
 interface Props {
@@ -57,6 +61,7 @@ const { items, empty, class: className, ...rest } = Astro.props;
 				{it.value && <span class="ds-readout__value">{it.value}</span>}
 				{it.detail && " "}
 				{it.detail && <span class="ds-readout__detail">{it.detail}</span>}
+				{it.bar !== undefined && <span class="ds-readout__bar" aria-hidden="true" style={`--readout-bar:${it.bar}`} />}
 			</li>
 		))
 	}

@@ -13,6 +13,8 @@ export interface ReadoutItem {
 	href?: string;
 	/** This row's link opens in a new tab, and says so. */
 	newTab?: boolean;
+	/** A thin bar under the row, this share (0 to 1) of its width. */
+	bar?: number;
 }
 
 export interface ReadoutProps extends Attrs {
@@ -33,6 +35,7 @@ export function readout(items: readonly ReadoutItem[], p: ReadoutProps = {}): HT
 			it.value ? h("span", { class: "ds-readout__value" }, it.value) : null,
 			it.detail ? " " : null,
 			it.detail ? h("span", { class: "ds-readout__detail" }, it.detail) : null,
+			it.bar !== undefined ? h("span", { class: "ds-readout__bar", "aria-hidden": "true", style: `--readout-bar:${it.bar}` }) : null,
 		),
 	);
 	if (!items.length && empty) rows.push(h("li", { class: "ds-readout__row ds-readout__row--empty" }, empty));
