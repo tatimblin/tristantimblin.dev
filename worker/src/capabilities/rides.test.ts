@@ -5,6 +5,7 @@ import { ungrounded } from "../ai/grounding";
 import { parseRides, type LogDay } from "@whois/domain/bike-rules";
 import { addDays, daysBetween } from "@whois/domain/time";
 import { offerBook } from "../core/offers";
+import { checkEvent } from "@whois/chat-protocol/events";
 import { memoryLoader, type Load, type RpcInput, type Source } from "../core/source";
 import { ridesOf, testLoader } from "../../test-support/data-stub";
 import { frameOf, partOf, rowsOf } from "../../test-support/cards";
@@ -432,6 +433,8 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 		const load = (<T>(s: Source<T>, i?: RpcInput) => (swap[`${s.name.split(".")[1]}${JSON.stringify(i ?? {})}`] ?? base)(s, i)) as Load;
 		const out = await REGISTRY.run(REGISTRY.call("rides", input, today)!, { load, today, ...(offering ? { offering } : {}) });
 		const o = REGISTRY.offered({ ...out, line: "c1" });
+		// Every offer is a widget the page reads.
+		for (const { widget: w } of o.others) checkEvent({ type: "widget", id: "w1", kind: w.kind, v: w.v, status: "ready", data: w.data, text: w.text });
 		const other = (key: string) => o.others.find((x) => x.key === key)?.widget;
 		return { out, o, keys: o.others.map((x) => x.key), calls: calls.map((c) => `${c.tool}${JSON.stringify(c.input)}`), months: other("months"), days: other("days") };
 	}
@@ -441,6 +444,9 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 		const rows = logOf("2025-11-22", "2026-12-12", () => true, range("2026-03-01", "2026-03-31"));
 		test("a line of the last 12 months, named bike, source rides; its ends said", async () => {
 			const { months } = await offers(LIFETIME, rows, "2026-12-12");
+			// A whole year: no caption at all (the year's figure names its days), and the card still fits card@1.
+			const whole = (await offers(LIFETIME, logOf("2025-11-22", "2026-12-12"), "2026-12-12")).months!;
+			expect(frameOf(whole).caption).toBeUndefined();
 			expect(frameOf(months!)).toMatchObject({ name: "bike", title: "bay wheels · miles by month" });
 			const chart = partOf(months!, "chart");
 			expect(chart).toMatchObject({ source: "rides", series: [{ label: "miles a month" }], ends: ["Jan 2026 · 62.0 mi", "Dec 1–12 · 24.0 mi"] });
