@@ -29,8 +29,7 @@
 // another, forgets the turns' numbering (shared.ts).
 
 import type { AskEvent } from "@whois/chat-protocol/events";
-import type { ThemeData } from "@whois/chat-protocol/cards/theme";
-import { widgetData } from "./cards";
+import { ThemeData } from "@whois/chat-protocol/cards/theme";
 import { AFTER_PARAM, SESSION_PARAM, parseSessionId, parseSessionMessage, type SessionTurn, type SessionView, type TurnMessage } from "@whois/chat-protocol/session";
 import { sameTheme, type Theme } from "@whois/chat-protocol/theme";
 import { applyTheme, mountTheme, setEditor, showSaved, showView, themeOnPage } from "./theme-page";
@@ -258,7 +257,8 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 		see(e) {
 			if (e.type === "session") join(e.session);
 			else if (e.type === "widget" && e.kind === "theme" && e.v === 2 && e.status === "ready") {
-				const d = widgetData<ThemeData>(e);
+				// Read by its own schema, not the card layer's (that loads later).
+				const d = ThemeData.safeParse(e.data).data;
 				if (d) {
 					// The answer's theme wins over an edit not yet kept.
 					pending = null;

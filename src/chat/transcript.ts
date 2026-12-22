@@ -23,7 +23,8 @@ import { cleanEvent } from "@whois/chat-protocol/sanitize";
 import { el, hiddenText, spokenText, type Act } from "./dom";
 import { sentences, toolLine, typingChunks } from "./format";
 import { renderHeading } from "./heading";
-import { renderWidget, widgetData } from "./cards";
+import { cardsFailed, cardsIn, DRAWN_KINDS, loadCards, type Layer } from "./card-layer";
+import { cardHeight } from "./card-size";
 import type { WidgetEvent } from "@whois/chat-protocol/events";
 import type { Frame } from "@whois/chat-protocol/parts/frame";
 import type { TrackPart } from "@whois/chat-protocol/parts/track";
@@ -44,7 +45,7 @@ export interface TranscriptOptions {
 
 /** A ready card's track part, with the card's title when the card is the
  *  track's alone; else null. */
-function trackOf(e: WidgetEvent): LiveTrack | null {
+function trackOf(e: WidgetEvent, widgetData: <T>(w: WidgetEvent) => T | null): LiveTrack | null {
 	const f = e.status === "ready" && e.kind === "card" && e.v === 1 ? widgetData<Frame>(e) : null;
 	const p = f?.parts.find((p): p is TrackPart => p.type === "track");
 	if (!p) return null;
@@ -137,6 +138,17 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 			answer.append(node);
 			changed();
 		};
+		/** A widget as DOM: its card, or (no layer: it couldn't load) its text. */
+		const card = (e: WidgetEvent, cards: Layer | null) => {
+			const node = cards ? cards.renderWidget(e, act) : el("p", e.status === "error" ? "chat-text chat-dim" : "chat-text", e.text);
+			if (e.status === "ready") said.set(node, e.text);
+			return node;
+		};
+		/** A drawn now playing part is kept live (live-track.ts). */
+		const watch = (e: WidgetEvent, node: HTMLElement, cards: Layer | null) => {
+			const track = cards && opts.track && node.classList.contains("chat-slot") ? trackOf(e, cards.widgetData) : null;
+			if (track) opts.track!(node, track);
+		};
 		const swap = (id: string, node: HTMLElement) => {
 			const old = nodes.get(id);
 			node.dataset.id = id;
@@ -181,17 +193,36 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					return;
 				}
 				case "widget": {
-					const node = renderWidget(e, act);
 					drawn = true;
-					if (e.status === "ready") said.set(node, e.text);
-					const track = opts.track && node.classList.contains("chat-slot") ? trackOf(e) : null;
-					if (!again) {
-						add(e.id, node);
-						if (track) opts.track!(node, track);
-						return;
+					const cards = cardsIn();
+					if (cards || cardsFailed() || e.status !== "ready" || !DRAWN_KINDS.has(`${e.kind}@${e.v}`)) {
+						// Failed: this one's text, and another try for the next.
+						if (!cards && cardsFailed()) void loadCards().catch(() => {});
+						const node = card(e, cards);
+						if (again) swap(e.id, node);
+						else add(e.id, node);
+						return watch(e, node, cards);
 					}
-					swap(e.id, node);
-					if (track) opts.track!(node, track);
+					// The card layer isn't in yet: a block of about the card's
+					// height holds its place, and the card takes it when the layer
+					// comes (in order: each waits in its own place). Nothing else
+					// in the answer waits for it.
+					const hold = el("div", "chat-slot chat-slot--held");
+					hold.setAttribute("aria-busy", "true");
+					hold.style.blockSize = `${cardHeight(e, answer.clientWidth)}px`;
+					said.set(hold, e.text);
+					if (again) swap(e.id, hold);
+					else add(e.id, hold);
+					const fill = (cards: Layer | null) => {
+						// Replaced, removed or reset meanwhile: the newer one stands.
+						// (Not isConnected: the chat may be off the page, kept
+						// behind the tray, page.ts.)
+						if (nodes.get(e.id) !== hold || hold.parentNode !== answer) return;
+						const node = card(e, cards);
+						swap(e.id, node);
+						watch(e, node, cards);
+					};
+					void loadCards().then(fill, () => fill(null));
 					return;
 				}
 				case "heading": {

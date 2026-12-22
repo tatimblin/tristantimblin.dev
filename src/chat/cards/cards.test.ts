@@ -5,6 +5,7 @@ import { parseEvent, type WidgetEvent } from "@whois/chat-protocol/events";
 import { upgradeWidget } from "@whois/chat-protocol/parts/upgrade";
 import { parseSessionMessage } from "@whois/chat-protocol/session";
 import { readMoments } from "../live-moments";
+import { DRAWN_KINDS } from "../card-layer";
 import { DRAWN, renderWidget } from "./index";
 
 /* Just enough of a document for the DS twins (h.ts): elements with
@@ -76,6 +77,8 @@ const raw = (key: string, data: unknown): WidgetEvent => {
 
 test("the page draws card@1, theme@2 and topics@1 alone, each read by its kind's schema", () => {
 	expect([...DRAWN.keys()].sort()).toEqual(["card@1", "theme@2", "topics@1"]);
+	// The kinds that wait for this layer, known before it's in.
+	expect([...DRAWN_KINDS].sort()).toEqual([...DRAWN.keys()].sort());
 	for (const [key, d] of DRAWN) expect(d.schema, key).toBe(CARDS.get(key)!.schema);
 	expect(DRAWN.get("card@1")!.read).toBe(CARDS.get("card@1")!.read);
 });
