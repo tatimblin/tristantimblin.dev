@@ -137,11 +137,17 @@ const OPENING = JSON.stringify(SUGGEST ?? null).replace(/</g, "\\u003c");
 			document.querySelector('meta[name="viewport"]')?.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, interactive-widget=resizes-content");
 	</script>
 	<script type="application/json" id="chat-opening" set:html={OPENING} />
+	<!-- The heading and the blurb wobble from the first paint: their element
+	     on its own, not waiting for the chat. -->
 	<script>
-		// Starts the chat on every arrival, and keeps it while a post is read
-		// from a quote card: src/chat/page.ts. The heading and the blurb wobble.
 		import "@whois/wobble-text";
-		import { boot } from "../chat/page";
-		boot();
+	</script>
+	<!-- The chat, after the shell's first paint: what's asked before it's in
+	     is held (src/chat/early.ts). It starts on every arrival, and is kept
+	     while a post is read from a quote card: src/chat/page.ts. -->
+	<script>
+		import { holdEarly, takeEarly } from "../chat/early";
+		holdEarly();
+		void import("../chat/page").then(({ boot }) => boot(takeEarly));
 	</script>
 </ChatLayout>

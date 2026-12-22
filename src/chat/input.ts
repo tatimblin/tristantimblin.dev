@@ -31,6 +31,9 @@ export interface PromptLine {
 	/** Puts `q` on the "next" line, as if typed while an answer ran, with
 	 *  its mark (a question waiting for someone else's turn). */
 	queue(q: string, mark?: string): void;
+	/** Asks `q` as if Entered at the line (early.ts's held question): the
+	 *  line clears if it still holds it. */
+	enter(q: string): void;
 	/** Focuses the line without scrolling to it. */
 	focus(): void;
 	readonly input: HTMLInputElement;
@@ -93,20 +96,25 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 		{ signal },
 	);
 
+	/** `raw` Entered: asked, or queued while an answer runs. */
+	const enter = (raw: string) => {
+		// No control, C1 or bidi characters in a question (a joiner is kept,
+		// for an emoji typed as a sequence: cleanLine leaves it).
+		const q = cleanLine(raw).trim();
+		if (!q) return;
+		if (state === "running") return setQueued(q, mark.textContent ?? NEXT);
+		past.push(q);
+		submit(q);
+	};
 	form.addEventListener(
 		"submit",
 		(e) => {
 			e.preventDefault();
 			if (state === "typing") return;
-			// No control, C1 or bidi characters in a question (a joiner is kept,
-			// for an emoji typed as a sequence: cleanLine leaves it).
-			const q = cleanLine(input.value).trim();
+			const raw = input.value;
 			input.value = "";
 			checkLimit();
-			if (!q) return;
-			if (state === "running") return setQueued(q, mark.textContent ?? NEXT);
-			past.push(q);
-			submit(q);
+			enter(raw);
 		},
 		{ signal },
 	);
@@ -154,6 +162,13 @@ export function promptLine(form: HTMLFormElement, input: HTMLInputElement, submi
 			setQueued(null);
 			past.push(q);
 			return q;
+		},
+		enter(q) {
+			if (input.value.trim() === q.trim()) {
+				input.value = "";
+				checkLimit();
+			}
+			enter(q);
 		},
 		focus() {
 			input.focus({ preventScroll: true });

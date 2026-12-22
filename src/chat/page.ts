@@ -20,6 +20,7 @@
 // seconds; aborting would lose the answer.
 
 import { start, type ChatElements } from "./client";
+import type { Early } from "./early";
 import { bootTray } from "./tray";
 import { isChat, sheetMove, watchSheetMoves, type SwapEvent } from "./sheet";
 
@@ -64,8 +65,10 @@ function elements(): ChatElements | null {
 	return scroller && log && form && input && suggestBar && status && opening ? { scroller, log, form, input, suggestBar, status, opening, art, lastLogin } : null;
 }
 
-/** Once per document: the listeners outlive every swap. */
-export function boot() {
+/** Once per document: the listeners outlive every swap. Loaded by a dynamic
+ *  import after the page's first paint (index.astro), so the page this
+ *  document arrived at may have loaded already: it starts the chat at once. */
+export function boot(takeEarly: () => Early | null) {
 	const w = window as unknown as { __chatPage?: true };
 	if (w.__chatPage) return;
 	w.__chatPage = true;
@@ -73,7 +76,7 @@ export function boot() {
 	// The open tray's ways closed, bound now, before it first comes up.
 	bootTray();
 
-	document.addEventListener("astro:page-load", () => {
+	const arrive = () => {
 		if (!isChat(location.pathname)) return;
 		const back = restoring;
 		restoring = null;
@@ -83,8 +86,10 @@ export function boot() {
 			return;
 		}
 		const els = elements();
-		if (els && !running) running = start(els);
-	});
+		if (els && !running) running = start({ ...els, early: takeEarly() });
+	};
+	document.addEventListener("astro:page-load", arrive);
+	arrive();
 
 	document.addEventListener("astro:before-swap", (e) => {
 		const ev = e as SwapEvent;

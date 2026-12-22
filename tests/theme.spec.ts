@@ -38,7 +38,7 @@ async function openChat(page: Page) {
 	await page.route(SSE, (route) => route.abort());
 	await page.addInitScript((u) => ((window as { __chatAskUrl?: string }).__chatAskUrl = u), ASK);
 	await page.goto("/");
-	await expect(page.getByRole("navigation", { name: "Suggested questions" }).getByRole("button").first()).toBeVisible({ timeout: 15_000 });
+	await expect(page.locator("#chat-form")).toHaveAttribute("data-ready", "", { timeout: 15_000 });
 }
 async function ask(page: Page, q: string) {
 	const box = page.getByRole("textbox", { name: "Ask Tristan a question" });

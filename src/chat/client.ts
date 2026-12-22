@@ -32,6 +32,7 @@ import { ASKER, shared } from "./shared";
 import { statusLine } from "./status";
 import { ghost } from "./ghost";
 import { actionControl, el, onAction } from "./dom";
+import type { Early } from "./early";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
 import { transcript } from "./transcript";
@@ -83,6 +84,9 @@ export interface ChatElements {
 	art?: HTMLElement | null;
 	/** Where the login banner's date goes. */
 	lastLogin?: HTMLElement | null;
+	/** What the page's shell was asked before the client was in (early.ts):
+	 *  asked once, as soon as the chat starts. */
+	early?: Early | null;
 }
 
 /** Under automation (navigator.webdriver) the page opens no stream and posts
@@ -128,7 +132,7 @@ export function lastLoginText(now: Date): string {
 
 /** Starts the chat in the page's elements. Returns a function that tears it
  *  down, for when the page is swapped away. */
-export async function start({ scroller, log, form, input, suggestBar, status, opening, art, lastLogin }: ChatElements): Promise<() => void> {
+export async function start({ scroller, log, form, input, suggestBar, status, opening, art, lastLogin, early }: ChatElements): Promise<() => void> {
 	let stopped = false;
 	const isStopped = () => stopped;
 	const abort = new AbortController();
@@ -325,6 +329,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		if (stopped) return;
 		stopped = true;
 		abort.abort();
+		delete form.dataset.ready;
 		suggestBar.replaceChildren();
 		delete suggestBar.dataset.key;
 		announce.now("");
@@ -386,5 +391,12 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		},
 		{ signal },
 	);
+	form.dataset.ready = "";
+	// What was asked before the client was in, once.
+	if (early && "q" in early) line.enter(early.q);
+	else if (early && first) {
+		const item = first.items[[...suggestBar.children].indexOf(early.chip)];
+		if (item) act(item.action, early.pointer ? early.chip : undefined);
+	}
 	return stop;
 }
