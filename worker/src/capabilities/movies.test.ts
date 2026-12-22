@@ -3,7 +3,7 @@ import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
 import { memoryLoader } from "../core/source";
 import { filmCard } from "./movies";
-import { testLoader } from "../../test-support/data-stub";
+import { dataStub, testLoader } from "../../test-support/data-stub";
 import { frameOf, rowsOf } from "../../test-support/cards";
 
 const TODAY = "2026-12-12";
@@ -53,6 +53,23 @@ describe("movies", () => {
 			},
 			text: "AMC · next: Avatar: Fire and Ash (Dec 18, 2026, Sci-Fi): (https://www.imdb.com/title/tt1757678/)",
 		});
+		expect(grounded(o)).toEqual([]);
+	});
+	test("next, several booked: every booking the model reads, a row each on one card, the soonest first", async () => {
+		const film = (name: string, date: string, day: string) => ({ name, date, day, genre: "Drama", imdb: null, poster: `https://image.tmdb.org/t/p/w185/${day}.jpg` });
+		const films = [film("Hamnet", "2026-12-18", "Friday"), film("Marty Supreme", "2026-12-25", "Friday"), film("Sentimental Value", "2027-01-02", "Saturday")];
+		const base = dataStub(TODAY);
+		const rpc = { call: async (source: string, tool: string, input?: Record<string, unknown>) => (source === "amc" && tool === "upcoming" ? { films } : base.call(source, tool, input)) };
+		const o = await REGISTRY.run(REGISTRY.call("movies", { verb: "now" }, TODAY)!, { load: memoryLoader(() => "", { rpc }), today: TODAY });
+		expect(o.text).toBe("I'm booked to see Hamnet on Friday, Dec 18 next.");
+		expect(JSON.parse(o.content).data.films.map((f: { name: string }) => f.name)).toEqual(["Hamnet", "Marty Supreme", "Sentimental Value"]);
+		expect(o.widgets).toHaveLength(1);
+		expect(frameOf(o.widgets[0]!)).toMatchObject({ title: "AMC · next", parts: [{ form: "images" }] });
+		expect(rowsOf(o.widgets[0]!).map((r) => [r.title, r.lead])).toEqual([
+			["Hamnet", "Dec 18, 2026"],
+			["Marty Supreme", "Dec 25, 2026"],
+			["Sentimental Value", "Jan 2, 2027"],
+		]);
 		expect(grounded(o)).toEqual([]);
 	});
 	test("recent: the latest three, newest first, a row each on one card; no theatre anywhere", async () => {

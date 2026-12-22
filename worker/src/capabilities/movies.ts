@@ -1,12 +1,13 @@
 // The films Tristan sees with his AMC A-List: what he's booked to see next,
 // what he's seen lately, and whether he's seen one film ("have you seen
 // Dune?"), as rows with their posters (card@1): the films seen lately one
-// card, the next booking and a film looked up one large poster. Only the films
-// themselves: no counts by genre or favourites, no theatre (the homepage
-// card shows none). The Data Worker answers (sources/amc.ts amcUpcoming,
-// amcRecent and amcFilm); filmCard below is the one place its films become
-// the data a row is made of (filmsCard makes the card). The log is his AMC visits only: a film not in it is one he
-// hasn't seen at the theater, never one he's never seen.
+// card, the bookings another (one film's poster large, as a film looked
+// up). Only the films themselves: no counts by genre or favourites, no
+// theatre (the homepage card shows none). The Data Worker answers
+// (sources/amc.ts amcUpcoming, amcRecent and amcFilm); filmCard below is
+// the one place its films become the data a row is made of (filmsCard
+// makes the card). The log is his AMC visits only: a film not in it is one
+// he hasn't seen at the theater, never one he's never seen.
 
 import { askedBy, defineCapability, none, VERB_INPUT, type None, type ToolContext, type VerbCall } from "../core/capability";
 import { longDate, monthYear, shortDate } from "@whois/chat-protocol/format";
@@ -89,7 +90,7 @@ function moviesText(r: Exclude<MoviesResult, None> | null): string {
 	}
 	// Never empty: an empty answer is none.
 	const [first, ...rest] = r.films as [FilmCard, ...FilmCard[]];
-	// The next booking (its card shows it alone) or the last film seen (its card shows them all) is the answer.
+	// The card shows every film: the next or the last is the answer.
 	if (r.when === "next") return `I'm booked to see ${on(first)}${rest.length ? " next" : ""}.`;
 	return `The last movie I saw was ${on(first)}.`;
 }
@@ -223,8 +224,8 @@ export const movies = defineCapability({
 			const seen = r.seen ? [filmsCard(r.seen.times === 1 ? "AMC · seen" : `AMC · seen ${timesWord(r.seen.times)}`, [r.seen.film])] : [];
 			return [...seen, ...(r.booked ? [filmsCard("AMC · next", [r.booked])] : [])];
 		}
-		// The next booking alone; the films seen lately together.
-		return r.when === "next" ? filmsCard("AMC · next", r.films.slice(0, 1)) : filmsCard("AMC · seen", r.films);
+		// Every film the answer read, one card: one booking's poster large.
+		return filmsCard(r.when === "next" ? "AMC · next" : "AMC · seen", r.films);
 	},
 	suggestions: [{ id: "movies.next", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
 	templates: [{ id: "movies.ask", parse: askedBy(QUESTIONS) }],
