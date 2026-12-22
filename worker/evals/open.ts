@@ -9,6 +9,8 @@
 //   max: blocks before it's over-showing.
 // - figure: the question asks for a figure, so saying the card's number is
 //   the answer, not a restatement.
+// - bestIfSaid: blocks that lead best only when the reply states their
+//   figure (the block's figure part, as it displays).
 
 export interface OpenCase {
 	id: string;
@@ -19,10 +21,11 @@ export interface OpenCase {
 	ok: string[];
 	max: number;
 	figure?: boolean;
+	bestIfSaid?: string[];
 }
 
 export const OPEN: OpenCase[] = [
-	{ id: "bike-year", type: "single", q: "how far have I biked this year?", card: true, best: ["rides.total", "rides.month"], ok: ["rides.week"], max: 1, figure: true },
+	{ id: "bike-year", type: "single", q: "how far have I biked this year?", card: true, best: ["rides.total", "rides.month"], ok: ["rides.week"], max: 1, figure: true, bestIfSaid: ["rides.months"] },
 	{ id: "bench", type: "single", q: "what's your bench press max?", card: true, best: ["lifting.lift"], ok: ["lifting.progress"], max: 1, figure: true },
 	{ id: "readers-month", type: "single", q: "how many people read your site this month?", card: true, best: ["readers.count"], ok: ["readers.trend"], max: 1, figure: true },
 	{ id: "top-artist", type: "single", q: "who's your top artist this year?", card: true, best: ["music.top_artists"], ok: ["music.wrapped"], max: 1 },
