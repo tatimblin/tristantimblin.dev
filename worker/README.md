@@ -249,7 +249,7 @@ type (hotels, books):
 The card needs no change: a kind with something a row can't show (a cover
 image, a stay's dates) is a new field on `EntryRow`
 (`packages/chat-protocol/src/cards/entries.ts`), drawn in
-`src/chat/cards/entries.ts` and its twin in `src/pages/design-system.astro`.
+`src/chat/cards/rows.ts` and its twin in `src/pages/design-system.astro`.
 
 ## Who answers what
 
