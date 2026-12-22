@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { stat, type StatData } from "./cards/stat";
-import { checkEvent, decodeEvents, encodeEvent, ids, parseEvent, widgetData, type AskEvent } from "./events";
+import { CARDS } from "./cards";
+import { checkEvent, decodeEvents, encodeEvent, ids, parseEvent, readWith, type AskEvent } from "./events";
 
 /** A stream that sends these chunks, as a body would arrive. */
 const body = (...chunks: string[]) =>
@@ -104,12 +105,12 @@ describe("checkEvent, the server's side", () => {
 	});
 });
 
-test("widgetData reads a known kind's data, or null", () => {
+test("readWith reads a kind's data as the kinds given read it, or null", () => {
 	const w = EVERY[3] as Extract<AskEvent, { type: "widget" }>;
-	expect(widgetData<StatData>(w)).toEqual(STAT);
-	expect(widgetData({ ...w, data: { nope: 1 } })).toBeNull();
-	expect(widgetData({ ...w, kind: "media" })).toBeNull();
-	expect(widgetData({ ...w, v: 2 })).toBeNull();
+	expect(readWith<StatData>(CARDS, w)).toEqual(STAT);
+	expect(readWith(CARDS, { ...w, data: { nope: 1 } })).toBeNull();
+	expect(readWith(CARDS, { ...w, kind: "media" })).toBeNull();
+	expect(readWith(CARDS, { ...w, v: 2 })).toBeNull();
 });
 
 test("ids count per prefix, per stream", () => {

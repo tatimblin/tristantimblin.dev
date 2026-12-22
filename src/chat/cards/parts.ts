@@ -23,6 +23,6 @@ export function drawPart(p: Part, beside: boolean): Child[] {
 		case "body":
 			return bodyPart(p);
 		case "track":
-			return trackPart(p);
+			return [trackPart(p)];
 	}
 }

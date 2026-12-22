@@ -78,7 +78,7 @@ const rank = (i: number) => String(i + 1).padStart(2, "0");
 
 /** The two ranked lists as the card draws them (Readout rows): "01 Mitski",
  *  its plays, and a song's artist as the detail. */
-export function wrappedLists(d: WrappedData): { label: string; rows: { label: string; value: string; detail?: string }[] }[] {
+export function wrappedLists(d: Pick<WrappedData, "artists" | "tracks">): { label: string; rows: { label: string; value: string; detail?: string }[] }[] {
 	const plays = (n: number) => `${n} play${n === 1 ? "" : "s"}`;
 	return [
 		{ label: "top artists", rows: d.artists.map((r, i) => ({ label: `${rank(i)} ${r.name}`, value: plays(r.plays) })) },
@@ -87,7 +87,7 @@ export function wrappedLists(d: WrappedData): { label: string; rows: { label: st
 }
 
 /** The lines under the lists: the top album, the late-night share. */
-export const wrappedLines = (d: WrappedData): string[] => [
+export const wrappedLines = (d: Pick<WrappedData, "album" | "lateNight">): string[] => [
 	...(d.album ? [`top album: ${rankedName(d.album)}`] : []),
 	...(d.lateNight !== undefined ? [lateNightLine(d.lateNight)] : []),
 ];

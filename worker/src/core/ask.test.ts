@@ -90,10 +90,10 @@ describe("ask", () => {
 			type: "widget",
 			id: "w1",
 			tool: "c1",
-			kind: "stat",
+			kind: "card",
 			v: 1,
 			status: "ready",
-			data: { name: "bike", value: 552.3, display: "552.3", unit: "mi", title: "bay wheels · lifetime" },
+			data: { name: "bike", title: "bay wheels · lifetime", parts: [{ type: "figure", source: "rides", value: 552.3, display: "552.3", unit: "mi" }] },
 		});
 		expect((ev[3] as { text: string }).text).toBe(
 			"bay wheels · lifetime: 552.3 mi (12.3 mi in the last 7 days). rides: 125, average: 9.1 mph",
@@ -111,11 +111,11 @@ describe("ask", () => {
 			"From November 1, 2026, when my log starts, to the end of November 2026 I rode 40.0 miles over 20 rides.",
 		);
 		expect(widgetOf(ev)).toMatchObject({
-			kind: "stat",
-			data: { name: "bike", title: "bay wheels · November 2026", display: "40.0", unit: "mi", items: [{ label: "rides", value: "20" }] },
+			kind: "card",
+			data: { name: "bike", title: "bay wheels · November 2026", parts: [{ display: "40.0", unit: "mi", stats: [{ label: "rides", value: "20" }] }] },
 		});
 		// The month's rides only: the last 7 days belong to the lifetime view.
-		expect((widgetOf(ev) as { data: { items?: unknown[] } }).data.items).toHaveLength(1);
+		expect((widgetOf(ev) as { data: { parts: { stats?: unknown[] }[] } }).data.parts[0]!.stats).toHaveLength(1);
 	});
 	test("a month before the log", async () => {
 		const ev = await all(ask("rides in may", src(), withModel(picks({ name: "rides", input: { verb: "stats", metric: "miles", by: "total", month: "2026-05" } }))));
@@ -126,8 +126,8 @@ describe("ask", () => {
 		let ev = await all(ask("what are you listening to?", src(np), TODAY));
 		expect(wordsOf(ev)).toBe("Right now I'm listening to New Slang by The Shins, my 42nd play of it.");
 		expect(widgetOf(ev)).toMatchObject({
-			kind: "track",
-			data: { name: "spotify", track: "New Slang", title: "spotify · now playing", href: "https://open.spotify.com/track/x" },
+			kind: "card",
+			data: { name: "spotify", title: "spotify · now playing", parts: [{ type: "track", track: "New Slang", href: "https://open.spotify.com/track/x" }] },
 			text: "spotify · now playing: New Slang (The Shins). 42nd play · first heard Mar 2025 · #1 artist in 2026",
 		});
 		ev = await all(ask("what are you listening to?", src({ ...np, playing: false }), TODAY));

@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     "./blocks": "./src/blocks.ts",
     "./cards": "./src/cards/index.ts",

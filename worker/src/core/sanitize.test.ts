@@ -175,7 +175,7 @@ describe("end to end: a hostile track name", () => {
 		const text = raw.find((e) => e.type === "text");
 		expect(text).toMatchObject({ delta: "Right now I'm listening to evil 54 Track by Artist." });
 		const w = raw.find((e) => e.type === "widget");
-		expect(w).toMatchObject({ data: { track: "evil 54 Track", artists: "Artist", album: "Album" } });
+		expect(w).toMatchObject({ data: { parts: [{ track: "evil 54 Track", artists: "Artist", album: "Album" }] } });
 	});
 
 	test("the model reads clean data, and the reply check sees the same numbers", async () => {

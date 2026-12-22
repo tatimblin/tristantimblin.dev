@@ -93,8 +93,10 @@ repository variable, read at build).
   (`worker/src/sources/<s>.ts`), the Spotify feed, or the posts index.
 - **Adding things:** a capability and its source — `worker/README.md` "Adding
   a source"; a card kind — the comment at the top of
-  `packages/chat-protocol/src/cards/define.ts`. A kind with no styled renderer
-  in `src/chat/cards` (`STYLED`) is drawn as a skeleton.
+  `packages/chat-protocol/src/cards/define.ts`. The page draws only card@1
+  (a frame of parts), theme@2 and topics@1 (`DRAWN` in `src/chat/cards`);
+  any other kind shows its `text`. The Worker sends a kept old kind
+  (a session's, a moment's) upgraded to card@1.
 - **Evals** (`worker/evals/`, a golden set graded by code) run against a real
   Worker with the model on, or for free on the stub brain. CI runs them
   (`chat-evals.yml`) only when the variable `CHAT_EVALS` is `true` (off for

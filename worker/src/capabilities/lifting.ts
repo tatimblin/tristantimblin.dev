@@ -1,18 +1,22 @@
 // Tristan's lifting, from his Hevy log through the Data Worker's hevy tools
 // (src/sources/hevy.ts): five views, each the model's verb call.
 //
-//   lately    stats workouts by day: how the gym is going and how consistent, the homepage's figure and the last 4 weeks (body@1, calendar@1)
-//   today     now: today's workout once saved, else that weekday's usual (body@1)
-//   session   list newest: one workout, the muscle figure lit, its title, time and any new best (body@1)
-//   focus     stats focus by group or region: what he trains (list@1)
-//   progress  find: an exercise's estimated max (body@1); stats e1rm by week: his main lifts' (series@1)
+//   lately    stats workouts by day: how the gym is going and how consistent, the homepage's figure and the last 4 weeks (two cards: the body, a grid beside its stats)
+//   today     now: today's workout once saved, else that weekday's usual (the body)
+//   session   list newest: one workout, the muscle figure lit, its title, time and any new best (the body)
+//   focus     stats focus by group or region: what he trains (rows)
+//   progress  find: an exercise's estimated max (the body over its line); stats e1rm by week: his main lifts' (a chart)
+//
+// Each a card@1; the body is a special part, the figure with its side column.
 //
 // The words are one short takeaway that leaves the figures to the card;
 // captions are dates only. Never clock times or ids.
 
-import { body, calendar, list, series } from "@whois/chat-protocol/cards";
-import type { BodyData } from "@whois/chat-protocol/cards/body";
+import { card } from "@whois/chat-protocol/cards";
+import { lineEnds, type BodyData } from "@whois/chat-protocol/cards/body";
 import type { DayState } from "@whois/chat-protocol/cards/calendar";
+import type { BodyPart } from "@whois/chat-protocol/parts/body";
+import type { Frame } from "@whois/chat-protocol/parts/frame";
 import { count, listOf, shortDate } from "@whois/chat-protocol/format";
 import { isPlanned, PLAN, weekdayOf } from "@whois/domain/hevy";
 import { groupName } from "@whois/domain/hevy-figure";
@@ -274,37 +278,48 @@ const workoutFigure = (s: Session, hot: string) => {
 /** " · leg day": a workout's title in a card's. */
 const titled = (s: Session) => (s.title ? ` · ${s.title.toLowerCase()}` : "");
 
+/** A card of the body: the muscle figure and its side column, then any part under it. */
+const bodyCard = (title: string, b: Omit<BodyPart, "type" | "source">, caption: string, ...under: Frame["parts"]) =>
+	card.make({ name: "hevy", title, parts: [{ type: "body", source: "lifting", ...b }, ...under], caption });
+
 export function liftingWidget(r: LiftingResult) {
 	switch (r.view) {
 		case "focus":
-			return list.make({
+			return card.make({
 				name: "hevy",
 				title: r.by === "region" ? `gym · by region, last ${r.days} days` : `gym · last ${r.days} days`,
-				items: [
-					...r.rows.map((x) => ({ label: x.name, value: `${x.percent}%`, detail: `${oneDecimal(x.sets)} sets` })),
-					...(r.lightest ? [{ label: `lightest: ${r.lightest.name}`, value: `${r.lightest.percent}%`, detail: `${oneDecimal(r.lightest.sets)} sets` }] : []),
+				parts: [
+					{
+						type: "rows",
+						source: "lifting",
+						rows: [
+							...r.rows.map((x) => ({ title: x.name, value: `${x.percent}%`, detail: `${oneDecimal(x.sets)} sets` })),
+							...(r.lightest ? [{ title: `lightest: ${r.lightest.name}`, value: `${r.lightest.percent}%`, detail: `${oneDecimal(r.lightest.sets)} sets` }] : []),
+						],
+					},
 				],
 				caption: span(r.from, r.through),
 			});
 		case "session": {
 			const { s } = r;
 			const fig = workoutFigure(s, "worked");
-			return body.make({
-				name: "hevy",
+			return bodyCard(
 				// "gym · today · leg day", "gym · saturday", "gym · dec 3".
-				title: `gym · ${dayWord(s.day, r.today).toLowerCase()}${titled(s)}`,
-				groups: fig.groups,
-				legend: [...fig.legend, ...(s.best ? [{ label: "new best", value: `${liftName(s.best.name).label} ${s.best.max} lb`, hot: true }] : [])],
-				...(s.volume ? { headline: { display: count(s.volume), unit: "lb lifted" } } : {}),
-				stats: [{ label: "work sets", display: String(s.workSets) }, ...(s.minutes ? [{ label: "time", display: `${s.minutes} min` }] : [])],
-				...(s.endedMinutesAgo !== null ? { live: { endedMinutesAgo: Math.min(59, s.endedMinutesAgo) } } : {}),
-				caption: shortDate(s.day),
-			});
+				`gym · ${dayWord(s.day, r.today).toLowerCase()}${titled(s)}`,
+				{
+					groups: fig.groups,
+					legend: [...fig.legend, ...(s.best ? [{ label: "new best", value: `${liftName(s.best.name).label} ${s.best.max} lb`, hot: true }] : [])],
+					...(s.volume ? { headline: { display: count(s.volume), unit: "lb lifted" } } : {}),
+					stats: [{ label: "work sets", display: String(s.workSets) }, ...(s.minutes ? [{ label: "time", display: `${s.minutes} min` }] : [])],
+					...(s.endedMinutesAgo !== null ? { live: { endedMinutesAgo: Math.min(59, s.endedMinutesAgo) } } : {}),
+				},
+				shortDate(s.day),
+			);
 		}
 		case "usual": {
 			// His usual for the weekday, not done: "usually" over its muscles, its date under.
 			const fig = workoutFigure(r.s, "usually");
-			return body.make({ name: "hevy", title: `gym · ${dayName(r.s).toLowerCase()}s${titled(r.s)}`, ...fig, caption: shortDate(r.s.day) });
+			return bodyCard(`gym · ${dayName(r.s).toLowerCase()}s${titled(r.s)}`, fig, shortDate(r.s.day));
 		}
 		case "lately": {
 			const { l } = r;
@@ -312,31 +327,42 @@ export function liftingWidget(r: LiftingResult) {
 			const dates = span(l.days[0]?.day ?? l.through, l.through);
 			return [
 				// The figure says what's been worked; beside it only news: a new best.
-				body.make({
-					name: "hevy",
-					title: "gym · worked lately",
-					groups: l.groups,
-					...(l.record
-						? {
-								headline: { display: String(l.record.max), unit: "lb" },
-								legend: [{ label: "new best", value: `${liftName(l.record.name).label} · ${shortDate(l.record.day)}`, hot: true }],
-							}
-						: {}),
-					caption: shortDate(l.through),
-				}),
+				bodyCard(
+					"gym · worked lately",
+					{
+						groups: l.groups,
+						...(l.record
+							? {
+									headline: { display: String(l.record.max), unit: "lb" },
+									legend: [{ label: "new best", value: `${liftName(l.record.name).label} · ${shortDate(l.record.day)}`, hot: true }],
+								}
+							: {}),
+					},
+					shortDate(l.through),
+				),
 				...(rows.length
 					? [
-							calendar.make({
+							card.make({
 								name: "hevy",
 								title: `gym · last ${rows.length} weeks`,
-								rows,
-								legend: [
-									{ state: "on", label: "trained" },
-									{ state: "miss", label: "missed" },
-								],
-								stats: [
-									{ label: "planned days", display: `${l.plannedDaysHit}/${l.plannedDays}` },
-									{ label: "weeks on plan", display: String(l.weeksOnPlan) },
+								parts: [
+									{
+										type: "grid",
+										source: "lifting",
+										rows,
+										legend: [
+											{ state: "on", label: "trained" },
+											{ state: "miss", label: "missed" },
+										],
+									},
+									{
+										type: "figure",
+										source: "lifting",
+										stats: [
+											{ label: "planned days", value: `${l.plannedDaysHit}/${l.plannedDays}` },
+											{ label: "weeks on plan", value: String(l.weeksOnPlan) },
+										],
+									},
 								],
 								caption: dates,
 							}),
@@ -349,31 +375,40 @@ export function liftingWidget(r: LiftingResult) {
 				const e = r.one;
 				const first = e.weeks[0]!;
 				const last = e.weeks.at(-1)!;
-				return body.make({
-					name: "hevy",
-					title: `gym · ${liftName(e.name).label}`,
-					groups: [{ group: e.primary, level: 1 as const }, ...e.secondary.filter((g) => g !== e.primary).map((group) => ({ group, level: 0.55 as const }))].filter((g) =>
-						/^[a-z][a-z_]*$/.test(g.group),
-					),
-					headline: { display: String(peak(e)), unit: "lb" },
-					stats: [{ label: "best set", display: `${e.best.weight} × ${e.best.reps}` }, ...(e.weeks.length > 1 ? [{ label: `since ${shortDate(e.weeks[0]!.from)}`, display: gainWords(e.gain) }] : [])],
-					line: { points: e.weeks.map((w) => ({ x: w.from, y: w.max })), from: String(first.max), to: String(last.max) },
-					caption: span(first.from, r.through),
-				});
+				const title = `gym · ${liftName(e.name).label}`;
+				const points = e.weeks.map((w) => ({ x: w.from, y: w.max }));
+				// The max by week, wide under the figure, its ends labelled.
+				return bodyCard(
+					title,
+					{
+						groups: [{ group: e.primary, level: 1 as const }, ...e.secondary.filter((g) => g !== e.primary).map((group) => ({ group, level: 0.55 as const }))].filter((g) =>
+							/^[a-z][a-z_]*$/.test(g.group),
+						),
+						headline: { display: String(peak(e)), unit: "lb" },
+						stats: [{ label: "best set", display: `${e.best.weight} × ${e.best.reps}` }, ...(e.weeks.length > 1 ? [{ label: `since ${shortDate(e.weeks[0]!.from)}`, display: gainWords(e.gain) }] : [])],
+					},
+					span(first.from, r.through),
+					{ type: "chart", source: "lifting", series: [{ label: title, points }], ends: lineEnds({ points, from: String(first.max), to: String(last.max) }) },
+				);
 			}
-			return series.make({
+			return card.make({
 				name: "hevy",
 				title: `gym · lifts, ${WINDOW}`,
-				series: r.exercises.map((e) => {
-					const n = liftName(e.name);
-					return {
-						label: n.label,
-						...(n.sub ? { sub: n.sub } : {}),
-						points: e.weeks.map((w) => ({ x: w.from, y: w.max })),
-						...(e.weeks.length > 1 ? { gain: { display: gainWords(e.gain), from: String(e.weeks[0]!.max), to: String(e.weeks.at(-1)!.max) } } : {}),
-					};
-				}),
-				mode: "line",
+				parts: [
+					{
+						type: "chart",
+						source: "lifting",
+						series: r.exercises.map((e) => {
+							const n = liftName(e.name);
+							return {
+								label: n.label,
+								...(n.sub ? { sub: n.sub } : {}),
+								points: e.weeks.map((w) => ({ x: w.from, y: w.max })),
+								...(e.weeks.length > 1 ? { gain: { display: gainWords(e.gain), from: String(e.weeks[0]!.max), to: String(e.weeks.at(-1)!.max) } } : {}),
+							};
+						}),
+					},
+				],
 				caption: span(r.from, r.through),
 			});
 		}

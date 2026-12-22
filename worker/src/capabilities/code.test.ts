@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CARDS, type Widget } from "@whois/chat-protocol/cards";
+import { frameOf, partOf, rowsOf } from "../../test-support/cards";
 import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
 import { memoryLoader } from "../core/source";
@@ -41,43 +42,43 @@ function expectUnreachable(o: Awaited<ReturnType<typeof run>>) {
 const grounded = (o: Awaited<ReturnType<typeof run>>) => ungrounded(o.text, [...o.facts, ...o.widgets.map((w) => w.text)]);
 
 describe("code", () => {
-	test("this week, partial: contributions so far, the busiest day, a tally card", async () => {
+	test("this week, partial: contributions so far, the busiest day, a figure", async () => {
 		// Saturday Dec 12, 2026: the nightly read has today, barely begun.
 		const o = await run({ verb: "stats", metric: "contributions", by: "total", period: "this_week" });
 		expect(o.ok).toBe(true);
 		expect(o.text).toBe("This week, through Dec 12, I've made 15 contributions.");
 		const w = o.widgets[0]!;
-		expect(w.kind).toBe("tally");
-		expect(w.data).toMatchObject({
-			name: "github",
-			title: "GitHub · this week",
+		expect(frameOf(w)).toMatchObject({ name: "github", title: "GitHub · this week" });
+		expect(partOf(w, "figure")).toMatchObject({
+			source: "code",
 			value: 15,
+			unit: "contributions",
 			window: { from: "2026-12-07", to: "2026-12-13", through: "2026-12-12", partial: true, rolling: false },
-			items: [
+			stats: [
 				{ label: "active days", value: "5" },
 				{ label: "busiest day", value: "Dec 7 (5)" },
 			],
 		});
-		expect(w.data).not.toHaveProperty("compare");
+		expect(partOf(w, "figure")).not.toHaveProperty("compare");
 		expect(grounded(o)).toEqual([]);
 	});
 	test("on Sunday this week isn't over: today is only the nightly read's first hours", async () => {
 		const o = await run({ verb: "stats", metric: "contributions", by: "total", period: "this_week" }, "2026-12-13");
 		expect(o.text).toBe("This week, through Dec 13, I've made 15 contributions.");
-		expect(o.widgets[0]!.data).toMatchObject({ window: { through: "2026-12-13", partial: true } });
+		expect(partOf(o.widgets[0]!, "figure")).toMatchObject({ window: { through: "2026-12-13", partial: true } });
 	});
 	test("last week, whole: active days, the difference of two sums", async () => {
 		const calls: { source: string; tool: string; input: Record<string, unknown> }[] = [];
 		const call = REGISTRY.call("code", { verb: "stats", metric: "active_days", by: "total", period: "last_week" }, "2026-12-12")!;
 		const o = await REGISTRY.run(call, { load: testLoader({ today: "2026-12-12", calls }), today: "2026-12-12" });
 		expect(o.text).toBe("Last week (Nov 30 – Dec 6), I was active on 5 days.");
-		expect(o.widgets[0]!.data).toMatchObject({ title: "GitHub · last week", value: 5, window: { partial: false, through: "2026-12-06" } });
+		expect(frameOf(o.widgets[0]!)).toMatchObject({ title: "GitHub · last week", parts: [{ value: 5, window: { partial: false, through: "2026-12-06" } }] });
 		expect(calls.map((c) => c.input.days)).toEqual([1, 13, 6]);
 		expect(grounded(o)).toEqual([]);
 	});
 	test("the last 30 days, rolling: compared with the 30 days before", async () => {
 		const o = await run({ verb: "stats", metric: "contributions", by: "total", period: "last_30_days" });
-		const d = o.widgets[0]!.data as { value: number; compare: { label: string; value: number; delta: number }; window: unknown };
+		const d = partOf(o.widgets[0]!, "figure") as { value: number; compare: { label: string; value: number; delta: number }; window: unknown };
 		expect(d.window).toMatchObject({ from: "2026-11-12", to: "2026-12-11", rolling: true, partial: false });
 		expect(d.compare.label).toBe("the 30 days before");
 		expect(d.compare.delta).toBe(d.value - d.compare.value);
@@ -151,21 +152,22 @@ async function view(input: Record<string, unknown>, empty: string[] = []) {
 /** Every card fits its kind's schema, as the page checks it. */
 const valid = (ws: Widget[]) => ws.every((w) => CARDS.get(`${w.kind}@${w.v}`)!.schema.safeParse(w.data).success);
 const data = <T>(o: { widgets: Widget[] }) => o.widgets[0]!.data as T;
-type Cal = { title: string; rows: { label: string; cells: { state: string; level?: number }[] }[]; legend: unknown; stats: unknown; caption: string };
+/** The card's part types, as the evals read a card@1. */
+const types = (ws: Widget[]) => ws.map((w) => frameOf(w).parts.map((p) => p.type).join("+"));
 
 describe("code views", () => {
 	test("each asked as a verb draws its view's card: by day the calendar", async () => {
 		for (const [tool, input, kind] of [
-			["stats", { metric: "contributions", by: "total", period: "this_week" }, "tally"],
-			["stats", { metric: "active_days", by: "day" }, "calendar"],
-			["stats", { metric: "contributions", by: "week" }, "series"],
-			["stats", { metric: "languages", by: "total" }, "stat"],
-			["list", { sort: "top" }, "list"],
-			["list", { sort: "newest", period: "last_30_days" }, "list"],
+			["stats", { metric: "contributions", by: "total", period: "this_week" }, "figure"],
+			["stats", { metric: "active_days", by: "day" }, "grid+figure"],
+			["stats", { metric: "contributions", by: "week" }, "figure+chart"],
+			["stats", { metric: "languages", by: "total" }, "figure"],
+			["list", { sort: "top" }, "rows"],
+			["list", { sort: "newest", period: "last_30_days" }, "rows"],
 		] as const) {
 			const u = REGISTRY.use(tool, { source: "code", ...input }, FRIDAY) as { call: ToolCall };
 			const o = await view(u.call.input);
-			expect(o.widgets.map((w) => w.kind), JSON.stringify(input)).toEqual([kind]);
+			expect(types(o.widgets), JSON.stringify(input)).toEqual([kind]);
 		}
 	});
 	test("days: the last 4 calendar weeks day by day, busier days darker, weekends missed, the streak", async () => {
@@ -175,10 +177,10 @@ describe("code views", () => {
 			{ source: "github", tool: "streaks", input: {} },
 		]);
 		expect(o.text).toBe("I've contributed on GitHub on 20 of the last 26 days, 5 days in a row through Dec 18.");
-		expect(o.widgets.map((w) => w.kind)).toEqual(["calendar"]);
+		expect(types(o.widgets)).toEqual(["grid+figure"]);
 		expect(valid(o.widgets)).toBe(true);
-		const d = data<Cal>(o);
-		expect(d.title).toBe("GitHub · last 4 weeks");
+		const d = partOf(o.widgets[0]!, "grid");
+		expect(frameOf(o.widgets[0]!).title).toBe("GitHub · last 4 weeks");
 		expect(d.rows.map((r) => r.label)).toEqual(["Nov 23", "Nov 30", "Dec 7", "Dec 14"]);
 		// Quartiles of 5, 3, 4, 2, 1: Monday full, Wednesday 2/3, Tuesday 1/3, Thursday and Friday the faintest.
 		expect(d.rows[0]!.cells).toEqual([{ state: "on" }, { state: "on", level: 0.33 }, { state: "on", level: 0.67 }, { state: "on", level: 0 }, { state: "on", level: 0 }, { state: "miss" }, { state: "miss" }]);
@@ -188,18 +190,18 @@ describe("code views", () => {
 			{ state: "on", label: "committed" },
 			{ state: "miss", label: "nothing" },
 		]);
-		expect(d.stats).toEqual([
-			{ label: "active days", display: "20 of 26" },
-			{ label: "streak", display: "5 days" },
+		expect(partOf(o.widgets[0]!, "figure").stats).toEqual([
+			{ label: "active days", value: "20 of 26" },
+			{ label: "streak", value: "5 days" },
 		]);
-		expect(d.caption).toBe("Nov 23 – Dec 20");
+		expect(frameOf(o.widgets[0]!).caption).toBe("Nov 23 – Dec 20");
 		expect(grounded(o)).toEqual([]);
 	});
 
 	test("days: today with none yet is today, not missed, nor counted; Saturday keeps Friday's streak", async () => {
 		const call = REGISTRY.call("code", DAYS, "2026-12-19")!;
 		const o = await REGISTRY.run(call, { load: testLoader({ today: "2026-12-19" }), today: "2026-12-19" });
-		const d = data<Cal>(o);
+		const d = partOf(o.widgets[0]!, "grid");
 		expect(d.rows).toHaveLength(4);
 		expect(d.rows[3]!.cells.map((c) => c.state)).toEqual(["on", "on", "on", "on", "on", "today", "future"]);
 		expect(o.text).toBe("I've contributed on GitHub on 20 of the last 26 days, 5 days in a row through Dec 18.");
@@ -208,37 +210,44 @@ describe("code views", () => {
 	test("trend: contributions a week over the last year, back from the last whole day, the busiest week", async () => {
 		const o = await view(TREND);
 		expect(o.calls).toEqual([{ source: "github", tool: "days", input: { days: 365 } }]);
-		expect(o.widgets.map((w) => w.kind)).toEqual(["series"]);
+		expect(types(o.widgets)).toEqual(["figure+chart"]);
 		expect(valid(o.widgets)).toBe(true);
-		const d = data<{ title: string; headline: unknown; stats: unknown; series: { points: { x: string; y: number }[] }[]; caption: string }>(o);
-		expect(d.title).toBe("GitHub · last year");
+		const d = partOf(o.widgets[0]!, "chart");
+		const f = partOf(o.widgets[0]!, "figure");
+		expect(frameOf(o.widgets[0]!).title).toBe("GitHub · last year");
 		expect(d.series[0]!.points).toHaveLength(52);
 		// Seven days each, through yesterday, Thursday: every week the stand-in's 15.
 		expect(d.series[0]!.points.at(-1)).toEqual({ x: "2026-12-11", y: 15 });
 		expect(d.series[0]!.points[0]).toEqual({ x: "2025-12-19", y: 15 });
-		expect(d.headline).toEqual({ display: "780", unit: "contributions" });
+		expect(f).toMatchObject({ display: "780", unit: "contributions" });
 		// A tie: the latest.
-		expect(d.stats).toEqual([{ label: "busiest week", display: "Dec 11 (15)" }]);
-		expect(d.caption).toBe("Dec 19, 2025 – Dec 17, 2026");
+		expect(f.stats).toEqual([{ label: "busiest week", value: "Dec 11 (15)" }]);
+		expect(frameOf(o.widgets[0]!).caption).toBe("Dec 19, 2025 – Dec 17, 2026");
 		expect(o.text).toBe("I've made 780 GitHub contributions in the last year, the most in the week of Dec 11 (15).");
 		expect(grounded(o)).toEqual([]);
 		const month = await view({ ...TREND, period: "last_30_days" });
-		expect(data<{ title: string; series: { points: unknown[] }[] }>(month)).toMatchObject({ title: "GitHub · last 4 weeks", series: [{ points: { length: 4 } }] });
+		expect(frameOf(month.widgets[0]!)).toMatchObject({ title: "GitHub · last 4 weeks", parts: [{}, { series: [{ points: { length: 4 } }] }] });
 	});
 
 	test("projects: public repositories by days with a commit over 2 weeks, linked, each one's last day", async () => {
 		const o = await view(PROJECTS);
 		expect(o.calls).toEqual([{ source: "github", tool: "projects", input: { days: 14, limit: 5 } }]);
-		expect(o.widgets.map((w) => w.kind)).toEqual(["list"]);
+		expect(types(o.widgets)).toEqual(["rows"]);
 		expect(valid(o.widgets)).toBe(true);
 		// A tie on days: the latest first.
 		expect(data<unknown>(o)).toEqual({
 			name: "github",
 			title: "GitHub · projects, last 2 weeks",
-			items: [
-				{ label: "sub-human", value: "4 days", detail: "last Dec 17", href: "https://github.com/tatimblin/sub-human" },
-				{ label: "tristantimblin.dev", value: "4 days", detail: "last Dec 16", href: "https://github.com/tatimblin/tristantimblin.dev" },
-				{ label: "dotgrid", value: "2 days", detail: "last Dec 18", href: "https://github.com/tatimblin/dotgrid" },
+			parts: [
+				{
+					type: "rows",
+					source: "code",
+					rows: [
+						{ title: "sub-human", value: "4 days", detail: "last Dec 17", href: "https://github.com/tatimblin/sub-human" },
+						{ title: "tristantimblin.dev", value: "4 days", detail: "last Dec 16", href: "https://github.com/tatimblin/tristantimblin.dev" },
+						{ title: "dotgrid", value: "2 days", detail: "last Dec 18", href: "https://github.com/tatimblin/dotgrid" },
+					],
+				},
 			],
 			caption: "Dec 5 – Dec 18",
 		});
@@ -246,26 +255,33 @@ describe("code views", () => {
 		expect(JSON.parse(o.content).data.note).toContain("private ones are never named");
 		expect(grounded(o)).toEqual([]);
 		const week = await view({ ...PROJECTS, period: "last_7_days" });
-		expect(data<{ title: string; items: { label: string; value: string }[] }>(week)).toMatchObject({ title: "GitHub · projects, last week", items: [{ label: "sub-human", value: "2 days" }, { label: "tristantimblin.dev" }, { label: "dotgrid", value: "1 day" }] });
+		expect(frameOf(week.widgets[0]!).title).toBe("GitHub · projects, last week");
+		expect(rowsOf(week.widgets[0]!)).toMatchObject([{ title: "sub-human", value: "2 days" }, { title: "tristantimblin.dev" }, { title: "dotgrid", value: "1 day" }]);
 	});
 
 	test("languages: the top language's share of public commits over the last year, then the next two", async () => {
 		const o = await view(LANGUAGES);
 		expect(o.calls).toEqual([{ source: "github", tool: "languages", input: { days: 364 } }]);
-		expect(o.widgets.map((w) => w.kind)).toEqual(["stat"]);
+		expect(types(o.widgets)).toEqual(["figure"]);
 		expect(valid(o.widgets)).toBe(true);
 		expect(data<unknown>(o)).toEqual({
 			name: "github",
 			title: "GitHub · languages, last year",
-			display: "60%",
-			value: 60,
-			unit: "TypeScript",
-			items: [
-				{ label: "Shell", value: "33%" },
-				{ label: "JavaScript", value: "7%" },
+			parts: [
+				{
+					type: "figure",
+					source: "code",
+					display: "60%",
+					value: 60,
+					unit: "TypeScript",
+					stats: [
+						{ label: "Shell", value: "33%" },
+						{ label: "JavaScript", value: "7%" },
+					],
+					note: "by commits, public repos",
+					href: "https://github.com/tatimblin",
+				},
 			],
-			caption: "by commits, public repos",
-			href: "https://github.com/tatimblin",
 		});
 		expect(o.text).toBe("60% of my public commits in the last year were TypeScript, then Shell (33%) and JavaScript (7%).");
 		expect(grounded(o)).toEqual([]);
@@ -274,20 +290,16 @@ describe("code views", () => {
 	test("releases: the latest 10, newest first, dated, each linked to its release, its version dim", async () => {
 		const o = await view(RELEASES);
 		expect(o.calls).toEqual([{ source: "github", tool: "releases", input: { limit: 10 } }]);
-		expect(o.widgets.map((w) => w.kind)).toEqual(["list"]);
+		expect(types(o.widgets)).toEqual(["rows"]);
 		expect(valid(o.widgets)).toBe(true);
-		expect(data<unknown>(o)).toEqual({
-			name: "github",
-			title: "GitHub · releases",
-			items: [
-				{ label: "Dec 15 · dotgrid", detail: "v0.1.6", href: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.6" },
-				{ label: "Dec 9 · sub-human", detail: "v0.8.0", href: "https://github.com/tatimblin/sub-human/releases/tag/v0.8.0" },
-				// A crate's tag, shown without its crate.
-				{ label: "Nov 28 · sonos-sdk", detail: "v0.15.2", href: "https://github.com/tatimblin/sonos-sdk/releases/tag/sonos-sdk-v0.15.2" },
-				{ label: "Nov 8 · dotgrid", detail: "v0.1.5", href: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.5" },
-			],
-			caption: "Nov 8 – Dec 15",
-		});
+		expect(frameOf(o.widgets[0]!)).toMatchObject({ name: "github", title: "GitHub · releases", caption: "Nov 8 – Dec 15" });
+		expect(rowsOf(o.widgets[0]!)).toEqual([
+			{ title: "Dec 15 · dotgrid", detail: "v0.1.6", href: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.6" },
+			{ title: "Dec 9 · sub-human", detail: "v0.8.0", href: "https://github.com/tatimblin/sub-human/releases/tag/v0.8.0" },
+			// A crate's tag, shown without its crate.
+			{ title: "Nov 28 · sonos-sdk", detail: "v0.15.2", href: "https://github.com/tatimblin/sonos-sdk/releases/tag/sonos-sdk-v0.15.2" },
+			{ title: "Nov 8 · dotgrid", detail: "v0.1.5", href: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.5" },
+		]);
 		expect(o.text).toBe("My latest release is dotgrid v0.1.6, on Dec 15.");
 		const model = JSON.parse(o.content).data;
 		expect(model.releases[2]).toMatchObject({ repo: "sonos-sdk", version: "v0.15.2", tag: "sonos-sdk-v0.15.2", language: "Rust" });
@@ -298,11 +310,7 @@ describe("code views", () => {
 	test("releases over a window: those in it, and how many", async () => {
 		const o = await view({ ...RELEASES, period: "last_7_days" });
 		expect(o.calls).toEqual([{ source: "github", tool: "releases", input: { days: 7, limit: 20 } }]);
-		expect(data<{ title: string; items: { label: string }[]; caption: string }>(o)).toMatchObject({
-			title: "GitHub · releases, last week",
-			items: [{ label: "Dec 15 · dotgrid" }],
-			caption: "Dec 12 – Dec 18",
-		});
+		expect(frameOf(o.widgets[0]!)).toMatchObject({ title: "GitHub · releases, last week", parts: [{ rows: [{ title: "Dec 15 · dotgrid" }] }], caption: "Dec 12 – Dec 18" });
 		expect(o.text).toBe("I've published 1 release in the last week, the latest dotgrid v0.1.6 on Dec 15.");
 		expect(grounded(o)).toEqual([]);
 	});
@@ -312,8 +320,8 @@ describe("code views", () => {
 		const rpc = { call: async () => ({ from: "2025-12-20", through: "2026-12-01", total: 37, releases: Array.from({ length: 20 }, (_, i) => one(i)) }) };
 		const o = await REGISTRY.run(REGISTRY.call("code", { ...RELEASES, period: "this_year" }, FRIDAY)!, { load: memoryLoader(() => "", { rpc }), today: FRIDAY });
 		expect(o.text).toBe("I've published 37 releases in the last year, the latest r0 v1.0.0 on Dec 1.");
-		expect(data<{ items: unknown[]; caption: string }>(o)).toMatchObject({ caption: "Dec 20, 2025 – Dec 18, 2026 · latest 20 of 37" });
-		expect(data<{ items: unknown[] }>(o).items).toHaveLength(20);
+		expect(frameOf(o.widgets[0]!).caption).toBe("Dec 20, 2025 – Dec 18, 2026 · latest 20 of 37");
+		expect(rowsOf(o.widgets[0]!)).toHaveLength(20);
 		expect(JSON.parse(o.content).data).toMatchObject({ total: 37, listed: 20 });
 		expect(grounded(o)).toEqual([]);
 	});

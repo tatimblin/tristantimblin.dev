@@ -25,7 +25,7 @@ import { defineCard } from "./define";
 import { Anchor, HttpsUrl, IsoDate, Slug, WidgetName } from "./schema";
 
 /** The most rows the card shows. */
-export const MAX_ENTRIES = 8;
+const MAX_ENTRIES = 8;
 
 export const EntryRow = z.object({
 	/** What it is: a place's name, a post's title. */

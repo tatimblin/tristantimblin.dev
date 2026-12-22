@@ -7,7 +7,6 @@
 // ways and tests/ds-dom.spec.ts checks they match.
 
 import type * as z from "zod/mini";
-import type { DefinedCard } from "@whois/chat-protocol/cards";
 import { card, cardBody, figure, mono, type Child } from "@whois/design-system/dom";
 import { safeHref } from "../format";
 import type { Act } from "../dom";
@@ -17,11 +16,21 @@ import type { Act } from "../dom";
  *  topics@1), absent where nothing should ask (the catalogue). */
 export type Render = (data: unknown, text?: string, act?: Act) => HTMLElement;
 
-/** A styled renderer, as a STYLED entry (./index.ts): `fn` takes the data
- *  `kind`'s schema reads, so a renderer can't drift from its card. */
-export const renderer = <S extends z.ZodMiniType>(kind: DefinedCard<S>, fn: (data: z.output<S>, text?: string, act?: Act) => HTMLElement): readonly [string, Render] => [
-	kind.key,
-	fn as Render,
+/** A kind the page draws: the schema that reads its data (and `read`,
+ *  what it can of data the schema refuses), and its renderer. */
+export interface Drawn {
+	schema: z.ZodMiniType;
+	read?: (data: unknown) => unknown;
+	render: Render;
+}
+
+/** A kind's entry in DRAWN (./index.ts): its `kind@v`, the schema that
+ *  reads it (its kind's own, not the kind itself: that would bring every
+ *  kind's text into the page), and `fn`, which takes what it reads, so a
+ *  renderer can't drift from its card. */
+export const renderer = <S extends z.ZodMiniType>(key: string, schema: S, fn: (data: z.output<S>, text?: string, act?: Act) => HTMLElement): readonly [string, Drawn] => [
+	key,
+	{ schema, render: fn as Render },
 ];
 
 let captions = 0;

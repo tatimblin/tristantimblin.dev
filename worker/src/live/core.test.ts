@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { Widget } from "@whois/chat-protocol/cards";
 import { MOMENTS, rankOf } from "@whois/chat-protocol/moments";
-import { CARDS } from "@whois/chat-protocol/cards";
+import { CARDS, stat } from "@whois/chat-protocol/cards";
 import { alive, releaseMoment, withMoment, workoutMoment, type StoredMoment } from "./core";
 
-const W: Widget = { kind: "body", v: 1, data: {}, text: "" };
+const W: Widget = { kind: "card", v: 1, data: {}, text: "" };
 const LEGS = { day: "2026-12-18", title: "Leg day at the Y", endedMinutesAgo: 5, minutes: 41, exercises: 1, workSets: 4, volume: 9000, groups: [{ group: "quadriceps", sets: 4, role: "primary" as const }], lifts: [{ name: "Squat (Barbell)", sets: 4 }], best: null };
 
 describe("alive", () => {
@@ -21,7 +21,7 @@ describe("alive", () => {
 describe("workoutMoment", () => {
 	test("fresh: the session card, live, without his title, dated to when it ended", () => {
 		const m = workoutMoment("a", LEGS, "2026-12-18", 10 * 60_000)!;
-		expect(m).toMatchObject({ kind: "workout", key: "workout:a", at: 5 * 60_000, widget: { kind: "body", data: { title: "gym · today", live: { endedMinutesAgo: 5 } } } });
+		expect(m).toMatchObject({ kind: "workout", key: "workout:a", at: 5 * 60_000, widget: { kind: "card", data: { title: "gym · today", parts: [{ type: "body", live: { endedMinutesAgo: 5 } }] } } });
 		expect(JSON.stringify(m)).not.toContain("Leg day");
 	});
 	test("past its hold, not live, or not there: none", () => {
@@ -41,20 +41,26 @@ describe("the ranks", () => {
 const H = 60 * 60_000;
 const DOTGRID = { date: "2026-12-15", repo: "tatimblin/dotgrid", name: "dotgrid", tag: "v0.1.6", version: "v0.1.6", title: "v0.1.6", url: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.6", language: "JavaScript", publishedAt: "2026-12-16T03:00:00.000Z" };
 const PUBLISHED = Date.parse(DOTGRID.publishedAt);
+/** A release card's figure. */
+const note = (w: Widget) => (w.data as { parts: { note?: string }[] }).parts[0]!;
 
 describe("releaseMoment", () => {
 	test("fresh: the tag the headline, the repository its unit, its language, when, linked to the release", () => {
 		const m = releaseMoment(DOTGRID, PUBLISHED + 2 * H + 5 * 60_000)!;
 		expect(m).toMatchObject({ kind: "release", key: "release:tatimblin/dotgrid@v0.1.6", at: PUBLISHED });
 		expect(m.widget).toMatchObject({
-			kind: "stat",
+			kind: "card",
 			v: 1,
-			data: { name: "github", title: "GitHub · new release", display: "v0.1.6", unit: "dotgrid", items: [{ label: "language", value: "JavaScript" }], caption: "released 2 hours ago", href: DOTGRID.url },
+			data: {
+				name: "github",
+				title: "GitHub · new release",
+				parts: [{ type: "figure", source: "code", display: "v0.1.6", unit: "dotgrid", stats: [{ label: "language", value: "JavaScript" }], note: "released 2 hours ago", href: DOTGRID.url }],
+			},
 		});
-		expect(CARDS.get("stat@1")!.schema.safeParse(m.widget.data).success).toBe(true);
+		expect(CARDS.get("card@1")!.schema.safeParse(m.widget.data).success).toBe(true);
 		expect(m.widget.text).toBe("GitHub · new release: v0.1.6 dotgrid (released 2 hours ago). language: JavaScript");
-		expect(releaseMoment({ ...DOTGRID, language: null }, PUBLISHED)!.widget.data).not.toHaveProperty("items");
-		expect((releaseMoment(DOTGRID, PUBLISHED + 30_000)!.widget.data as { caption: string }).caption).toBe("released just now");
+		expect(note(releaseMoment({ ...DOTGRID, language: null }, PUBLISHED)!.widget)).not.toHaveProperty("stats");
+		expect(note(releaseMoment(DOTGRID, PUBLISHED + 30_000)!.widget).note).toBe("released just now");
 	});
 	test("12 hours after it, or none: no moment", () => {
 		expect(releaseMoment(DOTGRID, PUBLISHED + 12 * H)).toBeNull();
@@ -64,7 +70,8 @@ describe("releaseMoment", () => {
 	test("alive for 12 hours after it, its caption counted from when it was published", () => {
 		const m = releaseMoment(DOTGRID, PUBLISHED + 60_000)!;
 		const [later] = alive([m], PUBLISHED + 5 * H);
-		expect(later).toMatchObject({ leftMs: 7 * H, widget: { data: { caption: "released 5 hours ago" } } });
+		expect(later).toMatchObject({ leftMs: 7 * H });
+		expect(note(later!.widget).note).toBe("released 5 hours ago");
 		expect(later!.widget.text).toContain("released 5 hours ago");
 		expect(alive([m], PUBLISHED + 12 * H)).toEqual([]);
 	});
@@ -78,5 +85,16 @@ describe("releaseMoment", () => {
 		expect(alive(kept, PUBLISHED + 13 * H).map((m) => [m.key, m.leftMs])).toEqual([["release:tatimblin/sonos-sdk@sonos-sdk-v0.15.2", 9 * H]]);
 		// The same release again: one, not two.
 		expect(withMoment([old], old)).toEqual([old]);
+	});
+	test("stored before card@1: a stat@1 release is sent as a card@1, its note still counted from when it was published; a body@1 workout as a card@1, its text as it was", () => {
+		const data = { name: "github", title: "GitHub · new release", display: "v0.1.6", unit: "dotgrid", items: [{ label: "language", value: "JavaScript" }], caption: "released 1 minute ago", href: DOTGRID.url };
+		const release: StoredMoment = { kind: "release", key: "release:tatimblin/dotgrid@v0.1.6", at: PUBLISHED, widget: stat.make(data) };
+		const [later] = alive([release], PUBLISHED + 5 * H);
+		expect(later!.widget).toMatchObject({ kind: "card", v: 1, data: { name: "github", title: "GitHub · new release", parts: [{ type: "figure", display: "v0.1.6", note: "released 5 hours ago" }] } });
+		expect(later!.widget.text).toBe("GitHub · new release: v0.1.6 dotgrid (released 5 hours ago). language: JavaScript");
+		const body = { kind: "body", v: 1, data: { name: "hevy", title: "gym · today", groups: [{ group: "quadriceps", level: 1 }], live: { endedMinutesAgo: 5 } }, text: "gym · today. just finished · 5 min ago. worked: quads" };
+		const [lift] = alive([{ kind: "workout", key: "workout:a", at: PUBLISHED, widget: body }], PUBLISHED + 60_000);
+		expect(lift!.widget).toEqual({ kind: "card", v: 1, data: { name: "hevy", title: "gym · today", parts: [{ type: "body", groups: [{ group: "quadriceps", level: 1 }], live: { endedMinutesAgo: 5 } }] }, text: body.text });
+		expect(CARDS.get("card@1")!.schema.safeParse(lift!.widget.data).success).toBe(true);
 	});
 });

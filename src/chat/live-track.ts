@@ -7,9 +7,10 @@
 // a fresh reading to a visitor who opens it, then one each time the track,
 // play/pause or the position changes.
 //
-// The newest track card is drawn live from it: its bar moves each second
-// while the track plays, and a pause, a skip or the next song redraws it in
-// place. A newer card freezes the one before it where it stood (it's a record
+// The newest track part is drawn live from it: its bar moves each second
+// while the track plays, and a pause, a skip or the next song redraws the
+// part in place (`[data-part=track]`, not the card around it; a card that is
+// the track's alone takes the reading's title too: "last played"). A newer card freezes the one before it where it stood (it's a record
 // of what was playing when it was asked), and so does its leaving the page or
 // LIVE_FOR passing. A hidden tab or a card scrolled out of view closes the
 // stream and stops the bar; the card catches up when it's back.
@@ -19,7 +20,13 @@
 
 import { stream, type StreamOptions } from "@tristimb/spotify-stream-player/stream";
 import { trackFromStream, type TrackData } from "@whois/chat-protocol/cards/track";
-import { drawTrack, progress } from "./cards/track";
+import type { TrackPart } from "@whois/chat-protocol/parts/track";
+import { progress, trackPart } from "./cards/track";
+
+/** A live track: a track part's data, with its card's title when the card
+ *  is the track's alone (a stream reading's, as `trackFromStream` makes it,
+ *  always has one). */
+export type LiveTrack = Omit<TrackPart, "type"> & Partial<Pick<TrackData, "title">>;
 
 /** How long a card stays live after it's drawn. */
 export const LIVE_FOR = 30 * 60_000;
@@ -70,8 +77,8 @@ export function liveTracks(o: LiveTrackOptions) {
 	/** moments.ts wants the stream until then (unix ms). */
 	let watchUntil = 0;
 	let stopHold: (() => void) | undefined;
-	/** The live card, if any. */
-	let live: { slot: HTMLElement; data: TrackData; seen: boolean; stopTick?: () => void; expire?: () => void; unsee?: () => void } | null = null;
+	/** The live card, if any; `own`: the card is the track's alone, so its title is the reading's. */
+	let live: { slot: HTMLElement; data: LiveTrack; own: boolean; seen: boolean; stopTick?: () => void; expire?: () => void; unsee?: () => void } | null = null;
 	/** Something on screen wants the stream. */
 	const wanted = () => !!live?.seen || now() < watchUntil;
 
@@ -95,22 +102,21 @@ export function liveTracks(o: LiveTrackOptions) {
 		settle();
 	};
 
-	/** Draws the live card's data as of now, in place;
+	/** Draws the live part's data as of now, in place;
 	 *  a tick swaps the bar and the times only. */
 	const paint = (full: boolean) => {
 		if (!live) return;
 		if (!live.slot.isConnected) return drop();
-		const old = live.slot.querySelector<HTMLElement>(".chat-widget");
+		const old = live.slot.querySelector<HTMLElement>('[data-part="track"]');
 		if (!old) return drop();
 		if (!full) {
 			const bar = progress(live.data, now());
 			if (bar) old.querySelector(".chat-track")?.replaceWith(bar);
 			return;
 		}
-		const fresh = drawTrack(live.data, now());
-		fresh.dataset.kind = old.dataset.kind ?? "track@1";
-		if (old.dataset.name) fresh.dataset.name = old.dataset.name;
-		old.replaceWith(fresh);
+		old.replaceWith(trackPart(live.data, now()));
+		const title = live.own && live.data.title && live.slot.querySelector(".ds-card-header__title");
+		if (title && title.textContent !== live.data.title) title.textContent = live.data.title!;
 	};
 
 	/** The bar moves each second while the track plays and the card is seen. */
@@ -193,11 +199,12 @@ export function liveTracks(o: LiveTrackOptions) {
 		latest: () => latest,
 		/** The stream timed out without ever answering. */
 		failed: () => failed,
-		/** A track card was drawn in `slot`: it becomes the live one. */
-		watch(slot: HTMLElement, data: TrackData) {
+		/** A track part was drawn in `slot`: it becomes the live one. With a
+		 *  `title`, the card is the track's alone. */
+		watch(slot: HTMLElement, data: LiveTrack) {
 			if (o.signal.aborted) return;
 			freeze();
-			const l: NonNullable<typeof live> = { slot, data, seen: true };
+			const l: NonNullable<typeof live> = { slot, data, own: data.title !== undefined, seen: true };
 			live = l;
 			l.unsee = o.onSight?.(slot, (seen) => {
 				if (live !== l || l.seen === seen) return;

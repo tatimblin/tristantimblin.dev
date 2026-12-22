@@ -7,7 +7,9 @@ import { defineCapability, none, VERB_INPUT, type None, type VerbCall, type Verb
 import { count, dayRange, listOf, longDate, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
 import { MAX_BEST_SPAN } from "@whois/domain/bike-rules";
 import { bikeBest, bikeMonths, bikeTotals, bikeWeek, type BestDay, type BikeBest, type BikeMonth, type BikeTotals, type BikeWeek, type WeekDay } from "../sources/bike";
-import { list, stat } from "@whois/chat-protocol/cards";
+import { card } from "@whois/chat-protocol/cards";
+import type { FigurePart } from "@whois/chat-protocol/parts/figure";
+import type { Row } from "@whois/chat-protocol/parts/rows";
 
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
@@ -239,17 +241,23 @@ function bestWidget(r: RidesResult, b: BikeBest) {
 				...(b.unranked ? [`${b.unranked} longer gap${b.unranked === 1 ? "" : "s"} in my log not ranked`] : []),
 				"daily totals, not single rides",
 			].join("; ");
-	return list.make({
-		name: "bike",
+	return rowsCard(
 		title,
-		items: b.days.map((e) => ({
-			label: dayLabel(e),
+		b.days.map((e) => ({
+			title: dayLabel(e),
 			value: `${miles(e.miles)} mi`,
 			detail: e.from ? `${e.days} days, ${ridesCount(e.rides)}` : ridesCount(e.rides),
 		})),
 		caption,
-	});
+	);
 }
+
+/** A card of rows: the best days, or the last 7. */
+const rowsCard = (title: string, rows: Row[], caption: string) => card.make({ name: "bike", title, parts: [{ type: "rows", source: "rides", rows }], caption });
+
+/** A card of one figure: the miles, the rides (and speed) beside them, a note under them. */
+const milesCard = (title: string, n: number, stats: { label: string; value: string }[], note?: string) =>
+	card.make({ name: "bike", title, parts: [{ type: "figure", source: "rides", ...mileage(n), unit: "mi", stats, ...(note ? { note } : {}) } satisfies FigurePart] });
 
 /** A stat's headline miles: the figure at the precision it's said in, and as said. */
 const mileage = (n: number) => ({ value: Math.round(n * 10) / 10, display: miles(n) });
@@ -471,51 +479,38 @@ export const bikeRides = defineCapability({
 		if (r.best) return bestWidget(r, r.best);
 		const week = weekTotals(r.week).miles;
 		if (viewOf(q) === "by_day")
-			return list.make({
-				name: "bike",
-				title: "bay wheels · last 7 days",
+			return rowsCard(
+				"bay wheels · last 7 days",
 				// A night the log missed folds into the next entry ("Dec 7–8"),
 				// never a "·": that's a day off.
-				items: weekSpans(r.week).map((d) => ({
-					label: dayLabel(d),
+				weekSpans(r.week).map((d) => ({
+					title: dayLabel(d),
 					value: !d.known ? "no record" : d.miles > 0 ? `${miles(d.miles)} mi` : "·",
 					...(d.from ? { detail: `${spanDays(d)} days` } : {}),
 				})),
-				caption: week > 0 ? `${miles(week)} mi in all` : "no rides this week",
-			});
+				week > 0 ? `${miles(week)} mi in all` : "no rides this week",
+			);
 		const m = r.month?.known ? r.month : undefined;
 		// A month the log can't see (before it, or with no record): the text
 		// gives the riding since the log starts, so the card does too, with
 		// the lifetime under it.
 		if (r.month && !m)
-			return stat.make({
-				name: "bike",
-				title: `bay wheels · since ${shortDate(r.logStart)}, ${r.logStart.slice(0, 4)}`,
-				...mileage(r.sinceLogStart.miles),
-				unit: "mi",
-				items: [{ label: "rides", value: count(r.sinceLogStart.rides) }],
-				caption: `lifetime ${miles(r.miles)} mi over ${count(r.rides)} rides`,
-			});
-		if (m)
-			return stat.make({
-				name: "bike",
-				title: `bay wheels · ${monthLabel(m.month)}`,
-				...mileage(m.miles),
-				unit: "mi",
-				items: [{ label: "rides", value: count(m.rides) }],
-				...(monthSpan(r, m).whole ? {} : { caption: monthCaption(r, m) }),
-			});
-		return stat.make({
-			name: "bike",
-			title: "bay wheels · lifetime",
-			...mileage(r.miles),
-			unit: "mi",
-			items: [
+			return milesCard(
+				`bay wheels · since ${shortDate(r.logStart)}, ${r.logStart.slice(0, 4)}`,
+				r.sinceLogStart.miles,
+				[{ label: "rides", value: count(r.sinceLogStart.rides) }],
+				`lifetime ${miles(r.miles)} mi over ${count(r.rides)} rides`,
+			);
+		if (m) return milesCard(`bay wheels · ${monthLabel(m.month)}`, m.miles, [{ label: "rides", value: count(m.rides) }], monthSpan(r, m).whole ? undefined : monthCaption(r, m));
+		return milesCard(
+			"bay wheels · lifetime",
+			r.miles,
+			[
 				{ label: "rides", value: count(r.rides) },
 				{ label: "average", value: `${miles(r.mph)} mph` },
 			],
-			caption: week > 0 ? `${miles(week)} mi in the last 7 days` : "no rides in the last 7 days",
-		});
+			week > 0 ? `${miles(week)} mi in the last 7 days` : "no rides in the last 7 days",
+		);
 	},
 	suggestions: [
 		{ id: "rides.lifetime", label: "how far have you biked?", input: totalInput() },

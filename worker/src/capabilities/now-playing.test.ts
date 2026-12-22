@@ -3,6 +3,7 @@ import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
 import { memoryLoader, type Load } from "../core/source";
 import { dataStub, MUSIC_SINCE, stubLive, testLoader } from "../../test-support/data-stub";
+import { partOf } from "../../test-support/cards";
 import { HISTORY_MS, trackHistory } from "./now-playing";
 
 const TODAY = "2026-12-12";
@@ -23,15 +24,12 @@ describe("now_playing", () => {
 		expect(o.text).toBe("Right now I'm listening to New Slang by The Shins, my 42nd play of it.");
 		expect(o.widgets).toEqual([
 			{
-				kind: "track",
+				kind: "card",
 				v: 1,
 				data: {
 					name: "spotify",
 					title: "spotify · now playing",
-					track: "New Slang",
-					artists: "The Shins",
-					playing: true,
-					history: { plays: 42, firstHeard: MUSIC_SINCE, artistRank: 1, year: 2026 },
+					parts: [{ type: "track", source: "music", track: "New Slang", artists: "The Shins", playing: true, history: { plays: 42, firstHeard: MUSIC_SINCE, artistRank: 1, year: 2026 } }],
 				},
 				text: "spotify · now playing: New Slang (The Shins). 42nd play · first heard Mar 2025 · #1 artist in 2026",
 			},
@@ -57,7 +55,7 @@ describe("now_playing", () => {
 		};
 		const o = await run(memoryLoader(() => "", { live: stubLive(), rpc }));
 		expect(o.text).toBe("Right now I'm listening to New Slang by The Shins, my 2nd play of it since December 12, 2026.");
-		expect(o.widgets[0]!.data).toMatchObject({ history: { plays: 2, since: "2026-12-12", artistRank: 3, year: 2026 } });
+		expect(partOf(o.widgets[0]!, "track")).toMatchObject({ history: { plays: 2, since: "2026-12-12", artistRank: 3, year: 2026 } });
 		expect(o.widgets[0]!.text).toBe("spotify · now playing: New Slang (The Shins). 2nd play · #3 artist · since Dec 12, 2026");
 		expect(grounded(o)).toEqual([]);
 		// One RPC, within the budget: since comes with the history.
@@ -68,8 +66,8 @@ describe("now_playing", () => {
 		const rpc = { call: async (_s: string, tool: string) => (calls.push(tool), { track: { plays: 1, first_day: "2026-12-12", last_day: TODAY }, artist: null }) };
 		const o = await run(memoryLoader(() => "", { live: stubLive(), rpc }));
 		expect(o.text).toBe("Right now I'm listening to New Slang by The Shins, my 2nd play of it.");
-		expect(o.widgets[0]!.data).toMatchObject({ history: { plays: 2, firstHeard: "2026-12-12" } });
-		expect(o.widgets[0]!.data).not.toHaveProperty("history.since");
+		expect(partOf(o.widgets[0]!, "track")).toMatchObject({ history: { plays: 2, firstHeard: "2026-12-12" } });
+		expect(partOf(o.widgets[0]!, "track")).not.toHaveProperty("history.since");
 		expect(calls).toEqual(["history"]);
 	});
 	test("late, failed or never heard: the card without the line, never held up", async () => {
@@ -80,9 +78,9 @@ describe("now_playing", () => {
 		expect(Date.now() - started).toBeLessThan(500);
 		const failed = await run(memoryLoader(() => "", { live: stubLive(), rpc: { call: async () => Promise.reject(new Error("no tool music.history")) } }));
 		expect(failed.text).toBe("Right now I'm listening to New Slang by The Shins.");
-		expect(failed.widgets[0]!.data).not.toHaveProperty("history");
+		expect(partOf(failed.widgets[0]!, "track")).not.toHaveProperty("history");
 		const unheard = await run(testLoader({ today: TODAY, empty: ["music.history"] }));
-		expect(unheard.widgets[0]!.data).not.toHaveProperty("history");
+		expect(partOf(unheard.widgets[0]!, "track")).not.toHaveProperty("history");
 		expect(HISTORY_MS).toBe(1500);
 	});
 	test("paused: the last track played, with its album and link", async () => {
@@ -91,23 +89,19 @@ describe("now_playing", () => {
 		expect(o.widgets[0]!.data).toEqual({
 			name: "spotify",
 			title: "spotify · last played",
-			track: "New Slang",
-			artists: "The Shins",
-			album: "Oh, Inverted World",
-			href: "https://open.spotify.com/track/x",
-			playing: false,
+			parts: [{ type: "track", source: "music", track: "New Slang", artists: "The Shins", album: "Oh, Inverted World", href: "https://open.spotify.com/track/x", playing: false }],
 		});
 		expect(grounded(o)).toEqual([]);
 	});
 	test("the card carries the progress, the model doesn't", async () => {
 		const o = await run(feed(async () => ({ playing: true, track: "Dive", artists: "Olivia Dean", progressMs: 61000, durationMs: 183000, at: 1797000000000 })));
-		expect(o.widgets[0]!.data).toMatchObject({ track: "Dive", playing: true, progressMs: 61000, durationMs: 183000, at: 1797000000000 });
+		expect(partOf(o.widgets[0]!, "track")).toMatchObject({ track: "Dive", playing: true, progressMs: 61000, durationMs: 183000, at: 1797000000000 });
 		expect(JSON.parse(o.content).data).toEqual({ playing: true, track: "Dive", artists: "Olivia Dean" });
 	});
 	test("the card carries the cover, the model doesn't", async () => {
 		const art = "https://i.scdn.co/image/ab67616d00001e02cover";
 		const o = await run(feed(async () => ({ playing: true, track: "Dive", artists: "Olivia Dean", art })));
-		expect(o.widgets[0]!.data).toMatchObject({ art });
+		expect(partOf(o.widgets[0]!, "track")).toMatchObject({ art });
 		expect(JSON.parse(o.content).data.art).toBeUndefined();
 	});
 	test("the feed answers with no track: none, no card, and why", async () => {

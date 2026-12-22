@@ -2,9 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { CARDS } from "@whois/chat-protocol/cards";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import { parseEvent, type WidgetEvent } from "@whois/chat-protocol/events";
+import { upgradeWidget } from "@whois/chat-protocol/parts/upgrade";
 import { parseSessionMessage } from "@whois/chat-protocol/session";
 import { readMoments } from "../live-moments";
-import { renderWidget, STYLED } from "./index";
+import { DRAWN, renderWidget } from "./index";
 
 /* Just enough of a document for the DS twins (h.ts): elements with
    attributes, a dataset, a classList and children, and text as strings. */
@@ -64,35 +65,38 @@ afterAll(() => {
 });
 
 const fixtures: Record<string, { full: unknown; minimal: unknown }> = FIXTURES;
-const event = (key: string, data: unknown): WidgetEvent => {
+/** A widget of `key` as the page is sent it: an old kind's upgraded to
+ *  card@1, as the Worker sends a kept one; its text its own. */
+const sent = (key: string, data: unknown): WidgetEvent => upgradeWidget(raw(key, data));
+/** A widget of `key` as it was made. */
+const raw = (key: string, data: unknown): WidgetEvent => {
 	const [kind, v] = key.split("@");
 	return { type: "widget", id: "w1", kind: kind!, v: Number(v), status: "ready", data, text: CARDS.get(key)!.text(data as never) };
 };
 
-test("every styled kind is a kind in CARDS", () => {
-	for (const key of STYLED.keys()) expect(CARDS.has(key), key).toBe(true);
+test("the page draws card@1, theme@2 and topics@1 alone, each read by its kind's schema", () => {
+	expect([...DRAWN.keys()].sort()).toEqual(["card@1", "theme@2", "topics@1"]);
+	for (const [key, d] of DRAWN) expect(d.schema, key).toBe(CARDS.get(key)!.schema);
+	expect(DRAWN.get("card@1")!.read).toBe(CARDS.get("card@1")!.read);
 });
 
 for (const key of CARDS.keys())
 	describe(key, () => {
 		for (const which of ["full", "minimal"] as const)
-			test(`${which} fixture renders as ${STYLED.has(key) ? "its styled card" : "a skeleton"}, with the DOM contract`, () => {
+			test(`${which} fixture renders as ${DRAWN.has(key) ? "its card" : "the card@1 it upgrades to"}, with the DOM contract`, () => {
 				const data = fixtures[key]![which] as { name?: string };
-				const slot = renderWidget(event(key, data)) as unknown as FakeElement;
+				const slot = renderWidget(sent(key, data)) as unknown as FakeElement;
 				const card = slot.firstElementChild as FakeElement;
 				expect(slot.getAttribute("class")).toBe("chat-slot");
 				// Every card is a figure but the topics tree, terminal output with no box.
 				expect(card.tagName).toBe(key === "topics@1" ? "div" : "figure");
-				expect(card.dataset.kind).toBe(key);
+				expect(card.dataset.kind).toBe(DRAWN.has(key) ? key : "card@1");
 				expect(card.dataset.name).toBe(data.name as string);
-				// Styled or a skeleton, never both.
-				const skeleton = (card.getAttribute("class") ?? "").split(" ").includes("chat-skeleton");
-				expect(skeleton).toBe(!STYLED.has(key));
 			});
 	});
 
 describe("card@1 rows in the images form", () => {
-	const draw = (d: unknown) => (renderWidget(event("card@1", d)) as unknown as FakeElement).all();
+	const draw = (d: unknown) => (renderWidget(sent("card@1", d)) as unknown as FakeElement).all();
 	const media = (els: FakeElement[]) => els.filter((e) => (e.getAttribute("class") ?? "").includes("chat-entries__media"));
 
 	test("a poster a row, 40px at 2:3 with its size set, decorative; an empty slot for a row with none", () => {
@@ -114,58 +118,62 @@ describe("card@1 rows in the images form", () => {
 	});
 
 	test("one row with no picture: no empty slot, drawn dense", () => {
-		const els = (renderWidget(event("film@1", FIXTURES["film@1"].minimal)) as unknown as FakeElement).all();
+		const els = (renderWidget(sent("film@1", FIXTURES["film@1"].minimal)) as unknown as FakeElement).all();
 		expect(media(els)).toEqual([]);
 		expect(els.find((e) => e.tagName === "ol")!.getAttribute("class")).toBe("chat-entries");
 	});
 
 	test("an old film@1 draws as one such row, its poster large", () => {
-		const [img] = media((renderWidget(event("film@1", FIXTURES["film@1"].full)) as unknown as FakeElement).all());
+		const [img] = media((renderWidget(sent("film@1", FIXTURES["film@1"].full)) as unknown as FakeElement).all());
 		expect([img!.getAttribute("src"), img!.getAttribute("width"), img!.getAttribute("height")]).toEqual([FIXTURES["film@1"].full.poster, "128", "192"]);
 	});
 });
 
 test("card@1's posts draw as entries@1's did, element for element", () => {
 	const tree = (e: FakeElement | string): unknown => (typeof e === "string" ? e : [e.tagName, e.getAttribute("class"), e.getAttribute("href"), e.children.map(tree)]);
-	const card = (k: string, d: unknown) => tree((renderWidget(event(k, d)) as unknown as FakeElement).firstElementChild!.children[1]!);
+	const card = (k: string, d: unknown) => tree((renderWidget(sent(k, d)) as unknown as FakeElement).firstElementChild!.children[1]!);
 	const posts = VARIANTS["card@1"].posts;
 	expect(card("card@1", posts)).toEqual(card("entries@1", { title: posts.title, rows: posts.parts[0]!.rows }));
 });
 
 test("a card@1 part that doesn't fit is left out, the rest drawn; with none left, the text", () => {
 	const figure = { type: "figure", display: "3", unit: "rides" };
-	const els = (renderWidget(event("card@1", { title: "t", parts: [{ type: "figure" }, figure] })) as unknown as FakeElement).all();
+	const els = (renderWidget(sent("card@1", { title: "t", parts: [{ type: "figure" }, figure] })) as unknown as FakeElement).all();
 	expect(els[1]!.tagName).toBe("figure");
 	expect(els.some((e) => e.textContent === "3")).toBe(true);
-	const none = renderWidget({ ...event("card@1", { title: "t", parts: [figure] }), data: { title: "t", parts: [{ type: "nope" }] } }) as unknown as FakeElement;
+	const none = renderWidget({ ...sent("card@1", { title: "t", parts: [figure] }), data: { title: "t", parts: [{ type: "nope" }] } }) as unknown as FakeElement;
 	expect(none.tagName).toBe("p");
 });
 
-describe("old events still draw, through their upgrade", () => {
+describe("old events still draw, sent upgraded", () => {
 	const kinds = ["stat@1", "entries@1", "film@1"];
-	test("a stored session's turn (stat@1, entries@1 and film@1) replays as styled cards", () => {
-		const events = kinds.map((k, i) => ({ ...event(k, fixtures[k]!.full), id: `w${i + 1}` }));
+	test("a stored session's turn (stat@1, entries@1 and film@1), as the Worker replays it, draws as cards", () => {
+		const events = kinds.map((k, i) => ({ ...sent(k, fixtures[k]!.full), id: `w${i + 1}` }));
 		const view = parseSessionMessage({ type: "view", view: {}, expiresAt: 1, turns: [{ n: 1, q: "q", events, done: true }] });
 		const replayed = (view as { turns: { events: unknown[] }[] }).turns[0]!.events.map((e) => parseEvent(e) as WidgetEvent);
-		for (const [i, w] of replayed.entries()) {
+		for (const w of replayed) {
 			const card = (renderWidget(w) as unknown as FakeElement).firstElementChild as FakeElement;
 			expect(card.tagName).toBe("figure");
-			expect(card.dataset.kind).toBe(kinds[i]!);
-			expect(card.getAttribute("class")).not.toContain("chat-skeleton");
+			expect(card.dataset.kind).toBe("card@1");
 		}
 	});
-	test("a stored stat@1 moment (a release) still draws, its figure and caption", () => {
-		const stat = { kind: "stat", v: 1, text: "release", data: { name: "github", title: "GitHub · new release", display: "v0.1.6", unit: "dotgrid", caption: "released just now" } };
+	test("a stored stat@1 moment (a release), as the Worker sends it, draws its figure and note", () => {
+		const stat = upgradeWidget({ kind: "stat", v: 1, text: "release", data: { name: "github", title: "GitHub · new release", display: "v0.1.6", unit: "dotgrid", caption: "released just now" } });
 		const [m] = readMoments({ moments: [{ kind: "release", key: "release:tatimblin/dotgrid@v0.1.6", at: 0, leftMs: 60_000, widget: stat }] }, 0);
 		const els = (renderWidget(m!.widget) as unknown as FakeElement).all();
-		expect(els[1]!.dataset.kind).toBe("stat@1");
+		expect(els[1]!.dataset.kind).toBe("card@1");
 		expect(els.some((e) => e.textContent === "released just now")).toBe(true);
 		expect(els.some((e) => (e.getAttribute("class") ?? "").includes("ds-figure") && e.textContent.startsWith("v0.1.6"))).toBe(true);
+	});
+	test("an old kind sent as it was (an older Worker's) is its text", () => {
+		const p = renderWidget(raw("stat@1", FIXTURES["stat@1"].full)) as unknown as FakeElement;
+		expect(p.tagName).toBe("p");
+		expect(p.textContent).toBe(CARDS.get("stat@1")!.text(FIXTURES["stat@1"].full as never));
 	});
 });
 
 test("a kind the client doesn't know, or data that doesn't fit, is the widget's text", () => {
-	for (const w of [event("stat@1", { title: "no value" }), { ...event("stat@1", FIXTURES["stat@1"].full), kind: "nope" }]) {
+	for (const w of [sent("stat@1", { title: "no value" }), { ...sent("stat@1", FIXTURES["stat@1"].full), kind: "nope" }]) {
 		const p = renderWidget(w) as unknown as FakeElement;
 		expect(p.tagName).toBe("p");
 		expect(p.textContent).toBe(w.text);
@@ -173,7 +181,7 @@ test("a kind the client doesn't know, or data that doesn't fit, is the widget's 
 });
 
 describe("theme@2", () => {
-	const draw = (data: unknown) => (renderWidget(event("theme@2", data)) as unknown as FakeElement).all();
+	const draw = (data: unknown) => (renderWidget(sent("theme@2", data)) as unknown as FakeElement).all();
 	const text = (els: FakeElement[], cls: string) => els.filter((e) => (e.getAttribute("class") ?? "").split(" ").includes(cls)).map((e) => e.textContent);
 
 	test("a token sheet: each colour's swatch and hex, the ink's and accent's graded contrast, the derived two, the prompt", () => {
@@ -201,7 +209,7 @@ describe("theme@2", () => {
 });
 
 describe("tally@1", () => {
-	const draw = (data: unknown) => (renderWidget(event("tally@1", data)) as unknown as FakeElement).all();
+	const draw = (data: unknown) => (renderWidget(sent("tally@1", data)) as unknown as FakeElement).all();
 	const text = (els: FakeElement[], cls: string) => els.filter((e) => (e.getAttribute("class") ?? "").split(" ").includes(cls)).map((e) => e.textContent);
 
 	test("stat's shape: the count and its unit, the figures as Stats, the window under them", () => {
@@ -209,7 +217,6 @@ describe("tally@1", () => {
 		expect(text(els, "ds-figure")).toEqual(["58–27–1 record"]);
 		expect(els.filter((e) => e.tagName === "li").map((e) => e.textContent)).toEqual(["11 seasons", "1 title", "7 finals", "+450 run differential"]);
 		expect(els.some((e) => e.textContent === "Jun 7, 2022 – Dec 15, 2026" && e.tagName === "p")).toBe(true);
-		expect(els.some((e) => (e.getAttribute("class") ?? "").includes("chat-skeleton"))).toBe(false);
 	});
 
 	test("the comparison as a Stat with its delta; the headline a link when it has one; one or other by the value", () => {
@@ -222,7 +229,7 @@ describe("tally@1", () => {
 });
 
 test("entries@1 for posts: the lead as given; a post opens in the tray, a demo on the site in the same tab, a place elsewhere in a new tab", () => {
-	const all = (d: unknown) => (renderWidget(event("entries@1", d)) as unknown as FakeElement).all();
+	const all = (d: unknown) => (renderWidget(sent("entries@1", d)) as unknown as FakeElement).all();
 	const els = all(VARIANTS["entries@1"].mostRead);
 	const leads = els.filter((e) => (e.getAttribute("class") ?? "").includes("chat-entries__lead")).map((e) => e.textContent);
 	expect(leads).toEqual(["30 reads", "a few reads"]);
@@ -236,7 +243,7 @@ test("entries@1 for posts: the lead as given; a post opens in the tray, a demo o
 });
 
 describe("series@1 and body@1", () => {
-	const draw = (key: string, data: unknown) => (renderWidget(event(key, data)) as unknown as FakeElement).all();
+	const draw = (key: string, data: unknown) => (renderWidget(sent(key, data)) as unknown as FakeElement).all();
 	const imgs = (els: FakeElement[]) => els.filter((e) => e.getAttribute("role") === "img");
 
 	test("a line a series, each an image named by its ends and gain", () => {
@@ -284,7 +291,7 @@ describe("series@1 and body@1", () => {
 
 describe("topics@1, the help and shrug tree", () => {
 	const draw = (data: unknown, act?: (a: unknown) => void) =>
-		(renderWidget(event("topics@1", data), act as never) as unknown as FakeElement).all();
+		(renderWidget(sent("topics@1", data), act as never) as unknown as FakeElement).all();
 	const cls = (e: FakeElement) => (e.getAttribute("class") ?? "").split(" ");
 
 	test("the 404 line: the code, the slug dim, or the plain line without one", () => {
@@ -321,8 +328,8 @@ describe("topics@1, the help and shrug tree", () => {
 });
 
 test("rows draw as entries with a lead, a line or a post, or titles alone; else as a Readout", () => {
-	const list = (d: unknown) => (renderWidget(event("list@1", d)) as unknown as FakeElement).all().find((e) => e.tagName === "ol" || e.tagName === "ul")!.getAttribute("class");
-	const entries = (d: unknown) => (renderWidget(event("entries@1", d)) as unknown as FakeElement).all().find((e) => e.tagName === "ol" || e.tagName === "ul")!.getAttribute("class");
+	const list = (d: unknown) => (renderWidget(sent("list@1", d)) as unknown as FakeElement).all().find((e) => e.tagName === "ol" || e.tagName === "ul")!.getAttribute("class");
+	const entries = (d: unknown) => (renderWidget(sent("entries@1", d)) as unknown as FakeElement).all().find((e) => e.tagName === "ol" || e.tagName === "ul")!.getAttribute("class");
 	expect(list({ title: "t", items: [{ label: "a", value: "1" }] })).toBe("ds-readout ds-list-bare");
 	expect(list({ title: "t", items: [{ label: "a", detail: "d" }] })).toBe("ds-readout ds-list-bare");
 	expect(list({ title: "t", items: [] })).toBe("ds-readout ds-list-bare");

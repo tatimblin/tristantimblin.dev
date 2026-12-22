@@ -10,17 +10,11 @@
 import { figureWords, liveLine } from "../cards/body";
 import { calendarRows, legendLine } from "../cards/calendar";
 import { seriesWords } from "../cards/series";
-import { deltaWords, windowLine } from "../cards/tally";
-import { historyLine } from "../cards/track";
+import { figureText, pairs, said } from "./figure";
 import type { Frame } from "./frame";
 import type { Part } from "./index";
 import type { Row } from "./rows";
-
-/** "552.3 mi", a figure as said with its unit. */
-const said = (h: { display: string; unit?: string }) => (h.unit ? `${h.display} ${h.unit}` : h.display);
-
-/** "rides: 125, average: 12 mph". */
-const pairs = (xs: { label: string; value: string }[]) => xs.map((x) => `${x.label}: ${x.value}`).join(", ");
+import { trackWords } from "./track";
 
 /** "Quispe (10/10, Peruvian · Madrid): “Really impressive menu…” (https://…)";
  *  with a value, "Dec 7: 1.2 mi (2 rides)". */
@@ -34,20 +28,8 @@ export function rowText(r: Row): string {
 /** One part's words, without the card's title. */
 export function partText(p: Part): string {
 	switch (p.type) {
-		case "figure": {
-			let head = p.display ? said({ display: p.display, unit: p.unit }) : "";
-			if (p.metric) head += ` (${p.metric})`;
-			if (p.window) head += ` (${windowLine({ window: p.window, exact: p.exact ?? true })})`;
-			if (p.note) head += ` (${p.note})`;
-			return [
-				head,
-				p.target && `${p.target.label}: ${p.target.display}`,
-				p.compare && `${p.compare.label}: ${p.compare.display} (${deltaWords(p.compare.delta)})`,
-				p.stats?.length && pairs(p.stats),
-			]
-				.filter(Boolean)
-				.join(". ");
-		}
+		case "figure":
+			return figureText(p);
 		case "rows":
 			return `${p.label ? `${p.label}: ` : ""}${p.rows.map(rowText).join("; ") || "none"}`;
 		case "chart":
@@ -63,10 +45,8 @@ export function partText(p: Part): string {
 			]
 				.filter(Boolean)
 				.join(". ");
-		case "track": {
-			const by = [p.artists, p.album].filter(Boolean).join(" · ");
-			return `${p.track}${by ? ` (${by})` : ""}${p.history ? `. ${historyLine(p.history)}` : ""}`;
-		}
+		case "track":
+			return trackWords(p);
 	}
 }
 

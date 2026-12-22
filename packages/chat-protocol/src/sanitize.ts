@@ -96,7 +96,7 @@ const LONE_SURROGATE = /\p{Cs}/gu;
 const graphemes = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("en", { granularity: "grapheme" }) : null;
 
 /** `s` cut to at most `max` UTF-16 units, between graphemes, ending in "…". */
-function cap(s: string, max: number): string {
+export function cap(s: string, max: number): string {
 	if (s.length <= max) return s;
 	if (max <= 1) return max === 1 ? "…" : "";
 	let out = "";

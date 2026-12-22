@@ -35,38 +35,43 @@ tools); a call goes to the one that takes its values.
 
 - **rides**: Bay Wheels totals, months, weeks and best days, from the Data
   Worker's bike tools (`totals`, `months`, `week`, `best`): `stats(rides)`
-  miles total or by day, `list(rides)` top.
+  miles total or by day, `list(rides)` top. A `card@1`: a figure, or rows.
 - **lifting**: the gym, from the Data Worker's hevy tools, one view a
   question: how it's going and how consistent (`stats` workouts by day),
   today's workout once saved, else that weekday's usual (`now`), the latest
   workout (`list` newest, one), what he trains (`stats` focus by group or
   region), his lifts' estimated maxes (`stats` e1rm by week; one lift,
-  `find`).
+  `find`). A `card@1` of the body part (the muscle figure and its side
+  column; one lift's line under it as a chart), or of a grid beside its
+  stats, rows, or a chart.
 - **music history** (`music_wrapped`, `music_stats`, `music_moments`, partOf
   now_playing, the source music): a year wrapped (`stats` wrapped), plays
   (`stats` plays), a top (`list` top_artists, top_songs, top_albums), the
   year's moments (`list` moments, or one kind by name: streaks, …). One
-  artist or song, and first and last plays, aren't asked: the shrug.
+  artist or song, and first and last plays, aren't asked: the shrug. Each
+  a `card@1`: wrapped the minutes over its two ranked lists, the rest rows
+  or a figure (no covers: the scrobbler has no image URLs).
 - **code**: GitHub contributions or active days in a week or a rolling 7 or
-  30 days (`stats` total), a `tally@1` card, from the Data Worker's github
-  tools; the calendar (`stats` by day), the trend (by week), his languages,
-  the projects (`list` top), and his public repositories' GitHub releases
-  (`list` newest, a `list@1`). A release just
+  30 days (`stats` total), a figure with its window, from the Data Worker's
+  github tools; the calendar (`stats` by day, a grid), the trend (by week),
+  his languages, the projects (`list` top), and his public repositories'
+  GitHub releases (`list` newest, rows); each a `card@1`. A release just
   published is also a moment (`src/moments.ts` `release()`, called by the
-  Data Worker's GitHub webhook): a `stat@1` card, posted unasked for 12
+  Data Worker's GitHub webhook): a `card@1` figure, posted unasked for 12
   hours, replaced by a newer one.
 - **movies**: what he's booked to see or has seen at AMC, a `card@1` of
   rows with their posters (one film's large), from the Data Worker's amc
   tools.
 - **softball**: his Volo softball (softball only, as the homepage's tile),
-  from the Data Worker's volo tools: the record (`stats` record total,
-  `tally@1`), how a season went (record by game, a `calendar@1` row a
-  season, W and L marked, and where it finished after the playoffs), the
-  next game and the latest results (`now`, `list` newest, `list@1`), the
-  running run differential (`stats` runs, `series@1`); `this_season` the
-  latest season, else the career. Never a place.
-- **now_playing**: one read of the spotify-stream-player feed, a `track@1`
-  card with the track's cover and progress, which the page keeps live.
+  from the Data Worker's volo tools: the record (`stats` record total, a
+  figure), how a season went (record by game, a grid row a season, W and L
+  marked, and where it finished after the playoffs), the next game and the
+  latest results (`now`, `list` newest, rows), the running run
+  differential (`stats` runs, a figure beside a line); `this_season` the
+  latest season, else the career. Each a `card@1`. Never a place.
+- **now_playing**: one read of the spotify-stream-player feed, a `card@1`
+  of the track part with the track's cover and progress, which the page
+  keeps live.
 - **profile**: the public facts the site publishes about Tristan.
 - **posts**: a search over his posts and demos, from the index the site
   publishes (`src/data/posts.json`, written from `src/content` by `bun run
@@ -206,8 +211,11 @@ Rules:
 - A capability never touches `src/ai/claude.ts`.
 - Empty is `none(text, note, facts)`; `null` means only that a load threw
   (`toText(null)` says it can't reach it).
-- A count over a period is `stats` on its source, drawn with `tally@1`
-  (`src/capabilities/counts.ts`); never a cross-topic tool.
+- A count over a period is `stats` on its source, drawn as a figure with
+  its window (`src/capabilities/counts.ts`); never a cross-topic tool.
+- Every widget is a `card@1` (a frame of parts), `theme@2` or `topics@1`
+  (`src/capabilities/cards.test.ts`). A session's kept turns and the
+  moments send an old kind upgraded (`upgradeWidget`).
 - Only the verbs and decline are strict. Their schemas compile into one
   grammar, and the guard in `src/core/capability.test.ts` caps its tools,
   unions, optional fields and enum values: on 2026-12-18 all 19 tools

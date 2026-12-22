@@ -221,11 +221,13 @@ export function parseEvent(raw: unknown): AskEvent | null {
 	return r.success ? r.data : null;
 }
 
-/** A widget's data as its kind reads it, or null when the kind is unknown or
- *  the data doesn't fit (the client then shows `text`). A card@1 with a part
- *  that doesn't fit is read without it (its kind's `read`). */
-export function widgetData<T = unknown>(w: WidgetEvent): T | null {
-	const kind = cardKind(w.kind, w.v);
+/** A widget's data as `kinds` reads it, or null when its kind isn't there
+ *  or the data doesn't fit (the client then shows `text`). A card@1 with a
+ *  part that doesn't fit is read without it (its kind's `read`). A client
+ *  passes the kinds it draws (the page's: card@1, theme@2, topics@1), so it
+ *  bundles no other. */
+export function readWith<T = unknown>(kinds: ReadonlyMap<string, { schema: z.ZodMiniType; read?: (data: unknown) => unknown }>, w: WidgetEvent): T | null {
+	const kind = kinds.get(`${w.kind}@${w.v}`);
 	if (!kind) return null;
 	const r = kind.schema.safeParse(w.data);
 	return r.success ? (r.data as T) : ((kind.read?.(w.data) as T | undefined) ?? null);

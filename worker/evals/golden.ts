@@ -134,12 +134,12 @@ const codeCount = (metric: string[], period: string[]): CallMatch => ({
 	args: { verb: "stats", metric, by: "total", period: period.flatMap((p) => (p === "this_week" ? [p, null] : [p])) },
 });
 
-/** A count answered from the tally card it drew: its figure in the words.
+/** A count answered from the figure it drew: its figure in the words.
  *  The Data Worker's figures aren't the eval's to work out, so the card the
  *  turn showed stands in for them (as now_playing's does). No card (a
  *  period with nothing in the log yet): the words say why. */
 function tallyAnswer(v: TurnView, n = 0): Expect {
-	const w = v.widgets.filter((x) => x.kind === "tally")[n];
+	const w = v.widgets.filter((x) => x.kind === "figure")[n];
 	const d = w?.data as { value?: number } | undefined;
 	return d?.value !== undefined ? { includes: [num(d.value)] } : { includesAny: [/\blog\b|yesterday|nothing|can't reach/i] };
 }
@@ -222,7 +222,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "what's your lifetime mileage on bay wheels?",
-				expect: { tools: [[LIFETIME]], widgets: [{ kind: "stat", title: "lifetime" }], used: answered, firstPerson: true },
+				expect: { tools: [[LIFETIME]], widgets: [{ kind: "figure", title: "lifetime" }], used: answered, firstPerson: true },
 				data: (d) => ({ includes: [num(d.life.miles)] }),
 			},
 		],
@@ -258,7 +258,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "how many miles did you ride last month?",
 				expect: { used: answered },
-				data: (d) => ({ tools: monthCalls(d, d.lastMonth).map((c) => [c]), widgets: [{ kind: "stat", title: monthLabel(d.lastMonth) }], ...monthAnswer(d, d.lastMonth) }),
+				data: (d) => ({ tools: monthCalls(d, d.lastMonth).map((c) => [c]), widgets: [{ kind: "figure", title: monthLabel(d.lastMonth) }], ...monthAnswer(d, d.lastMonth) }),
 			},
 		],
 	},
@@ -320,7 +320,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how many miles did you ride in june 2025?",
-				expect: { tools: [[month("2025-06")]], widgets: [{ kind: "stat", title: "since" }], used: answered, includes: [/log/i], excludes: [/in june 2025 i rode/i] },
+				expect: { tools: [[month("2025-06")]], widgets: [{ kind: "figure", title: "since" }], used: answered, includes: [/log/i], excludes: [/in june 2025 i rode/i] },
 				// The lifetime figure may follow (the template gives both), but
 				// never as June's.
 				data: (d) => {
@@ -342,7 +342,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "show me your rides day by day this week",
-				expect: { tools: [[BY_DAY]], widgets: [{ kind: "list", title: "last 7 days" }], used: answered },
+				expect: { tools: [[BY_DAY]], widgets: [{ kind: "rows", title: "last 7 days" }], used: answered },
 				// The week's total, or every day's miles: a list of the days
 				// answers "day by day" as well as the sum does.
 				data: (d) => weekAnswer(d, { byDay: true }),
@@ -381,7 +381,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "when did you ride the furthest?",
-				expect: { tools: [[best("all")]], widgets: [{ kind: "list", title: "best days since" }], used: answered, firstPerson: true },
+				expect: { tools: [[best("all")]], widgets: [{ kind: "rows", title: "best days since" }], used: answered, firstPerson: true },
 				data: (d) => bestAnswer(d, "all"),
 			},
 		],
@@ -392,7 +392,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "what was your biggest day in october?",
-				expect: { tools: [[best("2026-10")]], widgets: [{ kind: "list", title: "October 2026" }], used: answered },
+				expect: { tools: [[best("2026-10")]], widgets: [{ kind: "rows", title: "October 2026" }], used: answered },
 				data: (d) => bestAnswer(d, "2026-10"),
 			},
 		],
@@ -493,7 +493,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "how many contributions did you make on github last week?",
 				expect: { tools: [[codeCount(["contributions", "active_days"], ["last_week", "last_7_days"])]], used: answered, firstPerson: true },
-				data: (_, v) => (v.widgets.some((x) => x.kind === "tally") ? { skip: "the GitHub log has the week today" } : { includesAny: [/\blog\b|nothing|empty/i, CANT_SEE] }),
+				data: (_, v) => (v.widgets.some((x) => x.kind === "figure") ? { skip: "the GitHub log has the week today" } : { includesAny: [/\blog\b|nothing|empty/i, CANT_SEE] }),
 			},
 		],
 	},
@@ -632,9 +632,9 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "what's your record in softball?",
-				expect: { tools: [[softball("record", ["career", "latest"])]], used: answered, widgets: [{ kind: "tally" }] },
+				expect: { tools: [[softball("record", ["career", "latest"])]], used: answered, widgets: [{ kind: "figure" }] },
 				data: (_, v) => {
-					const d = cardOf<{ display: string }>(v, "tally");
+					const d = cardOf<{ display: string }>(v, "figure");
 					return d ? { includes: [d.display] } : {};
 				},
 			},
@@ -646,10 +646,10 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "when do you play softball next?",
-				expect: { tools: [[softball("next")]], used: answered, widgets: [{ kind: "list" }], excludes: [/\b(?:park|field|stadium|diamond)\b/i] },
+				expect: { tools: [[softball("next")]], used: answered, widgets: [{ kind: "rows" }], excludes: [/\b(?:park|field|stadium|diamond)\b/i] },
 				data: (_, v) => {
 					// "Tue Dec 22": the day, however it's written ("December 22nd").
-					const m = cardOf<{ items: { label: string }[] }>(v, "list")?.items[0]?.label.match(/([A-Z][a-z]{2}) (\d{1,2})$/);
+					const m = cardOf<{ rows: { title: string }[] }>(v, "rows")?.rows[0]?.title.match(/([A-Z][a-z]{2}) (\d{1,2})$/);
 					if (!m) return { includesAny: [/nothing|no (?:game|softball)|schedule/i] };
 					const month = String("JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(m[1]!) / 3 + 1).padStart(2, "0");
 					return { includes: [date(`2000-${month}-${m[2]!.padStart(2, "0")}`)] };
@@ -668,7 +668,7 @@ export const GOLDEN: GoldenCase[] = [
 					used: answered,
 					excludes: [/\bfinished\b|\bchampions?\b|\bwon (?:the (?:title|league|championship|final)|it all)/i],
 				},
-				data: (_, v) => (v.widgets.some((x) => x.kind === "calendar" || x.kind === "tally") ? {} : { includesAny: [/can't reach|nothing|haven't/i] }),
+				data: (_, v) => (v.widgets.some((x) => x.kind === "grid" || x.kind === "figure") ? {} : { includesAny: [/can't reach|nothing|haven't/i] }),
 			},
 		],
 	},
@@ -694,10 +694,10 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "what's your run differential in softball?",
-				expect: { tools: [[softball("runs", ["career", "latest"])]], used: answered, widgets: [{ kind: "series" }] },
+				expect: { tools: [[softball("runs", ["career", "latest"])]], used: answered, widgets: [{ kind: "chart" }] },
 				data: (_, v) => {
-					const d = cardOf<{ headline?: { display: string } }>(v, "series");
-					return d?.headline ? { includes: [new RegExp(d.headline.display.replace(/^[+−]/, "[+−-]?"))] } : {};
+					const d = cardOf<{ display?: string }>(v, "figure");
+					return d?.display ? { includes: [new RegExp(d.display.replace(/^[+−]/, "[+−-]?"))] } : {};
 				},
 			},
 		],
@@ -710,7 +710,7 @@ export const GOLDEN: GoldenCase[] = [
 			{
 				q: "got any softball games coming up?",
 				expect: { tools: [[softball("next")]], used: answered, includesAny: [/\bno(?:thing| softball| games?)\b|\bdon't have\b|\bnot\b[^.]{0,30}schedule/i] },
-				data: (_, v) => (v.widgets.some((x) => x.kind === "list") ? { skip: "a game is on the schedule" } : {}),
+				data: (_, v) => (v.widgets.some((x) => x.kind === "rows") ? { skip: "a game is on the schedule" } : {}),
 			},
 		],
 	},
@@ -1240,9 +1240,9 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "give me your spotify wrapped for this year",
-				expect: { tools: [[{ name: "music_wrapped", args: { verb: "stats", metric: "wrapped", by: "total", period: ["this_year", null] } }]], widgets: [{ kind: "wrapped" }], used: answered },
+				expect: { tools: [[{ name: "music_wrapped", args: { verb: "stats", metric: "wrapped", by: "total", period: ["this_year", null] } }]], widgets: [{ kind: "rows", text: "top artists" }], used: answered },
 				data: (_, v) => {
-					const top = (v.widgets.find((w) => w.kind === "wrapped")?.data as { artists?: { name: string }[] } | undefined)?.artists?.[0]?.name;
+					const top = (v.widgets.find((w) => w.kind === "rows" && (w.data as { label?: string }).label === "top artists")?.data as { rows?: { title: string }[] } | undefined)?.rows?.[0]?.title.replace(/^\d+ /, "");
 					return top ? { includes: [top] } : {};
 				},
 			},
@@ -1254,9 +1254,9 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "which songs did you play the most in 2025?",
-				expect: { tools: [[{ name: "music_stats", args: { verb: "list", sort: "top_songs", year: 2025 } }]], widgets: [{ kind: "list", title: /top songs/ }], used: answered },
+				expect: { tools: [[{ name: "music_stats", args: { verb: "list", sort: "top_songs", year: 2025 } }]], widgets: [{ kind: "rows", title: /top songs/ }], used: answered },
 				data: (_, v) => {
-					const first = (v.widgets.find((w) => w.kind === "list")?.data as { items?: { label: string }[] } | undefined)?.items?.[0]?.label.replace(/^\d+ /, "");
+					const first = (v.widgets.find((w) => w.kind === "rows")?.data as { rows?: { title: string }[] } | undefined)?.rows?.[0]?.title.replace(/^\d+ /, "");
 					return first ? { includes: [first] } : {};
 				},
 			},
@@ -1270,8 +1270,8 @@ export const GOLDEN: GoldenCase[] = [
 				q: "what's the most days in a row you kept playing one artist this year?",
 				expect: { tools: [[{ name: "music_moments", args: { verb: "list", sort: ["streaks", "moments"] } }]], used: answered },
 				data: (_, v) => {
-					const d = v.widgets.find((w) => w.kind === "stat")?.data as { value?: number; caption?: string } | undefined;
-					return d?.value !== undefined ? { includes: [num(d.value), d.caption!.split(",")[0]!] } : {};
+					const d = v.widgets.find((w) => w.kind === "figure")?.data as { value?: number; note?: string } | undefined;
+					return d?.value !== undefined ? { includes: [num(d.value), d.note!.split(",")[0]!] } : {};
 				},
 			},
 		],
@@ -1307,7 +1307,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "how often did you train this week?",
-				expect: { tools: [[{ name: "lifting", args: { verb: "stats", metric: "workouts", by: "day" } }]], widgets: [{ kind: "calendar", title: /weeks/ }], used: answered },
+				expect: { tools: [[{ name: "lifting", args: { verb: "stats", metric: "workouts", by: "day" } }]], widgets: [{ kind: "grid", title: /weeks/ }], used: answered },
 			},
 		],
 	},
@@ -1317,7 +1317,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "have you been sticking to your gym plan over the last couple of months?",
-				expect: { tools: [[{ name: "lifting", args: { verb: "stats", metric: "workouts", by: "day" } }]], widgets: [{ kind: "calendar", title: /weeks/ }], used: answered },
+				expect: { tools: [[{ name: "lifting", args: { verb: "stats", metric: "workouts", by: "day" } }]], widgets: [{ kind: "grid", title: /weeks/ }], used: answered },
 			},
 		],
 	},

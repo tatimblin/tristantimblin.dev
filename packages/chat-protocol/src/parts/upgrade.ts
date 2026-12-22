@@ -1,28 +1,28 @@
-// The old kinds as frames: each kind@v the page draws through parts, its
-// data mapped to a frame of them. The page draws these kinds with nothing
-// but this (src/chat/cards/index.ts); old events (a stored session, a
-// moment) keep drawing after the tools stop sending them. theme@2 and
-// topics@1 stay their own kinds; card@1 is a frame already.
+// The old kinds as frames: each kind@v's data mapped to a frame of parts.
+// The Worker sends a kept old event (a stored session's, a moment's) as the
+// card@1 it upgrades to (upgradeWidget), so the page draws only card@1;
+// the design-system catalogue draws the old kinds' twins through it too.
+// theme@2 and topics@1 stay their own kinds; card@1 is a frame already.
 //
-// A rows part is never empty on the wire, but an empty list@1 (or wrapped@1's
-// empty lists) comes through here as `rows: []`, drawn "none".
+// An empty list@1 (or wrapped@1's empty lists) comes through here as
+// `rows: []`, drawn "none".
 
 import type * as z from "zod/mini";
-import { body, calendar, entries, film, list, series, stat, tally, track, wrapped, type DefinedCard } from "../cards";
-import { filmRow } from "../cards/film";
+import { body, calendar, CARDS, entries, film, list, series, stat, tally, track, wrapped, type DefinedCard } from "../cards";
 import { lineEnds } from "../cards/body";
 import { unitFor, metricAfter } from "../cards/tally";
 import { wrappedLines, wrappedLists } from "../cards/wrapped";
 import type { Frame } from "./frame";
 import type { FigurePart } from "./figure";
+import { filmRow } from "./rows";
 import type { Part } from "./index";
 
 type Upgrade = (data: unknown) => Frame;
 const up = <S extends z.ZodMiniType>(card: DefinedCard<S>, fn: (d: z.output<S>) => Frame): [string, Upgrade] => [card.key, fn as Upgrade];
 
-/** A frame of `parts` under the kind's title, then its caption. The page
- *  reads neither `name` (the card keeps its kind's) nor a figure's `value`,
- *  so they aren't carried. */
+/** A frame of `parts` under the kind's title, then its caption. `name` is
+ *  put back by upgradeWidget; a figure's `value` isn't carried (the page
+ *  doesn't read it). */
 const framed = (d: { title: string; caption?: string | string[] }, ...parts: Part[]): Frame => ({ title: d.title, parts, caption: d.caption });
 
 /** A readout row ({ label }) as a row ({ title }). */
@@ -64,6 +64,19 @@ export const UPGRADE: ReadonlyMap<string, Upgrade> = new Map([
 		framed({ title, caption }, { type: "body", ...d }, ...(line ? [{ type: "chart" as const, series: [{ label: title, points: line.points }], ends: lineEnds(line) }] : [])),
 	),
 	up(track, ({ name: _, title, ...d }) => framed({ title }, { type: "track", ...d })),
-	// One film, its poster large.
-	up(film, (d) => framed(d, { type: "rows", form: "images", rows: [filmRow(d)] })),
+	// One film, its poster large: the row the movies tool draws a film as.
+	up(film, ({ film: name, ...d }) => framed(d, { type: "rows", form: "images", rows: [filmRow({ ...d, name })] })),
 ]);
+
+/** An old kind's widget as a card@1, to send in its place (a stored
+ *  session's, a stored moment's): its data upgraded with its `name` kept,
+ *  its text as it was. Any other widget, or one whose data its kind
+ *  doesn't read, as it is. */
+export function upgradeWidget<W extends { kind: string; v: number; data?: unknown }>(w: W): W {
+	const key = `${w.kind}@${w.v}`;
+	const up = UPGRADE.get(key);
+	const read = up && CARDS.get(key)!.schema.safeParse(w.data);
+	if (!up || !read?.success) return w;
+	const { name } = read.data as { name?: string };
+	return { ...w, kind: "card", v: 1, data: { ...(name ? { name } : {}), ...up(read.data) } };
+}

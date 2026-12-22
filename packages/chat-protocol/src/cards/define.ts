@@ -18,10 +18,13 @@
 // 3. `full` and `minimal` payloads in FIXTURES (./fixtures.ts). The
 //    conformance suite (./conformance.test.ts) holds the kind to them; its
 //    first run writes the text snapshot (commit __snapshots__).
-// No client work: the page draws a kind it has no styled card for as a
-// skeleton. To style it later: src/chat/cards/<kind>.ts with `renderer`, an
-// entry in STYLED (src/chat/cards/index.ts), and its twin in the catalogue
-// (src/pages/design-system.astro).
+// The page draws card@1, theme@2 and topics@1 alone (DRAWN,
+// src/chat/cards/index.ts) and shows any other kind's `text`. A new look is
+// usually a new part (../parts) inside card@1; a kind of its own needs
+// src/chat/cards/<kind>.ts with `renderer`, an entry in DRAWN, and its twin
+// in the catalogue (src/pages/design-system.astro). An old kind the tools
+// stop sending stays here, readable: an UPGRADE entry (../parts/upgrade.ts)
+// turns a kept one into card@1 on the Worker.
 
 import type * as z from "zod/mini";
 
@@ -55,6 +58,10 @@ export type DefinedCard<S extends z.ZodMiniType = z.ZodMiniType> = CardKind<S> &
 	make(data: z.input<S>): Widget;
 };
 
+// Pure (the annotation tells the bundler so): a kind nothing reads is
+// left out of the page's scripts, its text with it (the package is
+// "sideEffects": false for the same reason). tests/chat-bundle.spec.ts.
+/* @__NO_SIDE_EFFECTS__ */
 export function defineCard<S extends z.ZodMiniType>(w: CardKind<S>): DefinedCard<S> {
 	if (!/^[a-z][a-z0-9-]*$/.test(w.kind) || !Number.isInteger(w.v) || w.v < 1) throw new Error(`bad widget kind ${w.kind}@${w.v}`);
 	return {

@@ -220,15 +220,15 @@ describe("dispatch", () => {
 			"bay wheels · October 2026",
 		]);
 	});
-	test("view by_day shows the last 7 days as a list", async () => {
+	test("view by_day shows the last 7 days as rows", async () => {
 		const model = calling({ name: "stats", input: { source: "rides", metric: "miles", by: "day" } });
 		const ev = await all(ask("this week, by day", src, { today: TODAY, model }));
 		expect(ev.find((e) => e.type === "tool")).toMatchObject({ name: "rides", args: { verb: "stats", metric: "miles", by: "day" } });
 		const w = ev.find((e) => e.type === "widget");
-		expect(w).toMatchObject({ kind: "list", v: 1, data: { name: "bike", title: "bay wheels · last 7 days" } });
+		expect(w).toMatchObject({ kind: "card", v: 1, data: { name: "bike", title: "bay wheels · last 7 days" } });
 		// The log has no rows between Nov 30 and Dec 11, so Dec 11's riding
 		// covers all of it: one entry, not six days off.
-		expect((w as { data: { items?: unknown[] } }).data.items).toEqual([{ label: "Dec 1–11", value: "12.3 mi", detail: "11 days" }]);
+		expect((w as { data: { parts: { rows?: unknown[] }[] } }).data.parts[0]!.rows).toEqual([{ title: "Dec 1–11", value: "12.3 mi", detail: "11 days" }]);
 	});
 	test("the template follows the input, like the card", async () => {
 		const text = async (input: Record<string, unknown>, csv = CSV) =>

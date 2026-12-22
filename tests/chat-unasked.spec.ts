@@ -44,7 +44,7 @@ const LIFT = {
 	key: "workout:a",
 	at: 0,
 	leftMs: 25 * 60_000,
-	widget: { kind: "body", v: 1, text: "gym · today", data: { name: "hevy", title: "gym · today", groups: [{ group: "quadriceps", level: 1 }], live: { endedMinutesAgo: 5 } } },
+	widget: { kind: "card", v: 1, text: "gym · today", data: { name: "hevy", title: "gym · today", parts: [{ type: "body", source: "lifting", groups: [{ group: "quadriceps", level: 1 }], live: { endedMinutesAgo: 5 } }] } },
 };
 
 /** A release's card, as the Worker pushes it: published 2 hours ago, 10 left. */
@@ -54,10 +54,14 @@ const RELEASE = {
 	at: 0,
 	leftMs: 10 * 60 * 60_000,
 	widget: {
-		kind: "stat",
+		kind: "card",
 		v: 1,
 		text: "GitHub · new release: v0.1.6 dotgrid (released just now). language: JavaScript",
-		data: { name: "github", title: "GitHub · new release", display: "v0.1.6", unit: "dotgrid", items: [{ label: "language", value: "JavaScript" }], caption: "released just now", href: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.6" },
+		data: {
+			name: "github",
+			title: "GitHub · new release",
+			parts: [{ type: "figure", source: "code", display: "v0.1.6", unit: "dotgrid", stats: [{ label: "language", value: "JavaScript" }], note: "released just now", href: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.6" }],
+		},
 	},
 };
 

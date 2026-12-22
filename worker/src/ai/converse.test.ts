@@ -83,7 +83,7 @@ describe("converse", () => {
 		]);
 		expect(types(ev)).toEqual(["start", "tool:running", "tool:done", "widget", "text", "text", "suggest", "done"]);
 		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { verb: "stats", metric: "miles", by: "total" }, state: "running" });
-		expect(ev[3]).toMatchObject({ type: "widget", id: "w1", tool: "c1", kind: "stat" });
+		expect(ev[3]).toMatchObject({ type: "widget", id: "w1", tool: "c1", kind: "card" });
 		expect(words(ev)).toBe("I've ridden 552.3 miles over 125 rides. That's a lot of docks.");
 		// The second request: the assistant turn as it came, then its result.
 		const [, second] = fake.sent;
@@ -120,7 +120,7 @@ describe("converse", () => {
 			{ content: [text("My log only starts on October 1, 2026. Since then I've ridden 102.3 miles over 45 rides.")] },
 		]);
 		const card = ev.find((e) => e.type === "widget")!;
-		expect(card.data).toMatchObject({ title: "bay wheels · since Oct 1, 2026", display: "102.3" });
+		expect(card.data).toMatchObject({ title: "bay wheels · since Oct 1, 2026", parts: [{ display: "102.3" }] });
 		const results = fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
 		const { summary, data } = JSON.parse(results[0]!.content as string);
 		expect(summary).toBe(await template(june));
@@ -135,7 +135,7 @@ describe("converse", () => {
 		expect(words(ev)).toBe("My log only starts on October 1, 2026. Since then I've ridden 102.3 miles over 45 rides.");
 	});
 
-	test("the best days: the list card, the ranking with its span flagged, a grounded reply, follow-ups for the view", async () => {
+	test("the best days: the rows card, the ranking with its span flagged, a grounded reply, follow-ups for the view", async () => {
 		// Dec 3–4 missed: Dec 5's figure covers Dec 3–5, the top entry.
 		const load = src(`date,rides,distance,duration
 2026-12-01,100,500.0,0
@@ -148,8 +148,8 @@ describe("converse", () => {
 		const { ev, fake } = await run("when did you ride the furthest?", [{ content: [useOf("rides", best)] }, { content: [text(say)] }], { load });
 		expect(ev[1]).toEqual({ type: "tool", id: "c1", name: "rides", args: { verb: "list", sort: "top" }, state: "running" });
 		const card = ev.find((e) => e.type === "widget")!;
-		expect(card).toMatchObject({ kind: "list", data: { title: "bay wheels · best days since Dec 1, 2026" } });
-		expect((card.data as { items: { label: string; detail?: string }[] }).items[0]).toEqual({ label: "Dec 3–5", value: "8.5 mi", detail: "3 days, 3 rides" });
+		expect(card).toMatchObject({ kind: "card", data: { title: "bay wheels · best days since Dec 1, 2026", parts: [{ type: "rows" }] } });
+		expect((card.data as { parts: { rows: unknown[] }[] }).parts[0]!.rows[0]).toEqual({ title: "Dec 3–5", value: "8.5 mi", detail: "3 days, 3 rides" });
 		const results = fake.sent[1]!.messages[2]!.content as Anthropic.Beta.BetaToolResultBlockParam[];
 		const { summary, data } = JSON.parse(results[0]!.content as string);
 		expect(summary).toBe(await template(best, load));

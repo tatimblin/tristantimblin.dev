@@ -11,23 +11,23 @@ export interface ReadoutItem {
 	value?: string;
 	detail?: string;
 	href?: string;
+	/** This row's link opens in a new tab, and says so. */
+	newTab?: boolean;
 }
 
 export interface ReadoutProps extends Attrs {
 	empty?: string;
-	newTab?: boolean;
 	class?: string;
 }
 
 export function readout(items: readonly ReadoutItem[], p: ReadoutProps = {}): HTMLElement {
-	const { empty, newTab = false, class: className, ...rest } = p;
-	const tab = newTab ? { target: "_blank", rel: NEW_TAB_REL } : {};
+	const { empty, class: className, ...rest } = p;
 	const rows = items.map((it) =>
 		h(
 			"li",
 			{ class: "ds-readout__row" },
 			it.href
-				? anchor({ class: "ds-readout__label", href: it.href, ...tab }, it.label, newTab ? newTabCue() : null)
+				? anchor({ class: "ds-readout__label", href: it.href, ...(it.newTab ? { target: "_blank", rel: NEW_TAB_REL } : {}) }, it.label, it.newTab ? newTabCue() : null)
 				: h("span", { class: "ds-readout__label" }, it.label),
 			it.value ? " " : null,
 			it.value ? h("span", { class: "ds-readout__value" }, it.value) : null,

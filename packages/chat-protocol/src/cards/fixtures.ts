@@ -422,6 +422,108 @@ export const VARIANTS = {
 				},
 			],
 		},
+		/** The rides tool's lifetime: the miles, the rides and speed, a note under them. */
+		rides: {
+			name: "bike",
+			title: "bay wheels · lifetime",
+			parts: [
+				{
+					type: "figure",
+					source: "rides",
+					display: "552.3",
+					value: 552.3,
+					unit: "mi",
+					stats: [
+						{ label: "rides", value: "125" },
+						{ label: "average", value: "9.1 mph" },
+					],
+					note: "12.3 mi in the last 7 days",
+				},
+			],
+		},
+		/** The softball tool's record: a count over the seasons it spans, the window under it. */
+		softball: {
+			name: "volo",
+			title: "softball · every season",
+			parts: [
+				{
+					type: "figure",
+					source: "softball",
+					display: "58–27–1",
+					value: 58,
+					unit: "record",
+					window: { label: "every season", from: "2022-06-07", to: "2026-12-15", through: "2026-12-15", rolling: false, partial: false },
+					stats: [
+						{ label: "seasons", value: "11" },
+						{ label: "title", value: "1" },
+					],
+				},
+			],
+		},
+		/** The code tool's days: the weeks day by day, the stats beside them. */
+		code: {
+			name: "github",
+			title: "GitHub · last 2 weeks",
+			parts: [
+				{
+					type: "grid",
+					source: "code",
+					rows: [
+						{ label: "Dec 7", cells: [{ state: "on", level: 0.33 }, { state: "on" }, { state: "on", level: 0.67 }, { state: "on" }, { state: "on", level: 0.67 }, { state: "miss" }, { state: "on", level: 0 }] },
+						{ label: "Dec 14", cells: [{ state: "on", level: 0.67 }, { state: "on" }, { state: "on", level: 0.33 }, { state: "today" }, { state: "future" }, { state: "future" }, { state: "future" }] },
+					],
+					legend: [
+						{ state: "on", label: "committed" },
+						{ state: "miss", label: "nothing" },
+					],
+				},
+				{
+					type: "figure",
+					source: "code",
+					stats: [
+						{ label: "active days", value: "9 of 10" },
+						{ label: "streak", value: "3 days" },
+					],
+				},
+			],
+			caption: "Dec 7 – Dec 20",
+		},
+		/** The music tool's wrapped: the minutes over its two ranked lists, the top album and late nights under them. */
+		wrapped: {
+			name: "spotify",
+			title: "spotify · 2026 wrapped",
+			parts: [
+				{ type: "figure", source: "music", display: "41,280", value: 41280, unit: "min", stats: [{ label: "plays", value: "12,904" }] },
+				{ type: "rows", source: "music", label: "top artists", rows: [{ title: "01 The Shins", value: "612 plays" }, { title: "02 Mitski", value: "540 plays" }] },
+				{ type: "rows", source: "music", label: "top songs", rows: [{ title: "01 New Slang", value: "98 plays", detail: "The Shins" }] },
+			],
+			caption: ["top album: Oh, Inverted World by The Shins", "late nights: 18% after midnight"],
+		},
+		/** The lifting tool's exercise: the body, the max by week under it. */
+		lifting: {
+			name: "hevy",
+			title: "gym · bench press",
+			parts: [
+				{
+					type: "body",
+					source: "lifting",
+					groups: [
+						{ group: "chest", level: 1 },
+						{ group: "triceps", level: 0.55 },
+					],
+					headline: { display: "225", unit: "lb" },
+					stats: [{ label: "best set", display: "185 × 6" }],
+				},
+				{ type: "chart", source: "lifting", series: [{ label: "gym · bench press", points: BENCH }], ends: ["Sep 21 · 195", "Dec 7 · 225"] },
+			],
+			caption: "Sep 21 – Dec 13",
+		},
+		/** The now_playing tool's track: the live bar, his history with it. */
+		nowPlaying: {
+			name: "spotify",
+			title: "spotify · now playing",
+			parts: [{ type: "track", source: "music", track: "New Slang", artists: "The Shins", playing: true, progressMs: 72000, durationMs: 231000, history: { plays: 214, firstHeard: "2021-03-04" } }],
+		},
 		/** The movies tool's next booking: one film, its poster large. */
 		film: {
 			name: "amc",

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { CARDS } from "@whois/chat-protocol/cards";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import { encodeEvent, type AskEvent } from "@whois/chat-protocol/events";
+import { upgradeWidget } from "@whois/chat-protocol/parts/upgrade";
 import { theme, themeData } from "@whois/chat-protocol/cards/theme";
 import { PRESETS, themeVars } from "@whois/chat-protocol/theme";
 import { test, expect, type Page } from "./fixtures/test";
@@ -88,7 +89,8 @@ const STREAM = [
 	{ type: "text", id: "t1", delta: "40 miles " },
 	{ type: "text", id: "t1", delta: "this year." },
 	{ type: "tool", id: "c1", name: "rides", args: { verb: "stats", by: "day" }, state: "done" },
-	{ type: "widget", id: "w1", tool: "c1", kind: "stat", v: 1, status: "ready", data: STAT, text: "bay wheels · lifetime: 40 mi" },
+	// The Worker sends the tools' card@1: a stat@1's data, upgraded as a kept one is.
+	upgradeWidget({ type: "widget", id: "w1", tool: "c1", kind: "stat", v: 1, status: "ready", data: STAT, text: "bay wheels · lifetime: 40 mi" }),
 	{ type: "done" },
 ];
 
@@ -140,7 +142,7 @@ const LIST_STREAM = [
 	{ type: "tool", id: "c1", name: "rides", args: { verb: "stats", by: "day" }, state: "running" },
 	{ type: "tool", id: "c1", name: "rides", args: { verb: "stats", by: "day" }, state: "done" },
 	{ type: "text", id: "t1", delta: "A week of rides." },
-	{ type: "widget", id: "w1", tool: "c1", kind: "list", v: 1, status: "ready", data: LIST, text: "bay wheels · last 7 days: 23 mi" },
+	upgradeWidget({ type: "widget", id: "w1", tool: "c1", kind: "list", v: 1, status: "ready", data: LIST, text: "bay wheels · last 7 days: 23 mi" }),
 	{ type: "done" },
 ];
 
@@ -322,7 +324,7 @@ test.describe("the chat (/)", () => {
 		await input(page).press("Enter");
 		const card = widget(page, /^spotify · (?:\d{4} wrapped|since )/);
 		await expect(card).toBeVisible({ timeout: 15_000 });
-		await expect(card).toHaveAttribute("data-kind", "wrapped@1");
+		await expect(card).toHaveAttribute("data-kind", "card@1");
 		await expect(log(page).locator(".chat-tool").first()).toHaveText(/^▸ music_wrapped\(/);
 		await expect(card.locator(".ds-figure")).toHaveText(/^[\d,]+ min$/);
 		// Two ranked Readouts: five artists, then five songs, each with its plays.
@@ -343,10 +345,10 @@ test.describe("the chat (/)", () => {
 		await input(page).press("Enter");
 		const card = widget(page, /^gym · worked lately/);
 		await expect(card).toBeVisible({ timeout: 15_000 });
-		await expect(card).toHaveAttribute("data-kind", "body@1");
+		await expect(card).toHaveAttribute("data-kind", "card@1");
 		await expect(card.getByRole("img", { name: /^Muscle figure/ })).toBeVisible();
 		const cal = widget(page, /^gym · last 4 weeks/);
-		await expect(cal).toHaveAttribute("data-kind", "calendar@1");
+		await expect(cal).toHaveAttribute("data-kind", "card@1");
 		const grid = cal.getByRole("img", { name: /^\d+ trained/ });
 		await expect(grid.locator(".chat-cal__row")).toHaveCount(5);
 		await expect(grid.locator(".chat-cal__row").first()).toHaveText("MTWTFSS");
@@ -364,7 +366,7 @@ test.describe("the chat (/)", () => {
 		await input(page).press("Enter");
 		const card = widget(page, /^GitHub · releases/);
 		await expect(card).toBeVisible({ timeout: 15_000 });
-		await expect(card).toHaveAttribute("data-kind", "list@1");
+		await expect(card).toHaveAttribute("data-kind", "card@1");
 		const first = card.getByRole("link", { name: /^[A-Z][a-z]{2} \d{1,2} · dotgrid/ }).first();
 		await expect(first).toHaveAttribute("href", "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.6");
 		await expect(card).toContainText("v0.15.2");
@@ -377,7 +379,7 @@ test.describe("the chat (/)", () => {
 		await input(page).press("Enter");
 		const card = widget(page, /^gym · bench press/);
 		await expect(card).toBeVisible({ timeout: 15_000 });
-		await expect(card).toHaveAttribute("data-kind", "body@1");
+		await expect(card).toHaveAttribute("data-kind", "card@1");
 		await expect(log(page).locator(".chat-tool").first()).toHaveText(/^▸ lifting\(/);
 		await expect(card.getByRole("img", { name: /^Muscle figure, worked: chest/ })).toBeVisible();
 		await expect(card.locator(".ds-figure")).toHaveText(/^\d+ lb$/);
@@ -397,7 +399,7 @@ test.describe("the chat (/)", () => {
 		if (day === "Friday") return void (await expect(last).toHaveText("I don't have a usual Friday workout yet.", { timeout: 15_000 }));
 		const card = widget(page, new RegExp(`^gym · ${day.toLowerCase()}s · `));
 		await expect(card).toBeVisible({ timeout: 15_000 });
-		await expect(card).toHaveAttribute("data-kind", "body@1");
+		await expect(card).toHaveAttribute("data-kind", "card@1");
 		await expect(card).toContainText("usually");
 		await expect(card).not.toContainText("just finished");
 		await expect(last).toHaveText(new RegExp(`^${day}s are usually .+\\.$`));
@@ -815,22 +817,21 @@ test.describe("the chat (/)", () => {
 		await expect(log(page)).toHaveAttribute("aria-busy", "false");
 	});
 
-	test("a tally@1 widget draws as stat's card: the record and its unit, the figures, the window across years; no skeleton", async ({ page }) => {
+	test("a count draws as a figure: the record and its unit, the figures, the window across years", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		const data = VARIANTS["tally@1"].softballRecord;
 		const text = CARDS.get("tally@1")!.text(data as never);
 		await stubWorker(page, [
 			{ type: "start", v: 2, id: "m1" },
 			{ type: "tool", id: "c1", name: "softball", args: { view: "record" }, state: "done" },
-			{ type: "widget", id: "w1", tool: "c1", kind: "tally", v: 1, status: "ready", data, text },
+			upgradeWidget({ type: "widget", id: "w1", tool: "c1", kind: "tally", v: 1, status: "ready", data, text }),
 			{ type: "done" },
 		]);
 		await open(page);
 		await askTyped(page, "what's your softball record?");
 		const card = widget(page, data.title);
 		await expect(card).toBeVisible({ timeout: 15_000 });
-		await expect(card).toHaveAttribute("data-kind", "tally@1");
-		await expect(card.locator(".chat-skeleton-data")).toHaveCount(0);
+		await expect(card).toHaveAttribute("data-kind", "card@1");
 		await expect(card.locator(".ds-figure")).toHaveText("58–27–1 record");
 		await expect(card.locator(".ds-stats > li")).toHaveText(["11 seasons", "1 title", "7 finals", "+450 run differential"].map((t) => new RegExp(t.replace("+", "\\+").replace(" ", "\\s*"))));
 		await expect(card).toContainText("Jun 7, 2022 – Dec 15, 2026");
@@ -851,7 +852,7 @@ test.describe("the chat (/)", () => {
 					{ type: "start", v: 2, id: "m1" },
 					{ type: "tool", id: "c1", name: "movies", args: { verb: "list" }, state: "done" },
 					{ type: "widget", id: "w1", tool: "c1", kind: "card", v: 1, status: "ready", data: FILMS, text: CARDS.get("card@1")!.text(FILMS) },
-					{ type: "widget", id: "w2", tool: "c1", kind: "film", v: 1, status: "ready", data: FILM, text: CARDS.get("film@1")!.text(FILM) },
+					upgradeWidget({ type: "widget", id: "w2", tool: "c1", kind: "film", v: 1, status: "ready", data: FILM, text: CARDS.get("film@1")!.text(FILM) }),
 				]) +
 					`${JSON.stringify({ type: "widget", id: "w3", tool: "c1", kind: "card", v: 1, status: "ready", data: http, text: "AMC · seen: in words" })}\n` +
 					ndjson([{ type: "done" }]),
@@ -917,15 +918,7 @@ test.describe("the chat (/)", () => {
 		await stubWorker(page, [
 			{ type: "start", v: 2, id: "m1" },
 			{ type: "text", id: "t1", delta: "Here." },
-			{
-				type: "widget",
-				id: "w1",
-				kind: "stat",
-				v: 1,
-				status: "ready",
-				data: linked,
-				text: "bay wheels · lifetime: 40 mi",
-			},
+			upgradeWidget({ type: "widget", id: "w1", kind: "stat", v: 1, status: "ready", data: linked, text: "bay wheels · lifetime: 40 mi" }),
 			SUGGEST,
 			{ type: "done" },
 		]);
@@ -1088,7 +1081,7 @@ test.describe("the chat (/)", () => {
 		const answer = (words: string) => [
 			{ type: "start", v: 2, id: "m1" },
 			{ type: "tool", id: "c1", name: "quote", args: {}, state: "done" },
-			{ type: "widget", id: "w1", tool: "c1", kind: "entries", v: 1, status: "ready", data: WRITING_CARD, text: `writing: ${POST} (Oct 2026): “${LINE}”` },
+			upgradeWidget({ type: "widget", id: "w1", tool: "c1", kind: "entries", v: 1, status: "ready", data: WRITING_CARD, text: `writing: ${POST} (Oct 2026): “${LINE}”` }),
 			{ type: "text", id: "t1", delta: words, by: "model" },
 			{ type: "state", id: "x1", state: { v: 4, issuedAt: 1, cid: "abcdefghijklmnop", turns: 1, transcript: [], sig: "A".repeat(43) } },
 			{ type: "done" },

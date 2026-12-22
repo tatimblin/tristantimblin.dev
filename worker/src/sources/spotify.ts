@@ -13,7 +13,7 @@ export const SPOTIFY_SSE_URL = "https://spotify-stream-player-j2yxapx3oa-uk.a.ru
  *  none, so the Worker names it (a browser sets its own and ignores this). */
 const FEED_ORIGIN = "https://tristantimblin.dev";
 
-/** A reading, as the track@1 card's data (its name and title are the tool's
+/** A reading, as the track part's data (the card's name and title are the tool's
  *  to set): the page's live card reads the stream the same way. */
 export type NowPlaying = Omit<TrackData, "name" | "title">;
 

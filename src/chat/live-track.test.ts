@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { parse, type StreamOptions } from "@tristimb/spotify-stream-player/stream";
 import { trackFromStream, type TrackData } from "@whois/chat-protocol/cards/track";
-import { clock, drawTrack, position } from "./cards/track";
-import { LIVE_FOR, liveTracks, TIMEOUT_MS } from "./live-track";
+import { widgetCard } from "./cards/card";
+import { figurePart } from "./cards/figure";
+import { clock, position, trackPart } from "./cards/track";
+import { LIVE_FOR, liveTracks, TIMEOUT_MS, type LiveTrack } from "./live-track";
 
 /* Just enough of a document for a card: elements with attributes, classes,
    a dataset, children, a parent (for replaceWith and isConnected), and
-   querySelector by one class. */
+   querySelector by one class or one attribute. */
 class FakeElement {
 	attrs = new Map<string, string>();
 	dataset: Record<string, string> = {};
@@ -66,7 +68,10 @@ class FakeElement {
 		return [this, ...this.children.flatMap((c) => (c instanceof FakeElement ? c.all() : []))];
 	}
 	querySelectorAll(sel: string) {
-		return this.all().slice(1).filter((e) => e.classList.contains(sel.slice(1)));
+		const attr = sel.match(/^\[([\w-]+)="([^"]*)"\]$/);
+		return this.all()
+			.slice(1)
+			.filter((e) => (attr ? e.getAttribute(attr[1]!) === attr[2] : e.classList.contains(sel.slice(1))));
 	}
 	querySelector(sel: string) {
 		return this.querySelectorAll(sel)[0] ?? null;
@@ -96,8 +101,9 @@ describe("the card's clock", () => {
 		expect(position({ ...DIVE, playing: false }, T0 + 5_000)).toBe(60_000);
 		expect(position({ ...DIVE, progressMs: undefined }, T0)).toBeUndefined();
 	});
-	test("drawn as of now: the bar's share and the times", () => {
-		const card = drawTrack(DIVE, T0 + 30_000) as unknown as FakeElement;
+	test("drawn as of now: the bar's share and the times, the part one element", () => {
+		const card = trackPart(DIVE, T0 + 30_000) as unknown as FakeElement;
+		expect(card.getAttribute("data-part")).toBe("track");
 		const bar = card.querySelector(".chat-track__bar")!;
 		expect(bar.getAttribute("style")).toBe("--track-at: 0.5000");
 		expect(bar.getAttribute("aria-valuetext")).toBe("1:30 of 3:00");
@@ -106,10 +112,10 @@ describe("the card's clock", () => {
 		// The bar's line is drawn by chat.css; no cover, no tile.
 		expect(bar.querySelector(".chat-track__line")).not.toBeNull();
 		expect(card.all().some((e) => e.tagName === "img")).toBe(false);
-		const art = (drawTrack({ ...DIVE, art: "https://i.scdn.co/image/a" }, T0) as unknown as FakeElement).all().find((e) => e.tagName === "img")!;
+		const art = (trackPart({ ...DIVE, art: "https://i.scdn.co/image/a" }, T0) as unknown as FakeElement).all().find((e) => e.tagName === "img")!;
 		expect([art.getAttribute("src"), art.getAttribute("alt"), art.getAttribute("width")]).toEqual(["https://i.scdn.co/image/a", "", "64"]);
 		// No length, no bar.
-		expect((drawTrack({ ...DIVE, durationMs: undefined }) as unknown as FakeElement).querySelector(".chat-track")).toBeNull();
+		expect((trackPart({ ...DIVE, durationMs: undefined }) as unknown as FakeElement).querySelector(".chat-track")).toBeNull();
 	});
 });
 
@@ -170,14 +176,16 @@ function setup(o: { url?: string | null } = {}) {
 	});
 	const root = new FakeElement("div");
 	root.root = true;
-	/** Draws a card into a new slot, as the transcript does. */
-	const draw = (d: TrackData) => {
+	/** Draws a card into a new slot, as the transcript does: the track's
+	 *  alone (its title the reading's), or after a figure (`mixed`). */
+	const draw = (d: TrackData, mixed = false) => {
 		const slot = new FakeElement("div");
-		const card = drawTrack(d, t) as unknown as FakeElement;
-		card.dataset.kind = "track@1";
+		const card = (mixed ? widgetCard("rides + music", ...figurePart({ display: "3", unit: "rides" }, false), trackPart(d, t)) : widgetCard(d.title, trackPart(d, t))) as unknown as FakeElement;
+		card.dataset.kind = "card@1";
 		slot.append(card);
 		root.append(slot);
-		live.watch(slot as unknown as HTMLElement, d);
+		const { title, name: _, ...part } = d;
+		live.watch(slot as unknown as HTMLElement, (mixed ? part : { ...part, title }) as LiveTrack);
 		return slot;
 	};
 	/** Moves the clock, firing the timers due. */
@@ -229,6 +237,19 @@ describe("liveTracks", () => {
 		expect(p.shown(slot).time).toBe("0:02 / 3:20");
 		f.send({ track: "Man I Need", playing: false, progress: 4_000, duration: 200_000 });
 		expect(p.shown(slot).card.textContent).toContain("spotify · last played");
+	});
+	test("in a card with other parts, only the track part redraws: the title and the rest stay", () => {
+		const p = setup();
+		const slot = p.draw(DIVE, true);
+		const card = p.shown(slot).card;
+		const figure = card.querySelector(".ds-figure");
+		expect(figure).not.toBeNull();
+		p.feeds[0]!.send({ track: "Man I Need", playing: false, progress: 4_000, duration: 200_000 });
+		expect(p.shown(slot).card).toBe(card);
+		expect(card.textContent).toContain("Man I Need");
+		expect(card.querySelector(".ds-card-header__title")!.textContent).toBe("rides + music");
+		expect(card.querySelector(".ds-figure")).toBe(figure);
+		expect(card.querySelectorAll('[data-part="track"]')).toHaveLength(1);
 	});
 	test("the history line stays while the same track plays, and goes with a skip", () => {
 		const p = setup();
