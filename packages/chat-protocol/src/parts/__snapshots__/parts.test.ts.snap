@@ -35,3 +35,11 @@ exports[`every card@1 fixture and variant is a frame, its text pinned lifting 1`
 exports[`every card@1 fixture and variant is a frame, its text pinned nowPlaying 1`] = `"spotify · now playing: New Slang (The Shins). 214th play · first heard Mar 2021"`;
 
 exports[`every card@1 fixture and variant is a frame, its text pinned film 1`] = `"AMC · next: Avatar: Fire and Ash (Dec 18, 2026, Science Fiction): (https://www.imdb.com/title/tt1757678/)"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned ridesMonths 1`] = `"bay wheels · miles by month: 552.3 mi. best month: Aug (84.2). miles, by month: 18.4 to 26.2. Jan – Dec 2026"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned softballRuns 1`] = `"softball · runs a game, fall '26: 6–3 record. runs: 71. runs, a game: 9 to 15. Sep 14 – Nov 9"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned ridesMonthsBoth 1`] = `"bay wheels · by month: miles: 552.3, rides: 125. miles: 18.4 to 26.2. rides: 4 to 6. Jan – Dec 2026"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned topArtists 1`] = `"spotify · top artists, 2026: 01 The Shins: 612 plays; 02 Mitski: 540 plays; 03 Big Thief: 311 plays; 04 Alvvays: 164 plays; 05 Japanese Breakfast: 92 plays"`;

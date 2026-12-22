@@ -34,6 +34,10 @@ const weekly = (from: string, ys: number[]) => ys.map((y, i) => ({ x: addDays(fr
 /** Bench press's estimated max by week, Sep 21 to Dec 7. */
 const BENCH = weekly("2026-09-21", [195, 200, 200, 205, 205, 210, 205, 215, 215, 220, 220, 225]);
 
+/** 2026's months (their first days), and miles ridden in each. */
+const MONTHS = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}-01`);
+const MILES = [18.4, 9.2, 26.7, 41.3, 52.8, 61.5, 78.9, 84.2, 66.1, 47.6, 39.4, 26.2];
+
 /** A TMDB poster, as the movies tool hotlinks them. */
 const poster = (id: string) => `https://image.tmdb.org/t/p/w185/${id}.jpg`;
 
@@ -456,6 +460,67 @@ export const VARIANTS = {
 					stats: [
 						{ label: "seasons", value: "11" },
 						{ label: "title", value: "1" },
+					],
+				},
+			],
+		},
+		/** Bars: the rides tool's miles by month, a bar a month. */
+		ridesMonths: {
+			name: "bike",
+			title: "bay wheels · miles by month",
+			parts: [
+				{ type: "figure", source: "rides", display: "552.3", value: 552.3, unit: "mi", stats: [{ label: "best month", value: "Aug (84.2)" }] },
+				{ type: "chart", source: "rides", mode: "bars", series: [{ label: "miles", sub: "by month", points: MONTHS.map((x, i) => ({ x, y: MILES[i]! })) }] },
+			],
+			caption: "Jan – Dec 2026",
+		},
+		/** Bars marked: the softball tool's runs a game, won (W) or lost (L). */
+		softballRuns: {
+			name: "volo",
+			title: "softball · runs a game, fall '26",
+			parts: [
+				{ type: "figure", source: "softball", display: "6–3", unit: "record", stats: [{ label: "runs", value: "71" }] },
+				{
+					type: "chart",
+					source: "softball",
+					mode: "bars",
+					series: [{ label: "runs", sub: "a game", points: weekly("2026-09-14", [9, 4, 12, 7, 0, 8, 11, 5, 15]).map((p, i) => ({ ...p, mark: "WLWWLWWLW"[i] as "W" | "L" })) }],
+				},
+			],
+			caption: "Sep 14 – Nov 9",
+		},
+		/** Bars as small multiples: miles and rides by month, a row each. */
+		ridesMonthsBoth: {
+			name: "bike",
+			title: "bay wheels · by month",
+			parts: [
+				{ type: "figure", source: "rides", stats: [{ label: "miles", value: "552.3" }, { label: "rides", value: "125" }] },
+				{
+					type: "chart",
+					source: "rides",
+					mode: "bars",
+					series: [
+						{ label: "miles", points: MONTHS.map((x, i) => ({ x, y: MILES[i]! })) },
+						{ label: "rides", points: MONTHS.map((x, i) => ({ x, y: [4, 2, 6, 9, 12, 14, 18, 19, 15, 11, 9, 6][i]! })) },
+					],
+				},
+			],
+			caption: "Jan – Dec 2026",
+		},
+		/** Row bars: the music tool's top artists, each one's plays a share of the first's. */
+		topArtists: {
+			name: "spotify",
+			title: "spotify · top artists, 2026",
+			parts: [
+				{
+					type: "rows",
+					source: "music",
+					rows: [
+						{ title: "01 The Shins", value: "612 plays", bar: 1 },
+						{ title: "02 Mitski", value: "540 plays", bar: 0.88 },
+						{ title: "03 Big Thief", value: "311 plays", bar: 0.51 },
+						{ title: "04 Alvvays", value: "164 plays", bar: 0.27 },
+						{ title: "05 Japanese Breakfast", value: "92 plays", bar: 0.15 },
 					],
 				},
 			],
