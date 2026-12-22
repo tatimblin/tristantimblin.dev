@@ -1,35 +1,37 @@
-// A small chart in the terminal's cells, no chart library. A line is steps:
-// each point holds its level across its own column, a vertical where the
-// level changes, a square at the newest. No curve and no slope, so nothing
-// is drawn between two readings that wasn't read. Bars are columns up from
-// zero, the grid's square wide; a zero is the grid's dot. A missed week is
-// an empty column in both.
+// A small chart in dots, no chart library. A line is the ground under it,
+// filled with dots: each point holds its level across its own column, so
+// nothing is drawn between two readings that wasn't read. Bars are columns
+// up from zero, a dot apart; a zero is one dot. A missed week is an
+// empty column in both.
 //
-// THE SCALE (`levels`) is the data's own: when its values sit on a grid of
-// up to 12 steps (5 lb plates), a step is the same whole number of pixels
-// everywhere, so equal rises look equal. Otherwise the range is the full
-// height, to the half pixel. chat.css colours and sizes the marks.
+// THE SCALE (`levels`) is whole rows of dots, and the data's own: when its
+// values sit on a grid of few enough steps (5 lb plates), a step is the same
+// number of rows everywhere, so equal rises look equal. Otherwise the range
+// is the full height, to the row. chat.css colours the dots and sets their tile.
 
 import { h } from "@whois/design-system/dom";
 import type { Point } from "@whois/chat-protocol/cards/series";
 
-/** The chart's height in CSS px: 12 steps of 2px, 8 of 3px, 6 of 4px. */
-export const SPARK_H = 24;
-/** The most columns a line by day gets; readings that share one draw its range. */
-const MAX_COLS = 72;
+/** A dot and the gap after it, in CSS px (chat.css --dots), and the chart's height in them. */
+const DOT = 3;
+const ROWS = 12;
+/** The most columns a line by day gets, each a dot wide or more on a phone; readings that share one draw the highest. */
+const MAX_COLS = 40;
 
-/** Each value's height over `lo`, in px. */
+/** Each value's height over `lo`, in rows. A line keeps one row of ground under its lowest. */
 export function levels(ys: readonly number[], zero = false): { at: (y: number) => number; lo: number } {
 	const all = [...new Set(zero ? [0, ...ys] : ys)].sort((a, b) => a - b);
 	const lo = all[0]!;
 	const span = all.at(-1)! - lo;
-	if (!span) return { at: () => (zero ? 0 : SPARK_H / 2), lo };
+	const ground = zero ? 0 : 1;
+	const rows = ROWS - ground;
+	if (!span) return { at: () => (zero ? 0 : ROWS / 2), lo };
 	const step = Math.min(...all.slice(1).map((v, i) => v - all[i]!));
 	const n = span / step;
-	const px = Math.floor(SPARK_H / n);
 	// On the data's own grid: every value a whole number of its smallest step.
-	if (n < 12.5 && all.every((v) => Math.abs((v - lo) / step - Math.round((v - lo) / step)) < 1e-6)) return { at: (y) => Math.round((y - lo) / step) * px, lo };
-	return { at: (y) => Math.round(((y - lo) / span) * SPARK_H * 2) / 2, lo };
+	const even = n < rows + 0.5 && all.every((v) => Math.abs((v - lo) / step - Math.round((v - lo) / step)) < 1e-6);
+	const each = even ? Math.floor(rows / Math.round(n)) : 0;
+	return { at: (y) => ground + (even ? Math.round((y - lo) / step) * each : Math.round(((y - lo) / span) * rows)), lo };
 }
 
 const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
@@ -46,57 +48,48 @@ export function columns(points: readonly Point[]): { col: number[]; n: number } 
 	return { col: xs.map((x) => Math.round(((x - xs[0]!) / days) * (n - 1))), n };
 }
 
-/** The line as a path of steps in a box `n` wide and SPARK_H tall, and its newest point's square. */
-export function stepGeometry(points: readonly Point[]): { d: string; end: string; n: number } {
+/** The ground under the line, as the --edge chat.css cuts from a box of dots:
+ *  every side on a whole dot, whatever the box's width, and cut in the middle
+ *  of the gap before it, so a box between two pixels never shows a sliver. */
+export function areaEdge(points: readonly Point[]): string {
 	const { at } = levels(points.map((p) => p.y));
 	const { col, n } = columns(points);
-	let d = "";
-	points.forEach((p, i) => {
-		const x = col[i]!;
-		// Beside the last column the pen is at this one's edge: down or up to
-		// the level. In the same column it goes back over it. After a gap it lifts.
-		const near = i > 0 && x - col[i - 1]! < 2;
-		d += `${near ? `H${x}V` : `M${x} `}${SPARK_H - at(p.y)}H${x + 1}`;
-	});
-	return { d, end: `M${n} ${SPARK_H - at(points.at(-1)!.y)}h0`, n };
+	const top = new Map<number, number>();
+	points.forEach((p, i) => top.set(col[i]!, Math.max(top.get(col[i]!) ?? 0, at(p.y))));
+	const x = (c: number) => `calc(round(down,${Math.round((c / n) * 1e4) / 100}cqw,${DOT}px) - .5px)`;
+	const edge: string[] = [];
+	let end = 0;
+	for (const [c, rows] of top) {
+		// After a gap it comes up from the floor again.
+		if (c !== end) edge.push(`${x(end)} 100%`, `${x(c)} 100%`);
+		const y = `${(ROWS - rows) * DOT - 0.5}px`;
+		end = c + 1;
+		edge.push(`${x(c)} ${y}`, `${x(end)} ${y}`);
+	}
+	return `--edge:polygon(${x(0)} 100%,${edge.join()},${x(n)} 100%)`;
 }
 
-const NS = "http://www.w3.org/2000/svg";
-function s(tag: string, attrs: Record<string, string>, ...kids: Element[]): SVGElement {
-	const n = document.createElementNS(NS, tag);
-	for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-	n.append(...kids);
-	return n;
-}
-
-/** The line as an image named `label`, stretched to its box; its strokes don't scale. */
-export function spark(points: readonly Point[], label: string): Element {
-	const g = stepGeometry(points);
-	const path = (cls: string, d: string) => s("path", { class: cls, d, "vector-effect": "non-scaling-stroke" });
-	return s(
-		"svg",
-		{ class: "chat-spark", viewBox: `0 0 ${g.n} ${SPARK_H}`, preserveAspectRatio: "none", role: "img", "aria-label": label },
-		path("chat-spark__line", g.d),
-		path("chat-spark__end", g.end),
-	);
-}
+/** The line as an image named `label`. */
+export const area = (points: readonly Point[], label: string): Element =>
+	h("div", { class: "chat-area", role: "img", "aria-label": label, style: areaEdge(points) });
 
 /** W and L tint as the grid's on and miss. */
 const STATE: Partial<Record<string, string>> = { W: "on", L: "miss" };
 
-/** Each bar's class, its height and how far under zero it hangs, in px; and how far under zero the lowest does. */
+/** Each bar's class, its height and how far under zero it hangs, in px; and the box's style: how many, and the room under zero. */
 export function barsGeometry(points: readonly Point[]) {
 	const { at, lo } = levels(points.map((p) => p.y), true);
 	const zero = at(0);
 	const bars = points.map((p) => {
 		const v = at(p.y) - zero;
+		// Down to the last dot, without the gap after it.
+		const px = Math.max(1, Math.abs(v)) * DOT - 1;
 		return {
-			// A lost game with none scored: the dot, in the accent.
 			cls: `chat-bars__bar is-${p.y ? (STATE[p.mark ?? "on"] ?? p.mark ?? "on") : "off"}`,
-			style: p.y ? `block-size:${Math.max(2, Math.abs(v))}px${v < 0 ? `;margin-block-end:${v}px` : ""}` : p.mark === "L" ? "color:var(--accent)" : undefined,
+			style: p.y ? `block-size:${px}px${p.y < 0 ? `;margin-block-end:${-px}px` : ""}` : undefined,
 		};
 	});
-	return { bars, under: lo < 0 ? zero : 0 };
+	return { bars, style: `--bars:${bars.length}${lo < 0 ? `;padding-block-end:${zero * DOT}px` : ""}` };
 }
 
 /** The bars as an image named `label`. */
@@ -104,7 +97,7 @@ export function bars(points: readonly Point[], label: string): Element {
 	const g = barsGeometry(points);
 	return h(
 		"div",
-		{ class: "chat-bars", role: "img", "aria-label": label, ...(g.under ? { style: `padding-block-end:${g.under}px` } : {}) },
+		{ class: "chat-bars", role: "img", "aria-label": label, style: g.style },
 		...g.bars.map((b) => h("span", { class: b.cls, ...(b.style ? { style: b.style } : {}) })),
 	);
 }

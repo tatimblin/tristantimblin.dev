@@ -7,6 +7,7 @@ import { parseSessionMessage } from "@whois/chat-protocol/session";
 import { readMoments } from "../live-moments";
 import { DRAWN_KINDS } from "../card-layer";
 import { DRAWN, renderWidget } from "./index";
+import { areaEdge } from "./spark";
 
 /* Just enough of a document for the DS twins (h.ts): elements with
    attributes, a dataset, a classList and children, and text as strings. */
@@ -255,7 +256,7 @@ describe("series@1 and body@1", () => {
 
 	test("a line a series, each an image named by its ends and gain", () => {
 		const lines = imgs(draw("series@1", FIXTURES["series@1"].full));
-		expect(lines.map((e) => e.tagName)).toEqual(["svg", "svg", "svg"]);
+		expect(lines.map((e) => e.tagName)).toEqual(["div", "div", "div"]);
 		expect(lines[0]!.getAttribute("aria-label")).toBe("bench press, barbell: 185 to 225 (+40 lb)");
 	});
 
@@ -268,15 +269,22 @@ describe("series@1 and body@1", () => {
 		const bars = barsOf(runs[0]!);
 		expect(bars).toHaveLength(9);
 		expect(bars.slice(0, 2).map((e) => e.getAttribute("class"))).toEqual(["chat-bars__bar is-on", "chat-bars__bar is-miss"]);
-		// The 0-run loss: the grid's dot, in the accent, not nothing.
-		expect([bars[4]!.getAttribute("class"), bars[4]!.getAttribute("style")]).toEqual(["chat-bars__bar is-off", "color:var(--accent)"]);
+		// The 0-run loss: the grid's dot, not nothing.
+		expect(bars[4]!.getAttribute("class")).toBe("chat-bars__bar is-off");
 		expect(imgs(draw("card@1", v.ridesMonthsBoth)).map((e) => barsOf(e).length)).toEqual([12, 12]);
 		const line = draw("card@1", { ...v.ridesMonths, parts: v.ridesMonths.parts.map(({ mode: _, ...p }: { mode?: string }) => p) });
 		expect(barsOf(line[0]!)).toHaveLength(0);
-		expect(line.filter((e) => e.getAttribute("class") === "chat-spark__line")).toHaveLength(1);
+		expect(line.filter((e) => e.getAttribute("class") === "chat-area")).toHaveLength(1);
 		// One wide series with its ends: bars the same way, named by its ends.
 		const wide = imgs(draw("card@1", { title: "t", parts: [{ type: "chart", mode: "bars", series: [{ label: "miles", points: [{ x: "2026-12-01", y: 1 }, { x: "2026-12-02", y: 2 }] }], ends: ["Dec 1 · 1", "Dec 2 · 2"] }] }));
 		expect(wide.map((e) => [e.getAttribute("class"), e.getAttribute("aria-label"), barsOf(e).length])).toEqual([["chat-bars", "Dec 1 · 1 to Dec 2 · 2", 2]]);
+	});
+
+	test("a line's ground: its own rows of dots, a missed week down to the floor", () => {
+		const on = (x: string, y: number) => ({ x, y });
+		expect(areaEdge([on("2026-11-02", 5), on("2026-11-09", 10), on("2026-11-23", 5)])).toBe(
+			"--edge:polygon(calc(round(down,0cqw,3px) - .5px) 100%,calc(round(down,0cqw,3px) - .5px) 32.5px,calc(round(down,25cqw,3px) - .5px) 32.5px,calc(round(down,25cqw,3px) - .5px) -0.5px,calc(round(down,50cqw,3px) - .5px) -0.5px,calc(round(down,50cqw,3px) - .5px) 100%,calc(round(down,75cqw,3px) - .5px) 100%,calc(round(down,75cqw,3px) - .5px) 32.5px,calc(round(down,100cqw,3px) - .5px) 32.5px,calc(round(down,100cqw,3px) - .5px) 100%)",
+		);
 	});
 
 	test("the figure: one image named by its groups; a layer a lit muscle, masked in the accent at its level", () => {
@@ -306,7 +314,7 @@ describe("series@1 and body@1", () => {
 		const cells = ball.filter((e) => (e.getAttribute("class") ?? "").startsWith("chat-cal__cell is-") && !e.getAttribute("class")!.includes("is-head"));
 		expect(cells.slice(0, 2).map((e) => `${e.getAttribute("class")} ${e.textContent}`)).toEqual(["chat-cal__cell is-on is-mark W", "chat-cal__cell is-miss is-mark L"]);
 		const bike = draw("calendar@1", VARIANTS["calendar@1"].bike);
-		expect(bike.find((e) => e.getAttribute("style") === "opacity:0.55")?.getAttribute("class")).toBe("chat-cal__cell is-on");
+		expect(bike.find((e) => e.getAttribute("class")?.includes("is-shade"))?.getAttribute("class")).toBe("chat-cal__cell is-on is-shade-2");
 		expect(els.find((e) => e.getAttribute("class") === "chat-cal__legend")!.textContent).toBe("trainedmissed");
 	});
 

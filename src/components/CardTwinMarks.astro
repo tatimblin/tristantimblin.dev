@@ -1,7 +1,7 @@
 ---
 // A chart's marks at build time (CardTwin.astro): src/chat/cards/spark.ts's line, or its bars.
 import type { Point } from "@whois/chat-protocol/cards/series";
-import { barsGeometry, SPARK_H, stepGeometry } from "../chat/cards/spark";
+import { areaEdge, barsGeometry } from "../chat/cards/spark";
 
 interface Props {
 	points: readonly Point[];
@@ -10,16 +10,12 @@ interface Props {
 }
 const { points, label, bars } = Astro.props;
 const b = bars ? barsGeometry(points) : undefined;
-const line = stepGeometry(points);
 ---
 
 {b ? (
-	<div class="chat-bars" role="img" aria-label={label} style={b.under ? `padding-block-end:${b.under}px` : undefined}>
+	<div class="chat-bars" role="img" aria-label={label} style={b.style}>
 		{b.bars.map((x) => <span class={x.cls} style={x.style} />)}
 	</div>
 ) : (
-	<svg class="chat-spark" viewBox={`0 0 ${line.n} ${SPARK_H}`} preserveAspectRatio="none" role="img" aria-label={label}>
-		<path class="chat-spark__line" d={line.d} vector-effect="non-scaling-stroke" />
-		<path class="chat-spark__end" d={line.end} vector-effect="non-scaling-stroke" />
-	</svg>
+	<div class="chat-area" role="img" aria-label={label} style={areaEdge(points)} />
 )}

@@ -6,10 +6,10 @@
 import { h, mono, type Child } from "@whois/design-system/dom";
 import { seriesWords } from "@whois/chat-protocol/cards/series";
 import type { ChartPart } from "@whois/chat-protocol/parts/chart";
-import { bars, spark } from "./spark";
+import { area, bars } from "./spark";
 
 export function chartPart(p: ChartPart): Child[] {
-	const draw = p.mode === "bars" ? bars : spark;
+	const draw = p.mode === "bars" ? bars : area;
 	if (p.ends) {
 		const [from, to] = p.ends;
 		return [

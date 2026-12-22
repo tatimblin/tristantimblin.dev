@@ -9,7 +9,7 @@
 import Figure from "@whois/design-system/Figure";
 import Mono from "@whois/design-system/Mono";
 import { figureLabel, liveLine } from "@whois/chat-protocol/cards/body";
-import { calendarWords, cellOpacity, columnsOf, labelWidth, type CalendarCell } from "@whois/chat-protocol/cards/calendar";
+import { calendarWords, cellShade, columnsOf, labelWidth, type CalendarCell } from "@whois/chat-protocol/cards/calendar";
 import { seriesWords } from "@whois/chat-protocol/cards/series";
 import { tallyFigures, windowWords } from "@whois/chat-protocol/cards/tally";
 import { historyLine } from "@whois/chat-protocol/cards/track";
@@ -34,8 +34,7 @@ const [from, rest] = titleWords(frame.title);
 
 /** A figure's lines of label and value, as rows. */
 const stats = (p: Omit<FigurePart, "type">): Row[] => tallyFigures({ target: p.target, compare: p.compare, items: p.stats }).map((f) => ({ title: f.label, value: f.value }));
-const cellClass = (c: CalendarCell) => `chat-cal__cell is-${c.state}${c.mark ? " is-mark" : ""}`;
-const cellStyle = (c: CalendarCell) => (cellOpacity(c) === undefined ? undefined : `opacity:${cellOpacity(c)}`);
+const cellClass = (c: CalendarCell) => `chat-cal__cell is-${c.state}${c.mark ? " is-mark" : ""}${cellShade(c) ? ` is-shade-${cellShade(c)}` : ""}`;
 
 /** Every part as the pieces the template draws, in order: a body or a track
  *  is its own; a figure is its headline, its rows and its lines. */
@@ -92,7 +91,7 @@ const blocks = parts.map((p) => {
 					<div class="chat-cal" role="img" aria-label={calendarWords(b.grid)} style={`--cal-label:${labelWidth(b.grid)}ch`}>
 						<p class="chat-cal__row"><span class="chat-cal__label" />{columnsOf(b.grid).map((c) => <span class="chat-cal__cell is-head">{c}</span>)}</p>
 						{b.grid.rows.map((r) => (
-							<p class="chat-cal__row"><span class="chat-cal__label">{r.label}</span>{r.cells.map((c) => <span class={cellClass(c)} style={cellStyle(c)}>{c.mark}</span>)}</p>
+							<p class="chat-cal__row"><span class="chat-cal__label">{r.label}</span>{r.cells.map((c) => <span class={cellClass(c)}>{c.mark}</span>)}</p>
 						))}
 					</div>
 				)}

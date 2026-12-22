@@ -64,7 +64,7 @@ function partHeight(p: Loose, cols: number): number {
 		}
 		case "chart":
 			// One line the card's width, over its ends; or a line a series, by its name.
-			return p.ends ? 44 : sum(list(p.series).map((s) => (s.sub || s.gain ? 36 : 28)), HALF);
+			return p.ends ? 54 : sum(list(p.series).map(() => 36), HALF);
 		case "grid":
 			return LINE * (list(p.rows).length + 1 + (list(p.legend).length ? 1 : 0));
 		case "body":

@@ -672,8 +672,11 @@
 	   pixels so its edges are sharp. The grid, the bars, a row's meter and
 	   now playing are drawn with it. Drawn, not typed: Space Mono has no
 	   blocks or braille, and each device's fallback is another width. */
-	--mark: 7px;
-	--mark-pitch: 9px;
+	--mark: 8px;
+	--mark-pitch: 10px;
+	/* Shading: 2px dots a pixel apart, three to a mark (cards/spark.ts DOT).
+	   A chart, a bar and a row's meter are filled with it. */
+	--dots: conic-gradient(from 270deg at 2px 2px, currentColor 90deg, transparent 0) 0 0 / 3px 3px;
 }
 /* THE CARD, a pane on the character grid. One cell: a character of the
    terminal face at --font-size-0 (1ch) by --row. Everything in a card is
@@ -747,7 +750,7 @@
 .chat-page .chat-widget :is(.chat-widget__body, .chat-section) > * + * {
 	margin-block-start: var(--row);
 }
-.chat-page .chat-widget :is(.chat-widget__body, .chat-section) > :is(.ds-figure + *, p + p, p + ol, p + ul, .chat-section__head + *, .chat-cal + .chat-cal__legend, :is(.chat-spark, .chat-bars) + .chat-axis) {
+.chat-page .chat-widget :is(.chat-widget__body, .chat-section) > :is(.ds-figure + *, p + p, p + ol, p + ul, .chat-section__head + *, .chat-cal + .chat-cal__legend, :is(.chat-area, .chat-bars) + .chat-axis) {
 	margin-block-start: 0;
 }
 .chat-page .chat-widget :is(p, .ds-mono, .ds-body, .ds-figure) {
@@ -1114,11 +1117,18 @@
 .chat-page .chat-rows__bar {
 	grid-area: 1 / 3;
 	align-self: center;
-	inline-size: max(1px, calc(var(--bar) * (100% - 2ch)));
-	min-inline-size: var(--mark);
+	container-type: inline-size;
 	block-size: var(--mark);
 	margin-inline-start: 2ch;
-	background: repeating-linear-gradient(to right, var(--accent) 0 var(--mark), transparent 0 var(--mark-pitch));
+	color: var(--accent);
+}
+/* Its length, in whole dots. */
+.chat-page .chat-rows__bar::before {
+	content: "";
+	display: block;
+	inline-size: max(var(--mark), round(down, var(--bar) * 100cqw, 3px));
+	block-size: 100%;
+	background: var(--dots);
 }
 /* Beside a title long enough to want the line, a detail or a bar keeps 14
    characters, and a detail past two lines is cut there. */
@@ -1288,59 +1298,53 @@
 	flex: none;
 	font-variant-numeric: tabular-nums;
 }
-/* Series and the figure (cards/chart.ts, figure.ts, body.ts, spark.ts): drawn, not
-   charted. A line is steps in the accent, a square at its newest, with no
-   baseline: it runs from its own lowest value, not zero. Bars stand on zero. */
-.chat-page .chat-spark,
+/* Series and the figure (cards/chart.ts, figure.ts, body.ts, spark.ts): drawn in dots,
+   not charted. A line is the ground under it, cut to its levels (--edge, set
+   inline), every side on a whole dot; it runs from its own lowest value, not zero. Bars stand on zero. */
+.chat-page .chat-area,
 .chat-page .chat-bars {
+	container-type: inline-size;
 	inline-size: 100%;
-	block-size: 24px;
-	margin-block: 2px;
+	block-size: 36px;
 }
-.chat-page .chat-spark {
+.chat-page .chat-area {
+	color: var(--accent);
+}
+.chat-page .chat-area::before {
+	content: "";
 	display: block;
-	overflow: visible;
-	fill: none;
-	stroke: var(--accent);
-	stroke-width: 1.5;
-	shape-rendering: crispEdges;
+	block-size: 100%;
+	clip-path: var(--edge);
+	background: var(--dots);
 }
-.chat-page .chat-spark__end {
-	stroke-width: 5;
-	stroke-linecap: square;
-}
-/* Bars (the chart's bars mode): a column a point, the grid's square wide
-   and drawn as its cells are: on (W) filled, miss (L) hollow, today the
-   secondary ink, a zero the dot. */
+/* Bars (the chart's bars mode): a column a point, packed a dot apart on one
+   grid of dots, as wide as the card has room for. On (W) in the accent;
+   miss (L), today and to come in quieter ink; a zero one dot. */
 .chat-page .chat-bars {
 	box-sizing: border-box;
 	display: flex;
-	justify-content: space-between;
-	gap: 1px;
 	align-items: end;
 }
 .chat-page .chat-bars__bar {
-	box-sizing: border-box;
-	flex: 0 1 var(--mark);
-	background: var(--accent);
+	/* A bar and the gap after it, then the bar without it. */
+	--step: clamp(3px, round(down, 100cqw / var(--bars), 3px), 27px);
+	--wide: max(2px, var(--step) - 4px);
+	flex: none;
+	inline-size: var(--wide);
+	margin-inline-end: calc(var(--step) - var(--wide));
+	color: var(--accent);
+	background: var(--dots);
 }
 .chat-page .chat-bars__bar.is-miss {
-	background: none;
-	border: 1px solid var(--accent);
+	color: var(--text-tertiary);
 }
 .chat-page .chat-bars__bar:is(.is-today, .is-future) {
-	background: var(--text-secondary);
+	color: var(--text-secondary);
 }
 .chat-page .chat-bars__bar.is-off {
 	block-size: 2px;
 	color: var(--text-tertiary);
 	background: linear-gradient(currentColor, currentColor) center / 2px 2px no-repeat;
-}
-/* On a 1x screen 1.5px lands on one pixel or two by turns. */
-@media (max-resolution: 1.4dppx) {
-	.chat-page .chat-spark {
-		stroke-width: 2;
-	}
 }
 .chat-page .chat-axis {
 	display: flex;
@@ -1429,7 +1433,8 @@
 /* calendar@1, as the terminal draws it (the progress bar's face): a row
    of cells each two characters wide, a drawn square in each (or a W or L)
    under its head; the labels as wide as the longest (--cal-label, set
-   inline). On and missed in the accent, a level its strength; today
+   inline). On in the accent, a level a
+   shade of dots (░▒▓); missed the same dots in quiet ink; today
    in the secondary ink, off and to come a dim dot. */
 .chat-page .chat-cal {
 	display: grid;
@@ -1470,17 +1475,30 @@
 .chat-page .chat-cal__cell::before {
 	background: currentColor;
 }
-.chat-page .chat-cal__cell:is(.is-on, .is-miss) {
+.chat-page .chat-cal__cell.is-on {
 	color: var(--accent);
+}
+.chat-page .chat-cal__cell.is-miss {
+	color: var(--text-tertiary);
+}
+.chat-page .chat-cal__cell.is-miss::before {
+	background: var(--dots);
+}
+/* Three shades of 2px dots: apart, a checker, then a bar's own, closer still. */
+.chat-page .chat-cal__cell.is-shade-1::before {
+	background: conic-gradient(currentColor 25%, transparent 0) -1px 1px / 4px 4px;
+}
+.chat-page .chat-cal__cell.is-shade-2::before {
+	background: conic-gradient(currentColor 25%, transparent 0 50%, currentColor 0 75%, transparent 0) 0 0 / 4px 4px;
+}
+.chat-page .chat-cal__cell.is-shade-3::before {
+	background: var(--dots);
 }
 .chat-page .chat-cal__cell.is-today {
 	color: var(--text-secondary);
 }
-.chat-page .chat-cal__cell:is(.is-miss, .is-today)::before {
-	border: 1px solid currentColor;
-	background: none;
-}
 .chat-page .chat-cal__cell.is-today::before {
+	border: 1px solid currentColor;
 	background: currentColor content-box;
 	padding: 1px;
 }

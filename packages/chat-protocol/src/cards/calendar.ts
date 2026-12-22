@@ -103,10 +103,11 @@ export function calendarRows(d: Pick<CalendarData, "rows" | "columns">): string[
 /** The legend as text: "■ trained  □ missed". */
 export const legendLine = (legend: NonNullable<CalendarData["legend"]>) => legend.map((l) => `${GLYPHS[l.state]} ${l.label}`).join("  ");
 
-/** An `on` cell's strength: its level, kept visible (a quarter at the
- *  least); undefined for full. */
-export const cellOpacity = (c: CalendarCell): number | undefined =>
-	c.state === "on" && c.level !== undefined && c.level < 1 ? Math.round((0.25 + 0.75 * c.level) * 100) / 100 : undefined;
+/** An `on` cell's shade, as the terminal's ░▒▓ (1 to 3); undefined for full. */
+export const cellShade = (c: CalendarCell): number | undefined => {
+	const k = c.state === "on" && c.level !== undefined ? Math.max(1, Math.ceil(c.level * 4)) : 4;
+	return k < 4 ? k : undefined;
+};
 
 /** The grid in words: "14 trained, 2 missed". Missed only when there are any. */
 export function calendarWords(d: Pick<CalendarData, "rows" | "legend">): string {
