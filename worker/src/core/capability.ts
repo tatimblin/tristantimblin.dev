@@ -55,6 +55,9 @@ export interface ToolContext {
 	 *  sessions (tests, a Worker without the binding): the tool then changes
 	 *  only the page that asked. */
 	session?: () => SessionPort;
+	/** CHAT_SHOW on: the turn offers blocks (core/offers.ts), so a call may
+	 *  load what only its `offers` draw. Absent, it loads its default's. */
+	offering?: boolean;
 }
 
 /** A session as a tool sees it: its id, and a change to its view. */
