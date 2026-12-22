@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { CARDS } from "../cards";
+import { card, CARDS, list } from "../cards";
 import { FIXTURES, VARIANTS } from "../cards/fixtures";
 import { Frame, readFrame } from "./frame";
 import { PARTS } from "./index";
-import { UPGRADE } from "./upgrade";
+import { UPGRADE, upgradeWidget } from "./upgrade";
 
 const fixtures: Record<string, { full: unknown; minimal: unknown }> = FIXTURES;
 const variants: Record<string, Record<string, unknown>> = VARIANTS;
@@ -47,7 +47,7 @@ describe("each part's caps", () => {
 		expect(PARTS.figure.parse({ type: "figure", display: "3" }).exact).toBe(true);
 	});
 
-	test("rows: up to 20 (none is a month with no best day), at most 8 quoting a line, a lead of 16 and a detail of 80 characters", () => {
+	test("rows: up to 20 (none is a month with no best day), at most 8 quoting a line, and a lead of 16 characters (a longer detail is cut, below)", () => {
 		expect(ok("rows", { rows: Array(20).fill(row) })).toBe(true);
 		expect(ok("rows", { rows: [] })).toBe(true);
 		expect(ok("rows", { rows: Array(21).fill(row) })).toBe(false);
@@ -55,7 +55,6 @@ describe("each part's caps", () => {
 		expect(ok("rows", { rows: Array(9).fill({ ...row, line: "l" }) })).toBe(false);
 		expect(ok("rows", { rows: [{ ...row, lead: "x".repeat(16), detail: "x".repeat(80) }] })).toBe(true);
 		expect(ok("rows", { rows: [{ ...row, lead: "x".repeat(17) }] })).toBe(false);
-		expect(ok("rows", { rows: [{ ...row, detail: "x".repeat(81) }] })).toBe(false);
 	});
 
 	test("rows: a poster (2:3) or a cover (1:1), https; the dense or images form", () => {
@@ -117,5 +116,24 @@ describe("readFrame: a client reads the parts it can", () => {
 		expect(readFrame({ title: "t", parts: [{ type: "nope" }] })).toBeNull();
 		expect(readFrame({ title: "", parts: [figure] })).toBeNull();
 		expect(readFrame({ title: "t", parts: Array(5).fill(figure) })).toBeNull();
+	});
+});
+
+describe("a row's detail past 80 characters is cut, not refused", () => {
+	const long = `vs ${"The Longest Team Name ".repeat(4)}· semifinal · week 12`;
+	const detailOf = (w: { data?: unknown }) => {
+		const r = CARDS.get("card@1")!.schema.safeParse(w.data);
+		expect(r.success).toBe(true);
+		return (r.data as Frame).parts.flatMap((p) => (p.type === "rows" ? p.rows : []))[0]!.detail!;
+	};
+	test("a stored list@1 (no cap then), upgraded", () => {
+		const d = detailOf(upgradeWidget(list.make({ title: "t", items: [{ label: "a", detail: long }] })));
+		expect(d).toHaveLength(80);
+		expect(d.endsWith("…")).toBe(true);
+	});
+	test("a card@1 a tool builds, and its text", () => {
+		const w = card.make({ title: "softball · next game", parts: [{ type: "rows", rows: [{ title: "Tue 7pm", detail: long }] }] });
+		expect(detailOf(w)).toBe(`${long.slice(0, 79).trimEnd()}…`);
+		expect(w.text).toContain(detailOf(w));
 	});
 });

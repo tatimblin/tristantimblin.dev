@@ -9,12 +9,14 @@
 import * as z from "zod/mini";
 import { Anchor, HttpsUrl, IsoDate, PartMeta, Slug } from "../cards/schema";
 import { mediumDate } from "../format";
+import { cap } from "../sanitize";
 
 const Line = z.string().check(z.minLength(1));
 
-/** The most rows, and the most rows that quote a line. */
+/** The most rows, the most rows that quote a line, and a detail's length. */
 const MAX_ROWS = 20;
 const MAX_LINES = 8;
+const MAX_DETAIL = 80;
 
 export const Row = z.object({
 	/** What it is: a place, a post, a day, "01 The Shins". */
@@ -25,8 +27,9 @@ export const Row = z.object({
 	date: z.optional(IsoDate),
 	/** The right column: "4.0 mi", "612 plays". */
 	value: z.optional(Line),
-	/** A dim line: "Peruvian · Madrid", "2 rides". */
-	detail: z.optional(z.string().check(z.minLength(1), z.maxLength(80))),
+	/** A dim line: "Peruvian · Madrid", "2 rides". A longer one (several
+	 *  artists; an old list@1's, which had no cap) is cut to 80 with "…". */
+	detail: z.optional(z.pipe(Line, z.transform((d) => cap(d, MAX_DETAIL)))),
 	href: z.optional(HttpsUrl),
 	/** A post (/txt/<slug>/) to open in the tray, and the line's section. */
 	slug: z.optional(Slug),
