@@ -1578,7 +1578,7 @@ assertions:
 												})}
 											</ol>
 										) : kind === "list@1" ? (
-											<Readout items={d.items} empty="none" newTab />
+											<Readout items={d.items.map((it: { href?: string }) => ({ ...it, newTab: !!it.href && !onSite(it.href) }))} empty="none" />
 										) : kind === "series@1" ? (
 											<>
 												{(d.headline || d.stats?.length) && (

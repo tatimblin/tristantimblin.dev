@@ -6,7 +6,7 @@
 // has one; a link to this site in the same tab; any other in a new tab);
 // under the title a dim detail, then the row's line in a Blockquote, in
 // italics, the sentence after it lighter. Any other rows are a Readout:
-// the title (a link to a new tab), the value and a dim detail in the
+// the title (a link by the same rule), the value and a dim detail in the
 // columns of one grid, so the values line up; "none" when there are no rows.
 // In the images form the picture takes the lead's column (40px, one size a
 // card, an empty slot where a row has none, so the titles line up; one
@@ -102,8 +102,11 @@ export function rowsPart(p: RowsPart): Child[] {
 			: led(p.rows)
 				? entryList(p.rows)
 				: readout(
-						p.rows.map((r) => ({ label: r.title, value: r.value, detail: r.detail, href: safeHref(r.href) })),
-						{ empty: "none", newTab: true },
+						p.rows.map((r) => {
+							const href = safeHref(r.href);
+							return { label: r.title, value: r.value, detail: r.detail, href, newTab: !!href && !onSite(href) };
+						}),
+						{ empty: "none" },
 					);
 	return [p.label ? caption(p.label) : null, list];
 }

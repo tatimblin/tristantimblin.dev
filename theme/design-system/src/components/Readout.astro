@@ -12,7 +12,8 @@
 //   ]} empty="none" newTab />
 //
 // A row's label is a link when it has an `href`; `newTab` opens those in a
-// new tab and says so. `empty` is the row shown when there are no items.
+// new tab and says so (a row's own `newTab` over it). `empty` is the row
+// shown when there are no items.
 //
 // The runtime twin is ../dom/readout.ts; tests/ds-dom.spec.ts holds them
 // together.
@@ -26,6 +27,8 @@ interface Item {
 	value?: string;
 	detail?: string;
 	href?: string;
+	/** This row's link in a new tab or not, over `newTab`. */
+	newTab?: boolean;
 }
 
 interface Props {
@@ -39,7 +42,7 @@ interface Props {
 }
 
 const { items, empty, newTab = false, class: className, ...rest } = Astro.props;
-const tab = newTab ? { target: "_blank", rel: NEW_TAB_REL } : {};
+const tabOf = (it: Item) => it.newTab ?? newTab;
 ---
 
 <ul class={cx("ds-readout", "ds-list-bare", className)} {...rest}>
@@ -47,9 +50,9 @@ const tab = newTab ? { target: "_blank", rel: NEW_TAB_REL } : {};
 		items.map((it) => (
 			<li class="ds-readout__row">
 				{it.href ? (
-					<Anchor class="ds-readout__label" href={it.href} {...tab}>
+					<Anchor class="ds-readout__label" href={it.href} {...(tabOf(it) ? { target: "_blank", rel: NEW_TAB_REL } : {})}>
 						{it.label}
-						{newTab && <VisuallyHidden as="span">{NEW_TAB_CUE}</VisuallyHidden>}
+						{tabOf(it) && <VisuallyHidden as="span">{NEW_TAB_CUE}</VisuallyHidden>}
 					</Anchor>
 				) : (
 					<span class="ds-readout__label">{it.label}</span>
