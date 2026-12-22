@@ -214,7 +214,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 			// After the last round of tools the step may only write; with show
 			// on and blocks offered, write and show (a data tool called is
 			// the cap). After a wordless show, only write.
-			const only = st.showed === true || (last && !(st.t.offers?.size ?? 0));
+			const only = st.showed || (last && !(st.t.offers?.size ?? 0));
 			const final = yield* streamStep(st, step, only, buf);
 			if (!final) {
 				// An API error before any tool ran or word showed (overloaded, a
@@ -263,7 +263,9 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 				const said = yield* show(st, uses[0]!);
 				if (st.released || st.reason) break;
 				st.showed = true;
-				st.messages.push({ role: "assistant", content: content as Anthropic.Beta.BetaContentBlockParam[] }, { role: "user", content: [{ type: "tool_result", tool_use_id: uses[0]!.id, content: `${said} ${WRITE_NEXT}` }] });
+				// Every call gets its result (a second show in the reply isn't run).
+				const results = uses.map((u, i): Anthropic.Beta.BetaToolResultBlockParam => (i ? { type: "tool_result", tool_use_id: u.id, is_error: true, content: "Not run: show is once a turn." } : { type: "tool_result", tool_use_id: u.id, content: `${said.replace(/\.?$/, ".")} ${WRITE_NEXT}` }));
+				st.messages.push({ role: "assistant", content: content as Anthropic.Beta.BetaContentBlockParam[] }, { role: "user", content: results });
 				continue;
 			}
 			// Tools come next: words held before them are dropped.
@@ -330,7 +332,7 @@ interface State {
 	current?: MessageStream;
 	/** Show came before any words: its card is drawn, and the next step
 	 *  may only write. */
-	showed?: boolean;
+	showed: boolean;
 }
 
 /** A turn's state before its first step: the request it builds on, and its
@@ -359,6 +361,7 @@ function start(q: string, t: Turn, opts: ConverseOptions): State {
 		rounds: 0,
 		steps: 0,
 		marked: [],
+		showed: false,
 		totals: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
 	};
 }

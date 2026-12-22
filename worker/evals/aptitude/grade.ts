@@ -139,7 +139,9 @@ export function readSession(path: string): Session {
 		}
 		// Show alone: the turn's end, its words the reply; with none yet,
 		// the next reply's.
-		if (ours.length && ours.every((b) => name(b) === SHOW_TOOL.name)) {
+		// Before any data tool, show is refused and the model goes on, as
+		// in the Worker (below).
+		if (rounds && ours.length && ours.every((b) => name(b) === SHOW_TOOL.name)) {
 			reply = [...reply, ...words];
 			calls.push({ name: SHOW_TOOL.name, input: ours[0]!.input ?? {}, error: errors.has(ours[0]!.id ?? "") });
 			if (reply.length) break;

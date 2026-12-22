@@ -153,7 +153,7 @@ describe("CHAT_SHOW on: show", () => {
 		expect(fake.sent).toHaveLength(3);
 		expect(fake.sent[2]!.tool_choice).toEqual({ type: "none" });
 		const told = fake.sent[2]!.messages.at(-1)!.content as { tool_use_id: string; content: string }[];
-		expect(told).toEqual([{ type: "tool_result", tool_use_id: "toolu_2", content: expect.stringMatching(/^Shown: rides\.months .* Now write your sentence for the visitor; call no more tools\.$/) }]);
+		expect(told).toEqual([{ type: "tool_result", tool_use_id: "toolu_2", content: expect.stringMatching(/^Shown: rides\.months .*\. Now write your sentence for the visitor; call no more tools\.$/) }]);
 		expect(reply).toMatchObject({ used: "model", sentences: 1 });
 		expect(kept!.rounds.at(-1)!.calls).toEqual([{ name: "show", input: { ids: ["rides.months"] } }]);
 		expect(kept!.a).toBe(said);
@@ -163,6 +163,12 @@ describe("CHAT_SHOW on: show", () => {
 		expect(fake.sent).toHaveLength(3);
 		expect(ev.some((e) => e.type === "text" && e.by === "template")).toBe(true);
 		expect(reply).toMatchObject({ used: "template", reason: "empty" });
+	});
+	test("two shows in one wordless reply: each gets a result, so the next request is valid; the first is applied", async () => {
+		const { ev, fake } = await turn("how far?", [{ content: [use("stats", RIDES, "toolu_1")] }, { content: [use("show", { ids: ["rides.week"] }, "toolu_2"), use("show", { ids: ["rides.total"] }, "toolu_3")] }, { content: [text("A steady week.")] }]);
+		const told = fake.sent[2]!.messages.at(-1)!.content as { tool_use_id: string; is_error?: boolean }[];
+		expect(told.map((r) => [r.tool_use_id, r.is_error ?? false])).toEqual([["toolu_2", false], ["toolu_3", true]]);
+		expect([words(ev), cards(ev).at(-1)]).toEqual(["A steady week.", "w1 bay wheels · last 7 days"]);
 	});
 	test("before any words, then a tool instead of words: the cap and the template, no second show", async () => {
 		const { ev, fake, reply } = await turn("how far?", [{ content: [use("stats", RIDES, "toolu_1")] }, { content: [use("show", { ids: ["rides.week"] }, "toolu_2")] }, { content: [use("show", { ids: ["rides.total"] }, "toolu_3")] }]);
