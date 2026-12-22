@@ -479,7 +479,7 @@ export const codeCap = defineCapability({
 	toText: (r) => (r ? (isCount(r) ? countText(r, SAY[r.measure]) : r.text) : "I can't reach my GitHub log right now."),
 	toWidget: (r) => {
 		if (!r) return null;
-		return isCount(r) ? countWidget(r, "code", "github", "GitHub") : card.make(r.card);
+		return isCount(r) ? countWidget(r) : card.make(r.card);
 	},
 	suggestions: [{ id: "code.week", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
 	templates: [{ id: "code.ask", parse: askedBy(QUESTIONS) }],

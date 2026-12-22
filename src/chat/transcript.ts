@@ -47,8 +47,7 @@ function trackOf(e: WidgetEvent): LiveTrack | null {
 	const f = e.status === "ready" && e.kind === "card" && e.v === 1 ? widgetData<Frame>(e) : null;
 	const p = f?.parts.find((p): p is TrackPart => p.type === "track");
 	if (!p) return null;
-	const { type: _, ...d } = p;
-	return f!.parts.length === 1 ? { ...d, title: f!.title } : d;
+	return f!.parts.length === 1 ? { ...p, title: f!.title } : p;
 }
 
 /** The prompt an echo shows: the live prompt's ❯ alone, as

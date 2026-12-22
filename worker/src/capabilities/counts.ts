@@ -76,14 +76,14 @@ export function countFacts(r: Some): (string | number)[] {
 }
 
 /** The count's card, "GitHub · this week": the figure with its unit, the
- *  window it covers under it, then the caption. `source` is the tool. */
-export function countWidget(r: Some, source: string, name: string, title: string) {
+ *  window it covers under it, then the caption. */
+export function countWidget(r: Some) {
 	const { metric: _, items, caption, ...c } = r.card;
 	const metric = metricAfter(r.card);
 	return card.make({
-		name,
-		title: `${title} · ${c.window.label}`,
-		parts: [{ type: "figure", source, ...c, unit: unitFor(c), ...(metric ? { metric } : {}), ...(items ? { stats: items } : {}) }],
+		name: "github",
+		title: `GitHub · ${c.window.label}`,
+		parts: [{ type: "figure", source: "code", ...c, unit: unitFor(c), ...(metric ? { metric } : {}), ...(items ? { stats: items } : {}) }],
 		...(caption ? { caption } : {}),
 	});
 }
