@@ -13,8 +13,7 @@ import { frame } from "./frame";
 import { themeCard } from "./theme";
 import { topicsCard } from "./topics";
 
-// What keeps the newest now playing card live (its stream, its ticking
-// bar): only a card this layer draws needs it, so it comes with the layer.
+// Only a card this layer draws needs it, so it ships with the layer.
 export { liveTracks } from "../live-track";
 
 /** The kinds the page draws. */

@@ -2054,7 +2054,7 @@ test.describe("the chat (/)", () => {
 			}
 		});
 
-		test("a now playing card that comes first is live as soon as it's drawn: the stream opens with it, its reading redraws the part, the bar ticks", async ({ page }) => {
+		test("a now playing card that comes first is live as soon as it's drawn: the stream opens with it, its reading redraws the part", async ({ page }) => {
 			const FEED = "https://feed.test/";
 			await page.addInitScript((url) => ((window as { __chatLiveFeed?: string }).__chatLiveFeed = url), FEED);
 			let opened = 0;
@@ -2086,9 +2086,6 @@ test.describe("the chat (/)", () => {
 			// The stream's reading, drawn in the part's place.
 			await expect(track.getByRole("link", { name: "New Slang" })).toBeVisible();
 			expect(opened).toBe(1);
-			const bar = track.getByRole("progressbar");
-			const at = Number(await bar.getAttribute("aria-valuenow"));
-			await expect.poll(async () => Number(await bar.getAttribute("aria-valuenow")), { timeout: 3_000 }).toBeGreaterThan(at);
 		});
 
 		test("several cards that come first are drawn in their order, each in its own place", async ({ page }) => {

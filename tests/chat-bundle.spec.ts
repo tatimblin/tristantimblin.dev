@@ -28,8 +28,8 @@ import { expect, test } from "@playwright/test";
  * stays at 48,200.
  *
  * History: 2026-12-22: the live track with the card layer: site 7,437,
- * the chat's initial 4,478, the client 20,236 (22,626 before), the cards
- * 10,374 (8,059); 42,525 in all. The client's budget comes down to 23,000,
+ * the chat's initial 4,478, the client 20,289 (22,626 before), the cards
+ * 10,374 (8,059); 42,578 in all. The client's budget comes down to 23,000,
  * the cards' goes up to 12,000.
  * 2026-12-22: zod off the page (the schemas run on zod-lite,
  * astro.config.ts): site 7,437, the chat's initial 4,496, the client 22,626
