@@ -17,8 +17,13 @@ import { test, expect, type Page } from "./fixtures/test";
 const SSE = "https://spotify-stream-player-j2yxapx3oa-uk.a.run.app/**";
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
 
-/** The Worker's events for the turn, one NDJSON line each, `ms` apart. */
-function serve(events: object[], ms: number): Promise<{ url: string; server: Server }> {
+/** The Worker's events for the turn, one NDJSON line each, `ms` apart,
+ *  held before event `hold` (show's first) until `release` is called, so
+ *  the test sees the default card before the swap whatever the runner's
+ *  speed. */
+function serve(events: object[], ms: number, hold: number): Promise<{ url: string; server: Server; release: () => void }> {
+	let release = () => {};
+	const held = new Promise<void>((ok) => (release = ok));
 	const server = createServer((req, res) => {
 		const cors = { "access-control-allow-origin": req.headers.origin ?? "*", "access-control-allow-headers": "content-type", vary: "origin" };
 		if (req.method === "OPTIONS") return void res.writeHead(204, cors).end();
@@ -26,12 +31,16 @@ function serve(events: object[], ms: number): Promise<{ url: string; server: Ser
 		let i = 0;
 		const next = () => {
 			if (i >= events.length) return void res.end();
+			if (i === hold) {
+				hold = -1;
+				return void held.then(next);
+			}
 			res.write(`${JSON.stringify(events[i++])}\n`);
 			setTimeout(next, ms);
 		};
 		next();
 	});
-	return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok({ url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, server })));
+	return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok({ url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, server, release })));
 }
 
 /** Watches the answer every frame: how many cards, the first one's title,
@@ -62,7 +71,9 @@ for (const kind of ["one source", "mixed"] as const)
 			const events = JSON.parse(execFileSync("bun", ["tests/fixtures/show-turn.ts", ...(kind === "mixed" ? ["mixed"] : [])], { encoding: "utf8" })) as { type: string; data?: { title?: string } }[];
 			const last = events.filter((e) => e.type === "widget").at(-1)!.data!.title!;
 			const first = events.find((e) => e.type === "widget")!.data!.title!;
-			const { url, server } = await serve(events, 150);
+			// Show's events come right after the words.
+			const hold = events.findLastIndex((e) => e.type === "text") + 1;
+			const { url, server, release } = await serve(events, 150, hold);
 			try {
 				await page.route(SSE, (route) => route.abort());
 				await page.addInitScript((u) => ((window as { __chatAskUrl?: string }).__chatAskUrl = u), url);
@@ -74,7 +85,9 @@ for (const kind of ["one source", "mixed"] as const)
 				await box.press("Enter");
 				const card = page.locator("#chat-log .chat-turn").last().getByRole("figure");
 				await expect(card.first()).toHaveAccessibleName(first);
+				await expect(page.locator("#chat-log .chat-turn").last().locator(".chat-text[data-by]")).not.toBeEmpty();
 				await page.locator("#chat-log").screenshot({ path: info.outputPath("before.png") });
+				release();
 				await expect(card).toHaveCount(1);
 				await expect(card).toHaveAccessibleName(last, { timeout: 10_000 });
 				await page.locator("#chat-log").screenshot({ path: info.outputPath("after.png") });
