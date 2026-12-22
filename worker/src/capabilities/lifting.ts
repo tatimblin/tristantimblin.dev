@@ -608,6 +608,7 @@ export const lifting = defineCapability({
 	facts: (r) => (r ? liftingFacts(r) : []),
 	toText: (r) => (r ? liftingText(r) : "I can't reach my gym log right now."),
 	toWidget: (r) => (r ? liftingWidget(r) : null),
+	offers: (r) => ({ key: r.view === "lately" ? ["lately", "weeks"] : r.view === "progress" && r.one ? "lift" : r.view }),
 	suggestions: [{ id: "lifting.gym", label: Q_LATELY.label, input: Q_LATELY.input }],
 	examples: ["what are you doing at the gym today?", "do you skip leg day?", "what's your bench?"],
 	templates: [

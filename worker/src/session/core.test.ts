@@ -73,6 +73,16 @@ describe("compact: a turn's log as the page's reducer draws it", () => {
 	});
 });
 
+describe("compact: a removed card", () => {
+	test("leaves the replay: the swap's card stays in its place, the default it removed goes", () => {
+		const w = (id: string, text: string): AskEvent => ({ type: "widget", id, kind: "card", v: 1, status: "ready", data: {}, text });
+		expect(compact([], [w("w1", "a"), w("w2", "b"), { type: "text", id: "t1", delta: "Hi." }, w("w1", "c"), { type: "remove", id: "w2" }, { type: "remove", id: "w9" }])).toEqual([
+			w("w1", "c"),
+			{ type: "text", id: "t1", delta: "Hi." },
+		]);
+	});
+});
+
 describe("SessionState: one turn at a time, kept and relayed", () => {
 	/** Sessions in memory on a clock, with every message the pages hear. */
 	const sessions = () => {

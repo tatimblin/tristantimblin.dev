@@ -65,6 +65,11 @@
 		// loop on Haiku for the evals' comparison, honoured only with a local
 		// SITE_URL or ALLOW_CLAUDE_MODEL "true" (src/ai/claude.ts chooseModel).
 		// Pass it to `wrangler dev` with --var CLAUDE_MODEL:claude-haiku-5-5.
+		// "true": each tool result offers its cards as blocks and the model
+		// may swap or combine them with show (src/core/offers.ts). "false"
+		// puts the tools, prompt and events back as before show. On since
+		// PR 4's gates held (aptitude, latency, the phone swap, the bundle).
+		"CHAT_SHOW": "true",
 		// Where the site publishes the posts index: SITE_URL/chat-data/posts.json,
 		// rebuilt with every site deploy (the nightly's too), kept an hour.
 		// Plain `wrangler dev` reads production's.
@@ -81,7 +86,7 @@
 	// either: list them all.)
 	"env": {
 		"local": {
-			"vars": { "AI_ENABLED": "false", "DAILY_BUDGET_USD": "2", "SITE_URL": "http://127.0.0.1:4321" },
+			"vars": { "AI_ENABLED": "false", "DAILY_BUDGET_USD": "2", "CHAT_SHOW": "true", "SITE_URL": "http://127.0.0.1:4321" },
 			"durable_objects": {
 				"bindings": [
 					{ "name": "BUDGET", "class_name": "Budget" },

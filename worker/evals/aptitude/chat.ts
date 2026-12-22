@@ -12,8 +12,10 @@ import { readFileSync } from "node:fs";
 import { localDate } from "@whois/domain/time";
 import { tools as apiTools } from "../../src/ai/claude";
 import { REGISTRY } from "../../src/capabilities";
-import { DECLINE_TOOL, DeclineInput, unfit, type TurnContext } from "../../src/core/capability";
-import type { Ran } from "../../src/core/ask";
+import { DECLINE_TOOL, DeclineInput, SHOW_TOOL, unfit } from "../../src/core/capability";
+import { runTools, type Ran, type Turn } from "../../src/core/ask";
+import { offerBook } from "../../src/core/offers";
+import { ids, type AskEvent } from "@whois/chat-protocol/events";
 import { dataLoader, makeData, type Data } from "../data";
 import { DEFAULT_DATA } from "../run";
 import { stubLive } from "../../test-support/data-stub";
@@ -26,14 +28,17 @@ export interface ToolDef {
 	strict?: boolean;
 }
 
-/** The production tool definitions for a day. */
-export const toolDefs = (today: string): ToolDef[] => apiTools(today) as unknown as ToolDef[];
+/** The production tool definitions for a day (`show`: CHAT_SHOW on). */
+export const toolDefs = (today: string, show = false): ToolDef[] => apiTools(today, REGISTRY, show) as unknown as ToolDef[];
 
 /** The day the Worker would answer on: Pacific, as the stub's. */
 export const pacificToday = () => localDate(new Date());
 
 /** The golden set's data for a day: the repo's ride log and posts index. */
 export const evalData = (today: string): Data => makeData(readFileSync(DEFAULT_DATA, "utf8"), today);
+
+/** A data tool: any but decline and show. */
+export const isData = (name: string) => name !== DECLINE_TOOL.name && name !== SHOW_TOOL.name;
 
 /** converse.ts's words for what isn't a capability's own result. */
 export const DECLINED = "Declined: the visitor was shown the fixed answer listing what I know.";
@@ -47,24 +52,32 @@ export interface Answer {
 }
 
 /** A session's tools: each call runs against the stub data, seeing the
- *  calls before it (quote checks against what writing read). `empty`: the
+ *  calls before it (quote checks against what writing read), through the
+ *  Worker's own runTools, so a result reads as converse.ts hands it over
+ *  and the cards draw as the page would see them (`events`). `empty`: the
  *  stub tools that answer nothing ("spotify", "amc.upcoming"), as a golden
- *  case's `stub.empty`. */
-export function session(today: string, empty: string[] = [], data: Data = evalData(today)) {
+ *  case's `stub.empty`. `show`: CHAT_SHOW on, so results list their blocks
+ *  and show swaps the cards (core/offers.ts). */
+export function session(today: string, empty: string[] = [], data: Data = evalData(today), show = false) {
 	const load = dataLoader(data, stubLive(empty), empty.length ? empty : undefined);
 	const ran: Ran[] = [];
-	let line = 0;
+	const events: AskEvent[] = [];
+	const t: Turn = { load, today, registry: REGISTRY, id: ids(), history: [], rounds: [], ...(show ? { offers: offerBook() } : {}) };
 	async function call(name: string, input: unknown): Promise<Answer> {
 		if (name === DECLINE_TOOL.name) {
 			const r = DeclineInput.safeParse(input);
 			return r.success ? { text: DECLINED, isError: false } : { text: unfit(name), isError: true };
 		}
+		if (t.offers && name === SHOW_TOOL.name) {
+			const r = t.offers.show(input, () => t.id("w"));
+			events.push(...r.events);
+			return { text: r.said, isError: !r.ok };
+		}
 		const u = REGISTRY.use(name, input, today);
 		if (!u || !("call" in u)) return { text: unfit(name, u?.error), isError: true };
-		const turn: TurnContext = { ran: ran.map((r) => ({ name: r.call.name, ok: r.ok, result: r.result })), history: [] };
-		const out = { ...(await REGISTRY.run(u.call, { load, today, turn })), line: `c${++line}` };
-		ran.push(out);
+		for await (const e of runTools(t, [u.call], ran)) events.push(e);
+		const out = ran.at(-1)!;
 		return { text: out.content, isError: !out.ok, ran: out };
 	}
-	return { call, ran };
+	return { call, ran, events, offers: () => t.offers! };
 }

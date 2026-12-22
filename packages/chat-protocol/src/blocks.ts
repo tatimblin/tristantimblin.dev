@@ -15,11 +15,15 @@ type TextBlock = TextEvent & { text: string };
  *  - `append`: more words for the paragraph `block`; `delta` is what's new.
  *  - `replace`: a new version of a block already drawn (a tool line's state,
  *    a new suggestion set); `prev` is the old.
- *  - `skip`: nothing to draw (an id reused by another type, or `start`). */
+ *  - `remove`: the block `prev` comes off (a `remove` event); its id is
+ *    free again.
+ *  - `skip`: nothing to draw (an id reused by another type, an id with
+ *    nothing to remove, or `start`). */
 export type Change =
 	| { op: "add"; event: AskEvent }
 	| { op: "append"; block: TextBlock; delta: string }
 	| { op: "replace"; event: AskEvent; prev: AskEvent }
+	| { op: "remove"; prev: AskEvent }
 	| { op: "skip"; event: AskEvent };
 
 export function blocks() {
@@ -36,6 +40,10 @@ export function blocks() {
 			// An error's id names what it's about, not the error: always new.
 			if (e.type === "error" || !("id" in e)) return { op: "add", event: e };
 			const prev = byId.get(e.id);
+			if (e.type === "remove") {
+				byId.delete(e.id);
+				return prev ? { op: "remove", prev } : { op: "skip", event: e };
+			}
 			if (!prev) {
 				byId.set(e.id, e);
 				if (e.type === "text") texts.set(e.id, { ...e, text: e.delta });

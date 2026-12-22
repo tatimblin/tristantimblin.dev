@@ -22,6 +22,7 @@ import { turnRecord } from "./transcript";
 import type { Transcript, TranscriptRound, TranscriptTurn } from "@whois/chat-protocol/transcript";
 
 import type { Load } from "./source";
+import type { OfferBook } from "./offers";
 import type { SessionPort } from "./capability";
 
 export type { Outcome, ToolCall } from "./capability";
@@ -45,6 +46,9 @@ export interface Turn {
 	signal?: AbortSignal;
 	/** Opens the request's session for a tool that changes it. */
 	session?: () => SessionPort;
+	/** CHAT_SHOW on: the blocks the tools offer this turn, for the model's
+	 *  show (core/offers.ts). Absent, the cards draw as they always have. */
+	offers?: OfferBook;
 }
 
 /** The session a request's turn runs in (session/port.ts
@@ -247,14 +251,28 @@ export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGe
 	for (const line of lines) yield { ...line, state: "running" };
 	for (const [i, line] of lines.entries()) {
 		const out = await pending[i]!;
-		ran.push({ ...out, line: line.id });
+		const r: Ran = { ...out, line: line.id };
+		ran.push(r);
 		yield { ...line, state: out.ok ? "done" : "error" };
-		for (const w of out.widgets) {
+		const draws = t.offers ? offer(t, t.offers, r) : out.widgets.map((widget) => ({ id: t.id("w"), widget }));
+		for (const { id, widget: w } of draws) {
 			const { kind, v, data, text } = w;
 			t.drew = true;
-			yield { type: "widget", id: t.id("w"), tool: line.id, kind, v, status: "ready", data, text };
+			yield { type: "widget", id, tool: line.id, kind, v, status: "ready", data, text };
 		}
 	}
+}
+
+/** A result's offers (CHAT_SHOW on): the defaults to draw, within the
+ *  caps, and its `blocks` added to what the model reads; what history
+ *  keeps (`remembered`) stays without them, so no id outlives its turn. */
+function offer(t: Turn, book: OfferBook, r: Ran) {
+	const { draw, listed } = book.take(t.registry.offered(r), () => t.id("w"));
+	if (listed.length) {
+		r.remembered ??= r.content;
+		r.content = JSON.stringify({ ...(JSON.parse(r.content) as object), blocks: listed });
+	}
+	return draw;
 }
 
 /** The late widget, for a turn that ran tools, drew nothing and speaks in

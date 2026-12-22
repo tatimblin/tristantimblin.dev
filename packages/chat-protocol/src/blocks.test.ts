@@ -33,6 +33,15 @@ describe("protocol v2's repeated ids", () => {
 		const h: AskEvent = { type: "heading", id: "h1", runs: [{ text: "x" }] };
 		expect(ops(s, s, h, h)).toEqual(["add", "replace", "add", "replace"]);
 	});
+	test("remove: takes a card off, frees its id, and skips an id with nothing drawn", () => {
+		const b = blocks();
+		const w = { type: "widget", id: "w2", kind: "card", v: 1, status: "ready", data: {}, text: "" } as const;
+		b.apply(w);
+		expect(b.apply({ type: "remove", id: "w2" })).toMatchObject({ op: "remove", prev: { id: "w2" } });
+		expect(b.get("w2")).toBeUndefined();
+		expect(b.apply({ type: "remove", id: "w2" }).op).toBe("skip");
+		expect(b.apply(w).op).toBe("add");
+	});
 	test("an id belongs to the type that used it first", () => {
 		expect(ops({ type: "text", id: "x1", delta: "a" }, { type: "heading", id: "x1", runs: [{ text: "b" }] })).toEqual(["add", "skip"]);
 	});

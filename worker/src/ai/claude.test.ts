@@ -225,6 +225,9 @@ describe("prompt caching", () => {
 		const sha = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 		expect(sha(JSON.stringify(tools(TODAY)))).toBe("9b00f78cafd35250f6fadd1234cc69d6c583b923d574a508197bbe48b6ac8432");
 		expect(sha(SYSTEM)).toBe("13c949f5df539b3f9bd0c55db6f989a93b8d2d1473a1d99247a2809329c7e2a0");
+		// CHAT_SHOW off, said outright, is the same bytes.
+		expect(sha(JSON.stringify(tools(TODAY, REGISTRY, false)))).toBe("9b00f78cafd35250f6fadd1234cc69d6c583b923d574a508197bbe48b6ac8432");
+		expect(sha(system(REGISTRY, false))).toBe(sha(SYSTEM));
 	});
 
 });

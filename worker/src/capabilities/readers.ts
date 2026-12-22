@@ -281,6 +281,7 @@ export const readersCap = defineCapability({
 	facts: (r) => (r ? facts(r) : []),
 	toText: (r) => (r ? toText(r) : "I can't reach my visitor count right now."),
 	toWidget: (r) => (r ? toWidget(r) : null),
+	offers: (r) => ({ key: r.view }),
 	suggestions: [],
 	templates: [{ id: "readers.ask", parse: askedBy(QUESTIONS) }],
 	followups: () => QUESTIONS,

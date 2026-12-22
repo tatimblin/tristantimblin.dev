@@ -5,7 +5,8 @@
 // the core's blocks() reducer (@whois/chat-protocol/blocks), so a repeated id
 // updates what it drew instead of drawing again: a text delta is appended to
 // its paragraph, a tool line goes running → done on the same node, a widget
-// is swapped for its new version in the same place. That's
+// is swapped for its new version in the same place, a removed one comes
+// off. That's
 // what streaming answers rely on.
 //
 // Everything printed is text (textContent or text nodes), never HTML, and
@@ -149,6 +150,8 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 		async function draw(event: AskEvent, { instant = false }: { instant?: boolean } = {}) {
 			const change = view.apply(cleanEvent(event));
 			if (change.op === "skip") return;
+			// A default card the model's show replaced.
+			if (change.op === "remove") return nodes.get((change.prev as WidgetEvent).id)?.remove();
 			if (change.op === "append") {
 				const p = nodes.get(change.block.id);
 				if (!p) return;

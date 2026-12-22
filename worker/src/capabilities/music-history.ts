@@ -217,6 +217,20 @@ export const musicWrappedCap = defineCapability({
 			...(lines.length ? { caption: lines } : {}),
 		});
 	},
+	// The set, or one of its lists alone: who, or which songs.
+	offers: ({ w, start }) => {
+		const year = w.complete ? String(w.year) : `since ${mediumDate(start ?? w.from)}`;
+		const lists = wrappedLists({ artists: w.top_artists, tracks: w.top_tracks }).filter((l) => l.rows.length);
+		return {
+			key: "wrapped",
+			label: `minutes, top artists and songs, ${year}`,
+			others: lists.map(({ label, rows }) => ({
+				key: label.replace(" ", "_"),
+				label: `${label}, ${year}`,
+				widget: rowsCard(`spotify · ${label} · ${year}`, rows.map(({ label: title, ...r }) => ({ title, ...r }))),
+			})),
+		};
+	},
 	suggestions: [{ id: "music.wrapped", label: "what did you listen to this year?", input: wrappedInput() }],
 	// "what did you listen to in 2025?": free, like the suggestion, for any
 	// year the tool takes; one before the history answers so.
@@ -380,6 +394,7 @@ export const musicStatsCap = defineCapability({
 			...(caption ? { note: caption } : {}),
 		});
 	},
+	offers: ({ q }) => ({ key: q.metric === "top" ? `top_${KIND_PLURAL[q.kind]}` : "plays" }),
 	suggestions: [],
 	examples: ["top songs in 2025?"],
 	// "top songs in 2025?", "top artists in March 2026?": free.
@@ -618,6 +633,10 @@ export const musicMomentsCap = defineCapability({
 	},
 	toText: (r) => (r ? momentsText(r) : "I can't reach my listening history right now."),
 	toWidget: (r) => (r ? momentWidgets(r) : null),
+	// A card a moment it has, as momentWidgets draws them.
+	offers: ({ m, kinds }) => ({
+		key: kinds.filter((k) => (m.complete || !NEEDS_HISTORY.includes(k)) && (k === "obsession" ? !!m.obsession : k === "late_night" ? !!m.late_night : !!m[k]?.length)),
+	}),
 	suggestions: [],
 	examples: ["who did you discover this year?", "what was your longest streak this year?", "how much do you listen late at night?"],
 	// "who did you discover this year?", "… in 2025?", "what was your

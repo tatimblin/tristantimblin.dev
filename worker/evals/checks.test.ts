@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AskEvent } from "@whois/chat-protocol/events";
 import { NOT_ON } from "../src/core/ask";
-import { FIRST_PERSON, grade, groundsFor, merge, observe, rerun, sentenceCount, usedOf, type CheckResult, type Expect } from "./checks";
+import { FIRST_PERSON, grade, groundsFor, merge, observe, rerun, restated, sentenceCount, usedOf, type CheckResult, type Expect } from "./checks";
 import { allOf, anyOf, date, makeData, monthCovers, num, range, spanEnd } from "./data";
 import { parseLog, turnLog } from "./logs";
 
@@ -84,6 +84,11 @@ describe("observe", () => {
 		expect(v.widgets[0]).toMatchObject({ kind: "stat", title: "bay wheels · November 2026" });
 		expect(v.session).toBe("AAAAAAAAAAAAAAAAAAAAAA");
 		expect(v.started && v.done).toBe(true);
+	});
+	test("a repeated widget id replaces the whole card, and a remove takes it off (show's swap)", () => {
+		const card = (id: string, parts: string[]): AskEvent => ({ type: "widget", id, kind: "card", v: 1, status: "ready", data: { title: id, parts: parts.map((type) => ({ type })) }, text: id });
+		const v = observe([{ type: "start", v: 2, id: "m1" }, card("w1", ["figure", "rows", "rows"]), card("w2", ["rows"]), card("w1", ["chart"]), { type: "remove", id: "w2" }, { type: "done" }], TODAY);
+		expect(v.widgets.map((w) => `${w.id} ${w.kind}`)).toEqual(["w1.1 chart"]);
 	});
 	test("an unknown tool or a bad input is unparsed, not dropped", () => {
 		const v = observe(answer({ tools: [["rides", { verb: "stats", metric: "miles", by: "total", month: "1999-13" }], ["nope", {}]] }), TODAY);
@@ -312,5 +317,16 @@ describe("the Worker's log", () => {
 		expect(t1).toMatchObject({ costMicros: 150, costFrom: "usage", models: ["claude-haiku-5-5"], used: "template", reason: "ungrounded", ungrounded: ["9.9"] });
 		expect(turnLog(log, "abc", 2)).toMatchObject({ costMicros: 1234, costFrom: "budget", models: ["claude-sonnet-5-5"] });
 		expect(turnLog(log, "abc", 3)).toBeNull();
+	});
+});
+
+describe("restated: the words repeating the card's numbers", () => {
+	const card = "bay wheels · lifetime: 1,731.8 mi (12.3 mi in the last 7 days). rides: 412, average: 7.4 mph";
+	test("a figure the card shows, however its commas fall", () => {
+		expect(restated("I've ridden 1731.8 miles, 412 rides in all.", [card])).toEqual(["1731.8", "412"]);
+	});
+	test("dates, years, 0 and 1 aside; a figure the card doesn't show isn't one", () => {
+		expect(restated("Since Dec 7, 2025 it's been 1 long ride, 7 December too, 99 miles.", [card, "Dec 7 2025: 99 rides"])).toEqual(["99"]);
+		expect(restated("A good year.", [card])).toEqual([]);
 	});
 });

@@ -88,14 +88,21 @@ export async function a2a(req: Request, env: Env, converse: (a: Asked) => Promis
 	const named = parseSessionId(msg.contextId) ?? newSessionId();
 	const signal = req.signal ?? new AbortController().signal;
 	const words = shown(["limit", "error", "note", "busy"], "\n\n");
-	const parts: { kind: "data"; data: Record<string, unknown> }[] = [];
+	// The cards as they ended, by id: one replaced (show's swap) is sent as
+	// its last version, one removed not at all.
+	const cards = new Map<string, { kind: "data"; data: Record<string, unknown> }>();
 	const asked = await converse({ q: msg.q, session: named, signal });
 	// A context that expired goes on in a new session: the reply names it.
 	const contextId = asked.session?.id ?? named;
 	for await (const e of asked.events) {
 		words.see(e);
-		if (e.type === "widget" && e.data !== undefined) parts.push({ kind: "data", data: { kind: e.kind, v: e.v, data: e.data, text: e.text } });
+		if (e.type === "remove") cards.delete(e.id);
+		else if (e.type === "widget") {
+			if (e.data === undefined) cards.delete(e.id);
+			else cards.set(e.id, { kind: "data", data: { kind: e.kind, v: e.v, data: e.data, text: e.text } });
+		}
 	}
+	const parts = [...cards.values()];
 	let view: SessionView | null = null;
 	try {
 		// The view the turn left (a theme it set).

@@ -74,7 +74,9 @@ if (import.meta.main) {
 	const concurrency = Number(val("--concurrency") ?? 4);
 	const manifest = join(HERE, "tests", "manifest.json");
 	if (!existsSync(manifest)) throw new Error("no tests: run bun worker/evals/aptitude/gen.ts first");
-	const all = (JSON.parse(readFileSync(manifest, "utf8")) as { tests: string[] }).tests.map((t) => join(HERE, "tests", t));
+	const m = JSON.parse(readFileSync(manifest, "utf8")) as { tests: string[]; show?: boolean };
+	const show = m.show === true;
+	const all = m.tests.map((t) => join(HERE, "tests", t));
 	const idOf = (f: string) => basename(f).replace(/\.aptitude\.yaml$/, "");
 	const want = args.includes("--subset") ? SUBSET : val("--cases")?.split(",");
 	const files = want ? all.filter((f) => want.includes(idOf(f))) : all;
@@ -95,8 +97,8 @@ if (import.meta.main) {
 		}
 	};
 	await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker));
-	const rows = (await Promise.all(readReports([dir]).map(gradeReport))).filter((x): x is Graded => x !== null);
-	const sum = { ...summarize(rows), label, without, wallSeconds: (Date.now() - t0) / 1000 };
+	const rows = (await Promise.all(readReports([dir]).map((r) => gradeReport(r, { show })))).filter((x): x is Graded => x !== null);
+	const sum = { ...summarize(rows), label, without, show, wallSeconds: (Date.now() - t0) / 1000 };
 	writeFileSync(join(dir, "summary.json"), `${JSON.stringify({ summary: sum, rows }, null, 2)}\n`);
 	const md = [...table(rows), "", "```json", JSON.stringify(sum, null, 2), "```"].join("\n");
 	writeFileSync(join(dir, "summary.md"), `${md}\n`);

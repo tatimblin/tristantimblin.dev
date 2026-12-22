@@ -166,8 +166,10 @@ export function observe(events: AskEvent[], today: string): TurnView {
 		else if (e.type === "tool") {
 			const parsed = REGISTRY.call(e.name, e.args, today);
 			tools.set(e.id, { id: e.id, name: e.name, args: e.args, input: parsed?.input ?? null, state: e.state });
-		} else if (e.type === "widget") {
-			for (const view of widgetViews(e)) widgets.set(view.id, view);
+		} else if (e.type === "widget" || e.type === "remove") {
+			// A repeated id replaces the whole card; a remove takes it off.
+			for (const k of widgets.keys()) if (k === e.id || k.startsWith(`${e.id}.`)) widgets.delete(k);
+			if (e.type === "widget") for (const view of widgetViews(e)) widgets.set(view.id, view);
 		} else if (e.type === "limit") v.limit = { reason: e.reason, text: e.text };
 		else if (e.type === "error") v.errors.push(e.text);
 		else if (e.type === "note") v.notes.push(e.text);
@@ -371,6 +373,28 @@ export function grade({ view: v, expect: x, ran, earlier, today, logged }: Grade
 		check("grounded", miss.length === 0, `not in the tool results: ${miss.join(", ")}`);
 	}
 	return { used, checks: out };
+}
+
+const MONTH = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?$/i;
+
+/** The numbers a reply repeats from the cards it shows: each figure in the
+ *  words (commas aside: "1,731.8") that the cards' text holds as a figure
+ *  too, less dates (a month's name before or after it, a year, a d/m
+ *  date) and the bare 0 and 1 of ranks and articles. The restate eval
+ *  (model.md finding 6): a heuristic, number overlap, not a reading. */
+export function restated(text: string, cards: string[]): string[] {
+	// The cards' figures, less their dates ("Dec 7", "7 December").
+	const days = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}\b|\b\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi;
+	const shown = new Set(cards.join("\n").replace(days, "").match(/\d[\d,]*(?:\.\d+)?/g)?.map((n) => n.replace(/,/g, "")) ?? []);
+	const out: string[] = [];
+	for (const m of text.matchAll(/(?<![\d/.])\d[\d,]*(?:\.\d+)?(?![\d/])/g)) {
+		const n = m[0].replace(/,/g, "").replace(/\.$/, "");
+		const before = text.slice(0, m.index).trim().split(/\s+/).at(-1) ?? "";
+		const after = text.slice(m.index + m[0].length).trim().split(/\s+/)[0] ?? "";
+		if (/^(19|20)\d\d$/.test(n) || n === "0" || n === "1" || MONTH.test(before) || MONTH.test(after.replace(/[^a-z.]/gi, ""))) continue;
+		if (shown.has(n) && !out.includes(n)) out.push(n);
+	}
+	return out;
 }
 
 /** What a turn leaves for later turns to ground in: its tool results and

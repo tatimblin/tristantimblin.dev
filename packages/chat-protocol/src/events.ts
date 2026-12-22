@@ -17,6 +17,10 @@
 //   `widget`, `heading` and `suggest` replace it. An id belongs to
 //   the type that used it first. (`blocks.ts` is these rules
 //   as code, for any surface.)
+// - `remove` takes what an id drew off the screen (a default card the
+//   model's `show` replaced). A client that doesn't know it skips it and
+//   keeps that card too: beside a combined card it repeats a block, never
+//   wrong, but twice.
 // - Forward compatible: a client skips a line that isn't JSON, has a `type`
 //   it doesn't know, or doesn't fit its schema, and draws the rest. A widget
 //   whose `kind@v` it can't draw shows its `text`.
@@ -141,6 +145,10 @@ const BusyEvent = z.object({ type: z.literal("busy"), text: z.string() });
  *  conversation)". */
 const NoteEvent = z.object({ type: z.literal("note"), id: Id, text: z.string().check(z.minLength(1), z.maxLength(200)) });
 
+/** What `id` drew comes off the screen (a default card that the model's
+ *  `show` replaced: worker/src/core/offers.ts). */
+const RemoveEvent = z.object({ type: z.literal("remove"), id: Id });
+
 /** The end of one answer. */
 const DoneEvent = z.object({ type: z.literal("done") });
 
@@ -157,6 +165,7 @@ export const AskEvent = z.discriminatedUnion("type", [
 	SessionEvent,
 	BusyEvent,
 	NoteEvent,
+	RemoveEvent,
 	DoneEvent,
 ]);
 export type AskEvent = z.infer<typeof AskEvent>;
@@ -213,11 +222,16 @@ export function checkEvent(e: AskEvent): AskEvent {
 	return out;
 }
 
+/** The events a client reads: all but `state`, which the Worker keeps for
+ *  the session and never sends on, so a client bundles no transcript
+ *  schema. */
+const ClientEvent = z.discriminatedUnion("type", [StartEvent, TextEvent, ToolEvent, WidgetEvent, HeadingEvent, SuggestEvent, LimitEvent, ErrorEvent, SessionEvent, BusyEvent, NoteEvent, RemoveEvent, DoneEvent]);
+
 /** A client's check: the event, cleaned as the server cleans it (what came
  *  over the network is untrusted), or null when it isn't one this client
- *  knows (an unknown type, a bad shape). Never throws. */
+ *  knows (an unknown type, a bad shape, a `state`). Never throws. */
 export function parseEvent(raw: unknown): AskEvent | null {
-	const r = AskEvent.safeParse(cleanEvent(raw));
+	const r = ClientEvent.safeParse(cleanEvent(raw));
 	return r.success ? r.data : null;
 }
 
