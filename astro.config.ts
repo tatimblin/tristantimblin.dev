@@ -6,6 +6,8 @@ import { LANG_ALIAS, rehypePostSections, remarkPostCode, shikiPostCode } from '.
 import { contentDates } from './src/lib/content-dates.ts';
 import posts from './src/data/posts.json';
 import type { Plugin } from 'vite';
+import type { AstroIntegration } from 'astro';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 // Each post's and demo's last change, for its sitemap entry's lastmod.
 const lastmod = contentDates();
@@ -33,6 +35,35 @@ const widgetChunkNames: Plugin = {
 				return base(widget ? { ...chunk, name: `widget-${widget}` } : chunk);
 			},
 		};
+	},
+};
+
+// The chat's client (src/chat/page.ts and what it imports) is a dynamic
+// import, after the page's first paint (src/pages/index.astro). Found only
+// when the page's script runs, it would cost a phone one more round trip to
+// the chat being ready; a modulepreload of each of its chunks, at low
+// priority, has them coming with the shell instead (on a throttled phone:
+// the chat ready ~240 ms sooner, LCP ~130 ms later). Read from the dynamic imports'
+// dependency lists Vite writes into the page's own scripts (`m.f=[...]`).
+// tests/chat-bundle.spec.ts checks every chunk is preloaded.
+const PRELOAD_LAZY = ['index.html'];
+const preloadLazy: AstroIntegration = {
+	name: 'preload-lazy',
+	hooks: {
+		'astro:build:done': ({ dir }) => {
+			for (const page of PRELOAD_LAZY) {
+				const file = new URL(page, dir);
+				const html = readFileSync(file, 'utf8');
+				const deps = new Set<string>();
+				for (const [, src] of html.matchAll(/<script type="module" src="\/(_astro\/[^"]+\.js)"/g)) {
+					const js = readFileSync(new URL(src!, dir), 'utf8');
+					for (const [, list] of js.matchAll(/m\.f=\[([^\]]*)\]/g)) for (const [, f] of list!.matchAll(/"([^"]+\.js)"/g)) deps.add(f!);
+				}
+				if (!deps.size) throw new Error(`preload-lazy: ${page} has no dynamic imports to preload`);
+				const links = [...deps].map((f) => `<link rel="modulepreload" href="/${f}" fetchpriority="low">`).join('');
+				writeFileSync(file, html.replace('</head>', `${links}</head>`));
+			}
+		},
 	},
 };
 
@@ -71,6 +102,7 @@ export default defineConfig({
 		// MDX for the /txt posts: lets each post map markdown elements (p, h2,
 		// a, …) onto @whois/design-system components via <Content components={…}/>.
 		mdx(),
+		preloadLazy,
 		// Keep noindex pages out of the sitemap: the /txt tag lists (thin
 		// archive — /txt and the posts carry the content), and the
 		// workbench, /design-system, the 2026 homepage, and unlisted posts.

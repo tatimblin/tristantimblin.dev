@@ -15,7 +15,7 @@ import { expect, test } from "@playwright/test";
  *   its first paint is done: the wobble and the early-tap hold.
  * - CHAT_LAZY: what's reachable only through a dynamic import: the client
  *   (src/chat/page.ts) and the cards, loaded after the shell
- *   (src/pages/index.astro).
+ *   (src/pages/index.astro). Each is modulepreloaded (astro.config.ts).
  * - The total of all three stays under the one budget the chat had before
  *   the split, CHAT_JS_GZIP.
  *
@@ -101,4 +101,10 @@ test("the chat's scripts are within their gzip budgets: the site's, the shell's 
 	expect(i, "the chat page's own initial scripts, gzipped").toBeLessThanOrEqual(CHAT_INITIAL_GZIP);
 	expect(l, "the chat's client and cards, loaded after the shell, gzipped").toBeLessThanOrEqual(CHAT_LAZY_GZIP);
 	expect(s + i + l, "all of the chat page's scripts, gzipped").toBeLessThanOrEqual(CHAT_JS_GZIP);
+});
+
+test("each chunk of the chat's client is modulepreloaded, at low priority", () => {
+	const html = readFileSync(join(DIST, "index.html"), "utf8");
+	const preloaded = new Set([...html.matchAll(/<link rel="modulepreload" href="\/_astro\/([^"]+\.js)" fetchpriority="low">/g)].map((m) => m[1]!));
+	expect([...split().lazy].filter((f) => !preloaded.has(f)), "lazy chunks not preloaded").toEqual([]);
 });
