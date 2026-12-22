@@ -4,8 +4,8 @@
 // moment) keep drawing after the tools stop sending them. theme@2 and
 // topics@1 stay their own kinds; card@1 is a frame already.
 //
-// A rows part is never empty on the wire, but an empty list@1 (or wrapped@1's
-// empty lists) comes through here as `rows: []`, drawn "none".
+// An empty list@1 (or wrapped@1's empty lists) comes through here as
+// `rows: []`, drawn "none".
 
 import type * as z from "zod/mini";
 import { body, calendar, entries, film, list, series, stat, tally, track, wrapped, type DefinedCard } from "../cards";

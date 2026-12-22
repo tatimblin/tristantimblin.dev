@@ -1,4 +1,5 @@
-// A rows part: 1 to 20 rows, each a title with what goes with it: a short
+// A rows part: up to 20 rows (none is drawn "none": a month with no
+// best day), each a title with what goes with it: a short
 // lead on the left (a score, a month, a read count), a value on the right,
 // a dim detail, a link or a post to open, a line of his own words, and in
 // the images form a picture (a film's poster). What list@1, entries@1 and
@@ -47,7 +48,6 @@ export const RowsPart = z.object({
 	rows: z
 		.array(Row)
 		.check(
-			z.minLength(1),
 			z.maxLength(MAX_ROWS),
 			z.refine((rows) => rows.filter((r) => r.line).length <= MAX_LINES, `at most ${MAX_LINES} rows quote a line`),
 		),

@@ -1,6 +1,6 @@
 // A count over a period, as code answers one: GitHub contributions
 // this week or in the last 30 days. Not a capability: what a count says,
-// drawn as one generic card, tally@1 (@whois/chat-protocol/cards/tally.ts). The model picks only
+// drawn as one card@1 figure, its window under it. The model picks only
 // closed enums; the tool works out the period and says what the source
 // really covered.
 //
@@ -10,8 +10,8 @@
 
 import type { Period } from "@whois/domain/time";
 import { count, shortDate } from "@whois/chat-protocol/format";
-import { tally } from "@whois/chat-protocol/cards";
-import { deltaWords, type TallyData } from "@whois/chat-protocol/cards/tally";
+import { card } from "@whois/chat-protocol/cards";
+import { deltaWords, metricAfter, unitFor, type TallyData } from "@whois/chat-protocol/cards/tally";
 import type { None } from "../core/capability";
 
 /** What an adapter returns: the card (bar its title, which the period
@@ -75,5 +75,15 @@ export function countFacts(r: Some): (string | number)[] {
 	];
 }
 
-/** The tally card: "github · this week". */
-export const countWidget = (r: Some, name: string, title: string) => tally.make({ name, title: `${title} · ${r.card.window.label}`, ...r.card });
+/** The count's card, "GitHub · this week": the figure with its unit, the
+ *  window it covers under it, then the caption. `source` is the tool. */
+export function countWidget(r: Some, source: string, name: string, title: string) {
+	const { metric: _, items, caption, ...c } = r.card;
+	const metric = metricAfter(r.card);
+	return card.make({
+		name,
+		title: `${title} · ${c.window.label}`,
+		parts: [{ type: "figure", source, ...c, unit: unitFor(c), ...(metric ? { metric } : {}), ...(items ? { stats: items } : {}) }],
+		...(caption ? { caption } : {}),
+	});
+}

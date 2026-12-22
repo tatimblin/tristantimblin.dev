@@ -5,23 +5,22 @@
 // day; trend by week) and `list(code)` (projects top, releases newest); a
 // period is a count's span, and the other views' weeks (ROLLING).
 //
-//   count      contributions, or days with any, this or last week or a rolling 7 or 30 days (tally@1, counts.ts)
-//   days       the last few calendar weeks day by day, busier days darker, and the streak (calendar@1)
-//   trend      contributions a week over the span, the busiest week (series@1)
-//   projects   the public repositories committed to on the most days lately (list@1)
-//   languages  public repositories' commits by language (stat@1)
-//   releases   his public repositories' GitHub releases, newest first (list@1)
+// Each a card@1:
+//   count      contributions, or days with any, this or last week or a rolling 7 or 30 days (a figure, counts.ts)
+//   days       the last few calendar weeks day by day, busier days darker, and the streak (a grid, its stats beside it)
+//   trend      contributions a week over the span, the busiest week (a figure beside a line)
+//   projects   the public repositories committed to on the most days lately (rows)
+//   languages  public repositories' commits by language (a figure)
+//   releases   his public repositories' GitHub releases, newest first (rows)
 //
 // The Data Worker's `contributions` sums the last N days through the last
 // day stored, so a span that ends earlier is the difference of two sums.
 // Projects, languages and releases are PUBLIC repositories only: the Data
 // Worker never names (nor counts there) a private one.
 
-import { calendar, list, series, stat } from "@whois/chat-protocol/cards";
-import type { CalendarCell, CalendarData } from "@whois/chat-protocol/cards/calendar";
-import type { ListData } from "@whois/chat-protocol/cards/list";
-import type { SeriesData } from "@whois/chat-protocol/cards/series";
-import type { StatData } from "@whois/chat-protocol/cards/stat";
+import { card } from "@whois/chat-protocol/cards";
+import type { CalendarCell } from "@whois/chat-protocol/cards/calendar";
+import type { Frame } from "@whois/chat-protocol/parts/frame";
 import { askedBy, defineCapability, none, VERB_INPUT, type None, type ToolContext, type VerbCall } from "../core/capability";
 import { addDays, daysBetween, mondayOf, periodRange, type Period as Shared } from "@whois/domain/time";
 import { count, mediumDate, shortDate } from "@whois/chat-protocol/format";
@@ -139,10 +138,8 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 
 // THE OTHER VIEWS ----------------------------------------------------------------
 
-type Card = { kind: "calendar"; data: CalendarData } | { kind: "series"; data: SeriesData } | { kind: "list"; data: ListData } | { kind: "stat"; data: StatData };
-
 /** What a view but count answers: the card, the template sentence, what the model reads, and the facts. */
-type ViewResult = { view: Exclude<View, "count">; card: Card; text: string; model: unknown; facts: (string | number)[] };
+type ViewResult = { view: Exclude<View, "count">; card: Frame; text: string; model: unknown; facts: (string | number)[] };
 type Result = CountResult | ViewResult | (None & { view: Exclude<View, "count"> });
 
 /** "Nov 23 – Dec 20"; with the years when it runs across one: "Dec 19, 2025 – Dec 17, 2026". */
@@ -201,21 +198,28 @@ async function days(weeks: number, ctx: ToolContext): Promise<ViewResult | None>
 	return {
 		view: "days",
 		card: {
-			kind: "calendar",
-			data: {
-				name: "github",
-				title: `GitHub · ${windowWords(weeks)}`,
-				rows,
-				legend: [
-					{ state: "on", label: "committed" },
-					{ state: "miss", label: "nothing" },
-				],
-				stats: [
-					{ label: "active days", display: `${count(active)} of ${count(elapsed)}` },
-					{ label: "streak", display: streakDisplay },
-				],
-				caption: dates(monday, sunday),
-			},
+			name: "github",
+			title: `GitHub · ${windowWords(weeks)}`,
+			parts: [
+				{
+					type: "grid",
+					source: "code",
+					rows,
+					legend: [
+						{ state: "on", label: "committed" },
+						{ state: "miss", label: "nothing" },
+					],
+				},
+				{
+					type: "figure",
+					source: "code",
+					stats: [
+						{ label: "active days", value: `${count(active)} of ${count(elapsed)}` },
+						{ label: "streak", value: streakDisplay },
+					],
+				},
+			],
+			caption: dates(monday, sunday),
 		},
 		text: `I've contributed on GitHub on ${count(active)} of the last ${count(elapsed)} days${run ? `, ${streakDisplay} in a row through ${shortDate(run.through)}` : ""}.`,
 		model: {
@@ -256,16 +260,13 @@ async function trend(weeks: number, ctx: ToolContext): Promise<ViewResult | None
 	return {
 		view: "trend",
 		card: {
-			kind: "series",
-			data: {
-				name: "github",
-				title: `GitHub · ${words}`,
-				headline: { display: count(total), unit: "contributions" },
-				stats: [{ label: "busiest week", display: busiestDisplay }],
-				series: [{ label: "a week", points }],
-				mode: "line",
-				caption: dates(from, to),
-			},
+			name: "github",
+			title: `GitHub · ${words}`,
+			parts: [
+				{ type: "figure", source: "code", display: count(total), unit: "contributions", stats: [{ label: "busiest week", value: busiestDisplay }] },
+				{ type: "chart", source: "code", series: [{ label: "a week", points }] },
+			],
+			caption: dates(from, to),
 		},
 		text: `I've made ${count(total)} GitHub contributions in the ${words}, the most in the week of ${shortDate(busiest.x)} (${count(busiest.y)}).`,
 		model: {
@@ -296,13 +297,10 @@ async function projects(weeks: number, ctx: ToolContext): Promise<ViewResult | N
 	return {
 		view: "projects",
 		card: {
-			kind: "list",
-			data: {
-				name: "github",
-				title: `GitHub · projects, ${words}`,
-				items: p.projects.map((x) => ({ label: repoName(x.name), value: plural(x.days, "day", "days"), detail: `last ${shortDate(x.last)}`, href: x.url })),
-				caption: dates(p.from!, p.through),
-			},
+			name: "github",
+			title: `GitHub · projects, ${words}`,
+			parts: [{ type: "rows", source: "code", rows: p.projects.map((x) => ({ title: repoName(x.name), value: plural(x.days, "day", "days"), detail: `last ${shortDate(x.last)}`, href: x.url })) }],
+			caption: dates(p.from!, p.through),
 		},
 		text: `In the ${words}, I've committed to ${repoName(top.name)} on ${plural(top.days, "day", "days")}, the most of any public project.`,
 		model: {
@@ -328,17 +326,20 @@ async function languages(weeks: number, ctx: ToolContext): Promise<ViewResult | 
 	return {
 		view: "languages",
 		card: {
-			kind: "stat",
-			data: {
-				name: "github",
-				title: `GitHub · languages, ${words}`,
-				display: `${top!.percent}%`,
-				value: top!.percent,
-				unit: top!.language,
-				items: next.map((x) => ({ label: x.language, value: `${x.percent}%` })),
-				caption: "by commits, public repos",
-				href: PROFILE,
-			},
+			name: "github",
+			title: `GitHub · languages, ${words}`,
+			parts: [
+				{
+					type: "figure",
+					source: "code",
+					display: `${top!.percent}%`,
+					value: top!.percent,
+					unit: top!.language,
+					stats: next.map((x) => ({ label: x.language, value: `${x.percent}%` })),
+					note: "by commits, public repos",
+					href: PROFILE,
+				},
+			],
 		},
 		text: `${top!.percent}% of my public commits in the ${words} were ${top!.language}${next.length ? `, then ${next.map((x) => `${x.language} (${x.percent}%)`).join(" and ")}` : ""}.`,
 		model: {
@@ -369,13 +370,10 @@ async function releases(weeks: number | null, ctx: ToolContext): Promise<ViewRes
 	return {
 		view: "releases",
 		card: {
-			kind: "list",
-			data: {
-				name: "github",
-				title: words ? `GitHub · releases, ${words}` : "GitHub · releases",
-				items: r.releases.map((x) => ({ label: `${shortDate(x.date)} · ${x.name}`, detail: x.version, href: x.url })),
-				caption: `${dates(r.from ?? oldest.date, words ? ctx.today : top.date)}${n > r.releases.length ? ` · latest ${count(r.releases.length)} of ${count(n)}` : ""}`,
-			},
+			name: "github",
+			title: words ? `GitHub · releases, ${words}` : "GitHub · releases",
+			parts: [{ type: "rows", source: "code", rows: r.releases.map((x) => ({ title: `${shortDate(x.date)} · ${x.name}`, detail: x.version, href: x.url })) }],
+			caption: `${dates(r.from ?? oldest.date, words ? ctx.today : top.date)}${n > r.releases.length ? ` · latest ${count(r.releases.length)} of ${count(n)}` : ""}`,
 		},
 		text: words
 			? `I've published ${plural(n, "release", "releases")} in the ${words}, the latest ${said(top)} on ${shortDate(top.date)}.`
@@ -481,9 +479,7 @@ export const codeCap = defineCapability({
 	toText: (r) => (r ? (isCount(r) ? countText(r, SAY[r.measure]) : r.text) : "I can't reach my GitHub log right now."),
 	toWidget: (r) => {
 		if (!r) return null;
-		if (isCount(r)) return countWidget(r, "github", "GitHub");
-		const c = r.card;
-		return c.kind === "calendar" ? calendar.make(c.data) : c.kind === "series" ? series.make(c.data) : c.kind === "list" ? list.make(c.data) : stat.make(c.data);
+		return isCount(r) ? countWidget(r, "code", "github", "GitHub") : card.make(r.card);
 	},
 	suggestions: [{ id: "code.week", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
 	templates: [{ id: "code.ask", parse: askedBy(QUESTIONS) }],

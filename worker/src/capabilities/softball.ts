@@ -5,22 +5,23 @@
 // total, season by game); a period this_season is the latest season, else
 // the career.
 //
-//   record   his win–loss record: the whole career, or the latest season (tally@1)
-//   season   how a season went, game by game, W and L marked: the latest, or every season a row (calendar@1)
-//   next     the next game's day, kick-off and opponent (list@1)
-//   recent   the latest games' results (list@1)
-//   runs     the running run differential: game by game in the latest season, or season by season (series@1)
+// Each a card@1:
+//   record   his win–loss record: the whole career, or the latest season (a figure)
+//   season   how a season went, game by game, W and L marked: the latest, or every season a row (a grid, its stats beside it)
+//   next     the next game's day, kick-off and opponent (rows)
+//   recent   the latest games' results (rows)
+//   runs     the running run differential: game by game in the latest season, or season by season (a figure beside a line)
 //
 // A season's finish is where it ENDED, after the playoffs (the Data
 // Worker's `finish`, the tile's rule): topping the table and losing the
 // Final is 2nd. Never a venue, league name or link.
 
-import { calendar, list, series, tally } from "@whois/chat-protocol/cards";
-import type { CalendarCell, CalendarData } from "@whois/chat-protocol/cards/calendar";
-import { MAX_CELLS } from "@whois/chat-protocol/cards/calendar";
-import type { ListData } from "@whois/chat-protocol/cards/list";
-import type { SeriesData } from "@whois/chat-protocol/cards/series";
-import type { TallyData } from "@whois/chat-protocol/cards/tally";
+import { card } from "@whois/chat-protocol/cards";
+import { MAX_CELLS, type CalendarCell } from "@whois/chat-protocol/cards/calendar";
+import type { Window } from "@whois/chat-protocol/cards/schema";
+import type { Series } from "@whois/chat-protocol/cards/series";
+import type { Frame } from "@whois/chat-protocol/parts/frame";
+import type { Row } from "@whois/chat-protocol/parts/rows";
 import { count, monthYear, shortDate } from "@whois/chat-protocol/format";
 import type { VoloScheduled, VoloSeason, VoloSeasons } from "@whois/domain/volo";
 import { ordinal, roundShort } from "@whois/domain/volo-rules";
@@ -58,11 +59,56 @@ function recordOf(games: VoloScheduled[]) {
 
 // CARDS ------------------------------------------------------------------------
 
-type Card = { kind: "tally"; data: TallyData } | { kind: "calendar"; data: CalendarData } | { kind: "list"; data: ListData } | { kind: "series"; data: SeriesData };
-
 /** What a call answers: the card, the template sentence, what the model reads, and the facts. */
-type SoftballResult = { view: View; card: Card; text: string; model: unknown; facts: (string | number)[] };
+type SoftballResult = { view: View; card: Frame; text: string; model: unknown; facts: (string | number)[] };
 type Result = SoftballResult | (None & { view: View });
+
+type Stat = { label: string; value: string };
+const won = [
+	{ state: "on", label: "won" },
+	{ state: "miss", label: "lost" },
+] as const;
+
+/** A record: the wins and losses as said, the window they span, the finish and the like beside them. */
+const recordCard = (title: string, wins: number, display: string, window: Window, stats: Stat[]): Frame => ({
+	name: "volo",
+	title,
+	parts: [{ type: "figure", source: "softball", display, value: wins, unit: "record", window, exact: true, stats }],
+});
+
+/** Games in rows, W and L marked, the record and the like beside them. */
+const seasonCard = (title: string, columns: string[], rows: { label: string; cells: CalendarCell[] }[], stats: Stat[], caption: string): Frame => ({
+	name: "volo",
+	title,
+	parts: [
+		{ type: "grid", source: "softball", columns, rows, legend: [...won] },
+		{ type: "figure", source: "softball", stats },
+	],
+	caption,
+});
+
+/** The run differential beside its line, scored and allowed with it. */
+const runsCard = (title: string, r: { diff: number; for: number; against: number }, line: Series, caption: string): Frame => ({
+	name: "volo",
+	title,
+	parts: [
+		{
+			type: "figure",
+			source: "softball",
+			display: signed(r.diff),
+			unit: "runs",
+			stats: [
+				{ label: "scored", value: count(r.for) },
+				{ label: "allowed", value: count(r.against) },
+			],
+		},
+		{ type: "chart", source: "softball", series: [line] },
+	],
+	caption,
+});
+
+/** Games as rows: the day, the score or kick-off, the opponent. */
+const gamesCard = (title: string, rows: Row[]): Frame => ({ name: "volo", title, parts: [{ type: "rows", source: "softball", rows }] });
 
 /** A game's cell: W on, L missed, T off, all marked; no result yet: today, to come, or a gap. */
 function cell(g: VoloScheduled, today: string): CalendarCell {
@@ -105,20 +151,7 @@ function record(d: VoloSeasons, played: VoloSeason[], which: Span): SoftballResu
 		];
 		return {
 			view: "record",
-			card: {
-				kind: "tally",
-				data: {
-					name: "volo",
-					title: `softball · ${latest.name}`,
-					metric: "record",
-					value: r.wins,
-					display,
-					unit: { one: "record", other: "record" },
-					window: { label: latest.name, from: first, to: last, through: d.through && d.through < last ? d.through : last, rolling: false, partial: !over },
-					exact: true,
-					items,
-				},
-			},
+			card: recordCard(`softball · ${latest.name}`, r.wins, display, { label: latest.name, from: first, to: last, through: d.through && d.through < last ? d.through : last, rolling: false, partial: !over }, items),
 			text: over ? `We went ${display} in ${latest.name}${finish ? ` and finished ${finish}` : ""}.` : `We're ${display} in ${latest.name}${finish ? `, ${finish}` : ""}.`,
 			model: { season: latest.name, record: display, finish, champion: latest.champion, playoffs: tallyOf(playoffs.wins, playoffs.losses, playoffs.ties), runs: latest.runs, over, note: "The record is the league table's, regular season; playoffs are separate. finish is where the season ended, after the playoffs." },
 			facts: [latest.name, display, ...(finish ? [finish] : []), ...items.map((i) => i.value), first, last, shortDate(first), shortDate(last)],
@@ -137,20 +170,13 @@ function record(d: VoloSeasons, played: VoloSeason[], which: Span): SoftballResu
 	const t = titles(played);
 	return {
 		view: "record",
-		card: {
-			kind: "tally",
-			data: {
-				name: "volo",
-				title: "softball · every season",
-				metric: "record",
-				value: o.wins,
-				display,
-				unit: { one: "record", other: "record" },
-				window: { label: "every season", from: first, to: last, through: d.through && d.through < last ? d.through : last, rolling: false, partial: !latest.schedule.every((g) => g.result) },
-				exact: true,
-				items,
-			},
-		},
+		card: recordCard(
+			"softball · every season",
+			o.wins,
+			display,
+			{ label: "every season", from: first, to: last, through: d.through && d.through < last ? d.through : last, rolling: false, partial: !latest.schedule.every((g) => g.result) },
+			items,
+		),
 		text: `I'm ${display} in softball over ${count(played.length)} seasons${t ? `, with ${t === 1 ? "a title" : `${t} titles`}` : ""}.`,
 		model: { record: display, seasons: played.length, titles: t, finals: finals(played), runs: o.runs, note: "Every game with a result, playoffs included." },
 		facts: [display, ...items.map((i) => i.value), played.length, t, first, last, shortDate(first), shortDate(last)],
@@ -168,27 +194,19 @@ function season(d: VoloSeasons, played: VoloSeason[], which: Span, ctx: ToolCont
 		const first = s.schedule[0]!.date;
 		const last = s.schedule.at(-1)!.date;
 		const stats = [
-			{ label: "record", display },
-			...(finish ? [{ label: "finish", display: finish }] : []),
-			...(s.runs ? [{ label: "runs", display: signed(s.runs.diff) }] : []),
+			{ label: "record", value: display },
+			...(finish ? [{ label: "finish", value: finish }] : []),
+			...(s.runs ? [{ label: "runs", value: signed(s.runs.diff) }] : []),
 		];
 		return {
 			view: "season",
-			card: {
-				kind: "calendar",
-				data: {
-					name: "volo",
-					title: `softball · ${s.name}`,
-					columns: cols.map((c) => c.label),
-					rows: [{ label: s.name, cells: cols.map((c) => (c.game ? cell(c.game, ctx.today) : { state: "future" })) }],
-					legend: [
-						{ state: "on", label: "won" },
-						{ state: "miss", label: "lost" },
-					],
-					stats,
-					caption: span(first, last),
-				},
-			},
+			card: seasonCard(
+				`softball · ${s.name}`,
+				cols.map((c) => c.label),
+				[{ label: s.name, cells: cols.map((c) => (c.game ? cell(c.game, ctx.today) : { state: "future" })) }],
+				stats,
+				span(first, last),
+			),
 			text: over
 				? `${s.name} went ${display}${finish ? ` and we finished ${finish}` : ""}${s.champion ? ", champions" : ""}.`
 				: `${s.name} is ${display} so far${s.finish ? `, ${ordinal(s.finish.place)} of ${s.finish.of} in the table` : ""}.`,
@@ -214,28 +232,20 @@ function season(d: VoloSeasons, played: VoloSeason[], which: Span, ctx: ToolCont
 	const last = played[0]!.schedule.at(-1)!.date;
 	return {
 		view: "season",
-		card: {
-			kind: "calendar",
-			data: {
-				name: "volo",
-				title: "softball · every season",
-				columns: Array.from({ length: width }, (_, i) => String(i + 1)),
-				rows: oldest.slice(-53).map((s) => ({
-					label: s.name,
-					cells: Array.from({ length: width }, (_, i): CalendarCell => (s.schedule[i] ? cell(s.schedule[i]!, ctx.today) : { state: "off" })),
-				})),
-				legend: [
-					{ state: "on", label: "won" },
-					{ state: "miss", label: "lost" },
-				],
-				stats: [
-					{ label: "record", display },
-					{ label: titles(played) === 1 ? "title" : "titles", display: count(titles(played)) },
-					{ label: finals(played) === 1 ? "final" : "finals", display: count(finals(played)) },
-				],
-				caption: years(first, last),
-			},
-		},
+		card: seasonCard(
+			"softball · every season",
+			Array.from({ length: width }, (_, i) => String(i + 1)),
+			oldest.slice(-53).map((s) => ({
+				label: s.name,
+				cells: Array.from({ length: width }, (_, i): CalendarCell => (s.schedule[i] ? cell(s.schedule[i]!, ctx.today) : { state: "off" })),
+			})),
+			[
+				{ label: "record", value: display },
+				{ label: titles(played) === 1 ? "title" : "titles", value: count(titles(played)) },
+				{ label: finals(played) === 1 ? "final" : "finals", value: count(finals(played)) },
+			],
+			years(first, last),
+		),
 		text: `I'm ${display} over ${count(played.length)} softball seasons, with ${count(titles(played))} ${titles(played) === 1 ? "title" : "titles"} in ${count(finals(played))} ${finals(played) === 1 ? "Final" : "Finals"}.`,
 		model: {
 			record: display,
@@ -263,21 +273,7 @@ function runs(d: VoloSeasons, played: VoloSeason[], which: Span): SoftballResult
 		const last = decided.at(-1)!.date;
 		return {
 			view: "runs",
-			card: {
-				kind: "series",
-				data: {
-					name: "volo",
-					title: `softball · ${s.name} runs`,
-					headline: { display: signed(r.diff), unit: "runs" },
-					stats: [
-						{ label: "scored", display: count(r.for) },
-						{ label: "allowed", display: count(r.against) },
-					],
-					series: [{ label: "runs", sub: `${decided.length} games`, points }],
-					mode: "line",
-					caption: span(first, last),
-				},
-			},
+			card: runsCard(`softball · ${s.name} runs`, r, { label: "runs", sub: `${decided.length} games`, points }, span(first, last)),
 			text: `We're ${signed(r.diff)} in runs in ${s.name}, ${count(r.for)} scored and ${count(r.against)} allowed.`,
 			model: { season: s.name, runs: r, games: decided.map((g) => ({ date: g.date, score: g.score, result: g.result })) },
 			facts: [s.name, signed(r.diff), r.diff, r.for, r.against, decided.length, first, last, shortDate(first), shortDate(last), ...decided.flatMap((g) => (g.score ? [g.score] : []))],
@@ -294,21 +290,7 @@ function runs(d: VoloSeasons, played: VoloSeason[], which: Span): SoftballResult
 	const last = points.at(-1)!.x;
 	return {
 		view: "runs",
-		card: {
-			kind: "series",
-			data: {
-				name: "volo",
-				title: "softball · run differential",
-				headline: { display: signed(o.diff), unit: "runs" },
-				stats: [
-					{ label: "scored", display: count(o.for) },
-					{ label: "allowed", display: count(o.against) },
-				],
-				series: [{ label: "runs", sub: `${oldest.length} seasons`, points }],
-				mode: "line",
-				caption: years(first, last),
-			},
-		},
+		card: runsCard("softball · run differential", o, { label: "runs", sub: `${oldest.length} seasons`, points }, years(first, last)),
 		text: `I'm ${signed(o.diff)} in runs over ${count(oldest.length)} softball seasons, ${count(o.for)} scored and ${count(o.against)} allowed.`,
 		model: { runs: o, seasons: oldest.map((s) => ({ season: s.name, runs: s.runs, runningAfter: points.find((p) => s.schedule.some((g) => g.date === p.x))?.y ?? null })).reverse() },
 		facts: [signed(o.diff), o.diff, o.for, o.against, oldest.length, first, last, monthYear(first), monthYear(last), ...oldest.flatMap((s) => [s.name, ...(s.runs ? [signed(s.runs.diff)] : [])]), ...points.map((p) => p.y)],
@@ -324,7 +306,7 @@ async function read(view: View, which: Span, limit: number, ctx: ToolContext): P
 		const when = shortDate(g.date);
 		return {
 			view,
-			card: { kind: "list", data: { name: "volo", title: "softball · next game", items: [{ label: `${day.slice(0, 3)} ${when}`, value: g.time, detail }] } },
+			card: gamesCard("softball · next game", [{ title: `${day.slice(0, 3)} ${when}`, value: g.time, detail }]),
 			text: `My next softball game is ${day}, ${when} at ${g.time} against ${g.opponent}.`,
 			model: { date: g.date, day, time: g.time, opponent: g.opponent, ...(g.round ? { round: g.round } : {}), ...(g.week ? { week: g.week } : {}), season: g.season },
 			facts: [g.date, day, when, g.time, g.opponent, ...(g.week ? [g.week] : []), ...(g.season ? [g.season] : []), ...(g.round ? [g.round] : [])],
@@ -337,18 +319,14 @@ async function read(view: View, which: Span, limit: number, ctx: ToolContext): P
 		const lead = scored[0];
 		return {
 			view,
-			card: {
-				kind: "list",
-				data: {
-					name: "volo",
-					title: games.length === 1 ? "softball · last game" : "softball · recent games",
-					items: games.map((g) => ({
-						label: shortDate(g.date),
-						value: g.result && g.score ? `${g.result} ${g.score}` : "no score",
-						detail: gameDetail(g),
-					})),
-				},
-			},
+			card: gamesCard(
+				games.length === 1 ? "softball · last game" : "softball · recent games",
+				games.map((g) => ({
+					title: shortDate(g.date),
+					value: g.result && g.score ? `${g.result} ${g.score}` : "no score",
+					detail: gameDetail(g),
+				})),
+			),
 			text: lead
 				? `My last scored game was a ${lead.score} ${RESULT_WORD[lead.result!]} against ${lead.opponent} on ${shortDate(lead.date)}.`
 				: `My last game, on ${shortDate(games[0]!.date)}, has no score yet.`,
@@ -423,8 +401,7 @@ export const softball = defineCapability({
 	toText: (r) => (r ? r.text : "I can't reach my softball stats right now."),
 	toWidget: (r) => {
 		if (!r) return null;
-		const c = r.card;
-		return c.kind === "tally" ? tally.make(c.data) : c.kind === "calendar" ? calendar.make(c.data) : c.kind === "list" ? list.make(c.data) : series.make(c.data);
+		return card.make(r.card);
 	},
 	suggestions: [{ id: "softball.season", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
 	templates: [{ id: "softball.ask", parse: askedBy(QUESTIONS) }],

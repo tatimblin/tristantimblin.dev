@@ -19,12 +19,7 @@ describe("every fixture and variant of an upgraded kind is a frame", () => {
 			test(`${key} ${name}`, () => {
 				// As the page has it: parsed by its kind's schema first.
 				const frame = upgrade(CARDS.get(key)!.schema.parse(data));
-				const r = Frame.safeParse(frame);
-				// An empty list (list@1's, wrapped@1's) is a rows part's rows: [], which only an upgrade makes.
-				const emptyRows = (i: { code: string; path: PropertyKey[] }) =>
-					(key === "list@1" || key === "wrapped@1") && i.code === "too_small" && i.path.length === 3 && i.path[0] === "parts" && i.path[2] === "rows";
-				const issues = r.error?.issues.filter((i) => !emptyRows(i)) ?? [];
-				expect(issues).toEqual([]);
+				expect(Frame.safeParse(frame).error?.issues ?? []).toEqual([]);
 			});
 	}
 });
@@ -44,9 +39,9 @@ describe("each part's caps", () => {
 		expect(PARTS.figure.parse({ type: "figure", display: "3" }).exact).toBe(true);
 	});
 
-	test("rows: 1 to 20, at most 8 quoting a line, a lead of 16 and a detail of 80 characters", () => {
+	test("rows: up to 20 (none is a month with no best day), at most 8 quoting a line, a lead of 16 and a detail of 80 characters", () => {
 		expect(ok("rows", { rows: Array(20).fill(row) })).toBe(true);
-		expect(ok("rows", { rows: [] })).toBe(false);
+		expect(ok("rows", { rows: [] })).toBe(true);
 		expect(ok("rows", { rows: Array(21).fill(row) })).toBe(false);
 		expect(ok("rows", { rows: Array(8).fill({ ...row, line: "l" }) })).toBe(true);
 		expect(ok("rows", { rows: Array(9).fill({ ...row, line: "l" }) })).toBe(false);
