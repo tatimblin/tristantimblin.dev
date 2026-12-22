@@ -32,9 +32,12 @@ type Props = ComponentProps<typeof Seo> & {
 	/** The text face to preload: the body's Roboto Mono, or /chat's
 	 *  terminal, Space Mono (ChatLayout), which paints no Roboto Mono. */
 	textFace?: "body" | "terminal";
+	/** Whether the page paints DM Sans Regular above the fold on a wide
+	 *  screen (the header's links): a demo with its panel closed doesn't. */
+	uiFace?: boolean;
 };
 
-const { footer = true, hitPath, textFace = "body", ...seo } = Astro.props;
+const { footer = true, hitPath, textFace = "body", uiFace = true, ...seo } = Astro.props;
 const TEXT_FACE = { body: "/fonts/RobotoMono-400-latin.woff2", terminal: "/fonts/SpaceMono-400-latin.woff2" }[textFace];
 const hit = normalisePath(hitPath ?? Astro.url.pathname);
 if (!hit) throw new Error(`Layout: "${hitPath ?? Astro.url.pathname}" is not a countable path.`);
@@ -57,8 +60,11 @@ if (!hit) throw new Error(`Layout: "${hitPath ?? Astro.url.pathname}" is not a c
 		<meta name="hit-path" content={hit} />
 		{/* Preload the faces every page paints above the fold, so the swap lands
 		     before first scroll rather than after fonts.css is parsed: the text
-		     face's Regular (the body's, or /chat's terminal) and DM Sans Medium
-		     (the hero lockup and headings).
+		     face's Regular (the body's, or /chat's terminal), DM Sans Medium
+		     (the hero lockup and headings) and, from 640px, DM Sans Regular
+		     (the header's links, a hero's title, a demo's panel). Not on a
+		     phone: on slow 4G its 14 KB held first paint back ~60 ms on /txt
+		     and a post, and the chat and a demo paint none of it there.
 		     `crossorigin` is required even same-origin — fonts fetch in CORS mode,
 		     and a preload without it is discarded and fetched twice. Unused cuts
 		     are left out on purpose. */}
@@ -76,6 +82,16 @@ if (!hit) throw new Error(`Layout: "${hitPath ?? Astro.url.pathname}" is not a c
 			type="font/woff2"
 			crossorigin
 		/>
+		{uiFace && (
+			<link
+				rel="preload"
+				href="/fonts/DMSans-400-latin.woff2"
+				as="font"
+				type="font/woff2"
+				crossorigin
+				media="(min-width: 640px)"
+			/>
+		)}
 		{/* The videos come from R2 (src/lib/media.ts) in CORS mode, so the
 		     preconnect needs `crossorigin` to be the connection they reuse. */}
 		<link rel="preconnect" href={MEDIA_BASE} crossorigin />
