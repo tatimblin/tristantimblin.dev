@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
@@ -26,7 +26,11 @@ import { expect, test } from "@playwright/test";
  * red build green. Each sits ~10-15% over what the scripts are; the total
  * stays at 48,200.
  *
- * History: 2026-12-22: the card layer lazy: site 7,402, the chat's initial
+ * History: 2026-12-22: zod off the page (the schemas run on zod-lite,
+ * astro.config.ts): site 7,437, the chat's initial 4,499, the client 22,560
+ * (29,318 before), the cards 8,059; 42,555 in all, and the total's
+ * ceiling back to 48,200.
+ * 2026-12-22: the card layer lazy: site 7,402, the chat's initial
  * 4,468, the client 29,378 (35,071 before), the cards 8,074; 49,322 in all.
  * The total ceiling went from 48,200 to 50,000 for it: a chunk split off
  * gzips apart from the rest, and the bindings it shares with the client
@@ -41,10 +45,10 @@ import { expect, test } from "@playwright/test";
  * 2026-12-13: 35,619 (6 files), from 78,470 (8) before the page stopped
  * bundling its own engine.
  */
-const CHAT_JS_GZIP = 50000;
+const CHAT_JS_GZIP = 48200;
 const SITE_GZIP = 8500;
 const CHAT_INITIAL_GZIP = 5200;
-const CHAT_CLIENT_GZIP = 33000;
+const CHAT_CLIENT_GZIP = 25500;
 const CHAT_CARDS_GZIP = 9500;
 
 const DIST = join(import.meta.dirname, "..", "dist");
@@ -131,4 +135,10 @@ test("the client's chunks are modulepreloaded, at low priority, and the cards' a
 	const { client, cards } = split();
 	expect([...client].filter((f) => !preloaded.has(f)), "client chunks not preloaded").toEqual([]);
 	expect([...cards].filter((f) => preloaded.has(f)), "card chunks preloaded with the shell").toEqual([]);
+});
+
+test("no page's scripts carry zod: the schemas run on zod-lite", () => {
+	// zod's classes are named $Zod… and keep their state under _zod, minified or not.
+	const zod = readdirSync(ASTRO).filter((f) => f.endsWith(".js") && /\$Zod|\b_zod\b/.test(readFileSync(join(ASTRO, f), "utf8")));
+	expect(zod, "chunks with zod in them").toEqual([]);
 });

@@ -86,8 +86,12 @@ repository variable, read at build).
   sides import: event schemas (`checkEvent`), the blocks reducer, sanitizing,
   the transcript, the card kinds (`cards/`). The page never imports from
   `worker/src`. Its schemas are `zod/mini` (`z.optional(x)`,
-  `.check(z.minLength(1))`) so the page bundles no full zod; the Worker's own
-  tool inputs stay on full zod (`.describe()` for the model).
+  `.check(z.minLength(1))`); the Worker checks with zod, and the page's
+  build runs the same schemas on zod-lite (`src/zod-lite.ts`, held to zod
+  by `zod-lite.test.ts`), so the page bundles no zod. A schema that needs a
+  zod/mini function zod-lite lacks fails the page's build: add it there,
+  and a case to `zod-lite.parity.ts`. The Worker's own tool inputs stay on
+  full zod (`.describe()` for the model).
 - **Capabilities** (one file each in `worker/src/capabilities/`) are the
   tools; their data comes from the data Worker over RPC
   (`worker/src/sources/<s>.ts`), the Spotify feed, or the posts index.
