@@ -349,6 +349,11 @@ export function grade({ view: v, expect: x, ran, earlier, today, logged }: Grade
 	for (const p of x.excludes ?? []) check("excludes", !has(text, p), `has ${show(p)}`);
 	if (x.firstPerson) check("first_person", FIRST_PERSON.test(text), "no I, my or me");
 
+	// A card always comes with a sentence: a show before any words once
+	// ended the turn on the card alone. Fixed copy's tree aside, and the
+	// deliberate card-alone answer (#239, used "card").
+	if (used !== "help" && used !== "decline" && used !== "card" && v.widgets.some((w) => w.kind !== "topics")) check("no_words", v.text.trim() !== "", "a card and no sentence");
+
 	// Fixed copy (help, the shrug, a limit) isn't the model's: only the
 	// model's words and templates are held to the reply checks.
 	const words = used === "model" || used === "template";

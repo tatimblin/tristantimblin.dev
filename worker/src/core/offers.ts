@@ -3,8 +3,9 @@
 // the moment the tool returns as it is today, and may offer up to two
 // others built from the same result (the capability's `offers`). The model
 // reads them as `blocks` in the result, `{id, type, label, default?}`, and
-// may call `show(ids)` once, terminal, to override the defaults: another
-// block, a combination across tools, or no card ([]).
+// may call `show(ids)` once to override the defaults: another block, a
+// combination across tools, or no card ([]). It ends the turn after the
+// words; before any, the loop asks for them next (ai/converse.ts).
 //
 // - Ids are the source and the block's key in call order ("rides.total",
 //   "music.top_songs"), with ".2" on a repeat, issued here per turn and
