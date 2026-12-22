@@ -113,6 +113,12 @@ describe("card@1 rows in the images form", () => {
 		expect(els.find((e) => e.tagName === "a")!.getAttribute("target")).toBe("_blank");
 	});
 
+	test("one row with no picture: no empty slot, drawn dense", () => {
+		const els = (renderWidget(event("film@1", FIXTURES["film@1"].minimal)) as unknown as FakeElement).all();
+		expect(media(els)).toEqual([]);
+		expect(els.find((e) => e.tagName === "ol")!.getAttribute("class")).toBe("chat-entries");
+	});
+
 	test("an old film@1 draws as one such row, its poster large", () => {
 		const [img] = media((renderWidget(event("film@1", FIXTURES["film@1"].full)) as unknown as FakeElement).all());
 		expect([img!.getAttribute("src"), img!.getAttribute("width"), img!.getAttribute("height")]).toEqual([FIXTURES["film@1"].full.poster, "128", "192"]);

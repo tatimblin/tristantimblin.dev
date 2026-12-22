@@ -1,5 +1,6 @@
 // A frame's plain text: what SSH, a screen reader, a client that doesn't
-// know card@1 and the evals read. One source: "title: part. part[. caption]".
+// know card@1 and the evals read. One source: "title: part. part[. caption]",
+// or, when a part is lines (a grid), the title and each a line of its own.
 // Sources mixed: the title, then a line a part, "source: part". A part's
 // words are its old kind's rule less the title (stat@1 and tally@1's,
 // entries@1's, seriesWords, calendarRows): the parity test (./text.test.ts)
@@ -74,5 +75,7 @@ export function frameText(f: Frame): string {
 	const lines = [f.caption ?? []].flat();
 	const sources = new Set(f.parts.map((p) => p.source).filter(Boolean));
 	if (sources.size > 1) return [f.title, ...f.parts.map((p) => `${p.source ?? f.title}: ${partText(p)}`), ...lines].join("\n");
-	return `${f.title}: ${[...f.parts.map(partText), ...lines].join(". ")}`;
+	const words = [...f.parts.map(partText), ...lines];
+	if (words.some((w) => w.includes("\n"))) return [f.title, ...words].join("\n");
+	return `${f.title}: ${words.join(". ")}`;
 }

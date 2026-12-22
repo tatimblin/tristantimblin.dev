@@ -50,7 +50,8 @@ export type DefinedCard<S extends z.ZodMiniType = z.ZodMiniType> = CardKind<S> &
 	/** A widget of this kind with its text written. Its data is checked
 	 *  where every event is, in `checkEvent`, so a bad shape becomes the
 	 *  answer's error event rather than a throw inside the tool's run; until
-	 *  then it is as built, a default (a figure's `exact`) left out. */
+	 *  then it is as built, a default (a figure's `exact`) left out, though
+	 *  its text is written with the default in. */
 	make(data: z.input<S>): Widget;
 };
 
@@ -59,6 +60,10 @@ export function defineCard<S extends z.ZodMiniType>(w: CardKind<S>): DefinedCard
 	return {
 		...w,
 		key: `${w.kind}@${w.v}`,
-		make: (data) => ({ kind: w.kind, v: w.v, data, text: w.text(data as z.output<S>) }),
+		make: (data) => {
+			// The text from the data as its schema reads it (its defaults filled in), else as built.
+			const read = w.schema.safeParse(data);
+			return { kind: w.kind, v: w.v, data, text: w.text((read.success ? read.data : data) as z.output<S>) };
+		},
 	};
 }

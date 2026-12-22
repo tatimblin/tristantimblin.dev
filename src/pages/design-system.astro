@@ -127,7 +127,7 @@ const twinView = (t: { kind: string; data: unknown }): any => {
 	if (t.kind === "card@1") {
 		const [p, q] = d.parts;
 		// The movies' rows: their links are IMDb's, so a new tab (the page's rule for any off-site link).
-		if (p.type === "rows" && p.form === "images") return { as: "images", title: d.title, rows: p.rows, large: p.rows.length === 1 };
+		if (p.type === "rows" && p.form === "images" && (p.rows.length > 1 || p.rows[0].media)) return { as: "images", title: d.title, rows: p.rows, large: p.rows.length === 1 };
 		if (p.type === "rows") return { as: "entries@1", title: d.title, rows: p.rows.map((r: any) => ({ ...r, meta: r.detail })), caption: d.caption };
 		const headline = p.display && { display: p.display, unit: p.unit };
 		const stats = p.stats?.map((x: any) => ({ label: x.label, display: x.value }));

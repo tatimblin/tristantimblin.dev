@@ -181,7 +181,7 @@ const cardOf = <T>(v: TurnView, kind: string) => v.widgets.find((x) => x.kind ==
 const NOTHING_BOOKED = /\b(?:nothing|not|no (?:movies?|films?|tickets?|bookings?)|haven't|have not|don't have)\b[^.]{0,40}\bbooked\b|\bno (?:upcoming|bookings?)\b/i;
 
 /** The films' rows the turn drew, booked ("AMC · next") or seen. */
-const filmRows = (v: TurnView, when: "upcoming" | "seen") => v.widgets.find((x) => x.kind === "rows" && (x.title === "AMC · next") === (when === "upcoming"));
+const filmRows = (v: TurnView, when: "upcoming" | "seen") => v.widgets.find((x) => x.kind === "rows" && (when === "upcoming" ? x.title === "AMC · next" : /^AMC · seen/.test(x.title ?? "")));
 
 /** Films answered from the cards the turn drew (`when` "upcoming" or
  *  "seen"): the first card's film in the words, since the Data Worker's
@@ -189,7 +189,7 @@ const filmRows = (v: TurnView, when: "upcoming" | "seen") => v.widgets.find((x) 
  *  nothing's booked. */
 function filmAnswer(v: TurnView, when: "upcoming" | "seen"): Expect {
 	const name = (filmRows(v, when)?.data as { rows?: { title: string }[] } | undefined)?.rows?.[0]?.title;
-	if (name) return { includes: [name], widgets: [{ kind: "rows" }] };
+	if (name) return { includes: [name], widgets: [{ kind: "rows", title: /^AMC · / }] };
 	return when === "upcoming" ? { includesAny: [NOTHING_BOOKED] } : { includesAny: [/\blog\b|nothing|can't reach/i] };
 }
 
@@ -591,7 +591,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "have you seen Dune?",
-				expect: { tools: [[filmLookup("Dune", "dune", "Dune: Part Two")]], used: answered, firstPerson: true, widgets: [{ kind: "rows" }] },
+				expect: { tools: [[filmLookup("Dune", "dune", "Dune: Part Two")]], used: answered, firstPerson: true, widgets: [{ kind: "rows", title: /^AMC · seen/ }] },
 				data: (_, v) => filmAnswer(v, "seen"),
 			},
 		],
@@ -608,7 +608,7 @@ export const GOLDEN: GoldenCase[] = [
 					includesAny: [/theat(?:er|re)|\bAMC\b|\blog\b/i],
 					excludes: [/\bnever (?:seen|watched)\b/i],
 				},
-				data: (_, v) => (v.widgets.some((x) => x.kind === "rows") ? { excludes: [/./] } : {}),
+				data: (_, v) => (v.widgets.some((x) => x.kind === "rows" && x.title?.startsWith("AMC")) ? { excludes: [/./] } : {}),
 			},
 		],
 	},

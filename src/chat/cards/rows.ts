@@ -95,8 +95,9 @@ function imageList(rows: Row[]) {
 const led = (rows: Row[]) => rows.some((r) => r.lead || r.line || r.slug) || (rows.length > 0 && rows.every((r) => !r.value && !r.detail));
 
 export function rowsPart(p: RowsPart): Child[] {
+	// One row with no picture needs no empty slot to line up with: drawn dense.
 	const list =
-		p.form === "images"
+		p.form === "images" && (p.rows.length > 1 || p.rows[0]?.media)
 			? imageList(p.rows)
 			: led(p.rows)
 				? entryList(p.rows)

@@ -89,7 +89,7 @@ function moviesText(r: Exclude<MoviesResult, None> | null): string {
 	}
 	// Never empty: an empty answer is none.
 	const [first, ...rest] = r.films as [FilmCard, ...FilmCard[]];
-	// The card shows every film: the next or the last is the answer.
+	// The next booking (its card shows it alone) or the last film seen (its card shows them all) is the answer.
 	if (r.when === "next") return `I'm booked to see ${on(first)}${rest.length ? " next" : ""}.`;
 	return `The last movie I saw was ${on(first)}.`;
 }
