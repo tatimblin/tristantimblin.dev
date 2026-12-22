@@ -8,6 +8,9 @@
 // italics, the sentence after it lighter. Any other rows are a Readout:
 // the title (a link to a new tab), the value and a dim detail in the
 // columns of one grid, so the values line up; "none" when there are no rows.
+// In the images form the picture takes the lead's column (40px, one size a
+// card, an empty slot where a row has none, so the titles line up; one
+// row's 128px), and the lead goes under the title with the detail.
 
 import { anchor, blockquote, body, h, mono, newTabCue, readout, type Child } from "@whois/design-system/dom";
 import { NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
@@ -52,15 +55,48 @@ const entryList = (rows: Row[]) =>
 		),
 	);
 
+/** The images form's pictures: a column of them, each the width of one
+ *  card's (a lone row's large), its height from the first picture's ratio,
+ *  set before it loads; the lead and detail one line under the title. */
+function imageList(rows: Row[]) {
+	const width = rows.length === 1 ? 128 : 40;
+	const height = Math.round(width / (rows.find((r) => r.media)?.media!.ratio ?? 2 / 3));
+	const size = `aspect-ratio: ${width} / ${height}`;
+	return h(
+		"ol",
+		{ class: `chat-entries chat-entries--images${rows.length === 1 ? " is-large" : ""}` },
+		...rows.map((r) => {
+			const src = safeHref(r.media?.src);
+			const about = [r.lead && (r.date ? h("time", { datetime: r.date }, r.lead) : r.lead), r.lead && r.detail ? " · " : null, r.detail ?? null];
+			return h(
+				"li",
+				{ class: "chat-entries__row" },
+				src
+					? h("img", { class: "chat-entries__media", src, alt: r.media!.alt ?? "", width, height, loading: "lazy", decoding: "async", style: size })
+					: h("span", { class: "chat-entries__media", "aria-hidden": "true", style: size }),
+				h(
+					"div",
+					{ class: "chat-entries__entry" },
+					body({ as: "span" }, title(r)),
+					r.lead || r.detail ? mono({ as: "span", variant: "text", size: 1, tone: "tertiary", class: "chat-entries__meta" }, ...about) : null,
+				),
+			);
+		}),
+	);
+}
+
 /** A lead column: a row has a lead, a line or a post, or every row is a title alone. */
 const led = (rows: Row[]) => rows.some((r) => r.lead || r.line || r.slug) || (rows.length > 0 && rows.every((r) => !r.value && !r.detail));
 
 export function rowsPart(p: RowsPart): Child[] {
-	const list = led(p.rows)
-		? entryList(p.rows)
-		: readout(
-				p.rows.map((r) => ({ label: r.title, value: r.value, detail: r.detail, href: safeHref(r.href) })),
-				{ empty: "none", newTab: true },
-			);
+	const list =
+		p.form === "images"
+			? imageList(p.rows)
+			: led(p.rows)
+				? entryList(p.rows)
+				: readout(
+						p.rows.map((r) => ({ label: r.title, value: r.value, detail: r.detail, href: safeHref(r.href) })),
+						{ empty: "none", newTab: true },
+					);
 	return [p.label ? caption(p.label) : null, list];
 }

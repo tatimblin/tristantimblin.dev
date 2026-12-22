@@ -62,3 +62,7 @@ exports[`entries@1 text: written, deterministic, pinned 2`] = `"eating: Souvla"`
 exports[`topics@1 text: written, deterministic, pinned 1`] = `"404 favorite-color not found. That part of me hasn't uploaded yet. What I know so far: rides, Bay Wheels trips, miles, best days; music, Spotify: now playing, top artists; places, restaurant reviews on Cursive; theme, page colors and prompt: presets, or describe a look. uploading · 3 things so far, plus the paint"`;
 
 exports[`topics@1 text: written, deterministic, pinned 2`] = `"What I know so far: about, work, home city, links. uploading · 1 thing so far"`;
+
+exports[`card@1 text: written, deterministic, pinned 1`] = `"eating · madrid: Quispe (10/10, Peruvian · Madrid): “Really impressive menu and good cocktails.” (https://resy.com/cities/madrid-spain/venues/quispe); Makáá (9/10, Madrid): (https://www.google.com/maps/place/?q=place_id:ChIJIfCQnywpQg0Rnpc4GXIbeN4); Restaurante Her (4/10, Mediterranean, Pizza · Madrid). 3 of 3 places in Madrid"`;
+
+exports[`card@1 text: written, deterministic, pinned 2`] = `"readers · all time: 412"`;

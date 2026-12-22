@@ -984,6 +984,29 @@
 .chat-page .chat-entries__next {
 	color: var(--text-tertiary);
 }
+/* Rows with pictures (cards/rows.ts, the images form): a film's poster
+   in the lead's column, 40px wide, a lone row's 128px; an empty slot where
+   a row has none, so the titles still line up. The <img> carries its size
+   and aspect ratio, so the card's height is set before it loads. The lead
+   and detail share the dim line under the title. */
+.chat-page .chat-entries--images > .chat-entries__row {
+	align-items: center;
+}
+.chat-page .chat-entries--images.is-large > .chat-entries__row {
+	align-items: start;
+}
+.chat-page .chat-entries__media {
+	display: block;
+	inline-size: var(--space-7);
+	block-size: auto;
+	object-fit: cover;
+	border: var(--border);
+	border-radius: var(--radius-box);
+	background: var(--panel-header-bg);
+}
+.chat-page .is-large .chat-entries__media {
+	inline-size: var(--space-13);
+}
 .chat-page .chat-track {
 	display: flex;
 	align-items: center;
@@ -1235,20 +1258,6 @@
 	margin: 0;
 	list-style: decimal inside;
 }
-/* A skeleton's media (a kind's declared `media`, film@1's poster): a fixed
-   width, its aspect ratio on the <img> (skeleton.ts), so the card's height
-   is set before the image arrives. */
-.chat-page .chat-skeleton-poster {
-	display: block;
-	inline-size: var(--space-13);
-	max-inline-size: 100%;
-	block-size: auto;
-	object-fit: cover;
-	border: var(--border);
-	border-radius: var(--radius-box);
-	background: var(--panel-header-bg);
-}
-
 /* A phone's column is narrow: the card and its rows give the words more of
    it. */
 @media (max-width: 639px) {

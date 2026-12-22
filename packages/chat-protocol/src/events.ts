@@ -222,12 +222,13 @@ export function parseEvent(raw: unknown): AskEvent | null {
 }
 
 /** A widget's data as its kind reads it, or null when the kind is unknown or
- *  the data doesn't fit (the client then shows `text`). */
+ *  the data doesn't fit (the client then shows `text`). A card@1 with a part
+ *  that doesn't fit is read without it (its kind's `read`). */
 export function widgetData<T = unknown>(w: WidgetEvent): T | null {
 	const kind = cardKind(w.kind, w.v);
 	if (!kind) return null;
 	const r = kind.schema.safeParse(w.data);
-	return r.success ? (r.data as T) : null;
+	return r.success ? (r.data as T) : ((kind.read?.(w.data) as T | undefined) ?? null);
 }
 
 /** One event as one NDJSON line, checked first (`checkEvent` throws on a

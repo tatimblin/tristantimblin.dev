@@ -1,14 +1,15 @@
 // The old kinds as frames: each kind@v the page draws through parts, its
 // data mapped to a frame of them. The page draws these kinds with nothing
 // but this (src/chat/cards/index.ts); old events (a stored session, a
-// moment) keep drawing after the tools stop sending them. film@1 is drawn
-// as a skeleton, theme@2 and topics@1 stay their own kinds.
+// moment) keep drawing after the tools stop sending them. theme@2 and
+// topics@1 stay their own kinds; card@1 is a frame already.
 //
 // A rows part is never empty on the wire, but an empty list@1 (or wrapped@1's
 // empty lists) comes through here as `rows: []`, drawn "none".
 
 import type * as z from "zod/mini";
-import { body, calendar, entries, list, series, stat, tally, track, wrapped, type DefinedCard } from "../cards";
+import { body, calendar, entries, film, list, series, stat, tally, track, wrapped, type DefinedCard } from "../cards";
+import { filmRow } from "../cards/film";
 import { lineEnds } from "../cards/body";
 import { unitFor, metricAfter } from "../cards/tally";
 import { wrappedLines, wrappedLists } from "../cards/wrapped";
@@ -63,4 +64,6 @@ export const UPGRADE: ReadonlyMap<string, Upgrade> = new Map([
 		framed({ title, caption }, { type: "body", ...d }, ...(line ? [{ type: "chart" as const, series: [{ label: title, points: line.points }], ends: lineEnds(line) }] : [])),
 	),
 	up(track, ({ name: _, title, ...d }) => framed({ title }, { type: "track", ...d })),
+	// One film, its poster large.
+	up(film, (d) => framed(d, { type: "rows", form: "images", rows: [filmRow(d)] })),
 ]);

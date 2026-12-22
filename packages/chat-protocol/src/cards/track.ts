@@ -82,7 +82,6 @@ export const track = defineCard({
 	kind: "track",
 	v: 1,
 	schema: TrackData,
-	media: { field: "art", ratio: 1, alt: "album" },
 	// "spotify · now playing: New Slang (The Shins · Oh, Inverted World)", as stat@1 said it.
 	text: (d) => {
 		const caption = [d.artists, d.album].filter(Boolean).join(" · ");

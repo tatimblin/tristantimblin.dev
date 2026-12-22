@@ -1,0 +1,140 @@
+// Bun Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`text parity: an upgraded card says what its old kind said the allowed differences, each listed and pinned 1`] = `
+{
+  "body@1 minimal": {
+    "card": "gym · last session: nothing worked",
+    "old": "gym · last session. nothing worked",
+  },
+  "body@1 session": {
+    "card": "gym · today · leg day: just finished · 35 min ago. work sets: 19, time: 34 min. worked: quads, hamstrings, glutes, calves; a little: abs; new best: landmine squat 187 lb. Dec 16",
+    "old": "gym · today · leg day. just finished · 35 min ago. work sets: 19, time: 34 min. worked: quads, hamstrings, glutes, calves; a little: abs; new best: landmine squat 187 lb. Dec 16",
+  },
+  "body@1 usual": {
+    "card": "gym · thursdays · shoulders and abs: usually: shoulders, abs; a little: triceps. Dec 10",
+    "old": "gym · thursdays · shoulders and abs. usually: shoulders, abs; a little: triceps. Dec 10",
+  },
+  "calendar@1 bike": {
+    "card": 
+"bay wheels · last 3 weeks:         M T W T F S S
+Nov 30  ■ · ■ · ■ · ·
+Dec 7   ■ · ■ · ■ ■ ·
+Dec 14  ■ · ▣ · · · ·
+■ rode. rides: 9. Nov 30 – Dec 16"
+,
+    "old": 
+"bay wheels · last 3 weeks
+        M T W T F S S
+Nov 30  ■ · ■ · ■ · ·
+Dec 7   ■ · ■ · ■ ■ ·
+Dec 14  ■ · ▣ · · · ·
+■ rode
+rides: 9
+Nov 30 – Dec 16"
+,
+  },
+  "calendar@1 codeDays": {
+    "card": 
+"GitHub · last 4 weeks:         M T W T F S S
+Nov 23  ■ ■ ■ ■ ■ ■ ■
+Nov 30  ■ ■ ■ ■ ■ ■ ■
+Dec 7   ■ ■ ■ ■ ■ ■ ■
+Dec 14  ■ ■ ■ ■ ■ · ·
+■ committed  □ nothing. active days: 26 of 26, streak: 67 days. Nov 23 – Dec 20"
+,
+    "old": 
+"GitHub · last 4 weeks
+        M T W T F S S
+Nov 23  ■ ■ ■ ■ ■ ■ ■
+Nov 30  ■ ■ ■ ■ ■ ■ ■
+Dec 7   ■ ■ ■ ■ ■ ■ ■
+Dec 14  ■ ■ ■ ■ ■ · ·
+■ committed  □ nothing
+active days: 26 of 26, streak: 67 days
+Nov 23 – Dec 20"
+,
+  },
+  "calendar@1 full": {
+    "card": 
+"gym · last 4 weeks:         M T W T F S S
+Nov 23  · ■ ■ □ ■ ■ ·
+Nov 30  · ■ ■ ■ ■ ■ ·
+Dec 7   · ■ ■ ■ ■ ■ ·
+Dec 14  · ■ ▣ · · · ·
+■ trained  □ missed. planned days: 15/16, weeks on plan: 2. Nov 23 – Dec 16"
+,
+    "old": 
+"gym · last 4 weeks
+        M T W T F S S
+Nov 23  · ■ ■ □ ■ ■ ·
+Nov 30  · ■ ■ ■ ■ ■ ·
+Dec 7   · ■ ■ ■ ■ ■ ·
+Dec 14  · ■ ▣ · · · ·
+■ trained  □ missed
+planned days: 15/16, weeks on plan: 2
+Nov 23 – Dec 16"
+,
+  },
+  "calendar@1 minimal": {
+    "card": 
+"github · this week:         M T W T F S S
+Dec 14  ■ ■ ▣ · · · ·. Dec 14 – Dec 16"
+,
+    "old": 
+"github · this week
+        M T W T F S S
+Dec 14  ■ ■ ▣ · · · ·
+Dec 14 – Dec 16"
+,
+  },
+  "calendar@1 softball": {
+    "card": 
+"softball · seasons:           1 2 3 4 5 6 7 8
+Sum '26   W L W · W W L W
+Fall '26  L W W ▣ · · · ·
+■ won  □ lost. record: 7–3. Jun 4 – Dec 16"
+,
+    "old": 
+"softball · seasons
+          1 2 3 4 5 6 7 8
+Sum '26   W L W · W W L W
+Fall '26  L W W ▣ · · · ·
+■ won  □ lost
+record: 7–3
+Jun 4 – Dec 16"
+,
+  },
+  "film@1 full": {
+    "card": "AMC · seen: You Can See Everything (Sat, Nov 21, Drama): (https://www.imdb.com/title/tt45368240/)",
+    "old": "You Can See Everything: seen Saturday, November 21, 2026 (Drama)",
+  },
+  "film@1 minimal": {
+    "card": "AMC · next: A film whose name runs on long enough to be cut at forty columns: Part Two (Fri, Dec 18)",
+    "old": "A film whose name runs on long enough to be cut at forty columns: Part Two: booked for Friday, December 18, 2026",
+  },
+  "list@1 codeProjects": {
+    "card": "GitHub · projects, last 2 weeks: whois.timblin.io: 7 days (last Dec 17): (https://github.com/tatimblin/whois.timblin.io); sub-human: 4 days (last Dec 16): (https://github.com/tatimblin/sub-human); dotgrid: 1 day (last Dec 9): (https://github.com/tatimblin/dotgrid). Dec 4 – Dec 17",
+    "old": "GitHub · projects, last 2 weeks: whois.timblin.io: 7 days (last Dec 17), sub-human: 4 days (last Dec 16), dotgrid: 1 day (last Dec 9). Dec 4 – Dec 17",
+  },
+  "list@1 full": {
+    "card": "bay wheels · last 7 days: Dec 6: ·; Dec 7: 1.2 mi; Dec 8: ·; Dec 9: 4.0 mi (2 rides); Dec 10: ·; Dec 11: 7.1 mi (3 rides, the long way round the park); Dec 12: ·. 12.3 mi in all",
+    "old": "bay wheels · last 7 days: Dec 6: ·, Dec 7: 1.2 mi, Dec 8: ·, Dec 9: 4.0 mi (2 rides), Dec 10: ·, Dec 11: 7.1 mi (3 rides, the long way round the park), Dec 12: ·. 12.3 mi in all",
+  },
+  "series@1 full": {
+    "card": "gym · lifts, last 6 months: bench press, barbell: 185 to 225 (+40 lb). squat, barbell: 225 to 275 (+50 lb). overhead press, dumbbell: 45 to 60 (+15 lb). Jun 22 – Dec 13",
+    "old": "gym · lifts, last 6 months. bench press, barbell: 185 to 225 (+40 lb). squat, barbell: 225 to 275 (+50 lb). overhead press, dumbbell: 45 to 60 (+15 lb). Jun 22 – Dec 13",
+  },
+  "series@1 minimal": {
+    "card": "bay wheels · miles a week: miles: 4.2 to 12.3. Nov 2 – Nov 29",
+    "old": "bay wheels · miles a week. miles: 4.2 to 12.3. Nov 2 – Nov 29",
+  },
+  "series@1 oneLift": {
+    "card": "gym · deadlift: deadlift, barbell: 285 to 315 (+30 lb). Sep 21 – Dec 13",
+    "old": "gym · deadlift. deadlift, barbell: 285 to 315 (+30 lb). Sep 21 – Dec 13",
+  },
+  "wrapped@1 full": {
+    "card": "spotify · 2026 wrapped: 41,280 min. plays: 12,904, artists: 1,021, new: 312. top artists: 01 The Shins: 612 plays; 02 Mitski: 540 plays; 03 Big Thief: 411 plays; 04 Olivia Dean: 380 plays; 05 Lorde: 301 plays. top songs: 01 New Slang: 98 plays (The Shins); 02 Nobody: 77 plays (Mitski); 03 Dive: 70 plays (Olivia Dean); 04 Simulation Swarm: 64 plays (Big Thief); 05 Supercut: 51 plays (Lorde). top album: Oh, Inverted World by The Shins. late nights: 18% after midnight. Jan 1 – Dec 15",
+    "old": "spotify · 2026 wrapped: 41,280 min. plays: 12,904, artists: 1,021, new: 312. top artists: 1. The Shins (612 plays), 2. Mitski (540 plays), 3. Big Thief (411 plays), 4. Olivia Dean (380 plays), 5. Lorde (301 plays). top songs: 1. New Slang by The Shins (98 plays), 2. Nobody by Mitski (77 plays), 3. Dive by Olivia Dean (70 plays), 4. Simulation Swarm by Big Thief (64 plays), 5. Supercut by Lorde (51 plays). top album: Oh, Inverted World by The Shins. late nights: 18% after midnight. Jan 1 – Dec 15",
+  },
+}
+`;

@@ -6,6 +6,7 @@
 
 import { body } from "./body";
 import { calendar } from "./calendar";
+import { card } from "./card";
 import type { DefinedCard } from "./define";
 import { entries } from "./entries";
 import { film } from "./film";
@@ -18,12 +19,12 @@ import { topics } from "./topics";
 import { track } from "./track";
 import { wrapped } from "./wrapped";
 
-export { body, calendar, entries, film, list, series, stat, tally, theme, topics, track, wrapped };
+export { body, calendar, card, entries, film, list, series, stat, tally, theme, topics, track, wrapped };
 export type { DefinedCard, Widget } from "./define";
 
 export const CARDS: ReadonlyMap<string, DefinedCard> = (() => {
 	const m = new Map<string, DefinedCard>();
-	for (const w of [stat, list, tally, film, theme, track, wrapped, series, body, calendar, entries, topics] as DefinedCard[]) {
+	for (const w of [stat, list, tally, film, theme, track, wrapped, series, body, calendar, entries, topics, card] as DefinedCard[]) {
 		if (m.has(w.key)) throw new Error(`duplicate widget ${w.key}`);
 		m.set(w.key, w);
 	}

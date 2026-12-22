@@ -6,13 +6,14 @@
 // tally@1's (windowWords, ../cards/tally.ts).
 
 import * as z from "zod/mini";
-import { HttpsUrl, StatFigure, Window } from "../cards/schema";
+import { HttpsUrl, PartMeta, StatFigure, Window } from "../cards/schema";
 
 const Line = z.string().check(z.minLength(1));
 
 export const FigurePart = z
 	.object({
 		type: z.literal("figure"),
+		...PartMeta,
 		/** The headline as said: "552.3", "New Slang". */
 		display: z.optional(Line),
 		/** The headline as a number, when it is one. */

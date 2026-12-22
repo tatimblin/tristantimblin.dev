@@ -3,6 +3,7 @@
 
 import * as z from "zod/mini";
 import { CALENDAR_GRID, cellsFitColumns } from "../cards/calendar";
+import { PartMeta } from "../cards/schema";
 
-export const GridPart = z.object({ type: z.literal("grid"), ...CALENDAR_GRID }).check(cellsFitColumns);
+export const GridPart = z.object({ type: z.literal("grid"), ...PartMeta, ...CALENDAR_GRID }).check(cellsFitColumns);
 export type GridPart = z.infer<typeof GridPart>;
