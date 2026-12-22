@@ -270,6 +270,9 @@ export interface StubOptions {
 	/** Where its log lines go (wrangler dev's would). */
 	log?: (line: string) => void;
 	model?: string;
+	/** CHAT_SHOW on: the tools offer blocks, and the brain may show one
+	 *  (a plan's `show`). */
+	show?: boolean;
 	/** Answers instead, by question: a rate limit, a broken stream. */
 	intercept?: (q: string, req: Request) => Response | null | Promise<Response | null>;
 }
@@ -318,6 +321,7 @@ export async function startStub(o: StubOptions = {}) {
 	const sessions = memorySessions();
 	const env: Env = {
 		AI_ENABLED: mode === "off" ? "false" : "true",
+		...(o.show ? { CHAT_SHOW: "true" } : {}),
 		ANTHROPIC_API_KEY: "sk-stub",
 		CHAT_SIGNING_KEY: "eval-stub-signing-key-not-a-secret",
 		BUDGET: memoryBudget(),

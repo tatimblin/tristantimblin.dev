@@ -108,6 +108,9 @@ export interface Env {
 	/** "true" lets CLAUDE_MODEL apply away from local dev. Unset in
 	 *  wrangler.jsonc on purpose. */
 	ALLOW_CLAUDE_MODEL?: string;
+	/** "true": the tools offer blocks and the model may override the
+	 *  default cards with show (core/offers.ts). wrangler.jsonc. */
+	CHAT_SHOW?: string;
 	/** The sessions' Durable Object (wrangler.jsonc). Without it there are
 	 *  no sessions: a tool that changes something changes only the page
 	 *  that asked, and an agent's turns stand alone. */
@@ -203,7 +206,7 @@ export type Connect = (apiKey: string) => StreamMessage;
  *  and suggestions still answer. */
 export function options(env: Env, connect: Connect = anthropicStream, log: Log = console.log, onCost?: (micros: number) => void): AskOptions {
 	if (env.AI_ENABLED !== "true" || !env.ANTHROPIC_API_KEY) return {};
-	return { model: claudeModel(connect(env.ANTHROPIC_API_KEY), log, { model: chooseModel(env, log), ...(onCost ? { onCost } : {}) }) };
+	return { model: claudeModel(connect(env.ANTHROPIC_API_KEY), log, { model: chooseModel(env, log), ...(onCost ? { onCost } : {}), ...(env.CHAT_SHOW === "true" ? { show: true } : {}) }) };
 }
 
 export const SLOW_DOWN = "You're asking faster than I can think. Give me a minute, or try one of the suggestions.";

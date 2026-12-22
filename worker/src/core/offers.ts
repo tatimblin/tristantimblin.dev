@@ -1,0 +1,169 @@
+// The blocks a turn offers the model, and its `show` (CHAT_SHOW on;
+// card-vision.md "show"). Each tool result marks one default card, drawn
+// the moment the tool returns as it is today, and may offer up to two
+// others built from the same result (the capability's `offers`). The model
+// reads them as `blocks` in the result, `{id, type, label, default?}`, and
+// may call `show(ids)` once, terminal, to override the defaults: another
+// block, a combination across tools, or no card ([]).
+//
+// - Ids are the source and the block's key in call order ("rides.total",
+//   "music.top_songs"), with ".2" on a repeat, issued here per turn and
+//   never on the wire. Show refuses an id this turn didn't issue: a stale
+//   one, a made-up one, one from an earlier turn (offers are stripped from
+//   what history keeps: runTools keeps `remembered`).
+// - Caps, on the defaults as they draw (a fan-out's later ones aren't
+//   drawn, duplicates never are) and on what show picks: two blocks, or
+//   three when they come from different sources, and four parts in all. A
+//   default set (wrapped's figure and lists) is one block.
+// - An override replaces the first default's card in place with the
+//   composed one, and removes the other defaults (the protocol's `remove`).
+//   Only card@1 is offered: theme@2 and topics@1 are never shown or taken
+//   off.
+
+import { card } from "@whois/chat-protocol/cards/card";
+import type { Widget } from "@whois/chat-protocol/cards";
+import type { AskEvent } from "@whois/chat-protocol/events";
+import type { Frame } from "@whois/chat-protocol/parts/frame";
+
+/** The most ids show takes, and the most blocks a card holds from one
+ *  source, or from several. */
+export const MAX_SHOWN = 3;
+const MAX_ONE_SOURCE = 2;
+/** A frame's most parts (parts/frame.ts). */
+const MAX_PARTS = 4;
+
+/** A block as the model reads it, in a tool result's `blocks`. */
+export interface Listed {
+	id: string;
+	type: string;
+	label: string;
+	default?: true;
+}
+
+/** A block offered this turn. */
+interface Block {
+	id: string;
+	source: string;
+	label: string;
+	widget: Widget;
+	/** The tool line it came from. */
+	line: string;
+	/** The widget event that draws it, while it's on screen. */
+	drawn?: string;
+}
+
+/** What a call offers: its default card(s) and the others. */
+export interface Offered {
+	source: string;
+	key: string;
+	label?: string;
+	defaults: Widget[];
+	others: { key: string; label: string; widget: Widget }[];
+	line: string;
+}
+
+const frameOf = (w: Widget) => w.data as Frame;
+const partsOf = (w: Widget) => frameOf(w).parts.length;
+const typeOf = (w: Widget) => frameOf(w).parts.map((p) => p.type).join("+");
+const isCard = (w: Widget) => w.kind === "card" && w.v === 1;
+
+/** Whether blocks fit one card: two from one source, three from several,
+ *  four parts in all. */
+const fits = (bs: Pick<Block, "source" | "widget">[]) =>
+	bs.length <= (new Set(bs.map((b) => b.source)).size > 1 ? MAX_SHOWN : MAX_ONE_SOURCE) && bs.reduce((n, b) => n + partsOf(b.widget), 0) <= MAX_PARTS;
+
+/** The card for blocks shown together: one block's own card; several in
+ *  one frame, each part under its source and label (the page's subheads),
+ *  titled by their sources' names ("bay wheels + gym"), no numbers. */
+export function compose(bs: Pick<Block, "source" | "label" | "widget">[]): Widget {
+	if (bs.length === 1) return bs[0]!.widget;
+	const frames = bs.map((b) => frameOf(b.widget));
+	const names = new Set(frames.map((f) => f.name));
+	return card.make({
+		...(names.size === 1 && frames[0]!.name ? { name: frames[0]!.name } : {}),
+		title: [...new Set(frames.map((f) => f.title.split(" · ")[0]!))].join(" + "),
+		parts: bs.flatMap((b) => frameOf(b.widget).parts.map((p) => ({ ...p, source: p.source ?? b.source, label: p.label ?? b.label }))),
+	});
+}
+
+/** A turn's offers: `take` each call's as it returns (what to draw, and
+ *  the `blocks` its result lists), `show` once at the end. */
+export function offerBook() {
+	const blocks: Block[] = [];
+	const seen = new Map<string, number>();
+	const issue = (base: string) => {
+		const n = (seen.get(base) ?? 0) + 1;
+		seen.set(base, n);
+		return n === 1 ? base : `${base}.${n}`;
+	};
+	const onScreen = () => blocks.filter((b) => b.drawn);
+
+	return {
+		/** Every block's text: what a reply this turn may state (grounding). */
+		texts: () => blocks.map((b) => b.widget.text),
+		get size() {
+			return blocks.length;
+		},
+		/** A call's offers, as it returns: the defaults to draw (each with the
+		 *  widget event id `wid` makes), in order, less those past the caps or
+		 *  already on screen; and what its result lists. A default that isn't
+		 *  a card@1 (a theme) draws as always and isn't listed. */
+		take(o: Offered, wid: () => string): { draw: { id: string; widget: Widget }[]; listed: Listed[] } {
+			const draw: { id: string; widget: Widget }[] = [];
+			const listed: Listed[] = [];
+			for (const w of o.defaults) {
+				if (!isCard(w)) {
+					draw.push({ id: wid(), widget: w });
+					continue;
+				}
+				const b: Block = { id: issue(`${o.source}.${o.key}`), source: o.source, label: o.label ?? frameOf(w).title, widget: w, line: o.line };
+				const on = onScreen();
+				const twice = on.some((x) => x.widget.text === w.text);
+				if (!twice && (!on.length || fits([...on, b]))) {
+					b.drawn = wid();
+					draw.push({ id: b.drawn, widget: w });
+				}
+				blocks.push(b);
+				listed.push({ id: b.id, type: typeOf(w), label: b.label, ...(b.drawn ? { default: true as const } : {}) });
+			}
+			for (const x of o.others) {
+				if (!isCard(x.widget)) continue;
+				const b: Block = { id: issue(`${o.source}.${x.key}`), source: o.source, label: x.label, widget: x.widget, line: o.line };
+				blocks.push(b);
+				listed.push({ id: b.id, type: typeOf(x.widget), label: b.label });
+			}
+			return { draw, listed };
+		},
+		/** The model's show: the events that put its card on screen (the
+		 *  first default's card replaced, the other defaults removed; a new
+		 *  card when none drew), and what the transcript keeps of it. An id
+		 *  this turn didn't offer, or a repeat, keeps the defaults; past the
+		 *  caps, the first that fit. `wid` makes a new widget id. */
+		show(ids: string[], wid: () => string): { events: AskEvent[]; said: string } {
+			const picked = ids.map((id) => blocks.find((b) => b.id === id));
+			if (!blocks.length) return { events: [], said: "Nothing to show: no tool offered a card this turn." };
+			if (picked.some((b) => !b) || new Set(ids).size !== ids.length)
+				return { events: [], said: `Not shown: ${ids.filter((id) => !blocks.some((b) => b.id === id)).join(", ") || "an id twice"} wasn't offered this turn, so the default card stays.` };
+			const chosen: Block[] = [];
+			for (const b of picked as Block[]) if (fits([...chosen, b])) chosen.push(b);
+			const on = onScreen();
+			const said = chosen.length ? `Shown: ${chosen.map((b) => `${b.id} (${typeOf(b.widget)}, ${b.label})`).join("; ")}` : "Shown: no card";
+			if (chosen.length === on.length && chosen.every((b, i) => b === on[i])) return { events: [], said };
+			const events: AskEvent[] = [];
+			let into = on[0]?.drawn;
+			if (chosen.length) {
+				into ??= wid();
+				const w = compose(chosen);
+				events.push({ type: "widget", id: into, tool: chosen[0]!.line, kind: w.kind, v: w.v, status: "ready", data: w.data, text: w.text });
+			}
+			for (const b of on) {
+				if (b.drawn !== into || !chosen.length) events.push({ type: "remove", id: b.drawn! });
+				b.drawn = undefined;
+			}
+			if (chosen.length) chosen[0]!.drawn = into;
+			return { events, said };
+		},
+	};
+}
+
+export type OfferBook = ReturnType<typeof offerBook>;

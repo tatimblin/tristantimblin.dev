@@ -13,7 +13,6 @@ import { checkEvent, type AskEvent, type HeadingEvent, type WidgetEvent } from "
 import { rideStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
-/** The tools sent strict: the verbs and decline. */
 const CSV = "date,rides,distance,duration\n2026-10-01,90,480.0,190000\n2026-11-01,100,500.0,200000\n2026-11-30,120,540.0,214400\n2026-12-11,125,552.3,218000\n";
 const src = memoryLoader(() => "", { rpc: rideStub(CSV), live: { spotify: async () => ({ playing: true, track: "New Slang", artists: "The Shins" }), cursive: cursiveStub } });
 /** Claude on a fake stream, calling these tools and then saying nothing,
@@ -525,8 +524,8 @@ describe("what to offer next (registry next)", () => {
 // ceilings here keep a wide margin under both. Raising one needs a check
 // against the live API first (a deploy and a production smoke), not only
 // this test.
-test("the strict tools stay well inside the structured-output limits", () => {
-	const strict = REGISTRY.tools(TODAY).filter((t) => t.strict);
+test.each([false, true])("the strict tools stay well inside the structured-output limits (show: %p)", (show) => {
+	const strict = REGISTRY.tools(TODAY, show).filter((t) => t.strict);
 	let unions = 0;
 	let optional = 0;
 	let enums = 0;
@@ -546,7 +545,7 @@ test("the strict tools stay well inside the structured-output limits", () => {
 		for (const [k, v] of Object.entries(o)) if (k !== "properties" && k !== "enum") walk(v);
 	};
 	for (const t of strict) walk(t.input_schema);
-	expect(strict.map((t) => t.name)).toEqual(["decline", "find", "list", "now", "stats"]);
+	expect(strict.map((t) => t.name)).toEqual(show ? ["decline", "find", "list", "now", "show", "stats"] : ["decline", "find", "list", "now", "stats"]);
 	expect(unions).toBeLessThanOrEqual(8);
 	expect(optional).toBeLessThanOrEqual(12);
 	// About 30% over what they were when the verbs went strict (70 values, 2,942 bytes).

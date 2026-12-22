@@ -253,6 +253,36 @@ function bestWidget(r: RidesResult, b: BikeBest) {
 }
 
 /** A card of rows: the best days, or the last 7. */
+/** "by_day": the last 7 days as rows, whatever the month. A night the log
+ *  missed folds into the next entry ("Dec 7–8"), never a "·": that's a day
+ *  off. */
+function weekCard(r: RidesResult) {
+	const week = weekTotals(r.week).miles;
+	return rowsCard(
+		"bay wheels · last 7 days",
+		weekSpans(r.week).map((d) => ({
+			title: dayLabel(d),
+			value: !d.known ? "no record" : d.miles > 0 ? `${miles(d.miles)} mi` : "·",
+			...(d.from ? { detail: `${spanDays(d)} days` } : {}),
+		})),
+		week > 0 ? `${miles(week)} mi in all` : "no rides this week",
+	);
+}
+
+/** "total": the lifetime miles, rides and speed under it, the last 7 days' miles. */
+function lifetimeCard(r: RidesResult) {
+	const week = weekTotals(r.week).miles;
+	return milesCard(
+		"bay wheels · lifetime",
+		r.miles,
+		[
+			{ label: "rides", value: count(r.rides) },
+			{ label: "average", value: `${miles(r.mph)} mph` },
+		],
+		week > 0 ? `${miles(week)} mi in the last 7 days` : "no rides in the last 7 days",
+	);
+}
+
 const rowsCard = (title: string, rows: Row[], caption: string) => card.make({ name: "bike", title, parts: [{ type: "rows", source: "rides", rows }], caption });
 
 /** A card of one figure: the miles, the rides (and speed) beside them, a note under them. */
@@ -477,19 +507,7 @@ export const bikeRides = defineCapability({
 	toWidget: (r, q) => {
 		if (!r) return null;
 		if (r.best) return bestWidget(r, r.best);
-		const week = weekTotals(r.week).miles;
-		if (viewOf(q) === "by_day")
-			return rowsCard(
-				"bay wheels · last 7 days",
-				// A night the log missed folds into the next entry ("Dec 7–8"),
-				// never a "·": that's a day off.
-				weekSpans(r.week).map((d) => ({
-					title: dayLabel(d),
-					value: !d.known ? "no record" : d.miles > 0 ? `${miles(d.miles)} mi` : "·",
-					...(d.from ? { detail: `${spanDays(d)} days` } : {}),
-				})),
-				week > 0 ? `${miles(week)} mi in all` : "no rides this week",
-			);
+		if (viewOf(q) === "by_day") return weekCard(r);
 		const m = r.month?.known ? r.month : undefined;
 		// A month the log can't see (before it, or with no record): the text
 		// gives the riding since the log starts, so the card does too, with
@@ -502,15 +520,14 @@ export const bikeRides = defineCapability({
 				`lifetime ${miles(r.miles)} mi over ${count(r.rides)} rides`,
 			);
 		if (m) return milesCard(`bay wheels · ${monthLabel(m.month)}`, m.miles, [{ label: "rides", value: count(m.rides) }], monthSpan(r, m).whole ? undefined : monthCaption(r, m));
-		return milesCard(
-			"bay wheels · lifetime",
-			r.miles,
-			[
-				{ label: "rides", value: count(r.rides) },
-				{ label: "average", value: `${miles(r.mph)} mph` },
-			],
-			week > 0 ? `${miles(week)} mi in the last 7 days` : "no rides in the last 7 days",
-		);
+		return lifetimeCard(r);
+	},
+	// The total and the last 7 days answer differently: each offers the other.
+	offers: (r, q) => {
+		if (r.best) return { key: "best", label: "best days, ranked" };
+		if (viewOf(q) === "by_day") return { key: "week", label: "last 7 days, day by day", others: [{ key: "total", label: "miles, lifetime", widget: lifetimeCard(r) }] };
+		const week = { key: "week", label: "last 7 days, day by day", widget: weekCard(r) };
+		return r.month ? { key: "month", label: "miles, the month", others: [week] } : { key: "total", label: "miles, lifetime", others: [week] };
 	},
 	suggestions: [
 		{ id: "rides.lifetime", label: "how far have you biked?", input: totalInput() },
