@@ -1,6 +1,7 @@
 // The card layer (./cards: the frame and its parts, the theme and topics
-// cards, their schemas) behind a dynamic import: loaded when the browser is
-// first idle after the client starts, or by the first card that needs it.
+// cards, their schemas, and what keeps a now playing card live) behind a
+// dynamic import: loaded when the browser is first idle after the client
+// starts, or by the first card that needs it.
 
 import type * as Cards from "./cards";
 

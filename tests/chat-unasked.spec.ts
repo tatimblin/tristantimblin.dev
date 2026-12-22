@@ -152,6 +152,24 @@ test.describe("/chat's unasked moments", () => {
 		await expect(turns(page)).toHaveCount(1);
 	});
 
+	test("a card layer that fails when the music watch opens: the watch starts when the layer comes in later", async ({ page }) => {
+		let opened = 0;
+		await page.route(`${SSE}**`, () => void opened++);
+		let blocked = 0;
+		let block = true;
+		await page.route(/\/_astro\/chat-cards\.[\w-]+\.js$/, (route) => (block ? (blocked++, route.abort()) : route.continue()));
+		const push = await moments(page);
+		await page.goto("/");
+		// The watch opens (FIRST_MS) and its layer import fails.
+		await expect.poll(() => blocked).toBeGreaterThan(0);
+		await page.waitForTimeout(2_000);
+		expect(opened).toBe(0);
+		block = false;
+		// A pushed card's draw tries the layer again; the watch takes it.
+		push([LIFT]);
+		await expect.poll(() => opened, { timeout: 10_000 }).toBe(1);
+	});
+
 	test("posts nothing while nothing is playing", async ({ page }) => {
 		await stream(page, { playing: false });
 		await moments(page);

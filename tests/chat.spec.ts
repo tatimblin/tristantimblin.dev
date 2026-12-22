@@ -2054,6 +2054,40 @@ test.describe("the chat (/)", () => {
 			}
 		});
 
+		test("a now playing card that comes first is live as soon as it's drawn: the stream opens with it, its reading redraws the part", async ({ page }) => {
+			const FEED = "https://feed.test/";
+			await page.addInitScript((url) => ((window as { __chatLiveFeed?: string }).__chatLiveFeed = url), FEED);
+			let opened = 0;
+			await page.route(`${FEED}**`, (route) => {
+				opened++;
+				return route.fulfill({
+					status: 200,
+					headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" },
+					body: `retry: 86400000\ndata: ${JSON.stringify({ track: "New Slang", artists: "The Shins", url: "https://open.spotify.com/track/x", progress: 72_000, duration: 231_000, playing: true, time: new Date().toISOString() })}\n\n`,
+				});
+			});
+			const release = await holdCards(page);
+			const part = { type: "track", source: "music", track: "Old Song", artists: "Someone", playing: true, progressMs: 10_000, durationMs: 231_000, at: Date.now() };
+			await stubWorker(page, [
+				{ type: "start", v: 2, id: "m1" },
+				{ type: "tool", id: "c1", name: "now_playing", args: {}, state: "done" },
+				{ type: "widget", id: "w1", tool: "c1", kind: "card", v: 1, status: "ready", data: { name: "spotify", title: "spotify · now playing", parts: [part] }, text: "spotify · now playing: Old Song" },
+				{ type: "done" },
+			]);
+			await open(page);
+			await askTyped(page, "what are you listening to?");
+			const answer = turns(page).last().locator(".chat-answer");
+			await expect(answer.locator(".chat-slot--held")).toHaveCount(1);
+			await expect(log(page)).toHaveAttribute("aria-busy", "false");
+			// Nothing live waits on a card that isn't drawn: no stream yet.
+			expect(opened).toBe(0);
+			release();
+			const track = answer.locator('[data-part="track"]');
+			// The stream's reading, drawn in the part's place.
+			await expect(track.getByRole("link", { name: "New Slang" })).toBeVisible();
+			expect(opened).toBe(1);
+		});
+
 		test("several cards that come first are drawn in their order, each in its own place", async ({ page }) => {
 			const release = await holdCards(page);
 			await stubWorker(page, [

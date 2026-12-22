@@ -36,8 +36,8 @@ import type { Early } from "./early";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
 import { transcript } from "./transcript";
-import { prefetchCards } from "./card-layer";
-import { liveTracks } from "./live-track";
+import { cardsIn, loadCards, prefetchCards, type Layer } from "./card-layer";
+import type { LiveTracks } from "./live-track";
 import { FIRST_MS, moments, type Moment } from "./moments";
 import { liveMoments, type PushedMoment } from "./live-moments";
 import type { TrackData } from "@whois/chat-protocol/cards/track";
@@ -163,23 +163,35 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		else suggestBar.replaceChildren(...s.items.map((item) => actionControl(item.label, item.action, act, "chat-suggestion")));
 	};
 
-	const live = liveTracks({
-		url: feedUrl(),
-		signal,
-		onVisibility: (fn, s) => document.addEventListener("visibilitychange", fn, { signal: s }),
-		evicted: () => changed(),
-		onSight: (el, fn) => {
-			const io = new IntersectionObserver(([e]) => fn(!!e?.isIntersecting));
-			io.observe(el);
-			return () => io.disconnect();
-		},
-	});
+	/** The live now playing track, made from the card layer when first wanted. */
+	let live: LiveTracks | null = null;
+	/** Until when moments watch the stream for music (watchEnd, once they
+	 *  open; 0 before): a layer that comes late, by any route, still gets
+	 *  the rest of the watch. */
+	let holdUntil = 0;
+	const liveIn = (cards: Layer) => {
+		if (live) return live;
+		live = cards.liveTracks({
+			url: feedUrl(),
+			signal,
+			onVisibility: (fn, s) => document.addEventListener("visibilitychange", fn, { signal: s }),
+			evicted: () => changed(),
+			onSight: (el, fn) => {
+				const io = new IntersectionObserver(([e]) => fn(!!e?.isIntersecting));
+				io.observe(el);
+				return () => io.disconnect();
+			},
+		});
+		const left = holdUntil - performance.now();
+		if (left > 0) live.hold(left);
+		return live;
+	};
 	const chat = transcript(log, {
 		act: (a, clicked) => act(a, clicked),
 		wait,
 		suggest: setSuggestions,
 		changed,
-		track: (slot, data) => live.watch(slot, data),
+		track: (slot, data, cards) => liveIn(cards).watch(slot, data),
 	});
 	// Everyone else's turns on the link, and the session itself.
 	const others = shared(chat, { changed, said: (words) => !stopped && announce.say(words) });
@@ -309,7 +321,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		looks.leave();
 		waited = false;
 		log.replaceChildren();
-		live.drop();
+		live?.drop();
 		announce.now("Cleared. A new conversation starts with the next question.");
 		changed();
 	};
@@ -356,19 +368,32 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	const watchEnd = performance.now() + FIRST_MS + WATCH_FOR;
 	const asked = () => !!log.querySelector('.chat-turn:not(.chat-unasked) [data-part="track"]');
 	const pushed = liveMoments({ url: askUrl() ? `${askUrl().replace(/^http/, "ws")}/live` : null, signal });
+	/** The music watch's stream, once the layer is in (if the import at
+	 *  open failed, by whatever loads it later). The layer's download counts
+	 *  inside moments' settle window (SETTLE_MS): on a slow link the music
+	 *  may miss it and rank against what posted meanwhile, which beats
+	 *  loading the layer ahead of the client being ready. */
+	const music = () => {
+		const cards = holdUntil ? cardsIn() : null;
+		return cards ? liveIn(cards) : live;
+	};
 	const playing = () => {
-		const d = live.latest();
-		const watched = performance.now() < watchEnd || !!live.current;
+		const l = music();
+		const d = l?.latest();
+		const watched = performance.now() < watchEnd || !!l?.current;
 		return d?.playing && watched && !asked() ? [{ kind: "track" as const, key: "track", at: 0, d }] : [];
 	};
 	if (postsUnasked())
 		void moments<Moment & ({ d: TrackData } | PushedMoment)>({
 			open: () => {
-				if (feedUrl()) live.hold(WATCH_FOR);
+				if (feedUrl()) {
+					holdUntil = watchEnd;
+					void loadCards().then(liveIn, () => {});
+				}
 				pushed.open();
 			},
 			alive: () => [...playing(), ...pushed.alive()],
-			settled: () => (!feedUrl() || !!live.latest() || live.failed()) && pushed.settled(),
+			settled: () => (!feedUrl() || !!(music()?.latest() || live?.failed())) && pushed.settled(),
 			quiet: () => !busy && input.value === "",
 			lastActive: () => lastActive,
 			hidden: () => document.hidden,
