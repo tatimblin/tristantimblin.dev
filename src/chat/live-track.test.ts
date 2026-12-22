@@ -54,6 +54,10 @@ class FakeElement {
 			this.children.push(c);
 		}
 	}
+	replaceChildren(...cs: (FakeElement | string)[]) {
+		this.children = [];
+		this.append(...cs);
+	}
 	replaceWith(n: FakeElement) {
 		const p = this.parent!;
 		p.children[p.children.indexOf(this)] = n;
@@ -113,7 +117,7 @@ describe("the card's clock", () => {
 		expect(bar.querySelector(".chat-track__line")).not.toBeNull();
 		expect(card.all().some((e) => e.tagName === "img")).toBe(false);
 		const art = (trackPart({ ...DIVE, art: "https://i.scdn.co/image/a" }, T0) as unknown as FakeElement).all().find((e) => e.tagName === "img")!;
-		expect([art.getAttribute("src"), art.getAttribute("alt"), art.getAttribute("width")]).toEqual(["https://i.scdn.co/image/a", "", "64"]);
+		expect([art.getAttribute("src"), art.getAttribute("alt"), art.getAttribute("width")]).toEqual(["https://i.scdn.co/image/a", "", "54"]);
 		// No length, no bar.
 		expect((trackPart({ ...DIVE, durationMs: undefined }) as unknown as FakeElement).querySelector(".chat-track")).toBeNull();
 	});
@@ -180,7 +184,7 @@ function setup(o: { url?: string | null } = {}) {
 	 *  alone (its title the reading's), or after a figure (`mixed`). */
 	const draw = (d: TrackData, mixed = false) => {
 		const slot = new FakeElement("div");
-		const card = (mixed ? widgetCard("rides + music", ...figurePart({ display: "3", unit: "rides" }, false), trackPart(d, t)) : widgetCard(d.title, trackPart(d, t))) as unknown as FakeElement;
+		const card = (mixed ? widgetCard("rides + music", [...figurePart({ display: "3", unit: "rides" }), trackPart(d, t)]) : widgetCard(d.title, [trackPart(d, t)])) as unknown as FakeElement;
 		card.dataset.kind = "card@1";
 		slot.append(card);
 		root.append(slot);
@@ -247,7 +251,7 @@ describe("liveTracks", () => {
 		p.feeds[0]!.send({ track: "Man I Need", playing: false, progress: 4_000, duration: 200_000 });
 		expect(p.shown(slot).card).toBe(card);
 		expect(card.textContent).toContain("Man I Need");
-		expect(card.querySelector(".ds-card-header__title")!.textContent).toBe("rides + music");
+		expect(card.querySelector(".chat-widget__title")!.textContent).toBe("rides + music");
 		expect(card.querySelector(".ds-figure")).toBe(figure);
 		expect(card.querySelectorAll('[data-part="track"]')).toHaveLength(1);
 	});

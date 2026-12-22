@@ -7,7 +7,7 @@
 // ways and tests/ds-dom.spec.ts checks they match.
 
 import type * as z from "zod/mini";
-import { card, cardBody, figure, mono, type Child } from "@whois/design-system/dom";
+import { figure, h, mono, type Child } from "@whois/design-system/dom";
 import { safeHref } from "../format";
 import type { Act } from "../dom";
 
@@ -35,18 +35,34 @@ export const renderer = <S extends z.ZodMiniType>(key: string, schema: S, fn: (d
 
 let captions = 0;
 
-/** A widget's card: `title` in its header, `body` stacked under it. */
-export function widgetCard(title: string, ...body: Child[]): HTMLElement {
-	const root = card({ as: "figure", headerAs: "figcaption", title, clip: false, class: "chat-widget" }, cardBody({ stack: true }, ...body));
-	const caption = root.firstElementChild as HTMLElement;
-	caption.id = `chat-widget-title-${++captions}`;
-	root.setAttribute("aria-labelledby", caption.id);
-	return root;
+/** A title's words in two tones: what it's from in the ink, the rest soft ("bay wheels" · lifetime). */
+export function titled(title: string): Child[] {
+	const [from, rest] = titleWords(title);
+	return rest ? [from, h("span", { class: "chat-widget__of" }, rest)] : [from];
+}
+
+/** The title cut at its first " · ". The catalogue's twin reads it too. */
+export function titleWords(title: string): [string, string?] {
+	const at = title.indexOf(" · ");
+	return at < 0 ? [title] : [title.slice(0, at), title.slice(at)];
+}
+
+/** A widget's card, a pane as a terminal draws one: `title` set into the
+ *  top rule, `body` stacked in it, `foot` (the period) into the bottom rule. */
+export function widgetCard(title: string, body: Child[], foot?: string): HTMLElement {
+	const id = `chat-widget-title-${++captions}`;
+	return h(
+		"figure",
+		{ class: "chat-widget", "aria-labelledby": id },
+		h("figcaption", { class: "chat-widget__head", id }, h("span", { class: "chat-widget__title" }, ...titled(title))),
+		h("div", { class: "chat-widget__body" }, ...body),
+		foot ? h("p", { class: "chat-widget__foot" }, foot) : null,
+	);
 }
 
 /** The headline: a Figure, its unit beside it; the whole of it a link (to
  *  a new tab) when it has an https one. */
 export const headline = (value: string, unit?: string, href?: string) => figure({ unit, href: safeHref(href), newTab: true }, value);
 
-/** A line under the figures, in the label voice, a step stronger than its default dim: it is a sentence to read, not a label. */
-export const caption = (text: Child) => mono({ as: "p", variant: "text", size: 1, tone: "secondary" }, text);
+/** A line of the card's own words: its window, a note, a list's name. The size of every other line. */
+export const caption = (text: Child) => mono({ as: "p", variant: "text", tone: "secondary" }, text);

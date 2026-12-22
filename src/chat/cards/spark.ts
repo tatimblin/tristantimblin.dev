@@ -1,62 +1,64 @@
-// A small line, hand-drawn in SVG (no chart library): the points to scale
-// between their own lowest and highest, placed by day so a missed week is a
-// gap, over a dashed baseline, a dot at the newest. Stretched to its box
-// (preserveAspectRatio none), so its strokes don't scale (vector-effect)
-// and the dot is a zero-length segment with a round cap, a circle at any
-// stretch. chat.css colours it. Used by series@1 and body@1; the geometry
-// is its own function so the catalogue's build-time twin draws the same.
-// Bars (the chart part's bars mode) share the box and baseline: barsGeometry.
+// A small chart in the terminal's cells, no chart library. A line is steps:
+// each point holds its level across its own column, a vertical where the
+// level changes, a square at the newest. No curve and no slope, so nothing
+// is drawn between two readings that wasn't read. Bars are columns up from
+// zero, the grid's square wide; a zero is the grid's dot. A missed week is
+// an empty column in both.
+//
+// THE SCALE (`levels`) is the data's own: when its values sit on a grid of
+// up to 12 steps (5 lb plates), a step is the same whole number of pixels
+// everywhere, so equal rises look equal. Otherwise the range is the full
+// height, to the half pixel. chat.css colours and sizes the marks.
 
+import { h } from "@whois/design-system/dom";
 import type { Point } from "@whois/chat-protocol/cards/series";
 
-type Mark = NonNullable<Point["mark"]>;
+/** The chart's height in CSS px: 12 steps of 2px, 8 of 3px, 6 of 4px. */
+export const SPARK_H = 24;
+/** The most columns a line by day gets; readings that share one draw its range. */
+const MAX_COLS = 72;
 
-/** The viewBox: wide and short; the box sets the real size. */
-export const SPARK_W = 100;
-export const SPARK_H = 30;
-/** Room above the top and below the bottom, for the stroke and the dot. */
-const PAD = 3;
-
-const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
-const n2 = (n: number) => String(Math.round(n * 100) / 100);
-
-/** The line's points ("x,y x,y"), its newest point's dot (a path) and the baseline's y. */
-export function sparkGeometry(points: readonly Point[]): { line: string; dot: string; base: string } {
-	const ys = points.map((p) => p.y);
-	const lo = Math.min(...ys);
-	const span = Math.max(...ys) - lo;
-	const first = day(points[0]!.x);
-	const days = day(points.at(-1)!.x) - first;
-	const xy = points.map((p) => {
-		// One point, or one day: at the right end. A flat line: at mid-height.
-		const x = days > 0 ? ((day(p.x) - first) / days) * SPARK_W : SPARK_W;
-		const y = span > 0 ? SPARK_H - PAD - ((p.y - lo) / span) * (SPARK_H - 2 * PAD) : SPARK_H / 2;
-		return `${n2(x)},${n2(y)}`;
-	});
-	return { line: xy.join(" "), dot: `M${xy.at(-1)}h0`, base: String(SPARK_H - PAD) };
+/** Each value's height over `lo`, in px. */
+export function levels(ys: readonly number[], zero = false): { at: (y: number) => number; lo: number } {
+	const all = [...new Set(zero ? [0, ...ys] : ys)].sort((a, b) => a - b);
+	const lo = all[0]!;
+	const span = all.at(-1)! - lo;
+	if (!span) return { at: () => (zero ? 0 : SPARK_H / 2), lo };
+	const step = Math.min(...all.slice(1).map((v, i) => v - all[i]!));
+	const n = span / step;
+	const px = Math.floor(SPARK_H / n);
+	// On the data's own grid: every value a whole number of its smallest step.
+	if (n < 12.5 && all.every((v) => Math.abs((v - lo) / step - Math.round((v - lo) / step)) < 1e-6)) return { at: (y) => Math.round((y - lo) / step) * px, lo };
+	return { at: (y) => Math.round(((y - lo) / span) * SPARK_H * 2) / 2, lo };
 }
 
-/** W and L tint as the grid's on and miss. */
-const STATE: Partial<Record<Mark, Mark>> = { W: "on", L: "miss" };
+const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
 
-/** A bar a point in even slots, up (or down) from zero on the series' own
- *  scale, a zero a stub on the baseline (BarGraph's rule): each bar's box
- *  and class (a mark tints it as the grid's glyph, chat.css), and the
- *  baseline's y (zero's). */
-export function barsGeometry(points: readonly Point[]): { bars: { x: string; y: string; w: string; h: string; cls: string }[]; base: string } {
-	const ys = points.map((p) => p.y);
-	const lo = Math.min(0, ...ys);
-	const span = Math.max(0, ...ys) - lo;
-	const at = (v: number) => (span > 0 ? SPARK_H - PAD - ((v - lo) / span) * (SPARK_H - 2 * PAD) : SPARK_H - PAD);
-	const zero = at(0);
-	const slot = SPARK_W / points.length;
-	const w = Math.min(slot * 0.6, 5);
-	const bars = points.map((p, i) => {
-		const y = at(p.y);
-		const [top, bottom] = p.y < 0 ? [zero, Math.max(y, zero + 1)] : [Math.min(y, zero - 1), zero];
-		return { x: n2(slot * (i + 0.5) - w / 2), y: n2(top), w: n2(w), h: n2(bottom - top), cls: `chat-spark__bar${p.mark ? ` is-${STATE[p.mark] ?? p.mark}` : ""}` };
+/** Each point's column, and how many there are: one a point when they come
+ *  evenly (weeks, months), else by day, so a missed week is a gap. */
+export function columns(points: readonly Point[]): { col: number[]; n: number } {
+	const xs = points.map((p) => day(p.x));
+	const gaps = xs.slice(1).map((x, i) => x - xs[i]!);
+	const least = Math.max(1, Math.min(...gaps));
+	if (!gaps.length || Math.max(...gaps) < least * 1.5) return { col: points.map((_, i) => i), n: points.length };
+	const days = xs.at(-1)! - xs[0]!;
+	const n = Math.min(MAX_COLS, Math.round(days / least) + 1);
+	return { col: xs.map((x) => Math.round(((x - xs[0]!) / days) * (n - 1))), n };
+}
+
+/** The line as a path of steps in a box `n` wide and SPARK_H tall, and its newest point's square. */
+export function stepGeometry(points: readonly Point[]): { d: string; end: string; n: number } {
+	const { at } = levels(points.map((p) => p.y));
+	const { col, n } = columns(points);
+	let d = "";
+	points.forEach((p, i) => {
+		const x = col[i]!;
+		// Beside the last column the pen is at this one's edge: down or up to
+		// the level. In the same column it goes back over it. After a gap it lifts.
+		const near = i > 0 && x - col[i - 1]! < 2;
+		d += `${near ? `H${x}V` : `M${x} `}${SPARK_H - at(p.y)}H${x + 1}`;
 	});
-	return { bars, base: n2(zero) };
+	return { d, end: `M${n} ${SPARK_H - at(points.at(-1)!.y)}h0`, n };
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -67,34 +69,42 @@ function s(tag: string, attrs: Record<string, string>, ...kids: Element[]): SVGE
 	return n;
 }
 
-/** The box, an image named `label`, its baseline at `base`. */
-const box = (label: string, cls: string, base: string, ...kids: Element[]) =>
-	s(
+/** The line as an image named `label`, stretched to its box; its strokes don't scale. */
+export function spark(points: readonly Point[], label: string): Element {
+	const g = stepGeometry(points);
+	const path = (cls: string, d: string) => s("path", { class: cls, d, "vector-effect": "non-scaling-stroke" });
+	return s(
 		"svg",
-		{ class: cls, viewBox: `0 0 ${SPARK_W} ${SPARK_H}`, preserveAspectRatio: "none", role: "img", "aria-label": label },
-		s("line", { class: "chat-spark__base", x1: "0", x2: String(SPARK_W), y1: base, y2: base, "vector-effect": "non-scaling-stroke" }),
-		...kids,
-	);
-
-/** The line as an image named `label`. */
-export function spark(points: readonly Point[], label: string, cls = "chat-spark"): SVGElement {
-	const g = sparkGeometry(points);
-	return box(
-		label,
-		cls,
-		g.base,
-		s("polyline", { class: "chat-spark__line", points: g.line, fill: "none", "vector-effect": "non-scaling-stroke" }),
-		s("path", { class: "chat-spark__dot", d: g.dot, "vector-effect": "non-scaling-stroke" }),
+		{ class: "chat-spark", viewBox: `0 0 ${g.n} ${SPARK_H}`, preserveAspectRatio: "none", role: "img", "aria-label": label },
+		path("chat-spark__line", g.d),
+		path("chat-spark__end", g.end),
 	);
 }
 
+/** W and L tint as the grid's on and miss. */
+const STATE: Partial<Record<string, string>> = { W: "on", L: "miss" };
+
+/** Each bar's class, its height and how far under zero it hangs, in px; and how far under zero the lowest does. */
+export function barsGeometry(points: readonly Point[]) {
+	const { at, lo } = levels(points.map((p) => p.y), true);
+	const zero = at(0);
+	const bars = points.map((p) => {
+		const v = at(p.y) - zero;
+		return {
+			// A lost game with none scored: the dot, in the accent.
+			cls: `chat-bars__bar is-${p.y ? (STATE[p.mark ?? "on"] ?? p.mark ?? "on") : "off"}`,
+			style: p.y ? `block-size:${Math.max(2, Math.abs(v))}px${v < 0 ? `;margin-block-end:${v}px` : ""}` : p.mark === "L" ? "color:var(--accent)" : undefined,
+		};
+	});
+	return { bars, under: lo < 0 ? zero : 0 };
+}
+
 /** The bars as an image named `label`. */
-export function bars(points: readonly Point[], label: string, cls = "chat-spark"): SVGElement {
+export function bars(points: readonly Point[], label: string): Element {
 	const g = barsGeometry(points);
-	return box(
-		label,
-		cls,
-		g.base,
-		...g.bars.map((b) => s("rect", { class: b.cls, x: b.x, y: b.y, width: b.w, height: b.h })),
+	return h(
+		"div",
+		{ class: "chat-bars", role: "img", "aria-label": label, ...(g.under ? { style: `padding-block-end:${g.under}px` } : {}) },
+		...g.bars.map((b) => h("span", { class: b.cls, ...(b.style ? { style: b.style } : {}) })),
 	);
 }

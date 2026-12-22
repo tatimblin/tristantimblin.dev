@@ -1,0 +1,56 @@
+---
+// A card's rows at build time (CardTwin.astro): src/chat/cards/rows.ts's list. Nothing with no rows.
+import Anchor from "@whois/design-system/Anchor";
+import VisuallyHidden from "@whois/design-system/VisuallyHidden";
+import { NEW_TAB_CUE, NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
+import type { Row } from "@whois/chat-protocol/parts/rows";
+import { mediaSize, ranks } from "../chat/cards/rows";
+import { onSite, safeHref } from "../chat/format";
+import { articlePath } from "../chat/sheet";
+
+interface Props {
+	rows: Row[];
+	kind: string;
+	images?: boolean;
+}
+const { rows, kind, images } = Astro.props;
+const size = images ? mediaSize(rows) : undefined;
+const ranked = ranks(rows);
+const drawn = rows.map((r, i) => {
+	const tray = r.slug && articlePath({ slug: r.slug, anchor: r.anchor, text: r.line });
+	const href = tray || safeHref(r.href);
+	return { ...r, rank: ranked?.[i], title: ranked ? r.title.slice(3) : r.title, href, newTab: !!href && !tray && !onSite(href) };
+});
+---
+
+{rows.length > 0 && (
+	<ol class={`chat-rows ds-list-bare ${kind}`}>
+		{drawn.map((r) => (
+			<li class="chat-rows__row">
+				{images ? (
+					r.media ? (
+						<img class="chat-rows__media" src={r.media.src} alt={r.media.alt ?? ""} loading="lazy" decoding="async" {...size} />
+					) : (
+						<span class="chat-rows__media" aria-hidden="true" style={size?.style} />
+					)
+				) : (
+					r.rank && <span class="chat-rows__rank">{r.rank}</span>
+				)}
+				<span class="chat-rows__title">
+					{images && r.rank && <span class="chat-rows__rank">{r.rank}</span>}
+					{!r.href ? r.title : r.newTab ? <Anchor href={r.href} target="_blank" rel={NEW_TAB_REL}>{r.title}<VisuallyHidden as="span">{NEW_TAB_CUE}</VisuallyHidden></Anchor> : <Anchor href={r.href}>{r.title}</Anchor>}
+				</span>
+				{((r.value && r.lead) || r.detail) && (
+					<span class="chat-rows__detail">
+						{r.value && r.lead && (r.date ? <time datetime={r.date}>{r.lead}</time> : r.lead)}
+						{r.value && r.lead && r.detail ? " · " : null}
+						{r.detail}
+					</span>
+				)}
+				{r.bar !== undefined && <span class="chat-rows__bar" aria-hidden="true" style={`--bar:${r.bar}`} />}
+				{r.value ? <span class="chat-rows__value">{r.value}</span> : r.lead && <span class="chat-rows__value is-lead">{r.date ? <time datetime={r.date}>{r.lead}</time> : r.lead}</span>}
+				{r.line && <blockquote class="chat-rows__quote">{r.line}{r.next && <span class="chat-rows__next">{` ${r.next}`}</span>}</blockquote>}
+			</li>
+		))}
+	</ol>
+)}

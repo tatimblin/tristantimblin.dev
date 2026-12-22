@@ -182,7 +182,7 @@ interface Row {
 function drawTheme(d: ThemeData): HTMLElement {
 	// The header's name and the body are slots, refilled per state.
 	const box = h("div", { class: "chat-theme__box" });
-	const root = widgetCard("theme", box);
+	const root = widgetCard("theme", [box]);
 	root.classList.add("chat-theme");
 	const nameSlot = h("span", { class: "chat-theme__name-slot" });
 	(root.firstElementChild as HTMLElement).append(nameSlot);

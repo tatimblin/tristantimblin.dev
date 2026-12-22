@@ -21,6 +21,7 @@
 import { stream, type StreamOptions } from "@tristimb/spotify-stream-player/stream";
 import { trackFromStream, type TrackData } from "@whois/chat-protocol/cards/track";
 import type { TrackPart } from "@whois/chat-protocol/parts/track";
+import { titled } from "./cards/card";
 import { progress, trackPart } from "./cards/track";
 
 /** A live track: a track part's data, with its card's title when the card
@@ -115,8 +116,8 @@ export function liveTracks(o: LiveTrackOptions) {
 			return;
 		}
 		old.replaceWith(trackPart(live.data, now()));
-		const title = live.own && live.data.title && live.slot.querySelector(".ds-card-header__title");
-		if (title && title.textContent !== live.data.title) title.textContent = live.data.title!;
+		const title = live.own && live.data.title && live.slot.querySelector(".chat-widget__title");
+		if (title && title.textContent !== live.data.title) title.replaceChildren(...(titled(live.data.title!) as (Node | string)[]));
 	};
 
 	/** The bar moves each second while the track plays and the card is seen. */

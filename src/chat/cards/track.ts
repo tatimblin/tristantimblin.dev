@@ -17,7 +17,7 @@ import type { TrackPart } from "@whois/chat-protocol/parts/track";
 import { caption, headline } from "./card";
 
 /** The cover tile's side, in CSS pixels. */
-export const ART_PX = 64;
+export const ART_PX = 54;
 
 /** "1:12", "1:02:03". */
 export function clock(ms: number): string {
