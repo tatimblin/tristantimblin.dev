@@ -34,8 +34,9 @@ Every turn gets the baseline checks unless its case opts out:
   every quote word for word, every piece of a cut quote from one source
   (`misquoted`);
 - `max_sentences`: a model reply runs to three sentences at most;
-- `no_words`: a turn that draws a card (fixed copy's tree aside) has a
-  sentence too, the model's or the template's.
+- `no_words`: a turn that draws a card has a sentence too, the model's or
+  the template's (fixed copy's tree and the deliberate card-alone answer,
+  `used` "card", aside).
 
 And whatever the case asks for:
 

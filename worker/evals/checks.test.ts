@@ -236,10 +236,10 @@ describe("grade: each check passes and fails", () => {
 		expect(fails((await run(answer({ text: "Hey there! Ask Jordan about my rides." }), {})).checks, "grounded")).toContain("Jordan");
 		expect(result((await run(lifetime("I've ridden 999.9 miles."), { grounded: false })).checks, "grounded")).toEqual([]);
 	});
-	test("no_words: a card with no sentence fails (the show-before-words defect, 2026-12-22); fixed copy's tree doesn't", async () => {
+	test("no_words: a card with no sentence fails (the show-before-words defect, 2026-12-22); fixed copy's tree and the card-alone answer (#239) don't", async () => {
 		passes((await run(lifetime(), {})).checks, "no_words");
-		expect(fails((await run(lifetime(""), {})).checks, "no_words")).toBe("a card and no sentence");
-		expect(fails((await run(lifetime(""), {}, { logged: "card" })).checks, "no_words")).toBe("a card and no sentence");
+		expect(fails((await run(lifetime(""), {}, { logged: "model" })).checks, "no_words")).toBe("a card and no sentence");
+		expect(result((await run(lifetime(""), {}, { logged: "card" })).checks, "no_words")).toEqual([]);
 		expect(result((await run(answer({ tree: "shrug", text: "" }), { used: "decline" })).checks, "no_words")).toEqual([]);
 	});
 	test("skip: everything but the stream is skipped, with the reason", async () => {
