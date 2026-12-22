@@ -11,11 +11,9 @@
 // the card with drawTrack.
 
 import { h, mono, type Child } from "@whois/design-system/dom";
-import { historyLine, track, type TrackData } from "@whois/chat-protocol/cards/track";
+import { historyLine, type TrackData } from "@whois/chat-protocol/cards/track";
 import type { TrackPart } from "@whois/chat-protocol/parts/track";
-import { UPGRADE } from "@whois/chat-protocol/parts/upgrade";
-import { caption, headline } from "./card";
-import { frame } from "./frame";
+import { caption, headline, widgetCard } from "./card";
 
 /** The cover tile's side, in CSS pixels. */
 export const ART_PX = 64;
@@ -56,7 +54,7 @@ export function progress(d: Pick<TrackData, "playing" | "progressMs" | "duration
 }
 
 /** The part at `now` (unix ms). */
-export function trackPart(d: TrackPart, now: number): Child[] {
+export function trackPart(d: Omit<TrackPart, "type">, now = Date.now()): Child[] {
 	const by = [d.artists, d.album].filter(Boolean).join(" · ");
 	// Decorative: the album is named in the caption.
 	const art = d.art ? h("img", { class: "chat-track__art", src: d.art, alt: "", width: ART_PX, height: ART_PX, loading: "lazy", decoding: "async" }) : null;
@@ -65,5 +63,5 @@ export function trackPart(d: TrackPart, now: number): Child[] {
 	return [h("div", { class: "chat-track__head" }, art, meta), progress(d, now), d.history ? caption(historyLine(d.history)) : null];
 }
 
-/** track@1's card at `now` (unix ms). */
-export const drawTrack = (d: TrackData, now = Date.now()): HTMLElement => frame(UPGRADE.get(track.key)!(d), now);
+/** track@1's card at `now` (unix ms): its frame, as UPGRADE makes it. */
+export const drawTrack = (d: TrackData, now?: number): HTMLElement => widgetCard(d.title, ...trackPart(d, now));

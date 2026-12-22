@@ -20,8 +20,10 @@ describe("every fixture and variant of an upgraded kind is a frame", () => {
 				// As the page has it: parsed by its kind's schema first.
 				const frame = upgrade(CARDS.get(key)!.schema.parse(data));
 				const r = Frame.safeParse(frame);
-				// An empty list (list@1's, wrapped@1's) is rows: [], which only an upgrade makes.
-				const issues = r.error?.issues.filter((i) => !(i.code === "too_small" && i.path.at(-1) === "rows")) ?? [];
+				// An empty list (list@1's, wrapped@1's) is a rows part's rows: [], which only an upgrade makes.
+				const emptyRows = (i: { code: string; path: PropertyKey[] }) =>
+					(key === "list@1" || key === "wrapped@1") && i.code === "too_small" && i.path.length === 3 && i.path[0] === "parts" && i.path[2] === "rows";
+				const issues = r.error?.issues.filter((i) => !emptyRows(i)) ?? [];
 				expect(issues).toEqual([]);
 			});
 	}

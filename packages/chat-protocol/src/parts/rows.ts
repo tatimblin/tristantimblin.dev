@@ -10,8 +10,8 @@ import { Anchor, HttpsUrl, IsoDate, Slug } from "../cards/schema";
 const Line = z.string().check(z.minLength(1));
 
 /** The most rows, and the most rows that quote a line. */
-export const MAX_ROWS = 20;
-export const MAX_LINES = 8;
+const MAX_ROWS = 20;
+const MAX_LINES = 8;
 
 export const Row = z.object({
 	/** What it is: a place, a post, a day, "01 The Shins". */

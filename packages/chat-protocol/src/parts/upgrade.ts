@@ -19,29 +19,48 @@ import type { Part } from "./index";
 type Upgrade = (data: unknown) => Frame;
 const up = <S extends z.ZodMiniType>(card: DefinedCard<S>, fn: (d: z.output<S>) => Frame): [string, Upgrade] => [card.key, fn as Upgrade];
 
-/** A frame of `parts` under the kind's title, then its caption. */
-const framed = (d: { name?: string; title: string; caption?: string | string[] }, ...parts: Part[]): Frame => ({ name: d.name, title: d.title, parts, caption: d.caption });
+/** A frame of `parts` under the kind's title, then its caption. The page
+ *  reads neither `name` (the card keeps its kind's) nor a figure's `value`,
+ *  so they aren't carried. */
+const framed = (d: { title: string; caption?: string | string[] }, ...parts: Part[]): Frame => ({ title: d.title, parts, caption: d.caption });
+
+/** A readout row ({ label }) as a row ({ title }). */
+const titled = <R extends { label: string }>({ label, ...r }: R) => ({ title: label, ...r });
 
 /** A figure from a headline and stats ({ label, display }), or none with neither. */
 const heroOf = (d: { headline?: { display: string; unit?: string }; stats?: { label: string; display: string }[] }): FigurePart[] =>
 	d.headline || d.stats?.length ? [{ type: "figure", ...d.headline, stats: d.stats?.map((s) => ({ label: s.label, value: s.display })) }] : [];
 
 export const UPGRADE: ReadonlyMap<string, Upgrade> = new Map([
-	up(stat, ({ caption, ...d }) => framed(d, { type: "figure", display: d.display, value: d.value, unit: d.unit, href: d.href, stats: d.items, note: caption })),
-	up(tally, ({ name, title, caption, items, ...d }) => framed({ name, title, caption }, { type: "figure", ...d, unit: unitFor(d), metric: metricAfter(d) || undefined, stats: items })),
-	up(list, (d) => framed(d, { type: "rows", rows: d.items.map(({ label, ...r }) => ({ title: label, ...r })) })),
-	up(entries, (d) => framed(d, { type: "rows", rows: d.rows.map(({ meta, ...r }) => ({ ...r, detail: meta })) })),
-	up(wrapped, (d) =>
-		framed(
-			{ ...d, caption: [...wrappedLines(d), ...(d.caption ? [d.caption] : [])] },
-			{ type: "figure", display: d.display, value: d.value, unit: d.unit, stats: d.items },
-			...wrappedLists(d).map((l): Part => ({ type: "rows", label: l.label, rows: l.rows.map(({ label, ...r }) => ({ title: label, ...r })) })),
-		),
+	up(stat, (d) => framed({ title: d.title }, { type: "figure", display: d.display, unit: d.unit, href: d.href, stats: d.items, note: d.caption })),
+	up(tally, (d) =>
+		framed(d, {
+			type: "figure",
+			display: d.display,
+			unit: unitFor(d),
+			metric: metricAfter(d) || undefined,
+			window: d.window,
+			exact: d.exact,
+			compare: d.compare,
+			target: d.target,
+			stats: d.items,
+			href: d.href,
+		}),
 	),
+	up(list, (d) => framed(d, { type: "rows", rows: d.items.map(titled) })),
+	up(entries, (d) => framed(d, { type: "rows", rows: d.rows.map(({ meta, ...r }) => ({ ...r, detail: meta })) })),
+	up(wrapped, (d) => {
+		const lines = [...wrappedLines(d), ...(d.caption ? [d.caption] : [])];
+		return framed(
+			{ title: d.title, caption: lines.length ? lines : undefined },
+			{ type: "figure", display: d.display, unit: d.unit, stats: d.items },
+			...wrappedLists(d).map((l): Part => ({ type: "rows", label: l.label, rows: l.rows.map(titled) })),
+		);
+	}),
 	up(series, (d) => framed(d, ...heroOf(d), { type: "chart", series: d.series })),
 	up(calendar, (d) => framed(d, { type: "grid", columns: d.columns, rows: d.rows, legend: d.legend }, ...heroOf(d))),
-	up(body, ({ name, title, caption, line, ...d }) =>
-		framed({ name, title, caption }, { type: "body", ...d }, ...(line ? [{ type: "chart" as const, series: [{ label: title, points: line.points }], ends: lineEnds(line) }] : [])),
+	up(body, ({ name: _, title, caption, line, ...d }) =>
+		framed({ title, caption }, { type: "body", ...d }, ...(line ? [{ type: "chart" as const, series: [{ label: title, points: line.points }], ends: lineEnds(line) }] : [])),
 	),
-	up(track, ({ name, title, ...d }) => framed({ name, title }, { type: "track", ...d })),
+	up(track, ({ name: _, title, ...d }) => framed({ title }, { type: "track", ...d })),
 ]);

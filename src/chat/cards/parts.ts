@@ -9,9 +9,8 @@ import { gridPart } from "./grid";
 import { rowsPart } from "./rows";
 import { trackPart } from "./track";
 
-/** `beside`: a figure shares its card with a chart, a grid or a body.
- *  `now` (unix ms): when a track is drawn as of. */
-export function drawPart(p: Part, beside: boolean, now: number): Child[] {
+/** `beside`: a figure shares its card with a chart, a grid or a body. */
+export function drawPart(p: Part, beside: boolean): Child[] {
 	switch (p.type) {
 		case "figure":
 			return figurePart(p, beside);
@@ -24,6 +23,6 @@ export function drawPart(p: Part, beside: boolean, now: number): Child[] {
 		case "body":
 			return bodyPart(p);
 		case "track":
-			return trackPart(p, now);
+			return trackPart(p);
 	}
 }

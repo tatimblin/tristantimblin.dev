@@ -5,7 +5,7 @@
 // mask and blended in colour over the painted body (chat.css), so the
 // muscles follow the theme (set_theme recolours them) and keep their
 // shading. On the right "just finished · 35 min ago" when live, the
-// headline Figure and the Stats in one row (./figure.ts's hero) and the
+// headline Figure and the Stats in one row (./figure.ts's hero row) and the
 // legend (a label over its muscles, the hot one in the accent). Its line
 // under both is a chart part. The figure is one image named by its lit
 // groups; the base and the layers are decorative.
@@ -14,7 +14,7 @@ import { h, mono, type Child } from "@whois/design-system/dom";
 import { figureLabel, liveLine, type BodyData } from "@whois/chat-protocol/cards/body";
 import type { BodyPart } from "@whois/chat-protocol/parts/body";
 import { GROUP_LAYERS, LAYERS, type Layer } from "@whois/domain/hevy-figure";
-import { hero } from "./figure";
+import { figurePart } from "./figure";
 
 /** The figure images' own size. */
 export const FIG_W = 640;
@@ -62,10 +62,9 @@ export function bodyPart(d: BodyPart): Child[] {
 		h("img", { ...figureImg("base"), class: "chat-figure__img chat-figure__base" }),
 		...figureLayers(d.groups).map(({ layer, opacity }) => h("span", { class: "chat-figure__layer", style: layerStyle(layer, opacity) })),
 	);
-	const figures = d.stats?.map((s) => ({ label: s.label, value: s.display }));
 	const side: Child[] = [
 		d.live ? mono({ as: "p", variant: "text", tone: "accent" }, liveLine(d.live.endedMinutesAgo)) : null,
-		hero(d.headline?.display, d.headline?.unit, undefined, figures),
+		...figurePart({ ...d.headline, stats: d.stats?.map((s) => ({ label: s.label, value: s.display })) }, true),
 		legend(d),
 	];
 	return [h("div", { class: "chat-body" }, fig, h("div", { class: "chat-body__side" }, ...side))];

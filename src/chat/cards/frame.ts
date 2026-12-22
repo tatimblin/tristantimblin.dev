@@ -8,8 +8,7 @@ import type { Frame } from "@whois/chat-protocol/parts/frame";
 import { caption, widgetCard } from "./card";
 import { drawPart } from "./parts";
 
-/** The card, a track in it as of `now` (unix ms). */
-export function frame(f: Frame, now = Date.now()): HTMLElement {
+export function frame(f: Frame): HTMLElement {
 	const beside = f.parts.some((p) => p.type === "chart" || p.type === "grid" || p.type === "body");
-	return widgetCard(f.title, ...f.parts.flatMap((p) => drawPart(p, beside, now)), ...[f.caption ?? []].flat().map((l) => caption(l)));
+	return widgetCard(f.title, ...f.parts.flatMap((p) => drawPart(p, beside)), ...[f.caption ?? []].flat().map((l) => caption(l)));
 }
