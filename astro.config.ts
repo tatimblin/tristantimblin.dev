@@ -43,26 +43,24 @@ const widgetChunkNames: Plugin = {
 // when the page's script runs, it would cost a phone one more round trip to
 // the chat being ready; a modulepreload of each of its chunks, at low
 // priority, has them coming with the shell instead (on a throttled phone:
-// the chat ready ~240 ms sooner, LCP ~130 ms later). Read from the dynamic imports'
-// dependency lists Vite writes into the page's own scripts (`m.f=[...]`).
+// the chat ready ~240 ms sooner, LCP ~130 ms later). Read from the dynamic
+// imports' dependency lists Vite writes into the page's own scripts
+// (`m.f=[...]`).
 // tests/chat-bundle.spec.ts checks every chunk is preloaded.
-const PRELOAD_LAZY = ['index.html'];
 const preloadLazy: AstroIntegration = {
 	name: 'preload-lazy',
 	hooks: {
 		'astro:build:done': ({ dir }) => {
-			for (const page of PRELOAD_LAZY) {
-				const file = new URL(page, dir);
-				const html = readFileSync(file, 'utf8');
-				const deps = new Set<string>();
-				for (const [, src] of html.matchAll(/<script type="module" src="\/(_astro\/[^"]+\.js)"/g)) {
-					const js = readFileSync(new URL(src!, dir), 'utf8');
-					for (const [, list] of js.matchAll(/m\.f=\[([^\]]*)\]/g)) for (const [, f] of list!.matchAll(/"([^"]+\.js)"/g)) deps.add(f!);
-				}
-				if (!deps.size) throw new Error(`preload-lazy: ${page} has no dynamic imports to preload`);
-				const links = [...deps].map((f) => `<link rel="modulepreload" href="/${f}" fetchpriority="low">`).join('');
-				writeFileSync(file, html.replace('</head>', `${links}</head>`));
+			const file = new URL('index.html', dir);
+			const html = readFileSync(file, 'utf8');
+			const deps = new Set<string>();
+			for (const [, src] of html.matchAll(/<script type="module" src="\/(_astro\/[^"]+\.js)"/g)) {
+				const js = readFileSync(new URL(src!, dir), 'utf8');
+				for (const [, list] of js.matchAll(/m\.f=\[([^\]]*)\]/g)) for (const [, f] of list!.matchAll(/"([^"]+\.js)"/g)) deps.add(f!);
 			}
+			if (!deps.size) throw new Error('preload-lazy: index.html has no dynamic imports to preload');
+			const links = [...deps].map((f) => `<link rel="modulepreload" href="/${f}" fetchpriority="low">`).join('');
+			writeFileSync(file, html.replace('</head>', () => `${links}</head>`));
 		},
 	},
 };

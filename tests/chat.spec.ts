@@ -1949,6 +1949,19 @@ test.describe("the chat (/)", () => {
 			await expect(input(page)).toBeFocused();
 		});
 
+		test("typing after a suggestion is tapped lets it go: the typing stays, nothing is asked", async ({ page }) => {
+			const { release, asked } = await holdClient(page);
+			const chip = suggestBar(page).getByRole("button", { name: "what do you do?" });
+			await chip.click();
+			await input(page).pressSequentially("hello");
+			await expect(chip).not.toHaveAttribute("data-pressed");
+			release();
+			await started(page);
+			await expect(input(page)).toHaveValue("hello");
+			await expect(turns(page)).toHaveCount(0);
+			expect(asked).toEqual([]);
+		});
+
 		test("Enter in the prompt line keeps the question there, typeable, and asks it once, when the client is in", async ({ page }) => {
 			const { release, asked } = await holdClient(page);
 			await input(page).fill("what do you do?");

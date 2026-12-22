@@ -12,6 +12,7 @@ import Heading from "@whois/design-system/Heading";
 import VisuallyHidden from "@whois/design-system/VisuallyHidden";
 import ChatLayout from "../layouts/ChatLayout.astro";
 import chatOpening from "../data/chat-opening.json";
+import { MAX_QUESTION } from "@whois/chat-protocol/events";
 // THE ART: Tristan's watercolors. Each is a photo of its sketchbook page in
 // src/assets/art/photos/ and an entry in paintings.json (how to turn it
 // upright, where the drawing is); the build cuts it out (tools/art/
@@ -107,6 +108,7 @@ const OPENING = JSON.stringify(SUGGEST ?? null).replace(/</g, "\\u003c");
 					<input
 						id="chat-q"
 						name="q"
+						maxlength={MAX_QUESTION}
 						type="text"
 						class="chat-input"
 						autocapitalize="off"
@@ -123,8 +125,7 @@ const OPENING = JSON.stringify(SUGGEST ?? null).replace(/</g, "\\u003c");
 			<!-- A shell comment over the first suggestions, until the
 			     conversation starts (and again after `clear`). The
 			     suggestions ask through the client, so without scripts they
-			     don't show (nor did they when only the client drew them);
-			     the intro's links are the way on. -->
+			     don't show; the intro's links are the way on. -->
 			<noscript><style is:inline>.chat-page .chat-suggest { display: none; }</style></noscript>
 			<p class="chat-intro-line"># things people ask</p>
 			<nav id="chat-suggest" class="chat-suggest" aria-label="Suggested questions">{SUGGEST?.items?.map(({ label, action }) => <button class="chat-suggestion" type="button" title={action.prompt === label ? undefined : action.prompt}>{label}</button>)}</nav>
@@ -148,6 +149,7 @@ const OPENING = JSON.stringify(SUGGEST ?? null).replace(/</g, "\\u003c");
 	<script>
 		import { holdEarly, takeEarly } from "../chat/early";
 		holdEarly();
-		void import("../chat/page").then(({ boot }) => boot(takeEarly));
+		// Not in (offline, a chunk gone): what's held is let go, untouched.
+		import("../chat/page").then(({ boot }) => boot(takeEarly), () => takeEarly());
 	</script>
 </ChatLayout>

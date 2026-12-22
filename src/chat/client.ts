@@ -392,11 +392,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		{ signal },
 	);
 	form.dataset.ready = "";
-	// What was asked before the client was in, once.
-	if (early && "q" in early) line.enter(early.q);
-	else if (early && first) {
-		const item = first.items[[...suggestBar.children].indexOf(early.chip)];
-		if (item) act(item.action, early.pointer ? early.chip : undefined);
-	}
+	// What was asked before the client was in, once, now its listeners are on.
+	early?.();
 	return stop;
 }

@@ -3,44 +3,47 @@
 // and the client (page.ts, client.ts) comes after the first paint, by a
 // dynamic import. A tap on a suggestion, or Enter in the prompt line, in that
 // gap is held here, the latest one, and handed to the client when it starts
-// (`takeEarly`), which asks it once. Meanwhile the line stays as typed and
-// usable, and a tapped suggestion shows as pressed. This file is the
+// (`takeEarly`), which replays it once, through its own listeners: the
+// form submitted again, the suggestion clicked again. Meanwhile the line
+// stays as typed and usable, and a tapped suggestion shows as pressed. This file is the
 // page's first script's, so it imports nothing: the client never imports it,
 // it's handed `takeEarly` (page.ts's boot).
 
-/** What was asked before the client was in: a question Entered in the
- *  prompt line, or a suggestion pressed (`pointer`: by a pointer, not a key). */
-export type Early = { q: string } | { chip: HTMLElement; pointer: boolean };
+/** What was asked before the client was in, to replay once it is. */
+export type Early = () => void;
 
 /** dom.ts's byPointer, here so the first script imports nothing. */
 const byPointer = (e: MouseEvent) => e.detail > 0 || Boolean((e as Partial<PointerEvent>).pointerType);
 
 let held: Early | null = null;
+let pressed: HTMLElement | null = null;
 let holding: AbortController | null = null;
 
-/** Marks the held question's control: a suggestion, pressed. */
-function mark(h: Early | null) {
-	document.querySelectorAll("#chat-suggest [data-pressed]").forEach((b) => b.removeAttribute("data-pressed"));
-	if (h && "chip" in h) h.chip.setAttribute("data-pressed", "");
+/** Marks `chip` as the held one, or none. */
+function press(chip: HTMLElement | null) {
+	pressed?.removeAttribute("data-pressed");
+	pressed = chip;
+	chip?.setAttribute("data-pressed", "");
 }
 
-/** Holds what the shell is asked until the client takes it. Does nothing
+/** Holds what the shell is asked until the client takes it: the latest
+ *  of an Enter in the line, a suggestion pressed, or typing after one (which
+ *  drops it, as a click on it now would type over the line). Does nothing
  *  off the chat. */
 export function holdEarly() {
-	const form = document.getElementById("chat-form");
+	const form = document.getElementById("chat-form") as HTMLFormElement | null;
 	const input = document.getElementById("chat-q") as HTMLInputElement | null;
 	const bar = document.getElementById("chat-suggest");
 	if (!form || !input || !bar) return;
-	holding?.abort();
 	holding = new AbortController();
 	const { signal } = holding;
-	const hold = (h: Early) => mark((held = h));
 	form.addEventListener(
 		"submit",
 		(e) => {
 			e.preventDefault();
-			const q = input.value.trim();
-			if (q) hold({ q });
+			press(null);
+			// A form left behind by a swap submits nothing.
+			held = input.value.trim() ? () => form.requestSubmit() : null;
 		},
 		{ signal },
 	);
@@ -48,7 +51,19 @@ export function holdEarly() {
 		"click",
 		(e) => {
 			const chip = (e.target as Element).closest("button");
-			if (chip) hold({ chip, pointer: byPointer(e) });
+			if (!chip) return;
+			press(chip);
+			// Clicked again as it was: a pointer's click has a detail.
+			const detail = byPointer(e) ? 1 : 0;
+			held = () => chip.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+		},
+		{ signal },
+	);
+	input.addEventListener(
+		"input",
+		() => {
+			if (pressed) held = null;
+			press(null);
 		},
 		{ signal },
 	);
@@ -58,8 +73,8 @@ export function holdEarly() {
 export function takeEarly(): Early | null {
 	holding?.abort();
 	holding = null;
+	press(null);
 	const h = held;
 	held = null;
-	mark(null);
 	return h;
 }

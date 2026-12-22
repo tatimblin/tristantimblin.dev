@@ -25,7 +25,7 @@ import { expect, test } from "@playwright/test";
  * stays at 48,200.
  *
  * History: 2026-12-22: shell first, the client a dynamic import: site
- * 7,437, the chat's initial 4,485, lazy 35,064; 46,986 in all (45,040
+ * 7,437, the chat's initial 4,511, lazy 34,977; 46,925 in all (45,040
  * before, one budget). 2026-12-18: 41,892 with the model-picked theme
  * card, editable in place, and its contrast math (#255). 2026-12-16: 36,292
  * (9 files) with lifting's series, body and calendar cards and the shared
@@ -45,8 +45,9 @@ const ASTRO = join(DIST, "_astro");
 const entries = (page: string) => [...readFileSync(join(DIST, page), "utf8").matchAll(/<script[^>]*src="\/_astro\/([^"]+\.js)"/g)].map((m) => m[1]!);
 
 /** A chunk's imports of its siblings: `import"./x.js"`, `import{a}from"./x.js"`,
- *  and `import("./x.js")` (Vite writes it with backticks). */
-const STATIC = /(?:^|[;}\s])import\s*(?:[\w$*{},\s]+from\s*)?["']\.\/([^"']+\.js)["']/g;
+ *  `export*from"./x.js"`, and `import("./x.js")` (Vite writes it with
+ *  backticks). */
+const STATIC = /(?:^|[;}\s/])(?:import|export)\s*(?:[\w$*{},\s]+from\s*)?["']\.\/([^"']+\.js)["']/g;
 const DYNAMIC = /import\(\s*["'`]\.\/([^"'`]+\.js)["'`]\s*\)/g;
 
 const chunks = new Map<string, { gzip: number; static: string[]; dynamic: string[] }>();
