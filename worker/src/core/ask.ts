@@ -245,7 +245,7 @@ export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGe
 	// Each call sees the calls before this round (quote checks against what
 	// writing read) and the conversation so far.
 	const turn = { ran: ran.map((r) => ({ name: r.call.name, ok: r.ok, result: r.result })), history: t.history };
-	const pending = calls.map((call) => t.registry.run(call, { load: t.load, today: t.today, turn, ...(t.session ? { session: t.session } : {}) }));
+	const pending = calls.map((call) => t.registry.run(call, { load: t.load, today: t.today, turn, ...(t.session ? { session: t.session } : {}), ...(t.offers ? { offering: true } : {}) }));
 	// Nothing may reject unawaited if the visitor leaves early.
 	for (const p of pending) p.catch(() => {});
 	for (const line of lines) yield { ...line, state: "running" };

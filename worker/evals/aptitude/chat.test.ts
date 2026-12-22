@@ -9,7 +9,7 @@ import { stubLive } from "../../test-support/data-stub";
 import { DECLINED, evalData, session, toolDefs } from "./chat";
 import { GOLDEN } from "../golden";
 import { assertionsOf, generate, productionSystem } from "./gen";
-import { readSession } from "./grade";
+import { blockFigure, CARD_TALK, readSession } from "./grade";
 
 const today = "2026-12-16";
 
@@ -87,4 +87,17 @@ test("grade reads a session's calls and its last words", () => {
 	writeFileSync(f, lines.map((l) => JSON.stringify(l)).join("\n"));
 	const s = readSession(f);
 	expect(s).toMatchObject({ today, reply: "I rode a lot.", calls: [{ name: "rides", input: { month: "all" }, error: false }], seconds: 3, foreign: [] });
+});
+
+describe("grading an open question's card", () => {
+	test("words about the card are flagged; the answer's own aren't", () => {
+		for (const t of ["The chart shows it month by month.", "See below.", "That card has the rest."]) expect(CARD_TALK.test(t), t).toBe(true);
+		for (const t of ["I've ridden 751.8 miles this year.", "Mostly on weekdays.", "Nothing for this calendar year alone.", "A bit above my usual pace."]) expect(CARD_TALK.test(t), t).toBe(false);
+	});
+	test("a block's figure, by its id, from what ran (CHAT_SHOW on)", async () => {
+		const tools = session(today, [], undefined, true);
+		await tools.call("stats", { source: "rides", metric: "miles", by: "total", period: "all_time" });
+		expect(blockFigure(tools.ran, "rides.months")).toMatch(/^[\d,]+\.\d$/);
+		expect(blockFigure(tools.ran, "rides.nothing")).toBeUndefined();
+	});
 });

@@ -40,6 +40,10 @@ export const shortDate = (date: string) => {
 	return `${MONTHS[(m ?? 1) - 1]!.slice(0, 3)} ${d}`;
 };
 
+/** "Nov 23 – Dec 20"; with the years when it runs across one: "Dec 19, 2025 – Dec 17, 2026"; one day: "Dec 1". */
+export const dates = (from: string, to: string) =>
+	from === to ? shortDate(from) : from.slice(0, 4) === to.slice(0, 4) ? `${shortDate(from)} – ${shortDate(to)}` : `${mediumDate(from)} – ${mediumDate(to)}`;
+
 /** "2026-12-07", "2026-12-08" → "Dec 7–8"; "2026-11-30", "2026-12-01" → "Nov 30–Dec 1". */
 export const dayRange = (from: string, to: string) =>
 	from.slice(0, 7) === to.slice(0, 7) ? `${shortDate(from)}–${Number(to.slice(8))}` : `${shortDate(from)}–${shortDate(to)}`;

@@ -66,6 +66,7 @@ describe("CHAT_SHOW on: offers", () => {
 		expect(resultOf(fake, 1, "toolu_1").blocks).toEqual([
 			{ id: "rides.total", type: "figure", label: "miles, lifetime", default: true },
 			{ id: "rides.week", type: "rows", label: "last 7 days, day by day" },
+			{ id: "rides.months", type: "figure+chart", label: expect.stringMatching(/^[\d,]+\.\d mi this year(?: \(not exact\))?, by month$/) },
 		]);
 		expect(kept!.rounds[0]!.results[0]!.content).not.toContain("blocks");
 		expect(historyMessages([kept!]).flatMap((m) => (Array.isArray(m.content) ? m.content : [])).some((b) => JSON.stringify(b).includes("rides.total"))).toBe(false);
@@ -75,7 +76,7 @@ describe("CHAT_SHOW on: offers", () => {
 			{ content: [use("stats", { ...RIDES, period: null, month: "2026-10" }, "toolu_1"), use("stats", { ...RIDES, period: null, month: "2026-11" }, "toolu_2")] },
 			{ content: [text("Close.")] },
 		]);
-		expect(resultOf(fake, 1, "toolu_2").blocks!.map((b) => b.id)).toEqual(["rides.month.2", "rides.week.2"]);
+		expect(resultOf(fake, 1, "toolu_2").blocks!.map((b) => b.id)).toEqual(["rides.month.2", "rides.week.2", "rides.months.2"]);
 	});
 	test("the caps on a fan-out: two from one source, three across sources; the rest offered, not drawn", async () => {
 		const calls = [use("stats", RIDES, "toolu_1"), use("now", MUSIC, "toolu_2"), use("stats", { source: "code", metric: "contributions", by: "total" }, "toolu_3"), use("list", { source: "movies", sort: "newest" }, "toolu_4")];

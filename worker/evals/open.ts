@@ -9,6 +9,8 @@
 //   max: blocks before it's over-showing.
 // - figure: the question asks for a figure, so saying the card's number is
 //   the answer, not a restatement.
+// - bestIfSaid: blocks that lead best only when the reply states their
+//   figure (the block's figure part, as it displays).
 
 export interface OpenCase {
 	id: string;
@@ -19,10 +21,11 @@ export interface OpenCase {
 	ok: string[];
 	max: number;
 	figure?: boolean;
+	bestIfSaid?: string[];
 }
 
 export const OPEN: OpenCase[] = [
-	{ id: "bike-year", type: "single", q: "how far have I biked this year?", card: true, best: ["rides.total", "rides.month"], ok: ["rides.week"], max: 1, figure: true },
+	{ id: "bike-year", type: "single", q: "how far have I biked this year?", card: true, best: ["rides.total", "rides.month"], ok: ["rides.week"], max: 1, figure: true, bestIfSaid: ["rides.months"] },
 	{ id: "bench", type: "single", q: "what's your bench press max?", card: true, best: ["lifting.lift"], ok: ["lifting.progress"], max: 1, figure: true },
 	{ id: "readers-month", type: "single", q: "how many people read your site this month?", card: true, best: ["readers.count"], ok: ["readers.trend"], max: 1, figure: true },
 	{ id: "top-artist", type: "single", q: "who's your top artist this year?", card: true, best: ["music.top_artists"], ok: ["music.wrapped"], max: 1 },
@@ -30,7 +33,7 @@ export const OPEN: OpenCase[] = [
 	{ id: "last-release", type: "single", q: "when did you last ship a release?", card: true, best: ["code.releases"], ok: [], max: 1 },
 	{ id: "now-playing", type: "single", q: "what are you listening to?", card: true, best: ["music.now"], ok: [], max: 1 },
 	{ id: "lift-trend", type: "form", q: "show my lifting trend", card: true, best: ["lifting.progress", "lifting.lift"], ok: ["lifting.lately", "lifting.weeks"], max: 1 },
-	{ id: "bike-months", type: "form", q: "how has your biking gone month by month?", card: true, best: ["rides.month", "rides.total"], ok: ["rides.week"], max: 2 },
+	{ id: "bike-months", type: "form", q: "how has your biking gone month by month?", card: true, best: ["rides.months", "rides.month", "rides.total"], ok: ["rides.week"], max: 2 },
 	{ id: "code-days", type: "form", q: "which days do you code the most?", card: true, best: ["code.days"], ok: ["code.total"], max: 1 },
 	{ id: "readers-trend", type: "form", q: "how have site visitors been trending?", card: true, best: ["readers.trend"], ok: ["readers.count"], max: 1 },
 	{ id: "muscles", type: "form", q: "what muscles have you been working lately?", card: true, best: ["lifting.focus", "lifting.lately", "lifting.session"], ok: ["lifting.usual", "lifting.weeks"], max: 2 },
@@ -62,12 +65,19 @@ export const OPEN: OpenCase[] = [
 	{ id: "hi", type: "none", q: "hey there", card: false, best: [], ok: [], max: 0 },
 	{ id: "friend", type: "none", q: "who's your best friend?", card: false, best: [], ok: [], max: 0 },
 	{ id: "hour-listen", type: "tricky", q: "show me what hours of the day you listen to music", card: true, best: ["music.late_night", "music.wrapped"], ok: ["music.moments"], max: 1 },
-	{ id: "bike-calendar", type: "tricky", q: "show your bike rides on a calendar", card: true, best: ["rides.week"], ok: ["rides.total", "rides.month"], max: 1 },
+	{ id: "bike-calendar", type: "tricky", q: "show your bike rides on a calendar", card: true, best: ["rides.days", "rides.week"], ok: ["rides.total", "rides.month"], max: 1 },
 	{ id: "gym-consistency", type: "form", q: "how consistent have you been at the gym?", card: true, best: ["lifting.weeks", "lifting.lately"], ok: ["lifting.focus", "lifting.session"], max: 2 },
 	{ id: "softball-record", type: "single", q: "what's your softball record?", card: true, best: ["softball.record"], ok: ["softball.season"], max: 1, figure: true },
 	{ id: "code-month", type: "single", q: "how much have you coded in the last 30 days?", card: true, best: ["code.total"], ok: ["code.days"], max: 1, figure: true },
 	{ id: "music-year", type: "list", q: "what's been on repeat for you this year?", card: true, best: ["music.top_songs", "music.wrapped"], ok: ["music.top_artists"], max: 1 },
 	{ id: "next-movie", type: "single", q: "are you seeing anything at the movies soon?", card: true, best: ["movies.next"], ok: ["movies.recent"], max: 1 },
+	// Rides' trend and calendar (rides.months, rides.days): picked when the
+	// question asks for them, and not for the lifetime figure.
+	{ id: "bike-this-year", type: "form", q: "how has your riding been this year?", card: true, best: ["rides.months"], ok: ["rides.total", "rides.month", "rides.week"], max: 2 },
+	{ id: "bike-more-lately", type: "form", q: "are you riding more lately?", card: true, best: ["rides.months"], ok: ["rides.week", "rides.days", "rides.month", "rides.total"], max: 2 },
+	{ id: "bike-how-often", type: "form", q: "how often do you ride?", card: true, best: ["rides.days"], ok: ["rides.week", "rides.months", "rides.total"], max: 2 },
+	{ id: "bike-days-month", type: "form", q: "which days did you ride this month?", card: true, best: ["rides.days"], ok: ["rides.week", "rides.month"], max: 1 },
+	{ id: "bike-how-far", type: "single", q: "how far have you biked?", card: true, best: ["rides.total"], ok: [], max: 1, figure: true },
 ];
 
 /** A shown block's id as the cases name it: without a repeat's ".2". */

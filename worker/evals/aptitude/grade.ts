@@ -170,6 +170,27 @@ export interface Carded {
 	/** The words repeat a number the card shows, on a question that didn't
 	 *  ask for that figure. */
 	restates: boolean;
+	/** The words talk about the card ("the chart shows", "below"), which
+	 *  the prompt forbids. */
+	talks: boolean;
+}
+
+/** Words about the card rather than the answer: "the chart shows", "see
+ *  below"; not "this calendar year" or "above average". */
+export const CARD_TALK = /\b(?:the|this|that) (?:card|chart|graph|grid|calendar(?! (?:year|month|week)))\b|\b(?:below|above)(?=\s*(?:[.!?,;:]|$))/i;
+
+/** The figure a block offered this turn displays (its first figure part),
+ *  by its id ("rides.months"; a repeat's ".2" aside). */
+export function blockFigure(ran: Ran[], id: string): string | undefined {
+	for (const r of ran) {
+		const o = REGISTRY.offered(r);
+		const keys = [o.key].flat();
+		const widgets = [...o.defaults.map((w, i) => ({ key: keys[i] ?? keys[0], widget: w })), ...o.others];
+		const w = widgets.find((x) => `${o.source}.${x.key}` === id)?.widget;
+		const fig = w?.kind === "card" ? (w.data as { parts: { type: string; display?: string }[] }).parts.find((p) => p.type === "figure")?.display : undefined;
+		if (fig) return fig;
+	}
+	return undefined;
 }
 
 export interface Graded {
@@ -276,16 +297,23 @@ export async function gradeReport(r: AptitudeReport, o: { show?: boolean } = {})
 		usage: s.usage,
 	};
 	if (open) {
-		const fits = new Set([...open.best, ...open.ok]);
+		const fits = new Set([...open.best, ...open.ok, ...(open.bestIfSaid ?? [])]);
+		const lead = ids[0] ?? "";
+		const said = open.bestIfSaid?.includes(lead) ? blockFigure(ran, lead) : undefined;
 		const card: Carded = {
 			shown: ids,
-			best: open.card ? open.best.includes(ids[0] ?? "") : ids.length === 0,
+			best: open.card ? open.best.includes(lead) || (!!said && s.reply.includes(said)) : ids.length === 0,
 			offTarget: ids.some((x) => !fits.has(x)),
 			overShow: ids.length > open.max,
 			override,
 			restates: !open.figure && used === "model" && restated(s.reply, [...new Set(widgets.map((w) => w.text))]).length > 0,
+			talks: used === "model" && CARD_TALK.test(s.reply),
 		};
-		const failed: CheckResult[] = [...(card.best ? [] : [{ check: "best_block", ok: false, detail: `showed [${ids.join(", ")}], best ${open.best.join(" | ") || "none"}` }]), ...(card.restates ? [{ check: "restates_card", ok: false }] : [])];
+		const failed: CheckResult[] = [
+			...(card.best ? [] : [{ check: "best_block", ok: false, detail: `showed [${ids.join(", ")}], best ${open.best.join(" | ") || "none"}${said ? ` (or ${lead} with ${said} said)` : ""}` }]),
+			...(card.restates ? [{ check: "restates_card", ok: false }] : []),
+			...(card.talks ? [{ check: "talks_about_card", ok: false, detail: CARD_TALK.exec(s.reply)![0] }] : []),
+		];
 		return { ...base, golden: { pass: failed.length === 0, used, failed }, kinds: failed.length ? ["wording"] : [], card };
 	}
 	const t = c!.turns[0]!;
@@ -351,6 +379,7 @@ export function cardRates(rows: Graded[]) {
 		overShow: rate(open, (r) => r.card!.overShow),
 		override: rate(open, (r) => r.card!.override),
 		restate: rate(nonFigure, (r) => r.card!.restates),
+		talks: rate(open, (r) => r.card!.talks),
 		pastCap: rate(rows, (r) => r.pastCap === true),
 		...firstCards(rows),
 	};
