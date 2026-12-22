@@ -36,6 +36,7 @@ import type { Early } from "./early";
 import { followScroll } from "./follow";
 import { promptLine } from "./input";
 import { transcript } from "./transcript";
+import { prefetchCards } from "./card-layer";
 import { liveTracks } from "./live-track";
 import { FIRST_MS, moments, type Moment } from "./moments";
 import { liveMoments, type PushedMoment } from "./live-moments";
@@ -392,6 +393,8 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 		{ signal },
 	);
 	form.dataset.ready = "";
+	// The cards, once the browser is idle: in before a first answer's card.
+	prefetchCards();
 	// What was asked before the client was in, once, now its listeners are on.
 	early?.();
 	return stop;

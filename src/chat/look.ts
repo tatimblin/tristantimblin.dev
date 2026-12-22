@@ -30,7 +30,7 @@
 
 import type { AskEvent } from "@whois/chat-protocol/events";
 import type { ThemeData } from "@whois/chat-protocol/cards/theme";
-import { widgetData } from "./cards";
+import { loadCards } from "./card-layer";
 import { AFTER_PARAM, SESSION_PARAM, parseSessionId, parseSessionMessage, type SessionTurn, type SessionView, type TurnMessage } from "@whois/chat-protocol/session";
 import { sameTheme, type Theme } from "@whois/chat-protocol/theme";
 import { applyTheme, mountTheme, setEditor, showSaved, showView, themeOnPage } from "./theme-page";
@@ -257,9 +257,12 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 		leave,
 		see(e) {
 			if (e.type === "session") join(e.session);
-			else if (e.type === "widget" && e.kind === "theme" && e.v === 2 && e.status === "ready") {
-				const d = widgetData<ThemeData>(e);
-				if (d) {
+			else if (e.type === "widget" && e.kind === "theme" && e.v === 2 && e.status === "ready")
+				// Read by the card layer's schema: once it's in (at once, after
+				// the first idle moment).
+				void loadCards().then(({ widgetData }) => {
+					const d = widgetData<ThemeData>(e);
+					if (!d || signal.aborted) return;
 					// The answer's theme wins over an edit not yet kept.
 					pending = null;
 					again = false;
@@ -268,8 +271,7 @@ export function look(base: string, signal: AbortSignal, moved?: (id: string | nu
 					// the page keeps its own other half.
 					const now = themeOnPage();
 					applyTheme(d.only === "prompt" ? { ...now, prompt: d.theme.prompt } : d.only === "palette" ? { ...d.theme, prompt: now.prompt } : d.theme);
-				}
-			}
+				}, () => {});
 		},
 	};
 }

@@ -668,6 +668,13 @@
 	margin: 0;
 	overflow-wrap: anywhere;
 }
+/* A card's place, held while the card layer loads (src/chat/card-layer.ts):
+   an empty frame of about its height (card-size.ts), which the card takes. */
+.chat-page .chat-slot--held {
+	max-width: var(--chat-widget-max);
+	border: var(--border);
+	border-radius: var(--radius-box);
+}
 /* A card of mixed sources (cards/frame.ts): each block a section under its
    subhead, the card's dashed rule between them, bled to the body's edges. */
 .chat-page .chat-section {
