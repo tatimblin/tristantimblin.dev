@@ -29,6 +29,8 @@ export default defineConfig({
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? "github" : "list",
+	// tests/card-pixels.spec.ts's shots, in a baseline directory outside the repo.
+	expect: { toHaveScreenshot: { pathTemplate: `${process.env.CARD_PIXELS_DIR}/{arg}{ext}` } },
 
 	use: {
 		baseURL: `http://localhost:${PORT}`,
