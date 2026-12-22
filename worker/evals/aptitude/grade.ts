@@ -58,6 +58,9 @@ export interface Session {
 	model?: string;
 	/** Seconds from the question to the last message. */
 	seconds?: number;
+	/** Seconds from the question to the first data tool's result: when the
+	 *  Worker would draw the first card. */
+	firstCard?: number;
 	/** API usage summed over the session's steps. */
 	usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
 	/** Built-in or foreign tools the model reached for (harness leaks). */
@@ -86,6 +89,9 @@ export function readSession(path: string): Session {
 	// several lines, one message id), and the results that were errors.
 	const replies: { id?: string; blocks: Block[] }[] = [];
 	const errors = new Set<string>();
+	/** The data tools' calls, and when the first's result came back. */
+	const data = new Set<string>();
+	let firstResult: string | undefined;
 	for (const l of lines) {
 		const content = l.message?.content;
 		if (l.type === "assistant" && Array.isArray(content)) {
@@ -103,8 +109,10 @@ export function readSession(path: string): Session {
 			const r = replies.at(-1);
 			if (r && mid && r.id === mid) r.blocks.push(...content);
 			else replies.push({ id: mid, blocks: [...content] });
+			for (const b of content) if (b.type === "tool_use" && b.id && b.name?.startsWith(PREFIX) && ![SHOW_TOOL.name, "decline"].includes(b.name.slice(PREFIX.length))) data.add(b.id);
 		} else if (l.type === "user" && Array.isArray(content)) {
 			for (const b of content) if (b.type === "tool_result" && b.is_error && b.tool_use_id) errors.add(b.tool_use_id);
+			if (firstResult === undefined && content.some((b) => b.type === "tool_result" && !b.is_error && data.has(b.tool_use_id ?? ""))) firstResult = l.timestamp;
 		}
 	}
 	const calls: Session["calls"] = [];
@@ -143,7 +151,8 @@ export function readSession(path: string): Session {
 	}
 	const t0 = first?.timestamp ? Date.parse(first.timestamp) : NaN;
 	const seconds = last && !Number.isNaN(t0) ? (Date.parse(last) - t0) / 1000 : undefined;
-	return { today, calls, rounds, pastCap, reply: reply.join(" "), ...(model ? { model } : {}), ...(seconds !== undefined ? { seconds } : {}), usage, foreign };
+	const firstCard = firstResult && !Number.isNaN(t0) ? (Date.parse(firstResult) - t0) / 1000 : undefined;
+	return { today, calls, rounds, pastCap, reply: reply.join(" "), ...(model ? { model } : {}), ...(seconds !== undefined ? { seconds } : {}), ...(firstCard !== undefined ? { firstCard } : {}), usage, foreign };
 }
 
 /** Why a case failed, in a few words. */
@@ -177,6 +186,7 @@ export interface Graded {
 	reply: string;
 	model?: string;
 	seconds?: number;
+	firstCard?: number;
 	usage?: Session["usage"];
 }
 
@@ -268,6 +278,7 @@ export async function gradeReport(r: AptitudeReport, o: { show?: boolean } = {})
 		pastCap: s.pastCap,
 		...(s.model ? { model: s.model } : {}),
 		...(s.seconds !== undefined ? { seconds: s.seconds } : {}),
+		...(s.firstCard !== undefined ? { firstCard: s.firstCard } : {}),
 		usage: s.usage,
 	};
 	if (open) {
@@ -323,6 +334,14 @@ export function table(rows: Graded[]): string[] {
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 const mean = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : undefined);
 
+/** The seconds to the first card (the first data tool's result), median
+ *  and 90th percentile, over the runs that drew one. */
+function firstCards(rows: Graded[]) {
+	const xs = rows.flatMap((r) => (r.firstCard !== undefined ? [r.firstCard] : [])).sort((a, b) => a - b);
+	const at = (p: number) => (xs.length ? xs[Math.min(xs.length - 1, Math.floor((p / 100) * xs.length))] : undefined);
+	return { firstCardMedian: at(50), firstCardP90: at(90) };
+}
+
 /** The card metrics: over the open questions, the share whose card leads
  *  with the best block, is off-target, over-shows, was overridden, and
  *  whose words restate it (of those that don't ask a figure); over every
@@ -339,6 +358,7 @@ export function cardRates(rows: Graded[]) {
 		override: rate(open, (r) => r.card!.override),
 		restate: rate(nonFigure, (r) => r.card!.restates),
 		pastCap: rate(rows, (r) => r.pastCap === true),
+		...firstCards(rows),
 	};
 }
 
