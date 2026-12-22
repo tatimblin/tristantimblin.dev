@@ -41,10 +41,8 @@ export function blocks() {
 			if (e.type === "error" || !("id" in e)) return { op: "add", event: e };
 			const prev = byId.get(e.id);
 			if (e.type === "remove") {
-				if (!prev) return { op: "skip", event: e };
 				byId.delete(e.id);
-				texts.delete(e.id);
-				return { op: "remove", prev };
+				return prev ? { op: "remove", prev } : { op: "skip", event: e };
 			}
 			if (!prev) {
 				byId.set(e.id, e);

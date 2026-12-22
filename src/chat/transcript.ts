@@ -150,13 +150,8 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 		async function draw(event: AskEvent, { instant = false }: { instant?: boolean } = {}) {
 			const change = view.apply(cleanEvent(event));
 			if (change.op === "skip") return;
-			if (change.op === "remove") {
-				// A default card the model's show replaced.
-				const id = (change.prev as { id: string }).id;
-				nodes.get(id)?.remove();
-				nodes.delete(id);
-				return changed();
-			}
+			// A default card the model's show replaced.
+			if (change.op === "remove") return nodes.get((change.prev as WidgetEvent).id)?.remove();
 			if (change.op === "append") {
 				const p = nodes.get(change.block.id);
 				if (!p) return;

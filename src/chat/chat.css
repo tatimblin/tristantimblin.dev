@@ -660,9 +660,22 @@
 	--voice-figure-size: var(--font-size-5);
 }
 .chat-page .chat-widget {
+	--chat-body-pad: var(--space-4);
 	max-width: var(--chat-widget-max);
 	margin: 0;
 	overflow-wrap: anywhere;
+}
+/* A card of mixed sources (cards/frame.ts): each block a section under its
+   subhead, the card's dashed rule between them, bled to the body's edges. */
+.chat-page .chat-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.chat-page .chat-section + .chat-section {
+	border-block-start: var(--border);
+	margin-inline: calc(-1 * var(--chat-body-pad));
+	padding: var(--space-3) var(--chat-body-pad) 0;
 }
 /* The theme card (cards/theme.ts): a token sheet. One grid for the rows,
    each row on it (subgrid): its swatch, its token's name, its value, its
@@ -1240,9 +1253,10 @@
 @media (max-width: 639px) {
 	.chat-page .chat-widget {
 		--card-header-pad: var(--space-3);
+		--chat-body-pad: var(--space-3);
 	}
 	.chat-page .chat-widget .ds-card-body {
-		padding-inline: var(--space-3);
+		padding-inline: var(--chat-body-pad);
 	}
 	.chat-page .chat-entries {
 		column-gap: var(--space-2);

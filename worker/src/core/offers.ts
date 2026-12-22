@@ -79,10 +79,11 @@ export function compose(bs: Pick<Block, "source" | "label" | "widget">[]): Widge
 	if (bs.length === 1) return bs[0]!.widget;
 	const frames = bs.map((b) => frameOf(b.widget));
 	const names = new Set(frames.map((f) => f.name));
+	const mixed = new Set(bs.map((b) => b.source)).size > 1;
 	return card.make({
 		...(names.size === 1 && frames[0]!.name ? { name: frames[0]!.name } : {}),
 		title: [...new Set(frames.map((f) => f.title.split(" · ")[0]!))].join(" + "),
-		parts: bs.flatMap((b) => frameOf(b.widget).parts.map((p) => ({ ...p, source: p.source ?? b.source, label: p.label ?? b.label }))),
+		parts: bs.flatMap((b) => frameOf(b.widget).parts.map((p) => ({ ...p, source: p.source ?? b.source, ...(mixed ? { label: p.label ?? b.label } : {}) }))),
 	});
 }
 
