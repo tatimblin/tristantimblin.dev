@@ -83,9 +83,12 @@ export const tallyFigures = (d: Pick<TallyData, "target" | "compare" | "items">)
 	...(d.items ?? []),
 ];
 
-/** The line under the figures: the window, after the metric when the unit
- *  doesn't say it. */
-export const tallyWindow = (d: Pick<TallyData, "metric" | "unit" | "window" | "exact">) => [metricAfter(d), windowLine(d)].filter(Boolean).join(" · ");
+/** The line under the figures: the window, after the metric when there is
+ *  one to say: "commits · Nov 18 – Dec 17, rolling". */
+export const windowWords = (metric: string | undefined, d: Pick<TallyData, "window" | "exact">) => [metric, windowLine(d)].filter(Boolean).join(" · ");
+
+/** tally@1's window line: the metric only when the unit doesn't say it. */
+export const tallyWindow = (d: Pick<TallyData, "metric" | "unit" | "window" | "exact">) => windowWords(metricAfter(d), d);
 
 export const tally = defineCard({
 	kind: "tally",

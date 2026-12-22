@@ -19,73 +19,29 @@ import type { Part } from "./index";
 type Upgrade = (data: unknown) => Frame;
 const up = <S extends z.ZodMiniType>(card: DefinedCard<S>, fn: (d: z.output<S>) => Frame): [string, Upgrade] => [card.key, fn as Upgrade];
 
-/** The frame's head: its title and styling hook. */
-const head = (d: { name?: string; title: string }) => ({ ...(d.name ? { name: d.name } : {}), title: d.title });
+/** A frame of `parts` under the kind's title, then its caption. */
+const framed = (d: { name?: string; title: string; caption?: string | string[] }, ...parts: Part[]): Frame => ({ name: d.name, title: d.title, parts, caption: d.caption });
 
-/** A figure's stats from the old kinds' { label, display }. */
-const statsOf = (s?: { label: string; display: string }[]) => (s?.length ? { stats: s.map((x) => ({ label: x.label, value: x.display })) } : {});
-
-/** A figure from a headline and stats, or nothing with neither (a series without them). */
-function heroOf(d: { headline?: { display: string; unit?: string }; stats?: { label: string; display: string }[] }): FigurePart[] {
-	if (!d.headline && !d.stats?.length) return [];
-	return [{ type: "figure", ...(d.headline ? { display: d.headline.display, ...(d.headline.unit ? { unit: d.headline.unit } : {}) } : {}), ...statsOf(d.stats) }];
-}
+/** A figure from a headline and stats ({ label, display }), or none with neither. */
+const heroOf = (d: { headline?: { display: string; unit?: string }; stats?: { label: string; display: string }[] }): FigurePart[] =>
+	d.headline || d.stats?.length ? [{ type: "figure", ...d.headline, stats: d.stats?.map((s) => ({ label: s.label, value: s.display })) }] : [];
 
 export const UPGRADE: ReadonlyMap<string, Upgrade> = new Map([
-	up(stat, (d) => ({
-		...head(d),
-		parts: [{ type: "figure", display: d.display, value: d.value, unit: d.unit, stats: d.items, href: d.href, note: d.caption }],
-	})),
-	up(tally, (d) => ({
-		...head(d),
-		parts: [
-			{
-				type: "figure",
-				display: d.display,
-				value: d.value,
-				unit: unitFor(d),
-				metric: metricAfter(d) || undefined,
-				window: d.window,
-				exact: d.exact,
-				compare: d.compare,
-				target: d.target,
-				stats: d.items,
-				href: d.href,
-			},
-		],
-		caption: d.caption,
-	})),
-	up(list, (d) => ({
-		...head(d),
-		parts: [{ type: "rows", rows: d.items.map((i) => ({ title: i.label, value: i.value, detail: i.detail, href: i.href })) }],
-		caption: d.caption,
-	})),
-	up(entries, (d) => ({
-		...head(d),
-		parts: [{ type: "rows", rows: d.rows.map(({ meta, ...r }) => ({ ...r, detail: meta })) }],
-		caption: d.caption,
-	})),
-	up(wrapped, (d) => {
-		const lines = [...wrappedLines(d), ...(d.caption ? [d.caption] : [])];
-		return {
-			...head(d),
-			parts: [
-				{ type: "figure", display: d.display, value: d.value, unit: d.unit, stats: d.items },
-				...wrappedLists(d).map((l): Part => ({ type: "rows", label: l.label, rows: l.rows.map((r) => ({ title: r.label, value: r.value, detail: r.detail })) })),
-			],
-			...(lines.length ? { caption: lines } : {}),
-		};
-	}),
-	up(series, (d) => ({ ...head(d), parts: [...heroOf(d), { type: "chart", series: d.series }], caption: d.caption })),
-	up(calendar, ({ name, title, stats, caption, ...grid }) => ({
-		...head({ name, title }),
-		parts: [{ type: "grid", ...grid }, ...heroOf({ stats })],
-		caption,
-	})),
-	up(body, ({ name, title, line, caption, ...rest }) => ({
-		...head({ name, title }),
-		parts: [{ type: "body", ...rest }, ...(line ? [{ type: "chart" as const, series: [{ label: title, points: line.points }], ends: lineEnds(line) }] : [])],
-		caption,
-	})),
-	up(track, ({ name, title, ...rest }) => ({ ...head({ name, title }), parts: [{ type: "track", ...rest }] })),
+	up(stat, ({ caption, ...d }) => framed(d, { type: "figure", display: d.display, value: d.value, unit: d.unit, href: d.href, stats: d.items, note: caption })),
+	up(tally, ({ name, title, caption, items, ...d }) => framed({ name, title, caption }, { type: "figure", ...d, unit: unitFor(d), metric: metricAfter(d) || undefined, stats: items })),
+	up(list, (d) => framed(d, { type: "rows", rows: d.items.map(({ label, ...r }) => ({ title: label, ...r })) })),
+	up(entries, (d) => framed(d, { type: "rows", rows: d.rows.map(({ meta, ...r }) => ({ ...r, detail: meta })) })),
+	up(wrapped, (d) =>
+		framed(
+			{ ...d, caption: [...wrappedLines(d), ...(d.caption ? [d.caption] : [])] },
+			{ type: "figure", display: d.display, value: d.value, unit: d.unit, stats: d.items },
+			...wrappedLists(d).map((l): Part => ({ type: "rows", label: l.label, rows: l.rows.map(({ label, ...r }) => ({ title: label, ...r })) })),
+		),
+	),
+	up(series, (d) => framed(d, ...heroOf(d), { type: "chart", series: d.series })),
+	up(calendar, (d) => framed(d, { type: "grid", columns: d.columns, rows: d.rows, legend: d.legend }, ...heroOf(d))),
+	up(body, ({ name, title, caption, line, ...d }) =>
+		framed({ name, title, caption }, { type: "body", ...d }, ...(line ? [{ type: "chart" as const, series: [{ label: title, points: line.points }], ends: lineEnds(line) }] : [])),
+	),
+	up(track, ({ name, title, ...d }) => framed({ name, title }, { type: "track", ...d })),
 ]);

@@ -2,11 +2,11 @@
 // unit, a few secondary figures, and the lines under them: the window the
 // figure covers and a note. What stat@1 and tally@1 were, and the headline
 // and stats over a chart, a grid or a body. `display` or `stats` is
-// required: a calendar's figure is its stats alone.
+// required: a calendar's figure is its stats alone. Its window line is
+// tally@1's (windowWords, ../cards/tally.ts).
 
 import * as z from "zod/mini";
 import { HttpsUrl, StatFigure, Window } from "../cards/schema";
-import { windowLine } from "../cards/tally";
 
 const Line = z.string().check(z.minLength(1));
 
@@ -38,8 +38,3 @@ export const FigurePart = z
 	.check(z.refine((p) => p.display !== undefined || !!p.stats?.length, "a figure has a headline or stats"));
 /** As built; parsed, `exact` is filled in. */
 export type FigurePart = z.input<typeof FigurePart>;
-
-/** The window's line, after the metric: "commits · Nov 18 – Dec 17, rolling"
- *  (tally@1's). Unparsed, a missing `exact` says "not exact", as tally@1's did. */
-export const figureWindow = (p: Pick<FigurePart, "metric" | "window" | "exact">) =>
-	p.window ? [p.metric, windowLine({ window: p.window, exact: !!p.exact })].filter(Boolean).join(" · ") : undefined;

@@ -11,6 +11,5 @@ import { drawPart } from "./parts";
 /** The card, a track in it as of `now` (unix ms). */
 export function frame(f: Frame, now = Date.now()): HTMLElement {
 	const beside = f.parts.some((p) => p.type === "chart" || p.type === "grid" || p.type === "body");
-	const lines = typeof f.caption === "string" ? [f.caption] : (f.caption ?? []);
-	return widgetCard(f.title, ...f.parts.flatMap((p) => drawPart(p, beside, now)), ...lines.map((l) => caption(l)));
+	return widgetCard(f.title, ...f.parts.flatMap((p) => drawPart(p, beside, now)), ...[f.caption ?? []].flat().map((l) => caption(l)));
 }

@@ -5,8 +5,8 @@
 // decides), the headline and the figures share one row, the hero.
 
 import { h, stats, type Child } from "@whois/design-system/dom";
-import { tallyFigures } from "@whois/chat-protocol/cards/tally";
-import { figureWindow, type FigurePart } from "@whois/chat-protocol/parts/figure";
+import { tallyFigures, windowWords } from "@whois/chat-protocol/cards/tally";
+import type { FigurePart } from "@whois/chat-protocol/parts/figure";
 import { caption, headline } from "./card";
 
 type Figures = readonly { label: string; value: string }[];
@@ -19,7 +19,8 @@ export function hero(display?: string, unit?: string, href?: string, figures?: F
 
 export function figurePart(p: FigurePart, beside: boolean): Child[] {
 	const figures = tallyFigures({ target: p.target, compare: p.compare, items: p.stats });
-	const window = figureWindow(p);
+	// Unparsed (the catalogue's fixtures), a missing `exact` says "not exact", as tally@1's did.
+	const window = p.window && windowWords(p.metric, { window: p.window, exact: !!p.exact });
 	const head = beside
 		? [hero(p.display, p.unit, p.href, figures)]
 		: [p.display ? headline(p.display, p.unit, p.href) : null, figures.length ? stats(figures) : null];
