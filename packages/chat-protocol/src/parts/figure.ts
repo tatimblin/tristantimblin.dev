@@ -43,9 +43,15 @@ export const FigurePart = z
 /** As built; parsed, `exact` is filled in. */
 export type FigurePart = z.input<typeof FigurePart>;
 
+/** "552.3 mi", a figure as said with its unit. */
+export const said = (h: { display: string; unit?: string }) => (h.unit ? `${h.display} ${h.unit}` : h.display);
+
+/** "rides: 125, average: 12 mph". */
+export const pairs = (xs: { label: string; value: string }[]) => xs.map((x) => `${x.label}: ${x.value}`).join(", ");
+
 /** The part's words: "552.3 mi (12.3 mi in the last 7 days). rides: 125" (stat@1's and tally@1's rule). */
 export function figureText(p: Omit<FigurePart, "type">): string {
-	let head = p.display ? (p.unit ? `${p.display} ${p.unit}` : p.display) : "";
+	let head = p.display ? said({ display: p.display, unit: p.unit }) : "";
 	if (p.metric) head += ` (${p.metric})`;
 	if (p.window) head += ` (${windowLine({ window: p.window, exact: p.exact ?? true })})`;
 	if (p.note) head += ` (${p.note})`;
@@ -53,7 +59,7 @@ export function figureText(p: Omit<FigurePart, "type">): string {
 		head,
 		p.target && `${p.target.label}: ${p.target.display}`,
 		p.compare && `${p.compare.label}: ${p.compare.display} (${deltaWords(p.compare.delta)})`,
-		p.stats?.length && p.stats.map((x) => `${x.label}: ${x.value}`).join(", "),
+		p.stats?.length && pairs(p.stats),
 	]
 		.filter(Boolean)
 		.join(". ");

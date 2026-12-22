@@ -10,17 +10,11 @@
 import { figureWords, liveLine } from "../cards/body";
 import { calendarRows, legendLine } from "../cards/calendar";
 import { seriesWords } from "../cards/series";
-import { figureText } from "./figure";
+import { figureText, pairs, said } from "./figure";
 import type { Frame } from "./frame";
 import type { Part } from "./index";
 import type { Row } from "./rows";
 import { trackWords } from "./track";
-
-/** "552.3 mi", a figure as said with its unit. */
-const said = (h: { display: string; unit?: string }) => (h.unit ? `${h.display} ${h.unit}` : h.display);
-
-/** "rides: 125, average: 12 mph". */
-const pairs = (xs: { label: string; value: string }[]) => xs.map((x) => `${x.label}: ${x.value}`).join(", ");
 
 /** "Quispe (10/10, Peruvian · Madrid): “Really impressive menu…” (https://…)";
  *  with a value, "Dec 7: 1.2 mi (2 rides)". */

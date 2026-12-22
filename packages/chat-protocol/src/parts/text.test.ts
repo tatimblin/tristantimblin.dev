@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { CARDS } from "../cards";
 import { FIXTURES, VARIANTS } from "../cards/fixtures";
+import { card, CARDS } from "../cards";
+import { noted } from "./figure";
 import { frameText } from "./text";
 import { trackCard } from "./track";
 import { UPGRADE } from "./upgrade";
@@ -69,4 +70,9 @@ test("trackCard's text is its frame's, without the frame's text for every part",
 		expect(w.text).toBe(frameText(w.data as never));
 		expect(CARDS.get("card@1")!.schema.safeParse(w.data).success).toBe(true);
 	}
+});
+
+test("noted's text is its frame's", () => {
+	const w = noted(card.make({ title: "GitHub · new release", parts: [{ type: "figure", display: "v1.2.0", unit: "chat", stats: [{ label: "language", value: "Go" }], note: "released just now" }] }), "released 2 hours ago");
+	expect(w.text).toBe(frameText(w.data as never));
 });
