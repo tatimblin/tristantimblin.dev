@@ -86,7 +86,9 @@ export function bound(transcript: Transcript, maxBytes = MAX_BYTES): Transcript 
  *  result cut short, a round's most recent calls), so a big turn never costs
  *  the conversation its earlier turns. */
 export function turnRecord(q: string, rounds: TranscriptRound[], a: string): TranscriptTurn {
-	const kept = rounds.slice(0, MAX_ROUNDS).map((r) => ({
+	// Past the cap (show's round after four of tools), the last round stays:
+	// what was on screen.
+	const kept = (rounds.length > MAX_ROUNDS ? [...rounds.slice(0, MAX_ROUNDS - 1), rounds.at(-1)!] : rounds).map((r) => ({
 		calls: r.calls.slice(-MAX_CALLS).map((c) => ({ ...c, input: Object.fromEntries(Object.entries(c.input).filter(([, v]) => v !== null)) })),
 		results: r.results.slice(-MAX_CALLS).map((x) => ({ ...x, content: cleanLine(x.content, { max: MAX_RESULT }) })),
 	}));

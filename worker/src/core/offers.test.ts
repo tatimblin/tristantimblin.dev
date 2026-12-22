@@ -98,6 +98,20 @@ describe("offerBook: show", () => {
 		expect(b.show({ ids: ["rides.week", "rides.week"] }, wid).events).toEqual([]);
 		expect(offerBook().show({ ids: ["rides.total"] }, wid).said).toStartWith("Nothing to show");
 	});
+	test("more than three ids parse; the caps take the first that fit", () => {
+		const { b, wid } = book();
+		expect(b.show({ ids: ["rides.week", "music.now", "rides.total", "x"] }, wid).said).toStartWith("Not shown: x");
+		expect(b.show({ ids: ["rides.week", "rides.total", "music.now"] }, wid).said).toBe("Shown: rides.week (figure, last 7 days); rides.total (figure, lifetime); music.now (figure, now playing)");
+	});
+	test("combined, the cards keep their caption lines", () => {
+		const b = offerBook();
+		const wid = counter();
+		const cap = (title: string, caption: string, source: string) => card.make({ title, parts: [{ type: "figure", source, display: "1" }], caption });
+		b.take(offered("rides", "a", [cap("bay wheels · a", "12 mi in all", "rides")]), wid);
+		b.take(offered("music", "b", [cap("spotify · b", "since March", "music")]), wid);
+		const w = b.show({ ids: ["music.b", "rides.a"] }, wid).events.at(-1) as { data: { caption: string[] } };
+		expect(w.data.caption).toEqual(["since March", "12 mi in all"]);
+	});
 	test("past the caps: the first that fit (two from one source)", () => {
 		const b = offerBook();
 		const wid = counter();

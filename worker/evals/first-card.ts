@@ -80,8 +80,9 @@ function budget(): BudgetNamespace {
 	return { getByName: () => ({ reserve: async (id, est) => ledger.reserve(id, est), settle: async (id, a) => ledger.settle(id, a), status: async () => ledger.status() }) };
 }
 
-/** Milliseconds from the request to its first widget event (null: none). */
-async function firstCard(q: (typeof OPEN)[number]): Promise<number | null> {
+/** Milliseconds from the request to its first widget event, and to its
+ *  last (the card the visitor ends with, after a show); null: none. */
+async function firstCard(q: (typeof OPEN)[number]): Promise<{ first: number; last: number } | null> {
 	const env: Env = { AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-stub", CHAT_SIGNING_KEY: "first-card", BUDGET: budget(), SESSION: memorySessions().ns, ...(show ? { CHAT_SHOW: "true" } : {}) };
 	const req = new Request("http://127.0.0.1/ask", { method: "POST", headers: { "content-type": "application/json", origin: "http://127.0.0.1:4321" }, body: JSON.stringify({ q: q.q }) });
 	const t0 = performance.now();
@@ -89,22 +90,29 @@ async function firstCard(q: (typeof OPEN)[number]): Promise<number | null> {
 	const reader = res.body!.getReader();
 	const dec = new TextDecoder();
 	let buf = "";
-	let at: number | null = null;
+	let first: number | null = null;
+	let last = 0;
+	let seen = 0;
 	for (;;) {
 		const { done, value } = await reader.read();
 		if (value) buf += dec.decode(value, { stream: true });
-		if (at === null && buf.includes('"type":"widget"')) at = performance.now() - t0;
+		const n = buf.split('"type":"widget"').length - 1;
+		if (n > seen) {
+			seen = n;
+			last = performance.now() - t0;
+			first ??= last;
+		}
 		if (done) break;
 	}
-	return at;
+	return first === null ? null : { first, last };
 }
 
-const times: number[] = [];
+const firsts: number[] = [];
+const lasts: number[] = [];
 for (let r = 0; r < repeat; r++)
 	for (const q of OPEN) {
-		const ms = await firstCard(q);
-		if (ms !== null) times.push(ms);
+		const t = await firstCard(q);
+		if (t) firsts.push(t.first), lasts.push(t.last);
 	}
-times.sort((a, b) => a - b);
-const pct = (p: number) => times[Math.min(times.length - 1, Math.floor((p / 100) * times.length))]!;
-console.log(JSON.stringify({ show, repeat, cards: times.length, medianMs: Math.round(pct(50) * 10) / 10, p90Ms: Math.round(pct(90) * 10) / 10 }));
+const pct = (xs: number[], p: number) => Math.round([...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor((p / 100) * xs.length))]! * 10) / 10;
+console.log(JSON.stringify({ show, repeat, cards: firsts.length, first: { medianMs: pct(firsts, 50), p90Ms: pct(firsts, 90) }, final: { medianMs: pct(lasts, 50), p90Ms: pct(lasts, 90) } }));

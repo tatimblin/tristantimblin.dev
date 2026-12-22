@@ -18,6 +18,8 @@ import type { Transcript } from "@whois/chat-protocol/transcript";
 import { fakeStream, text, use, type Step } from "../../test-support/fake-stream";
 import { rideStub, stubLive } from "../../test-support/data-stub";
 import { compact } from "../session/core";
+import { turnRecord } from "../core/transcript";
+import { dataStub } from "../../test-support/data-stub";
 
 const TODAY = "2026-12-12";
 const CSV = readFileSync(new URL("../../../src/data/bike-stats.csv", import.meta.url), "utf8");
@@ -157,6 +159,28 @@ describe("CHAT_SHOW on: show", () => {
 	test("with no tool this turn (a greeting): ignored, the words stand", async () => {
 		const { ev } = await turn("hey", [{ content: [text("Hey there."), use("show", { ids: [] }, "toolu_1")] }]);
 		expect([words(ev), cards(ev)]).toEqual(["Hey there.", []]);
+	});
+	test("first, with no words and nothing offered (a guessed id): not the end; the model is told and calls the tool", async () => {
+		const { ev, fake } = await turn("how far?", [{ content: [use("show", { ids: ["rides.total"] }, "toolu_0")] }, { content: [use("stats", RIDES, "toolu_1")] }, { content: [text("Far.")] }]);
+		expect(fake.sent).toHaveLength(3);
+		expect([words(ev), cards(ev)]).toEqual(["Far.", ["w1 bay wheels · lifetime"]]);
+	});
+	test("a lift's lately: its two cards keyed apart (lifting.lately, lifting.weeks), not .2", async () => {
+		const lifting = memoryLoader(() => "", { live: stubLive(), rpc: dataStub(TODAY) });
+		const fake = fakeStream({ content: [use("stats", { source: "lifting", metric: "workouts", by: "day" }, "toolu_1")] }, { content: [text("Steady.")] });
+		for await (const _ of ask("how's the gym?", lifting, { today: TODAY, model: claudeModel(fake.stream, () => {}, { show: true }) }));
+		const ids = resultOf(fake, 1, "toolu_1").blocks!.map((b) => b.id);
+		expect(ids.slice(0, 2)).toEqual(["lifting.lately", "lifting.weeks"]);
+	});
+	test("past four rounds (writing's extra one), the show round is the one the transcript keeps last", () => {
+		const r = (name: string) => ({ calls: [{ name, input: {} }], results: [{ content: name }] });
+		expect(turnRecord("q", [r("a"), r("b"), r("c"), r("d"), r("show")], "x").rounds.map((x) => x.calls[0]!.name)).toEqual(["a", "b", "c", "show"]);
+	});
+	test("show off mid-session: a show refused beside data tools leaves its round's data calls in history", async () => {
+		const history: Transcript = [{ q: "how far?", rounds: [{ calls: [{ name: "rides", input: { verb: "stats", metric: "miles", by: "total", period: "all_time" } }, { name: "show", input: { ids: [] } }], results: [{ content: "{}" }, { content: "x", error: true }] }], a: "Far." }];
+		const off = await turn("and?", [{ content: [text("More.")] }], { history, show: false });
+		const names = off.fake.sent[0]!.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).flatMap((b) => (b.type === "tool_use" ? [b.name] : []));
+		expect(names).toEqual(["stats"]);
 	});
 	test("after decline: ignored, the shrug", async () => {
 		const { ev } = await turn("favorite color?", [{ content: [use("decline", { reason: "not_uploaded" }, "toolu_1"), use("show", { ids: [] }, "toolu_2")] }]);

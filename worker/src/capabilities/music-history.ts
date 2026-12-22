@@ -633,7 +633,10 @@ export const musicMomentsCap = defineCapability({
 	},
 	toText: (r) => (r ? momentsText(r) : "I can't reach my listening history right now."),
 	toWidget: (r) => (r ? momentWidgets(r) : null),
-	offers: (r) => ({ key: r.kinds.length === 1 ? r.kinds[0]! : "moments" }),
+	// A card a moment it has, as momentWidgets draws them.
+	offers: ({ m, kinds }) => ({
+		key: kinds.filter((k) => (m.complete || !NEEDS_HISTORY.includes(k)) && (k === "obsession" ? !!m.obsession : k === "late_night" ? !!m.late_night : !!m[k]?.length)),
+	}),
 	suggestions: [],
 	examples: ["who did you discover this year?", "what was your longest streak this year?", "how much do you listen late at night?"],
 	// "who did you discover this year?", "… in 2025?", "what was your

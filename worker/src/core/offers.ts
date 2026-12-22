@@ -31,10 +31,11 @@ const MAX_ONE_SOURCE = 2;
 /** A frame's most parts (parts/frame.ts). */
 const MAX_PARTS = 4;
 
-/** show's input: strict and required-only; its cap is checked here, at
- *  parse (strict tool use drops maxItems). */
+/** show's input: strict and required-only. Strict tool use drops
+ *  maxItems, so up to eight parse (what a transcript round keeps) and the
+ *  caps take the first that fit. */
 export const ShowInput = z
-	.object({ ids: z.array(z.string().max(64)).max(MAX_SHOWN).describe("Block ids from this turn's tool results, in drawing order, best first; [] for no card.") })
+	.object({ ids: z.array(z.string().max(64)).max(8).describe("Block ids from this turn's tool results, in drawing order, best first; [] for no card.") })
 	.strict();
 
 /** A block as the model reads it, in a tool result's `blocks`. */
@@ -60,7 +61,8 @@ interface Block {
 /** What a call offers: its default card(s) and the others. */
 export interface Offered {
 	source: string;
-	key: string;
+	/** The defaults' keys: one, or one a card. */
+	key: string | string[];
 	label?: string;
 	defaults: Widget[];
 	others: { key: string; label: string; widget: Widget }[];
@@ -88,11 +90,15 @@ function compose(bs: Pick<Block, "source" | "label" | "widget">[]): Widget {
 	if (bs.length === 1) return bs[0]!.widget;
 	const frames = bs.map((b) => frameOf(b.widget));
 	const names = new Set(frames.map((f) => f.name));
-	const mixed = new Set(bs.map((b) => b.source)).size > 1;
+	const parts = bs.flatMap((b) => frameOf(b.widget).parts.map((p) => ({ part: { ...p, source: p.source ?? b.source }, label: b.label })));
+	// Mixed as the page and the text read it: by the parts' sources.
+	const mixed = new Set(parts.map((x) => x.part.source)).size > 1;
+	const lines = frames.flatMap((f) => [f.caption ?? []].flat());
 	return card.make({
 		...(names.size === 1 && frames[0]!.name ? { name: frames[0]!.name } : {}),
 		title: [...new Set(frames.map((f) => f.title.split(" · ")[0]!))].join(" + "),
-		parts: bs.flatMap((b) => frameOf(b.widget).parts.map((p) => ({ ...p, source: p.source ?? b.source, ...(mixed ? { label: p.label ?? b.label } : {}) }))),
+		parts: parts.map((x) => (mixed ? { ...x.part, label: x.part.label ?? x.label } : x.part)),
+		...(lines.length ? { caption: lines } : {}),
 	});
 }
 
@@ -126,12 +132,14 @@ export function offerBook() {
 		take(o: Offered, wid: () => string): { draw: { id: string; widget: Widget }[]; listed: Listed[] } {
 			const draw: { id: string; widget: Widget }[] = [];
 			const listed: Listed[] = [];
-			for (const w of o.defaults) {
+			for (const [i, w] of o.defaults.entries()) {
 				if (!isCard(w)) {
 					draw.push({ id: wid(), widget: w });
 					continue;
 				}
-				const b: Block = { id: issue(`${o.source}.${o.key}`), source: o.source, label: o.label ?? what(frameOf(w).title), widget: w, line: o.line };
+				const key = typeof o.key === "string" ? o.key : (o.key[i] ?? o.key[0] ?? "card");
+				const label = typeof o.key === "string" && o.label ? o.label : what(frameOf(w).title);
+				const b: Block = { id: issue(`${o.source}.${key}`), source: o.source, label, widget: w, line: o.line };
 				const on = onScreen();
 				const twice = on.some((x) => x.widget.text === w.text);
 				if (!twice && (!on.length || fits([...on, b]))) {

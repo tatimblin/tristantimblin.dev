@@ -246,9 +246,12 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 				break;
 			}
 			// Show, alone: the turn's last word on the card. The sentence
-			// written before it stands, and nothing comes after.
-			if (st.t.offers && uses.every((u) => u.name === SHOW_TOOL.name)) {
-				yield* release(st, buf.rest());
+			// written before it stands, and nothing comes after. Before any
+			// block is offered, with no words (a guessed id), it isn't: the
+			// model is told so, below, and goes on.
+			const tail = buf.rest();
+			if (st.t.offers && uses.every((u) => u.name === SHOW_TOOL.name) && (st.t.offers.size || st.held.length || tail)) {
+				yield* release(st, tail);
 				yield* show(st, uses[0]!);
 				break;
 			}
@@ -348,7 +351,15 @@ function start(q: string, t: Turn, opts: ConverseOptions): State {
 
 /** A conversation without its show rounds, for a turn with show off (the
  *  flag turned off within a session's day): no call to a tool it lacks. */
-const unshown = (h: Transcript): Transcript => h.map((turn) => ({ ...turn, rounds: turn.rounds.filter((r) => !r.calls.some((c) => c.name === SHOW_TOOL.name)) }));
+const unshown = (h: Transcript): Transcript =>
+	h.map((turn) => ({
+		...turn,
+		rounds: turn.rounds.flatMap((r) => {
+			const keep = r.calls.flatMap((c, i) => (c.name === SHOW_TOOL.name ? [] : [i]));
+			if (keep.length === r.calls.length) return [r];
+			return keep.length ? [{ calls: keep.map((i) => r.calls[i]!), results: keep.map((i) => r.results[i]!) }] : [];
+		}),
+	}));
 
 /** What the reply may state: every fact of every tool so far, their
  *  template sentences, the blocks they offered (show on: the model reads
@@ -495,7 +506,7 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
 		// Show beside the tools whose results it would pick from: their ids
 		// aren't known yet.
 		else if (st.t.offers && u.name === SHOW_TOOL.name)
-			answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: "show isn't used alongside other tools: their blocks aren't offered until they return, so it was ignored." });
+			answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: "show picks from blocks tools have offered this turn, after they return; it was ignored." });
 		else answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: unfit(u.name, c?.error) });
 	}
 	// Nothing the tools cover: the fixed shrug, with nothing more from

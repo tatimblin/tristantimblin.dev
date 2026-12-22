@@ -17,9 +17,10 @@
 //   `widget`, `heading` and `suggest` replace it. An id belongs to
 //   the type that used it first. (`blocks.ts` is these rules
 //   as code, for any surface.)
-// - `remove` takes what an id drew off the screen (a card the model's
-//   `show` swapped for another). A client that doesn't know it skips it
-//   and keeps the card: the old answer, still right.
+// - `remove` takes what an id drew off the screen (a default card the
+//   model's `show` replaced). A client that doesn't know it skips it and
+//   keeps that card too: beside a combined card it repeats a block, never
+//   wrong, but twice.
 // - Forward compatible: a client skips a line that isn't JSON, has a `type`
 //   it doesn't know, or doesn't fit its schema, and draws the rest. A widget
 //   whose `kind@v` it can't draw shows its `text`.

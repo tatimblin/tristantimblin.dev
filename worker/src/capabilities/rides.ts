@@ -527,6 +527,7 @@ export const bikeRides = defineCapability({
 		if (r.best) return { key: "best", label: "best days, ranked" };
 		if (viewOf(q) === "by_day") return { key: "week", label: "last 7 days, day by day", others: [{ key: "total", label: "miles, lifetime", widget: lifetimeCard(r) }] };
 		const week = { key: "week", label: "last 7 days, day by day", widget: weekCard(r) };
+		if (r.month && !r.month.known) return { key: "month", label: "miles since the log starts", others: [week] };
 		return r.month ? { key: "month", label: "miles, the month", others: [week] } : { key: "total", label: "miles, lifetime", others: [week] };
 	},
 	suggestions: [

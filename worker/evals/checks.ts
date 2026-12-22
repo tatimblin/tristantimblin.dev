@@ -383,7 +383,9 @@ const MONTH = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?$/i;
  *  date) and the bare 0 and 1 of ranks and articles. The restate eval
  *  (model.md finding 6): a heuristic, number overlap, not a reading. */
 export function restated(text: string, cards: string[]): string[] {
-	const shown = new Set(cards.join("\n").match(/\d[\d,]*(?:\.\d+)?/g)?.map((n) => n.replace(/,/g, "")) ?? []);
+	// The cards' figures, less their dates ("Dec 7", "7 December").
+	const days = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}\b|\b\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi;
+	const shown = new Set(cards.join("\n").replace(days, "").match(/\d[\d,]*(?:\.\d+)?/g)?.map((n) => n.replace(/,/g, "")) ?? []);
 	const out: string[] = [];
 	for (const m of text.matchAll(/(?<![\d/.])\d[\d,]*(?:\.\d+)?(?![\d/])/g)) {
 		const n = m[0].replace(/,/g, "").replace(/\.$/, "");

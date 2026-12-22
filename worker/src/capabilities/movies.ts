@@ -226,7 +226,7 @@ export const movies = defineCapability({
 		// Every film the answer read, one card: one booking's poster large.
 		return filmsCard(r.when === "next" ? "AMC · next" : "AMC · seen", r.films);
 	},
-	offers: (r) => ({ key: r.when }),
+	offers: (r) => ({ key: r.when === "film" ? [...(r.seen ? ["seen"] : []), "next"] : r.when }),
 	suggestions: [{ id: "movies.next", label: QUESTIONS[0]!.label, input: QUESTIONS[0]!.input }],
 	templates: [{ id: "movies.ask", parse: askedBy(QUESTIONS) }],
 	followups: () => QUESTIONS,

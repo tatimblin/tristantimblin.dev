@@ -149,11 +149,12 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  with as few figures as it can: "miles, lifetime"), and up to two
 	 *  other cards built from the same result that answer differently (a
 	 *  total, a ranking, a trend, by weekday or by hour), never the same
-	 *  numbers drawn again. Without a label, the default is labelled by its
+	 *  numbers drawn again. A result that draws several cards keys each
+	 *  (`key` a list). Without a label, the default is labelled by its
 	 *  card's title less the source's name; without the hook, its key is
 	 *  the verb ("cursive.card" for a tool of its own: "card") and nothing
 	 *  else is offered. */
-	offers?(r: Some<R>, input: z.output<I>): { key: string; label?: string; others?: { key: string; label: string; widget: Widget }[] };
+	offers?(r: Some<R>, input: z.output<I>): { key: string | string[]; label?: string; others?: { key: string; label: string; widget: Widget }[] };
 	/** What the conversation keeps of the result for later turns, when the
 	 *  whole of it is too big to (writing's articles' text): the model reads
 	 *  this in the history instead, and calls the tool again to read more. */
