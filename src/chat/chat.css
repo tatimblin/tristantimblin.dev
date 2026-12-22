@@ -1018,11 +1018,11 @@
 .chat-page .chat-entries__next {
 	color: var(--text-tertiary);
 }
-/* Rows with pictures (cards/rows.ts, the images form): a film's poster
-   in the lead's column, 40px wide, a lone row's 128px; an empty slot where
+/* Rows with pictures (cards/rows.ts, the images form): a film's poster,
+   an album's cover or an artist's photo in the lead's column, 40px wide, a lone row's 128px; an empty slot where
    a row has none, so the titles still line up. The <img> carries its size
-   and aspect ratio, so the card's height is set before it loads. The lead
-   and detail share the dim line under the title. */
+   and aspect ratio, so the card's height is set before it loads. The lead,
+   value and detail share the dim line under the title. */
 .chat-page .chat-entries--images > .chat-entries__row {
 	align-items: center;
 }

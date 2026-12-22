@@ -50,6 +50,8 @@ const MOMENTS = {
 };
 const HISTORY = { since: "2026-12-12", track: { plays: 42, first_day: "2021-03-02", last_day: "2026-12-15" }, artist: { plays: 400, first_day: "2019-01-01", rank_year: 3, year: 2026 } };
 
+const IMAGES = [{ url: "https://i.scdn.co/image/a", width: 300, height: 300 }];
+
 /** A scrobbler with the history RPC, each call recorded. */
 function fake(over: Partial<Scrobbler> = {}): Scrobbler & { calls: [string, unknown][] } {
 	const calls: [string, unknown][] = [];
@@ -109,6 +111,14 @@ describe("history tools", () => {
 		// An older scrobbler, before since: still valid.
 		const { since: _, ...older } = WRAPPED;
 		expect(Wrapped.parse(older)).toEqual(older);
+	});
+	test("art and links pass through; malformed ones are dropped, never the answer", async () => {
+		const row = { name: "Mitski", plays: 3, minutes: 9 };
+		const art = { artist_images: IMAGES, url: "https://open.spotify.com/artist/a" };
+		const top = (extra: object) => musicStats({ metric: "top", kind: "artist", period: { year: 2026 } }, ctx(fake({ stats: async () => ({ ...STATS, kind: "artist", rows: [{ ...row, ...extra }] }) })));
+		expect((await top(art)).rows).toEqual([{ ...row, ...art }]);
+		expect((await top({ artist_images: "x", album_images: [{ url: 1 }], url: 7 })).rows).toMatchObject([row]);
+		expect(JSON.parse(JSON.stringify((await top({ artist_images: "x", url: 7 })).rows))).toEqual([row]);
 	});
 	test("GET's strings become the contract's inputs", async () => {
 		const s = fake();

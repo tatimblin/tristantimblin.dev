@@ -64,8 +64,8 @@ Guidance for AI agents working in this repo.
 
 - Specs import `test` from `tests/fixtures/test.ts`, not `@playwright/test`:
   it answers the media host from two tiny local clips
-  (`tests/fixtures/media-stub.*`, the only videos in git), TMDB's image CDN
-  with `poster-stub.jpg`, and 404s `https://tatimblin.github.io/**` (embeds;
+  (`tests/fixtures/media-stub.*`, the only videos in git), TMDB's and
+  Spotify's image CDNs with `poster-stub.jpg`, and 404s `https://tatimblin.github.io/**` (embeds;
   `serveEmbed()` in `tests/fixtures/embed-route.ts` routes one to a stub).
 - `tests/chat.spec.ts` (and `chat-shared`, `chat-unasked`) run the page
   against the stub Worker (`worker/evals/stub.ts`, the AI off).

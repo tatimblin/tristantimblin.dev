@@ -43,6 +43,9 @@ export const PAGES_PATTERN = "https://tatimblin.github.io/**";
  *  a flat 20×30), so a poster loads and decodes without the suite ever
  *  reaching TMDB. */
 export const TMDB_PATTERN = "https://image.tmdb.org/**";
+/** Spotify's image CDN, where the music cards' covers and artist photos are
+ *  hotlinked from: answered with the same stub. */
+export const SPOTIFY_ART_PATTERN = "https://i.scdn.co/**";
 export const POSTER_STUB = join(import.meta.dirname, "poster-stub.jpg");
 
 const routed = new WeakSet<BrowserContext>();
@@ -61,9 +64,10 @@ export async function routeMedia(context: BrowserContext): Promise<void> {
 	await context.route(PAGES_PATTERN, (route) =>
 		route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*", "x-media-stub": "1" } }),
 	);
-	await context.route(TMDB_PATTERN, (route) =>
-		route.fulfill({ path: POSTER_STUB, contentType: "image/jpeg", headers: { "x-media-stub": "1" } }),
-	);
+	for (const pattern of [TMDB_PATTERN, SPOTIFY_ART_PATTERN])
+		await context.route(pattern, (route) =>
+			route.fulfill({ path: POSTER_STUB, contentType: "image/jpeg", headers: { "x-media-stub": "1" } }),
+		);
 	// The cursive card's bundle and agent (./cursive-route.ts).
 	await routeCursive(context);
 }

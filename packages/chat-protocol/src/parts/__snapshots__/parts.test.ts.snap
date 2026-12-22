@@ -43,3 +43,9 @@ exports[`every card@1 fixture and variant is a frame, its text pinned softballRu
 exports[`every card@1 fixture and variant is a frame, its text pinned ridesMonthsBoth 1`] = `"bay wheels · by month: miles: 552.3, rides: 125. miles: 18.4 to 26.2. rides: 4 to 6. Jan – Dec 2026"`;
 
 exports[`every card@1 fixture and variant is a frame, its text pinned topArtists 1`] = `"spotify · top artists, 2026: 01 The Shins: 612 plays; 02 Mitski: 540 plays; 03 Big Thief: 311 plays; 04 Alvvays: 164 plays; 05 Japanese Breakfast: 92 plays"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned topSongs 1`] = `"spotify · top songs · 2026: 01 New Slang: 98 plays (The Shins): (https://open.spotify.com/track/new-slang); 02 Simulation Swarm: 71 plays (Big Thief): (https://open.spotify.com/track/simulation-swarm). my listening history starts Mar 2, 2026"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned obsession 1`] = `"spotify · obsession · 2026: Nobody: 41 plays (62% of the week of Mar 9 · Mitski): (https://open.spotify.com/track/nobody)"`;
+
+exports[`every card@1 fixture and variant is a frame, its text pinned wrappedArt 1`] = `"spotify · 2026 wrapped: 41,280 min. plays: 12,904. The Shins: 612 plays (top artist): (https://open.spotify.com/artist/the-shins); New Slang: 98 plays (top song, The Shins): (https://open.spotify.com/track/new-slang); Oh, Inverted World: 240 plays (top album, The Shins): (https://open.spotify.com/album/oh-inverted-world). late nights: 18% after midnight. so far, through Dec 15"`;
