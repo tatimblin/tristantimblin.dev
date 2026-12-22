@@ -447,12 +447,14 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 			// A whole year: no caption at all (the year's figure names its days), and the card still fits card@1.
 			const whole = (await offers(LIFETIME, logOf("2025-11-22", "2026-12-12"), "2026-12-12")).months!;
 			expect(frameOf(whole).caption).toBeUndefined();
+			// Every month there: a bar each, the month so far marked.
+			expect(partOf(whole, "chart").mode).toBe("bars");
 			expect(frameOf(months!)).toMatchObject({ name: "bike", title: "bay wheels · miles by month" });
 			const chart = partOf(months!, "chart");
 			expect(chart).toMatchObject({ source: "rides", series: [{ label: "miles a month" }], ends: ["Jan 2026 · 62.0 mi", "Dec 1–12 · 24.0 mi"] });
 			expect([chart.series[0]!.points[0], chart.series[0]!.points.at(-1)]).toEqual([
 				{ x: "2026-01-01", y: 62 },
-				{ x: "2026-12-01", y: 24 },
+				{ x: "2026-12-01", y: 24, mark: "today" },
 			]);
 		});
 		test("over it, this year's miles and rides so far: not exact when a month of it has no record", async () => {
@@ -474,7 +476,9 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 			expect(points.map((p) => p.x.slice(0, 7))).toEqual(["2026-01", "2026-02", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]);
 			expect(points.every((p) => p.y > 0)).toBe(true);
 			// April's figure takes in March's riding, across the gap.
-			expect(points[2]).toEqual({ x: "2026-04-01", y: 122 });
+			expect(points[2]).toEqual({ x: "2026-04-01", y: 122, mark: "off" });
+			// Bars would close up over March: a line runs past it instead.
+			expect(partOf(months!, "chart").mode).toBeUndefined();
 			expect(frameOf(months!).caption).toEqual(["no record for Mar 2026", "Apr 2026 not exact: gaps in my log"]);
 		});
 		test("it starts where the log does, across the year's end", async () => {

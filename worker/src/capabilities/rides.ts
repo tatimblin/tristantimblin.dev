@@ -9,6 +9,7 @@ import { MAX_BEST_SPAN } from "@whois/domain/bike-rules";
 import { bikeBest, bikeMonths, bikeTotals, bikeWeek, type BestDay, type BikeBest, type BikeMonth, type BikeTotals, type BikeWeek, type WeekDay } from "../sources/bike";
 import { card } from "@whois/chat-protocol/cards";
 import type { CalendarCell } from "@whois/chat-protocol/cards/calendar";
+import type { Point } from "@whois/chat-protocol/cards/series";
 import type { FigurePart } from "@whois/chat-protocol/parts/figure";
 import type { Row } from "@whois/chat-protocol/parts/rows";
 
@@ -350,13 +351,21 @@ export function monthsCard(r: RidesResult) {
 	const window = from < 0 ? [] : last.slice(from);
 	const known = window.filter((m): m is KnownMonth => m.known);
 	if (known.length < 2) return null;
-	const points = known.map((m) => ({ x: `${m.month}-01`, y: Math.round(m.miles * 10) / 10 }));
+	// A bar a month: the month so far in the secondary ink, one whose figure
+	// isn't its month (a gap, the log's first) dim.
+	const points = known.map((m): Point => {
+		const s = monthSpan(r, m);
+		const mark = s.ongoing ? "today" : s.gapBefore || s.gapAfter || s.logStart ? "off" : undefined;
+		return { x: `${m.month}-01`, y: Math.round(m.miles * 10) / 10, ...(mark ? { mark } : {}) };
+	});
 	const name = (m: BikeMonth) => monthYear(`${m.month}-01`);
 	// An end that isn't its whole month (the log's first, the month so far, a gap) says the days it covers.
 	const end = (m: KnownMonth) => {
 		const { start, end } = monthSpan(r, m);
 		return `${start === `${m.month}-01` && end === monthEnd(m.month) ? name(m) : dayRange(start, end)} · ${miles(m.miles)} mi`;
 	};
+	// Bars stand in even slots, a month each, so a month with no record
+	// would close up unseen: then it's a line, which runs past it.
 	const missing = window.filter((m) => !m.known);
 	const inexact = known.filter((m) => {
 		const s = monthSpan(r, m);
@@ -372,7 +381,7 @@ export function monthsCard(r: RidesResult) {
 	return card.make({
 		name: "bike",
 		title: "bay wheels · miles by month",
-		parts: [...(year ? [year] : []), { type: "chart", source: "rides", series: [{ label: "miles a month", points }], ends: [end(known[0]!), end(known.at(-1)!)] }],
+		parts: [...(year ? [year] : []), { type: "chart", source: "rides", series: [{ label: "miles a month", points }], ...(missing.length ? {} : { mode: "bars" as const }), ends: [end(known[0]!), end(known.at(-1)!)] }],
 		...(caption.length ? { caption } : {}),
 	});
 }
