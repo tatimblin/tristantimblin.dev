@@ -67,6 +67,9 @@ import { addressesVisitor, fenced, MAX_REPLY, misquoted, ungrounded, unknownName
 
 /** What the model reads back for a decline, in the transcript. */
 const DECLINED = "Declined: the visitor was shown the fixed answer listing what I know.";
+/** What the model reads after a show that came before its words: the
+ *  card is drawn, and the sentence is still owed. */
+export const WRITE_NEXT = "Now write your sentence for the visitor; call no more tools.";
 
 /** Rounds of tool calls a turn may make; one more once it has run a tool
  *  that asks for it (`extraRound`: writing, quote), so a quote refused can
@@ -83,9 +86,8 @@ export const DEADLINE_MS = 20_000;
  *  page's 12s stall timer (src/chat/client.ts STALL_MS). */
 export const IDLE_MS = 8_000;
 
-/** Why the model's words stopped short (or never showed); `show`, that
- *  it ended the turn with show and no words. */
-export type Reason = "refusal" | "max_tokens" | "empty" | "too_long" | "ungrounded" | "voice" | "timeout" | "error" | "tool_cap" | "left" | "show";
+/** Why the model's words stopped short (or never showed). */
+export type Reason = "refusal" | "max_tokens" | "empty" | "too_long" | "ungrounded" | "voice" | "timeout" | "error" | "tool_cap" | "left";
 
 /** The names every reply may use: whose copy this is (the system prompt
  *  says so). */
@@ -209,7 +211,11 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 			}
 			const last = st.rounds >= st.maxRounds + (st.ran.some((r) => st.reg.extraRound(r.call.name)) ? 1 : 0);
 			const buf = sentences();
-			const final = yield* streamStep(st, step, last, buf);
+			// After the last round of tools the step may only write; with show
+			// on and blocks offered, write and show (a data tool called is
+			// the cap). After a wordless show, only write.
+			const only = st.showed === true || (last && !(st.t.offers?.size ?? 0));
+			const final = yield* streamStep(st, step, only, buf);
 			if (!final) {
 				// An API error before any tool ran or word showed (overloaded, a
 				// dropped stream): ask once more rather than "couldn't answer".
@@ -246,18 +252,23 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 				break;
 			}
 			// Show, alone: the turn's last word on the card. The sentence
-			// written before it stands, and nothing comes after. Before any
-			// block is offered, with no words (a guessed id), it isn't: the
-			// model is told so, below, and goes on.
+			// written before it stands, and nothing comes after. With no
+			// words yet, its card is drawn and the model is told to write
+			// next: every answer has words. Before any block is offered, with
+			// no words (a guessed id), it isn't applied: the model is told
+			// so, below, and goes on.
 			const tail = buf.rest();
-			if (st.t.offers && uses.every((u) => u.name === SHOW_TOOL.name) && (st.t.offers.size || st.held.length || tail)) {
+			if (st.t.offers && !st.showed && uses.every((u) => u.name === SHOW_TOOL.name) && (st.t.offers.size || st.held.length || tail)) {
 				yield* release(st, tail);
-				yield* show(st, uses[0]!);
-				break;
+				const said = yield* show(st, uses[0]!);
+				if (st.released || st.reason) break;
+				st.showed = true;
+				st.messages.push({ role: "assistant", content: content as Anthropic.Beta.BetaContentBlockParam[] }, { role: "user", content: [{ type: "tool_result", tool_use_id: uses[0]!.id, content: `${said} ${WRITE_NEXT}` }] });
+				continue;
 			}
 			// Tools come next: words held before them are dropped.
 			st.held = [];
-			if (last) {
+			if (last || st.showed) {
 				st.reason = "tool_cap";
 				break;
 			}
@@ -317,6 +328,9 @@ interface State {
 	totals: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number };
 	/** The request streaming now, if any. */
 	current?: MessageStream;
+	/** Show came before any words: its card is drawn, and the next step
+	 *  may only write. */
+	showed?: boolean;
 }
 
 /** A turn's state before its first step: the request it builds on, and its
@@ -425,7 +439,7 @@ function say(st: State, s: string): AskEvent {
  *  pass the check, and its usage logged and priced. Returns the whole
  *  message, or nothing when it stopped short (`st.reason` says why, if
  *  anything does). */
-async function* streamStep(st: State, step: number, last: boolean, buf: ReturnType<typeof sentences>): AsyncGenerator<AskEvent, Anthropic.Beta.BetaMessage | undefined> {
+async function* streamStep(st: State, step: number, only: boolean, buf: ReturnType<typeof sentences>): AsyncGenerator<AskEvent, Anthropic.Beta.BetaMessage | undefined> {
 	const { t } = st;
 	st.steps++;
 	const m = meter();
@@ -435,9 +449,6 @@ async function* streamStep(st: State, step: number, last: boolean, buf: ReturnTy
 	const hold = !st.ran.length;
 	st.held = [];
 	try {
-		// The step after the last round of tools may only write: with show on
-		// and blocks offered, write and show (a data tool called is the cap).
-		const only = last && !(st.t.offers?.size ?? 0);
 		const s = (st.current = st.stream({ ...st.base, messages: st.messages, ...(only ? { tool_choice: { type: "none" as const } } : {}) }));
 		const done = s.finalMessage();
 		done.catch(() => {});
@@ -556,19 +567,19 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
 	return true;
 }
 
-/** The model's show (CHAT_SHOW on), its turn's last step: its card in
- *  place of the defaults (core/offers.ts), or none, or, for ids this turn
- *  didn't offer or a call that doesn't parse, the defaults kept. Recorded
- *  as a round of its own, so the next turn knows what was on screen, but
- *  not counted as one. */
-function* show(st: State, u: Anthropic.Beta.BetaToolUseBlock): Generator<AskEvent> {
+/** The model's show (CHAT_SHOW on), once a turn: its card in place of
+ *  the defaults (core/offers.ts), or none, or, for ids this turn didn't
+ *  offer or a call that doesn't parse, the defaults kept. Recorded as a
+ *  round of its own, so the next turn knows what was on screen, but not
+ *  counted as one. Returns what the model reads of it. */
+function* show(st: State, u: Anthropic.Beta.BetaToolUseBlock): Generator<AskEvent, string> {
 	const { t } = st;
 	const { events, said, ok, ids } = t.offers!.show(u.input, () => t.id("w"));
 	yield* events;
 	// No card left: the template speaks, as for a turn that drew none.
 	if (events.length && !events.some((e) => e.type === "widget")) t.drew = false;
 	record(t, [{ name: SHOW_TOOL.name, input: ids ? { ids } : {} }], [{ content: said, error: !ok }]);
-	if (!st.released && !st.reason) st.reason = "show";
+	return said;
 }
 
 /** A big result before more steps (writing's posts, then quote, then
@@ -585,8 +596,9 @@ function markCache(st: State, results: Anthropic.Beta.BetaToolResultBlockParam[]
 }
 
 /** A reply the model ended with no words, after tools that all ran and
- *  drew a card: the card is the answer, with no template under it. */
-const cardOnly = (st: State) => (st.reason === "empty" || st.reason === "show") && !st.released && st.t.drew === true && st.ran.length > 0 && st.ran.every((r) => r.ok);
+ *  drew a card: the card is the answer, with no template under it. Never
+ *  after a show: it was told to write, so silence gets the template. */
+const cardOnly = (st: State) => st.reason === "empty" && !st.showed && !st.released && st.t.drew === true && st.ran.length > 0 && st.ran.every((r) => r.ok);
 
 /** The turn's `claude_reply` log line: counts and reasons, never words. */
 function replyLine(st: State): string {

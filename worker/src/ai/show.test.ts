@@ -133,10 +133,43 @@ describe("CHAT_SHOW on: show", () => {
 		expect([b.get("w1")?.type, b.get("w2")]).toEqual(["widget", undefined]);
 		expect(compact([], ev).filter((e) => e.type === "widget")).toHaveLength(1);
 	});
-	test("with no words: the card is the answer, not the template", async () => {
-		const { ev, reply } = await turn("how far?", [{ content: [use("stats", RIDES, "toolu_1")] }, { content: [use("show", { ids: ["rides.week"] }, "toolu_2")] }]);
-		expect(words(ev)).toBe("");
-		expect(reply).toMatchObject({ used: "card", reason: "show" });
+	test("before any words (production, 2026-12-22): the card swaps, then the model is asked for its sentence, which grounds on the offer's figure", async () => {
+		// "how has your riding been this year?": stats, then show(rides.months)
+		// alone, the sentence meant to follow its result. It used to end the
+		// turn with the card and no words.
+		const months = async () => {
+			const { ev } = await turn("how far?", [{ content: [use("stats", RIDES, "toolu_1")] }, { content: [use("show", { ids: ["rides.months"] }, "toolu_2")] }, { content: [text("x")] }]);
+			return (ev.find((e) => e.type === "widget" && (e.data as { title: string }).title === "bay wheels · miles by month") as { data: { parts: { display?: string }[] } }).data.parts[0]!.display!;
+		};
+		const year = await months();
+		const said = `I've ridden ${year} miles this year.`;
+		const { ev, fake, reply, kept } = await turn("how has your riding been this year?", [
+			{ content: [use("stats", RIDES, "toolu_1")] },
+			{ content: [use("show", { ids: ["rides.months"] }, "toolu_2")] },
+			{ content: [text(said)] },
+		]);
+		expect(cards(ev)).toEqual(["w1 bay wheels · lifetime", "w1 bay wheels · miles by month"]);
+		expect(words(ev)).toBe(said);
+		expect(fake.sent).toHaveLength(3);
+		expect(fake.sent[2]!.tool_choice).toEqual({ type: "none" });
+		const told = fake.sent[2]!.messages.at(-1)!.content as { tool_use_id: string; content: string }[];
+		expect(told).toEqual([{ type: "tool_result", tool_use_id: "toolu_2", content: expect.stringMatching(/^Shown: rides\.months .* Now write your sentence for the visitor; call no more tools\.$/) }]);
+		expect(reply).toMatchObject({ used: "model", sentences: 1 });
+		expect(kept!.rounds.at(-1)!.calls).toEqual([{ name: "show", input: { ids: ["rides.months"] } }]);
+		expect(kept!.a).toBe(said);
+	});
+	test("before any words, and still none after: the template, never the card alone", async () => {
+		const { ev, fake, reply } = await turn("how far?", [{ content: [use("stats", RIDES, "toolu_1")] }, { content: [use("show", { ids: ["rides.week"] }, "toolu_2")] }, { content: [] }]);
+		expect(fake.sent).toHaveLength(3);
+		expect(ev.some((e) => e.type === "text" && e.by === "template")).toBe(true);
+		expect(reply).toMatchObject({ used: "template", reason: "empty" });
+	});
+	test("before any words, then a tool instead of words: the cap and the template, no second show", async () => {
+		const { ev, fake, reply } = await turn("how far?", [{ content: [use("stats", RIDES, "toolu_1")] }, { content: [use("show", { ids: ["rides.week"] }, "toolu_2")] }, { content: [use("show", { ids: ["rides.total"] }, "toolu_3")] }]);
+		expect(fake.sent).toHaveLength(3);
+		expect(cards(ev)).toEqual(["w1 bay wheels · lifetime", "w1 bay wheels · last 7 days"]);
+		expect(ev.some((e) => e.type === "text" && e.by === "template")).toBe(true);
+		expect(reply).toMatchObject({ used: "template", reason: "tool_cap" });
 	});
 	test("show([]): no card, so the template speaks", async () => {
 		const { ev } = await turn("how far?", [{ content: [use("stats", RIDES, "toolu_1")] }, { content: [use("show", { ids: [] }, "toolu_2")] }]);
