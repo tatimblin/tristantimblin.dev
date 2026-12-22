@@ -71,6 +71,7 @@ export function figureText(p: Omit<FigurePart, "type">): string {
  *  draws it as of now: neither needs the frame's text for every part. */
 export function noted<W extends Pick<Widget, "text"> & { data?: unknown }>(w: W, note: string): W {
 	const f = w.data as Frame;
-	const p = { ...(f.parts[0] as FigurePart), note };
+	if (f.parts[0]?.type !== "figure") return w;
+	const p = { ...f.parts[0], note };
 	return { ...w, data: { ...f, parts: [p] }, text: `${f.title}: ${figureText(p)}` };
 }
