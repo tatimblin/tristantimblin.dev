@@ -55,13 +55,19 @@ const entryList = (rows: Row[]) =>
 		),
 	);
 
-/** The images form's pictures: a column of them, each the width of one
- *  card's (a lone row's large), its height from the first picture's ratio,
- *  set before it loads; the lead and detail one line under the title. */
-function imageList(rows: Row[]) {
+/** The images form's picture size, set before one loads: 40px wide (a
+ *  lone row's 128px), its height from the first picture's ratio (2:3 with
+ *  none). The catalogue's twin reads it too. */
+export function mediaSize(rows: Pick<Row, "media">[]) {
 	const width = rows.length === 1 ? 128 : 40;
 	const height = Math.round(width / (rows.find((r) => r.media)?.media!.ratio ?? 2 / 3));
-	const size = `aspect-ratio: ${width} / ${height}`;
+	return { width, height, style: `aspect-ratio: ${width} / ${height}` };
+}
+
+/** The images form: a column of pictures, an empty slot where a row has
+ *  none; the lead and detail one line under the title. */
+function imageList(rows: Row[]) {
+	const { width, height, style: size } = mediaSize(rows);
 	return h(
 		"ol",
 		{ class: `chat-entries chat-entries--images${rows.length === 1 ? " is-large" : ""}` },

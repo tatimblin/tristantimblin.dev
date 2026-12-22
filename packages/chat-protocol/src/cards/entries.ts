@@ -20,6 +20,7 @@
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import * as z from "zod/mini";
+import { rowText } from "../parts/text";
 import { defineCard } from "./define";
 import { Anchor, HttpsUrl, IsoDate, Slug, WidgetName } from "./schema";
 
@@ -57,12 +58,7 @@ export const EntriesData = z.object({
 export type EntriesData = z.infer<typeof EntriesData>;
 
 /** "Quispe (10/10, Peruvian · Madrid): “Really impressive menu…” (https://…)" */
-export const entryText = (r: EntryRow) => {
-	const about = [r.lead, r.meta].filter(Boolean).join(", ");
-	const head = `${r.title}${about ? ` (${about})` : ""}`;
-	const tail = [r.line && `“${r.line}”`, r.href && `(${r.href})`].filter(Boolean).join(" ");
-	return tail ? `${head}: ${tail}` : head;
-};
+export const entryText = ({ meta, ...r }: EntryRow) => rowText({ ...r, detail: meta });
 
 export const entries = defineCard({
 	kind: "entries",

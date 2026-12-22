@@ -5,7 +5,7 @@
 // themselves: no counts by genre or favourites, no theatre (the homepage
 // card shows none). The Data Worker answers (sources/amc.ts amcUpcoming,
 // amcRecent and amcFilm); filmCard below is the one place its films become
-// a card's. The log is his AMC visits only: a film not in it is one he
+// the data a row is made of (filmsCard makes the card). The log is his AMC visits only: a film not in it is one he
 // hasn't seen at the theater, never one he's never seen.
 
 import { askedBy, defineCapability, none, VERB_INPUT, type None, type ToolContext, type VerbCall } from "../core/capability";

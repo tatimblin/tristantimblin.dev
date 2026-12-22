@@ -66,6 +66,7 @@ import { onSite } from "../chat/format";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import { tallyFigures, tallyWindow, unitFor } from "@whois/chat-protocol/cards/tally";
 import { ART_PX, clock, position } from "../chat/cards/track";
+import { mediaSize } from "../chat/cards/rows";
 import { historyLine } from "@whois/chat-protocol/cards/track";
 import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
 import { seriesWords } from "@whois/chat-protocol/cards/series";
@@ -125,6 +126,7 @@ const twinView = (t: { kind: string; data: unknown }): any => {
 	// series@1; rows with pictures by their own (`as` names the template).
 	if (t.kind === "card@1") {
 		const [p, q] = d.parts;
+		// The movies' rows: their links are IMDb's, so a new tab (the page's rule for any off-site link).
 		if (p.type === "rows" && p.form === "images") return { as: "images", title: d.title, rows: p.rows, large: p.rows.length === 1 };
 		if (p.type === "rows") return { as: "entries@1", title: d.title, rows: p.rows.map((r: any) => ({ ...r, meta: r.detail })), caption: d.caption };
 		const headline = p.display && { display: p.display, unit: p.unit };
@@ -1511,9 +1513,7 @@ assertions:
 										{kind === "images" ? (
 											<ol class={`chat-entries chat-entries--images${d.large ? " is-large" : ""}`}>
 												{d.rows.map((r: any) => {
-													const width = d.large ? 128 : 40;
-													const height = Math.round(width / (d.rows.find((x: any) => x.media)?.media.ratio ?? 2 / 3));
-													const size = `aspect-ratio: ${width} / ${height}`;
+													const { width, height, style: size } = mediaSize(d.rows);
 													return (
 														<li class="chat-entries__row">
 															{r.media ? (

@@ -23,7 +23,7 @@ const pairs = (xs: { label: string; value: string }[]) => xs.map((x) => `${x.lab
 
 /** "Quispe (10/10, Peruvian · Madrid): “Really impressive menu…” (https://…)";
  *  with a value, "Dec 7: 1.2 mi (2 rides)". */
-function rowText(r: Row): string {
+export function rowText(r: Row): string {
 	const about = [r.lead, r.detail].filter(Boolean).join(", ");
 	const head = `${r.title}${r.value ? `: ${r.value}` : ""}${about ? ` (${about})` : ""}`;
 	const tail = [r.line && `“${r.line}”`, r.href && `(${r.href})`].filter(Boolean).join(" ");

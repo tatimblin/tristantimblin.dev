@@ -3,9 +3,8 @@
 // (./frame.ts), and the old kinds in UPGRADE (@whois/chat-protocol/parts)
 // the frame they upgrade to. Every other kind in CARDS is drawn as a
 // skeleton (./skeleton.ts), so a new kind shows on the page with no change
-// here. A kind the client doesn't know, or data
-// that doesn't fit, shows the widget's `text` instead (protocol v2's
-// fallback).
+// here. A kind the client doesn't know, or data that doesn't fit, shows
+// the widget's `text` instead (protocol v2's fallback).
 
 import { card, CARDS } from "@whois/chat-protocol/cards";
 import { widgetData, type WidgetEvent } from "@whois/chat-protocol/events";

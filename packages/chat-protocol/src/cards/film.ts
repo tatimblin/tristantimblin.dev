@@ -3,11 +3,11 @@
 // draws films as rows (card@1, `filmRow`); an old film@1 still draws, as a
 // one-row images card (../parts/upgrade.ts).
 //
-//   ╭┄ AMC · seen ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
-//   ┆ You Can See Everything         ┆   (linked to IMDb)
-//   ┆ Saturday, November 21, 2026    ┆
-//   ┆ Drama                          ┆
-//   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
+//   ╭┄ AMC · seen ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
+//   ┆ ▯▯▯▯  You Can See Everything           ┆   (the title linked to IMDb)
+//   ┆ ▯▯▯▯  Nov 21, 2026 · Drama             ┆   (the poster 128px)
+//   ┆ ▯▯▯▯                                   ┆
+//   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 
 import * as z from "zod/mini";
 import { longDate, mediumDate } from "../format";
