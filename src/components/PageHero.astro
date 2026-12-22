@@ -47,7 +47,13 @@ const { heading } = Astro.props;
 	</Grid>
 </div>
 <script>
-	import "@tristimb/dotted-grid";
+	// The halftone is defined when the browser is first idle, so its script is
+	// no part of the page's first load. Until then the element is its own
+	// stylesheet's box, at the height above, in the paper the shader paints:
+	// the same box and colour the first draw lands in, so nothing moves.
+	const define = () => void import("@tristimb/dotted-grid");
+	if (typeof requestIdleCallback === "function") requestIdleCallback(define, { timeout: 2000 });
+	else setTimeout(define, 200);
 
 	// The cards start leaving as the next page starts loading. Nothing waits on
 	// it: the swap cuts the exit off wherever it has got to, and a started exit
