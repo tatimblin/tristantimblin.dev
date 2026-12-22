@@ -252,7 +252,6 @@ function bestWidget(r: RidesResult, b: BikeBest) {
 	);
 }
 
-/** A card of rows: the best days, or the last 7. */
 /** "by_day": the last 7 days as rows, whatever the month. A night the log
  *  missed folds into the next entry ("Dec 7–8"), never a "·": that's a day
  *  off. */
@@ -283,6 +282,7 @@ function lifetimeCard(r: RidesResult) {
 	);
 }
 
+/** A card of rows: the best days, or the last 7. */
 const rowsCard = (title: string, rows: Row[], caption: string) => card.make({ name: "bike", title, parts: [{ type: "rows", source: "rides", rows }], caption });
 
 /** A card of one figure: the miles, the rides (and speed) beside them, a note under them. */

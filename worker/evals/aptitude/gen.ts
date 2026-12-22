@@ -36,7 +36,7 @@ import { fenced } from "../../src/ai/grounding";
 import { merge, observe, type CallMatch, type Expect, type GoldenCase } from "../checks";
 import { GOLDEN } from "../golden";
 import { OPEN } from "../open";
-import { evalData, pacificToday, toolDefs, type ToolDef } from "./chat";
+import { evalData, isData, pacificToday, toolDefs, type ToolDef } from "./chat";
 
 export const HERE = dirname(fileURLToPath(import.meta.url));
 export const SERVER = "chat";
@@ -229,7 +229,7 @@ export function generate(o: { today?: string; arm?: "prompt" | "tools" | "both";
 	}
 	// The open questions: a data tool called when a card should show, none
 	// when it shouldn't; which block showed is grade.ts's.
-	const data = defs.filter((d) => d.name !== "decline" && d.name !== "show").map((d) => mcp(d.name));
+	const data = defs.filter((d) => isData(d.name)).map((d) => mcp(d.name));
 	for (const c of o.open ? OPEN : []) {
 		const test = {
 			name: `open.${c.id}: ${c.type}`,

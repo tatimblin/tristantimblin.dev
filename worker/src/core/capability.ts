@@ -35,7 +35,7 @@ import { canonical } from "./transcript";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import type { Load, RpcInput, Source } from "./source";
 import type { SessionView, ViewPatch } from "@whois/chat-protocol/session";
-import { MAX_SHOWN, type Offered } from "./offers";
+import { ShowInput, type Offered } from "./offers";
 
 export type { Widget } from "@whois/chat-protocol/cards";
 
@@ -149,8 +149,9 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  with as few figures as it can: "miles, lifetime"), and up to two
 	 *  other cards built from the same result that answer differently (a
 	 *  total, a ranking, a trend, by weekday or by hour), never the same
-	 *  numbers drawn again. Without it (or without a label) the default is
-	 *  the verb ("movies.list"), labelled by its card's title, and nothing
+	 *  numbers drawn again. Without a label, the default is labelled by its
+	 *  card's title less the source's name; without the hook, its key is
+	 *  the verb ("cursive.card" for a tool of its own: "card") and nothing
 	 *  else is offered. */
 	offers?(r: Some<R>, input: z.output<I>): { key: string; label?: string; others?: { key: string; label: string; widget: Widget }[] };
 	/** What the conversation keeps of the result for later turns, when the
@@ -414,11 +415,7 @@ export const DECLINE_TOOL = {
 } as const;
 
 /** The model's override of the cards a turn drew (CHAT_SHOW on;
- *  core/offers.ts): the ids of blocks its tools offered, best first. Strict
- *  and required-only; its cap is checked at parse (strict drops maxItems). */
-export const ShowInput = z
-	.object({ ids: z.array(z.string().max(64)).max(MAX_SHOWN).describe("Block ids from this turn's tool results, in drawing order, best first; [] for no card.") })
-	.strict();
+ *  core/offers.ts): the ids of blocks its tools offered, best first. */
 export const SHOW_TOOL = {
 	name: "show",
 	description:

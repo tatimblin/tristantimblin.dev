@@ -4,7 +4,7 @@ import type { Widget } from "@whois/chat-protocol/cards";
 import { theme } from "@whois/chat-protocol/cards";
 import { FIXTURES } from "@whois/chat-protocol/cards/fixtures";
 import { checkEvent } from "@whois/chat-protocol/events";
-import { compose, offerBook, type Offered } from "./offers";
+import { offerBook, type Offered } from "./offers";
 
 const fig = (title: string, display: string, source = "rides"): Widget => card.make({ name: "x", title, parts: [{ type: "figure", source, display }] });
 const offered = (source: string, key: string, defaults: Widget[], others: Offered["others"] = [], line = "c1"): Offered => ({ source, key, defaults, others, line });
@@ -54,9 +54,14 @@ describe("offerBook: show", () => {
 		b.take(offered("music", "now", [fig("spotify · now playing", "New Slang", "music")], [], "c2"), wid);
 		return { b, wid };
 	};
+	test("one block shown is its own card, as the tool built it", () => {
+		const { b, wid } = book();
+		const { events } = b.show({ ids: ["rides.week"] }, wid);
+		expect((events[1] as { data: unknown }).data).toEqual(fig("bay wheels · last 7 days", "12").data);
+	});
 	test("another block: the other defaults off first, then the first default's card replaced in place", () => {
 		const { b, wid } = book();
-		const { events, said } = b.show(["rides.week"], wid);
+		const { events, said } = b.show({ ids: ["rides.week"] }, wid);
 		expect(events.map((e) => [e.type, "id" in e ? e.id : ""])).toEqual([
 			["remove", "w2"],
 			["widget", "w1"],
@@ -67,7 +72,7 @@ describe("offerBook: show", () => {
 	});
 	test("across sources: one card, titled by the sources' names, each part under its source and label", () => {
 		const { b, wid } = book();
-		const { events } = b.show(["music.now", "rides.total"], wid);
+		const { events } = b.show({ ids: ["music.now", "rides.total"] }, wid);
 		const w = events[1] as Extract<(typeof events)[number], { type: "widget" }>;
 		expect(w.data).toMatchObject({ title: "spotify + bay wheels", parts: [{ source: "music", label: "now playing" }, { source: "rides", label: "lifetime" }] });
 		expect(w.text).toBe("spotify + bay wheels\nmusic: New Slang\nrides: 552.3");
@@ -75,11 +80,11 @@ describe("offerBook: show", () => {
 	});
 	test("the defaults as they are: nothing to change", () => {
 		const { b, wid } = book();
-		expect(b.show(["rides.total", "music.now"], wid).events).toEqual([]);
+		expect(b.show({ ids: ["rides.total", "music.now"] }, wid).events).toEqual([]);
 	});
 	test("[] is no card: every default comes off", () => {
 		const { b, wid } = book();
-		const r = b.show([], wid);
+		const r = b.show({ ids: [] }, wid);
 		expect(r.events).toEqual([
 			{ type: "remove", id: "w1" },
 			{ type: "remove", id: "w2" },
@@ -88,19 +93,16 @@ describe("offerBook: show", () => {
 	});
 	test("an id not offered this turn (stale, made up, an earlier turn's), or one twice: the defaults stay", () => {
 		const { b, wid } = book();
-		expect(b.show(["rides.total.2"], wid)).toEqual({ events: [], said: "Not shown: rides.total.2 wasn't offered this turn, so the default card stays." });
-		expect(b.show(["rides.week", "rides.week"], wid).events).toEqual([]);
-		expect(offerBook().show(["rides.total"], wid).said).toStartWith("Nothing to show");
+		expect(b.show({ ids: ["rides.total.2"] }, wid)).toMatchObject({ events: [], ok: false, said: "Not shown: rides.total.2 wasn't offered this turn, so the default card stays." });
+		expect(b.show({ ids: ["a", "b", "c", "d"] }, wid).ok).toBe(false);
+		expect(b.show({ ids: ["rides.week", "rides.week"] }, wid).events).toEqual([]);
+		expect(offerBook().show({ ids: ["rides.total"] }, wid).said).toStartWith("Nothing to show");
 	});
 	test("past the caps: the first that fit (two from one source)", () => {
 		const b = offerBook();
 		const wid = counter();
 		b.take(offered("rides", "a", [fig("bay wheels · a", "1")], [{ key: "b", label: "b", widget: fig("bay wheels · b", "2") }, { key: "c", label: "c", widget: fig("bay wheels · c", "3") }]), wid);
-		const { said } = b.show(["rides.a", "rides.b", "rides.c"], wid);
+		const { said } = b.show({ ids: ["rides.a", "rides.b", "rides.c"] }, wid);
 		expect(said).toBe("Shown: rides.a (figure, a); rides.b (figure, b)");
-	});
-	test("compose: one block is its own card", () => {
-		const w = fig("bay wheels · lifetime", "552.3");
-		expect(compose([{ source: "rides", label: "x", widget: w }])).toBe(w);
 	});
 });

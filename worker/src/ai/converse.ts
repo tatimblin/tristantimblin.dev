@@ -54,7 +54,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { followups, lateWidget, NO_ANSWER, record, runTools, shrug, closing, templateText, type Model, type Ran, type ToolCall, type Turn } from "../core/ask";
-import { DECLINE_TOOL, DeclineInput, SHOW_TOOL, ShowInput, unfit, type Registry } from "../core/capability";
+import { DECLINE_TOOL, DeclineInput, SHOW_TOOL, unfit, type Registry } from "../core/capability";
 import { offerBook } from "../core/offers";
 import type { Transcript } from "@whois/chat-protocol/transcript";
 import type { AskEvent } from "@whois/chat-protocol/events";
@@ -247,7 +247,7 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 			}
 			// Show, alone: the turn's last word on the card. The sentence
 			// written before it stands, and nothing comes after.
-			if (st.show && uses.every((u) => u.name === SHOW_TOOL.name)) {
+			if (st.t.offers && uses.every((u) => u.name === SHOW_TOOL.name)) {
 				yield* release(st, buf.rest());
 				yield* show(st, uses[0]!);
 				break;
@@ -275,8 +275,6 @@ export async function* converse(q: string, t: Turn, opts: ConverseOptions): Asyn
 interface State {
 	t: Turn;
 	reg: Registry;
-	/** CHAT_SHOW is on (ConverseOptions). */
-	show: boolean;
 	stream: StreamMessage;
 	log: Log;
 	onCost?: (micros: number) => void;
@@ -328,14 +326,13 @@ function start(q: string, t: Turn, opts: ConverseOptions): State {
 	return {
 		t,
 		reg,
-		show,
 		stream: opts.stream,
 		log: opts.log ?? console.log,
 		onCost: opts.onCost,
 		maxRounds: opts.maxRounds ?? MAX_ROUNDS,
 		idleMs: opts.idleMs ?? IDLE_MS,
 		deadline: Date.now() + (opts.deadlineMs ?? DEADLINE_MS),
-		base: show ? request(t.today, reg, opts.model ?? MODEL, true) : request(t.today, reg, opts.model ?? MODEL),
+		base: request(t.today, reg, opts.model ?? MODEL, show),
 		messages: [...historyMessages(show ? t.history : unshown(t.history), reg.toolUse), { role: "user", content: `Today is ${t.today}.\n\n${fenced(q)}` }],
 		earlier: historySources(t.history),
 		ran: [],
@@ -497,7 +494,7 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
 		else if (u.name === DECLINE_TOOL.name) declines.push(u);
 		// Show beside the tools whose results it would pick from: their ids
 		// aren't known yet.
-		else if (st.show && u.name === SHOW_TOOL.name)
+		else if (st.t.offers && u.name === SHOW_TOOL.name)
 			answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: "show isn't used alongside other tools: their blocks aren't offered until they return, so it was ignored." });
 		else answers.set(u.id, { type: "tool_result", tool_use_id: u.id, is_error: true, content: unfit(u.name, c?.error) });
 	}
@@ -555,12 +552,11 @@ async function* runRound(st: State, content: Anthropic.Beta.BetaContentBlock[], 
  *  not counted as one. */
 function* show(st: State, u: Anthropic.Beta.BetaToolUseBlock): Generator<AskEvent> {
 	const { t } = st;
-	const p = ShowInput.safeParse(u.input);
-	const { events, said } = p.success ? t.offers!.show(p.data.ids, () => t.id("w")) : { events: [], said: `Not shown: ${unfit(SHOW_TOOL.name)}` };
+	const { events, said, ok, ids } = t.offers!.show(u.input, () => t.id("w"));
 	yield* events;
 	// No card left: the template speaks, as for a turn that drew none.
 	if (events.length && !events.some((e) => e.type === "widget")) t.drew = false;
-	record(t, [{ name: SHOW_TOOL.name, input: p.success ? { ids: p.data.ids } : {} }], [{ content: said, error: !said.startsWith("Shown") }]);
+	record(t, [{ name: SHOW_TOOL.name, input: ids ? { ids } : {} }], [{ content: said, error: !ok }]);
 	if (!st.released && !st.reason) st.reason = "show";
 }
 

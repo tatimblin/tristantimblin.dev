@@ -254,7 +254,8 @@ export async function* runTools(t: Turn, calls: ToolCall[], ran: Ran[]): AsyncGe
 		const r: Ran = { ...out, line: line.id };
 		ran.push(r);
 		yield { ...line, state: out.ok ? "done" : "error" };
-		for (const { id, widget: w } of t.offers ? offer(t, t.offers, r) : out.widgets.map((widget) => ({ id: t.id("w"), widget }))) {
+		const draws = t.offers ? offer(t, t.offers, r) : out.widgets.map((widget) => ({ id: t.id("w"), widget }));
+		for (const { id, widget: w } of draws) {
 			const { kind, v, data, text } = w;
 			t.drew = true;
 			yield { type: "widget", id, tool: line.id, kind, v, status: "ready", data, text };

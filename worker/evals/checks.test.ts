@@ -329,9 +329,4 @@ describe("restated: the words repeating the card's numbers", () => {
 		expect(restated("Since Dec 7, 2025 it's been 1 long ride, 7 December too, 99 miles.", [card, "Dec 7 2025: 99 rides"])).toEqual(["99"]);
 		expect(restated("A good year.", [card])).toEqual([]);
 	});
-	test("the check, when a case asks for it", async () => {
-		const ev: AskEvent[] = [{ type: "start", v: 2, id: "m1" }, { type: "widget", id: "w1", kind: "card", v: 1, status: "ready", data: { title: "x", parts: [{ type: "figure" }] }, text: card }, { type: "text", id: "t1", delta: "I've done 412 rides.", by: "model" }, { type: "done" }];
-		const g = grade({ view: observe(ev, TODAY), expect: { noRestate: true, grounded: false }, ran: [], earlier: [], today: TODAY, logged: "model" });
-		expect(g.checks.find((c) => c.check === "restates_card")).toEqual({ check: "restates_card", ok: false, detail: "repeats the card's 412" });
-	});
 });

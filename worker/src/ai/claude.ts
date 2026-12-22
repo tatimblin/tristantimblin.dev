@@ -86,7 +86,7 @@ const ONE_THING =
  *  override the default; a list question gets the list, and several things
  *  may share the card (model.md's wording B). */
 const BLOCKS = [
-	"The card is your answer: when a tool can return several, ask for one (limit 1), your favourite or the latest, even when the question is plural (\"any good movies?\"), unless the visitor asks for more or for a list. A question asking for a list gets the list; a question about several things may combine up to two blocks.",
+	"The card is your answer: when a tool can return several, ask for one (limit 1), your favourite or the latest, even when the question is plural (\"any good movies?\"), unless the visitor asks for more or for a list; a question about several things may combine up to two blocks.",
 	"Each tool result lists the blocks it can draw (blocks: an id, its type and a label); the one marked default is drawn as the card under your words. When a different block, a combination across tools, or no card answers the question better, call show with the ids, best first, in the same reply as your sentence.",
 ].join(" ");
 
@@ -147,7 +147,7 @@ export const grammarRefused = (why: string | undefined) => /grammar|too complex/
 /** The tool definitions: the registry's, sorted by name; the verbs and
  *  decline strict (and show, with `show`), unless the API has refused that. */
 export const tools = (today: string, reg: Registry = REGISTRY, show = false): Anthropic.Beta.BetaTool[] => {
-	const ts = (show ? reg.tools(today, true) : reg.tools(today)) as Anthropic.Beta.BetaTool[];
+	const ts = reg.tools(today, show) as Anthropic.Beta.BetaTool[];
 	return loose ? looseTools(ts) : ts;
 };
 

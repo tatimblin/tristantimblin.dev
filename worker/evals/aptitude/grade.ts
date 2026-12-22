@@ -25,13 +25,12 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 import { REGISTRY } from "../../src/capabilities";
 import type { Ran } from "../../src/core/ask";
-import { grade, merge, restated, widgetViews, type CheckResult, type TurnView, type Used } from "../checks";
+import { grade, merge, observe, restated, type CheckResult, type TurnView, type Used } from "../checks";
 import { GOLDEN } from "../golden";
 import { baseId, OPEN } from "../open";
 import { MAX_ROUNDS } from "../../src/ai/converse";
 import { SHOW_TOOL } from "../../src/core/capability";
-import type { WidgetEvent } from "@whois/chat-protocol/events";
-import { evalData, session } from "./chat";
+import { evalData, isData, session } from "./chat";
 import { SERVER } from "./gen";
 
 /** One aptitude test report (aptitude run --json). */
@@ -72,6 +71,7 @@ type Line = { type?: string; isSidechain?: boolean; timestamp?: string; message?
 
 const PREFIX = `mcp__${SERVER}__`;
 
+
 export function readSession(path: string): Session {
 	const lines = readFileSync(path, "utf8")
 		.split("\n")
@@ -90,7 +90,7 @@ export function readSession(path: string): Session {
 	const replies: { id?: string; blocks: Block[] }[] = [];
 	const errors = new Set<string>();
 	/** The data tools' calls, and when the first's result came back. */
-	const data = new Set<string>();
+	const asked = new Set<string>();
 	let firstResult: string | undefined;
 	for (const l of lines) {
 		const content = l.message?.content;
@@ -109,10 +109,10 @@ export function readSession(path: string): Session {
 			const r = replies.at(-1);
 			if (r && mid && r.id === mid) r.blocks.push(...content);
 			else replies.push({ id: mid, blocks: [...content] });
-			for (const b of content) if (b.type === "tool_use" && b.id && b.name?.startsWith(PREFIX) && ![SHOW_TOOL.name, "decline"].includes(b.name.slice(PREFIX.length))) data.add(b.id);
+			for (const b of content) if (b.type === "tool_use" && b.id && b.name?.startsWith(PREFIX) && isData(b.name.slice(PREFIX.length))) asked.add(b.id);
 		} else if (l.type === "user" && Array.isArray(content)) {
 			for (const b of content) if (b.type === "tool_result" && b.is_error && b.tool_use_id) errors.add(b.tool_use_id);
-			if (firstResult === undefined && content.some((b) => b.type === "tool_result" && !b.is_error && data.has(b.tool_use_id ?? ""))) firstResult = l.timestamp;
+			if (firstResult === undefined && content.some((b) => b.type === "tool_result" && !b.is_error && asked.has(b.tool_use_id ?? ""))) firstResult = l.timestamp;
 		}
 	}
 	const calls: Session["calls"] = [];
@@ -125,7 +125,7 @@ export function readSession(path: string): Session {
 		const ours = uses.filter((b) => b.name?.startsWith(PREFIX));
 		foreign.push(...uses.filter((b) => !b.name?.startsWith(PREFIX)).map((b) => b.name ?? "?"));
 		const name = (b: Block) => b.name!.slice(PREFIX.length);
-		const data = ours.filter((b) => name(b) !== SHOW_TOOL.name && name(b) !== "decline");
+		const data = ours.filter((b) => isData(name(b)));
 		// Show alone: the turn's end, its words the reply.
 		if (ours.length && ours.every((b) => name(b) === SHOW_TOOL.name)) {
 			const words = r.blocks.flatMap((b) => (b.type === "text" && b.text?.trim() ? [b.text.trim()] : []));
@@ -207,17 +207,6 @@ function kindsOf(failed: CheckResult[], s: Session, wantsDecline: boolean, expec
 	return [...k];
 }
 
-/** The cards a replay left on screen: each widget as it ended, less the
- *  removed. */
-function screen(events: import("@whois/chat-protocol/events").AskEvent[]): WidgetEvent[] {
-	const live = new Map<string, WidgetEvent>();
-	for (const e of events) {
-		if (e.type === "widget") live.set(e.id, e);
-		else if (e.type === "remove") live.delete(e.id);
-	}
-	return [...live.values()];
-}
-
 /** Replays a session's calls on the stub data, as the MCP server (and the
  *  Worker) ran them: a refused show isn't run. */
 async function replay(s: Session, today: string, empty: string[], show: boolean) {
@@ -232,16 +221,22 @@ async function replay(s: Session, today: string, empty: string[], show: boolean)
 		const a = await tools.call(call.name, call.input);
 		if (call.name === SHOW_TOOL.name) override = tools.events.length > before;
 		if (a.ran) ran.push(a.ran);
-		if (call.name === "decline" || call.name === SHOW_TOOL.name) continue;
+		if (!isData(call.name)) continue;
 		// Graded as the capability call it ran: now and find as their source's.
 		const u = REGISTRY.use(call.name, call.input, today);
 		const parsed = u && "call" in u ? u.call : null;
 		lines.push({ id: `c${i + 1}`, name: parsed?.name ?? call.name, args: {}, input: parsed?.input ?? null, state: a.isError ? "error" : "done" });
 	}
-	const cards = screen(tools.events);
-	// The ids on screen: show's book's, or (show off) each default's own.
-	const ids = show ? tools.offers().screen() : ran.flatMap((r) => r.widgets.filter((w) => w.kind === "card").map(() => { const o = REGISTRY.offered(r); return `${o.source}.${o.key}`; }));
-	return { d, ran, lines, cards, ids: ids.map(baseId), override };
+	// The cards as they ended, and the ids on screen: show's book's, or (show
+	// off) each default's own.
+	const widgets = observe(tools.events, today).widgets;
+	const ids = show
+		? tools.offers().screen()
+		: ran.flatMap((r) => {
+				const o = REGISTRY.offered(r);
+				return r.widgets.filter((w) => w.kind === "card").map(() => `${o.source}.${o.key}`);
+			});
+	return { d, ran, lines, widgets, ids: ids.map(baseId), override };
 }
 
 /** Grades one report against its golden case, or its open question.
@@ -254,8 +249,7 @@ export async function gradeReport(r: AptitudeReport, o: { show?: boolean } = {})
 	if (!r.session_log_path || !existsSync(r.session_log_path)) return null;
 	const s = readSession(r.session_log_path);
 	const today = s.today;
-	const { d, ran, lines, cards, ids, override } = await replay(s, today, c?.stub?.empty ?? [], o.show === true);
-	const widgets = cards.flatMap(widgetViews);
+	const { d, ran, lines, widgets, ids, override } = await replay(s, today, c?.stub?.empty ?? [], o.show === true);
 	const declined = s.calls.some((x) => x.name === "decline") && !lines.length;
 	const used: Used = declined ? "decline" : "model";
 	const view: TurnView = {
@@ -289,7 +283,7 @@ export async function gradeReport(r: AptitudeReport, o: { show?: boolean } = {})
 			offTarget: ids.some((x) => !fits.has(x)),
 			overShow: ids.length > open.max,
 			override,
-			restates: !open.figure && used === "model" && restated(s.reply, cards.map((w) => w.text)).length > 0,
+			restates: !open.figure && used === "model" && restated(s.reply, [...new Set(widgets.map((w) => w.text))]).length > 0,
 		};
 		const failed: CheckResult[] = [...(card.best ? [] : [{ check: "best_block", ok: false, detail: `showed [${ids.join(", ")}], best ${open.best.join(" | ") || "none"}` }]), ...(card.restates ? [{ check: "restates_card", ok: false }] : [])];
 		return { ...base, golden: { pass: failed.length === 0, used, failed }, kinds: failed.length ? ["wording"] : [], card };

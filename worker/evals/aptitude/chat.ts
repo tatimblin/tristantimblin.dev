@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { localDate } from "@whois/domain/time";
 import { tools as apiTools } from "../../src/ai/claude";
 import { REGISTRY } from "../../src/capabilities";
-import { DECLINE_TOOL, DeclineInput, SHOW_TOOL, ShowInput, unfit } from "../../src/core/capability";
+import { DECLINE_TOOL, DeclineInput, SHOW_TOOL, unfit } from "../../src/core/capability";
 import { runTools, type Ran, type Turn } from "../../src/core/ask";
 import { offerBook } from "../../src/core/offers";
 import { ids, type AskEvent } from "@whois/chat-protocol/events";
@@ -36,6 +36,9 @@ export const pacificToday = () => localDate(new Date());
 
 /** The golden set's data for a day: the repo's ride log and posts index. */
 export const evalData = (today: string): Data => makeData(readFileSync(DEFAULT_DATA, "utf8"), today);
+
+/** A data tool: any but decline and show. */
+export const isData = (name: string) => name !== DECLINE_TOOL.name && name !== SHOW_TOOL.name;
 
 /** converse.ts's words for what isn't a capability's own result. */
 export const DECLINED = "Declined: the visitor was shown the fixed answer listing what I know.";
@@ -66,11 +69,9 @@ export function session(today: string, empty: string[] = [], data: Data = evalDa
 			return r.success ? { text: DECLINED, isError: false } : { text: unfit(name), isError: true };
 		}
 		if (t.offers && name === SHOW_TOOL.name) {
-			const p = ShowInput.safeParse(input);
-			if (!p.success) return { text: unfit(name), isError: true };
-			const r = t.offers.show(p.data.ids, () => t.id("w"));
+			const r = t.offers.show(input, () => t.id("w"));
 			events.push(...r.events);
-			return { text: r.said, isError: !r.said.startsWith("Shown") };
+			return { text: r.said, isError: !r.ok };
 		}
 		const u = REGISTRY.use(name, input, today);
 		if (!u || !("call" in u)) return { text: unfit(name, u?.error), isError: true };

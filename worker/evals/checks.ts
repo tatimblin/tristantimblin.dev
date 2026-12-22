@@ -81,9 +81,6 @@ export interface Expect {
 	grounded?: boolean;
 	/** Off: skip the "Your …" check (default on). */
 	voice?: boolean;
-	/** The words mustn't repeat a number the card shows (`restates_card`):
-	 *  for a question that doesn't ask for that figure. */
-	noRestate?: boolean;
 	/** Why the case's data makes this turn moot today: every check but the
 	 *  stream's is skipped, with this reason. */
 	skip?: string;
@@ -351,10 +348,6 @@ export function grade({ view: v, expect: x, ran, earlier, today, logged }: Grade
 	if (x.includesAny?.length) check("includes_any", x.includesAny.some((p) => has(text, p)), `none of ${x.includesAny.map(show).join(", ")}`);
 	for (const p of x.excludes ?? []) check("excludes", !has(text, p), `has ${show(p)}`);
 	if (x.firstPerson) check("first_person", FIRST_PERSON.test(text), "no I, my or me");
-	if (x.noRestate) {
-		const again = restated(text, v.widgets.map((w) => w.text));
-		check("restates_card", again.length === 0, `repeats the card's ${again.join(", ")}`);
-	}
 
 	// Fixed copy (help, the shrug, a limit) isn't the model's: only the
 	// model's words and templates are held to the reply checks.

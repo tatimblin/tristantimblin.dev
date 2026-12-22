@@ -11,15 +11,14 @@
 //   never on the wire. Show refuses an id this turn didn't issue: a stale
 //   one, a made-up one, one from an earlier turn (offers are stripped from
 //   what history keeps: runTools keeps `remembered`).
-// - Caps, on the defaults as they draw (a fan-out's later ones aren't
-//   drawn, duplicates never are) and on what show picks: two blocks, or
-//   three when they come from different sources, and four parts in all. A
-//   default set (wrapped's figure and lists) is one block.
+// - Caps (`fits`), on the defaults as they draw (a fan-out's later ones
+//   aren't drawn, duplicates never are) and on what show picks.
 // - An override replaces the first default's card in place with the
 //   composed one, and removes the other defaults (the protocol's `remove`).
 //   Only card@1 is offered: theme@2 and topics@1 are never shown or taken
 //   off.
 
+import { z } from "zod";
 import { card } from "@whois/chat-protocol/cards/card";
 import type { Widget } from "@whois/chat-protocol/cards";
 import type { AskEvent } from "@whois/chat-protocol/events";
@@ -32,8 +31,14 @@ const MAX_ONE_SOURCE = 2;
 /** A frame's most parts (parts/frame.ts). */
 const MAX_PARTS = 4;
 
+/** show's input: strict and required-only; its cap is checked here, at
+ *  parse (strict tool use drops maxItems). */
+export const ShowInput = z
+	.object({ ids: z.array(z.string().max(64)).max(MAX_SHOWN).describe("Block ids from this turn's tool results, in drawing order, best first; [] for no card.") })
+	.strict();
+
 /** A block as the model reads it, in a tool result's `blocks`. */
-export interface Listed {
+interface Listed {
 	id: string;
 	type: string;
 	label: string;
@@ -71,14 +76,15 @@ const isCard = (w: Widget) => w.kind === "card" && w.v === 1;
 const what = (title: string) => title.split(" · ").slice(1).join(" · ") || title;
 
 /** Whether blocks fit one card: two from one source, three from several,
- *  four parts in all. */
+ *  four parts in all. A default set (wrapped's figure and lists) is one
+ *  block. */
 const fits = (bs: Pick<Block, "source" | "widget">[]) =>
 	bs.length <= (new Set(bs.map((b) => b.source)).size > 1 ? MAX_SHOWN : MAX_ONE_SOURCE) && bs.reduce((n, b) => n + partsOf(b.widget), 0) <= MAX_PARTS;
 
 /** The card for blocks shown together: one block's own card; several in
  *  one frame, each part under its source and label (the page's subheads),
  *  titled by their sources' names ("bay wheels + gym"), no numbers. */
-export function compose(bs: Pick<Block, "source" | "label" | "widget">[]): Widget {
+function compose(bs: Pick<Block, "source" | "label" | "widget">[]): Widget {
 	if (bs.length === 1) return bs[0]!.widget;
 	const frames = bs.map((b) => frameOf(b.widget));
 	const names = new Set(frames.map((f) => f.name));
@@ -111,7 +117,7 @@ export function offerBook() {
 			return blocks.length;
 		},
 		/** The ids on screen, in order: the defaults drawn, or what show put
-		 *  there (the evals' best-block grade). */
+		 *  there. For the evals' best-block grade (aptitude/grade.ts) only. */
 		screen: () => (shown ?? onScreen()).map((b) => b.id),
 		/** A call's offers, as it returns: the defaults to draw (each with the
 		 *  widget event id `wid` makes), in order, less those past the caps or
@@ -147,18 +153,22 @@ export function offerBook() {
 		 *  other defaults removed, then the first default's card replaced; a
 		 *  new card when none drew), and what the transcript keeps of it. An id
 		 *  this turn didn't offer, or a repeat, keeps the defaults; past the
-		 *  caps, the first that fit. `wid` makes a new widget id. */
-		show(ids: string[], wid: () => string): { events: AskEvent[]; said: string } {
+		 *  caps, the first that fit; an input that doesn't parse, the
+		 *  defaults. `ok`: it was shown. `wid` makes a new widget id. */
+		show(input: unknown, wid: () => string): { events: AskEvent[]; said: string; ok: boolean; ids?: string[] } {
+			const p = ShowInput.safeParse(input);
+			if (!p.success) return { events: [], said: "Not shown: that call didn't fit show's input, so the default card stays.", ok: false };
+			const { ids } = p.data;
+			const no = (said: string) => ({ events: [], said, ok: false, ids });
 			const picked = ids.map((id) => blocks.find((b) => b.id === id));
-			if (!blocks.length) return { events: [], said: "Nothing to show: no tool offered a card this turn." };
-			if (picked.some((b) => !b) || new Set(ids).size !== ids.length)
-				return { events: [], said: `Not shown: ${ids.filter((id) => !blocks.some((b) => b.id === id)).join(", ") || "an id twice"} wasn't offered this turn, so the default card stays.` };
+			if (!blocks.length) return no("Nothing to show: no tool offered a card this turn.");
+			if (picked.some((b) => !b) || new Set(ids).size !== ids.length) return no(`Not shown: ${ids.filter((id) => !blocks.some((b) => b.id === id)).join(", ") || "an id twice"} wasn't offered this turn, so the default card stays.`);
 			const chosen: Block[] = [];
 			for (const b of picked as Block[]) if (fits([...chosen, b])) chosen.push(b);
 			const on = onScreen();
 			const said = chosen.length ? `Shown: ${chosen.map((b) => `${b.id} (${typeOf(b.widget)}, ${b.label})`).join("; ")}` : "Shown: no card";
 			shown = chosen;
-			if (chosen.length === on.length && chosen.every((b, i) => b === on[i])) return { events: [], said };
+			if (chosen.length === on.length && chosen.every((b, i) => b === on[i])) return { events: [], said, ok: true, ids };
 			// The other defaults come off first, then the first is replaced: a
 			// screen between the two events (they may arrive a frame apart)
 			// shows one default, never the new card beside an old one.
@@ -170,7 +180,7 @@ export function offerBook() {
 			}
 			for (const b of on) b.drawn = undefined;
 			if (chosen.length) chosen[0]!.drawn = into;
-			return { events, said };
+			return { events, said, ok: true, ids };
 		},
 	};
 }

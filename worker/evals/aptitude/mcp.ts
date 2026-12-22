@@ -25,8 +25,8 @@ import { pacificToday, session, toolDefs, type ToolDef } from "./chat";
 const today = process.env.CHAT_TODAY || pacificToday();
 const empty = (process.env.CHAT_EMPTY ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const file = process.env.CHAT_TOOLS ? resolve(process.cwd(), process.env.CHAT_TOOLS) : null;
-const defs: ToolDef[] = file && existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as ToolDef[]) : toolDefs(today, process.env.CHAT_SHOW === "true");
 const show = process.env.CHAT_SHOW === "true";
+const defs: ToolDef[] = file && existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as ToolDef[]) : toolDefs(today, show);
 const tools = session(today, empty, undefined, show);
 
 type Id = string | number | null;

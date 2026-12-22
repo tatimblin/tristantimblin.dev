@@ -5,9 +5,9 @@
 // not a field.
 //
 // Sources mixed (the model's show, worker/src/core/offers.ts): each block
-// (its parts under one source and label, in a row) is a <section> named as
-// its subhead says, "source · label", with the card's dashed rule between
-// them.
+// (its consecutive parts of one source and label) is a <section> named,
+// by aria-label, as its subhead says, "source · label", with the card's
+// dashed rule between them.
 
 import type { Frame } from "@whois/chat-protocol/parts/frame";
 import type { Part } from "@whois/chat-protocol/parts";
