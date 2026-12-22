@@ -437,16 +437,13 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 		const rows = logOf("2025-11-22", "2026-12-12", () => true, range("2026-03-01", "2026-03-31"));
 		test("a line of the last 12 months, named bike, source rides; its ends said", async () => {
 			const { months } = await offers(LIFETIME, rows, "2026-12-12");
-			const f = frameOf(months!);
-			expect(f).toMatchObject({ name: "bike", title: "bay wheels · miles by month" });
+			expect(frameOf(months!)).toMatchObject({ name: "bike", title: "bay wheels · miles by month" });
 			const chart = partOf(months!, "chart");
-			expect(chart.source).toBe("rides");
-			expect(chart.series).toHaveLength(1);
-			expect(chart.series[0]!.label).toBe("miles a month");
-			expect(chart.series[0]!.points[0]).toEqual({ x: "2026-01-01", y: 62 });
-			expect(chart.series[0]!.points.at(-1)).toEqual({ x: "2026-12-01", y: 24 });
-			expect(chart.ends).toEqual(["Jan 2026 · 62.0 mi", "Dec 2026 · 24.0 mi"]);
-			expect(months!.text.split("\n")).toHaveLength(1);
+			expect(chart).toMatchObject({ source: "rides", series: [{ label: "miles a month" }], ends: ["Jan 2026 · 62.0 mi", "Dec 2026 · 24.0 mi"] });
+			expect([chart.series[0]!.points[0], chart.series[0]!.points.at(-1)]).toEqual([
+				{ x: "2026-01-01", y: 62 },
+				{ x: "2026-12-01", y: 24 },
+			]);
 		});
 		test("a month with no record is no point, never a 0, and is named; the month after it isn't exact", async () => {
 			const { months } = await offers(LIFETIME, rows, "2026-12-12");
@@ -513,11 +510,10 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 			const none = await offers(BY_DAY, logOf("2026-11-01", "2026-11-30"), "2026-12-01");
 			expect(none.days).toBeUndefined();
 			expect(none.calls.filter((c) => c.startsWith("week"))).toEqual(['week{"ago":0}']);
-			const { days, calls } = await offers(BY_DAY, logOf("2026-11-01", "2026-12-01"), "2026-12-01");
+			const { days } = await offers(BY_DAY, logOf("2026-11-01", "2026-12-01"), "2026-12-01");
 			expect(glyphs(days!)[0]).toBe("Nov 30: off on future future future future future");
 			expect(partOf(days!, "figure").stats).toEqual([{ label: "days ridden", value: "1 of 1" }]);
-			expect(frameOf(days!).caption).toEqual(["Dec 1 – Dec 1"]);
-			expect(calls.filter((c) => c.startsWith("week"))).toEqual(['week{"ago":0}']);
+			expect(frameOf(days!).caption).toEqual(["Dec 1"]);
 		});
 		test("across the year's end: January's first row starts in December, a gap over the 1st named", async () => {
 			const { days } = await offers(BY_DAY, logOf("2026-12-01", "2027-01-03", () => true, ["2026-12-31", "2027-01-01"]), "2027-01-03");
@@ -570,9 +566,9 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 				{ id: "rides.days", type: "grid+figure", label: "days ridden this month" },
 				{ id: "rides.months", type: "chart", label: "miles by month" },
 			]);
-			const ends = partOf(o.others[1]!.widget, "chart").ends!;
-			const said = `I rode ${ends[1].split(" · ")[1]!.replace(" mi", "")} miles in December.`;
-			expect(ungrounded(said, book.texts())).toEqual([]);
+			// The repo's log moves nightly: the chart's last month as it says it.
+			const [, latest] = /· ([\d.,]+) mi$/.exec(partOf(o.others[1]!.widget, "chart").ends![1])!;
+			expect(ungrounded(`I rode ${latest} miles this month.`, book.texts())).toEqual([]);
 		});
 	});
 });

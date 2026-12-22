@@ -23,7 +23,7 @@ import type { CalendarCell } from "@whois/chat-protocol/cards/calendar";
 import type { Frame } from "@whois/chat-protocol/parts/frame";
 import { askedBy, defineCapability, none, VERB_INPUT, type None, type ToolContext, type VerbCall } from "../core/capability";
 import { addDays, daysBetween, mondayOf, periodRange, type Period as Shared } from "@whois/domain/time";
-import { count, mediumDate, shortDate } from "@whois/chat-protocol/format";
+import { count, dates, shortDate } from "@whois/chat-protocol/format";
 import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStreaks } from "../sources/github";
 import { compared, countFacts, countModel, countText, countWidget, soFar, weekWords, type Counted, type Say } from "./counts";
 
@@ -142,9 +142,6 @@ async function code(measure: Measure, period: Period, ctx: ToolContext): Promise
 type ViewResult = { view: Exclude<View, "count">; card: Frame; text: string; model: unknown; facts: (string | number)[] };
 type Result = CountResult | ViewResult | (None & { view: Exclude<View, "count"> });
 
-/** "Nov 23 – Dec 20"; with the years when it runs across one: "Dec 19, 2025 – Dec 17, 2026". */
-const dates = (from: string, to: string) =>
-	from === to ? shortDate(from) : from.slice(0, 4) === to.slice(0, 4) ? `${shortDate(from)} – ${shortDate(to)}` : `${mediumDate(from)} – ${mediumDate(to)}`;
 /** "last year", "last 2 weeks", "last week". */
 const windowWords = (weeks: number) => (weeks === 52 ? "last year" : weeks === 1 ? "last week" : `last ${weeks} weeks`);
 const plural = (n: number, one: string, other: string) => `${count(n)} ${n === 1 ? one : other}`;
