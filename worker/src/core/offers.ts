@@ -66,6 +66,9 @@ const frameOf = (w: Widget) => w.data as Frame;
 const partsOf = (w: Widget) => frameOf(w).parts.length;
 const typeOf = (w: Widget) => frameOf(w).parts.map((p) => p.type).join("+");
 const isCard = (w: Widget) => w.kind === "card" && w.v === 1;
+/** A card's title less the source's name: "now playing" of "spotify · now
+ *  playing", a default's label when its capability gives none. */
+const what = (title: string) => title.split(" · ").slice(1).join(" · ") || title;
 
 /** Whether blocks fit one card: two from one source, three from several,
  *  four parts in all. */
@@ -122,7 +125,7 @@ export function offerBook() {
 					draw.push({ id: wid(), widget: w });
 					continue;
 				}
-				const b: Block = { id: issue(`${o.source}.${o.key}`), source: o.source, label: o.label ?? frameOf(w).title, widget: w, line: o.line };
+				const b: Block = { id: issue(`${o.source}.${o.key}`), source: o.source, label: o.label ?? what(frameOf(w).title), widget: w, line: o.line };
 				const on = onScreen();
 				const twice = on.some((x) => x.widget.text === w.text);
 				if (!twice && (!on.length || fits([...on, b]))) {
@@ -141,8 +144,8 @@ export function offerBook() {
 			return { draw, listed };
 		},
 		/** The model's show: the events that put its card on screen (the
-		 *  first default's card replaced, the other defaults removed; a new
-		 *  card when none drew), and what the transcript keeps of it. An id
+		 *  other defaults removed, then the first default's card replaced; a
+		 *  new card when none drew), and what the transcript keeps of it. An id
 		 *  this turn didn't offer, or a repeat, keeps the defaults; past the
 		 *  caps, the first that fit. `wid` makes a new widget id. */
 		show(ids: string[], wid: () => string): { events: AskEvent[]; said: string } {
@@ -156,17 +159,16 @@ export function offerBook() {
 			const said = chosen.length ? `Shown: ${chosen.map((b) => `${b.id} (${typeOf(b.widget)}, ${b.label})`).join("; ")}` : "Shown: no card";
 			shown = chosen;
 			if (chosen.length === on.length && chosen.every((b, i) => b === on[i])) return { events: [], said };
-			const events: AskEvent[] = [];
-			let into = on[0]?.drawn;
+			// The other defaults come off first, then the first is replaced: a
+			// screen between the two events (they may arrive a frame apart)
+			// shows one default, never the new card beside an old one.
+			const into = chosen.length ? (on[0]?.drawn ?? wid()) : undefined;
+			const events: AskEvent[] = on.filter((b) => b.drawn !== into).map((b) => ({ type: "remove", id: b.drawn! }));
 			if (chosen.length) {
-				into ??= wid();
 				const w = compose(chosen);
-				events.push({ type: "widget", id: into, tool: chosen[0]!.line, kind: w.kind, v: w.v, status: "ready", data: w.data, text: w.text });
+				events.push({ type: "widget", id: into!, tool: chosen[0]!.line, kind: w.kind, v: w.v, status: "ready", data: w.data, text: w.text });
 			}
-			for (const b of on) {
-				if (b.drawn !== into || !chosen.length) events.push({ type: "remove", id: b.drawn! });
-				b.drawn = undefined;
-			}
+			for (const b of on) b.drawn = undefined;
 			if (chosen.length) chosen[0]!.drawn = into;
 			return { events, said };
 		},

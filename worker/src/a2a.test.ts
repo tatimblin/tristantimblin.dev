@@ -7,6 +7,11 @@ import { memorySessions } from "../test-support/memory-session";
 import { newSessionId } from "./session/core";
 import { agentCard } from "./agent-card";
 import { REGISTRY } from "./capabilities";
+import { fakeStream, text, use } from "../test-support/fake-stream";
+import { rideStub, stubLive } from "../test-support/data-stub";
+import { Ledger } from "./budget/ledger";
+import { memoryStore } from "../test-support/memory-store";
+import type { BudgetNamespace } from "./budget/gate";
 
 const load = memoryLoader(() => "");
 const rpc = (body: unknown) => new Request("https://ask.example/a2a", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -40,6 +45,18 @@ describe("A2A", () => {
 		const card = result.parts[1]!.data as { kind: string; v: number; data: { title: string; parts: { type: string }[] }; text: string };
 		expect([card.kind, card.v, card.data.title, card.data.parts.map((p) => p.type)]).toEqual(["card", 1, "writing · latest", ["rows"]]);
 		expect(card.text).toStartWith("writing · latest: ");
+	});
+	test("show's swap: only the final card goes, one part a card, none for one removed", async () => {
+		const { ns } = memorySessions();
+		const ledger = new Ledger(memoryStore(), 2_000_000);
+		const BUDGET: BudgetNamespace = { getByName: () => ({ reserve: async (id, est) => ledger.reserve(id, est), settle: async (id, a) => ledger.settle(id, a), status: async () => ledger.status() }) };
+		const fake = fakeStream({ content: [use("stats", { source: "rides", metric: "miles", by: "total" }, "toolu_1"), use("now", { source: "music" }, "toolu_2")] }, { content: [text("A good week."), use("show", { ids: ["rides.week"] }, "toolu_3")] });
+		const env: Env = { SESSION: ns, CHAT_SIGNING_KEY: "test-key", AI_ENABLED: "true", ANTHROPIC_API_KEY: "sk-test", CHAT_SHOW: "true", BUDGET };
+		const rides = memoryLoader(() => "", { rpc: rideStub("date,rides,distance,duration\n2026-12-01,10,50.0,9000\n2026-12-11,12,61.5,11000\n"), live: stubLive() });
+		const res = await handle(send("how was your week?"), env, { load: rides, connect: () => fake.stream, log: () => {} });
+		const { result } = (await res.json()) as Result;
+		const cards = result.parts.slice(1).map((p) => (p.data as { data: { title: string } }).data.title);
+		expect([result.parts[0]!.text, cards]).toEqual(["A good week.", ["bay wheels · last 7 days"]]);
 	});
 	test("the contextId names the session: the same one carries on", async () => {
 		const { ns, records } = memorySessions();

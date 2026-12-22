@@ -19,7 +19,7 @@ describe("offerBook: ids, defaults, caps", () => {
 		const wid = counter();
 		const a = b.take(offered("rides", "total", [fig("bay wheels · lifetime", "552.3")], [{ key: "week", label: "last 7 days", widget: fig("bay wheels · last 7 days", "12") }]), wid);
 		expect(a.listed).toEqual([
-			{ id: "rides.total", type: "figure", label: "bay wheels · lifetime", default: true },
+			{ id: "rides.total", type: "figure", label: "lifetime", default: true },
 			{ id: "rides.week", type: "figure", label: "last 7 days" },
 		]);
 		expect(a.draw.map((d) => d.id)).toEqual(["w1"]);
@@ -54,24 +54,24 @@ describe("offerBook: show", () => {
 		b.take(offered("music", "now", [fig("spotify · now playing", "New Slang", "music")], [], "c2"), wid);
 		return { b, wid };
 	};
-	test("another block: replaces the first default's card in place, removes the others", () => {
+	test("another block: the other defaults off first, then the first default's card replaced in place", () => {
 		const { b, wid } = book();
 		const { events, said } = b.show(["rides.week"], wid);
 		expect(events.map((e) => [e.type, "id" in e ? e.id : ""])).toEqual([
-			["widget", "w1"],
 			["remove", "w2"],
+			["widget", "w1"],
 		]);
-		expect(events[0]).toMatchObject({ tool: "c1", text: "bay wheels · last 7 days: 12" });
+		expect(events[1]).toMatchObject({ tool: "c1", text: "bay wheels · last 7 days: 12" });
 		expect(said).toBe("Shown: rides.week (figure, last 7 days)");
 		for (const e of events) checkEvent(e);
 	});
 	test("across sources: one card, titled by the sources' names, each part under its source and label", () => {
 		const { b, wid } = book();
 		const { events } = b.show(["music.now", "rides.total"], wid);
-		const w = events[0] as Extract<(typeof events)[number], { type: "widget" }>;
-		expect(w.data).toMatchObject({ title: "spotify + bay wheels", parts: [{ source: "music", label: "spotify · now playing" }, { source: "rides", label: "bay wheels · lifetime" }] });
+		const w = events[1] as Extract<(typeof events)[number], { type: "widget" }>;
+		expect(w.data).toMatchObject({ title: "spotify + bay wheels", parts: [{ source: "music", label: "now playing" }, { source: "rides", label: "lifetime" }] });
 		expect(w.text).toBe("spotify + bay wheels\nmusic: New Slang\nrides: 552.3");
-		expect(events.slice(1)).toEqual([{ type: "remove", id: "w2" }]);
+		expect(events[0]).toEqual({ type: "remove", id: "w2" });
 	});
 	test("the defaults as they are: nothing to change", () => {
 		const { b, wid } = book();
@@ -97,7 +97,7 @@ describe("offerBook: show", () => {
 		const wid = counter();
 		b.take(offered("rides", "a", [fig("bay wheels · a", "1")], [{ key: "b", label: "b", widget: fig("bay wheels · b", "2") }, { key: "c", label: "c", widget: fig("bay wheels · c", "3") }]), wid);
 		const { said } = b.show(["rides.a", "rides.b", "rides.c"], wid);
-		expect(said).toBe("Shown: rides.a (figure, bay wheels · a); rides.b (figure, b)");
+		expect(said).toBe("Shown: rides.a (figure, a); rides.b (figure, b)");
 	});
 	test("compose: one block is its own card", () => {
 		const w = fig("bay wheels · lifetime", "552.3");

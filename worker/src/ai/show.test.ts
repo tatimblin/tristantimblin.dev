@@ -122,9 +122,9 @@ describe("CHAT_SHOW on: show", () => {
 		expect(kept!.rounds.at(-1)).toEqual({ calls: [{ name: "show", input: { ids: ["rides.week"] } }], results: [{ content: "Shown: rides.week (rows, last 7 days, day by day)" }] });
 		expect(reply).toMatchObject({ used: "model", rounds: 1 });
 	});
-	test("across tools: one card in the first default's place, the other default removed; the reducer and the replay agree", async () => {
+	test("across tools: the other default removed, then one card in the first default's place; the reducer and the replay agree", async () => {
 		const { ev } = await turn("gym or bike?", [{ content: [use("stats", RIDES, "toolu_1"), use("now", MUSIC, "toolu_2")] }, { content: [use("show", { ids: ["music.now", "rides.total"] }, "toolu_3")] }]);
-		expect(cards(ev)).toEqual(["w1 bay wheels · lifetime", "w2 spotify · now playing", "w1 spotify + bay wheels", "remove w2"]);
+		expect(cards(ev)).toEqual(["w1 bay wheels · lifetime", "w2 spotify · now playing", "remove w2", "w1 spotify + bay wheels"]);
 		const b = blocks();
 		for (const e of ev) b.apply(e);
 		expect([b.get("w1")?.type, b.get("w2")]).toEqual(["widget", undefined]);
