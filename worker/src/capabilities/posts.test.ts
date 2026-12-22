@@ -6,7 +6,7 @@ import { checkEvent, type AskEvent } from "@whois/chat-protocol/events";
 import { memoryLoader } from "../core/source";
 import type { PostEntry } from "@whois/domain/posts";
 import { postsIndex } from "../sources/posts";
-import { entries } from "@whois/chat-protocol/cards";
+import { frameOf, rowsOf } from "../../test-support/cards";
 import { unknownNames, ungrounded } from "../ai/grounding";
 import { DEMO_QUESTION, parseTagQuestion, postsText, tagQuestion } from "./posts";
 import { rideStub } from "../../test-support/data-stub";
@@ -39,7 +39,8 @@ const loader = (index: PostEntry[] | string = FIXTURE) =>
 const ctx = (index?: PostEntry[] | string) => ({ load: loader(index), today: TODAY });
 
 const run = async (input: Record<string, unknown>, index?: PostEntry[] | string) => REGISTRY.run(REGISTRY.call("posts", input, TODAY)!, ctx(index));
-const rows = (o: Awaited<ReturnType<typeof run>>) => entries.schema.parse(o.widgets[0]!.data);
+/** The card's name, title and rows (card@1, one rows part). */
+const rows = (o: Awaited<ReturnType<typeof run>>) => ({ name: frameOf(o.widgets[0]!).name, title: frameOf(o.widgets[0]!).title, rows: rowsOf(o.widgets[0]!) });
 
 describe("posts", () => {
 	test("a topic: the matches, best first, as the writing card, a row a post linking it", async () => {
@@ -170,7 +171,7 @@ describe("free questions and follow-ups", () => {
 
 	test("after a demo: the latest writing, its tag, the lifetime miles", async () => {
 		const ev = await answer("show me a demo");
-		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "entries", v: 1, data: { title: "demos · latest" } });
+		expect(ev.find((e) => e.type === "widget")).toMatchObject({ kind: "card", v: 1, data: { title: "demos · latest" } });
 		expect(await after({ kind: "demo", sort: "newest", limit: 1 })).toEqual(["what have you written lately?", "what have you written about webgl?"]);
 		// After the latest: a tag, then a demo (the latest is what ran).
 		expect(await after({ sort: "newest", limit: 3 })).toEqual(["what have you written about webgl?", "show me a demo"]);

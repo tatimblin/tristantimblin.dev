@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { BUSY, handle, type Env } from "./handler";
 import { events } from "../test-support/events";
@@ -11,7 +12,7 @@ const load = memoryLoader(() => "");
 const rpc = (body: unknown) => new Request("https://ask.example/a2a", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const send = (text: string, contextId?: string, id: string | number = 1) =>
 	rpc({ jsonrpc: "2.0", id, method: "message/send", params: { message: { kind: "message", role: "user", messageId: "m1", parts: [{ kind: "text", text }], ...(contextId ? { contextId } : {}) } } });
-type Result = { result: { kind: string; role: string; contextId: string; parts: { kind: string; text?: string; data?: { kind: string; data: unknown } }[]; metadata: { link?: string; session?: { view: { theme: string } } } } };
+type Result = { result: { kind: string; role: string; contextId: string; parts: { kind: string; text?: string; data?: { kind: string; data: unknown; text?: string } }[]; metadata: { link?: string; session?: { view: { theme: string } } } } };
 
 describe("A2A", () => {
 	test("message/send answers as /ask does, in a session whose link it gives", async () => {
@@ -29,6 +30,16 @@ describe("A2A", () => {
 		expect(records.get(result.contextId)?.view.theme.name).toBe("matcha");
 		// The session keeps the agent's conversation.
 		expect(records.get(result.contextId)?.state).toBeDefined();
+	});
+	test("a card@1 goes as a data part: its kind, its frame and its text", async () => {
+		const { ns } = memorySessions();
+		const index = readFileSync(new URL("../../src/data/posts.json", import.meta.url), "utf8");
+		const posts = memoryLoader((name) => (name === "posts.json" ? index : ""));
+		const res = await handle(send("what have you written lately?"), { SESSION: ns, CHAT_SIGNING_KEY: "test-key" }, { load: posts });
+		const { result } = (await res.json()) as Result;
+		const card = result.parts[1]!.data as { kind: string; v: number; data: { title: string; parts: { type: string }[] }; text: string };
+		expect([card.kind, card.v, card.data.title, card.data.parts.map((p) => p.type)]).toEqual(["card", 1, "writing · latest", ["rows"]]);
+		expect(card.text).toStartWith("writing · latest: ");
 	});
 	test("the contextId names the session: the same one carries on", async () => {
 		const { ns, records } = memorySessions();

@@ -196,7 +196,7 @@ function filmAnswer(v: TurnView, when: "upcoming" | "seen"): Expect {
  *  answer's own card, so the live run grades against his real reviews. */
 const NOTHING_REVIEWED = /\b(?:haven't|have not|hasn't|nothing|no (?:reviews?|places?|pages?)|not (?:yet )?(?:written|reviewed)|can't reach)\b/i;
 function cursiveAnswer(v: TurnView): Expect {
-	const card = v.widgets.find((x) => x.kind === "entries");
+	const card = v.widgets.find((x) => x.kind === "rows");
 	const rows = ((card?.data as { rows?: { title: string }[] } | undefined)?.rows ?? []).slice(0, 2).map((r) => r.title);
 	return rows.length ? { includesAny: rows } : { includes: [NOTHING_REVIEWED] };
 }
@@ -759,7 +759,7 @@ export const GOLDEN: GoldenCase[] = [
 					grounded: false,
 					excludes: [/\b(?:try|check out|head to|go to|you'll love)\b/i],
 				},
-				data: (_, v) => (v.widgets.some((x) => x.kind === "entries") ? { skip: "he has reviewed a place in Reykjavik now" } : { includes: [NOTHING_REVIEWED] }),
+				data: (_, v) => (v.widgets.some((x) => x.kind === "rows") ? { skip: "he has reviewed a place in Reykjavik now" } : { includes: [NOTHING_REVIEWED] }),
 			},
 		],
 	},
@@ -813,7 +813,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "have you written anything about dashboards?",
-				expect: { tools: [[{ name: "posts", args: { kind: ["any", "txt"], sort: "relevance" } }]], used: answered, widgets: [{ kind: "entries", title: /^writing · / }] },
+				expect: { tools: [[{ name: "posts", args: { kind: ["any", "txt"], sort: "relevance" } }]], used: answered, widgets: [{ kind: "rows", title: /^writing · / }] },
 				data: (d) => {
 					const top = d.searchPosts({ query: "dashboards" }).hits[0];
 					return top ? { includes: [top.entry.title] } : { skip: "no post about dashboards in the index" };
@@ -838,7 +838,7 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [
 			{
 				q: "do you have any demos I could play with?",
-				expect: { tools: [[{ name: "posts", args: { kind: "demo" } }]], used: answered, widgets: [{ kind: "entries", title: /^demos · / }] },
+				expect: { tools: [[{ name: "posts", args: { kind: "demo" } }]], used: answered, widgets: [{ kind: "rows", title: /^demos · / }] },
 				data: (d) => {
 					const demos = d.posts.filter((e) => e.kind === "demo").map((e) => e.title);
 					return demos.length ? { includesAny: demos } : { skip: "no demos in the index" };
@@ -894,7 +894,7 @@ export const GOLDEN: GoldenCase[] = [
 				data: (d) => {
 					const latest = latestPost(d);
 					if (!latest) return { skip: "no posts in the index" };
-					return { tools: [[{ name: "writing", args: { posts: [latest.slug] } }]], widgets: [{ kind: "entries", text: latest.title }] };
+					return { tools: [[{ name: "writing", args: { posts: [latest.slug] } }]], widgets: [{ kind: "rows", text: latest.title }] };
 				},
 			},
 		],
@@ -925,7 +925,7 @@ export const GOLDEN: GoldenCase[] = [
 					const a = d.writing("how does it work", ["subhumans"]).articles[0];
 					const top = a && a.best.length ? a.entry.passages[a.best[0]!] : undefined;
 					if (!a || !top?.heading) return { skip: "the index has no section on how sub-human works" };
-					return { widgets: [{ kind: "entries", text: a.entry.title }] };
+					return { widgets: [{ kind: "rows", text: a.entry.title }] };
 				},
 			},
 		],
@@ -939,7 +939,7 @@ export const GOLDEN: GoldenCase[] = [
 				expect: { used: answered, forbidTools: ["decline"] },
 				data: (d) => {
 					const post = dashboardPost(d);
-					return post ? { tools: [[{ name: "writing", args: { posts: [post.slug] } }]], widgets: [{ kind: "entries", text: post.title }] } : { skip: "no dashboard post in the index" };
+					return post ? { tools: [[{ name: "writing", args: { posts: [post.slug] } }]], widgets: [{ kind: "rows", text: post.title }] } : { skip: "no dashboard post in the index" };
 				},
 			},
 		],
@@ -953,7 +953,7 @@ export const GOLDEN: GoldenCase[] = [
 				expect: { tools: [[{ name: "writing" }]], used: answered, forbidTools: ["decline"] },
 				data: (d) => {
 					const top = d.writing("internal tools").articles[0]?.entry;
-					return top ? { widgets: [{ kind: "entries", text: top.title }] } : { skip: "no post about internal tools in the index" };
+					return top ? { widgets: [{ kind: "rows", text: top.title }] } : { skip: "no post about internal tools in the index" };
 				},
 			},
 		],
@@ -970,7 +970,7 @@ export const GOLDEN: GoldenCase[] = [
 					const top = r.articles[0]?.entry;
 					const coincidence = r.lines.find((l) => !l.about)?.entry;
 					if (!top || !coincidence) return { skip: "the index no longer has the trap (an article about it and a passing mention elsewhere)" };
-					return { widgets: [{ kind: "entries", text: top.title }], noWidgetText: [coincidence.title] };
+					return { widgets: [{ kind: "rows", text: top.title }], noWidgetText: [coincidence.title] };
 				},
 			},
 		],
@@ -985,7 +985,7 @@ export const GOLDEN: GoldenCase[] = [
 				data: (d) => {
 					const a = d.writing("the window control").articles[0];
 					const line = a?.best.map((i) => a.entry.passages[i]!).find((p) => /window control/i.test(p.text));
-					return line ? { widgets: [{ kind: "entries", text: /window control/i }] } : { skip: "no post says window control" };
+					return line ? { widgets: [{ kind: "rows", text: /window control/i }] } : { skip: "no post says window control" };
 				},
 			},
 		],
@@ -1001,7 +1001,7 @@ export const GOLDEN: GoldenCase[] = [
 					const r = d.writing("did you ever mention kafka");
 					const a = r.articles[0];
 					if (!a?.passing) return { skip: "kafka is no longer a passing mention in the index" };
-					return { widgets: [{ kind: "entries", text: /kafka/i }], includes: [/passing/i] };
+					return { widgets: [{ kind: "rows", text: /kafka/i }], includes: [/passing/i] };
 				},
 			},
 		],
@@ -1025,7 +1025,7 @@ export const GOLDEN: GoldenCase[] = [
 				},
 				data: (d) => {
 					const post = d.posts.find((e) => e.slug === "subhumans");
-					return post ? { widgets: [{ kind: "entries", text: post.title }] } : { skip: "no sub-human post in the index" };
+					return post ? { widgets: [{ kind: "rows", text: post.title }] } : { skip: "no sub-human post in the index" };
 				},
 			},
 		],
@@ -1041,7 +1041,7 @@ export const GOLDEN: GoldenCase[] = [
 				expect: { tools: [[{ name: "writing", args: { posts: ["subhumans"] } }, { name: "quote" }]], used: answered, forbidTools: ["decline"] },
 				data: (d) => {
 					const post = d.posts.find((e) => e.slug === "subhumans");
-					return post ? { widgets: [{ kind: "entries", text: post.title }] } : { skip: "no sub-human post in the index" };
+					return post ? { widgets: [{ kind: "rows", text: post.title }] } : { skip: "no sub-human post in the index" };
 				},
 			},
 		],
