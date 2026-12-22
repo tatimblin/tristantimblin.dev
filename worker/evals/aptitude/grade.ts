@@ -12,13 +12,25 @@
 // widgets. How a turn was answered is read from the calls: decline alone is
 // the shrug, about alone the help answer, anything else the model's words
 // (there is no template fallback outside the Worker).
+//
+// With CHAT_SHOW (`--show`), read as the Worker runs it: a reply that calls
+// show alone ends the turn there (its words are the reply; anything after
+// is never asked), and a show beside data tools is refused. The open
+// questions (../open.ts, `open.<id>`) are graded on the card: the best
+// block first, off-target, over-show, an override, the words restating the
+// card; every run on whether the model reached for a data tool past the
+// Worker's rounds (the step that may only write, or show).
 
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { REGISTRY } from "../../src/capabilities";
 import type { Ran } from "../../src/core/ask";
-import { grade, merge, widgetViews, type CheckResult, type TurnView, type Used } from "../checks";
+import { grade, merge, restated, widgetViews, type CheckResult, type TurnView, type Used } from "../checks";
 import { GOLDEN } from "../golden";
+import { baseId, OPEN } from "../open";
+import { MAX_ROUNDS } from "../../src/ai/converse";
+import { SHOW_TOOL } from "../../src/core/capability";
+import type { WidgetEvent } from "@whois/chat-protocol/events";
 import { evalData, session } from "./chat";
 import { SERVER } from "./gen";
 
@@ -33,7 +45,14 @@ export interface AptitudeReport {
 /** What a session did, read from its log. */
 export interface Session {
 	today: string;
-	calls: { name: string; input: unknown; error: boolean }[];
+	/** The calls the Worker would have run: up to a terminal show. A show
+	 *  beside data tools is `refused`. */
+	calls: { name: string; input: unknown; error: boolean; refused?: boolean }[];
+	/** Rounds of data tools (replies that call one). */
+	rounds: number;
+	/** A data tool called once the Worker's rounds were used up: the step
+	 *  that may only write (or show). */
+	pastCap: boolean;
 	/** The words of the last step: what the visitor would be shown. */
 	reply: string;
 	model?: string;
@@ -58,14 +77,15 @@ export function readSession(path: string): Session {
 		.filter((l) => !l.isSidechain);
 	const first = lines.find((l) => l.type === "user" && typeof l.message?.content === "string");
 	const today = /^Today is (\d{4}-\d{2}-\d{2})\./.exec(String(first?.message?.content ?? ""))?.[1] ?? "";
-	const calls: Session["calls"] = [];
-	const byId = new Map<string, Session["calls"][number]>();
 	const foreign: string[] = [];
-	let reply: string[] = [];
 	let model: string | undefined;
 	const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 	const seen = new Set<string>();
 	let last: string | undefined;
+	// The replies, each its blocks in order (a reply's blocks may come on
+	// several lines, one message id), and the results that were errors.
+	const replies: { id?: string; blocks: Block[] }[] = [];
+	const errors = new Set<string>();
 	for (const l of lines) {
 		const content = l.message?.content;
 		if (l.type === "assistant" && Array.isArray(content)) {
@@ -80,35 +100,75 @@ export function readSession(path: string): Session {
 				usage.cacheRead += u.cache_read_input_tokens ?? 0;
 				usage.cacheWrite += u.cache_creation_input_tokens ?? 0;
 			}
-			for (const b of content) {
-				if (b.type === "tool_use") {
-					reply = [];
-					if (!b.name?.startsWith(PREFIX)) {
-						foreign.push(b.name ?? "?");
-						continue;
-					}
-					const c = { name: b.name.slice(PREFIX.length), input: b.input ?? {}, error: false };
-					calls.push(c);
-					if (b.id) byId.set(b.id, c);
-				} else if (b.type === "text" && b.text?.trim()) reply.push(b.text.trim());
-			}
+			const r = replies.at(-1);
+			if (r && mid && r.id === mid) r.blocks.push(...content);
+			else replies.push({ id: mid, blocks: [...content] });
 		} else if (l.type === "user" && Array.isArray(content)) {
-			for (const b of content) {
-				const c = b.type === "tool_result" && b.is_error && b.tool_use_id ? byId.get(b.tool_use_id) : undefined;
-				if (c) c.error = true;
-			}
+			for (const b of content) if (b.type === "tool_result" && b.is_error && b.tool_use_id) errors.add(b.tool_use_id);
+		}
+	}
+	const calls: Session["calls"] = [];
+	let reply: string[] = [];
+	let rounds = 0;
+	let pastCap = false;
+	let extra = false;
+	for (const r of replies) {
+		const uses = r.blocks.filter((b) => b.type === "tool_use");
+		const ours = uses.filter((b) => b.name?.startsWith(PREFIX));
+		foreign.push(...uses.filter((b) => !b.name?.startsWith(PREFIX)).map((b) => b.name ?? "?"));
+		const name = (b: Block) => b.name!.slice(PREFIX.length);
+		const data = ours.filter((b) => name(b) !== SHOW_TOOL.name && name(b) !== "decline");
+		// Show alone: the turn's end, its words the reply.
+		if (ours.length && ours.every((b) => name(b) === SHOW_TOOL.name)) {
+			const words = r.blocks.flatMap((b) => (b.type === "text" && b.text?.trim() ? [b.text.trim()] : []));
+			reply = [...reply, ...words];
+			calls.push({ name: SHOW_TOOL.name, input: ours[0]!.input ?? {}, error: errors.has(ours[0]!.id ?? "") });
+			break;
+		}
+		for (const b of r.blocks) {
+			if (b.type === "tool_use") {
+				reply = [];
+				if (!b.name?.startsWith(PREFIX)) continue;
+				calls.push({ name: name(b), input: b.input ?? {}, error: errors.has(b.id ?? ""), ...(name(b) === SHOW_TOOL.name ? { refused: true } : {}) });
+			} else if (b.type === "text" && b.text?.trim()) reply.push(b.text.trim());
+		}
+		if (data.length) {
+			if (rounds >= MAX_ROUNDS + (extra ? 1 : 0)) pastCap = true;
+			rounds++;
+			extra ||= data.some((b) => {
+				const u = REGISTRY.use(name(b), b.input, today);
+				return !!u && "call" in u && REGISTRY.extraRound(u.call.name);
+			});
 		}
 	}
 	const t0 = first?.timestamp ? Date.parse(first.timestamp) : NaN;
 	const seconds = last && !Number.isNaN(t0) ? (Date.parse(last) - t0) / 1000 : undefined;
-	return { today, calls, reply: reply.join(" "), ...(model ? { model } : {}), ...(seconds !== undefined ? { seconds } : {}), usage, foreign };
+	return { today, calls, rounds, pastCap, reply: reply.join(" "), ...(model ? { model } : {}), ...(seconds !== undefined ? { seconds } : {}), usage, foreign };
 }
 
 /** Why a case failed, in a few words. */
 export type FailureKind = "wrong_tool" | "wrong_args" | "declined" | "not_declined" | "wording" | "ungrounded" | "too_long" | "voice" | "no_reply" | "harness";
 
+/** An open question's card, as it ended. */
+export interface Carded {
+	/** The blocks on screen, in order (their ids less a repeat's ".2"). */
+	shown: string[];
+	best: boolean;
+	offTarget: boolean;
+	overShow: boolean;
+	/** Show changed the default card. */
+	override: boolean;
+	/** The words repeat a number the card shows, on a question that didn't
+	 *  ask for that figure. */
+	restates: boolean;
+}
+
 export interface Graded {
 	id: string;
+	/** The Worker's last step reached for a data tool (tool_cap). */
+	pastCap?: boolean;
+	/** An open question's card. */
+	card?: Carded;
 	/** aptitude's own assertions: passed of total, and the ids that failed. */
 	aptitude: { passed: number; total: number; failed: string[] };
 	golden: { pass: boolean; used: Used; failed: CheckResult[] };
@@ -137,28 +197,55 @@ function kindsOf(failed: CheckResult[], s: Session, wantsDecline: boolean, expec
 	return [...k];
 }
 
-/** Grades one report against its golden case. */
-export async function gradeReport(r: AptitudeReport): Promise<Graded | null> {
-	const id = r.name.split(":")[0]!.trim();
-	const c = GOLDEN.find((x) => x.id === id);
-	if (!c || c.turns.length !== 1 || !r.session_log_path || !existsSync(r.session_log_path)) return null;
-	const s = readSession(r.session_log_path);
-	const today = s.today;
+/** The cards a replay left on screen: each widget as it ended, less the
+ *  removed. */
+function screen(events: import("@whois/chat-protocol/events").AskEvent[]): WidgetEvent[] {
+	const live = new Map<string, WidgetEvent>();
+	for (const e of events) {
+		if (e.type === "widget") live.set(e.id, e);
+		else if (e.type === "remove") live.delete(e.id);
+	}
+	return [...live.values()];
+}
+
+/** Replays a session's calls on the stub data, as the MCP server (and the
+ *  Worker) ran them: a refused show isn't run. */
+async function replay(s: Session, today: string, empty: string[], show: boolean) {
 	const d = evalData(today);
-	// Replay the calls, in order, as the MCP server ran them.
-	const tools = session(today, c.stub?.empty ?? [], d);
+	const tools = session(today, empty, d, show);
 	const ran: Ran[] = [];
 	const lines: TurnView["tools"] = [];
+	let override = false;
 	for (const [i, call] of s.calls.entries()) {
+		if (call.refused) continue;
+		const before = tools.events.length;
 		const a = await tools.call(call.name, call.input);
+		if (call.name === SHOW_TOOL.name) override = tools.events.length > before;
 		if (a.ran) ran.push(a.ran);
-		if (call.name === "decline") continue;
+		if (call.name === "decline" || call.name === SHOW_TOOL.name) continue;
 		// Graded as the capability call it ran: now and find as their source's.
 		const u = REGISTRY.use(call.name, call.input, today);
 		const parsed = u && "call" in u ? u.call : null;
 		lines.push({ id: `c${i + 1}`, name: parsed?.name ?? call.name, args: {}, input: parsed?.input ?? null, state: a.isError ? "error" : "done" });
 	}
-	const widgets = ran.flatMap((x, i) => x.widgets.flatMap((w, j) => widgetViews({ id: `w${i + 1}.${j + 1}`, ...w })));
+	const cards = screen(tools.events);
+	// The ids on screen: show's book's, or (show off) each default's own.
+	const ids = show ? tools.offers().screen() : ran.flatMap((r) => r.widgets.filter((w) => w.kind === "card").map(() => { const o = REGISTRY.offered(r); return `${o.source}.${o.key}`; }));
+	return { d, ran, lines, cards, ids: ids.map(baseId), override };
+}
+
+/** Grades one report against its golden case, or its open question.
+ *  `show`: the run had CHAT_SHOW on. */
+export async function gradeReport(r: AptitudeReport, o: { show?: boolean } = {}): Promise<Graded | null> {
+	const id = r.name.split(":")[0]!.trim();
+	const open = id.startsWith("open.") ? OPEN.find((x) => `open.${x.id}` === id) : undefined;
+	const c = GOLDEN.find((x) => x.id === id);
+	if ((!c || c.turns.length !== 1) && !open) return null;
+	if (!r.session_log_path || !existsSync(r.session_log_path)) return null;
+	const s = readSession(r.session_log_path);
+	const today = s.today;
+	const { d, ran, lines, cards, ids, override } = await replay(s, today, c?.stub?.empty ?? [], o.show === true);
+	const widgets = cards.flatMap(widgetViews);
 	const declined = s.calls.some((x) => x.name === "decline") && !lines.length;
 	const used: Used = declined ? "decline" : "model";
 	const view: TurnView = {
@@ -172,23 +259,40 @@ export async function gradeReport(r: AptitudeReport): Promise<Graded | null> {
 		started: true,
 		done: true,
 	};
-	const t = c.turns[0]!;
+	const apt = { passed: r.assertions.filter((a) => a.passed).length, total: r.assertions.length, failed: r.assertions.filter((a) => !a.passed).map((a) => a.id ?? a.description) };
+	const base = {
+		id,
+		aptitude: apt,
+		calls: s.calls.map((x) => `${x.name}${JSON.stringify(x.input)}${x.refused ? " (refused)" : ""}`),
+		reply: s.reply,
+		pastCap: s.pastCap,
+		...(s.model ? { model: s.model } : {}),
+		...(s.seconds !== undefined ? { seconds: s.seconds } : {}),
+		usage: s.usage,
+	};
+	if (open) {
+		const fits = new Set([...open.best, ...open.ok]);
+		const card: Carded = {
+			shown: ids,
+			best: open.card ? open.best.includes(ids[0] ?? "") : ids.length === 0,
+			offTarget: ids.some((x) => !fits.has(x)),
+			overShow: ids.length > open.max,
+			override,
+			restates: !open.figure && used === "model" && restated(s.reply, cards.map((w) => w.text)).length > 0,
+		};
+		const failed: CheckResult[] = [...(card.best ? [] : [{ check: "best_block", ok: false, detail: `showed [${ids.join(", ")}], best ${open.best.join(" | ") || "none"}` }]), ...(card.restates ? [{ check: "restates_card", ok: false }] : [])];
+		return { ...base, golden: { pass: failed.length === 0, used, failed }, kinds: failed.length ? ["wording"] : [], card };
+	}
+	const t = c!.turns[0]!;
 	const expect = merge(t.expect, t.data?.(d, view));
 	const g = grade({ view, expect, ran, earlier: [], today, logged: used });
 	const failed = g.checks.filter((x) => !x.ok && !x.skipped);
 	const wanted = expect.used === undefined ? [] : [expect.used].flat();
 	const expectedNames = Array.isArray(expect.tools) ? [...new Set(expect.tools.flat().map((m) => m.name))] : [];
-	const apt = { passed: r.assertions.filter((a) => a.passed).length, total: r.assertions.length, failed: r.assertions.filter((a) => !a.passed).map((a) => a.id ?? a.description) };
 	return {
-		id,
-		aptitude: apt,
+		...base,
 		golden: { pass: failed.length === 0, used: g.used, failed },
 		kinds: kindsOf(failed, s, wanted.length > 0 && wanted.every((u) => u === "decline"), expectedNames, lines.map((l) => l.name)),
-		calls: s.calls.map((x) => `${x.name}${JSON.stringify(x.input)}`),
-		reply: s.reply,
-		...(s.model ? { model: s.model } : {}),
-		...(s.seconds !== undefined ? { seconds: s.seconds } : {}),
-		usage: s.usage,
 	};
 }
 
@@ -219,6 +323,25 @@ export function table(rows: Graded[]): string[] {
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 const mean = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : undefined);
 
+/** The card metrics: over the open questions, the share whose card leads
+ *  with the best block, is off-target, over-shows, was overridden, and
+ *  whose words restate it (of those that don't ask a figure); over every
+ *  run, the share that reached for a data tool past the Worker's rounds. */
+export function cardRates(rows: Graded[]) {
+	const open = rows.filter((r) => r.card);
+	const rate = (xs: Graded[], f: (r: Graded) => boolean) => (xs.length ? Math.round((xs.filter(f).length / xs.length) * 1000) / 10 : null);
+	const nonFigure = open.filter((r) => !OPEN.find((o) => `open.${o.id}` === r.id)?.figure && r.golden.used === "model" && r.reply);
+	return {
+		open: open.length,
+		bestFirst: rate(open, (r) => r.card!.best),
+		offTarget: rate(open, (r) => r.card!.offTarget),
+		overShow: rate(open, (r) => r.card!.overShow),
+		override: rate(open, (r) => r.card!.override),
+		restate: rate(nonFigure, (r) => r.card!.restates),
+		pastCap: rate(rows, (r) => r.pastCap === true),
+	};
+}
+
 export function summarize(rows: Graded[]) {
 	const n = rows.length;
 	// Length over the replies the model wrote (not the shrug or help answer).
@@ -239,6 +362,7 @@ export function summarize(rows: Graded[]) {
 		meanOutputTokens: mean(rows.flatMap((r) => (r.usage ? [r.usage.output] : []))),
 		meanInputTokens: mean(rows.flatMap((r) => (r.usage ? [r.usage.input + r.usage.cacheRead + r.usage.cacheWrite] : []))),
 		models: [...new Set(rows.map((r) => r.model).filter(Boolean))],
+		cards: cardRates(rows),
 	};
 }
 
@@ -246,7 +370,8 @@ if (import.meta.main) {
 	const args = process.argv.slice(2);
 	const i = args.indexOf("--out");
 	const out = i >= 0 ? args.splice(i, 2)[1] : undefined;
-	const rows = (await Promise.all(readReports(args).map(gradeReport))).filter((x): x is Graded => x !== null);
+	const show = args.includes("--show");
+	const rows = (await Promise.all(readReports(args.filter((a) => a !== "--show")).map((r) => gradeReport(r, { show })))).filter((x): x is Graded => x !== null);
 	for (const l of table(rows)) console.log(l);
 	const sum = summarize(rows);
 	console.log(`\n${JSON.stringify(sum)}`);

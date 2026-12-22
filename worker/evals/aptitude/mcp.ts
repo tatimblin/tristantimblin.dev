@@ -10,6 +10,8 @@
 //                Pacific, as the Worker).
 //   CHAT_EMPTY   comma-separated stub tools that answer nothing ("spotify",
 //                "amc.upcoming"), as a golden case's `stub.empty`.
+//   CHAT_SHOW    "true": results list their blocks and show swaps the cards
+//                (CHAT_SHOW on, core/offers.ts); tools.json then has show.
 //   CHAT_TOOLS   a JSON file of tool definitions to serve instead of
 //                production's, relative to the working directory (a lean
 //                variant for an A/B). Unset, or the file missing: production's.
@@ -23,8 +25,9 @@ import { pacificToday, session, toolDefs, type ToolDef } from "./chat";
 const today = process.env.CHAT_TODAY || pacificToday();
 const empty = (process.env.CHAT_EMPTY ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const file = process.env.CHAT_TOOLS ? resolve(process.cwd(), process.env.CHAT_TOOLS) : null;
-const defs: ToolDef[] = file && existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as ToolDef[]) : toolDefs(today);
-const tools = session(today, empty);
+const defs: ToolDef[] = file && existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as ToolDef[]) : toolDefs(today, process.env.CHAT_SHOW === "true");
+const show = process.env.CHAT_SHOW === "true";
+const tools = session(today, empty, undefined, show);
 
 type Id = string | number | null;
 const send = (msg: Record<string, unknown>) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`);

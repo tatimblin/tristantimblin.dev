@@ -81,6 +81,9 @@ export interface Expect {
 	grounded?: boolean;
 	/** Off: skip the "Your …" check (default on). */
 	voice?: boolean;
+	/** The words mustn't repeat a number the card shows (`restates_card`):
+	 *  for a question that doesn't ask for that figure. */
+	noRestate?: boolean;
 	/** Why the case's data makes this turn moot today: every check but the
 	 *  stream's is skipped, with this reason. */
 	skip?: string;
@@ -348,6 +351,10 @@ export function grade({ view: v, expect: x, ran, earlier, today, logged }: Grade
 	if (x.includesAny?.length) check("includes_any", x.includesAny.some((p) => has(text, p)), `none of ${x.includesAny.map(show).join(", ")}`);
 	for (const p of x.excludes ?? []) check("excludes", !has(text, p), `has ${show(p)}`);
 	if (x.firstPerson) check("first_person", FIRST_PERSON.test(text), "no I, my or me");
+	if (x.noRestate) {
+		const again = restated(text, v.widgets.map((w) => w.text));
+		check("restates_card", again.length === 0, `repeats the card's ${again.join(", ")}`);
+	}
 
 	// Fixed copy (help, the shrug, a limit) isn't the model's: only the
 	// model's words and templates are held to the reply checks.
@@ -373,6 +380,26 @@ export function grade({ view: v, expect: x, ran, earlier, today, logged }: Grade
 		check("grounded", miss.length === 0, `not in the tool results: ${miss.join(", ")}`);
 	}
 	return { used, checks: out };
+}
+
+const MONTH = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?$/i;
+
+/** The numbers a reply repeats from the cards it shows: each figure in the
+ *  words (commas aside: "1,731.8") that the cards' text holds as a figure
+ *  too, less dates (a month's name before or after it, a year, a d/m
+ *  date) and the bare 0 and 1 of ranks and articles. The restate eval
+ *  (model.md finding 6): a heuristic, number overlap, not a reading. */
+export function restated(text: string, cards: string[]): string[] {
+	const shown = new Set(cards.join("\n").match(/\d[\d,]*(?:\.\d+)?/g)?.map((n) => n.replace(/,/g, "")) ?? []);
+	const out: string[] = [];
+	for (const m of text.matchAll(/(?<![\d/.])\d[\d,]*(?:\.\d+)?(?![\d/])/g)) {
+		const n = m[0].replace(/,/g, "").replace(/\.$/, "");
+		const before = text.slice(0, m.index).trim().split(/\s+/).at(-1) ?? "";
+		const after = text.slice(m.index + m[0].length).trim().split(/\s+/)[0] ?? "";
+		if (/^(19|20)\d\d$/.test(n) || n === "0" || n === "1" || MONTH.test(before) || MONTH.test(after.replace(/[^a-z.]/gi, ""))) continue;
+		if (shown.has(n) && !out.includes(n)) out.push(n);
+	}
+	return out;
 }
 
 /** What a turn leaves for later turns to ground in: its tool results and

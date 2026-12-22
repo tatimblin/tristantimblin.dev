@@ -149,9 +149,10 @@ interface Capability<I extends Input = Input, R = unknown> {
 	 *  with as few figures as it can: "miles, lifetime"), and up to two
 	 *  other cards built from the same result that answer differently (a
 	 *  total, a ranking, a trend, by weekday or by hour), never the same
-	 *  numbers drawn again. Without it the default is the verb
-	 *  ("movies.list"), labelled by its title, and nothing else is offered. */
-	offers?(r: Some<R>, input: z.output<I>): { key: string; label: string; others?: { key: string; label: string; widget: Widget }[] };
+	 *  numbers drawn again. Without it (or without a label) the default is
+	 *  the verb ("movies.list"), labelled by its card's title, and nothing
+	 *  else is offered. */
+	offers?(r: Some<R>, input: z.output<I>): { key: string; label?: string; others?: { key: string; label: string; widget: Widget }[] };
 	/** What the conversation keeps of the result for later turns, when the
 	 *  whole of it is too big to (writing's articles' text): the model reads
 	 *  this in the history instead, and calls the tool again to read more. */
@@ -696,7 +697,7 @@ export function defineRegistry(list: Capability<any, any>[]) {
 		const cap = caps.get(r.call.name)!;
 		const mine = r.ok && r.widgets.length && !isNone(r.result) ? cap.offers?.(r.result, r.call.input as never) : undefined;
 		const verb = cap.verbs ? r.call.input.verb : undefined;
-		return { source: sourceOf(cap), key: mine?.key ?? String(verb ?? "card"), ...(mine ? { label: mine.label } : {}), defaults: r.widgets, others: (mine?.others ?? []).slice(0, 2), line: r.line };
+		return { source: sourceOf(cap), key: mine?.key ?? String(verb ?? "card"), ...(mine?.label ? { label: mine.label } : {}), defaults: r.widgets, others: (mine?.others ?? []).slice(0, 2), line: r.line };
 	}
 
 	/** The late widget for a turn that drew none: each call's capability's

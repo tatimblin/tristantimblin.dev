@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AskEvent } from "@whois/chat-protocol/events";
 import { NOT_ON } from "../src/core/ask";
-import { FIRST_PERSON, grade, groundsFor, merge, observe, rerun, sentenceCount, usedOf, type CheckResult, type Expect } from "./checks";
+import { FIRST_PERSON, grade, groundsFor, merge, observe, rerun, restated, sentenceCount, usedOf, type CheckResult, type Expect } from "./checks";
 import { allOf, anyOf, date, makeData, monthCovers, num, range, spanEnd } from "./data";
 import { parseLog, turnLog } from "./logs";
 
@@ -317,5 +317,21 @@ describe("the Worker's log", () => {
 		expect(t1).toMatchObject({ costMicros: 150, costFrom: "usage", models: ["claude-haiku-5-5"], used: "template", reason: "ungrounded", ungrounded: ["9.9"] });
 		expect(turnLog(log, "abc", 2)).toMatchObject({ costMicros: 1234, costFrom: "budget", models: ["claude-sonnet-5-5"] });
 		expect(turnLog(log, "abc", 3)).toBeNull();
+	});
+});
+
+describe("restated: the words repeating the card's numbers", () => {
+	const card = "bay wheels · lifetime: 1,731.8 mi (12.3 mi in the last 7 days). rides: 412, average: 7.4 mph";
+	test("a figure the card shows, however its commas fall", () => {
+		expect(restated("I've ridden 1731.8 miles, 412 rides in all.", [card])).toEqual(["1731.8", "412"]);
+	});
+	test("dates, years, 0 and 1 aside; a figure the card doesn't show isn't one", () => {
+		expect(restated("Since Dec 7, 2025 it's been 1 long ride, 7 December too, 99 miles.", [card, "Dec 7 2025: 99 rides"])).toEqual(["99"]);
+		expect(restated("A good year.", [card])).toEqual([]);
+	});
+	test("the check, when a case asks for it", async () => {
+		const ev: AskEvent[] = [{ type: "start", v: 2, id: "m1" }, { type: "widget", id: "w1", kind: "card", v: 1, status: "ready", data: { title: "x", parts: [{ type: "figure" }] }, text: card }, { type: "text", id: "t1", delta: "I've done 412 rides.", by: "model" }, { type: "done" }];
+		const g = grade({ view: observe(ev, TODAY), expect: { noRestate: true, grounded: false }, ran: [], earlier: [], today: TODAY, logged: "model" });
+		expect(g.checks.find((c) => c.check === "restates_card")).toEqual({ check: "restates_card", ok: false, detail: "repeats the card's 412" });
 	});
 });
