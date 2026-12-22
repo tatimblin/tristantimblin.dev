@@ -11,6 +11,7 @@ import { card } from "@whois/chat-protocol/cards";
 import type { CalendarCell } from "@whois/chat-protocol/cards/calendar";
 import type { Point } from "@whois/chat-protocol/cards/series";
 import type { FigurePart } from "@whois/chat-protocol/parts/figure";
+import type { Frame } from "@whois/chat-protocol/parts/frame";
 import type { Row } from "@whois/chat-protocol/parts/rows";
 
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -714,7 +715,10 @@ export const bikeRides = defineCapability({
 	// lifetime, the last 7 days and the miles by month.
 	offers: (r, q) => {
 		if (r.best) return { key: "best", label: "best days, ranked" };
-		const months = offered("months", "miles this year, by month", monthsCard(r));
+		// The year's figure is in the label: it answers "how far this year?", which no other figure does.
+		const chart = monthsCard(r);
+		const year = chart && (chart.data as Frame).parts.find((p): p is FigurePart => p.type === "figure");
+		const months = offered("months", year ? `${year.display} mi this year${year.exact ? "" : " (not exact)"}, by month` : "miles by month", chart);
 		const days = offered("days", "days ridden this month", daysCard(r));
 		if (viewOf(q) === "by_day")
 			return { key: "week", label: "last 7 days, day by day", others: [...days, ...months, { key: "total", label: "miles, lifetime", widget: lifetimeCard(r) }].slice(0, 2) };

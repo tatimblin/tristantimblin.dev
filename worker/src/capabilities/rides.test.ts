@@ -470,6 +470,12 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 			expect(year).toMatchObject({ value: latest.miles - dec31.miles, exact: true, stats: [{ label: "rides", value: String(latest.rides - dec31.rides) }] });
 			expect(ungrounded(`I've ridden ${year.display} miles in 2026.`, [(await offers(LIFETIME, whole, "2026-12-12")).months!.text])).toEqual([]);
 		});
+		test("the offer's label carries the year's figure, and says when it isn't exact", async () => {
+			const label = async (log: LogDay[]) => (await offers(LIFETIME, log, "2026-12-12")).o.others.find((x) => x.key === "months")!.label;
+			expect(await label(rows)).toMatch(/^[\d,]+\.\d mi this year \(not exact\), by month$/);
+			const whole = logOf("2025-11-22", "2026-12-12");
+			expect(await label(whole)).toBe(`${(whole.at(-1)!.miles - whole.find((d) => d.date === "2025-12-31")!.miles).toFixed(1)} mi this year, by month`);
+		});
 		test("a month with no record is no point, never a 0, and is named; the month after it isn't exact", async () => {
 			const { months } = await offers(LIFETIME, rows, "2026-12-12");
 			const points = partOf(months!, "chart").series[0]!.points;
@@ -616,7 +622,7 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 			expect(listed).toEqual([
 				{ id: "rides.week", type: "rows", label: "last 7 days, day by day", default: true },
 				{ id: "rides.days", type: "grid+figure", label: "days ridden this month" },
-				{ id: "rides.months", type: "figure+chart", label: "miles this year, by month" },
+				{ id: "rides.months", type: "figure+chart", label: expect.stringMatching(/^[\d,]+\.\d mi this year(?: \(not exact\))?, by month$/) },
 			]);
 			// The repo's log moves nightly: the chart's last month as it says it.
 			const [, latest] = /· ([\d.,]+) mi$/.exec(partOf(o.others[1]!.widget, "chart").ends![1])!;

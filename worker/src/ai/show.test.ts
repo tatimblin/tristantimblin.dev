@@ -66,7 +66,7 @@ describe("CHAT_SHOW on: offers", () => {
 		expect(resultOf(fake, 1, "toolu_1").blocks).toEqual([
 			{ id: "rides.total", type: "figure", label: "miles, lifetime", default: true },
 			{ id: "rides.week", type: "rows", label: "last 7 days, day by day" },
-			{ id: "rides.months", type: "figure+chart", label: "miles this year, by month" },
+			{ id: "rides.months", type: "figure+chart", label: expect.stringMatching(/^[\d,]+\.\d mi this year(?: \(not exact\))?, by month$/) },
 		]);
 		expect(kept!.rounds[0]!.results[0]!.content).not.toContain("blocks");
 		expect(historyMessages([kept!]).flatMap((m) => (Array.isArray(m.content) ? m.content : [])).some((b) => JSON.stringify(b).includes("rides.total"))).toBe(false);
