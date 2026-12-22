@@ -2,12 +2,13 @@
 // bike tools (src/sources/bike.ts): lifetime totals, a month, 7 days, the
 // best days. The figures are the tools'; this words them.
 
-import { addDays, daysBetween, monthEnd, periodRange, prevMonth, type Period as Shared } from "@whois/domain/time";
+import { addDays, daysBetween, mondayOf, monthEnd, periodRange, prevMonth, type Period as Shared } from "@whois/domain/time";
 import { defineCapability, none, VERB_INPUT, type None, type VerbCall, type VerbInput } from "../core/capability";
-import { count, dayRange, listOf, longDate, miles, monthLabel, shortDate } from "@whois/chat-protocol/format";
+import { count, dayRange, listOf, longDate, mediumDate, miles, monthLabel, monthYear, shortDate } from "@whois/chat-protocol/format";
 import { MAX_BEST_SPAN } from "@whois/domain/bike-rules";
 import { bikeBest, bikeMonths, bikeTotals, bikeWeek, type BestDay, type BikeBest, type BikeMonth, type BikeTotals, type BikeWeek, type WeekDay } from "../sources/bike";
 import { card } from "@whois/chat-protocol/cards";
+import type { CalendarCell } from "@whois/chat-protocol/cards/calendar";
 import type { FigurePart } from "@whois/chat-protocol/parts/figure";
 import type { Row } from "@whois/chat-protocol/parts/rows";
 
@@ -79,17 +80,32 @@ const dayLabel = (d: { date: string; from?: string }) => (d.from ? dayRange(d.fr
 const spanDays = (d: { date: string; from?: string }) => (d.from ? daysBetween(d.from, d.date) + 1 : 1);
 
 /** Everything the rides tool answers with: the totals (of a log with
- *  rows), the last 7 days, and the month or the best days when asked. */
+ *  rows), the last 7 days, and the month or the best days when asked.
+ *  With CHAT_SHOW on, what only its offers draw: the monthly series
+ *  (`series`, oldest first) and this month's days (`monthDays`). */
 export type RidesResult = Omit<BikeTotals, "through" | "logStart"> & {
 	through: string;
 	logStart: string;
 	week: WeekDay[];
 	month?: BikeMonth;
 	best?: BikeBest;
+	series?: BikeMonth[];
+	monthDays?: MonthDays;
 };
 
+/** This month's days as the log has them, the 1st through its latest
+ *  day (bikeWeek's rules: `known`, a span's `from`), and today. */
+export interface MonthDays {
+	today: string;
+	days: WeekDay[];
+}
+
 /** The tools' answers together; null when the log is empty. */
-export function ridesResult(t: BikeTotals, w: BikeWeek, more: { month?: BikeMonth; best?: BikeBest } = {}): RidesResult | null {
+export function ridesResult(
+	t: BikeTotals,
+	w: BikeWeek,
+	more: { month?: BikeMonth; best?: BikeBest; series?: BikeMonth[]; monthDays?: MonthDays } = {},
+): RidesResult | null {
 	if (!t.through || !t.logStart) return null;
 	return { ...t, through: t.through, logStart: t.logStart, week: w.days, ...more };
 }
@@ -292,6 +308,106 @@ const milesCard = (title: string, n: number, stats: { label: string; value: stri
 /** A stat's headline miles: the figure at the precision it's said in, and as said. */
 const mileage = (n: number) => ({ value: Math.round(n * 10) / 10, display: miles(n) });
 
+/** "Jan 1 – Dec 21", or "Dec 1, 2025 – Dec 21, 2026" across a year. */
+const dates = (from: string, to: string) => (from.slice(0, 4) === to.slice(0, 4) ? shortRange(from, to) : `${mediumDate(from)} – ${mediumDate(to)}`);
+
+/** The most months the chart draws. */
+const CHART_MONTHS = 12;
+
+/** A month the chart can start on: one the log has, whose figure starts
+ *  in it or the month before (a night or a few missed across the 1st),
+ *  not one reaching back over months the log can't see. */
+const starts = (m: BikeMonth) => m.known && (!m.from || m.from >= `${prevMonth(m.month)}-01`);
+
+/** "miles by month": a line of the miles each month of the last 12 the
+ *  log covers. A month it has no record of isn't a point (never a 0): the
+ *  line runs past it, named under it; a month whose figure isn't the
+ *  month (a gap across its edge) is named too. Null under two points. */
+export function monthsCard(r: RidesResult) {
+	const last = (r.series ?? []).slice(-CHART_MONTHS);
+	const from = last.findIndex(starts);
+	const window = from < 0 ? [] : last.slice(from);
+	const known = window.filter((m): m is KnownMonth => m.known);
+	if (known.length < 2) return null;
+	const points = known.map((m) => ({ x: `${m.month}-01`, y: Math.round(m.miles * 10) / 10 }));
+	const name = (m: BikeMonth) => monthYear(`${m.month}-01`);
+	const end = (m: KnownMonth) => `${name(m)} · ${miles(m.miles)} mi`;
+	const missing = window.filter((m) => !m.known);
+	const inexact = known.filter((m) => {
+		const s = monthSpan(r, m);
+		return s.gapBefore || s.gapAfter;
+	});
+	return card.make({
+		name: "bike",
+		title: "bay wheels · miles by month",
+		parts: [{ type: "chart", source: "rides", series: [{ label: "miles a month", points }], ends: [end(known[0]!), end(known.at(-1)!)] }],
+		caption: [
+			dates(monthSpan(r, known[0]!).start, monthSpan(r, known.at(-1)!).end),
+			...(missing.length ? [`no record for ${listOf(missing.map(name))}`] : []),
+			...(inexact.length ? [`${listOf(inexact.map(name))} not exact: gaps in my log`] : []),
+		],
+	});
+}
+
+/** "days ridden this month": this month a calendar week a row (Monday
+ *  first), each day ridden ■ or not □; today ▣ until it has a ride, the
+ *  days to come and those outside the month ·. A night the log missed
+ *  isn't a day off: it's "?", and the day after it that covers it
+ *  (weekSpans' rule) is ridden, the range named under it. Null before the
+ *  log has a day of the month. */
+export function daysCard(r: RidesResult) {
+	const md = r.monthDays;
+	if (!md?.days.length) return null;
+	const { today } = md;
+	const month = today.slice(0, 7);
+	const first = `${month}-01`;
+	const last = monthEnd(month);
+	const byDate = new Map(md.days.map((d) => [d.date, d]));
+	const ridden = (d?: WeekDay) => !!d?.known && (d.miles > 0 || d.rides > 0);
+	const cellOf = (date: string): CalendarCell => {
+		if (date < first) return { state: "off" };
+		if (date > today || date > last) return { state: "future" };
+		const d = byDate.get(date);
+		if (ridden(d)) return { state: "on" };
+		if (date === today) return { state: "today" };
+		return d?.known ? { state: "miss" } : { state: "off", mark: "?" };
+	};
+	const rows: { label: string; cells: CalendarCell[] }[] = [];
+	for (let monday = mondayOf(first); monday <= last; monday = addDays(monday, 7))
+		rows.push({ label: shortDate(monday), cells: Array.from({ length: 7 }, (_, i) => cellOf(addDays(monday, i))) });
+	const upTo = today < last ? today : last;
+	const days = Array.from({ length: daysBetween(first, upTo) + 1 }, (_, i) => byDate.get(addDays(first, i)));
+	const rode = days.filter(ridden).length;
+	const recorded = days.filter((d) => d?.known).length;
+	// Today with no row yet is still to come, not a missing night.
+	const unknown = days.filter((d, i) => !d?.known && addDays(first, i) !== today).length;
+	const spans = md.days.filter((d) => d.from);
+	const gap = spans.length
+		? [`no record for ${listOf(spans.map((d) => dayLabel({ date: addDays(d.date, -1), ...(d.from === addDays(d.date, -1) ? {} : { from: d.from }) })))}: ${listOf(spans.map(dayLabel))} counted together`]
+		: [];
+	return card.make({
+		name: "bike",
+		title: `bay wheels · days ridden, ${monthLabel(month)}`,
+		parts: [
+			{
+				type: "grid",
+				source: "rides",
+				rows,
+				legend: [
+					{ state: "on", label: "rode" },
+					{ state: "miss", label: "no ride" },
+				],
+			},
+			{
+				type: "figure",
+				source: "rides",
+				stats: [{ label: "days ridden", value: `${count(rode)} of ${count(recorded)}` }, ...(unknown ? [{ label: "no record", value: `${count(unknown)} day${unknown === 1 ? "" : "s"}` }] : [])],
+			},
+		],
+		caption: [shortRange(first, upTo), ...gap],
+	});
+}
+
 /** The template sentence, following the input like the card does: by day
  *  is the last 7 days (whatever the month), a month is that month, and "all"
  *  is the lifetime totals with the last 7 days after them. */
@@ -332,6 +448,29 @@ function monthCaption(r: RidesResult, m: KnownMonth): string {
 	return `covers ${shortRange(s.start, s.end)}${s.gapBefore || s.gapAfter ? ": gaps in my log" : ""}`;
 }
 
+/** What a call's offers need loaded beyond its own answer (CHAT_SHOW
+ *  on): the monthly series for the chart (a month's answer has it
+ *  already), this month's days for the calendar. The last 7 days offer
+ *  both; the lifetime, the chart; this month, the calendar; the best
+ *  days, neither. */
+function extras(view: View, month: string, today: string) {
+	return { series: view === "by_day" || (view === "total" && month === "all"), days: view === "by_day" || (view === "total" && month === today.slice(0, 7)) };
+}
+
+/** This month's days, the 1st through the log's latest day: the last 7
+ *  (`week`, loaded already) and the weeks before them back to the 1st,
+ *  one load a week (four at most). None before the log has a day of it. */
+async function monthDays(week: BikeWeek, today: string, load: (ago: number) => Promise<BikeWeek>): Promise<WeekDay[]> {
+	const first = `${today.slice(0, 7)}-01`;
+	if (!week.through || week.through < first) return [];
+	const weeks = Math.ceil((daysBetween(first, week.through) + 1) / 7);
+	const before = await Promise.all(Array.from({ length: weeks - 1 }, (_, i) => load(weeks - 1 - i)));
+	return [...before, week].flatMap((w) => w.days).filter((d) => d.date >= first);
+}
+
+/** An offer, when its card draws. */
+const offered = (key: string, label: string, widget: ReturnType<typeof card.make> | null) => (widget ? [{ key, label, widget }] : []);
+
 export const bikeRides = defineCapability({
 	name: "rides",
 	topic: "his bike rides",
@@ -366,18 +505,27 @@ export const bikeRides = defineCapability({
 	// of the month's figure.
 	// A month comes from the last 36 (one cached answer for every month
 	// question); one before them is before the log.
+	// With CHAT_SHOW on, what its offers draw too (`extras`): the same 36
+	// months for the chart, and this month's days, a week a call.
 	run: async (q, ctx): Promise<RidesResult | None> => {
 		const month = monthOf(q, ctx.today);
 		const view = viewOf(q);
+		const more = ctx.offering ? extras(view, month, ctx.today) : { series: false, days: false };
 		const [totals, week, months, best] = await Promise.all([
 			ctx.load(bikeTotals),
 			ctx.load(bikeWeek, { ago: 0 }),
-			view !== "best" && month !== "all" ? ctx.load(bikeMonths, { months: 36 }) : undefined,
+			(view !== "best" && month !== "all") || more.series ? ctx.load(bikeMonths, { months: 36 }) : undefined,
 			view === "best" ? ctx.load(bikeBest, { month }) : undefined,
 		]);
-		const m = months && (months.series.find((x) => x.month === month) ?? { month, known: false as const });
+		const days = more.days ? await monthDays(week, ctx.today, (ago) => ctx.load(bikeWeek, { ago })) : undefined;
+		const m = months && month !== "all" ? (months.series.find((x) => x.month === month) ?? { month, known: false as const }) : undefined;
 		return (
-			ridesResult(totals, week, { ...(m ? { month: m } : {}), ...(best ? { best } : {}) }) ??
+			ridesResult(totals, week, {
+				...(m ? { month: m } : {}),
+				...(best ? { best } : {}),
+				...(months && view !== "best" ? { series: months.series } : {}),
+				...(days?.length ? { monthDays: { today: ctx.today, days } } : {}),
+			}) ??
 			none("My ride log is empty right now, so I can't tell you about my riding.", "No card: the ride log has no rows.")
 		);
 	},
@@ -522,13 +670,18 @@ export const bikeRides = defineCapability({
 		if (m) return milesCard(`bay wheels · ${monthLabel(m.month)}`, m.miles, [{ label: "rides", value: count(m.rides) }], monthSpan(r, m).whole ? undefined : monthCaption(r, m));
 		return lifetimeCard(r);
 	},
-	// The total and the last 7 days answer differently: each offers the other.
+	// Each answers differently from the default: the lifetime or a month's
+	// total, the last 7 days, the miles by month (a trend), this month's
+	// days ridden (a calendar); two at most, as `extras` loaded them.
 	offers: (r, q) => {
 		if (r.best) return { key: "best", label: "best days, ranked" };
-		if (viewOf(q) === "by_day") return { key: "week", label: "last 7 days, day by day", others: [{ key: "total", label: "miles, lifetime", widget: lifetimeCard(r) }] };
+		const months = offered("months", "miles by month", monthsCard(r));
+		const days = offered("days", "days ridden this month", daysCard(r));
+		if (viewOf(q) === "by_day")
+			return { key: "week", label: "last 7 days, day by day", others: [...days, ...months, { key: "total", label: "miles, lifetime", widget: lifetimeCard(r) }].slice(0, 2) };
 		const week = { key: "week", label: "last 7 days, day by day", widget: weekCard(r) };
 		if (r.month && !r.month.known) return { key: "month", label: "miles since the log starts", others: [week] };
-		return r.month ? { key: "month", label: "miles, the month", others: [week] } : { key: "total", label: "miles, lifetime", others: [week] };
+		return r.month ? { key: "month", label: "miles, the month", others: [...days, week, ...months].slice(0, 2) } : { key: "total", label: "miles, lifetime", others: [week, ...months] };
 	},
 	suggestions: [
 		{ id: "rides.lifetime", label: "how far have you biked?", input: totalInput() },
