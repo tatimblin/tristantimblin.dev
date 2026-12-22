@@ -217,4 +217,14 @@ describe("prompt caching", () => {
 		expect(JSON.stringify(tools("2026-12-31"))).toBe(JSON.stringify(tools("2027-01-01")));
 	});
 
+	// The cards' move to card@1 (~/.claude/plans/blocks-impl.md, PRs 2 and 3)
+	// changes what's drawn, never what the model is told: the tool
+	// definitions and the prompt's rules hash as they did before it. A
+	// change meant to reach the model updates these on purpose.
+	test("the tools and the prompt's rules are byte for byte what they were", () => {
+		const sha = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
+		expect(sha(JSON.stringify(tools(TODAY)))).toBe("9b00f78cafd35250f6fadd1234cc69d6c583b923d574a508197bbe48b6ac8432");
+		expect(sha(SYSTEM)).toBe("13c949f5df539b3f9bd0c55db6f989a93b8d2d1473a1d99247a2809329c7e2a0");
+	});
+
 });
