@@ -8,6 +8,7 @@ import posts from './src/data/posts.json';
 import type { Plugin } from 'vite';
 import type { AstroIntegration } from 'astro';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // Each post's and demo's last change, for its sitemap entry's lastmod.
 const lastmod = contentDates();
@@ -39,6 +40,23 @@ const widgetChunkNames: Plugin = {
 				return base(name ? { ...chunk, name } : chunk);
 			},
 		};
+	},
+};
+
+// The browser's build swaps zod/mini for zod-lite
+// (packages/chat-protocol/src/zod-lite.ts says why). The same schemas run
+// on it, with the same answers, for ~6 KB less. The prerender and the
+// Worker keep zod. tests/chat-bundle.spec.ts checks no zod reaches a page.
+const ZOD_LITE = fileURLToPath(new URL('./packages/chat-protocol/src/zod-lite.ts', import.meta.url));
+const zodLite: Plugin = {
+	name: 'zod-lite',
+	enforce: 'pre',
+	applyToEnvironment: (environment) => environment.name === 'client',
+	resolveId: (id) => (id === 'zod/mini' ? ZOD_LITE : null),
+	// A schema calling a zod/mini function zod-lite lacks is a warning to
+	// Vite (an import that's undefined): make it fail the build instead.
+	onLog(_level, log) {
+		if (log.code === 'IMPORT_IS_UNDEFINED' && log.message.includes('zod-lite')) this.error(`zod-lite lacks a zod/mini function a schema uses: ${log.message}`);
 	},
 };
 
@@ -77,7 +95,7 @@ export default defineConfig({
 	// canonicalises and serves one form: with the slash. The hrefs come from
 	// src/lib/blog.ts (postHref, tagHref, TXT_HREF).
 	trailingSlash: 'always',
-	vite: { plugins: [widgetChunkNames] },
+	vite: { plugins: [zodLite, widgetChunkNames] },
 	markdown: {
 		// Emit CSS-variable-driven token colors instead of a hardcoded theme, so
 		// code blocks track the light/dark toggle and the design-system tokens.
