@@ -13,7 +13,7 @@ export interface ReadoutItem {
 	href?: string;
 	/** This row's link opens in a new tab, and says so. */
 	newTab?: boolean;
-	/** A thin bar under the row, this share (0 to 1) of its width. */
+	/** A thin bar beside the value, this share (0 to 1) of the bars' column. */
 	bar?: number;
 }
 

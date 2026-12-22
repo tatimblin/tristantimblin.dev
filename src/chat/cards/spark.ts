@@ -5,10 +5,7 @@
 // and the dot is a zero-length segment with a round cap, a circle at any
 // stretch. chat.css colours it. Used by series@1 and body@1; the geometry
 // is its own function so the catalogue's build-time twin draws the same.
-// Bars (the chart part's bars mode) share the box and the baseline: a bar
-// a point in even slots, up from zero on the series' own scale, a zero a
-// stub on the baseline (BarGraph's rule); a mark tints its bar as the
-// grid's glyph does (chat.css).
+// Bars (the chart part's bars mode) share the box and baseline: barsGeometry.
 
 import type { Point } from "@whois/chat-protocol/cards/series";
 
@@ -42,9 +39,11 @@ export function sparkGeometry(points: readonly Point[]): { line: string; dot: st
 /** W and L tint as the grid's on and miss. */
 const STATE: Partial<Record<Mark, Mark>> = { W: "on", L: "miss" };
 
-/** Each bar's box (x, y, width, height) and its mark as a state, and the
+/** A bar a point in even slots, up (or down) from zero on the series' own
+ *  scale, a zero a stub on the baseline (BarGraph's rule): each bar's box
+ *  and class (a mark tints it as the grid's glyph, chat.css), and the
  *  baseline's y (zero's). */
-export function barsGeometry(points: readonly Point[]): { bars: { x: string; y: string; w: string; h: string; state?: Mark }[]; base: string } {
+export function barsGeometry(points: readonly Point[]): { bars: { x: string; y: string; w: string; h: string; cls: string }[]; base: string } {
 	const ys = points.map((p) => p.y);
 	const lo = Math.min(0, ...ys);
 	const span = Math.max(0, ...ys) - lo;
@@ -55,7 +54,7 @@ export function barsGeometry(points: readonly Point[]): { bars: { x: string; y: 
 	const bars = points.map((p, i) => {
 		const y = at(p.y);
 		const [top, bottom] = p.y < 0 ? [zero, Math.max(y, zero + 1)] : [Math.min(y, zero - 1), zero];
-		return { x: n2(slot * (i + 0.5) - w / 2), y: n2(top), w: n2(w), h: n2(bottom - top), ...(p.mark ? { state: STATE[p.mark] ?? p.mark } : {}) };
+		return { x: n2(slot * (i + 0.5) - w / 2), y: n2(top), w: n2(w), h: n2(bottom - top), cls: `chat-spark__bar${p.mark ? ` is-${STATE[p.mark] ?? p.mark}` : ""}` };
 	});
 	return { bars, base: n2(zero) };
 }
@@ -96,6 +95,6 @@ export function bars(points: readonly Point[], label: string, cls = "chat-spark"
 		label,
 		cls,
 		g.base,
-		...g.bars.map((b) => s("rect", { class: `chat-spark__bar${b.state ? ` is-${b.state}` : ""}`, x: b.x, y: b.y, width: b.w, height: b.h, "vector-effect": "non-scaling-stroke" })),
+		...g.bars.map((b) => s("rect", { class: b.cls, x: b.x, y: b.y, width: b.w, height: b.h })),
 	);
 }

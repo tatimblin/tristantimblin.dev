@@ -40,8 +40,8 @@ export const Row = z.object({
 	/** Its picture, in the images form: a film's poster (2:3), an album's
 	 *  cover (1:1), hotlinked. Decorative by default: the title names it. */
 	media: z.optional(z.object({ src: HttpsUrl, ratio: z.union([z.literal(1), z.literal(2 / 3)]), alt: z.optional(Line) })),
-	/** Its value as a share of the rows' largest, 0 to 1: a thin bar under
-	 *  a row with a value (a top artist's plays). Drawn, never said; a page
+	/** Its value as a share of the rows' largest, 0 to 1: a thin bar beside
+	 *  the value of a row with one (a top artist's plays). Drawn, never said; a page
 	 *  that doesn't know it draws the row plain. */
 	bar: z.optional(z.number().check(z.gte(0), z.lte(1))),
 });

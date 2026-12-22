@@ -1,7 +1,7 @@
 // A chart part as DOM. A row a series: its name and sub, its line on its
 // own scale (./spark.ts), its gain in the accent over "from → to". Or, with
 // `ends`, its one line the card's width, its two ends labelled under it.
-// In the bars mode each line is bars, in the same box. chat.css lays it out.
+// Or bars in the line's box (the bars mode). chat.css lays it out.
 
 import { h, mono, type Child } from "@whois/design-system/dom";
 import { seriesWords } from "@whois/chat-protocol/cards/series";

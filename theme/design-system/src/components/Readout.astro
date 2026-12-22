@@ -12,8 +12,8 @@
 //   ]} empty="none" />
 //
 // A row's label is a link when it has an `href`; its `newTab` opens it in a
-// new tab and says so; its `bar` (0 to 1) draws a thin bar under it, that
-// share of the row's width, decoration (the value says it). `empty` is the
+// new tab and says so; its `bar` (0 to 1) draws a thin bar beside its
+// value, that share of a column of bars, decoration (the value says it). `empty` is the
 // row shown when there are no items.
 //
 // The runtime twin is ../dom/readout.ts; tests/ds-dom.spec.ts holds them
@@ -30,7 +30,7 @@ interface Item {
 	href?: string;
 	/** This row's link opens in a new tab, and says so. */
 	newTab?: boolean;
-	/** A thin bar under the row, this share (0 to 1) of its width. */
+	/** A thin bar beside the value, this share (0 to 1) of the bars' column. */
 	bar?: number;
 }
 

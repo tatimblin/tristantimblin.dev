@@ -1132,6 +1132,7 @@
 .chat-page .chat-spark__bar.is-miss {
 	fill: none;
 	stroke: var(--accent);
+	vector-effect: non-scaling-stroke;
 }
 .chat-page .chat-spark__bar.is-today {
 	fill: var(--text-secondary);

@@ -8,7 +8,7 @@
 // italics, the sentence after it lighter. Any other rows are a Readout:
 // the title (a link by the same rule), the value and a dim detail in the
 // columns of one grid, so the values line up, a row's `bar` a thin bar
-// under it (the Readout's; drawn in this form only); "none" when there are
+// beside its value (the Readout's; drawn in this form only); "none" when there are
 // no rows.
 // In the images form the picture takes the lead's column (40px, one size a
 // card, an empty slot where a row has none, so the titles line up; one

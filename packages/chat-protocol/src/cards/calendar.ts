@@ -22,13 +22,11 @@
 import * as z from "zod/mini";
 import { defineCard } from "./define";
 import { WidgetName } from "./schema";
-import { Stat } from "./series";
+import { DAY_STATES, Stat, type DayState } from "./series";
 
 const Line = z.string().check(z.minLength(1));
 
-/** A cell's state: on; meant to be and wasn't; off; today, not yet on; to come. */
-export const DAY_STATES = ["on", "miss", "off", "today", "future"] as const;
-export type DayState = (typeof DAY_STATES)[number];
+export { DAY_STATES, type DayState } from "./series";
 
 /** The most columns a row has. */
 export const MAX_CELLS = 16;

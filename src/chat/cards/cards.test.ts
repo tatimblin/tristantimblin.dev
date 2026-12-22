@@ -266,6 +266,9 @@ describe("series@1 and body@1", () => {
 		const line = draw("card@1", { ...v.ridesMonths, parts: v.ridesMonths.parts.map(({ mode: _, ...p }: { mode?: string }) => p) });
 		expect(line.filter((e) => e.tagName === "rect")).toHaveLength(0);
 		expect(line.filter((e) => e.tagName === "polyline")).toHaveLength(1);
+		// One wide series with its ends: bars the same way, named by its ends.
+		const wide = imgs(draw("card@1", { title: "t", parts: [{ type: "chart", mode: "bars", series: [{ label: "miles", points: [{ x: "2026-12-01", y: 1 }, { x: "2026-12-02", y: 2 }] }], ends: ["Dec 1 · 1", "Dec 2 · 2"] }] }));
+		expect(wide.map((e) => [e.getAttribute("class"), e.getAttribute("aria-label"), e.all().filter((x) => x.tagName === "rect").length])).toEqual([["chat-spark chat-spark--wide", "Dec 1 · 1 to Dec 2 · 2", 2]]);
 	});
 
 	test("the figure: one image named by its groups; a layer a lit muscle, masked in the accent at its level", () => {
@@ -358,7 +361,7 @@ test("rows draw as entries with a lead, a line or a post, or titles alone; else 
 	expect(entries({ title: "t", rows: [{ title: "a", meta: "m" }] })).toBe("ds-readout ds-list-bare");
 });
 
-test("a row's bar: a thin bar under its row in the Readout, hidden from the tree; a row without one as it was", () => {
+test("a row's bar: a thin bar beside its value in the Readout, hidden from the tree; a row without one as it was", () => {
 	const els = (renderWidget(sent("card@1", VARIANTS["card@1"].topArtists)) as unknown as FakeElement).all();
 	const bars = els.filter((e) => e.getAttribute("class") === "ds-readout__bar");
 	expect(bars.map((e) => e.getAttribute("style"))).toEqual(["--readout-bar:1", "--readout-bar:0.88", "--readout-bar:0.51", "--readout-bar:0.27", "--readout-bar:0.15"]);

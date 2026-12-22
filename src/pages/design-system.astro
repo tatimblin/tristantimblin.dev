@@ -62,7 +62,7 @@ import Knob from "@whois/design-system/Knob";
 import ThemePage from "@whois/design-system/ThemePage";
 import { PRESET_NAMES, PRESETS } from "@whois/chat-protocol/theme";
 import { articlePath } from "../chat/sheet";
-import { onSite } from "../chat/format";
+import { onSite, safeHref } from "../chat/format";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
 import { UPGRADE } from "@whois/chat-protocol/parts/upgrade";
 import { tallyFigures, tallyWindow, unitFor } from "@whois/chat-protocol/cards/tally";
@@ -131,12 +131,12 @@ const twinView = (t: { kind: string; data: unknown }): any => {
 		if (p.type === "rows" && p.form === "images" && (p.rows.length > 1 || p.rows[0].media)) return { as: "images", title: d.title, rows: p.rows, large: p.rows.length === 1 };
 		// Rows with values (a top artist's plays, their bars): a Readout, list@1's.
 		if (p.type === "rows" && !led(p.rows))
-			return { as: "list@1", title: d.title, items: p.rows.map((r: any) => ({ label: r.title, value: r.value, detail: r.detail, href: r.href, bar: r.bar })), caption: d.caption };
+			return { as: "list@1", title: d.title, items: p.rows.map((r: any) => ({ label: r.title, value: r.value, detail: r.detail, href: safeHref(r.href), bar: r.bar })), caption: d.caption };
 		if (p.type === "rows") return { as: "entries@1", title: d.title, rows: p.rows.map((r: any) => ({ ...r, meta: r.detail })), caption: d.caption };
 		const headline = p.display && { display: p.display, unit: p.unit };
 		const stats = p.stats?.map((x: any) => ({ label: x.label, display: x.value }));
 		if (q?.type === "chart")
-			return { as: "series@1", ...twinView({ kind: "series@1", data: { title: d.title, headline, stats, series: q.series, caption: d.caption, bars: q.mode === "bars" } }) };
+			return { as: "series@1", ...twinView({ kind: "series@1", data: { title: d.title, headline, stats, series: q.series, caption: d.caption, ...(q.mode === "bars" ? { bars: true } : {}) } }) };
 		return { as: "stat@1", title: d.title, display: p.display, unit: p.unit, href: p.href, items: p.stats, caption: p.note };
 	}
 	if (t.kind === "track@1") {
@@ -1614,7 +1614,7 @@ assertions:
 																<line class="chat-spark__base" x1="0" x2={String(SPARK_W)} y1={s.geo.base} y2={s.geo.base} vector-effect="non-scaling-stroke" />
 																{s.geo.bars ? (
 																	s.geo.bars.map((b: any) => (
-																		<rect class={`chat-spark__bar${b.state ? ` is-${b.state}` : ""}`} x={b.x} y={b.y} width={b.w} height={b.h} vector-effect="non-scaling-stroke" />
+																		<rect class={b.cls} x={b.x} y={b.y} width={b.w} height={b.h} />
 																	))
 																) : (
 																	<>

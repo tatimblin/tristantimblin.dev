@@ -21,10 +21,14 @@ export const Headline = z.object({ display: Line, unit: z.optional(Line) });
 /** A secondary figure: "188 × 6" "best set". */
 export const Stat = z.object({ label: Line, display: Line });
 
-/** What a bar's mark may say: a grid cell's state (./calendar.ts's
- *  DAY_STATES; not imported, as calendar imports this file), or a game's W
- *  (won, drawn as on) or L (lost, as miss). */
-export const BAR_MARKS = ["on", "miss", "off", "today", "future", "W", "L"] as const;
+/** A grid cell's state (./calendar.ts): on; meant to be and wasn't; off;
+ *  today, not yet on; to come. Here, as calendar imports this file. */
+export const DAY_STATES = ["on", "miss", "off", "today", "future"] as const;
+export type DayState = (typeof DAY_STATES)[number];
+
+/** What a bar's mark may say: a cell's state, or a game's W (won, drawn
+ *  as on) or L (lost, as miss). */
+export const BAR_MARKS = [...DAY_STATES, "W", "L"] as const;
 
 /** A point: its day and its value; drawn as a bar (the chart part's bars
  *  mode), its `mark` tints it. */
