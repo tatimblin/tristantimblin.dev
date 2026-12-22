@@ -254,3 +254,18 @@ describe("topics@1, the help and shrug tree", () => {
 		expect(asked).toEqual([{ type: "ask", prompt: "how far have you biked?" }]);
 	});
 });
+
+test("rows draw as entries with a lead, a line or a post, or titles alone; else as a Readout", () => {
+	const list = (d: unknown) => (renderWidget(event("list@1", d)) as unknown as FakeElement).all().find((e) => e.tagName === "ol" || e.tagName === "ul")!.getAttribute("class");
+	const entries = (d: unknown) => (renderWidget(event("entries@1", d)) as unknown as FakeElement).all().find((e) => e.tagName === "ol" || e.tagName === "ul")!.getAttribute("class");
+	expect(list({ title: "t", items: [{ label: "a", value: "1" }] })).toBe("ds-readout ds-list-bare");
+	expect(list({ title: "t", items: [{ label: "a", detail: "d" }] })).toBe("ds-readout ds-list-bare");
+	expect(list({ title: "t", items: [] })).toBe("ds-readout ds-list-bare");
+	expect(entries({ title: "t", rows: [{ title: "a", lead: "9/10", meta: "m" }] })).toBe("chat-entries");
+	expect(entries({ title: "t", rows: [{ title: "a" }] })).toBe("chat-entries");
+	// No field tells these apart from the other kind's rows, and no tool sends them
+	// (every list@1 row has a value or a detail; every entries@1 row a lead): they
+	// draw as the other kind's did.
+	expect(list({ title: "t", items: [{ label: "a" }] })).toBe("chat-entries");
+	expect(entries({ title: "t", rows: [{ title: "a", meta: "m" }] })).toBe("ds-readout ds-list-bare");
+});

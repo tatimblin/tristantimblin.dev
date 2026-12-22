@@ -939,7 +939,7 @@
 	gap: var(--space-1);
 	min-inline-size: 0;
 }
-/* The entries card (cards/entries.ts), which the writing card draws in
+/* The entries card (cards/rows.ts), which the writing card draws in
    too: an entry a row on one grid, its lead (a score, a month) in a fixed
    column (Space Mono, so every "Sep 2026" is as wide) and the titles lined
    up beside it; a dim meta line under a title, then a row's line in
@@ -1049,7 +1049,7 @@
 	flex: none;
 	font-variant-numeric: tabular-nums;
 }
-/* Series and the figure (cards/series.ts, body.ts, spark.ts): drawn, not
+/* Series and the figure (cards/chart.ts, figure.ts, body.ts, spark.ts): drawn, not
    charted. The headline and its stats share a row; a line is the accent
    over a dashed baseline, a dot at its newest; a column is squares on the
    track's grid, lit in the accent, the rest light dots. */

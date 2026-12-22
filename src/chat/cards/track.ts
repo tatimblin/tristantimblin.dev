@@ -1,4 +1,4 @@
-// track@1 as DOM, in the terminal's face: the album's cover as a small square
+// The track part as DOM, in the terminal's face: the album's cover as a small square
 // tile, beside it the track as the headline (linked to Spotify) and its
 // artists and album; under them how far in, drawn as a text bar the way a
 // terminal draws a download, "[■■■■■■■■■······] 1:12 / 3:51", squares then
@@ -6,12 +6,14 @@
 // the characters; the element is a progressbar for a screen reader). Drawn as of
 // now: a playing track's position is its progressMs moved on by the time
 // since `at`, so a card drawn a few seconds after the read is still right.
-// The live part (moving the bar each second, following the stream) is
-// ../live-track.ts, which redraws the card with this.
+// Then his history with it, a plain line. The live part (moving the bar
+// each second, following the stream) is ../live-track.ts, which redraws
+// the card with drawTrack.
 
-import { h, mono } from "@whois/design-system/dom";
-import { historyLine, track, type TrackData } from "@whois/chat-protocol/cards/track";
-import { caption, headline, renderer, widgetCard } from "./card";
+import { h, mono, type Child } from "@whois/design-system/dom";
+import { historyLine, type TrackData } from "@whois/chat-protocol/cards/track";
+import type { TrackPart } from "@whois/chat-protocol/parts/track";
+import { caption, headline, widgetCard } from "./card";
 
 /** The cover tile's side, in CSS pixels. */
 export const ART_PX = 64;
@@ -33,7 +35,7 @@ export function position(d: Pick<TrackData, "playing" | "progressMs" | "duration
 }
 
 /** The bar and the times, or null when the card has no length to measure by. */
-export function progress(d: TrackData, now: number): HTMLElement | null {
+export function progress(d: Pick<TrackData, "playing" | "progressMs" | "durationMs" | "at">, now: number): HTMLElement | null {
 	if (!d.durationMs) return null;
 	const at = position(d, now) ?? 0;
 	const share = Math.min(1, at / d.durationMs);
@@ -51,14 +53,15 @@ export function progress(d: TrackData, now: number): HTMLElement | null {
 	return h("div", { class: d.playing ? "chat-track is-playing" : "chat-track" }, bar, time);
 }
 
-/** The card at `now` (unix ms). */
-export function drawTrack(d: TrackData, now = Date.now()): HTMLElement {
+/** The part at `now` (unix ms). */
+export function trackPart(d: Omit<TrackPart, "type">, now = Date.now()): Child[] {
 	const by = [d.artists, d.album].filter(Boolean).join(" · ");
 	// Decorative: the album is named in the caption.
 	const art = d.art ? h("img", { class: "chat-track__art", src: d.art, alt: "", width: ART_PX, height: ART_PX, loading: "lazy", decoding: "async" }) : null;
 	const meta = h("div", { class: "chat-track__meta" }, headline(d.track, undefined, d.href), by ? caption(by) : null);
 	// His history with the track, when the Worker had it in time: a plain line.
-	return widgetCard(d.title, h("div", { class: "chat-track__head" }, art, meta), progress(d, now), d.history ? caption(historyLine(d.history)) : null);
+	return [h("div", { class: "chat-track__head" }, art, meta), progress(d, now), d.history ? caption(historyLine(d.history)) : null];
 }
 
-export const trackCard = renderer(track, (d) => drawTrack(d));
+/** track@1's card at `now` (unix ms): its frame, as UPGRADE makes it. */
+export const drawTrack = (d: TrackData, now?: number): HTMLElement => widgetCard(d.title, ...trackPart(d, now));

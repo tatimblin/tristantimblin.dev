@@ -1,29 +1,23 @@
-// The cards the page draws, by `kind@v`. A kind in STYLED has its own
-// renderer, in its own module, built from the design system's components
-// (./card.ts); every other kind in CARDS is drawn as a skeleton
-// (./skeleton.ts), so a new kind shows on the page with no change here. A
-// kind the client doesn't know, or data that doesn't fit, shows the
-// widget's `text` instead (protocol v2's fallback).
+// The cards the page draws, by `kind@v`. A kind in STYLED has a designed
+// card: theme@2 and topics@1 their own renderers, and the kinds in UPGRADE
+// (@whois/chat-protocol/parts) a frame of parts (./frame.ts). Every other
+// kind in CARDS is drawn as a skeleton (./skeleton.ts), so a new kind shows
+// on the page with no change here. A kind the client doesn't know, or data
+// that doesn't fit, shows the widget's `text` instead (protocol v2's
+// fallback).
 
 import { CARDS } from "@whois/chat-protocol/cards";
 import { widgetData, type WidgetEvent } from "@whois/chat-protocol/events";
+import { UPGRADE } from "@whois/chat-protocol/parts/upgrade";
 import { el, type Act } from "../dom";
-import { bodyCard } from "./body";
-import { calendarCard } from "./calendar";
 import type { Render } from "./card";
-import { entriesCard } from "./entries";
-import { listCard } from "./list";
-import { seriesCard } from "./series";
+import { frame } from "./frame";
 import { renderSkeleton } from "./skeleton";
-import { statCard } from "./stat";
-import { tallyCard } from "./tally";
 import { themeCard } from "./theme";
 import { topicsCard } from "./topics";
-import { trackCard } from "./track";
-import { wrappedCard } from "./wrapped";
 
 /** The kinds with a designed card. */
-export const STYLED: ReadonlyMap<string, Render> = new Map([statCard, tallyCard, listCard, themeCard, trackCard, wrappedCard, seriesCard, bodyCard, calendarCard, entriesCard, topicsCard]);
+export const STYLED: ReadonlyMap<string, Render> = new Map([themeCard, topicsCard, ...[...UPGRADE].map(([key, up]): [string, Render] => [key, (d) => frame(up(d))])]);
 
 /** `kind@v`'s renderer: its styled card, else the skeleton for a kind in
  *  CARDS; undefined for one the client doesn't know. */
