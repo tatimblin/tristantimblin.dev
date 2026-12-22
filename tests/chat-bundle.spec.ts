@@ -27,8 +27,8 @@ import { expect, test } from "@playwright/test";
  * stays at 48,200.
  *
  * History: 2026-12-22: zod off the page (the schemas run on zod-lite,
- * astro.config.ts): site 7,437, the chat's initial 4,499, the client 22,560
- * (29,318 before), the cards 8,059; 42,555 in all, and the total's
+ * astro.config.ts): site 7,437, the chat's initial 4,496, the client 22,626
+ * (29,318 before), the cards 8,059; 42,618 in all, and the total's
  * ceiling back to 48,200.
  * 2026-12-22: the card layer lazy: site 7,402, the chat's initial
  * 4,468, the client 29,378 (35,071 before), the cards 8,074; 49,322 in all.
