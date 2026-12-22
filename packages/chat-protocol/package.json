@@ -10,6 +10,8 @@
     "./events": "./src/events.ts",
     "./format": "./src/format.ts",
     "./moments": "./src/moments.ts",
+    "./parts": "./src/parts/index.ts",
+    "./parts/*": "./src/parts/*.ts",
     "./sanitize": "./src/sanitize.ts",
     "./session": "./src/session.ts",
     "./theme": "./src/theme.ts",

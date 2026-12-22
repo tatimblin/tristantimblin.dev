@@ -52,22 +52,34 @@ export const CalendarRow = z.object({
 });
 export type CalendarRow = z.infer<typeof CalendarRow>;
 
+/** The grid itself: its heads, its rows and its legend (the grid part,
+ *  parts/grid.ts, is these alone). */
+export const CALENDAR_GRID = {
+	/** The heads over the columns, two characters at most; the weekdays when left out. */
+	columns: z.optional(z.array(z.string().check(z.regex(/^\S{1,2}$/u))).check(z.minLength(1), z.maxLength(MAX_CELLS))),
+	/** Oldest first. */
+	rows: z.array(CalendarRow).check(z.minLength(1), z.maxLength(53)),
+	/** What on and miss mean here: "trained", "missed". */
+	legend: z.optional(z.array(z.object({ state: z.enum(["on", "miss"]), label: Line })).check(z.maxLength(2))),
+};
+
+/** Every row has a cell a column. */
+export const cellsFitColumns = z.refine<{ rows: CalendarRow[]; columns?: string[] }>(
+	(d) => d.rows.every((r) => r.cells.length === (d.columns ?? WEEKDAYS).length),
+	"every row has a cell a column",
+);
+
 export const CalendarData = z
 	.object({
 		name: WidgetName,
 		/** "gym · last 4 weeks". */
 		title: Line,
-		/** The heads over the columns, two characters at most; the weekdays when left out. */
-		columns: z.optional(z.array(z.string().check(z.regex(/^\S{1,2}$/u))).check(z.minLength(1), z.maxLength(MAX_CELLS))),
-		/** Oldest first. */
-		rows: z.array(CalendarRow).check(z.minLength(1), z.maxLength(53)),
-		/** What on and miss mean here: "trained", "missed". */
-		legend: z.optional(z.array(z.object({ state: z.enum(["on", "miss"]), label: Line })).check(z.maxLength(2))),
+		...CALENDAR_GRID,
 		stats: z.optional(z.array(Stat).check(z.maxLength(3))),
 		/** The dates only: "Nov 23 – Dec 16". */
 		caption: Line,
 	})
-	.check(z.refine((d) => d.rows.every((r) => r.cells.length === (d.columns ?? WEEKDAYS).length), "every row has a cell a column"));
+	.check(cellsFitColumns);
 export type CalendarData = z.infer<typeof CalendarData>;
 
 /** The heads over the columns. */
