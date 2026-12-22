@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import * as z from "zod/mini";
 import { body, calendar, CARDS, cardKind, entries, film, list, series, stat, tally, track, wrapped } from ".";
 import { figureLabel, lineEnds, liveLine } from "./body";
-import { calendarRows, calendarWords, cellOpacity, legendLine } from "./calendar";
+import { calendarRows, calendarWords, cellShade, legendLine } from "./calendar";
 import { FIXTURES, VARIANTS } from "./fixtures";
 import { lineChange, seriesWords } from "./series";
 import { albumArt, historyLine, isAlbumArt, ordinal } from "./track";
@@ -270,7 +270,7 @@ describe("calendar@1", () => {
 		expect(calendarWords(FULL)).toBe("15 trained, 1 missed");
 		expect(calendarWords(VARIANTS["calendar@1"].softball)).toBe("7 won, 3 lost");
 		expect(calendarWords({ rows: [FULL.rows[1]!] })).toBe("5 on");
-		expect(VARIANTS["calendar@1"].bike.rows[1]!.cells.map(cellOpacity)).toEqual([0.7, undefined, 0.48, undefined, 0.85, 0.33, undefined]);
+		expect(VARIANTS["calendar@1"].bike.rows[1]!.cells.map(cellShade)).toEqual([3, undefined, 2, undefined, undefined, 1, undefined]);
 	});
 });
 

@@ -5,7 +5,7 @@
 // mask and blended in colour over the painted body (chat.css), so the
 // muscles follow the theme (set_theme recolours them) and keep their
 // shading. On the right "just finished · 35 min ago" when live, the
-// headline Figure and the Stats in one row (./figure.ts's hero row) and the
+// headline Figure over its stats (./figure.ts) and the
 // legend (a label over its muscles, the hot one in the accent). Its line
 // under both is a chart part. The figure is one image named by its lit
 // groups; the base and the layers are decorative.
@@ -64,7 +64,7 @@ export function bodyPart(d: BodyPart): Child[] {
 	);
 	const side: Child[] = [
 		d.live ? mono({ as: "p", variant: "text", tone: "accent" }, liveLine(d.live.endedMinutesAgo)) : null,
-		...figurePart({ ...d.headline, stats: d.stats?.map((s) => ({ label: s.label, value: s.display })) }, true),
+		...figurePart({ ...d.headline, stats: d.stats?.map((s) => ({ label: s.label, value: s.display })) }),
 		legend(d),
 	];
 	return [h("div", { class: "chat-body" }, fig, h("div", { class: "chat-body__side" }, ...side))];

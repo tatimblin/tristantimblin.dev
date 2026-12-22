@@ -8,53 +8,71 @@
 // roughly, by its length in the column's characters.
 
 import type { WidgetEvent } from "@whois/chat-protocol/events";
+import { FOOT_MAX } from "./format";
 
-/** A text line, the gap between a card body's items, and the card's frame
- *  (its header, borders and the body's padding), in CSS px. */
-const LINE = 17;
-const GAP = 8;
-const FRAME = 75;
+/** A row of the card's grid (chat.css --row), and the gap between its parts. */
+const LINE = 18;
+const HALF = LINE / 2;
+/** The title's row, the foot's, and half a row inside each. */
+const FRAME = LINE * 3;
 
 type Loose = Record<string, unknown>;
 const list = (v: unknown): Loose[] => (Array.isArray(v) ? v.filter((x): x is Loose => !!x && typeof x === "object") : []);
-/** How many lines `text` takes in `cols` characters. */
-const lines = (text: unknown, cols: number) => (typeof text === "string" && text ? Math.ceil(text.length / Math.max(8, cols)) : 0);
+const len = (v: unknown) => (typeof v === "string" ? v.length : 0);
+/** How many lines `n` characters take in `cols`. */
+const lines = (n: number, cols: number) => Math.ceil(n / Math.max(8, cols));
+const sum = (ns: number[], gap = 0) => ns.reduce((a, b) => a + b, 0) + gap * Math.max(0, ns.length - 1);
 
-/** The items one part puts in the card's body, by height. */
-function partItems(p: Loose, cols: number, hero: boolean): number[] {
-	const rows = list(p.rows);
+/** Rows: a picture each; or a title, its detail and its quoted lines, half a row apart; or a line each. */
+function rowsHeight(rows: Loose[], cols: number): number {
+	const media = rows.find((r) => r.media)?.media as Loose | undefined;
+	if (media) {
+		const ratio = typeof media.ratio === "number" && media.ratio > 0 ? media.ratio : 2 / 3;
+		return rows.length * Math.round((rows.length === 1 ? 144 : 36) / ratio) + HALF * (rows.length - 1);
+	}
+	// What the reading at the right edge leaves the rest.
+	const left = (r: Loose) => cols - Math.max(len(r.value), len(r.lead)) - 2;
+	if (rows.some((r) => r.lead || r.line || r.slug))
+		return sum(rows.map((r) => LINE * (lines(len(r.title), left(r)) + lines(len(r.detail), cols) + lines(len(r.line) + len(r.next), (cols - 2) * 0.9)) + (r.line ? 8 : 0)), HALF);
+	// A linked row is taller, for the tap.
+	return sum(rows.map((r) => (len(r.title) + len(r.detail) + 2 > left(r) ? 2 : 1) * LINE), rows.some((r) => r.href) ? 8 : 0);
+}
+
+/** The body's side: when it finished, the headline, the figures, the legend. */
+function sideHeight(p: Loose, cols: number): number {
+	const text = [
+		p.live ? lines(26, cols) : 0,
+		p.headline ? 2 : 0,
+		list(p.stats).length,
+		sum(list(p.legend).map((l) => 1 + lines(len(l.value), cols))),
+	];
+	return sum(text.filter((n) => n > 0).map((n) => n * LINE), LINE);
+}
+
+/** One part's height. */
+function partHeight(p: Loose, cols: number): number {
 	switch (p.type) {
-		case "figure":
-			// Beside a chart or a grid, it's in their row (./cards/figure.ts).
-			return hero ? [] : [20, ...(list(p.stats).length ? [34] : []), ...(p.note ? [18] : [])];
+		case "figure": {
+			const stats = list(p.stats).length + (p.compare ? 1 : 0) + (p.target ? 1 : 0);
+			// The headline is 20px type: 12px a character.
+			const head = p.display ? HALF + 27 * lines(len(p.display) + len(p.unit) * 0.6, cols * 0.6) : 0;
+			return head + LINE * (stats + (p.note ? (stats ? 2 : 1) : 0));
+		}
 		case "rows": {
-			// Its label is a subhead line over it.
-			const label = p.label ? 25 : 0;
-			const media = rows.find((r) => r.media)?.media as Loose | undefined;
-			if (media) {
-				// Pictures one size (./cards/rows.ts mediaSize), 12px between them.
-				const ratio = typeof media.ratio === "number" && media.ratio > 0 ? media.ratio : 2 / 3;
-				return [label + rows.length * Math.round((rows.length === 1 ? 128 : 40) / ratio) + 12 * (rows.length - 1)];
-			}
-			// The entries form: a row's title, then its detail and its quoted
-			// lines, beside a lead column, wrapped at words (so ~4/5 full).
-			if (rows.some((r) => r.line || r.next)) {
-				const n = (t: unknown) => lines(t, (cols - 10) * 0.8);
-				return [label + rows.reduce((h, r) => h + 15 + LINE * (n(r.title) + n(r.detail) + n(r.line) + n(r.next)), 0)];
-			}
-			// The readout: a line a row, or more where its words wrap.
-			return [label + rows.reduce((h, r) => h + LINE * Math.max(1, lines(`${r.lead ?? ""} ${r.title ?? ""} ${r.value ?? ""}`, cols * 0.8)), 0)];
+			const rows = list(p.rows);
+			return (p.label ? LINE : 0) + (rows.length ? rowsHeight(rows, cols) : LINE);
 		}
 		case "chart":
-			return [hero ? 89 : 48 * Math.max(1, list(p.series).length) + 10];
+			// One line the card's width, over its ends; or a line a series, by its name.
+			return p.ends ? 54 : sum(list(p.series).map(() => 36), HALF);
 		case "grid":
-			return [18 * rows.length + 85];
+			return LINE * (list(p.rows).length + 1 + (list(p.legend).length ? 1 : 0));
 		case "body":
-			return [157];
+			return Math.max(157, sideHeight(p, cols - 24));
 		case "track":
-			return [87];
+			return (p.art || p.artists || p.album ? LINE * 3 : LINE * 2) + HALF + (p.durationMs ? LINE : 0) + (p.history ? LINE * lines(56, cols) : 0);
 		default:
-			return [LINE];
+			return LINE;
 	}
 }
 
@@ -64,10 +82,13 @@ export function cardHeight(w: WidgetEvent, width: number): number {
 	// chat kept off the page, page.ts): a phone's.
 	const cols = Math.floor((width > 0 ? width : 359) / 7.2) - 4;
 	const d = (w.data && typeof w.data === "object" ? w.data : {}) as Loose;
-	if (w.kind === "theme") return 288;
+	if (w.kind === "theme") return 234;
 	if (w.kind === "topics") return 77 + 40 * list(d.items).length;
 	const parts = list(d.parts);
-	const hero = parts.some((p) => p.type === "figure") && parts.some((p) => p.type === "chart" || p.type === "grid");
-	const items = [...parts.flatMap((p) => partItems(p, cols, hero)), ...[d.caption ?? []].flat().map(() => 18)];
-	return FRAME + items.reduce((a, b) => a + b, 0) + GAP * Math.max(0, items.length - 1);
+	// The caption's last line is the foot's when it fits (./cards/frame.ts).
+	const caption = [d.caption ?? []].flat();
+	const said = caption.slice(0, len(caption.at(-1)) > FOOT_MAX ? undefined : -1);
+	// A row between parts, but none between a grid's legend and the figures under it.
+	const gaps = parts.filter((p, i) => i > 0 && !(p.type === "figure" && !p.display && list(parts[i - 1]!.legend).length)).length + (parts.length && said.length ? 1 : 0);
+	return FRAME + sum(parts.map((p) => partHeight(p, cols))) + LINE * (sum(said.map((s) => lines(len(s), cols))) + gaps);
 }

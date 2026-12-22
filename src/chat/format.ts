@@ -52,3 +52,6 @@ export function history(max = 50) {
 		},
 	};
 }
+
+/** The longest line a card's bottom rule takes on a phone (./cards/frame.ts); a longer one stays in the card. */
+export const FOOT_MAX = 38;

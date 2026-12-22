@@ -61,21 +61,11 @@ import KnobGroup from "@whois/design-system/KnobGroup";
 import Knob from "@whois/design-system/Knob";
 import ThemePage from "@whois/design-system/ThemePage";
 import { PRESET_NAMES, PRESETS } from "@whois/chat-protocol/theme";
-import { articlePath } from "../chat/sheet";
-import { onSite, safeHref } from "../chat/format";
+import CardTwin from "../components/CardTwin.astro";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
+import type { Frame } from "@whois/chat-protocol/parts/frame";
 import { UPGRADE } from "@whois/chat-protocol/parts/upgrade";
-import { tallyFigures, tallyWindow, unitFor } from "@whois/chat-protocol/cards/tally";
-import { ART_PX, clock, position } from "../chat/cards/track";
-import { led, mediaSize } from "../chat/cards/rows";
-import { historyLine } from "@whois/chat-protocol/cards/track";
-import { wrappedLines, wrappedLists } from "@whois/chat-protocol/cards/wrapped";
-import { seriesWords } from "@whois/chat-protocol/cards/series";
-import { figureLabel, lineEnds, liveLine } from "@whois/chat-protocol/cards/body";
 import { MISSING_TAIL, progressBar, progressLine, type TopicsData } from "@whois/chat-protocol/cards/topics";
-import { calendarWords, cellGlyph, cellOpacity, columnsOf, GLYPHS, labelWidth } from "@whois/chat-protocol/cards/calendar";
-import { figureImg, figureLayers, layerStyle } from "../chat/cards/body";
-import { barsGeometry, SPARK_H, SPARK_W, sparkGeometry } from "../chat/cards/spark";
 
 // Instrument tokens, for the swatch row: name → what it is for.
 const instrumentTokens = [
@@ -118,92 +108,13 @@ const edgeTokens = [
 // asserts each pair is the same tree. The data is each kind's fixtures
 // (FIXTURES, the payloads the cards' conformance suite holds them to), plus
 // the variants they don't cover: a linked headline, linked rows.
-/** What the build-time twin draws: a kind's data, or the shape its
- *  renderer works it into, so the twin template stays one shape. */
-const twinView = (t: { kind: string; data: unknown }): any => {
-	const d = t.data as any;
-	// card@1: drawn by the template of the kind its parts were: posts and
-	// places as entries@1, a figure as stat@1, a figure and its line as
-	// series@1; rows with pictures by their own (`as` names the template).
-	if (t.kind === "card@1") {
-		const [p, q] = d.parts;
-		// The movies' rows: their links are IMDb's, so a new tab (the page's rule for any off-site link).
-		// Under a figure (wrapped's minutes) when that comes first.
-		const pics = p.type === "figure" ? q : p;
-		if (pics?.type === "rows" && pics.form === "images" && (pics.rows.length > 1 || pics.rows[0].media))
-			return { as: "images", title: d.title, figure: p === pics ? undefined : p, rows: pics.rows, large: pics.rows.length === 1, lines: [d.caption ?? []].flat() };
-		// Rows with values (a top artist's plays, their bars): a Readout, list@1's.
-		if (p.type === "rows" && !led(p.rows))
-			return { as: "list@1", title: d.title, items: p.rows.map((r: any) => ({ label: r.title, value: r.value, detail: r.detail, href: safeHref(r.href), bar: r.bar })), caption: d.caption };
-		if (p.type === "rows") return { as: "entries@1", title: d.title, rows: p.rows.map((r: any) => ({ ...r, meta: r.detail })), caption: d.caption };
-		const headline = p.display && { display: p.display, unit: p.unit };
-		const stats = p.stats?.map((x: any) => ({ label: x.label, display: x.value }));
-		if (q?.type === "chart")
-			return { as: "series@1", ...twinView({ kind: "series@1", data: { title: d.title, headline, stats, series: q.series, caption: d.caption, ...(q.mode === "bars" ? { bars: true } : {}) } }) };
-		return { as: "stat@1", title: d.title, display: p.display, unit: p.unit, href: p.href, items: p.stats, caption: p.note };
-	}
-	if (t.kind === "track@1") {
-		// The card as stat's shape, plus its bar: drawn as of 0 (no `at`, so
-		// both halves draw the same moment).
-		const at = position(d, 0) ?? 0;
-		const by = [d.artists, d.album].filter(Boolean).join(" · ");
-		return {
-			title: d.title,
-			display: d.track,
-			href: d.href,
-			caption: by || undefined,
-			history: d.history && historyLine(d.history),
-			art: d.art,
-			bar: d.durationMs && {
-				playing: d.playing,
-				share: Math.min(1, at / d.durationMs).toFixed(4),
-				max: Math.round(d.durationMs / 1000),
-				now: Math.floor(at / 1000),
-				text: `${clock(at)} of ${clock(d.durationMs)}`,
-				time: `${clock(at)} / ${clock(d.durationMs)}`,
-			},
-		};
-	}
-	// The ranked lists and the lines under them, as the renderer builds them.
-	if (t.kind === "wrapped@1") return { ...d, lists: wrappedLists(d), lines: wrappedLines(d) };
-	// series@1 and body@1: the lines' geometry and words, the figure's
-	// layers, as their renderers work them out.
-	if (t.kind === "series@1") return { ...d, rows: d.series.map((s: any) => ({ ...s, geo: d.bars ? barsGeometry(s.points) : sparkGeometry(s.points), words: seriesWords(s) })) };
-	// calendar@1: its words, its labels' width, its heads, each cell's glyph and strength.
-	if (t.kind === "calendar@1")
-		return {
-			...d,
-			words: calendarWords(d),
-			labelStyle: `--cal-label:${labelWidth(d)}ch`,
-			heads: columnsOf(d),
-			grid: d.rows.map((r: any) => ({ label: r.label, cells: r.cells.map((c: any) => ({ state: c.state, glyph: cellGlyph(c), opacity: cellOpacity(c) })) })),
-		};
-	if (t.kind === "body@1") {
-		const ends = d.line && lineEnds(d.line);
-		return {
-			...d,
-			figLabel: figureLabel(d),
-			layers: figureLayers(d.groups),
-			liveText: d.live && liveLine(d.live.endedMinutesAgo),
-			ends,
-			geo: d.line && sparkGeometry(d.line.points),
-			lineWords: ends && `${ends[0]} to ${ends[1]}`,
-		};
-	}
-	// tally@1 as stat's shape: the count and its unit, the target, comparison
-	// and items as the Stats, the window as a line under them.
-	if (t.kind === "tally@1") return { title: d.title, display: d.display, unit: unitFor(d), href: d.href, items: tallyFigures(d), lines: [tallyWindow(d)], caption: d.caption };
-	return d;
-};
-/** What a twin's runtime half draws: an old kind as the card@1 it upgrades
- *  to (as the Worker sends a kept one), so the page's scripts carry no old
- *  kind; any other as it is. */
+/** What a twin's two halves draw: an old kind as the card@1 it upgrades to
+ *  (as the Worker sends a kept one), so the page's scripts carry no old
+ *  kind; card@1 as it is. */
 const sentAs = (t: { kind: string; data: unknown }) => {
 	const up = UPGRADE.get(t.kind);
 	return up ? { kind: "card@1", data: up(t.data) } : { kind: t.kind, data: t.data };
 };
-/** One of wrapped@1's ranked lists, as the renderer draws it. */
-type WrappedList = ReturnType<typeof wrappedLists>[number];
 const chatTwins = [
 	{ key: "stat-lifetime", kind: "stat@1", data: FIXTURES["stat@1"].full },
 	{
@@ -1523,239 +1434,14 @@ assertions:
 			</p>
 			<div class="ds-demo__twins" style="--voice-mono-family: var(--font-code); --voice-figure-family: var(--font-code); --voice-figure-size: var(--font-size-6);">
 				{chatTwins.map((t) => {
-					const d = twinView(t);
-					const kind = d.as ?? t.kind;
+					const sent = sentAs(t);
 					return (
 						<div class="ds-demo__twin" data-twin={t.key}>
 							<Mono>{t.key} · build time</Mono>
 							<Mono>{t.key} · runtime</Mono>
-							<div data-from="astro">
-								<Card as="figure" headerAs="figcaption" title={d.title} clip={false} class="chat-widget">
-									<CardBody stack>
-										{kind === "images" && d.figure && <Figure unit={d.figure.unit}>{d.figure.display}</Figure>}
-										{kind === "images" && d.figure?.stats && <Stats items={d.figure.stats} />}
-										{kind === "images" ? (
-											<ol class={`chat-entries chat-entries--images${d.large ? " is-large" : ""}`}>
-												{d.rows.map((r: any) => {
-													const { width, height, style: size } = mediaSize(d.rows);
-													return (
-														<li class="chat-entries__row">
-															{r.media ? (
-																<img class="chat-entries__media" src={r.media.src} alt={r.media.alt ?? ""} width={width} height={height} loading="lazy" decoding="async" style={size} />
-															) : (
-																<span class="chat-entries__media" aria-hidden="true" style={size} />
-															)}
-															<div class="chat-entries__entry">
-																<Body as="span">
-																	{r.href ? (
-																		<Anchor href={r.href} target="_blank" rel={NEW_TAB_REL}>{r.title}<VisuallyHidden as="span">{NEW_TAB_CUE}</VisuallyHidden></Anchor>
-																	) : (
-																		r.title
-																	)}
-																</Body>
-																{(r.lead || r.value || r.detail) && (
-																	<Mono as="span" variant="text" size={1} tone="tertiary" class="chat-entries__meta">
-																		{r.lead && (r.date ? <time datetime={r.date}>{r.lead}</time> : r.lead)}
-																		{r.lead && (r.value || r.detail) ? " · " : null}
-																		{r.value}
-																		{r.value && r.detail ? " · " : null}
-																		{r.detail}
-																	</Mono>
-																)}
-															</div>
-														</li>
-													);
-												})}
-											</ol>
-										) : kind === "entries@1" ? (
-											<ol class="chat-entries">
-												{d.rows.map((r: any) => {
-													const newTab = r.href && !onSite(r.href);
-													const lead = r.lead ?? "";
-													const tray = r.slug && articlePath({ slug: r.slug, anchor: r.anchor, text: r.line });
-													return (
-														<li class="chat-entries__row">
-															{r.date ? (
-																<Mono as="time" datetime={r.date} variant="text" tone="secondary" class="chat-entries__lead">{lead}</Mono>
-															) : (
-																<Mono as="span" variant="text" tone="secondary" class="chat-entries__lead">{lead}</Mono>
-															)}
-															<div class="chat-entries__entry">
-																<Body as="span">
-																	{tray ? (
-																		<Anchor href={tray}>{r.title}</Anchor>
-																	) : !r.href ? (
-																		r.title
-																	) : newTab ? (
-																		<Anchor href={r.href} target="_blank" rel={NEW_TAB_REL}>{r.title}<VisuallyHidden as="span">{NEW_TAB_CUE}</VisuallyHidden></Anchor>
-																	) : (
-																		<Anchor href={r.href}>{r.title}</Anchor>
-																	)}
-																</Body>
-																{r.meta && <Mono as="span" variant="text" size={1} tone="tertiary" class="chat-entries__meta">{r.meta}</Mono>}
-																{r.line && (
-																	<Blockquote class="chat-entries__quote">
-																		<Body><em class="chat-entries__line">{r.line}</em>{r.next && <span class="chat-entries__next">{` ${r.next}`}</span>}</Body>
-																	</Blockquote>
-																)}
-															</div>
-														</li>
-													);
-												})}
-											</ol>
-										) : kind === "list@1" ? (
-											<Readout items={d.items.map((it: { href?: string }) => ({ ...it, newTab: !!it.href && !onSite(it.href) }))} empty="none" />
-										) : kind === "series@1" ? (
-											<>
-												{(d.headline || d.stats?.length) && (
-													<div class="chat-hero">
-														{d.headline && <Figure unit={d.headline.unit} newTab>{d.headline.display}</Figure>}
-														{d.stats?.length && <Stats items={d.stats.map((s: { label: string; display: string }) => ({ label: s.label, value: s.display }))} />}
-													</div>
-												)}
-												<ul class="chat-lines ds-list-bare">
-													{d.rows.map((s: any) => (
-														<li class="chat-lines__row">
-															<span class="chat-lines__name">
-																<Mono variant="text" tone="primary">{s.label}</Mono>
-																{s.sub && <Mono variant="text" tone="secondary">{s.sub}</Mono>}
-															</span>
-															<svg class="chat-spark" viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" role="img" aria-label={s.words}>
-																<line class="chat-spark__base" x1="0" x2={String(SPARK_W)} y1={s.geo.base} y2={s.geo.base} vector-effect="non-scaling-stroke" />
-																{s.geo.bars ? (
-																	s.geo.bars.map((b: any) => (
-																		<rect class={b.cls} x={b.x} y={b.y} width={b.w} height={b.h} />
-																	))
-																) : (
-																	<>
-																		<polyline class="chat-spark__line" points={s.geo.line} fill="none" vector-effect="non-scaling-stroke" />
-																		<path class="chat-spark__dot" d={s.geo.dot} vector-effect="non-scaling-stroke" />
-																	</>
-																)}
-															</svg>
-															{s.gain && (
-																<span class="chat-lines__gain">
-																	<Mono variant="value" tone="accent">{s.gain.display}</Mono>
-																	<Mono variant="text" tone="secondary">{`${s.gain.from} → ${s.gain.to}`}</Mono>
-																</span>
-															)}
-														</li>
-													))}
-												</ul>
-											</>
-										) : kind === "calendar@1" ? (
-											<>
-												<div class="chat-cal" role="img" aria-label={d.words} style={d.labelStyle}>
-													<p class="chat-cal__row">
-														<span class="chat-cal__label" />
-														{d.heads.map((c: string) => <span class="chat-cal__cell is-head">{c}</span>)}
-													</p>
-													{d.grid.map((r: { label: string; cells: { state: string; glyph: string; opacity?: number }[] }) => (
-														<p class="chat-cal__row">
-															<span class="chat-cal__label">{r.label}</span>
-															{r.cells.map((c) => <span class={`chat-cal__cell is-${c.state}`} style={c.opacity !== undefined ? `opacity:${c.opacity}` : undefined}>{c.glyph}</span>)}
-														</p>
-													))}
-												</div>
-												{d.legend?.length && (
-													<p class="chat-cal__legend">
-														{d.legend.map((l: { state: keyof typeof GLYPHS; label: string }) => (
-															<span class="chat-cal__key"><span class={`chat-cal__cell is-${l.state}`}>{GLYPHS[l.state]}</span>{l.label}</span>
-														))}
-													</p>
-												)}
-												{d.stats?.length && (
-													<div class="chat-hero">
-														<Stats items={d.stats.map((s: { label: string; display: string }) => ({ label: s.label, value: s.display }))} />
-													</div>
-												)}
-											</>
-										) : kind === "body@1" ? (
-											<>
-												<div class="chat-body">
-													<div class="chat-figure" role="img" aria-label={d.figLabel}>
-														<img {...figureImg("base")} class="chat-figure__img chat-figure__base" />
-														{d.layers.map((l: { layer: string; opacity: number }) => (
-															<span class="chat-figure__layer" style={layerStyle(l.layer, l.opacity)} />
-														))}
-													</div>
-													<div class="chat-body__side">
-														{d.liveText && <Mono as="p" variant="text" tone="accent">{d.liveText}</Mono>}
-														{(d.headline || d.stats?.length) && (
-															<div class="chat-hero">
-																{d.headline && <Figure unit={d.headline.unit} newTab>{d.headline.display}</Figure>}
-																{d.stats?.length && <Stats items={d.stats.map((s: { label: string; display: string }) => ({ label: s.label, value: s.display }))} />}
-															</div>
-														)}
-														{d.legend?.length && (
-															<dl class="chat-legend">
-																{d.legend.map((l: { label: string; value: string; hot?: boolean }) => (
-																	<div>
-																		<Mono as="dt" tone="tertiary">{l.label}</Mono>
-																		<Mono as="dd" variant="text" tone={l.hot ? "accent" : undefined}>{l.value}</Mono>
-																	</div>
-																))}
-															</dl>
-														)}
-													</div>
-												</div>
-												{d.geo && (
-													<svg class="chat-spark chat-spark--wide" viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" role="img" aria-label={d.lineWords}>
-														<line class="chat-spark__base" x1="0" x2={String(SPARK_W)} y1={d.geo.base} y2={d.geo.base} vector-effect="non-scaling-stroke" />
-														<polyline class="chat-spark__line" points={d.geo.line} fill="none" vector-effect="non-scaling-stroke" />
-														<path class="chat-spark__dot" d={d.geo.dot} vector-effect="non-scaling-stroke" />
-													</svg>
-												)}
-												{d.ends && (
-													<p class="chat-axis">
-														<Mono variant="text" tone="tertiary">{d.ends[0]}</Mono>
-														<Mono variant="text" tone="tertiary">{d.ends[1]}</Mono>
-													</p>
-												)}
-											</>
-										) : kind === "track@1" ? (
-											<div class="chat-part" data-part="track">
-												<div class="chat-track__head">
-													{d.art && <img class="chat-track__art" src={d.art} alt="" width={ART_PX} height={ART_PX} loading="lazy" decoding="async" />}
-													<div class="chat-track__meta">
-														<Figure href={d.href} newTab>{d.display}</Figure>
-														{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
-													</div>
-												</div>
-												{d.bar && (
-													<div class={d.bar.playing ? "chat-track is-playing" : "chat-track"}>
-														<div
-															class="chat-track__bar"
-															role="progressbar"
-															aria-label="how far into the track"
-															aria-valuemin="0"
-															aria-valuemax={d.bar.max}
-															aria-valuenow={d.bar.now}
-															aria-valuetext={d.bar.text}
-															style={`--track-at: ${d.bar.share}`}
-														>
-															<span class="chat-track__line" />
-														</div>
-														<Mono variant="value" size={1} tone="secondary" class="chat-track__time">{d.bar.time}</Mono>
-													</div>
-												)}
-												{d.history && <Mono as="p" variant="text" size={1} tone="secondary">{d.history}</Mono>}
-											</div>
-										) : (
-											<Figure unit={d.unit} href={d.href} newTab>{d.display}</Figure>
-										)}
-										{d.items?.length && kind !== "list@1" ? <Stats items={d.items} /> : null}
-										{d.lists?.flatMap((l: WrappedList) => [
-											<Mono as="p" variant="text" size={1} tone="secondary">{l.label}</Mono>,
-											<Readout items={l.rows} empty="none" />,
-										])}
-										{d.lines?.map((line: string) => <Mono as="p" variant="text" size={1} tone="secondary">{line}</Mono>)}
-										{d.caption && kind !== "track@1" && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
-									</CardBody>
-								</Card>
-							</div>
+							<div data-from="astro"><CardTwin frame={sent.data as Frame} /></div>
 							<div data-from="dom" />
-							<script is:inline type="application/json" data-twin-data set:html={JSON.stringify(sentAs(t))} />
+							<script is:inline type="application/json" data-twin-data set:html={JSON.stringify(sent)} />
 						</div>
 					);
 				})}

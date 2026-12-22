@@ -668,31 +668,123 @@
 	--voice-mono-family: var(--font-terminal);
 	--voice-figure-family: var(--font-terminal);
 	--voice-figure-size: var(--font-size-5);
+	/* The data marks' cell: one square and the pitch it repeats on, in whole
+	   pixels so its edges are sharp. The grid, the bars, a row's meter and
+	   now playing are drawn with it. Drawn, not typed: Space Mono has no
+	   blocks or braille, and each device's fallback is another width. */
+	--mark: 8px;
+	--mark-pitch: 10px;
+	/* Shading: 2px dots a pixel apart, three to a mark (cards/spark.ts DOT).
+	   A chart, a bar and a row's meter are filled with it. */
+	--dots: conic-gradient(from 270deg at 2px 2px, currentColor 90deg, transparent 0) 0 0 / 3px 3px;
 }
+/* THE CARD, a pane on the character grid. One cell: a character of the
+   terminal face at --font-size-0 (1ch) by --row. Everything in a card is
+   that size on that line height, and the space between two things is a
+   whole row or none, so rows line up across a card and between cards. The
+   box itself is drawn: a dashed rule through the middle of the first and
+   last rows, the title set into the top one and the period into the bottom
+   (Space Mono has no box drawing glyphs). Two tones of text, the ink and
+   the soft; the faint one is only for marks. */
 .chat-page .chat-widget {
-	--chat-body-pad: var(--space-4);
+	--row: 18px;
+	--chat-pad: 2ch;
+	--chat-soft: color-mix(in oklab, var(--theme-ink) 68%, var(--theme-paper));
+	--chat-faint: color-mix(in oklab, var(--theme-ink) 33%, var(--theme-paper));
+	--text-secondary: var(--chat-soft);
+	--text-tertiary: var(--chat-soft);
+	--voice-figure-tracking: 0;
+	--tracking-caps: 0;
+	--font-body: var(--font-terminal);
+	--font-code: var(--font-terminal);
+	--font-body-size: var(--font-size-0);
+	--font-body-line-height: var(--row);
+	--line-height-ui: var(--row);
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	max-width: var(--chat-widget-max);
 	margin: 0;
+	padding-block-end: var(--row);
+	background: var(--card-background);
+	color: var(--text-primary);
+	line-height: var(--row);
 	overflow-wrap: anywhere;
+}
+.chat-page .chat-widget:has(> .chat-widget__foot) {
+	padding-block-end: 0;
+}
+.chat-page :is(.chat-widget, .chat-slot--held)::before {
+	content: "";
+	position: absolute;
+	inset: calc(var(--row, 18px) / 2) 0;
+	border: var(--border);
+	border-color: color-mix(in oklab, var(--theme-ink) 33%, var(--theme-paper));
+	border-radius: var(--radius-box);
+	pointer-events: none;
+}
+/* The words in a rule: a cell of paper either side, so the title starts in
+   the body's own column. */
+.chat-page :is(.chat-widget__head, .chat-widget__foot) {
+	position: relative;
+	justify-self: start;
+	max-inline-size: calc(100% - 2ch);
+	margin: 0 1ch;
+	padding-inline: 1ch;
+	background: var(--card-background);
+}
+.chat-page .chat-widget__foot {
+	justify-self: end;
+	color: var(--text-secondary);
+}
+.chat-page .chat-widget__of {
+	color: var(--text-secondary);
+}
+.chat-page .chat-widget__body {
+	position: relative;
+	min-inline-size: 0;
+	padding: calc(var(--row) / 2) var(--chat-pad);
+}
+/* A row between parts; none between a headline and its figures, or lines
+   that follow on. */
+.chat-page .chat-widget :is(.chat-widget__body, .chat-section) > * + * {
+	margin-block-start: var(--row);
+}
+.chat-page .chat-widget :is(.chat-widget__body, .chat-section) > :is(.ds-figure + *, p + p, p + ol, p + ul, .chat-section__head + *, .chat-cal + .chat-cal__legend, :is(.chat-area, .chat-bars) + .chat-axis) {
+	margin-block-start: 0;
+}
+.chat-page .chat-widget :is(p, .ds-mono, .ds-body, .ds-figure) {
+	margin-block-end: 0;
+	font-size: var(--font-size-0);
+	line-height: var(--row);
+	letter-spacing: 0;
+}
+/* The headline, the one larger size: two rows tall. */
+.chat-page .chat-widget .ds-figure {
+	gap: 0 1ch;
+	padding-block: calc(var(--row) / 4);
+	line-height: calc(var(--row) * 1.5);
+}
+.chat-page .chat-widget .ds-caps {
+	margin-inline-end: 0;
+	text-transform: none;
 }
 /* A card's place, held while the card layer loads (src/chat/card-layer.ts):
    an empty frame of about its height (card-size.ts), which the card takes. */
 .chat-page .chat-slot--held {
+	position: relative;
 	max-width: var(--chat-widget-max);
-	border: var(--border);
-	border-radius: var(--radius-box);
 }
 /* A card of mixed sources (cards/frame.ts): each block a section under its
    subhead, the card's dashed rule between them, bled to the body's edges. */
-.chat-page .chat-section {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
+.chat-page .chat-section__head {
+	margin-inline: calc(-1 * var(--chat-pad));
+	background: linear-gradient(to right, var(--chat-faint) 50%, transparent 0) center / 6px 1px repeat-x;
 }
-.chat-page .chat-section + .chat-section {
-	border-block-start: var(--border);
-	margin-inline: calc(-1 * var(--chat-body-pad));
-	padding: var(--space-3) var(--chat-body-pad) 0;
+.chat-page .chat-section__head > span {
+	margin-inline-start: 1ch;
+	padding-inline: 1ch;
+	background: var(--card-background);
 }
 /* The theme card (cards/theme.ts): a token sheet. One grid for the rows,
    each row on it (subgrid): its swatch, its token's name, its value, its
@@ -704,13 +796,16 @@
    values are controls drawn as the same terminal text: a hex field with a
    dashed underline, a swatch that opens the colour picker, the prompt's
    style a button. */
+.chat-page .chat-theme__name-slot {
+	margin-inline-start: 1ch;
+}
 .chat-page .chat-theme__box {
 	display: grid;
-	gap: var(--space-3);
+	gap: var(--row);
 }
 .chat-page .chat-theme .chat-theme__name {
 	font-family: var(--font-terminal);
-	font-size: var(--font-size-1);
+	font-size: var(--font-size-0);
 	color: var(--text-secondary);
 	text-transform: none;
 	min-inline-size: 0;
@@ -719,12 +814,11 @@
 	display: grid;
 	grid-template-columns: 2.5ch auto auto minmax(0, 1fr);
 	column-gap: 1.5ch;
-	row-gap: var(--space-1);
 	margin: 0;
 	padding: 0;
 	list-style: none;
 	font-family: var(--font-terminal);
-	font-size: var(--font-size-1);
+	font-size: var(--font-size-0);
 }
 .chat-page .chat-theme__row {
 	display: grid;
@@ -735,7 +829,7 @@
 .chat-page .chat-theme__swatch {
 	display: block;
 	inline-size: 2.5ch;
-	block-size: 1.2em;
+	block-size: calc(var(--row) - 4px);
 	background: var(--swatch);
 	border-radius: var(--radius-box);
 	box-shadow: inset 0 0 0 var(--border-width) color-mix(in oklab, var(--text-primary) 25%, transparent);
@@ -792,12 +886,12 @@
 .chat-page .chat-theme__specimen {
 	margin: 0;
 	font-family: var(--font-terminal);
-	font-size: var(--font-size-1);
+	font-size: var(--font-size-0);
 	color: var(--text-secondary);
 }
 .chat-page .chat-theme__aa {
 	font-family: var(--font-ui);
-	font-size: var(--font-size-4);
+	font-size: var(--font-size-0);
 	color: var(--text-primary);
 }
 .chat-page .chat-theme__foot {
@@ -824,9 +918,9 @@
 	caret-color: var(--accent);
 }
 .chat-page .chat-theme input.chat-theme__name {
-	inline-size: 24ch;
-	max-inline-size: 100%;
-	text-align: end;
+	inline-size: auto;
+	field-sizing: content;
+	max-inline-size: 24ch;
 	color: var(--text-secondary);
 	border-block-end: var(--border-width) dashed var(--border-color);
 }
@@ -957,89 +1051,187 @@
 .chat-page .chat-track__head {
 	display: flex;
 	align-items: center;
-	gap: var(--space-3);
+	gap: 2ch;
+	margin-block-end: calc(var(--row) / 2);
 }
 .chat-page .chat-track__art {
 	flex: none;
-	inline-size: 64px;
-	block-size: 64px;
+	inline-size: calc(var(--row) * 3);
+	block-size: calc(var(--row) * 3);
 	object-fit: cover;
-	border: 1px solid var(--border-color);
-	background: color-mix(in oklab, var(--text-primary) 8%, transparent);
+	border-radius: 4px;
 }
 .chat-page .chat-track__meta {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-1);
 	min-inline-size: 0;
 }
-/* The entries card (cards/rows.ts), which the writing card draws in
-   too: an entry a row on one grid, its lead (a score, a month) in a fixed
-   column (Space Mono, so every "Sep 2026" is as wide) and the titles lined
-   up beside it; a dim meta line under a title, then a row's line in
-   italics, the sentence after it a step lighter, at the body size, not the
-   post's larger quote size, so a line never outweighs the titles. */
-/* One grid for the list, its rows on it (subgrid): the lead column is only
-   as wide as its widest lead ("8/10", "Dec 2026"), the same for every row. */
-.chat-page .chat-entries {
+/* ROWS (cards/rows.ts): every list, and a figure's stats, on one grid: a
+   left column (a rank, a picture), the title, a dim detail (or a bar), and
+   the reading against the card's right edge. One face, one size, one
+   --row, so a card is lines of output and the readings line up down
+   it, whatever part each is from. The gaps are the cells' own padding, in
+   characters, so an empty column takes no room. */
+.chat-page .chat-rows {
 	display: grid;
-	grid-template-columns: max-content minmax(0, 1fr);
-	gap: var(--space-3);
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-.chat-page .chat-entries__row {
-	display: grid;
-	grid-column: 1 / -1;
-	grid-template-columns: 9ch minmax(0, 1fr);
-	grid-template-columns: subgrid;
-	column-gap: var(--space-3);
-	align-items: baseline;
-}
-.chat-page .chat-entries__lead {
-	white-space: nowrap;
-}
-.chat-page .chat-entries__entry {
-	display: grid;
-	gap: var(--space-2);
-	min-inline-size: 0;
-}
-.chat-page .chat-entries__meta {
-	margin-block-start: calc(-1 * var(--space-1));
-}
-.chat-page .chat-entries__quote {
-	--font-body-size: var(--font-size-3);
-	padding-inline-start: var(--space-3);
-}
-.chat-page .chat-entries__line {
+	grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto;
+	font-family: var(--font-terminal);
+	font-size: var(--font-size-0);
+	font-variant-numeric: tabular-nums;
+	line-height: var(--row);
 	color: var(--text-primary);
 }
-.chat-page .chat-entries__next {
-	color: var(--text-tertiary);
+.chat-page .chat-rows__row {
+	position: relative;
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
 }
-/* Rows with pictures (cards/rows.ts, the images form): a film's poster,
-   an album's cover or an artist's photo in the lead's column, 40px wide, a lone row's 128px; an empty slot where
-   a row has none, so the titles still line up. The <img> carries its size
-   and aspect ratio, so the card's height is set before it loads. The lead,
-   value and detail share the dim line under the title. */
-.chat-page .chat-entries--images > .chat-entries__row {
-	align-items: center;
+.chat-page .chat-rows__rank {
+	grid-column: 1;
+	padding-inline-end: 1ch;
+	color: var(--text-secondary);
 }
-.chat-page .chat-entries--images.is-large > .chat-entries__row {
-	align-items: start;
+.chat-page .chat-rows__title > .chat-rows__rank {
+	padding: 0;
+	white-space: pre;
 }
-.chat-page .chat-entries__media {
+.chat-page .chat-rows__title {
+	grid-column: 2;
+	min-inline-size: 0;
+	overflow-wrap: break-word;
+}
+.chat-page .chat-rows__detail {
+	grid-area: 1 / 3;
+	min-inline-size: 0;
+	padding-inline-start: 2ch;
+	overflow-wrap: break-word;
+	color: var(--text-secondary);
+}
+.chat-page .chat-rows__value {
+	grid-area: 1 / 4;
+	justify-self: end;
+	padding-inline-start: 2ch;
+	white-space: nowrap;
+}
+.chat-page .chat-rows__bar {
+	grid-area: 1 / 3;
+	align-self: center;
+	container-type: inline-size;
+	block-size: var(--mark);
+	margin-inline-start: 2ch;
+	color: var(--accent);
+}
+/* Its length, in whole dots. */
+.chat-page .chat-rows__bar::before {
+	content: "";
 	display: block;
-	inline-size: var(--space-7);
-	block-size: auto;
-	object-fit: cover;
-	border: var(--border);
-	border-radius: var(--radius-box);
-	background: var(--panel-header-bg);
+	inline-size: max(var(--mark), round(down, var(--bar) * 100cqw, 3px));
+	block-size: 100%;
+	background: var(--dots);
 }
-.chat-page .chat-entries--images.is-large .chat-entries__media {
-	inline-size: var(--space-13);
+/* Beside a title long enough to want the line, a detail or a bar keeps 14
+   characters, and a detail past two lines is cut there. */
+.chat-page .chat-rows.is-dense:has(.chat-rows__detail, .chat-rows__bar) {
+	grid-template-columns: auto minmax(0, max-content) minmax(14ch, 1fr) auto;
+}
+.chat-page .chat-rows.is-dense:has(.chat-rows__bar):not(:has(.chat-rows__detail)) {
+	grid-template-columns: auto minmax(0, max-content) minmax(8ch, 1fr) auto;
+}
+.chat-page .chat-rows.is-dense .chat-rows__detail {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	align-self: start;
+	overflow: hidden;
+}
+/* A stat's label is the quiet half, and dots lead the eye to its value: a
+   dot a character, drawn, so nothing is read out. Each row is its own line,
+   not the grid's columns, so its dots run right up to its value; they're
+   set from that end, so they line up down the card. */
+.chat-page .chat-rows.is-stats .chat-rows__row {
+	display: flex;
+}
+.chat-page .chat-rows.is-stats .chat-rows__title {
+	color: var(--text-secondary);
+}
+.chat-page .chat-rows.is-stats .chat-rows__row::after {
+	content: "";
+	flex: 1 0 2ch;
+	margin-inline-start: 1ch;
+	background: radial-gradient(circle, var(--chat-faint) 0.6px, transparent 0.9px) right 65% / 1ch 100% repeat-x;
+}
+.chat-page .chat-rows.is-stats .chat-rows__value {
+	order: 1;
+	padding-inline-start: 1ch;
+}
+/* Entries and rows with pictures: the detail under the title, the lines his
+   behind the quote's bar, the card's width. */
+.chat-page .chat-rows:is(.is-entries, .is-images, .is-large) {
+	row-gap: calc(var(--row) / 2);
+}
+.chat-page .chat-rows:is(.is-entries, .is-images) .chat-rows__title {
+	grid-column: 2 / 4;
+}
+.chat-page .chat-rows:is(.is-entries, .is-images, .is-large) .chat-rows__detail {
+	grid-area: 2 / 2 / auto / -1;
+	padding: 0;
+}
+.chat-page .chat-rows .is-lead {
+	color: var(--text-secondary);
+}
+.chat-page .chat-rows__quote {
+	grid-column: 2 / -1;
+	margin: var(--space-1) 0 var(--space-1);
+	padding-inline-start: 1ch;
+	border-inline-start: var(--bar-width) solid var(--accent);
+}
+.chat-page .chat-rows__next {
+	color: var(--text-secondary);
+}
+/* A picture is shown whole and as it is, its corner the 4px Spotify asks of
+   a cover on a small screen: two lines wide, so its rows stay on the lines. */
+.chat-page .chat-rows__media {
+	grid-area: 1 / 1 / span 3;
+	display: block;
+	inline-size: calc(2 * var(--row));
+	block-size: auto;
+	margin-inline-end: 1.5ch;
+	border-radius: 4px;
+}
+.chat-page span.chat-rows__media {
+	border: var(--border);
+}
+.chat-page .chat-rows.is-large .chat-rows__media {
+	inline-size: calc(8 * var(--row));
+}
+.chat-page .chat-rows.is-large .chat-rows__row {
+	grid-template-rows: auto auto 1fr;
+}
+.chat-page .chat-rows.is-large .chat-rows__title {
+	grid-column: 2 / -1;
+}
+.chat-page .chat-rows.is-large .chat-rows__value {
+	grid-area: 3 / 2 / auto / -1;
+	justify-self: start;
+	padding: 0;
+}
+/* A terminal's own link: a dotted underline at rest, solid under the
+   pointer; the whole row takes the tap, a finger's 24px tall. */
+.chat-page .chat-rows .ds-anchor,
+.chat-page .chat-widget a.ds-figure > .ds-figure__num {
+	text-decoration-style: dotted;
+}
+.chat-page .chat-rows .ds-anchor::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+.chat-page .chat-rows.is-dense:has(.ds-anchor) {
+	margin-block: calc(-1 * var(--space-1));
+}
+.chat-page .chat-rows.is-dense:has(.ds-anchor) .chat-rows__row {
+	padding-block: var(--space-1);
 }
 .chat-page .chat-track {
 	display: flex;
@@ -1066,8 +1258,8 @@
 	/* One square and the gap after it: the dots are the line's own
 	   background, the fill a row of squares in the accent over it, on the
 	   same grid, so the fill ends on the cell the track is in. */
-	--track-cell: 0.72em;
-	--track-square: 0.56em;
+	--track-cell: var(--mark-pitch);
+	--track-square: var(--mark);
 	--track-squares: repeating-linear-gradient(
 		to right,
 		currentColor 0 var(--track-square),
@@ -1077,7 +1269,7 @@
 	flex: 1 1 auto;
 	block-size: 1.4em;
 	margin-inline: 0.2em;
-	color: var(--text-tertiary);
+	color: var(--chat-faint);
 	/* The rest of the track: a light dot centred where each square would be. */
 	background: radial-gradient(circle, currentColor 0.09em, transparent 0.11em)
 		calc(var(--track-square) / 2 - var(--track-cell) / 2) 50% / var(--track-cell) 100% repeat-x;
@@ -1106,57 +1298,53 @@
 	flex: none;
 	font-variant-numeric: tabular-nums;
 }
-/* Series and the figure (cards/chart.ts, figure.ts, body.ts, spark.ts): drawn, not
-   charted. The headline and its stats share a row; a line is the accent
-   over a dashed baseline, a dot at its newest; a column is squares on the
-   track's grid, lit in the accent, the rest light dots. */
-.chat-page .chat-hero {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: end;
-	justify-content: space-between;
-	gap: var(--space-2) var(--space-3);
-}
-.chat-page .chat-spark {
-	display: block;
+/* Series and the figure (cards/chart.ts, figure.ts, body.ts, spark.ts): drawn in dots,
+   not charted. A line is the ground under it, cut to its levels (--edge, set
+   inline), every side on a whole dot; it runs from its own lowest value, not zero. Bars stand on zero. */
+.chat-page .chat-area,
+.chat-page .chat-bars {
+	container-type: inline-size;
 	inline-size: 100%;
-	block-size: 2.2em;
-	overflow: visible;
+	block-size: 36px;
 }
-.chat-page .chat-spark--wide {
-	block-size: 2.8em;
+.chat-page .chat-area {
+	color: var(--accent);
 }
-.chat-page .chat-spark__line {
-	stroke: var(--accent);
-	stroke-width: 1.5;
-	stroke-linejoin: round;
+.chat-page .chat-area::before {
+	content: "";
+	display: block;
+	block-size: 100%;
+	clip-path: var(--edge);
+	background: var(--dots);
 }
-.chat-page .chat-spark__dot {
-	stroke: var(--accent);
-	stroke-width: 5;
-	stroke-linecap: round;
+/* Bars (the chart's bars mode): a column a point, packed a dot apart on one
+   grid of dots, as wide as the card has room for. On (W) in the accent;
+   miss (L), today and to come in quieter ink; a zero one dot. */
+.chat-page .chat-bars {
+	box-sizing: border-box;
+	display: flex;
+	align-items: end;
 }
-.chat-page .chat-spark__base {
-	stroke: var(--border-color);
-	stroke-dasharray: 2 3;
+.chat-page .chat-bars__bar {
+	/* A bar and the gap after it, then the bar without it. */
+	--step: clamp(3px, round(down, 100cqw / var(--bars), 3px), 27px);
+	--wide: max(2px, var(--step) - 4px);
+	flex: none;
+	inline-size: var(--wide);
+	margin-inline-end: calc(var(--step) - var(--wide));
+	color: var(--accent);
+	background: var(--dots);
 }
-/* Bars (the chart's bars mode): the line's accent, filled; marked, as the
-   grid's glyphs are: on (W) filled, miss (L) hollow, today the secondary
-   ink, off and to come dim. */
-.chat-page .chat-spark__bar {
-	fill: var(--accent);
+.chat-page .chat-bars__bar.is-miss {
+	color: var(--text-tertiary);
 }
-.chat-page .chat-spark__bar.is-miss {
-	fill: none;
-	stroke: var(--accent);
-	vector-effect: non-scaling-stroke;
+.chat-page .chat-bars__bar:is(.is-today, .is-future) {
+	color: var(--text-secondary);
 }
-.chat-page .chat-spark__bar.is-today {
-	fill: var(--text-secondary);
-}
-.chat-page .chat-spark__bar.is-off,
-.chat-page .chat-spark__bar.is-future {
-	fill: var(--text-tertiary);
+.chat-page .chat-bars__bar.is-off {
+	block-size: 2px;
+	color: var(--text-tertiary);
+	background: linear-gradient(currentColor, currentColor) center / 2px 2px no-repeat;
 }
 .chat-page .chat-axis {
 	display: flex;
@@ -1167,12 +1355,18 @@
 /* Line mode: a row a series, its name, its line, its gain. */
 .chat-page .chat-lines {
 	display: grid;
-	gap: var(--space-3);
+	grid-template-columns: fit-content(16ch) minmax(0, 1fr) auto;
+	gap: calc(var(--row) / 2) 2ch;
 }
+.chat-page .chat-lines:not(:has(.chat-lines__gain)) {
+	grid-template-columns: fit-content(16ch) minmax(0, 1fr);
+}
+/* On the list's columns, so every row's chart is one width and a week sits
+   over the same week. */
 .chat-page .chat-lines__row {
 	display: grid;
-	grid-template-columns: minmax(0, 9ch) minmax(0, 1fr) auto;
-	gap: 1.5ch;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
 	align-items: center;
 }
 .chat-page .chat-lines__name,
@@ -1193,7 +1387,7 @@
 }
 .chat-page .chat-body__side {
 	display: grid;
-	gap: var(--space-3);
+	gap: var(--row);
 	min-inline-size: 0;
 }
 .chat-page .chat-body__side > p {
@@ -1237,15 +1431,16 @@
 	z-index: 2;
 }
 /* calendar@1, as the terminal draws it (the progress bar's face): a row
-   of glyphs each, every glyph in a cell two characters wide, so the heads
-   sit over their cells whatever width the font gives ■ or ▣; the labels
-   as wide as the longest (--cal-label, set inline). On and missed in the
-   accent, today in the secondary ink, off and to come dim. */
+   of cells each two characters wide, a drawn square in each (or a W or L)
+   under its head; the labels as wide as the longest (--cal-label, set
+   inline). On in the accent, a level a
+   shade of dots (░▒▓); missed the same dots in quiet ink; today
+   in the secondary ink, off and to come a dim dot. */
 .chat-page .chat-cal {
 	display: grid;
 	font-family: var(--font-terminal);
-	line-height: 1.5;
-	color: var(--text-tertiary);
+	line-height: var(--row);
+	color: var(--chat-faint);
 }
 .chat-page .chat-cal__row,
 .chat-page .chat-cal__legend {
@@ -1256,18 +1451,56 @@
 .chat-page .chat-cal__label {
 	flex: none;
 	inline-size: var(--cal-label, 8ch);
+}
+.chat-page :is(.chat-cal__label, .chat-cal__cell.is-head) {
 	color: var(--text-secondary);
 }
 .chat-page .chat-cal__cell {
 	flex: none;
+	display: flex;
+	align-items: center;
 	inline-size: 2ch;
 }
-.chat-page .chat-cal__cell.is-on,
-.chat-page .chat-cal__cell.is-miss {
+/* The square, in the middle of the full one's place. */
+.chat-page .chat-cal__cell:not(.is-head, .is-mark)::before {
+	content: "";
+	box-sizing: border-box;
+	inline-size: var(--cell, var(--mark));
+	block-size: var(--cell, var(--mark));
+	margin-inline-start: calc((var(--mark) - var(--cell, var(--mark))) / 2);
+}
+.chat-page .chat-cal__cell:is(.is-off, .is-future) {
+	--cell: 2px;
+}
+.chat-page .chat-cal__cell::before {
+	background: currentColor;
+}
+.chat-page .chat-cal__cell.is-on {
 	color: var(--accent);
+}
+.chat-page .chat-cal__cell.is-miss {
+	color: var(--text-tertiary);
+}
+.chat-page .chat-cal__cell.is-miss::before {
+	background: var(--dots);
+}
+/* Three shades of 2px dots: apart, a checker, then a bar's own, closer still. */
+.chat-page .chat-cal__cell.is-shade-1::before {
+	background: conic-gradient(currentColor 25%, transparent 0) -1px 1px / 4px 4px;
+}
+.chat-page .chat-cal__cell.is-shade-2::before {
+	background: conic-gradient(currentColor 25%, transparent 0 50%, currentColor 0 75%, transparent 0) 0 0 / 4px 4px;
+}
+.chat-page .chat-cal__cell.is-shade-3::before {
+	background: var(--dots);
 }
 .chat-page .chat-cal__cell.is-today {
 	color: var(--text-secondary);
+}
+.chat-page .chat-cal__cell.is-today::before {
+	border: 1px solid currentColor;
+	background: currentColor content-box;
+	padding: 1px;
 }
 .chat-page .chat-cal__legend {
 	gap: 1ch;
@@ -1277,33 +1510,15 @@
 }
 .chat-page .chat-legend {
 	display: grid;
-	gap: var(--space-2);
+	gap: 0;
 	margin: 0;
 }
 .chat-page .chat-legend dd {
 	margin: 0;
 }
-/* A phone's column is narrow: the card and its rows give the words more of
-   it. */
-@media (max-width: 639px) {
-	.chat-page .chat-widget {
-		--card-header-pad: var(--space-3);
-		--chat-body-pad: var(--space-3);
-	}
-	.chat-page .chat-widget .ds-card-body {
-		padding-inline: var(--chat-body-pad);
-	}
-	.chat-page .chat-entries {
-		column-gap: var(--space-2);
-	}
-	.chat-page .chat-entries__row {
-		column-gap: var(--space-2);
-	}
-	.chat-page .chat-entries__quote {
-		padding-inline-start: var(--space-2);
-	}
+.chat-page .chat-legend dd + dt {
+	margin-block-start: calc(var(--row) / 2);
 }
-
 /* THE WRITING TRAY. Closed, nothing of it shows on /chat: only its origin
    (ChatLayout), an empty line at the foot of the screen that shares the
    open sheet's view-transition-name, so the sheet rises from the foot and

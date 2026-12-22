@@ -9,11 +9,10 @@ import { gridPart } from "./grid";
 import { rowsPart } from "./rows";
 import { trackPart } from "./track";
 
-/** `beside`: a figure shares its card with a chart, a grid or a body. */
-export function drawPart(p: Part, beside: boolean): Child[] {
+export function drawPart(p: Part): Child[] {
 	switch (p.type) {
 		case "figure":
-			return figurePart(p, beside);
+			return figurePart(p);
 		case "rows":
 			return rowsPart(p);
 		case "chart":

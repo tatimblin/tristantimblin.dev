@@ -1,0 +1,156 @@
+---
+// A chat card at build time, for the /design-system catalogue: the tree
+// src/chat/cards draws in the browser, from the same frame, by the design
+// system's components where the renderers use their runtime twins. What's
+// worked out (the foot, a row's kind, a line's steps) is the renderers' own
+// code; the markup is written out here, so tests/ds-dom.spec.ts catches a
+// twin that drifts from its component. One source a card: the catalogue has
+// no card of mixed sources.
+import Figure from "@whois/design-system/Figure";
+import Mono from "@whois/design-system/Mono";
+import { figureLabel, liveLine } from "@whois/chat-protocol/cards/body";
+import { calendarWords, cellShade, columnsOf, labelWidth, type CalendarCell } from "@whois/chat-protocol/cards/calendar";
+import { seriesWords } from "@whois/chat-protocol/cards/series";
+import { tallyFigures, windowWords } from "@whois/chat-protocol/cards/tally";
+import { historyLine } from "@whois/chat-protocol/cards/track";
+import type { FigurePart } from "@whois/chat-protocol/parts/figure";
+import type { Frame } from "@whois/chat-protocol/parts/frame";
+import type { Row } from "@whois/chat-protocol/parts/rows";
+import { figureImg, figureLayers, layerStyle } from "../chat/cards/body";
+import { titleWords } from "../chat/cards/card";
+import { footed } from "../chat/cards/frame";
+import { rowsKind } from "../chat/cards/rows";
+import { ART_PX, clock, position } from "../chat/cards/track";
+import { safeHref } from "../chat/format";
+import CardTwinMarks from "./CardTwinMarks.astro";
+import CardTwinRows from "./CardTwinRows.astro";
+
+interface Props {
+	frame: Frame;
+}
+const { frame } = Astro.props;
+const { parts, lines, foot } = footed(frame);
+const [from, rest] = titleWords(frame.title);
+
+/** A figure's lines of label and value, as rows. */
+const stats = (p: Omit<FigurePart, "type">): Row[] => tallyFigures({ target: p.target, compare: p.compare, items: p.stats }).map((f) => ({ title: f.label, value: f.value }));
+const cellClass = (c: CalendarCell) => `chat-cal__cell is-${c.state}${c.mark ? " is-mark" : ""}${cellShade(c) ? ` is-shade-${cellShade(c)}` : ""}`;
+
+/** Every part as the pieces the template draws, in order: a body or a track
+ *  is its own; a figure is its headline, its rows and its lines. */
+const blocks = parts.map((p) => {
+	if (p.type === "figure") return { figure: p, list: { rows: stats(p), kind: "is-stats" }, lines: [p.window && windowWords(p.metric, { window: p.window, exact: !!p.exact }), p.note] };
+	if (p.type === "rows") return { label: p.label, list: { rows: p.rows, ...rowsKind(p) }, lines: p.rows.length ? [] : ["none"] };
+	if (p.type === "chart") return { chart: p, bars: p.mode === "bars" };
+	if (p.type === "grid") return { grid: p };
+	if (p.type === "body") return { body: p, stats: stats({ stats: p.stats?.map((s) => ({ label: s.label, value: s.display })) }) };
+	// Drawn as of 0 (no `at`), so both halves draw the same moment.
+	const at = position(p, 0) ?? 0;
+	return { track: p, by: [p.artists, p.album].filter(Boolean).join(" · "), at, share: p.durationMs ? Math.min(1, at / p.durationMs).toFixed(4) : "0" };
+});
+---
+
+<figure class="chat-widget">
+	<figcaption class="chat-widget__head"><span class="chat-widget__title">{from}{rest && <span class="chat-widget__of">{rest}</span>}</span></figcaption>
+	<div class="chat-widget__body">
+		{blocks.map((b) => (
+			<>
+				{b.figure?.display && <Figure unit={b.figure.unit} href={safeHref(b.figure.href)} newTab>{b.figure.display}</Figure>}
+				{b.label && <Mono as="p" variant="text" tone="secondary">{b.label}</Mono>}
+				{b.list && <CardTwinRows {...b.list} />}
+				{b.lines?.map((l) => l && <Mono as="p" variant="text" tone="secondary">{l}</Mono>)}
+				{b.chart?.ends && (
+					<>
+						<CardTwinMarks points={b.chart.series[0]!.points} label={`${b.chart.ends[0]} to ${b.chart.ends[1]}`} bars={b.bars} />
+						<p class="chat-axis">
+							<Mono variant="text" tone="tertiary">{b.chart.ends[0]}</Mono>
+							<Mono variant="text" tone="tertiary">{b.chart.ends[1]}</Mono>
+						</p>
+					</>
+				)}
+				{b.chart && !b.chart.ends && (
+					<ul class="chat-lines ds-list-bare">
+						{b.chart.series.map((s) => (
+							<li class="chat-lines__row">
+								<span class="chat-lines__name">
+									<Mono variant="text" tone="primary">{s.label}</Mono>
+									{s.sub && <Mono variant="text" tone="secondary">{s.sub}</Mono>}
+								</span>
+								<CardTwinMarks points={s.points} label={seriesWords(s)} bars={b.bars} />
+								{s.gain && (
+									<span class="chat-lines__gain">
+										<Mono variant="value" tone="accent">{s.gain.display}</Mono>
+										<Mono variant="text" tone="secondary">{`${s.gain.from} – ${s.gain.to}`}</Mono>
+									</span>
+								)}
+							</li>
+						))}
+					</ul>
+				)}
+				{b.grid && (
+					<div class="chat-cal" role="img" aria-label={calendarWords(b.grid)} style={`--cal-label:${labelWidth(b.grid)}ch`}>
+						<p class="chat-cal__row"><span class="chat-cal__label" />{columnsOf(b.grid).map((c) => <span class="chat-cal__cell is-head">{c}</span>)}</p>
+						{b.grid.rows.map((r) => (
+							<p class="chat-cal__row"><span class="chat-cal__label">{r.label}</span>{r.cells.map((c) => <span class={cellClass(c)}>{c.mark}</span>)}</p>
+						))}
+					</div>
+				)}
+				{b.grid?.legend?.length && (
+					<p class="chat-cal__legend">{b.grid.legend.map((l) => <span class="chat-cal__key"><span class={cellClass(l)} />{l.label}</span>)}</p>
+				)}
+				{b.body && (
+					<div class="chat-body">
+						<div class="chat-figure" role="img" aria-label={figureLabel(b.body)}>
+							<img {...figureImg("base")} class="chat-figure__img chat-figure__base" />
+							{figureLayers(b.body.groups).map((l) => <span class="chat-figure__layer" style={layerStyle(l.layer, l.opacity)} />)}
+						</div>
+						<div class="chat-body__side">
+							{b.body.live && <Mono as="p" variant="text" tone="accent">{liveLine(b.body.live.endedMinutesAgo)}</Mono>}
+							{b.body.headline && <Figure unit={b.body.headline.unit} newTab>{b.body.headline.display}</Figure>}
+							<CardTwinRows rows={b.stats} kind="is-stats" />
+							{b.body.legend?.length && (
+								<dl class="chat-legend">
+									{b.body.legend.map((l) => (
+										<div>
+											<Mono as="dt" tone="tertiary">{l.label}</Mono>
+											<Mono as="dd" variant="text" tone={l.hot ? "accent" : undefined}>{l.value}</Mono>
+										</div>
+									))}
+								</dl>
+							)}
+						</div>
+					</div>
+				)}
+				{b.track && (
+					<div class="chat-part" data-part="track">
+						<div class="chat-track__head">
+							{b.track.art && <img class="chat-track__art" src={b.track.art} alt="" width={ART_PX} height={ART_PX} loading="lazy" decoding="async" />}
+							<div class="chat-track__meta">
+								<Figure href={safeHref(b.track.href)} newTab>{b.track.track}</Figure>
+								{b.by && <Mono as="p" variant="text" tone="secondary">{b.by}</Mono>}
+							</div>
+						</div>
+						{b.track.durationMs && (
+							<div class={b.track.playing ? "chat-track is-playing" : "chat-track"}>
+								<div
+									class="chat-track__bar"
+									role="progressbar"
+									aria-label="how far into the track"
+									aria-valuemin="0"
+									aria-valuemax={Math.round(b.track.durationMs / 1000)}
+									aria-valuenow={Math.floor(b.at / 1000)}
+									aria-valuetext={`${clock(b.at)} of ${clock(b.track.durationMs)}`}
+									style={`--track-at: ${b.share}`}
+								><span class="chat-track__line" /></div>
+								<Mono variant="value" size={1} tone="secondary" class="chat-track__time">{`${clock(b.at)} / ${clock(b.track.durationMs)}`}</Mono>
+							</div>
+						)}
+						{b.track.history && <Mono as="p" variant="text" tone="secondary">{historyLine(b.track.history)}</Mono>}
+					</div>
+				)}
+			</>
+		))}
+		{lines.map((l) => <Mono as="p" variant="text" tone="secondary">{l}</Mono>)}
+	</div>
+	{foot && <p class="chat-widget__foot">{foot}</p>}
+</figure>

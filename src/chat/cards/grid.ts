@@ -1,19 +1,18 @@
-// A grid part as DOM, in the terminal's voice: monospace rows of glyphs, as
-// now playing's progress bar. The column heads (the weekdays by default)
-// over the cells, then a row each, its label first; a cell its glyph (■
-// on, □ missed, ▣ today, · off and to come) or its mark (W, L), each in a
-// cell two characters wide so the columns stay true whatever width the
-// font gives a glyph (chat.css), the labels as wide as the longest. One
-// image, named by its words. Then the legend's line.
+// A grid part as DOM, in the terminal's voice: rows of squares, as now
+// playing's progress bar. The column heads (the weekdays by default) over
+// the cells, then a row each, its label first; a cell its state's square,
+// drawn by chat.css (filled on, grey dots missed, a dot off and to come), or
+// its mark (W, L), each two characters wide, the labels as wide as the
+// longest. One image, named by its words. Then the legend's line.
 
 import { h, type Child } from "@whois/design-system/dom";
-import { calendarWords, cellGlyph, cellOpacity, columnsOf, GLYPHS, labelWidth, type CalendarCell } from "@whois/chat-protocol/cards/calendar";
+import { calendarWords, cellShade, columnsOf, labelWidth, type CalendarCell } from "@whois/chat-protocol/cards/calendar";
 import type { GridPart } from "@whois/chat-protocol/parts/grid";
 
-/** A cell's glyph or mark, in its state's colour (and its level's strength). */
+/** A cell: its mark (W, L), or its state's square, drawn (chat.css), its level a shade of dots. */
 export const cellSpan = (c: CalendarCell) => {
-	const o = cellOpacity(c);
-	return h("span", { class: `chat-cal__cell is-${c.state}`, ...(o !== undefined ? { style: `opacity:${o}` } : {}) }, cellGlyph(c));
+	const k = cellShade(c);
+	return h("span", { class: `chat-cal__cell is-${c.state}${c.mark ? " is-mark" : ""}${k ? ` is-shade-${k}` : ""}` }, c.mark ?? "");
 };
 
 export function gridPart(p: GridPart): Child[] {
@@ -24,7 +23,7 @@ export function gridPart(p: GridPart): Child[] {
 		...p.rows.map((r) => h("p", { class: "chat-cal__row" }, h("span", { class: "chat-cal__label" }, r.label), ...r.cells.map(cellSpan))),
 	);
 	const legend = p.legend?.length
-		? h("p", { class: "chat-cal__legend" }, ...p.legend.map((l) => h("span", { class: "chat-cal__key" }, h("span", { class: `chat-cal__cell is-${l.state}` }, GLYPHS[l.state]), l.label)))
+		? h("p", { class: "chat-cal__legend" }, ...p.legend.map((l) => h("span", { class: "chat-cal__key" }, cellSpan(l), l.label)))
 		: null;
 	return [grid, legend];
 }

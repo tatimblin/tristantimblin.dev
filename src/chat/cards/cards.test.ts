@@ -7,6 +7,7 @@ import { parseSessionMessage } from "@whois/chat-protocol/session";
 import { readMoments } from "../live-moments";
 import { DRAWN_KINDS } from "../card-layer";
 import { DRAWN, renderWidget } from "./index";
+import { areaEdge } from "./spark";
 
 /* Just enough of a document for the DS twins (h.ts): elements with
    attributes, a dataset, a classList and children, and text as strings. */
@@ -100,22 +101,23 @@ for (const key of CARDS.keys())
 
 describe("card@1 rows in the images form", () => {
 	const draw = (d: unknown) => (renderWidget(sent("card@1", d)) as unknown as FakeElement).all();
-	const media = (els: FakeElement[]) => els.filter((e) => (e.getAttribute("class") ?? "").includes("chat-entries__media"));
+	const media = (els: FakeElement[]) => els.filter((e) => (e.getAttribute("class") ?? "").includes("chat-rows__media"));
 
-	test("a poster a row, 40px at 2:3 with its size set, decorative; an empty slot for a row with none", () => {
+	test("a poster a row, 36px at 2:3 with its size set, decorative; an empty slot for a row with none", () => {
 		const [a, b, empty] = media(draw(VARIANTS["card@1"].moviesList));
 		expect([a!.tagName, b!.tagName, empty!.tagName]).toEqual(["img", "img", "span"]);
 		expect(a!.getAttribute("src")).toBe(VARIANTS["card@1"].moviesList.parts[0]!.rows[0]!.media!.src);
-		expect([a!.getAttribute("width"), a!.getAttribute("height"), a!.getAttribute("alt"), a!.getAttribute("loading")]).toEqual(["40", "60", "", "lazy"]);
+		expect([a!.getAttribute("width"), a!.getAttribute("height"), a!.getAttribute("alt"), a!.getAttribute("loading")]).toEqual(["36", "54", "", "lazy"]);
 		expect(empty!.getAttribute("aria-hidden")).toBe("true");
 		expect(empty!.getAttribute("style")).toBe(a!.getAttribute("style"));
 	});
 
-	test("one row: its poster large (128px, film@1's), the day and genre under the title, the title its IMDb link in a new tab", () => {
+	test("one row: its poster large (144px), the genre under the title, the day its reading, the title its IMDb link in a new tab", () => {
 		const els = draw(VARIANTS["card@1"].film);
 		const [img] = media(els);
-		expect([img!.getAttribute("width"), img!.getAttribute("height"), img!.getAttribute("style")]).toEqual(["128", "192", "aspect-ratio: 128 / 192"]);
-		expect(els.find((e) => (e.getAttribute("class") ?? "").includes("chat-entries__meta"))!.textContent).toBe("Dec 18, 2026 · Science Fiction");
+		expect([img!.getAttribute("width"), img!.getAttribute("height"), img!.getAttribute("style")]).toEqual(["144", "216", "aspect-ratio: 144 / 216"]);
+		const cell = (c: string) => els.find((e) => e.getAttribute("class") === c)!.textContent;
+		expect([cell("chat-rows__detail"), cell("chat-rows__value is-lead")]).toEqual(["Science Fiction", "Dec 18, 2026"]);
 		expect(els.find((e) => e.tagName === "time")!.getAttribute("datetime")).toBe("2026-12-18");
 		expect(els.find((e) => e.tagName === "a")!.getAttribute("target")).toBe("_blank");
 	});
@@ -123,12 +125,12 @@ describe("card@1 rows in the images form", () => {
 	test("one row with no picture: no empty slot, drawn dense", () => {
 		const els = (renderWidget(sent("film@1", FIXTURES["film@1"].minimal)) as unknown as FakeElement).all();
 		expect(media(els)).toEqual([]);
-		expect(els.find((e) => e.tagName === "ol")!.getAttribute("class")).toBe("chat-entries");
+		expect(els.find((e) => e.tagName === "ol")!.getAttribute("class")).toStartWith("chat-rows ds-list-bare is-");
 	});
 
 	test("an old film@1 draws as one such row, its poster large", () => {
 		const [img] = media((renderWidget(sent("film@1", FIXTURES["film@1"].full)) as unknown as FakeElement).all());
-		expect([img!.getAttribute("src"), img!.getAttribute("width"), img!.getAttribute("height")]).toEqual([FIXTURES["film@1"].full.poster, "128", "192"]);
+		expect([img!.getAttribute("src"), img!.getAttribute("width"), img!.getAttribute("height")]).toEqual([FIXTURES["film@1"].full.poster, "144", "216"]);
 	});
 });
 
@@ -211,22 +213,25 @@ describe("theme@2", () => {
 	});
 });
 
+/** An element's words, one space between its cells. */
+const words = (e: FakeElement) => e.textContent.replace(/\s+/g, " ").trim();
+
 describe("tally@1", () => {
 	const draw = (data: unknown) => (renderWidget(sent("tally@1", data)) as unknown as FakeElement).all();
 	const text = (els: FakeElement[], cls: string) => els.filter((e) => (e.getAttribute("class") ?? "").split(" ").includes(cls)).map((e) => e.textContent);
 
-	test("stat's shape: the count and its unit, the figures as Stats, the window under them", () => {
+	test("stat's shape: the count and its unit, the figures a line each, the window in the foot", () => {
 		const els = draw(VARIANTS["tally@1"].softballRecord);
 		expect(text(els, "ds-figure")).toEqual(["58–27–1 record"]);
-		expect(els.filter((e) => e.tagName === "li").map((e) => e.textContent)).toEqual(["11 seasons", "1 title", "7 finals", "+450 run differential"]);
-		expect(els.some((e) => e.textContent === "Jun 7, 2022 – Dec 15, 2026" && e.tagName === "p")).toBe(true);
+		expect(els.filter((e) => e.tagName === "li").map(words)).toEqual(["seasons 11", "title 1", "finals 7", "run differential +450"]);
+		expect(text(els, "chat-widget__foot")).toEqual(["Jun 7, 2022 – Dec 15, 2026"]);
 	});
 
-	test("the comparison as a Stat with its delta; the headline a link when it has one; one or other by the value", () => {
+	test("the comparison a line with its delta; the headline a link when it has one; one or other by the value", () => {
 		const els = draw(VARIANTS["tally@1"].code30);
 		expect(els.find((e) => e.tagName === "a")!.getAttribute("href")).toBe("https://github.com/tatimblin");
-		expect(els.filter((e) => e.tagName === "li")[0]!.textContent).toBe("204 (35 fewer) the 30 days before");
-		expect(els.some((e) => e.textContent === "Nov 18 – Dec 17, rolling")).toBe(true);
+		expect(words(els.find((e) => e.tagName === "li")!)).toBe("the 30 days before 204 (35 fewer)");
+		expect(text(els, "chat-widget__foot")).toEqual(["Nov 18 – Dec 17, rolling"]);
 		expect(text(draw(FIXTURES["tally@1"].minimal), "ds-figure")).toEqual(["1 ride"]);
 	});
 });
@@ -234,7 +239,7 @@ describe("tally@1", () => {
 test("entries@1 for posts: the lead as given; a post opens in the tray, a demo on the site in the same tab, a place elsewhere in a new tab", () => {
 	const all = (d: unknown) => (renderWidget(sent("entries@1", d)) as unknown as FakeElement).all();
 	const els = all(VARIANTS["entries@1"].mostRead);
-	const leads = els.filter((e) => (e.getAttribute("class") ?? "").includes("chat-entries__lead")).map((e) => e.textContent);
+	const leads = els.filter((e) => (e.getAttribute("class") ?? "").includes("chat-rows__value is-lead")).map((e) => e.textContent);
 	expect(leads).toEqual(["30 reads", "a few reads"]);
 	const links = els.filter((e) => e.tagName === "a");
 	expect(links.map((a) => a.getAttribute("href"))).toEqual(["/txt/no-honey-we-have-a-dashboard-at-home/", "https://tristantimblin.dev/demo/trie-autocomplete/"]);
@@ -251,7 +256,7 @@ describe("series@1 and body@1", () => {
 
 	test("a line a series, each an image named by its ends and gain", () => {
 		const lines = imgs(draw("series@1", FIXTURES["series@1"].full));
-		expect(lines.map((e) => e.tagName)).toEqual(["svg", "svg", "svg"]);
+		expect(lines.map((e) => e.tagName)).toEqual(["div", "div", "div"]);
 		expect(lines[0]!.getAttribute("aria-label")).toBe("bench press, barbell: 185 to 225 (+40 lb)");
 	});
 
@@ -260,18 +265,26 @@ describe("series@1 and body@1", () => {
 		const runs = imgs(draw("card@1", v.softballRuns));
 		expect(runs).toHaveLength(1);
 		expect(runs[0]!.getAttribute("aria-label")).toBe("runs, a game: 9 to 15");
-		const bars = runs[0]!.all().filter((e) => e.tagName === "rect");
+		const barsOf = (e: FakeElement) => e.all().filter((x) => (x.getAttribute("class") ?? "").startsWith("chat-bars__bar"));
+		const bars = barsOf(runs[0]!);
 		expect(bars).toHaveLength(9);
-		expect(bars.slice(0, 2).map((e) => e.getAttribute("class"))).toEqual(["chat-spark__bar is-on", "chat-spark__bar is-miss"]);
-		// The 0-run loss: a stub on the baseline, not nothing.
-		expect(Number(bars[4]!.getAttribute("height"))).toBeGreaterThan(0);
-		expect(imgs(draw("card@1", v.ridesMonthsBoth)).map((e) => e.all().filter((x) => x.tagName === "rect").length)).toEqual([12, 12]);
+		expect(bars.slice(0, 2).map((e) => e.getAttribute("class"))).toEqual(["chat-bars__bar is-on", "chat-bars__bar is-miss"]);
+		// The 0-run loss: the grid's dot, not nothing.
+		expect(bars[4]!.getAttribute("class")).toBe("chat-bars__bar is-off");
+		expect(imgs(draw("card@1", v.ridesMonthsBoth)).map((e) => barsOf(e).length)).toEqual([12, 12]);
 		const line = draw("card@1", { ...v.ridesMonths, parts: v.ridesMonths.parts.map(({ mode: _, ...p }: { mode?: string }) => p) });
-		expect(line.filter((e) => e.tagName === "rect")).toHaveLength(0);
-		expect(line.filter((e) => e.tagName === "polyline")).toHaveLength(1);
+		expect(barsOf(line[0]!)).toHaveLength(0);
+		expect(line.filter((e) => e.getAttribute("class") === "chat-area")).toHaveLength(1);
 		// One wide series with its ends: bars the same way, named by its ends.
 		const wide = imgs(draw("card@1", { title: "t", parts: [{ type: "chart", mode: "bars", series: [{ label: "miles", points: [{ x: "2026-12-01", y: 1 }, { x: "2026-12-02", y: 2 }] }], ends: ["Dec 1 · 1", "Dec 2 · 2"] }] }));
-		expect(wide.map((e) => [e.getAttribute("class"), e.getAttribute("aria-label"), e.all().filter((x) => x.tagName === "rect").length])).toEqual([["chat-spark chat-spark--wide", "Dec 1 · 1 to Dec 2 · 2", 2]]);
+		expect(wide.map((e) => [e.getAttribute("class"), e.getAttribute("aria-label"), barsOf(e).length])).toEqual([["chat-bars", "Dec 1 · 1 to Dec 2 · 2", 2]]);
+	});
+
+	test("a line's ground: its own rows of dots, a missed week down to the floor", () => {
+		const on = (x: string, y: number) => ({ x, y });
+		expect(areaEdge([on("2026-11-02", 5), on("2026-11-09", 10), on("2026-11-23", 5)])).toBe(
+			"--edge:polygon(calc(round(down,0cqw,3px) - .5px) 100%,calc(round(down,0cqw,3px) - .5px) 32.5px,calc(round(down,25cqw,3px) - .5px) 32.5px,calc(round(down,25cqw,3px) - .5px) -0.5px,calc(round(down,50cqw,3px) - .5px) -0.5px,calc(round(down,50cqw,3px) - .5px) 100%,calc(round(down,75cqw,3px) - .5px) 100%,calc(round(down,75cqw,3px) - .5px) 32.5px,calc(round(down,100cqw,3px) - .5px) 32.5px,calc(round(down,100cqw,3px) - .5px) 100%)",
+		);
 	});
 
 	test("the figure: one image named by its groups; a layer a lit muscle, masked in the accent at its level", () => {
@@ -287,20 +300,22 @@ describe("series@1 and body@1", () => {
 		expect(fig.all().filter((e) => e.tagName === "img").map((e) => e.getAttribute("alt"))).toEqual([""]);
 	});
 
-	test("calendar: monospace rows, a cell a glyph or mark in its state, the heads over them, one image", () => {
+	test("calendar: monospace rows, a cell its state's square or its mark, the heads over them, one image", () => {
 		const els = draw("calendar@1", FIXTURES["calendar@1"].full);
 		const grid = els.find((e) => e.getAttribute("class") === "chat-cal")!;
 		expect(grid.getAttribute("role")).toBe("img");
 		expect(grid.getAttribute("aria-label")).toBe("15 trained, 1 missed");
 		expect(grid.getAttribute("style")).toBe("--cal-label:8ch");
 		const rows = grid.all().filter((e) => e.getAttribute("class") === "chat-cal__row");
-		expect(rows.map((r) => r.textContent)).toEqual(["MTWTFSS", "Nov 23·■■□■■·", "Nov 30·■■■■■·", "Dec 7·■■■■■·", "Dec 14·■▣····"]);
+		expect(rows.map((r) => r.textContent)).toEqual(["MTWTFSS", "Nov 23", "Nov 30", "Dec 7", "Dec 14"]);
+		const states = (r: FakeElement) => r.children.slice(1).map((c) => (c as FakeElement).getAttribute("class")!.replace("chat-cal__cell is-", ""));
+		expect(states(rows[1]!)).toEqual(["off", "on", "on", "miss", "on", "on", "off"]);
 		const ball = draw("calendar@1", VARIANTS["calendar@1"].softball);
 		const cells = ball.filter((e) => (e.getAttribute("class") ?? "").startsWith("chat-cal__cell is-") && !e.getAttribute("class")!.includes("is-head"));
-		expect(cells.slice(0, 2).map((e) => `${e.getAttribute("class")} ${e.textContent}`)).toEqual(["chat-cal__cell is-on W", "chat-cal__cell is-miss L"]);
+		expect(cells.slice(0, 2).map((e) => `${e.getAttribute("class")} ${e.textContent}`)).toEqual(["chat-cal__cell is-on is-mark W", "chat-cal__cell is-miss is-mark L"]);
 		const bike = draw("calendar@1", VARIANTS["calendar@1"].bike);
-		expect(bike.find((e) => e.getAttribute("style") === "opacity:0.55")?.textContent).toBe("■");
-		expect(els.find((e) => e.getAttribute("class") === "chat-cal__legend")!.textContent).toBe("■trained□missed");
+		expect(bike.find((e) => e.getAttribute("class")?.includes("is-shade"))?.getAttribute("class")).toBe("chat-cal__cell is-on is-shade-2");
+		expect(els.find((e) => e.getAttribute("class") === "chat-cal__legend")!.textContent).toBe("trainedmissed");
 	});
 
 	test("live, the line and its ends when the card has them", () => {
@@ -349,26 +364,27 @@ describe("topics@1, the help and shrug tree", () => {
 	});
 });
 
-test("rows draw as entries with a lead, a line or a post, or titles alone; else as a Readout", () => {
+test("rows draw as entries with a lead, a line or a post, or titles alone; else dense; none says so", () => {
 	const list = (d: unknown) => (renderWidget(sent("list@1", d)) as unknown as FakeElement).all().find((e) => e.tagName === "ol" || e.tagName === "ul")!.getAttribute("class");
 	const entries = (d: unknown) => (renderWidget(sent("entries@1", d)) as unknown as FakeElement).all().find((e) => e.tagName === "ol" || e.tagName === "ul")!.getAttribute("class");
-	expect(list({ title: "t", items: [{ label: "a", value: "1" }] })).toBe("ds-readout ds-list-bare");
-	expect(list({ title: "t", items: [{ label: "a", detail: "d" }] })).toBe("ds-readout ds-list-bare");
-	expect(list({ title: "t", items: [] })).toBe("ds-readout ds-list-bare");
-	expect(entries({ title: "t", rows: [{ title: "a", lead: "9/10", meta: "m" }] })).toBe("chat-entries");
-	expect(entries({ title: "t", rows: [{ title: "a" }] })).toBe("chat-entries");
+	expect(list({ title: "t", items: [{ label: "a", value: "1" }] })).toBe("chat-rows ds-list-bare is-dense");
+	expect(list({ title: "t", items: [{ label: "a", detail: "d" }] })).toBe("chat-rows ds-list-bare is-dense");
+	const none = (renderWidget(sent("list@1", { title: "t", items: [] })) as unknown as FakeElement).all();
+	expect([none.some((e) => e.tagName === "ol"), none.some((e) => e.tagName === "p" && e.textContent === "none")]).toEqual([false, true]);
+	expect(entries({ title: "t", rows: [{ title: "a", lead: "9/10", meta: "m" }] })).toBe("chat-rows ds-list-bare is-entries");
+	expect(entries({ title: "t", rows: [{ title: "a" }] })).toBe("chat-rows ds-list-bare is-entries");
 	// No field tells these apart from the other kind's rows, and no tool sends them
 	// (every list@1 row has a value or a detail; every entries@1 row a lead): they
 	// draw as the other kind's did.
-	expect(list({ title: "t", items: [{ label: "a" }] })).toBe("chat-entries");
-	expect(entries({ title: "t", rows: [{ title: "a", meta: "m" }] })).toBe("ds-readout ds-list-bare");
+	expect(list({ title: "t", items: [{ label: "a" }] })).toBe("chat-rows ds-list-bare is-entries");
+	expect(entries({ title: "t", rows: [{ title: "a", meta: "m" }] })).toBe("chat-rows ds-list-bare is-dense");
 });
 
-test("a row's bar: a thin bar beside its value in the Readout, hidden from the tree; a row without one as it was", () => {
+test("a row's bar: a bar beside its value, hidden from the tree; a row without one as it was", () => {
 	const els = (renderWidget(sent("card@1", VARIANTS["card@1"].topArtists)) as unknown as FakeElement).all();
-	const bars = els.filter((e) => e.getAttribute("class") === "ds-readout__bar");
-	expect(bars.map((e) => e.getAttribute("style"))).toEqual(["--readout-bar:1", "--readout-bar:0.88", "--readout-bar:0.51", "--readout-bar:0.27", "--readout-bar:0.15"]);
+	const bars = els.filter((e) => e.getAttribute("class") === "chat-rows__bar");
+	expect(bars.map((e) => e.getAttribute("style"))).toEqual(["--bar:1", "--bar:0.88", "--bar:0.51", "--bar:0.27", "--bar:0.15"]);
 	expect(bars.every((e) => e.getAttribute("aria-hidden") === "true")).toBe(true);
 	const plain = (renderWidget(sent("card@1", { title: "t", parts: [{ type: "rows", rows: [{ title: "a", value: "1" }] }] })) as unknown as FakeElement).all();
-	expect(plain.some((e) => e.getAttribute("class") === "ds-readout__bar")).toBe(false);
+	expect(plain.some((e) => e.getAttribute("class") === "chat-rows__bar")).toBe(false);
 });

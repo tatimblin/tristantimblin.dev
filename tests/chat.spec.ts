@@ -251,7 +251,7 @@ test.describe("the chat (/)", () => {
 		const card = widget(page, /^writing$/);
 		await expect(card).toBeVisible({ timeout: 15_000 });
 		await expect(card.locator("blockquote")).toHaveCount(1);
-		await expect(card.locator("blockquote em")).not.toBeEmpty();
+		await expect(card.locator("blockquote")).not.toBeEmpty();
 		// The post's sheet over the chat, at its opening line.
 		const link = card.getByRole("link", { name: latest.title, exact: true });
 		await expect(link).toHaveAttribute("href", new RegExp(`^/txt/${latest.slug}/\\?q=.+`));
@@ -316,7 +316,7 @@ test.describe("the chat (/)", () => {
 		const box = widget(page, "bay wheels · lifetime");
 		await expect(box).toBeVisible({ timeout: 15_000 });
 		await expect(box.locator(".ds-figure")).toHaveText(/^[\d,.]+ mi$/);
-		await expect(box.getByRole("listitem")).toHaveText([/ rides$/, / mph average$/]);
+		await expect(box.getByRole("listitem")).toHaveText([/^rides\s+[\d,]+$/, /^average\s+[\d.]+ mph$/]);
 		await expect(log(page).locator(".chat-tool").first()).toHaveText(/^▸ rides\(/);
 	});
 
@@ -330,20 +330,21 @@ test.describe("the chat (/)", () => {
 		await expect(log(page).locator(".chat-tool").first()).toHaveText(/^▸ music_wrapped\(/);
 		await expect(card.locator(".ds-figure")).toHaveText(/^[\d,]+ min$/);
 		// The top artist, song and album: a square picture each, the title linked to Spotify, its plays.
-		const rows = card.locator(".chat-entries--images .chat-entries__row");
-		await expect(rows.locator(".chat-entries__meta")).toHaveText([/^top artist · [\d,]+ plays$/, /^top song · [\d,]+ plays · \S/, /^top album · [\d,]+ plays · \S/]);
+		const rows = card.locator(".chat-rows.is-images .chat-rows__row");
+		await expect(rows.locator(".chat-rows__detail")).toHaveText([/^top artist$/, /^top song · \S/, /^top album · \S/]);
+		await expect(rows.locator(".chat-rows__value")).toHaveText([/^[\d,]+ plays$/, /^[\d,]+ plays$/, /^[\d,]+ plays$/]);
 		for (const row of await rows.all()) {
 			await expect(row.getByRole("link")).toHaveAttribute("href", /^https:\/\/open\.spotify\.com\//);
 			const box = (await row.locator("img").boundingBox())!;
-			expect(Math.round(box.width)).toBe(40);
-			expect(Math.round(box.height)).toBe(40);
+			expect(Math.round(box.width)).toBe(36);
+			expect(Math.round(box.height)).toBe(36);
 		}
 		await expect(card).toContainText("late nights:");
 		// The template's words, not the model's (the stub's AI is off).
 		await expect(turns(page).nth(0).locator(".chat-text").last()).toContainText(/my top artist (?:is|was) /);
 	});
 
-	test("how's the gym going, typed: free, the figure, then four weeks a row each in glyphs", async ({ page }) => {
+	test("how's the gym going, typed: free, the figure, then four weeks a row each in squares", async ({ page }) => {
 		await open(page);
 		await input(page).fill("how's the gym going?");
 		await input(page).press("Enter");
@@ -546,7 +547,7 @@ test.describe("the chat (/)", () => {
 		await expect(widget).toHaveCount(1);
 		await expect(widget.getByRole("figure", { name: "bay wheels · lifetime" })).toBeVisible();
 		await expect(widget.locator(".ds-figure")).toHaveText("40 mi");
-		await expect(widget.getByRole("listitem")).toHaveText(["12 rides"]);
+		await expect(widget.getByRole("listitem")).toHaveText(["rides 12"]);
 		expect(await answer.locator(":scope > [data-id]").evaluateAll((ns) => ns.map((n) => (n as HTMLElement).dataset.id))).toEqual(["c1", "t1", "w1"]);
 		// Nothing for the unknown type or the bad line.
 		await expect(answer.locator('[data-id="x1"]')).toHaveCount(0);
@@ -849,7 +850,7 @@ test.describe("the chat (/)", () => {
 		await expect(card).toBeVisible({ timeout: 15_000 });
 		await expect(card).toHaveAttribute("data-kind", "card@1");
 		await expect(card.locator(".ds-figure")).toHaveText("58–27–1 record");
-		await expect(card.locator(".ds-stats > li")).toHaveText(["11 seasons", "1 title", "7 finals", "+450 run differential"].map((t) => new RegExp(t.replace("+", "\\+").replace(" ", "\\s*"))));
+		await expect(card.locator(".chat-rows > li")).toHaveText([/^seasons\s+11$/, /^title\s+1$/, /^finals\s+7$/, /^run differential\s+\+450$/]);
 		await expect(card).toContainText("Jun 7, 2022 – Dec 15, 2026");
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 	});
@@ -880,26 +881,26 @@ test.describe("the chat (/)", () => {
 			await expect(card).toBeVisible({ timeout: 15_000 });
 			await expect(card).toHaveAccessibleName(FILMS.title);
 			// Decorative: the title beside it names the film.
-			const imgs = card.locator("img.chat-entries__media");
+			const imgs = card.locator("img.chat-rows__media");
 			await expect(imgs).toHaveCount(2);
-			await expect(card.locator("span.chat-entries__media[aria-hidden=true]")).toHaveCount(1);
+			await expect(card.locator("span.chat-rows__media[aria-hidden=true]")).toHaveCount(1);
 			const img = imgs.first();
 			await expect(img).toHaveAttribute("alt", "");
 			await expect(img).toHaveAttribute("src", FILMS.parts[0]!.rows[0]!.media!.src);
 			await expect(img).toHaveAttribute("loading", "lazy");
-			await expect(img).toHaveAttribute("width", "40");
-			await expect(img).toHaveAttribute("height", "60");
+			await expect(img).toHaveAttribute("width", "36");
+			await expect(img).toHaveAttribute("height", "54");
 			await expect(card.getByRole("link", { name: /You Can See Everything/ })).toHaveAttribute("target", "_blank");
 			// Its size is set before it loads (no shift when it does), and is 2:3 whatever its pixels.
-			const empty = (await card.locator("span.chat-entries__media").boundingBox())!;
+			const empty = (await card.locator("span.chat-rows__media").boundingBox())!;
 			await expect.poll(() => img.evaluate((n: HTMLImageElement) => n.complete && n.naturalWidth > 0)).toBe(true);
 			const box = (await img.boundingBox())!;
-			expect([Math.round(box.width), Math.round(box.height)]).toEqual([40, 60]);
-			expect([Math.round(empty.width), Math.round(empty.height)]).toEqual([40, 60]);
+			expect([Math.round(box.width), Math.round(box.height)]).toEqual([36, 54]);
+			expect([Math.round(empty.width), Math.round(empty.height)]).toEqual([36, 54]);
 			// An old film@1 (a stored session): one row, its poster large.
-			const large = slot("w2").locator("img.chat-entries__media");
-			await expect(large).toHaveAttribute("width", "128");
-			expect(Math.round((await large.boundingBox())!.width)).toBe(128);
+			const large = slot("w2").locator("img.chat-rows__media");
+			await expect(large).toHaveAttribute("width", "144");
+			expect(Math.round((await large.boundingBox())!.width)).toBe(144);
 			// A poster that isn't https fails the card's schema: its text instead.
 			await expect(slot("w3")).toHaveCount(0);
 			await expect(log(page).getByText("AMC · seen: in words")).toBeVisible();
@@ -915,15 +916,15 @@ test.describe("the chat (/)", () => {
 			const box = widget(page, "bay wheels · last 7 days");
 			await expect(box).toBeVisible({ timeout: 15_000 });
 			const rows = box.getByRole("listitem");
-			await expect(rows).toHaveText(["Dec 6 ·", "Dec 7–8 5.3 mi 2 days", "Dec 10 14.7 mi the long way round", "Dec 12 4.2 mi"]);
-			const rights = await rows.locator(".ds-readout__value").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().right)));
+			await expect(rows).toHaveText([/^Dec 6\s+·$/, /^Dec 7–8\s+2 days\s+5\.3 mi$/, /^Dec 10\s+the long way round\s+14\.7 mi$/, /^Dec 12\s+4\.2 mi$/]);
+			const rights = await rows.locator(".chat-rows__value").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().right)));
 			expect(rights).toHaveLength(4);
 			expect(new Set(rights).size).toBe(1);
 			// The details start in one column too, the range's "2 days" with them.
-			const details = await rows.locator(".ds-readout__detail").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().left)));
+			const details = await rows.locator(".chat-rows__detail").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().left)));
 			expect(details).toHaveLength(2);
 			expect(new Set(details).size).toBe(1);
-			const lefts = await rows.locator(".ds-readout__label").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().left)));
+			const lefts = await rows.locator(".chat-rows__title").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().left)));
 			expect(new Set(lefts).size).toBe(1);
 			expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 		});

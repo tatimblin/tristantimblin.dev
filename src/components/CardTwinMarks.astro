@@ -1,0 +1,21 @@
+---
+// A chart's marks at build time (CardTwin.astro): src/chat/cards/spark.ts's line, or its bars.
+import type { Point } from "@whois/chat-protocol/cards/series";
+import { areaEdge, barsGeometry } from "../chat/cards/spark";
+
+interface Props {
+	points: readonly Point[];
+	label: string;
+	bars?: boolean;
+}
+const { points, label, bars } = Astro.props;
+const b = bars ? barsGeometry(points) : undefined;
+---
+
+{b ? (
+	<div class="chat-bars" role="img" aria-label={label} style={b.style}>
+		{b.bars.map((x) => <span class={x.cls} style={x.style} />)}
+	</div>
+) : (
+	<div class="chat-area" role="img" aria-label={label} style={areaEdge(points)} />
+)}
