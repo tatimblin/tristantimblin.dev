@@ -4,7 +4,7 @@
 
 import { agoText, isSingle, MOMENTS, type MomentKind } from "@whois/chat-protocol/moments";
 import { card, type Widget } from "@whois/chat-protocol/cards";
-import type { Frame } from "@whois/chat-protocol/parts/frame";
+import { noted } from "@whois/chat-protocol/parts/figure";
 import { upgradeWidget } from "@whois/chat-protocol/parts/upgrade";
 import type { GithubReleases } from "@whois/domain/github";
 import { liftingWidget } from "../capabilities/lifting";
@@ -40,9 +40,7 @@ export const releasedCaption = (at: number, now: number) => `released ${agoText(
  *  published (on its figure; a stored stat@1's caption is upgraded to it). */
 function asOf(m: StoredMoment, now: number): Widget {
 	const w = upgradeWidget(m.widget);
-	if (m.kind !== "release" || w.kind !== "card") return w;
-	const f = w.data as Frame;
-	return card.make({ ...f, parts: f.parts.map((p) => (p.type === "figure" ? { ...p, note: releasedCaption(m.at, now) } : p)) });
+	return m.kind === "release" && w.kind === "card" ? noted(w, releasedCaption(m.at, now)) : w;
 }
 
 /** The newest release's moment, while it was published under its hold

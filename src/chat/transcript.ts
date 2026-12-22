@@ -22,9 +22,11 @@ import { cleanEvent } from "@whois/chat-protocol/sanitize";
 import { el, hiddenText, spokenText, type Act } from "./dom";
 import { sentences, toolLine, typingChunks } from "./format";
 import { renderHeading } from "./heading";
-import { renderWidget } from "./cards";
-import { widgetData, type WidgetEvent } from "@whois/chat-protocol/events";
-import type { TrackData } from "@whois/chat-protocol/cards/track";
+import { renderWidget, widgetData } from "./cards";
+import type { WidgetEvent } from "@whois/chat-protocol/events";
+import type { Frame } from "@whois/chat-protocol/parts/frame";
+import type { TrackPart } from "@whois/chat-protocol/parts/track";
+import type { LiveTrack } from "./live-track";
 
 export interface TranscriptOptions {
 	/** What a heading phrase does. */
@@ -35,12 +37,19 @@ export interface TranscriptOptions {
 	suggest: (s: SuggestEvent) => void;
 	/** The drawing grew (to keep the view at the bottom). */
 	changed: () => void;
-	/** A now playing card was drawn (live-track.ts keeps the newest live). */
-	track?: (slot: HTMLElement, data: TrackData) => void;
+	/** A now playing part was drawn (live-track.ts keeps the newest live). */
+	track?: (slot: HTMLElement, data: LiveTrack) => void;
 }
 
-/** A ready track@1 widget's data, else null. */
-const trackOf = (e: WidgetEvent) => (e.status === "ready" && e.kind === "track" && e.v === 1 ? widgetData<TrackData>(e) : null);
+/** A ready card's track part, with the card's title when the card is the
+ *  track's alone; else null. */
+function trackOf(e: WidgetEvent): LiveTrack | null {
+	const f = e.status === "ready" && e.kind === "card" && e.v === 1 ? widgetData<Frame>(e) : null;
+	const p = f?.parts.find((p): p is TrackPart => p.type === "track");
+	if (!p) return null;
+	const { type: _, ...d } = p;
+	return f!.parts.length === 1 ? { ...d, title: f!.title } : d;
+}
 
 /** The prompt an echo shows: the live prompt's ❯ alone, as
  *  Powerlevel10k's transient prompt leaves a line it has run (index.astro

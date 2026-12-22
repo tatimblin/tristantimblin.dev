@@ -8,7 +8,7 @@
 // own column (chat.css), so nothing scrolls sideways.
 
 import { h, visuallyHidden } from "@whois/design-system/dom";
-import { MISSING_TAIL, progressBar, progressLine, topics, type TopicsData } from "@whois/chat-protocol/cards/topics";
+import { MISSING_TAIL, progressBar, progressLine, TopicsData } from "@whois/chat-protocol/cards/topics";
 import type { Act } from "../dom";
 import { byPointer } from "../dom";
 import { renderer } from "./card";
@@ -48,4 +48,4 @@ export function drawTopics(d: TopicsData, act?: Act): HTMLElement {
 	);
 }
 
-export const topicsCard = renderer(topics, (d, _text, act) => drawTopics(d, act));
+export const topicsCard = renderer("topics@1", TopicsData, (d, _text, act) => drawTopics(d, act));

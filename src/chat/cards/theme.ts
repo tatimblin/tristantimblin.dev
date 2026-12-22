@@ -26,7 +26,7 @@
 // (.chat-theme).
 
 import { h, mono } from "@whois/design-system/dom";
-import { theme as themeKind, type ThemeData } from "@whois/chat-protocol/cards/theme";
+import { ThemeData } from "@whois/chat-protocol/cards/theme";
 import { SHARED_FOR } from "@whois/chat-protocol/session";
 import { contrast, contrastGrade, derived, fixContrast, HEX, NAME, PROMPT_STYLES, sameTheme, themeVars, type Theme } from "@whois/chat-protocol/theme";
 import { canEdit, editTheme, onTheme, paintTheme, themeOnPage } from "../theme-page";
@@ -328,4 +328,4 @@ function drawTheme(d: ThemeData): HTMLElement {
 	return root;
 }
 
-export const themeCard = renderer(themeKind, (d) => drawTheme(d));
+export const themeCard = renderer("theme@2", ThemeData, (d) => drawTheme(d));

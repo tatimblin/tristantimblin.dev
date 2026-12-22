@@ -38,9 +38,11 @@ import { transcript } from "./transcript";
 import { liveTracks } from "./live-track";
 import { FIRST_MS, moments, type Moment } from "./moments";
 import { liveMoments, type PushedMoment } from "./live-moments";
-import { track as trackCard, type TrackData } from "@whois/chat-protocol/cards/track";
+import type { TrackData } from "@whois/chat-protocol/cards/track";
 import { agoText, MOMENTS } from "@whois/chat-protocol/moments";
-import { stat as statCard, type StatData } from "@whois/chat-protocol/cards/stat";
+import { noted } from "@whois/chat-protocol/parts/figure";
+import type { Frame } from "@whois/chat-protocol/parts/frame";
+import { trackCard } from "@whois/chat-protocol/parts/track";
 import { SPOTIFY_SSE_URL } from "../lib/spotify";
 
 /** The "next" line's mark while a question waits for another page's turn. */
@@ -100,15 +102,17 @@ const TOOL_LINES: Record<string, { name: string; args: Record<string, string> }>
 	release: { name: "code", args: { verb: "list", sort: "newest" } },
 };
 
-/** A pushed card's "just finished" line, or a release's "released 2 hours
- *  ago", as of now, not when it was sent. */
+/** A pushed card's "just finished" line (its body part's), or a release's
+ *  "released 2 hours ago" (its figure's note), as of now, not when it was
+ *  sent. */
 const asOfNow = (m: PushedMoment) => {
-	const data = m.widget.data as { live?: { endedMinutesAgo: number } } | undefined;
 	const hold = (MOMENTS[m.kind] as { holdMs?: number }).holdMs ?? 0;
 	const agoMs = hold - (m.until - performance.now());
-	if (m.kind === "release" && m.widget.kind === "stat") return { ...m.widget, ...statCard.make({ ...(m.widget.data as StatData), caption: `released ${agoText(agoMs)}` }) };
-	const ago = Math.floor(agoMs / 60_000);
-	return data?.live ? { ...m.widget, data: { ...data, live: { endedMinutesAgo: Math.min(59, Math.max(0, ago)) } } } : m.widget;
+	if (m.widget.kind !== "card") return m.widget;
+	if (m.kind === "release") return noted(m.widget, `released ${agoText(agoMs)}`);
+	const f = m.widget.data as Frame;
+	const live = { endedMinutesAgo: Math.min(59, Math.max(0, Math.floor(agoMs / 60_000))) };
+	return { ...m.widget, data: { ...f, parts: f.parts.map((p) => (p.type === "body" && p.live ? { ...p, live } : p)) } };
 };
 
 /** How long the page watches the stream for music, after it opens it. */
@@ -326,7 +330,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 	// while the stream is watched (WATCH_FOR) or its card is live, unless the
 	// visitor asked for one first; and what the Worker pushes (a workout).
 	const watchEnd = performance.now() + FIRST_MS + WATCH_FOR;
-	const asked = () => !!log.querySelector('.chat-turn:not(.chat-unasked) [data-kind="track@1"]');
+	const asked = () => !!log.querySelector('.chat-turn:not(.chat-unasked) [data-part="track"]');
 	const pushed = liveMoments({ url: askUrl() ? `${askUrl().replace(/^http/, "ws")}/live` : null, signal });
 	const playing = () => {
 		const d = live.latest();
@@ -350,7 +354,7 @@ export async function start({ scroller, log, form, input, suggestBar, status, op
 				const turn = chat.turn();
 				if ("d" in m) {
 					void turn.draw({ type: "tool", id: "now-c", name: "now_playing", args: {}, state: "done" });
-					void turn.draw({ type: "widget", id: "now-w", tool: "now-c", status: "ready", ...trackCard.make(m.d) });
+					void turn.draw({ type: "widget", id: "now-w", tool: "now-c", status: "ready", ...trackCard(m.d) });
 				} else {
 					void turn.draw({ type: "tool", id: m.widget.tool!, ...(TOOL_LINES[m.kind] ?? { name: m.kind, args: {} }), state: "done" });
 					void turn.draw(asOfNow(m));

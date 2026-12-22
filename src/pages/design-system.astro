@@ -64,6 +64,7 @@ import { PRESET_NAMES, PRESETS } from "@whois/chat-protocol/theme";
 import { articlePath } from "../chat/sheet";
 import { onSite } from "../chat/format";
 import { FIXTURES, VARIANTS } from "@whois/chat-protocol/cards/fixtures";
+import { UPGRADE } from "@whois/chat-protocol/parts/upgrade";
 import { tallyFigures, tallyWindow, unitFor } from "@whois/chat-protocol/cards/tally";
 import { ART_PX, clock, position } from "../chat/cards/track";
 import { mediaSize } from "../chat/cards/rows";
@@ -186,6 +187,13 @@ const twinView = (t: { kind: string; data: unknown }): any => {
 	// and items as the Stats, the window as a line under them.
 	if (t.kind === "tally@1") return { title: d.title, display: d.display, unit: unitFor(d), href: d.href, items: tallyFigures(d), lines: [tallyWindow(d)], caption: d.caption };
 	return d;
+};
+/** What a twin's runtime half draws: an old kind as the card@1 it upgrades
+ *  to (as the Worker sends a kept one), so the page's scripts carry no old
+ *  kind; any other as it is. */
+const sentAs = (t: { kind: string; data: unknown }) => {
+	const up = UPGRADE.get(t.kind);
+	return up ? { kind: "card@1", data: up(t.data) } : { kind: t.kind, data: t.data };
 };
 /** One of wrapped@1's ranked lists, as the renderer draws it. */
 type WrappedList = ReturnType<typeof wrappedLists>[number];
@@ -1680,12 +1688,32 @@ assertions:
 												)}
 											</>
 										) : kind === "track@1" ? (
-											<div class="chat-track__head">
-												{d.art && <img class="chat-track__art" src={d.art} alt="" width={ART_PX} height={ART_PX} loading="lazy" decoding="async" />}
-												<div class="chat-track__meta">
-													<Figure href={d.href} newTab>{d.display}</Figure>
-													{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
+											<div class="chat-part" data-part="track">
+												<div class="chat-track__head">
+													{d.art && <img class="chat-track__art" src={d.art} alt="" width={ART_PX} height={ART_PX} loading="lazy" decoding="async" />}
+													<div class="chat-track__meta">
+														<Figure href={d.href} newTab>{d.display}</Figure>
+														{d.caption && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
+													</div>
 												</div>
+												{d.bar && (
+													<div class={d.bar.playing ? "chat-track is-playing" : "chat-track"}>
+														<div
+															class="chat-track__bar"
+															role="progressbar"
+															aria-label="how far into the track"
+															aria-valuemin="0"
+															aria-valuemax={d.bar.max}
+															aria-valuenow={d.bar.now}
+															aria-valuetext={d.bar.text}
+															style={`--track-at: ${d.bar.share}`}
+														>
+															<span class="chat-track__line" />
+														</div>
+														<Mono variant="value" size={1} tone="secondary" class="chat-track__time">{d.bar.time}</Mono>
+													</div>
+												)}
+												{d.history && <Mono as="p" variant="text" size={1} tone="secondary">{d.history}</Mono>}
 											</div>
 										) : (
 											<Figure unit={d.unit} href={d.href} newTab>{d.display}</Figure>
@@ -1697,29 +1725,11 @@ assertions:
 										])}
 										{d.lines?.map((line: string) => <Mono as="p" variant="text" size={1} tone="secondary">{line}</Mono>)}
 										{d.caption && kind !== "track@1" && <Mono as="p" variant="text" size={1} tone="secondary">{d.caption}</Mono>}
-										{d.bar && (
-											<div class={d.bar.playing ? "chat-track is-playing" : "chat-track"}>
-												<div
-													class="chat-track__bar"
-													role="progressbar"
-													aria-label="how far into the track"
-													aria-valuemin="0"
-													aria-valuemax={d.bar.max}
-													aria-valuenow={d.bar.now}
-													aria-valuetext={d.bar.text}
-													style={`--track-at: ${d.bar.share}`}
-												>
-													<span class="chat-track__line" />
-												</div>
-												<Mono variant="value" size={1} tone="secondary" class="chat-track__time">{d.bar.time}</Mono>
-											</div>
-										)}
-										{d.history && <Mono as="p" variant="text" size={1} tone="secondary">{d.history}</Mono>}
 									</CardBody>
 								</Card>
 							</div>
 							<div data-from="dom" />
-							<script is:inline type="application/json" data-twin-data set:html={JSON.stringify({ kind: t.kind, data: t.data })} />
+							<script is:inline type="application/json" data-twin-data set:html={JSON.stringify(sentAs(t))} />
 						</div>
 					);
 				})}
@@ -1972,7 +1982,7 @@ assertions:
 		import { onPage } from "@whois/design-system/lib/lifecycle";
 		import { chip, h, newTabCue } from "@whois/design-system/dom";
 		import { NEW_TAB_REL } from "@whois/design-system/lib/new-tab";
-		import { STYLED } from "../chat/cards";
+		import { DRAWN } from "../chat/cards";
 
 		onPage(() => {
 			for (const twin of document.querySelectorAll<HTMLElement>("[data-twin]")) {
@@ -1981,7 +1991,7 @@ assertions:
 				const json = twin.querySelector("[data-twin-data]")?.textContent;
 				if (json) {
 					const { kind, data } = JSON.parse(json);
-					const render = STYLED.get(kind);
+					const render = DRAWN.get(kind)?.render;
 					if (render) slot.replaceChildren(render(data));
 				} else if (twin.dataset.twin === "chips") {
 					slot.replaceChildren(
@@ -1998,7 +2008,7 @@ assertions:
 			// The cards with no build-time twin (theme@2), drawn by their renderer.
 			for (const box of document.querySelectorAll<HTMLElement>("[data-theme-card]")) {
 				const json = box.querySelector("[data-card-data]")?.textContent;
-				const render = json ? STYLED.get(JSON.parse(json).kind) : undefined;
+				const render = json ? DRAWN.get(JSON.parse(json).kind)?.render : undefined;
 				if (json && render) box.querySelector<HTMLElement>("[data-from=dom]")?.replaceChildren(render(JSON.parse(json).data));
 			}
 		});

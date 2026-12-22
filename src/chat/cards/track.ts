@@ -6,14 +6,15 @@
 // the characters; the element is a progressbar for a screen reader). Drawn as of
 // now: a playing track's position is its progressMs moved on by the time
 // since `at`, so a card drawn a few seconds after the read is still right.
-// Then his history with it, a plain line. The live part (moving the bar
-// each second, following the stream) is ../live-track.ts, which redraws
-// the card with drawTrack.
+// Then his history with it, a plain line. All of it one element, laid out
+// as if it weren't there (`display: contents`): the live part (moving the
+// bar each second, following the stream) is ../live-track.ts, which
+// redraws that element in place, not the card around it.
 
-import { h, mono, type Child } from "@whois/design-system/dom";
+import { h, mono } from "@whois/design-system/dom";
 import { historyLine, type TrackData } from "@whois/chat-protocol/cards/track";
 import type { TrackPart } from "@whois/chat-protocol/parts/track";
-import { caption, headline, widgetCard } from "./card";
+import { caption, headline } from "./card";
 
 /** The cover tile's side, in CSS pixels. */
 export const ART_PX = 64;
@@ -53,15 +54,12 @@ export function progress(d: Pick<TrackData, "playing" | "progressMs" | "duration
 	return h("div", { class: d.playing ? "chat-track is-playing" : "chat-track" }, bar, time);
 }
 
-/** The part at `now` (unix ms). */
-export function trackPart(d: Omit<TrackPart, "type">, now = Date.now()): Child[] {
+/** The part at `now` (unix ms): one element, `[data-part=track]`. */
+export function trackPart(d: Omit<TrackPart, "type">, now = Date.now()): HTMLElement {
 	const by = [d.artists, d.album].filter(Boolean).join(" · ");
 	// Decorative: the album is named in the caption.
 	const art = d.art ? h("img", { class: "chat-track__art", src: d.art, alt: "", width: ART_PX, height: ART_PX, loading: "lazy", decoding: "async" }) : null;
 	const meta = h("div", { class: "chat-track__meta" }, headline(d.track, undefined, d.href), by ? caption(by) : null);
 	// His history with the track, when the Worker had it in time: a plain line.
-	return [h("div", { class: "chat-track__head" }, art, meta), progress(d, now), d.history ? caption(historyLine(d.history)) : null];
+	return h("div", { class: "chat-part", "data-part": "track" }, h("div", { class: "chat-track__head" }, art, meta), progress(d, now), d.history ? caption(historyLine(d.history)) : null);
 }
-
-/** track@1's card at `now` (unix ms): its frame, as UPGRADE makes it. */
-export const drawTrack = (d: TrackData, now?: number): HTMLElement => widgetCard(d.title, ...trackPart(d, now));

@@ -6,7 +6,10 @@
 // tally@1's (windowWords, ../cards/tally.ts).
 
 import * as z from "zod/mini";
+import type { Widget } from "../cards/define";
 import { HttpsUrl, PartMeta, StatFigure, Window } from "../cards/schema";
+import { deltaWords, windowLine } from "../cards/tally";
+import type { Frame } from "./frame";
 
 const Line = z.string().check(z.minLength(1));
 
@@ -39,3 +42,29 @@ export const FigurePart = z
 	.check(z.refine((p) => p.display !== undefined || !!p.stats?.length, "a figure has a headline or stats"));
 /** As built; parsed, `exact` is filled in. */
 export type FigurePart = z.input<typeof FigurePart>;
+
+/** The part's words: "552.3 mi (12.3 mi in the last 7 days). rides: 125" (stat@1's and tally@1's rule). */
+export function figureText(p: Omit<FigurePart, "type">): string {
+	let head = p.display ? (p.unit ? `${p.display} ${p.unit}` : p.display) : "";
+	if (p.metric) head += ` (${p.metric})`;
+	if (p.window) head += ` (${windowLine({ window: p.window, exact: p.exact ?? true })})`;
+	if (p.note) head += ` (${p.note})`;
+	return [
+		head,
+		p.target && `${p.target.label}: ${p.target.display}`,
+		p.compare && `${p.compare.label}: ${p.compare.display} (${deltaWords(p.compare.delta)})`,
+		p.stats?.length && p.stats.map((x) => `${x.label}: ${x.value}`).join(", "),
+	]
+		.filter(Boolean)
+		.join(". ");
+}
+
+/** A card of one figure and no caption (a release's) with its note now
+ *  `note` ("released 2 hours ago"), its text said again as its frame's
+ *  (../parts/text.ts). The Worker sends a release as of then, the page
+ *  draws it as of now: neither needs the frame's text for every part. */
+export function noted<W extends Pick<Widget, "text"> & { data?: unknown }>(w: W, note: string): W {
+	const f = w.data as Frame;
+	const p = { ...(f.parts[0] as FigurePart), note };
+	return { ...w, data: { ...f, parts: [p] }, text: `${f.title}: ${figureText(p)}` };
+}

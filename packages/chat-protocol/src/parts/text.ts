@@ -10,7 +10,7 @@
 import { figureWords, liveLine } from "../cards/body";
 import { calendarRows, legendLine } from "../cards/calendar";
 import { seriesWords } from "../cards/series";
-import { deltaWords, windowLine } from "../cards/tally";
+import { figureText } from "./figure";
 import type { Frame } from "./frame";
 import type { Part } from "./index";
 import type { Row } from "./rows";
@@ -34,20 +34,8 @@ export function rowText(r: Row): string {
 /** One part's words, without the card's title. */
 export function partText(p: Part): string {
 	switch (p.type) {
-		case "figure": {
-			let head = p.display ? said({ display: p.display, unit: p.unit }) : "";
-			if (p.metric) head += ` (${p.metric})`;
-			if (p.window) head += ` (${windowLine({ window: p.window, exact: p.exact ?? true })})`;
-			if (p.note) head += ` (${p.note})`;
-			return [
-				head,
-				p.target && `${p.target.label}: ${p.target.display}`,
-				p.compare && `${p.compare.label}: ${p.compare.display} (${deltaWords(p.compare.delta)})`,
-				p.stats?.length && pairs(p.stats),
-			]
-				.filter(Boolean)
-				.join(". ");
-		}
+		case "figure":
+			return figureText(p);
 		case "rows":
 			return `${p.label ? `${p.label}: ` : ""}${p.rows.map(rowText).join("; ") || "none"}`;
 		case "chart":

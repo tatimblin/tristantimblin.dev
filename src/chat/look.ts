@@ -28,8 +28,9 @@
 // `clear` leaves it too, keeping the look. Leaving one, or joining
 // another, forgets the turns' numbering (shared.ts).
 
-import { widgetData, type AskEvent } from "@whois/chat-protocol/events";
+import type { AskEvent } from "@whois/chat-protocol/events";
 import type { ThemeData } from "@whois/chat-protocol/cards/theme";
+import { widgetData } from "./cards";
 import { AFTER_PARAM, SESSION_PARAM, parseSessionId, parseSessionMessage, type SessionTurn, type SessionView, type TurnMessage } from "@whois/chat-protocol/session";
 import { sameTheme, type Theme } from "@whois/chat-protocol/theme";
 import { applyTheme, mountTheme, setEditor, showSaved, showView, themeOnPage } from "./theme-page";
