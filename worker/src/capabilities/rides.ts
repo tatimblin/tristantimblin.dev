@@ -312,7 +312,7 @@ const mileage = (n: number) => ({ value: Math.round(n * 10) / 10, display: miles
 /** A month the chart can start on: one the log has, whose figure starts
  *  in it or the month before (a night or a few missed across the 1st),
  *  not one reaching back over months the log can't see. */
-const starts = (m: BikeMonth) => m.known && (!m.from || m.from >= `${prevMonth(m.month)}-01`);
+const starts = (m: BikeMonth) => m.known && (!m.from || m.from > `${prevMonth(m.month)}-01`);
 
 /** "miles by month": a line of the miles each month of the last 12 the
  *  log covers. A month it has no record of isn't a point (never a 0): the
@@ -326,7 +326,11 @@ export function monthsCard(r: RidesResult) {
 	if (known.length < 2) return null;
 	const points = known.map((m) => ({ x: `${m.month}-01`, y: Math.round(m.miles * 10) / 10 }));
 	const name = (m: BikeMonth) => monthYear(`${m.month}-01`);
-	const end = (m: KnownMonth) => `${name(m)} · ${miles(m.miles)} mi`;
+	// An end that isn't its whole month (the log's first, the month so far, a gap) says the days it covers.
+	const end = (m: KnownMonth) => {
+		const { start, end } = monthSpan(r, m);
+		return `${start === `${m.month}-01` && end === monthEnd(m.month) ? name(m) : dayRange(start, end)} · ${miles(m.miles)} mi`;
+	};
 	const missing = window.filter((m) => !m.known);
 	const inexact = known.filter((m) => {
 		const s = monthSpan(r, m);
@@ -357,8 +361,9 @@ export function daysCard(r: RidesResult) {
 	const last = monthEnd(month);
 	const byDate = new Map(md.days.map((d) => [d.date, d]));
 	const ridden = (d?: WeekDay) => !!d?.known && d.miles > 0;
+	// Outside the month, or before the log: nothing to say.
 	const cellOf = (date: string): CalendarCell => {
-		if (date < first) return { state: "off" };
+		if (date < first || date < r.logStart) return { state: "off" };
 		if (date > today) return { state: "future" };
 		const d = byDate.get(date);
 		if (ridden(d)) return { state: "on" };
@@ -368,11 +373,11 @@ export function daysCard(r: RidesResult) {
 	const rows: { label: string; cells: CalendarCell[] }[] = [];
 	for (let monday = mondayOf(first); monday <= last; monday = addDays(monday, 7))
 		rows.push({ label: shortDate(monday), cells: Array.from({ length: 7 }, (_, i) => cellOf(addDays(monday, i))) });
-	const days = Array.from({ length: daysBetween(first, today) + 1 }, (_, i) => byDate.get(addDays(first, i)));
-	const rode = days.filter(ridden).length;
-	const recorded = days.filter((d) => d?.known).length;
-	// Today with no row yet is still to come, not a missing night.
-	const unknown = days.filter((d, i) => !d?.known && addDays(first, i) !== today).length;
+	// The stats count the month's cells as drawn: ridden of ridden or not, and the "?".
+	const cells = Array.from({ length: daysBetween(first, today) + 1 }, (_, i) => cellOf(addDays(first, i)));
+	const rode = cells.filter((c) => c.state === "on").length;
+	const recorded = rode + cells.filter((c) => c.state === "miss").length;
+	const unknown = cells.filter((c) => c.mark === "?").length;
 	const spans = md.days.filter((d) => d.from);
 	const gap = spans.length
 		? [`no record for ${listOf(spans.map(missed))}: ${listOf(spans.map(dayLabel))} counted together`]
@@ -440,16 +445,26 @@ function monthCaption(r: RidesResult, m: KnownMonth): string {
 	return `covers ${shortRange(s.start, s.end)}${s.gapBefore || s.gapAfter ? ": gaps in my log" : ""}`;
 }
 
-/** This month's days, the 1st through the log's latest day: the last 7
- *  (`week`, loaded already) and the weeks before them back to the 1st,
- *  one load a week (four at most). None before the log has a day of it. */
-async function monthDays(week: BikeWeek, today: string, load: (ago: number) => Promise<BikeWeek>): Promise<WeekDay[]> {
+/** The weeks before the last 7 that reach back to this month's 1st,
+ *  counted from today (the log's latest day is today or before): one
+ *  load a week, four at most, alongside the call's own. */
+const weeksBack = (today: string) => Math.ceil((daysBetween(`${today.slice(0, 7)}-01`, today) + 1) / 7) - 1;
+
+/** This month's days, the 1st through the log's latest day, from the
+ *  last 7 (`week`) and the weeks before them (`before`, oldest first).
+ *  None before the log has a day of the month, or when the weeks weren't
+ *  read against one latest day (cached either side of the nightly write):
+ *  a seam would lose or repeat a day. */
+function monthDays(week: BikeWeek, before: BikeWeek[], today: string): WeekDay[] {
 	const first = `${today.slice(0, 7)}-01`;
 	if (!week.through || week.through < first) return [];
-	const weeks = Math.ceil((daysBetween(first, week.through) + 1) / 7);
-	const before = await Promise.all(Array.from({ length: weeks - 1 }, (_, i) => load(weeks - 1 - i)));
+	const n = before.length;
+	if (before.some((w, i) => w.through !== addDays(week.through!, -7 * (n - i)))) return [];
 	return [...before, week].flatMap((w) => w.days).filter((d) => d.date >= first);
 }
+
+/** A load only an offer needs: its failure drops the offer, not the answer. */
+const optional = <T>(p: Promise<T>) => p.catch(() => undefined);
 
 /** An offer, when its card draws. */
 const offered = (key: string, label: string, widget: ReturnType<typeof card.make> | null) => (widget ? [{ key, label, widget }] : []);
@@ -494,13 +509,15 @@ export const bikeRides = defineCapability({
 		const month = monthOf(q, ctx.today);
 		const view = viewOf(q);
 		const withDays = ctx.offering && (view === "by_day" || (view === "total" && month === ctx.today.slice(0, 7)));
-		const [totals, week, months, best] = await Promise.all([
+		const back = withDays ? weeksBack(ctx.today) : 0;
+		const [totals, week, months, best, before] = await Promise.all([
 			ctx.load(bikeTotals),
 			ctx.load(bikeWeek, { ago: 0 }),
-			view !== "best" && (month !== "all" || ctx.offering) ? ctx.load(bikeMonths, { months: 36 }) : undefined,
+			view === "best" ? undefined : month !== "all" ? ctx.load(bikeMonths, { months: 36 }) : ctx.offering ? optional(ctx.load(bikeMonths, { months: 36 })) : undefined,
 			view === "best" ? ctx.load(bikeBest, { month }) : undefined,
+			withDays ? optional(Promise.all(Array.from({ length: back }, (_, i) => ctx.load(bikeWeek, { ago: back - i })))) : undefined,
 		]);
-		const days = withDays ? await monthDays(week, ctx.today, (ago) => ctx.load(bikeWeek, { ago })) : undefined;
+		const days = before ? monthDays(week, before, ctx.today) : undefined;
 		const m = months && month !== "all" ? (months.series.find((x) => x.month === month) ?? { month, known: false as const }) : undefined;
 		return (
 			ridesResult(totals, week, {

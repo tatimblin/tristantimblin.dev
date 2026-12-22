@@ -5,7 +5,7 @@ import { ungrounded } from "../ai/grounding";
 import { parseRides, type LogDay } from "@whois/domain/bike-rules";
 import { addDays, daysBetween } from "@whois/domain/time";
 import { offerBook } from "../core/offers";
-import { memoryLoader } from "../core/source";
+import { memoryLoader, type Load, type RpcInput, type Source } from "../core/source";
 import { ridesOf, testLoader } from "../../test-support/data-stub";
 import { frameOf, partOf, rowsOf } from "../../test-support/cards";
 import type { Widget } from "@whois/chat-protocol/cards";
@@ -424,9 +424,13 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 	const range = (from: string, to: string) => Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i));
 	const LIFETIME = { verb: "stats", metric: "miles", by: "total" };
 	const BY_DAY = { verb: "stats", metric: "miles", by: "day" };
-	async function offers(input: Record<string, unknown>, rows: LogDay[], today: string, offering = true) {
+	/** The call with offering on (or off), on a log; `swap` answers some
+	 *  loads otherwise (by "tool{input}"): a failure, an older log's. */
+	async function offers(input: Record<string, unknown>, rows: LogDay[], today: string, offering = true, swap: Record<string, Load> = {}) {
 		const calls: { source: string; tool: string; input: Record<string, unknown> }[] = [];
-		const out = await REGISTRY.run(REGISTRY.call("rides", input, today)!, { load: testLoader({ today, rides: rows, calls }), today, ...(offering ? { offering } : {}) });
+		const base = testLoader({ today, rides: rows, calls });
+		const load = (<T>(s: Source<T>, i?: RpcInput) => (swap[`${s.name.split(".")[1]}${JSON.stringify(i ?? {})}`] ?? base)(s, i)) as Load;
+		const out = await REGISTRY.run(REGISTRY.call("rides", input, today)!, { load, today, ...(offering ? { offering } : {}) });
 		const o = REGISTRY.offered({ ...out, line: "c1" });
 		const other = (key: string) => o.others.find((x) => x.key === key)?.widget;
 		return { out, o, keys: o.others.map((x) => x.key), calls: calls.map((c) => `${c.tool}${JSON.stringify(c.input)}`), months: other("months"), days: other("days") };
@@ -439,7 +443,7 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 			const { months } = await offers(LIFETIME, rows, "2026-12-12");
 			expect(frameOf(months!)).toMatchObject({ name: "bike", title: "bay wheels · miles by month" });
 			const chart = partOf(months!, "chart");
-			expect(chart).toMatchObject({ source: "rides", series: [{ label: "miles a month" }], ends: ["Jan 2026 · 62.0 mi", "Dec 2026 · 24.0 mi"] });
+			expect(chart).toMatchObject({ source: "rides", series: [{ label: "miles a month" }], ends: ["Jan 2026 · 62.0 mi", "Dec 1–12 · 24.0 mi"] });
 			expect([chart.series[0]!.points[0], chart.series[0]!.points.at(-1)]).toEqual([
 				{ x: "2026-01-01", y: 62 },
 				{ x: "2026-12-01", y: 24 },
@@ -457,7 +461,7 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 		test("it starts where the log does, across the year's end", async () => {
 			const { months } = await offers(LIFETIME, logOf("2025-11-22", "2026-02-10"), "2026-02-10");
 			expect(partOf(months!, "chart").series[0]!.points.map((p) => p.x)).toEqual(["2025-11-01", "2025-12-01", "2026-01-01", "2026-02-01"]);
-			expect(partOf(months!, "chart").ends).toEqual(["Nov 2025 · 16.0 mi", "Feb 2026 · 20.0 mi"]);
+			expect(partOf(months!, "chart").ends).toEqual(["Nov 22–30 · 16.0 mi", "Feb 1–10 · 20.0 mi"]);
 			expect(frameOf(months!).caption).toEqual(["Nov 22, 2025 – Feb 10, 2026"]);
 		});
 		test("not from a month whose figure reaches back over months the log can't see", async () => {
@@ -465,6 +469,11 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 			// September's covers Nov 23, 2025 – Sep 14: the line starts in October.
 			expect(partOf(months!, "chart").series[0]!.points.map((p) => p.x)).toEqual(["2026-10-01", "2026-11-01", "2026-12-01"]);
 			expect(frameOf(months!).caption).toEqual(["Sep 15 – Dec 12", "Oct 2026, Nov 2026 and Dec 2026 not exact: gaps in my log"]);
+		});
+		test("not from a month whose figure takes in the whole month before it", async () => {
+			// No row in January, the 12 months' first: February's figure covers Jan 1 – Feb 28.
+			const { months } = await offers(LIFETIME, logOf("2025-11-01", "2026-12-10", () => true, range("2026-01-01", "2026-01-31")), "2026-12-10");
+			expect(partOf(months!, "chart").series[0]!.points[0]!.x).toBe("2026-03-01");
 		});
 		test("under two months, no chart and no offer", async () => {
 			const { months, keys } = await offers(LIFETIME, logOf("2026-12-01", "2026-12-12"), "2026-12-12");
@@ -500,11 +509,11 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 		test("a night the log missed is ?, the day after it ridden, both named; the stats count it once", async () => {
 			const { days } = await offers(BY_DAY, rows, "2026-12-12");
 			expect(partOf(days!, "figure").stats).toEqual([
-				{ label: "days ridden", value: "5 of 11" },
+				{ label: "days ridden", value: "5 of 10" },
 				{ label: "no record", value: "1 day" },
 			]);
 			expect(frameOf(days!).caption).toEqual(["Dec 1 – Dec 12", "no record for Dec 7: Dec 7–8 counted together"]);
-			expect(days!.text).toContain("days ridden: 5 of 11, no record: 1 day");
+			expect(days!.text).toContain("days ridden: 5 of 10, no record: 1 day");
 		});
 		test("the month's first day: nothing until the log has it, then the one day", async () => {
 			const none = await offers(BY_DAY, logOf("2026-11-01", "2026-11-30"), "2026-12-01");
@@ -514,6 +523,26 @@ describe("the offers (CHAT_SHOW on): miles by month, days ridden this month", ()
 			expect(glyphs(days!)[0]).toBe("Nov 30: off on future future future future future");
 			expect(partOf(days!, "figure").stats).toEqual([{ label: "days ridden", value: "1 of 1" }]);
 			expect(frameOf(days!).caption).toEqual(["Dec 1"]);
+		});
+		test("days before the log starts are nothing, not a missed night", async () => {
+			const { days } = await offers(BY_DAY, logOf("2026-12-03", "2026-12-05", (d) => d !== "2026-12-05"), "2026-12-05");
+			expect(glyphs(days!)[0]).toBe("Nov 30: off off off miss on today future");
+			expect(partOf(days!, "figure").stats).toEqual([{ label: "days ridden", value: "1 of 2" }]);
+		});
+		test("a load only an offer needs fails: the answer stands, without that offer", async () => {
+			const fail: Load = () => Promise.reject(new Error("down"));
+			const week = await offers(BY_DAY, rows, "2026-12-12", true, { 'week{"ago":1}': fail, 'months{"months":36}': fail });
+			expect(week.out.ok).toBe(true);
+			expect(week.keys).toEqual(["total"]);
+			const life = await offers(LIFETIME, rows, "2026-12-12", true, { 'months{"months":36}': fail });
+			expect(life.out.ok).toBe(true);
+			expect(life.keys).toEqual(["week"]);
+		});
+		test("weeks read against different latest days (a cache across the nightly write): no calendar", async () => {
+			const older = testLoader({ today: "2026-12-11", rides: rows.filter((d) => d.date < "2026-12-12") });
+			const { days, keys } = await offers(BY_DAY, rows, "2026-12-12", true, { 'week{"ago":1}': older });
+			expect(days).toBeUndefined();
+			expect(keys).toEqual(["months", "total"]);
 		});
 		test("across the year's end: January's first row starts in December, a gap over the 1st named", async () => {
 			const { days } = await offers(BY_DAY, logOf("2026-12-01", "2027-01-03", () => true, ["2026-12-31", "2027-01-01"]), "2027-01-03");
