@@ -17,7 +17,8 @@ import { expect, test } from "@playwright/test";
  *   (src/chat/page.ts), loaded after the shell (src/pages/index.astro).
  *   Each of its chunks is modulepreloaded (astro.config.ts).
  * - CHAT_CARDS: what only the client's dynamic import reaches: the card
- *   layer (src/chat/card-layer.ts), loaded when the browser is first idle.
+ *   layer (src/chat/card-layer.ts), loaded when the browser is first idle,
+ *   with what keeps a now playing card live (src/chat/live-track.ts).
  *   Not preloaded: it would share the link with the shell again.
  * - The total of all four stays under CHAT_JS_GZIP.
  *
@@ -26,7 +27,11 @@ import { expect, test } from "@playwright/test";
  * red build green. Each sits ~10-15% over what the scripts are; the total
  * stays at 48,200.
  *
- * History: 2026-12-22: zod off the page (the schemas run on zod-lite,
+ * History: 2026-12-22: the live track with the card layer: site 7,437,
+ * the chat's initial 4,478, the client 20,236 (22,626 before), the cards
+ * 10,374 (8,059); 42,525 in all. The client's budget comes down to 23,000,
+ * the cards' goes up to 12,000.
+ * 2026-12-22: zod off the page (the schemas run on zod-lite,
  * astro.config.ts): site 7,437, the chat's initial 4,496, the client 22,626
  * (29,318 before), the cards 8,059; 42,618 in all, and the total's
  * ceiling back to 48,200.
@@ -48,8 +53,8 @@ import { expect, test } from "@playwright/test";
 const CHAT_JS_GZIP = 48200;
 const SITE_GZIP = 8500;
 const CHAT_INITIAL_GZIP = 5200;
-const CHAT_CLIENT_GZIP = 25500;
-const CHAT_CARDS_GZIP = 9500;
+const CHAT_CLIENT_GZIP = 23000;
+const CHAT_CARDS_GZIP = 12000;
 
 const DIST = join(import.meta.dirname, "..", "dist");
 const ASTRO = join(DIST, "_astro");
