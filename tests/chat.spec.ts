@@ -1980,6 +1980,82 @@ test.describe("the chat (/)", () => {
 		});
 	});
 
+	test.describe("before the card layer is in (it loads when the browser is idle, src/chat/card-layer.ts)", () => {
+		/** Holds the card layer's chunk until `release()`. */
+		async function holdCards(page: Page) {
+			let release!: () => void;
+			const held = new Promise<void>((r) => (release = r));
+			await page.route(/\/_astro\/chat-cards\.[\w-]+\.js$/, async (route) => {
+				await held;
+				await route.continue();
+			});
+			return release;
+		}
+		/** A rides card titled `title`, as the Worker sends one. */
+		const rides = (id: string, title: string) =>
+			upgradeWidget({ type: "widget", id, tool: "c1", kind: "stat", v: 1, status: "ready", data: { ...STAT, title }, text: `${title}: 40 mi` });
+		const box = (l: ReturnType<Page["locator"]>) => l.evaluate((e) => ({ top: e.getBoundingClientRect().top + scrollY, height: e.getBoundingClientRect().height }));
+
+		test("a card that comes first holds its place at about its height; the words after it don't wait; the card takes the place", async ({ page }) => {
+			const release = await holdCards(page);
+			await stubWorker(page, [
+				{ type: "start", v: 2, id: "m1" },
+				{ type: "tool", id: "c1", name: "rides", args: { verb: "stats" }, state: "done" },
+				rides("w1", "bay wheels · lifetime"),
+				{ type: "text", id: "t1", delta: "After the card." },
+				SUGGEST,
+				{ type: "done" },
+			]);
+			await open(page);
+			await askTyped(page, "how far have you biked?");
+			const answer = turns(page).last().locator(".chat-answer");
+			const held = answer.locator(".chat-slot--held");
+			await expect(held).toHaveCount(1);
+			await expect(held).toHaveAttribute("aria-busy", "true");
+			// The words, the suggestions and the turn's end come without the cards.
+			await expect(answer.locator(".chat-text")).toHaveText("After the card.");
+			await expect(suggestBar(page).getByRole("button")).toHaveText(["how far have you biked?"]);
+			await expect(log(page)).toHaveAttribute("aria-busy", "false");
+			const [was, text] = [await box(held), await box(answer.locator(".chat-text"))];
+			release();
+			const card = widget(page, "bay wheels · lifetime");
+			await expect(card).toBeVisible();
+			await expect(held).toHaveCount(0);
+			// In the block's place, at its height (card-size.ts), so nothing moved.
+			const slot = await box(answer.locator(".chat-slot"));
+			expect(slot.top).toBe(was.top);
+			expect(Math.abs(slot.height - was.height)).toBeLessThanOrEqual(4);
+			expect(Math.abs((await box(answer.locator(".chat-text"))).top - text.top)).toBeLessThanOrEqual(4);
+			expect(await answer.evaluate((a) => [...a.children].map((c) => c.className))).toEqual(["chat-tool", "chat-slot", "chat-text"]);
+		});
+
+		test("several cards that come first are drawn in their order, each in its own place", async ({ page }) => {
+			const release = await holdCards(page);
+			await stubWorker(page, [
+				{ type: "start", v: 2, id: "m1" },
+				rides("w1", "first card"),
+				{ type: "text", id: "t1", delta: "Between." },
+				rides("w2", "second card"),
+				rides("w3", "third card"),
+				{ type: "done" },
+			]);
+			await open(page);
+			await askTyped(page, "how far have you biked?");
+			const answer = turns(page).last().locator(".chat-answer");
+			await expect(answer.locator(".chat-slot--held")).toHaveCount(3);
+			await expect(answer.locator(".chat-text")).toHaveText("Between.");
+			release();
+			await expect(answer.locator(".chat-slot--held")).toHaveCount(0);
+			await expect(answer.getByRole("figure")).toHaveCount(3);
+			expect(await answer.evaluate((a) => [...a.children].map((c) => c.querySelector("figcaption")?.textContent?.trim() ?? c.textContent))).toEqual([
+				"first card",
+				"Between.",
+				"second card",
+				"third card",
+			]);
+		});
+	});
+
 	test("the opening's suggestions in the page's HTML are the ones the client draws: labels, order and markup", async ({ page, request }) => {
 		const html = await (await request.get("/")).text();
 		const shell = html.match(/<nav id="chat-suggest"[^>]*>([\s\S]*?)<\/nav>/)![1]!;
