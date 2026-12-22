@@ -8,6 +8,7 @@
 
 import * as z from "zod/mini";
 import { Anchor, HttpsUrl, IsoDate, PartMeta, Slug } from "../cards/schema";
+import { mediumDate } from "../format";
 
 const Line = z.string().check(z.minLength(1));
 
@@ -38,6 +39,17 @@ export const Row = z.object({
 	media: z.optional(z.object({ src: HttpsUrl, ratio: z.union([z.literal(1), z.literal(2 / 3)]), alt: z.optional(Line) })),
 });
 export type Row = z.infer<typeof Row>;
+
+/** A film as a row: its name, the day ("Nov 21, 2026"), its genre, its
+ *  page and its poster (the movies tool's, and film@1's). */
+export const filmRow = (f: { name: string; date: string; genre?: string; href?: string; poster?: string }): Row => ({
+	title: f.name,
+	lead: mediumDate(f.date),
+	date: f.date,
+	...(f.genre ? { detail: f.genre } : {}),
+	...(f.href ? { href: f.href } : {}),
+	...(f.poster ? { media: { src: f.poster, ratio: 2 / 3 } } : {}),
+});
 
 export const RowsPart = z.object({
 	type: z.literal("rows"),

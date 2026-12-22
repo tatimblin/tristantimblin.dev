@@ -1,8 +1,8 @@
-// The old kinds as frames: each kind@v the page draws through parts, its
-// data mapped to a frame of them. The page draws these kinds with nothing
-// but this (src/chat/cards/index.ts); old events (a stored session, a
-// moment) keep drawing after the tools stop sending them. theme@2 and
-// topics@1 stay their own kinds; card@1 is a frame already.
+// The old kinds as frames: each kind@v's data mapped to a frame of parts.
+// The Worker sends a kept old event (a stored session's, a moment's) as the
+// card@1 it upgrades to (upgradeWidget), so the page draws only card@1;
+// the design-system catalogue draws the old kinds' twins through it too.
+// theme@2 and topics@1 stay their own kinds; card@1 is a frame already.
 //
 // An empty list@1 (or wrapped@1's empty lists) comes through here as
 // `rows: []`, drawn "none".
@@ -10,19 +10,19 @@
 import type * as z from "zod/mini";
 import { body, calendar, CARDS, entries, film, list, series, stat, tally, track, wrapped, type DefinedCard } from "../cards";
 import { lineEnds } from "../cards/body";
-import { mediumDate } from "../format";
 import { unitFor, metricAfter } from "../cards/tally";
 import { wrappedLines, wrappedLists } from "../cards/wrapped";
 import type { Frame } from "./frame";
 import type { FigurePart } from "./figure";
+import { filmRow } from "./rows";
 import type { Part } from "./index";
 
 type Upgrade = (data: unknown) => Frame;
 const up = <S extends z.ZodMiniType>(card: DefinedCard<S>, fn: (d: z.output<S>) => Frame): [string, Upgrade] => [card.key, fn as Upgrade];
 
-/** A frame of `parts` under the kind's title, then its caption. The page
- *  reads neither `name` (the card keeps its kind's) nor a figure's `value`,
- *  so they aren't carried. */
+/** A frame of `parts` under the kind's title, then its caption. `name` is
+ *  put back by upgradeWidget; a figure's `value` isn't carried (the page
+ *  doesn't read it). */
 const framed = (d: { title: string; caption?: string | string[] }, ...parts: Part[]): Frame => ({ title: d.title, parts, caption: d.caption });
 
 /** A readout row ({ label }) as a row ({ title }). */
@@ -65,22 +65,7 @@ export const UPGRADE: ReadonlyMap<string, Upgrade> = new Map([
 	),
 	up(track, ({ name: _, title, ...d }) => framed({ title }, { type: "track", ...d })),
 	// One film, its poster large: the row the movies tool draws a film as.
-	up(film, (d) =>
-		framed(d, {
-			type: "rows",
-			form: "images",
-			rows: [
-				{
-					title: d.film,
-					lead: mediumDate(d.date),
-					date: d.date,
-					...(d.genre ? { detail: d.genre } : {}),
-					...(d.href ? { href: d.href } : {}),
-					...(d.poster ? { media: { src: d.poster, ratio: 2 / 3 } } : {}),
-				},
-			],
-		}),
-	),
+	up(film, ({ film: name, ...d }) => framed(d, { type: "rows", form: "images", rows: [filmRow({ ...d, name })] })),
 ]);
 
 /** An old kind's widget as a card@1, to send in its place (a stored

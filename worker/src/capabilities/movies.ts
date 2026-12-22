@@ -16,7 +16,7 @@ import type { AmcFilm } from "@whois/domain/amc";
 import { titleKey, titleMatch } from "@whois/domain/amc-rules";
 import { amcFilm, amcRecent, amcUpcoming } from "../sources/amc";
 import { card } from "@whois/chat-protocol/cards";
-import type { Row } from "@whois/chat-protocol/parts/rows";
+import { filmRow } from "@whois/chat-protocol/parts/rows";
 
 /** What a result answers: the next booking (now), the films seen lately
  *  (list), or one film (find). */
@@ -142,17 +142,6 @@ async function read(when: When, limit: number, title: string | null, ctx: ToolCo
 		return { when, ...none("I don't have any movies booked right now.", "Nothing booked. list(movies) has the latest film he's seen.") };
 	return { when, ...none("My movie log has nothing in it yet.", "Nothing seen yet.") };
 }
-
-/** A film as a row: its name, the day ("Nov 21, 2026"), its genre, its
- *  IMDb page and its poster. */
-const filmRow = (f: FilmCard): Row => ({
-	title: f.name,
-	lead: mediumDate(f.date),
-	date: f.date,
-	...(f.genre ? { detail: f.genre } : {}),
-	...(f.href ? { href: f.href } : {}),
-	...(f.poster ? { media: { src: f.poster, ratio: 2 / 3 } } : {}),
-});
 
 /** Films as one card, a row each with its poster (one film's large):
  *  seen (how many times in its header) or booked. */
