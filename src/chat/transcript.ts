@@ -23,7 +23,7 @@ import { cleanEvent } from "@whois/chat-protocol/sanitize";
 import { el, hiddenText, spokenText, type Act } from "./dom";
 import { sentences, toolLine, typingChunks } from "./format";
 import { renderHeading } from "./heading";
-import { cardsFailed, cardsIn, DRAWN_KINDS, loadCards, type Layer } from "./card-layer";
+import { cardsFailed, cardsIn, DRAWN_KINDS, loadCards, whenCards, type Layer } from "./card-layer";
 import { cardHeight } from "./card-size";
 import type { WidgetEvent } from "@whois/chat-protocol/events";
 import type { Frame } from "@whois/chat-protocol/parts/frame";
@@ -196,12 +196,28 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 				case "widget": {
 					drawn = true;
 					const cards = cardsIn();
-					if (cards || cardsFailed() || e.status !== "ready" || !DRAWN_KINDS.has(`${e.kind}@${e.v}`)) {
-						// Failed: this one's text, and another try for the next.
-						if (!cards && cardsFailed()) void loadCards().catch(() => {});
+					const drawable = e.status === "ready" && DRAWN_KINDS.has(`${e.kind}@${e.v}`);
+					/** Draws the card where `was` stands, unless that was
+					 *  replaced, removed or reset meanwhile: the newer one
+					 *  stands. (Not isConnected: the chat may be off the page,
+					 *  kept behind the tray, page.ts.) */
+					const fill = (was: HTMLElement, cards: Layer | null) => {
+						if (nodes.get(e.id) !== was || was.parentNode !== answer) return;
+						const node = card(e, cards);
+						swap(e.id, node);
+						watch(e, node, cards);
+						// Its text for now: the card when the layer comes in.
+						if (!cards) whenCards((c) => fill(node, c));
+					};
+					if (cards || cardsFailed() || !drawable) {
 						const node = card(e, cards);
 						if (again) swap(e.id, node);
 						else add(e.id, node);
+						// Failed: this one's text, until another try brings the layer.
+						if (!cards && drawable) {
+							whenCards((c) => fill(node, c));
+							void loadCards().catch(() => {});
+						}
 						return watch(e, node, cards);
 					}
 					// The card layer isn't in yet: a block of about the card's
@@ -214,16 +230,7 @@ export function transcript(log: HTMLElement, opts: TranscriptOptions) {
 					said.set(hold, e.text);
 					if (again) swap(e.id, hold);
 					else add(e.id, hold);
-					const fill = (cards: Layer | null) => {
-						// Replaced, removed or reset meanwhile: the newer one stands.
-						// (Not isConnected: the chat may be off the page, kept
-						// behind the tray, page.ts.)
-						if (nodes.get(e.id) !== hold || hold.parentNode !== answer) return;
-						const node = card(e, cards);
-						swap(e.id, node);
-						watch(e, node, cards);
-					};
-					void loadCards().then(fill, () => fill(null));
+					void loadCards().then((c) => fill(hold, c), () => fill(hold, null));
 					return;
 				}
 				case "heading": {

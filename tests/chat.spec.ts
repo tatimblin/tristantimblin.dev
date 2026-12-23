@@ -2060,6 +2060,40 @@ test.describe("the chat (/)", () => {
 			}
 		});
 
+		test("a card layer that fails, then loads: it's tried again by itself, and the cards shown as text are drawn in their places", async ({ page }) => {
+			let block = true;
+			await page.route(/\/_astro\/chat-cards\.[\w-]+\.js$/, (route) => (block ? route.abort() : route.continue()));
+			await stubWorker(page, [
+				{ type: "start", v: 2, id: "m1" },
+				rides("w1", "bay wheels · lifetime"),
+				{ type: "text", id: "t1", delta: "After the card." },
+				{ type: "done" },
+			]);
+			await open(page);
+			for (const n of [1, 2]) {
+				await askTyped(page, "how far have you biked?");
+				await expect(log(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+				await expect(turns(page).nth(n - 1).locator(".chat-text")).toHaveText(["bay wheels · lifetime: 40 mi", "After the card."]);
+			}
+			block = false;
+			await page.evaluate(() => window.dispatchEvent(new Event("online")));
+			for (const n of [0, 1]) {
+				const answer = turns(page).nth(n).locator(".chat-answer");
+				await expect(answer.locator(".chat-slot")).toHaveCount(1);
+				expect(await answer.evaluate((a) => [...a.children].map((c) => c.className))).toEqual(["chat-slot", "chat-text"]);
+			}
+		});
+
+		test("a card layer that fails once is in by itself, with nothing asked of the page", async ({ page }) => {
+			let hits = 0;
+			await page.route(/\/_astro\/chat-cards\.[\w-]+\.js$/, (route) => (++hits === 1 ? route.abort() : route.continue()));
+			await stubWorker(page, [{ type: "start", v: 2, id: "m1" }, rides("w1", "bay wheels · lifetime"), { type: "done" }]);
+			await open(page);
+			await expect.poll(() => hits, { timeout: 10_000 }).toBe(2);
+			await askTyped(page, "how far have you biked?");
+			await expect(widget(page, "bay wheels · lifetime")).toBeVisible();
+		});
+
 		test("a now playing card that comes first is live as soon as it's drawn: the stream opens with it, its reading redraws the part", async ({ page }) => {
 			const FEED = "https://feed.test/";
 			await page.addInitScript((url) => ((window as { __chatLiveFeed?: string }).__chatLiveFeed = url), FEED);
