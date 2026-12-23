@@ -11,7 +11,7 @@
 //   trend      contributions a week over the span, the busiest week (a figure beside a line)
 //   projects   the public repositories committed to on the most days lately (rows)
 //   languages  public repositories' commits by language (a figure)
-//   releases   his public repositories' GitHub releases, newest first (rows)
+//   releases   each public repository's latest GitHub release, or with a period every one in it, newest first (rows)
 //
 // The Data Worker's `contributions` sums the last N days through the last
 // day stored, so a span that ends earlier is the difference of two sums.
@@ -30,7 +30,7 @@ import { compared, countFacts, countModel, countText, countWidget, soFar, weekWo
 type View = "count" | "days" | "trend" | "projects" | "languages" | "releases";
 
 /** The weeks each view but count takes, and its default: releases has
- *  none, the latest RELEASES whenever they were. */
+ *  none, each project's latest whenever it was. */
 const WEEKS_OF: Record<Exclude<View, "count">, { min: number; max: number; dflt: number | null }> = {
 	days: { min: 2, max: 8, dflt: 4 },
 	trend: { min: 4, max: 52, dflt: 52 },
@@ -39,8 +39,10 @@ const WEEKS_OF: Record<Exclude<View, "count">, { min: number; max: number; dflt:
 	releases: { min: 1, max: 52, dflt: null },
 };
 
-/** The releases the view lists with no window; with one, up to the list's 20. */
-const RELEASES = 10;
+/** The releases the view reads, the list's most; and the projects it shows,
+ *  each one's latest, with no window. */
+const RELEASES = 20;
+const RELEASED = 5;
 
 /** His GitHub profile: where the cards link. */
 const PROFILE = "https://github.com/tatimblin";
@@ -296,7 +298,7 @@ async function projects(weeks: number, ctx: ToolContext): Promise<ViewResult | N
 		card: {
 			name: "github",
 			title: `GitHub · projects, ${words}`,
-			parts: [{ type: "rows", source: "code", rows: p.projects.map((x) => ({ title: repoName(x.name), value: plural(x.days, "day", "days"), detail: `last ${shortDate(x.last)}`, href: x.url })) }],
+			parts: [{ type: "rows", source: "code", rows: p.projects.map((x) => ({ title: repoName(x.name), value: plural(x.days, "day", "days"), bar: Math.round((x.days / top.days) * 100) / 100, href: x.url })) }],
 			caption: dates(p.from!, p.through),
 		},
 		text: `In the ${words}, I've committed to ${repoName(top.name)} on ${plural(top.days, "day", "days")}, the most of any public project.`,
@@ -350,17 +352,18 @@ async function languages(weeks: number, ctx: ToolContext): Promise<ViewResult | 
 	};
 }
 
-/** His public repositories' GitHub releases, newest first: the latest
- *  RELEASES, or those in the last `weeks` weeks. */
+/** His public repositories' GitHub releases, newest first: the latest of
+ *  each project (RELEASED of them), or every one in the last `weeks` weeks. */
 async function releases(weeks: number | null, ctx: ToolContext): Promise<ViewResult | None> {
-	const r = await ctx.load(githubReleases, weeks === null ? { limit: RELEASES } : { days: weeks * 7, limit: 20 });
+	const r = await ctx.load(githubReleases, weeks === null ? { limit: RELEASES } : { days: weeks * 7, limit: RELEASES });
 	const words = weeks === null ? null : windowWords(weeks);
 	if (!r.releases.length)
 		return words
 			? none(`I haven't published a release in the ${words}.`, "No card: no release of a public repository in the span. Private repositories are never named, so a release there doesn't show.", [weeks!])
 			: none("My GitHub release log is empty right now.", "No card: the Data Worker has no GitHub releases stored.");
 	const top = r.releases[0]!;
-	const oldest = r.releases.at(-1)!;
+	// With no window, a project once: the first of its releases, its latest.
+	const shown = words ? r.releases : r.releases.filter((x, i, all) => all.findIndex((y) => y.repo === x.repo) === i).slice(0, RELEASED);
 	// Every release in the window, not just those listed.
 	const n = r.total;
 	const said = (x: { name: string; version: string }) => `${x.name} ${x.version}`;
@@ -369,8 +372,8 @@ async function releases(weeks: number | null, ctx: ToolContext): Promise<ViewRes
 		card: {
 			name: "github",
 			title: words ? `GitHub · releases, ${words}` : "GitHub · releases",
-			parts: [{ type: "rows", source: "code", rows: r.releases.map((x) => ({ title: `${shortDate(x.date)} · ${x.name}`, detail: x.version, href: x.url })) }],
-			caption: `${dates(r.from ?? oldest.date, words ? ctx.today : top.date)}${n > r.releases.length ? ` · latest ${count(r.releases.length)} of ${count(n)}` : ""}`,
+			parts: [{ type: "rows", source: "code", rows: shown.map((x) => ({ title: x.name, detail: x.version, value: shortDate(x.date), href: x.url })) }],
+			caption: words ? `${dates(r.from!, ctx.today)}${n > shown.length ? ` · latest ${count(shown.length)} of ${count(n)}` : ""}` : "latest from each project",
 		},
 		text: words
 			? `I've published ${plural(n, "release", "releases")} in the ${words}, the latest ${said(top)} on ${shortDate(top.date)}.`
@@ -380,7 +383,7 @@ async function releases(weeks: number | null, ctx: ToolContext): Promise<ViewRes
 			total: n,
 			listed: r.releases.length,
 			releases: r.releases.map((x) => ({ date: x.date, repo: x.name, version: x.version, tag: x.tag, title: x.title, url: x.url, language: x.language, publishedAt: x.publishedAt })),
-			note: `His own public repositories' GitHub releases, newest first${words ? `, over the ${words}` : `: the latest ${RELEASES}, whenever they were`}. One a repository a day: a repository that tags several crates at once lists its own. version: the tag without a crate prefix. total: every release in the span (every one stored, without a window); listed: how many are shown. Private repositories never appear.`,
+			note: `His own public repositories' GitHub releases, newest first${words ? `, over the ${words}` : `: the latest ${RELEASES}, whenever they were; the card shows only the latest of each project`}. One a repository a day: a repository that tags several crates at once lists its own. version: the tag without a crate prefix. total: every release in the span (every one stored, without a window); listed: how many are here. Private repositories never appear.`,
 		},
 		facts: [
 			n,
