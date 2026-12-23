@@ -537,6 +537,26 @@ export const VARIANTS = {
 			],
 			caption: "Jan – Dec 2026",
 		},
+		/** Bars stacked: the code tool's languages, a bar a month. */
+		codeLanguages: {
+			name: "github",
+			title: "GitHub · languages, last 12 months",
+			parts: [
+				{
+					type: "chart",
+					source: "code",
+					mode: "bars",
+					stack: true,
+					series: [
+						{ label: "TypeScript", sub: "53%", points: MONTHS.map((x, i) => ({ x, y: [16, 9, 12, 21, 0, 28, 38, 110, 230, 850, 330, 230][i]! })) },
+						{ label: "Rust", sub: "30%", points: MONTHS.map((x, i) => ({ x, y: [62, 64, 90, 12, 84, 9, 58, 170, 150, 6, 150, 300][i]! })) },
+						{ label: "JavaScript", sub: "14%", points: MONTHS.map((x, i) => ({ x, y: [3, 2, 8, 0, 0, 40, 4, 6, 7, 5, 260, 210][i]! })) },
+						{ label: "other", sub: "3%", points: MONTHS.map((x, i) => ({ x, y: [0, 0, 20, 0, 0, 14, 0, 25, 0, 40, 0, 0][i]! })) },
+					],
+				},
+			],
+			caption: "by commits, public repos",
+		},
 		/** Row bars: the music tool's top artists, each one's plays a share of the first's. */
 		topArtists: {
 			name: "spotify",

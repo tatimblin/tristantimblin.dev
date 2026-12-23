@@ -272,10 +272,13 @@ describe("tools", () => {
 		const db = testDB();
 		await runOnce(db);
 		// Rust and Go are only private (or unknown) here; docs has no language.
-		expect(await githubLanguages(db, { days: "12" })).toEqual({ from: "2026-12-01", through: "2026-12-12", commits: 8, languages: [{ language: "TypeScript", commits: 8 }] });
+		expect(await githubLanguages(db, { days: "12" })).toEqual({ from: "2026-12-01", through: "2026-12-12", commits: 8, languages: [{ language: "TypeScript", commits: 8 }], months: [{ month: "2026-12", languages: [{ language: "TypeScript", commits: 8 }] }] });
 		const year = await githubLanguages(db, {});
 		expect(year.from).toBe("2025-12-13");
 		expect(year.languages).toEqual([{ language: "TypeScript", commits: 14 }]);
+		// The months, oldest first, add up to the total; one with none isn't there.
+		expect(year.months!.map((m) => m.month)).toEqual([...new Set(year.months!.map((m) => m.month))].sort());
+		expect(year.months!.flatMap((m) => m.languages).reduce((s, l) => s + l.commits, 0)).toBe(14);
 		expect((await githubLanguages(db, { days: "730" })).languages).toEqual([
 			{ language: "TypeScript", commits: 20 },
 			{ language: "Go", commits: 6 },
@@ -315,7 +318,7 @@ describe("tools", () => {
 		expect(await githubContributions(db, {})).toEqual({ from: null, through: null, contributions: 0, active: 0, busiest: null, commits: 0, languages: [], projects: [] });
 		expect(await githubDays(db, {})).toEqual({ from: null, through: null, days: [] });
 		expect(await githubProjects(db, {})).toEqual({ from: null, through: null, projects: [] });
-		expect(await githubLanguages(db, {})).toEqual({ from: null, through: null, commits: 0, languages: [] });
+		expect(await githubLanguages(db, {})).toEqual({ from: null, through: null, commits: 0, languages: [], months: [] });
 	});
 });
 

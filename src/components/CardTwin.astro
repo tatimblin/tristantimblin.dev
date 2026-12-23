@@ -18,6 +18,8 @@ import type { Frame } from "@whois/chat-protocol/parts/frame";
 import type { Row } from "@whois/chat-protocol/parts/rows";
 import { figureImg, figureLayers, layerStyle } from "../chat/cards/body";
 import { titleWords } from "../chat/cards/card";
+import { stackEnds } from "../chat/cards/chart";
+import { stackGeometry } from "../chat/cards/spark";
 import { footed } from "../chat/cards/frame";
 import { rowsKind } from "../chat/cards/rows";
 import { ART_PX, clock, position } from "../chat/cards/track";
@@ -41,7 +43,7 @@ const cellClass = (c: CalendarCell) => `chat-cal__cell is-${c.state}${c.mark ? "
 const blocks = parts.map((p) => {
 	if (p.type === "figure") return { figure: p, list: { rows: stats(p), kind: "is-stats" }, lines: [p.window && windowWords(p.metric, { window: p.window, exact: !!p.exact }), p.note] };
 	if (p.type === "rows") return { label: p.label, list: { rows: p.rows, ...rowsKind(p) }, lines: p.rows.length ? [] : ["none"] };
-	if (p.type === "chart") return { chart: p, bars: p.mode === "bars" };
+	if (p.type === "chart") return { chart: p, bars: p.mode === "bars", months: p.stack ? stackEnds(p) : undefined };
 	if (p.type === "grid") return { grid: p };
 	if (p.type === "body") return { body: p, stats: stats({ stats: p.stats?.map((s) => ({ label: s.label, value: s.display })) }) };
 	// Drawn as of 0 (no `at`), so both halves draw the same moment.
@@ -68,7 +70,27 @@ const blocks = parts.map((p) => {
 						</p>
 					</>
 				)}
-				{b.chart && !b.chart.ends && (
+				{b.chart && b.months && (
+					<>
+						<div class="chat-stack" style={stackGeometry(b.chart.series).bars}>
+							<CardTwinMarks stack={b.chart.series} points={[]} label={`by month, ${b.months[0]} to ${b.months[1]}`} />
+							<p class="chat-axis">
+								<Mono variant="text" tone="tertiary">{b.months[0]}</Mono>
+								<Mono variant="text" tone="tertiary">{b.months[1]}</Mono>
+							</p>
+						</div>
+						<ul class="chat-key ds-list-bare">
+							{b.chart.series.map((s, i) => (
+								<li class="chat-key__row">
+									<span class={`chat-shade is-${i}`} aria-hidden="true" />
+									<Mono variant="text" tone="primary">{s.label}</Mono>
+									{s.sub && <Mono variant="value" tone="primary">{s.sub}</Mono>}
+								</li>
+							))}
+						</ul>
+					</>
+				)}
+				{b.chart && !b.chart.ends && !b.months && (
 					<ul class="chat-lines ds-list-bare">
 						{b.chart.series.map((s) => (
 							<li class="chat-lines__row">

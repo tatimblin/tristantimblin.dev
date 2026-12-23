@@ -63,6 +63,8 @@ function partHeight(p: Loose, cols: number): number {
 			return (p.label ? LINE : 0) + (rows.length ? rowsHeight(rows, cols) : LINE);
 		}
 		case "chart":
+			// Stacked: the bars over their months, then a line a series.
+			if (p.stack) return 72 + LINE * (2 + list(p.series).length);
 			// One line the card's width, over its ends; or a line a series, by its name.
 			return p.ends ? 54 : sum(list(p.series).map(() => 36), HALF);
 		case "grid":

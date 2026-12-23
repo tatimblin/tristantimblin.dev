@@ -276,12 +276,18 @@ function githubProjects(today: string, n: number, limit: number) {
 /** github `languages({ days })`. */
 function githubLanguages(today: string, n: number) {
 	const by = new Map<string, number>();
-	for (const c of ghCommitDays(today, n)) by.set(c.language, (by.get(c.language) ?? 0) + c.commits);
+	const months = new Map<string, Map<string, number>>();
+	for (const c of ghCommitDays(today, n)) {
+		by.set(c.language, (by.get(c.language) ?? 0) + c.commits);
+		const month = months.get(c.date.slice(0, 7)) ?? new Map<string, number>();
+		months.set(c.date.slice(0, 7), month.set(c.language, (month.get(c.language) ?? 0) + c.commits));
+	}
 	return {
 		from: addDays(today, -(n - 1)),
 		through: today,
 		commits: [...by.values()].reduce((a, b) => a + b, 0),
 		languages: [...by].sort((a, b) => b[1] - a[1]).map(([language, commits]) => ({ language, commits })),
+		months: [...months].sort(([a], [b]) => a.localeCompare(b)).map(([month, m]) => ({ month, languages: [...m].sort((a, b) => b[1] - a[1]).map(([language, commits]) => ({ language, commits })) })),
 	};
 }
 
@@ -722,7 +728,7 @@ const EMPTY: Record<string, Tool> = {
 	"github.days": () => ({ from: null, through: null, days: [] }),
 	"github.streaks": () => ({ from: null, through: null, active: 0, contributions: 0, current: { days: 0 }, longest: null }),
 	"github.projects": () => ({ from: null, through: null, projects: [] }),
-	"github.languages": () => ({ from: null, through: null, commits: 0, languages: [] }),
+	"github.languages": () => ({ from: null, through: null, commits: 0, languages: [], months: [] }),
 	"github.releases": (i, today) => ({ from: i.days === undefined ? null : addDays(today, -(Number(i.days) - 1)), through: null, total: 0, releases: [] }),
 	...bikeTools(() => []),
 	"amc.recent": () => ({ total: 0, films: [] }),
