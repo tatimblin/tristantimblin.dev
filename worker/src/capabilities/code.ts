@@ -10,7 +10,7 @@
 //   days       the last few calendar weeks day by day, busier days darker, and the streak (a grid, its stats beside it)
 //   trend      contributions a week over the span, the busiest week (a figure beside a line)
 //   projects   the public repositories committed to on the most days lately (rows)
-//   languages  public repositories' commits by language (a figure)
+//   languages  public repositories' commits by language: over the last 12 months a bar a month, stacked (a chart), else the top one's share (a figure)
 //   releases   each public repository's latest GitHub release, or with a period every one in it, newest first (rows)
 //
 // The Data Worker's `contributions` sums the last N days through the last
@@ -22,7 +22,8 @@ import { card } from "@whois/chat-protocol/cards";
 import type { CalendarCell } from "@whois/chat-protocol/cards/calendar";
 import type { Frame } from "@whois/chat-protocol/parts/frame";
 import { askedBy, defineCapability, none, VERB_INPUT, type None, type ToolContext, type VerbCall } from "../core/capability";
-import { addDays, daysBetween, mondayOf, periodRange, type Period as Shared } from "@whois/domain/time";
+import type { GithubLanguages } from "@whois/domain/github";
+import { addDays, daysBetween, mondayOf, periodRange, prevMonth, type Period as Shared } from "@whois/domain/time";
 import { count, dates, shortDate } from "@whois/chat-protocol/format";
 import { githubContributions, githubDays, githubLanguages, githubProjects, githubReleases, githubStreaks } from "../sources/github";
 import { compared, countFacts, countModel, countText, countWidget, soFar, weekWords, type Counted, type Say } from "./counts";
@@ -312,10 +313,63 @@ async function projects(weeks: number, ctx: ToolContext): Promise<ViewResult | N
 	};
 }
 
-/** Public repositories' commits by language over the last `weeks` weeks:
- *  the top one's share, and the next two's. */
+/** The languages the stacked months tell apart; the rest are "other". */
+const STACKED = 3;
+
+/** Commits by language a calendar month, the last 12 through this one: null
+ *  when the Data Worker sent no months, or there's one language, or none. */
+function languageMonths(l: GithubLanguages, ctx: ToolContext): ViewResult | null {
+	if (!l.months || !l.through) return null;
+	const keys = [ctx.today.slice(0, 7)];
+	while (keys.length < 12) keys.unshift(prevMonth(keys[0]!));
+	const by = new Map(l.months.map((m) => [m.month, new Map(m.languages.map((x) => [x.language, x.commits]))]));
+	const totals = new Map<string, number>();
+	for (const k of keys) for (const [lang, n] of by.get(k) ?? []) totals.set(lang, (totals.get(lang) ?? 0) + n);
+	const ranked = [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([lang]) => lang);
+	if (ranked.length < 2) return null;
+	const all = [...totals.values()].reduce((a, b) => a + b, 0);
+	// Past the first few, one more keeps its name; several are "other".
+	const rest = ranked.slice(STACKED);
+	const groups = [...ranked.slice(0, STACKED).map((x) => ({ language: x, of: [x] })), ...(rest.length ? [{ language: rest.length === 1 ? rest[0]! : "other", of: rest }] : [])].map((g) => {
+		const months = keys.map((k) => g.of.reduce((s, x) => s + (by.get(k)?.get(x) ?? 0), 0));
+		const commits = months.reduce((a, b) => a + b, 0);
+		const percent = Math.round((commits / all) * 100);
+		return { language: g.language, months, commits, percent, display: percent ? `${percent}%` : "<1%" };
+	});
+	const words = "last 12 months";
+	const [top, ...next] = groups;
+	const said = next.filter((g) => g.language !== "other").slice(0, 2);
+	const from = `${keys[0]}-01`;
+	return {
+		view: "languages",
+		card: {
+			name: "github",
+			title: `GitHub · languages, ${words}`,
+			parts: [{ type: "chart", source: "code", mode: "bars", stack: true, series: groups.map((g) => ({ label: g.language, sub: g.display, points: keys.map((k, i) => ({ x: `${k}-01`, y: g.months[i]! })) })) }],
+			caption: "by commits, public repos",
+		},
+		text: `${top!.display} of my public commits in the ${words} were ${top!.language}, then ${said.map((g) => `${g.language} (${g.display})`).join(" and ")}.`,
+		model: {
+			from,
+			through: l.through,
+			commits: all,
+			languages: groups.map((g) => ({ language: g.language, commits: g.commits, percent: g.percent })),
+			months: keys.map((month, i) => ({ month, ...Object.fromEntries(groups.map((g) => [g.language, g.months[i]!])) })),
+			note: `Commits to public repositories, each by its repository's main language (GitHub's), as a share of those with a language, over the last 12 calendar months, this one so far. months: commits by language.${rest.length > 1 ? ` other: ${rest.join(", ")}.` : ""} Private repositories are left out.`,
+		},
+		facts: [from, l.through, all, 12, words, ...keys.map((k) => `${k}-01`), ...rest, ...groups.flatMap((g) => [g.language, g.commits, g.percent, g.display, ...g.months])],
+	};
+}
+
+/** Public repositories' commits by language: the year as a bar a month
+ *  (languageMonths), else over the last `weeks` weeks the top one's share,
+ *  and the next two's. */
 async function languages(weeks: number, ctx: ToolContext): Promise<ViewResult | None> {
-	const l = await ctx.load(githubLanguages, { days: weeks * 7 });
+	// 366: all of the first of 12 calendar months, whatever today is.
+	const year = weeks === WEEKS_OF.languages.dflt;
+	const l = await ctx.load(githubLanguages, { days: year ? 366 : weeks * 7 });
+	const months = year ? languageMonths(l, ctx) : null;
+	if (months) return months;
 	const words = windowWords(weeks);
 	if (!l.through) return none("My GitHub log is empty right now.", "No card: the Data Worker has no GitHub days stored.");
 	if (!l.commits || !l.languages.length) return none(`I haven't committed to a public project in the ${words}.`, "No card: no commits with a language to a public repository in the span.", [weeks]);
@@ -452,7 +506,7 @@ export const codeCap = defineCapability({
 	verbs: {
 		stats: {
 			answers:
-				'GitHub contributions (private repositories counted) or active_days "total" over a week or 30 days (not this_year), with the busiest day; by day the calendar weeks day by day, how consistent, and his streak (no period: 4 weeks); contributions by week, the busiest week (no period: the last year); languages "total", his public commits by language (no period: the last year). A period the view cannot span gives its usual',
+				'GitHub contributions (private repositories counted) or active_days "total" over a week or 30 days (not this_year), with the busiest day; by day the calendar weeks day by day, how consistent, and his streak (no period: 4 weeks); contributions by week, the busiest week (no period: the last year); languages "total", his public commits by language (no period: the last 12 months, month by month). A period the view cannot span gives its usual',
 			example: "how many GitHub contributions this week?",
 			takes: { metric: ["contributions", "active_days", "languages"], by: ["total", "day", "week"], period: [...PERIODS, "this_year"] },
 			usual: { period: "this_week" },
@@ -466,7 +520,7 @@ export const codeCap = defineCapability({
 			},
 		},
 		list: {
-			answers: "top: the public projects he's committed to on the most days lately (no period: 2 weeks; up to 4); newest: what he's shipped, his public projects' GitHub releases (no period: the latest 10, whenever)",
+			answers: "top: the public projects he's committed to on the most days lately (no period: 2 weeks; up to 4); newest: what he's shipped, his public projects' GitHub releases (no period: each project's latest, whenever; with one, every release in it)",
 			example: "what have you shipped lately?",
 			takes: { sort: ["top", "newest"], period: ["last_7_days", "last_30_days", "this_year"] },
 		},

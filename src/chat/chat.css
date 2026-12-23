@@ -1346,6 +1346,54 @@
 	color: var(--text-tertiary);
 	background: linear-gradient(currentColor, currentColor) center / 2px 2px no-repeat;
 }
+/* Stacked (the chart's stack): a bar a month, a shade of dots a series,
+   each on the one grid, the months' labels ending with the bars; the key
+   under it has a swatch of each. */
+.chat-page .chat-stack {
+	container-type: inline-size;
+}
+.chat-page .chat-stack > .chat-axis {
+	inline-size: calc(max(3px, round(down, 100cqw / var(--bars), 3px)) * var(--bars) - 4px);
+}
+.chat-page .chat-bars__stack,
+.chat-page .chat-stack .chat-bars__bar {
+	--step: max(3px, round(down, 100cqw / var(--bars), 3px));
+}
+.chat-page .chat-bars__stack {
+	flex: none;
+	display: flex;
+	flex-direction: column-reverse;
+	inline-size: max(2px, var(--step) - 4px);
+	margin-inline-end: calc(var(--step) - max(2px, var(--step) - 4px));
+}
+.chat-page .chat-shade {
+	--dot: conic-gradient(from 270deg at 2px 2px, currentColor 90deg, transparent 0);
+	color: var(--accent);
+	background: var(--dots);
+}
+.chat-page .chat-shade.is-1 {
+	background: var(--dot) 0 0 / 6px 6px, var(--dot) 3px 3px / 6px 6px;
+}
+.chat-page .chat-shade.is-2 {
+	background: var(--dot) 0 0 / 6px 6px;
+}
+.chat-page .chat-shade.is-3 {
+	color: var(--text-secondary);
+	background: var(--dot) 0 0 / 12px 12px, var(--dot) 6px 6px / 12px 12px;
+}
+.chat-page .chat-key__row {
+	display: flex;
+	align-items: center;
+	gap: 1ch;
+}
+.chat-page .chat-key__row > .chat-shade {
+	flex: none;
+	inline-size: 11px;
+	block-size: 11px;
+}
+.chat-page .chat-key__row > :nth-child(3) {
+	margin-inline-start: auto;
+}
 .chat-page .chat-axis {
 	display: flex;
 	justify-content: space-between;

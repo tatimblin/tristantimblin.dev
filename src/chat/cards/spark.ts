@@ -10,7 +10,7 @@
 // is the full height, to the row. chat.css colours the dots and sets their tile.
 
 import { h } from "@whois/design-system/dom";
-import type { Point } from "@whois/chat-protocol/cards/series";
+import type { Point, Series } from "@whois/chat-protocol/cards/series";
 
 /** A dot and the gap after it, in CSS px (chat.css --dots), and the chart's height in them. */
 const DOT = 3;
@@ -90,6 +90,49 @@ export function barsGeometry(points: readonly Point[]) {
 		};
 	});
 	return { bars, style: `--bars:${bars.length}${lo < 0 ? `;padding-block-end:${zero * DOT}px` : ""}` };
+}
+
+/** A stack's tallest bar, in dots. */
+const STACK_ROWS = 24;
+
+/** A stacked chart's bars, a month each: how many rows of dots each series
+ *  takes, from the first up. One with anything has a row at least. `bars` is
+ *  how many there are, for the box round them and their labels. */
+export function stackGeometry(series: readonly Series[]): { cols: number[][]; bars: string; style: string } {
+	const months = series[0]!.points.map((_, i) => series.map((s) => s.points[i]!.y));
+	const max = Math.max(1, ...months.map((ys) => ys.reduce((a, b) => a + b, 0)));
+	const cols = months.map((ys) => {
+		let sum = 0;
+		let top = 0;
+		return ys.map((y) => {
+			sum += y;
+			const from = top;
+			if (y) top = Math.max(from + 1, Math.round((sum / max) * STACK_ROWS));
+			return top - from;
+		});
+	});
+	const rows = Math.max(1, ...cols.map((c) => c.reduce((a, b) => a + b, 0)));
+	return { cols, bars: `--bars:${cols.length}`, style: `block-size:${rows * DOT}px` };
+}
+
+/** The stacked bars as an image named `label`, over their `axis`; a month
+ *  with none is one dot. */
+export function stacked(series: readonly Series[], label: string, axis: Element): Element {
+	const g = stackGeometry(series);
+	return h(
+		"div",
+		{ class: "chat-stack", style: g.bars },
+		h(
+			"div",
+			{ class: "chat-bars", role: "img", "aria-label": label, style: g.style },
+			...g.cols.map((c) =>
+				c.some(Boolean)
+					? h("span", { class: "chat-bars__stack" }, ...c.map((n, i) => (n ? h("span", { class: `chat-shade is-${i}`, style: `block-size:${n * DOT}px` }) : null)))
+					: h("span", { class: "chat-bars__bar is-off" }),
+			),
+		),
+		axis,
+	);
 }
 
 /** The bars as an image named `label`. */

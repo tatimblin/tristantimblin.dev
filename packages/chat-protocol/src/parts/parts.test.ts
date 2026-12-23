@@ -76,6 +76,17 @@ describe("each part's caps", () => {
 		expect(ok("chart", { series: [s, s], ends: ["a", "b"] })).toBe(false);
 	});
 
+	test("chart: a stack is bars, 2 to 4 series over the same months, none under zero", () => {
+		const s = (y: number, x = "2026-12-01") => ({ label: "Rust", points: [{ x, y }] });
+		const stack = (series: unknown[], more = {}) => ok("chart", { mode: "bars", stack: true, series, ...more });
+		expect(stack([s(1), s(0)])).toBe(true);
+		expect(stack([s(1)])).toBe(false);
+		expect(stack([s(1), s(1), s(1), s(1), s(1)])).toBe(false);
+		expect(stack([s(1), s(-1)])).toBe(false);
+		expect(stack([s(1), s(1, "2026-11-01")])).toBe(false);
+		expect(stack([s(1), s(1)], { mode: "line" })).toBe(false);
+	});
+
 	test("chart: a line or bars; a bar's mark a grid state, W or L", () => {
 		const s = (mark?: string) => ({ label: "runs", points: [{ ...point, mark }] });
 		expect(ok("chart", { mode: "line", series: [s()] })).toBe(true);

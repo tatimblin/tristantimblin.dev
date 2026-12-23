@@ -3,8 +3,9 @@ import { CARDS, type Widget } from "@whois/chat-protocol/cards";
 import { frameOf, partOf, rowsOf } from "../../test-support/cards";
 import { REGISTRY } from ".";
 import { ungrounded } from "../ai/grounding";
-import { memoryLoader } from "../core/source";
+import { type Load, memoryLoader } from "../core/source";
 import type { ToolCall } from "../core/capability";
+import { githubLanguages } from "../sources/github";
 import { localDate } from "@whois/domain/time";
 import { testLoader } from "../../test-support/data-stub";
 
@@ -155,13 +156,20 @@ const data = <T>(o: { widgets: Widget[] }) => o.widgets[0]!.data as T;
 /** The card's part types, as the evals read a card@1. */
 const types = (ws: Widget[]) => ws.map((w) => frameOf(w).parts.map((p) => p.type).join("+"));
 
+/** The languages view, the Data Worker's answer `l`. */
+const withLanguages = (l: unknown) => {
+	const rest = testLoader({ today: FRIDAY });
+	const load = ((src: unknown, input: never) => (src === githubLanguages ? Promise.resolve(l) : rest(src as never, input))) as Load;
+	return REGISTRY.run(REGISTRY.call("code", LANGUAGES, FRIDAY)!, { load, today: FRIDAY });
+};
+
 describe("code views", () => {
 	test("each asked as a verb draws its view's card: by day the calendar", async () => {
 		for (const [tool, input, kind] of [
 			["stats", { metric: "contributions", by: "total", period: "this_week" }, "figure"],
 			["stats", { metric: "active_days", by: "day" }, "grid+figure"],
 			["stats", { metric: "contributions", by: "week" }, "figure+chart"],
-			["stats", { metric: "languages", by: "total" }, "figure"],
+			["stats", { metric: "languages", by: "total" }, "chart"],
 			["list", { sort: "top" }, "rows"],
 			["list", { sort: "newest", period: "last_30_days" }, "rows"],
 		] as const) {
@@ -259,32 +267,52 @@ describe("code views", () => {
 		expect(rowsOf(week.widgets[0]!)).toMatchObject([{ title: "sub-human", value: "2 days" }, { title: "tristantimblin.dev" }, { title: "dotgrid", value: "1 day" }]);
 	});
 
-	test("languages: the top language's share of public commits over the last year, then the next two", async () => {
+	test("languages: public commits a calendar month, the last 12, a language stacked on another", async () => {
 		const o = await view(LANGUAGES);
-		expect(o.calls).toEqual([{ source: "github", tool: "languages", input: { days: 364 } }]);
-		expect(types(o.widgets)).toEqual(["figure"]);
+		expect(o.calls).toEqual([{ source: "github", tool: "languages", input: { days: 366 } }]);
+		expect(types(o.widgets)).toEqual(["chart"]);
 		expect(valid(o.widgets)).toBe(true);
-		expect(data<unknown>(o)).toEqual({
-			name: "github",
-			title: "GitHub · languages, last year",
-			parts: [
-				{
-					type: "figure",
-					source: "code",
-					display: "60%",
-					value: 60,
-					unit: "TypeScript",
-					stats: [
-						{ label: "Shell", value: "33%" },
-						{ label: "JavaScript", value: "7%" },
-					],
-					note: "by commits, public repos",
-					href: "https://github.com/tatimblin",
-				},
-			],
-		});
-		expect(o.text).toBe("60% of my public commits in the last year were TypeScript, then Shell (33%) and JavaScript (7%).");
+		const frame = frameOf(o.widgets[0]!);
+		expect(frame).toMatchObject({ name: "github", title: "GitHub · languages, last 12 months", caption: "by commits, public repos" });
+		const chart = frame.parts[0] as { stack?: boolean; series: { label: string; sub: string; points: { x: string; y: number }[] }[] };
+		expect(chart.stack).toBe(true);
+		expect(chart.series.map((s) => s.label)).toEqual(["TypeScript", "Shell", "JavaScript"]);
+		for (const s of chart.series) expect([s.points.length, s.points[0]!.x, s.points.at(-1)!.x]).toEqual([12, "2026-01-01", "2026-12-01"]);
+		// The bars add up to the total the shares are of.
+		const { data: d } = JSON.parse(o.content);
+		expect(chart.series.flatMap((s) => s.points).reduce((n, p) => n + p.y, 0)).toBe(d.commits);
+		const [ts, sh, js] = chart.series.map((s) => s.sub);
+		expect(o.text).toBe(`${ts} of my public commits in the last 12 months were TypeScript, then Shell (${sh}) and JavaScript (${js}).`);
 		expect(grounded(o)).toEqual([]);
+	});
+
+	test("languages: past the third, one more is named and several are other; a sliver is <1%", async () => {
+		const answer = (langs: [string, number][]) => ({
+			from: "2025-12-18",
+			through: "2026-12-18",
+			commits: 1,
+			languages: [],
+			// December 2025 is before the 12 months: not counted.
+			months: [{ month: "2025-12", languages: [{ language: "COBOL", commits: 999 }] }, { month: "2026-12", languages: langs.map(([language, commits]) => ({ language, commits })) }],
+		});
+		const series = async (langs: [string, number][]) => {
+			const o = await withLanguages(answer(langs));
+			expect(grounded(o)).toEqual([]);
+			return (frameOf(o.widgets[0]!).parts[0] as { series: { label: string; sub: string }[] }).series.map((s) => `${s.label} ${s.sub}`);
+		};
+		expect(await series([["TypeScript", 700], ["Rust", 298], ["Go", 1], ["Shell", 1]])).toEqual(["TypeScript 70%", "Rust 30%", "Go <1%", "Shell <1%"]);
+		expect(await series([["TypeScript", 60], ["Rust", 20], ["Go", 10], ["Shell", 6], ["CSS", 4]])).toEqual(["TypeScript 60%", "Rust 20%", "Go 10%", "other 10%"]);
+	});
+
+	test("languages over a shorter span, or from a Data Worker with no months: the top one's share, then the next two", async () => {
+		const month = await view({ ...LANGUAGES, period: "last_30_days" });
+		expect(types(month.widgets)).toEqual(["figure"]);
+		expect(grounded(month)).toEqual([]);
+		const old = await withLanguages({ from: "2025-12-18", through: "2026-12-18", commits: 100, languages: [{ language: "TypeScript", commits: 60 }, { language: "Shell", commits: 33 }, { language: "JavaScript", commits: 7 }] });
+		expect(types(old.widgets)).toEqual(["figure"]);
+		expect(valid(old.widgets)).toBe(true);
+		expect(old.text).toBe("60% of my public commits in the last year were TypeScript, then Shell (33%) and JavaScript (7%).");
+		expect(grounded(old)).toEqual([]);
 	});
 
 	test("releases: each project's latest, newest first, dated, linked to its release, its version dim", async () => {

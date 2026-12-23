@@ -33,6 +33,7 @@ export function partText(p: Part): string {
 		case "rows":
 			return `${p.label ? `${p.label}: ` : ""}${p.rows.map(rowText).join("; ") || "none"}`;
 		case "chart":
+			if (p.stack) return p.series.map((s) => (s.sub ? `${s.label}: ${s.sub}` : s.label)).join(", ");
 			return p.ends ? p.ends.join(" to ") : p.series.map(seriesWords).join(". ");
 		case "grid":
 			return [...calendarRows(p), ...(p.legend?.length ? [legendLine(p.legend)] : [])].join("\n");

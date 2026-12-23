@@ -117,20 +117,31 @@ export async function githubProjects(db: DB, input: { days?: unknown; limit?: un
 
 /** Commits by language to PUBLIC repositories over the last `days` days
  *  (default 365, up to 730) through the last day stored: `commits` those
- *  with a language, and the top five. Nothing stored: the same keys,
+ *  with a language, the top five, and each month's, every one (the window's
+ *  first month only from its first day). Nothing stored: the same keys,
  *  `through` null. */
 export async function githubLanguages(db: DB, input: { days?: unknown }) {
 	const n = wholeNumber(input.days, "days", { max: 730, dflt: 365 });
 	const last = await lastDay(db);
-	if (!last) return { from: null, through: null, commits: 0, languages: [] };
+	if (!last) return { from: null, through: null, commits: 0, languages: [], months: [] };
 	const from = dayBefore(last, n - 1);
 	const langs = new Map<string, number>();
-	for (const c of await commitDays(db, from)) if (isPublic(c) && c.lang && c.date <= last) langs.set(c.lang, (langs.get(c.lang) ?? 0) + c.commits);
+	const months = new Map<string, Map<string, number>>();
+	for (const c of await commitDays(db, from)) {
+		if (!isPublic(c) || !c.lang || c.date > last) continue;
+		langs.set(c.lang, (langs.get(c.lang) ?? 0) + c.commits);
+		const key = c.date.slice(0, 7);
+		const month = months.get(key) ?? new Map<string, number>();
+		month.set(c.lang, (month.get(c.lang) ?? 0) + c.commits);
+		months.set(key, month);
+	}
+	const ranked = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([language, commits]) => ({ language, commits }));
 	return {
 		from,
 		through: last,
 		commits: [...langs.values()].reduce((a, b) => a + b, 0),
-		languages: [...langs].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([language, commits]) => ({ language, commits })),
+		languages: ranked(langs).slice(0, 5),
+		months: [...months].sort(([a], [b]) => a.localeCompare(b)).map(([month, m]) => ({ month, languages: ranked(m) })),
 	};
 }
 

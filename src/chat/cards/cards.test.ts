@@ -280,6 +280,22 @@ describe("series@1 and body@1", () => {
 		expect(wide.map((e) => [e.getAttribute("class"), e.getAttribute("aria-label"), barsOf(e).length])).toEqual([["chat-bars", "Dec 1 · 1 to Dec 2 · 2", 2]]);
 	});
 
+	test("a stack: one image, a column a month, a shade a series, a row at least for any; then its key", () => {
+		const months = ["2026-10-01", "2026-11-01", "2026-12-01"];
+		const s = (label: string, sub: string, ys: number[]) => ({ label, sub, points: ys.map((y, i) => ({ x: months[i]!, y })) });
+		const els = draw("card@1", { title: "t", parts: [{ type: "chart", mode: "bars", stack: true, series: [s("TypeScript", "75%", [90, 0, 300]), s("Rust", "25%", [30, 0, 100]), s("Shell", "<1%", [0, 0, 1])] }] });
+		const [img, ...others] = imgs(els);
+		expect(others).toEqual([]);
+		expect(img!.getAttribute("aria-label")).toBe("by month, Oct 2026 to Dec 2026");
+		const cols = img!.all().filter((e) => ["chat-bars__stack", "chat-bars__bar is-off"].includes(e.getAttribute("class") ?? ""));
+		expect(cols.map((c) => c.all().filter((e) => e.getAttribute("class")?.startsWith("chat-shade")).map((e) => [e.getAttribute("class"), e.getAttribute("style")]))).toEqual([
+			[["chat-shade is-0", "block-size:15px"], ["chat-shade is-1", "block-size:6px"]],
+			[],
+			[["chat-shade is-0", "block-size:54px"], ["chat-shade is-1", "block-size:18px"], ["chat-shade is-2", "block-size:3px"]],
+		]);
+		expect(els.filter((e) => e.getAttribute("class") === "chat-key__row").map((e) => e.textContent)).toEqual(["TypeScript75%", "Rust25%", "Shell<1%"]);
+	});
+
 	test("a line's ground: its own rows of dots, a missed week down to the floor", () => {
 		const on = (x: string, y: number) => ({ x, y });
 		expect(areaEdge([on("2026-11-02", 5), on("2026-11-09", 10), on("2026-11-23", 5)])).toBe(

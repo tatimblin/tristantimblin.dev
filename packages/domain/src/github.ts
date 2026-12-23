@@ -78,6 +78,9 @@ export const GithubLanguages = z.object({
 	through: IsoDay.nullable(),
 	commits: z.number().int().min(0),
 	languages: z.array(z.object({ language: z.string(), commits: z.number().int().min(0) })),
+	/** The months ("2026-12") with a commit, oldest first, each one's
+	 *  languages, every one. Missing from a Data Worker before it. */
+	months: z.array(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), languages: z.array(z.object({ language: z.string(), commits: z.number().int().min(0) })) })).optional(),
 });
 export type GithubLanguages = z.infer<typeof GithubLanguages>;
 
