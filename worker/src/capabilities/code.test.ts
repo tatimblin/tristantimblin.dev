@@ -243,9 +243,9 @@ describe("code views", () => {
 					type: "rows",
 					source: "code",
 					rows: [
-						{ title: "sub-human", value: "4 days", detail: "last Dec 17", href: "https://github.com/tatimblin/sub-human" },
-						{ title: "tristantimblin.dev", value: "4 days", detail: "last Dec 16", href: "https://github.com/tatimblin/tristantimblin.dev" },
-						{ title: "dotgrid", value: "2 days", detail: "last Dec 18", href: "https://github.com/tatimblin/dotgrid" },
+						{ title: "sub-human", value: "4 days", bar: 1, href: "https://github.com/tatimblin/sub-human" },
+						{ title: "tristantimblin.dev", value: "4 days", bar: 1, href: "https://github.com/tatimblin/tristantimblin.dev" },
+						{ title: "dotgrid", value: "2 days", bar: 0.5, href: "https://github.com/tatimblin/dotgrid" },
 					],
 				},
 			],
@@ -287,21 +287,22 @@ describe("code views", () => {
 		expect(grounded(o)).toEqual([]);
 	});
 
-	test("releases: the latest 10, newest first, dated, each linked to its release, its version dim", async () => {
+	test("releases: each project's latest, newest first, dated, linked to its release, its version dim", async () => {
 		const o = await view(RELEASES);
-		expect(o.calls).toEqual([{ source: "github", tool: "releases", input: { limit: 10 } }]);
+		expect(o.calls).toEqual([{ source: "github", tool: "releases", input: { limit: 20 } }]);
 		expect(types(o.widgets)).toEqual(["rows"]);
 		expect(valid(o.widgets)).toBe(true);
-		expect(frameOf(o.widgets[0]!)).toMatchObject({ name: "github", title: "GitHub · releases", caption: "Nov 8 – Dec 15" });
+		expect(frameOf(o.widgets[0]!)).toMatchObject({ name: "github", title: "GitHub · releases", caption: "latest from each project" });
 		expect(rowsOf(o.widgets[0]!)).toEqual([
-			{ title: "Dec 15 · dotgrid", detail: "v0.1.6", href: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.6" },
-			{ title: "Dec 9 · sub-human", detail: "v0.8.0", href: "https://github.com/tatimblin/sub-human/releases/tag/v0.8.0" },
+			{ title: "dotgrid", detail: "v0.1.6", value: "Dec 15", href: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.6" },
+			{ title: "sub-human", detail: "v0.8.0", value: "Dec 9", href: "https://github.com/tatimblin/sub-human/releases/tag/v0.8.0" },
 			// A crate's tag, shown without its crate.
-			{ title: "Nov 28 · sonos-sdk", detail: "v0.15.2", href: "https://github.com/tatimblin/sonos-sdk/releases/tag/sonos-sdk-v0.15.2" },
-			{ title: "Nov 8 · dotgrid", detail: "v0.1.5", href: "https://github.com/tatimblin/dotgrid/releases/tag/v0.1.5" },
+			{ title: "sonos-sdk", detail: "v0.15.2", value: "Nov 28", href: "https://github.com/tatimblin/sonos-sdk/releases/tag/sonos-sdk-v0.15.2" },
 		]);
 		expect(o.text).toBe("My latest release is dotgrid v0.1.6, on Dec 15.");
 		const model = JSON.parse(o.content).data;
+		// The model still reads the older ones.
+		expect(model.releases).toHaveLength(4);
 		expect(model.releases[2]).toMatchObject({ repo: "sonos-sdk", version: "v0.15.2", tag: "sonos-sdk-v0.15.2", language: "Rust" });
 		expect(model.note).toContain("Private repositories never appear");
 		expect(grounded(o)).toEqual([]);
@@ -310,7 +311,7 @@ describe("code views", () => {
 	test("releases over a window: those in it, and how many", async () => {
 		const o = await view({ ...RELEASES, period: "last_7_days" });
 		expect(o.calls).toEqual([{ source: "github", tool: "releases", input: { days: 7, limit: 20 } }]);
-		expect(frameOf(o.widgets[0]!)).toMatchObject({ title: "GitHub · releases, last week", parts: [{ rows: [{ title: "Dec 15 · dotgrid" }] }], caption: "Dec 12 – Dec 18" });
+		expect(frameOf(o.widgets[0]!)).toMatchObject({ title: "GitHub · releases, last week", parts: [{ rows: [{ title: "dotgrid", value: "Dec 15" }] }], caption: "Dec 12 – Dec 18" });
 		expect(o.text).toBe("I've published 1 release in the last week, the latest dotgrid v0.1.6 on Dec 15.");
 		expect(grounded(o)).toEqual([]);
 	});
@@ -324,6 +325,16 @@ describe("code views", () => {
 		expect(rowsOf(o.widgets[0]!)).toHaveLength(20);
 		expect(JSON.parse(o.content).data).toMatchObject({ total: 37, listed: 20 });
 		expect(grounded(o)).toEqual([]);
+	});
+
+	test("releases: a project that ships often takes one row, and the card stops at five; a window lists every one", async () => {
+		const one = (name: string, date: string) => ({ date, repo: `tatimblin/${name}`, name, tag: "v1.0.0", version: "v1.0.0", title: null, url: `https://github.com/tatimblin/${name}/releases/tag/v1.0.0`, language: null, publishedAt: `${date}T20:00:00.000Z` });
+		const list = [one("a", "2026-12-17"), one("a", "2026-12-16"), one("b", "2026-12-15"), one("a", "2026-12-14"), ...["c", "d", "e", "f"].map((n) => one(n, "2026-12-13"))];
+		const load = (from: string | null) => memoryLoader(() => "", { rpc: { call: async () => ({ from, through: "2026-12-17", total: list.length, releases: list }) } });
+		const latest = await REGISTRY.run(REGISTRY.call("code", RELEASES, FRIDAY)!, { load: load(null), today: FRIDAY });
+		expect(rowsOf(latest.widgets[0]!).map((r) => [r.title, r.value])).toEqual([["a", "Dec 17"], ["b", "Dec 15"], ["c", "Dec 13"], ["d", "Dec 13"], ["e", "Dec 13"]]);
+		const week = await REGISTRY.run(REGISTRY.call("code", { ...RELEASES, period: "last_7_days" }, FRIDAY)!, { load: load("2026-12-12"), today: FRIDAY });
+		expect(rowsOf(week.widgets[0]!)).toHaveLength(list.length);
 	});
 
 	test("releases with none: no card, and why", async () => {
