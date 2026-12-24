@@ -96,7 +96,7 @@ describe("movies", () => {
 		const o = await run({ verb: "list", sort: "newest", limit: 6 });
 		expect(o.calls[0]!.input).toEqual({ limit: 6 });
 		expect(rowsOf(o.widgets[0]!).map((r) => r.title)).toEqual(["Hamnet", "Wake Up Dead Man", "A Film Nobody Indexed", "Dune: Part Two", "Dune: Part Two", "Spider-Man: Across the Spider-Verse"]);
-		expect(JSON.parse(o.content).data).toMatchObject({ total: 8, note: "total: his AMC visits in the whole log; films: only the latest 6 of them." });
+		expect(JSON.parse(o.content).data).toMatchObject({ total: 8, note: "total: his AMC visits in the whole log; films: only the latest 6 of them, the rest by year or month." });
 		expect(grounded(o)).toEqual([]);
 	});
 	test("a month: its films, not the latest", async () => {
@@ -105,7 +105,7 @@ describe("movies", () => {
 		expect(o.text).toBe("The last movie I saw in March 2024 was Dune: Part Two on Saturday, Mar 9.");
 		expect(frameOf(o.widgets[0]!).title).toBe("AMC · seen in March 2024");
 		expect(rowsOf(o.widgets[0]!).map((r) => r.lead)).toEqual(["Mar 9, 2024", "Mar 1, 2024"]);
-		expect(JSON.parse(o.content).data).toMatchObject({ span: "in March 2024", total: 2, note: "total: his AMC visits in March 2024." });
+		expect(JSON.parse(o.content).data).toMatchObject({ span: "in March 2024", total: 2, note: expect.stringMatching(/^total: his AMC visits in March 2024\. If he was asked about a day/) });
 		expect(grounded(o)).toEqual([]);
 		// A day as a reply says it, with or without its year.
 		for (const day of ["March 9", "March 9, 2024", "Mar 9"]) expect(ungrounded(`I saw Dune: Part Two on ${day}.`, o.facts)).toEqual([]);
@@ -117,6 +117,17 @@ describe("movies", () => {
 		expect(o.text).toBe("The last movie I saw last month was A Film Nobody Indexed on Tuesday, Nov 17.");
 		// All time is the whole log: the usual three.
 		expect((await run({ verb: "list", sort: "newest", period: "all_time" })).calls[0]!.input).toEqual({ limit: 3 });
+	});
+	test("rolling periods end yesterday, the log's last day; a span still running says yet", async () => {
+		expect((await run({ verb: "list", sort: "newest", period: "last_7_days" })).calls[0]!.input).toEqual({ limit: 10, from: "2026-12-05", to: "2026-12-11" });
+		const o = await run({ verb: "list", sort: "newest", period: "this_month" }, ["amc.recent"]);
+		expect(o.text).toBe("I haven't seen a movie at AMC this month yet.");
+		expect(JSON.parse(o.content).data.note).toContain("now(movies)");
+	});
+	test("the usual limit asked is the call without one", () => {
+		const call = (input: Record<string, unknown>) => REGISTRY.call("movies", { verb: "list", sort: "newest", ...input }, TODAY);
+		expect(call({ limit: 3 })).toEqual(call({}));
+		expect(call({ month: "2026-10", limit: 10 })).toEqual(call({ month: "2026-10" }));
 	});
 	test("a span with no visit: no card, said of that span only", async () => {
 		const o = await run({ verb: "list", sort: "newest", month: "2026-10" });

@@ -218,8 +218,8 @@ interface Verb<A> {
 	named?: readonly (typeof NAMED)[number][];
 	/** What a period or limit left out means: a call without one (nor a
 	 *  month or year by name, for the period) is parsed as asking it, so it
-	 *  is the same call as one that says it. */
-	usual?: { period?: string; limit?: number };
+	 *  is the same call as one that says it. A limit may follow the span. */
+	usual?: { period?: string; limit?: number | ((a: { period: string | null; month: string | null; year: number | null }) => number) };
 	/** Why a call it takes the values of still doesn't fit (a mix it
 	 *  doesn't answer, a month to come), for the model to fix; none when it
 	 *  fits. A suggestion or template it refuses goes to the model. */
@@ -294,7 +294,7 @@ function verbInput(verbs: NonNullable<Capability["verbs"]>) {
 			.overwrite((a: Record<string, unknown>) => ({
 				...a,
 				...(period && a.period === null && a.month == null && a.year == null ? { period } : {}),
-				...(limit && a.limit === null ? { limit } : {}),
+				...(limit && a.limit === null ? { limit: typeof limit === "function" ? limit(a as Parameters<typeof limit>[0]) : limit } : {}),
 			}));
 	});
 	return z.discriminatedUnion("verb", options as [(typeof options)[number], ...(typeof options)[number][]]);

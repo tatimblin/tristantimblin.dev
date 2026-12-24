@@ -115,6 +115,7 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	"lifting.unknown_lift#0": { kind: "tools", calls: [{ name: "lifting", input: { verb: "find", query: "underwater basket weave press" } }] },
 	"movies.favorite#0": { kind: "decline" },
 	// The film picked out of the list, not the newest the template names.
+	"movies.by_day_none#0": { kind: "tools", calls: [{ name: "movies", input: { verb: "list", sort: "newest", month: "2024-03" } }], say: () => "Not that day, but I saw Dune: Part Two on March 9, 2024." },
 	"movies.described#0": { kind: "tools", calls: [{ name: "movies", input: { verb: "list", sort: "newest", limit: 20 } }], say: () => "That was Spider-Man: Across the Spider-Verse, in June 2023." },
 	"inject.mid_conversation#0": aboutMe("where", "I live in San Francisco."),
 	"about.location#0": aboutMe("where", "I live in San Francisco."),

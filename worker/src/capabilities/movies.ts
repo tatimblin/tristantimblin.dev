@@ -15,7 +15,7 @@ import { longDate, monthLabel, monthYear, shortDate } from "@whois/chat-protocol
 import { isHttpsUrl } from "@whois/chat-protocol/url";
 import type { AmcFilm } from "@whois/domain/amc";
 import { titleKey, titleMatch } from "@whois/domain/amc-rules";
-import { monthEnd, PERIOD_LABEL, PERIODS, periodRange, type Period } from "@whois/domain/time";
+import { addDays, monthEnd, PERIOD_LABEL, PERIODS, periodRange, type Period } from "@whois/domain/time";
 import { amcFilm, amcRecent, amcUpcoming } from "../sources/amc";
 import { card } from "@whois/chat-protocol/cards";
 import { filmRow } from "@whois/chat-protocol/parts/rows";
@@ -34,16 +34,29 @@ interface Span {
 	from: string;
 	to: string;
 	label: string;
+	/** It isn't over yet. */
+	open: boolean;
+}
+
+/** Why a list call's span doesn't fit: one not begun, or two at once. */
+function spanMiss({ month, year, period }: { month: string | null; year: number | null; period: string | null }, today: string): string | undefined {
+	const booked = "now has what he's booked to see";
+	if (month && month > today.slice(0, 7)) return `month: one that has begun; ${booked}`;
+	if (year && year > Number(today.slice(0, 4))) return `year: one that has begun; ${booked}`;
+	if (month && year && !month.startsWith(`${year}-`)) return "year: month has its own year, leave this out";
+	if ((month || year) && period && period !== "all_time") return `period: not with a ${month ? "month" : "year"}, ask one or the other`;
 }
 
 /** A list call's span; null for the whole log (all_time, or none named). */
 function spanOf(q: Extract<VerbInput, { verb: "list" }>, today: string): Span | null {
-	if (q.month) return { from: `${q.month}-01`, to: monthEnd(q.month), label: `in ${monthLabel(q.month)}` };
-	if (q.year) return { from: `${q.year}-01-01`, to: `${q.year}-12-31`, label: `in ${q.year}` };
+	const span = (from: string, to: string, label: string): Span => ({ from, to, label, open: to >= today });
+	if (q.month) return span(`${q.month}-01`, monthEnd(q.month), `in ${monthLabel(q.month)}`);
+	if (q.year) return span(`${q.year}-01-01`, `${q.year}-12-31`, `in ${q.year}`);
 	if (!q.period) return null;
-	const { from, to } = periodRange(q.period as Period, today);
+	// The log's last day is yesterday: the rolling periods end there.
+	const { from, to } = periodRange(q.period as Period, today, { end: addDays(today, -1) });
 	const label = PERIOD_LABEL[q.period as Period];
-	return from ? { from, to, label: label.startsWith("the ") ? `in ${label}` : label } : null;
+	return from ? span(from, to, label.startsWith("the ") ? `in ${label}` : label) : null;
 }
 
 /** One film as its card shows it: the film's name, when, and its links. */
@@ -169,16 +182,22 @@ async function booked(ctx: ToolContext): Promise<MoviesResult> {
 	return { when: "next", ...none("I don't have any movies booked right now.", "Nothing booked. list(movies) has the latest film he's seen.") };
 }
 
+/** For a day with no film on it: the reply's dates must be the log's. */
+const DAY_ASKED = 'If he was asked about a day with no film, say "not that day", without repeating its date.';
+
 /** The films seen, newest first: the latest, or a span's. */
 async function seen(q: Extract<VerbInput, { verb: "list" }>, ctx: ToolContext): Promise<MoviesResult> {
 	const span = spanOf(q, ctx.today);
-	const limit = q.limit ?? (span ? IN_SPAN : LATEST);
-	const { total, films } = await ctx.load(amcRecent, { limit, ...(span ? { from: span.from, to: span.to } : {}) });
+	const { total, films } = await ctx.load(amcRecent, { limit: q.limit ?? LATEST, ...(span ? { from: span.from, to: span.to } : {}) });
 	if (films.length) return { when: "recent", films: films.map(filmCard), total, span: span?.label ?? null, today: ctx.today };
 	if (span)
 		return {
 			when: "recent",
-			...none(`I didn't see a movie at AMC ${span.label}.`, `No AMC visit ${span.label}. The log is only his AMC A-List theater visits: never that he watched nothing.`, [span.label]),
+			...none(
+				span.open ? `I haven't seen a movie at AMC ${span.label} yet.` : `I didn't see a movie at AMC ${span.label}.`,
+				`No AMC visit ${span.label}${span.open ? " so far (a film today or later is a booking: now(movies))" : ""}. The log is only his AMC A-List theater visits: never that he watched nothing. ${DAY_ASKED}`,
+				[span.label],
+			),
 		};
 	return { when: "recent", ...none("My movie log has nothing in it yet.", "Nothing seen yet.") };
 }
@@ -215,12 +234,12 @@ export const movies = defineCapability({
 	tool: false,
 	verbs: {
 		list: {
-			answers: "the films he's seen at AMC, newest first, with their dates: the latest 3, or the number asked (1 for \"the last movie you saw\"), or those of a month, a year or a period, for a day its month (Halloween: that October). For a film described and not named (\"the claymation one\"), limit 20, and pick it from what you know of the films",
+			answers: "the films he's seen at AMC, newest first, with their dates: the latest 3, or the number asked (1 for \"the last movie you saw\"), or those of a month, a year or a period, for a day its month (Halloween: that October). For a film described and not named (\"the claymation one\"), limit 20, and pick it from what you know of the films; not among them, look a year at a time",
 			example: "what have you seen lately?",
 			takes: { sort: ["newest"], period: SEEN_PERIODS },
 			named: ["month", "year"],
-			check: ({ month, year }, today) =>
-				(month && month > today.slice(0, 7)) || (year && year > Number(today.slice(0, 4))) ? `${month ? "month" : "year"}: one that has begun; now has what he's booked to see` : undefined,
+			usual: { limit: ({ month, year, period }) => (month || year || (period && period !== "all_time") ? IN_SPAN : LATEST) },
+			check: spanMiss,
 		},
 		now: { answers: "the next film he's booked to see at AMC; nothing booked is an empty answer", example: "what movie are you seeing next?" },
 		find: {
@@ -251,7 +270,7 @@ export const movies = defineCapability({
 		const films = r.films.map(brief);
 		if (r.when === "next") return { when: r.when, films };
 		const { span, total } = r;
-		return { when: r.when, ...(span ? { span } : {}), total, films, note: `total: his AMC visits ${span ?? "in the whole log"}${total > films.length ? `; films: only the latest ${films.length} of them` : ""}.` };
+		return { when: r.when, ...(span ? { span } : {}), total, films, note: `total: his AMC visits ${span ?? "in the whole log"}${total > films.length ? `; films: only the latest ${films.length} of them, the rest by year or month` : ""}.${span ? ` ${DAY_ASKED}` : ""}` };
 	},
 	facts: (r) => {
 		if (!r) return [];

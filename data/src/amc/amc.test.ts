@@ -102,7 +102,7 @@ describe("tools", () => {
 		};
 		expect(await names({ from: "2024-03-01", to: "2024-03-09" })).toEqual([2, "2024-03-09", "2024-03-01"]);
 		expect(await names({ from: "2024-03-01", to: "2024-03-31", limit: 1 })).toEqual([2, "2024-03-09"]);
-		expect(await names({ to: "2024-02-29" })).toEqual([1, "2024-01-10"]);
+		expect(await names({ from: "", to: "2024-02-29" })).toEqual([1, "2024-01-10"]);
 		expect(await names({ from: "2024-04-01", to: "2024-04-30" })).toEqual([0]);
 	});
 
@@ -182,7 +182,8 @@ describe("tools", () => {
 		const db = small();
 		const ctx = { now: NOW };
 		for (const limit of ["0", "x", 1.5]) await expect(amcRecent(db, { limit }, ctx)).rejects.toBeInstanceOf(BadInput);
-		for (const from of ["", "2024-3-1", "March", 20240301]) await expect(amcRecent(db, { from }, ctx)).rejects.toBeInstanceOf(BadInput);
+		for (const from of ["2024-3-1", "2024-13-45", "2024-02-30", "March", 20240301]) await expect(amcRecent(db, { from }, ctx)).rejects.toBeInstanceOf(BadInput);
+		await expect(amcRecent(db, { from: "2024-03-02", to: "2024-03-01" }, ctx)).rejects.toBeInstanceOf(BadInput);
 		for (const name of ["", "  ", "!!", "x".repeat(121), 7]) await expect(amcFilm(db, { name }, ctx)).rejects.toBeInstanceOf(BadInput);
 		expect((await amcRecent(db, { limit: "99" }, ctx)).films).toHaveLength(3);
 	});

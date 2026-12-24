@@ -588,6 +588,16 @@ export const GOLDEN: GoldenCase[] = [
 		],
 	},
 	{
+		id: "movies.by_day_none",
+		about: "a day with no film, in a month with two: said of that day, in words that pass the grounding check",
+		turns: [
+			{
+				q: "what movie did you see on March 20, 2024?",
+				expect: { tools: [[{ name: "movies", args: { verb: "list", sort: "newest", month: "2024-03" } }]], used: "model", includesAny: [/\bnot\b|n't|nothing|\bno\b/i] },
+			},
+		],
+	},
+	{
 		id: "movies.last_six",
 		about: "a number asked past the usual three: that many",
 		turns: [{ q: "what were the last 6 movies you saw?", expect: { tools: [[{ name: "movies", args: { verb: "list", sort: "newest", limit: 6 } }]], used: answered } }],

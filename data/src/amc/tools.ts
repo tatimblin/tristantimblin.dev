@@ -27,9 +27,9 @@ type OrderRow = { name: string; theatre: string | null; iso: string; day: string
 
 /** Showings joined to their films as the widget joins them (AMC id, else
  *  filmKey), oldest first. */
-async function showings(db: DB, where: string, now: number): Promise<Seen[]> {
+async function showings(db: DB, where: string, now: number, ...days: string[]): Promise<Seen[]> {
 	const [orders, films] = await Promise.all([
-		db.prepare(`SELECT name, theatre, iso, day, amc_id, poster FROM amc_orders WHERE ${where} ORDER BY iso, seq`).bind(today(now)).all<OrderRow>(),
+		db.prepare(`SELECT name, theatre, iso, day, amc_id, poster FROM amc_orders WHERE ${where} ORDER BY iso, seq`).bind(today(now), ...days).all<OrderRow>(),
 		db.prepare("SELECT key, amc_id, imdb_id, primary_genre, poster, tmdb_poster FROM amc_films").all<FilmRow>(),
 	]);
 	const byKey = new Map(films.results.map((f) => [f.key, f]));
@@ -53,10 +53,16 @@ async function showings(db: DB, where: string, now: number): Promise<Seen[]> {
  *  is as of the last collect, and a late or failed one would drop a film. */
 const seen = (db: DB, now: number) => showings(db, "iso < ?1", now);
 
-/** A day a span starts or ends on, or null for none. */
-function dayInput(v: unknown, name: string) {
-	if (v === undefined || v === null) return null;
-	if (typeof v !== "string" || !IsoDay.safeParse(v).success) throw new BadInput(`${name} is a day, "YYYY-MM-DD"`);
+/** The first and last a stored day can be: a span's open ends. */
+const FIRST = "0000-01-01";
+const LAST = "9999-12-31";
+
+/** A day a span starts or ends on. Missing or "" is `dflt`; a day no
+ *  calendar has is BadInput. */
+function dayInput(v: unknown, name: string, dflt: string) {
+	if (v === undefined || v === "") return dflt;
+	const at = typeof v === "string" && IsoDay.safeParse(v).success ? new Date(`${v}T00:00:00Z`) : null;
+	if (typeof v !== "string" || !at || Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== v) throw new BadInput(`${name} is a day, "YYYY-MM-DD"`);
 	return v;
 }
 
@@ -64,9 +70,10 @@ function dayInput(v: unknown, name: string) {
  *  `from` to `to`, both counted, or the whole log. */
 export async function amcRecent(db: DB, input: { limit?: unknown; from?: unknown; to?: unknown }, ctx: Ctx) {
 	const limit = wholeNumber(input.limit, "limit", { max: 25, dflt: 10 });
-	const from = dayInput(input.from, "from");
-	const to = dayInput(input.to, "to");
-	const all = (await seen(db, ctx.now)).filter((f) => (!from || f.date >= from) && (!to || f.date <= to));
+	const from = dayInput(input.from, "from", FIRST);
+	const to = dayInput(input.to, "to", LAST);
+	if (from > to) throw new BadInput("from is a day no later than to");
+	const all = await showings(db, "iso < ?1 AND iso >= ?2 AND iso <= ?3", ctx.now, from, to);
 	return { total: all.length, films: all.slice(-limit).reverse() };
 }
 

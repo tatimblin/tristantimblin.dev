@@ -91,7 +91,7 @@ describe("dispatch", () => {
 	test("list and stats go in as their source's capability call, and back", () => {
 		const cases: [string, Record<string, unknown>, ToolCall][] = [
 			["list", { source: "movies", sort: "newest", limit: 1 }, { name: "movies", input: { verb: "list", sort: "newest", period: null, limit: 1, month: null, year: null } }],
-			["list", { source: "movies", sort: "newest", month: "2026-10" }, { name: "movies", input: { verb: "list", sort: "newest", period: null, limit: null, month: "2026-10", year: null } }],
+			["list", { source: "movies", sort: "newest", month: "2026-10", limit: 10 }, { name: "movies", input: { verb: "list", sort: "newest", period: null, limit: 10, month: "2026-10", year: null } }],
 			["list", { source: "softball", sort: "newest", limit: 5 }, { name: "softball", input: { verb: "list", sort: "newest", period: null, limit: 5, month: null, year: null } }],
 			["list", { source: "readers", sort: "top", period: "all_time", limit: 3 }, { name: "readers", input: { verb: "list", sort: "top", period: "all_time", limit: 3, month: null, year: null } }],
 			["list", { source: "code", sort: "top" }, { name: "code", input: { verb: "list", sort: "top", period: null, limit: null, month: null, year: null } }],
@@ -147,6 +147,9 @@ describe("dispatch", () => {
 		expect(error("list", { source: "movies", sort: "top" })).toBe('sort: movies answers "newest", not "top"');
 		expect(error("list", { source: "movies", sort: "newest", period: "today" })).toMatch(/^period: /);
 		expect(error("list", { source: "movies", sort: "newest", month: "2099-01" })).toMatch(/^month: one that has begun/);
+		expect(error("list", { source: "movies", sort: "newest", month: "2026-03", year: 2099 })).toMatch(/^year: one that has begun/);
+		expect(error("list", { source: "movies", sort: "newest", month: "2024-03", year: 2025 })).toMatch(/^year: /);
+		expect(error("list", { source: "movies", sort: "newest", year: 2024, period: "last_month" })).toMatch(/^period: not with a year/);
 		expect(error("stats", { source: "softball", metric: "visitors", by: "total" })).toBe('metric: softball answers "record", "runs", not "visitors"');
 		expect(error("stats", { source: "code", metric: "contributions", by: "total", period: "this_year" })).toMatch(/^period: /);
 		expect(error("stats", { source: "readers", metric: "visitors", by: "week" })).toBe('by: readers answers "total", "day", not "week"');
