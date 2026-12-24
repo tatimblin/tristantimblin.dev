@@ -12,7 +12,8 @@
 import { AmcFilmLookup, AmcRecent, AmcUpcoming } from "@whois/domain/amc";
 import { defineRpc, RPC_TTL } from "../core/source";
 
-/** amc `recent({ limit })`: the films seen, newest first, and how many in all. */
+/** amc `recent({ limit, from, to })`: the films seen, newest first, and how
+ *  many in all, over the days asked or the whole log. */
 export const amcRecent = defineRpc({ source: "amc", tool: "recent", ttlSeconds: RPC_TTL, parse: (raw) => AmcRecent.parse(raw) });
 
 /** amc `upcoming()`: the bookings dated today or later, soonest first. */

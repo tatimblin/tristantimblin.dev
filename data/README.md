@@ -319,7 +319,8 @@ does.
   which the nightly pulls into both files (`tools/data/pull.ts`).
   Tools (`src/amc/tools.ts`), seen (dated before Pacific today) and booked
   (today or later) read from the date alone, never the stored flag, so a
-  late or failed run drops no film: `recent` (with each film's poster, picked
+  late or failed run drops no film: `recent` (over the days `from` to `to`, or
+  the whole log, with each film's poster, picked
   as the homepage card picks it: `filmPoster` in
   `packages/domain/src/amc-rules.ts`), `film` (by name; a
   miss is `found: false` with `candidates`), and `upcoming` (films booked

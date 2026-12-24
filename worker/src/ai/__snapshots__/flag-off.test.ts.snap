@@ -153,7 +153,7 @@ how far have you biked, all told?
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
     {
       "betas": [
@@ -213,7 +213,7 @@ how far have you biked, all told?
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
   ],
 }
@@ -545,7 +545,7 @@ how was your week?
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
     {
       "betas": [
@@ -626,7 +626,7 @@ how was your week?
               "type": "tool_result",
             },
             {
-              "content": "{"summary":"The last movie I saw was Hamnet on Tuesday, Dec 8.","data":{"when":"recent","films":[{"name":"Hamnet","date":"2026-12-08","day":"Tuesday","genre":"Drama"},{"name":"Wake Up Dead Man","date":"2026-12-01","day":"Tuesday","genre":"Thriller"},{"name":"A Film Nobody Indexed","date":"2026-11-17","day":"Tuesday"}]}}",
+              "content": "{"summary":"The last movie I saw was Hamnet on Tuesday, Dec 8.","data":{"when":"recent","total":8,"films":[{"name":"Hamnet","date":"2026-12-08","day":"Tuesday","genre":"Drama"},{"name":"Wake Up Dead Man","date":"2026-12-01","day":"Tuesday","genre":"Thriller"},{"name":"A Film Nobody Indexed","date":"2026-11-17","day":"Tuesday"}],"note":"total: his AMC visits in the whole log; films: only the latest 3 of them, the rest by year or month."}}",
               "tool_use_id": "toolu_4",
               "type": "tool_result",
             },
@@ -647,7 +647,7 @@ how was your week?
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
   ],
 }
@@ -918,7 +918,7 @@ keep going
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
     {
       "betas": [
@@ -978,7 +978,7 @@ keep going
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
     {
       "betas": [
@@ -1064,7 +1064,7 @@ keep going
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
     {
       "betas": [
@@ -1179,7 +1179,7 @@ keep going
       "tool_choice": {
         "type": "none",
       },
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
   ],
 }
@@ -1315,7 +1315,7 @@ favorite color?
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
   ],
 }
@@ -1474,7 +1474,7 @@ how far?
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
     {
       "betas": [
@@ -1534,7 +1534,7 @@ how far?
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
   ],
 }
@@ -1756,7 +1756,7 @@ and this week?
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
     {
       "betas": [
@@ -1863,7 +1863,7 @@ and this week?
           "type": "text",
         },
       ],
-      "tools": "a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345",
+      "tools": "ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad",
     },
   ],
 }

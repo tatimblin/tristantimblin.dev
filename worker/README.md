@@ -59,7 +59,8 @@ tools); a call goes to the one that takes its values.
   published is also a moment (`src/moments.ts` `release()`, called by the
   Data Worker's GitHub webhook): a `card@1` figure, posted unasked for 12
   hours, replaced by a newer one.
-- **movies**: what he's booked to see or has seen at AMC, a `card@1` of
+- **movies**: what he's booked to see or has seen at AMC (the latest, or a
+  month's, a year's or a period's), a `card@1` of
   rows with their posters (one film's large), from the Data Worker's amc
   tools.
 - **softball**: his Volo softball (softball only, as the homepage's tile),

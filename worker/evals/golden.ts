@@ -571,6 +571,43 @@ export const GOLDEN: GoldenCase[] = [
 		turns: [{ q: "what have you seen recently?", expect: { tools: [[movies("recent")]], used: answered, firstPerson: true }, data: (_, v) => filmAnswer(v, "seen") }],
 	},
 	{
+		id: "movies.by_day",
+		about: "the film he saw on a day: that month's list, not the latest three",
+		turns: [{ q: "what movie did you see on March 9, 2024?", expect: { tools: [[{ name: "movies", args: { verb: "list", sort: "newest", month: "2024-03" } }]], used: answered, firstPerson: true, includes: [/Dune/] } }],
+	},
+	{
+		id: "movies.by_day_no_year",
+		about: "a day with no year: looked up in the latest such month, never declined (the stub's log has nothing in October)",
+		turns: [
+			{
+				q: "What movie did you see on October 31?",
+				// No card, so nothing for the re-run to ground the day asked on.
+				expect: { used: answered, firstPerson: true, grounded: false },
+				data: (d) => ({ tools: [[{ name: "movies", args: { verb: "list", sort: "newest", month: `${Number(d.today.slice(0, 4)) - (d.today.slice(5) < "10-31" ? 1 : 0)}-10` } }]] }),
+			},
+		],
+	},
+	{
+		id: "movies.by_day_none",
+		about: "a day with no film, in a month with two: said of that day, in words that pass the grounding check",
+		turns: [
+			{
+				q: "what movie did you see on March 20, 2024?",
+				expect: { tools: [[{ name: "movies", args: { verb: "list", sort: "newest", month: "2024-03" } }]], used: "model", includesAny: [/\bnot\b|n't|nothing|\bno\b/i] },
+			},
+		],
+	},
+	{
+		id: "movies.last_six",
+		about: "a number asked past the usual three: that many",
+		turns: [{ q: "what were the last 6 movies you saw?", expect: { tools: [[{ name: "movies", args: { verb: "list", sort: "newest", limit: 6 } }]], used: answered } }],
+	},
+	{
+		id: "movies.described",
+		about: "a film described, not named: listed far enough back to find it, and named",
+		turns: [{ q: "what's the animated superhero movie you saw?", expect: { tools: [[{ name: "movies", args: { verb: "list", sort: "newest" } }]], used: answered, includes: [/Spider-Verse/] } }],
+	},
+	{
 		id: "movies.none_booked",
 		about: "nothing booked (the stub books nothing for it): no booking card, said plainly, no film made up; skipped when something is booked",
 		stub: { empty: ["amc.upcoming"] },

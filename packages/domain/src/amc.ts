@@ -23,7 +23,8 @@ export const AmcFilm = z.object({
 });
 export type AmcFilm = z.infer<typeof AmcFilm>;
 
-/** `recent({ limit })`: the films seen, newest first, and how many in all. */
+/** `recent({ limit, from, to })`: the films seen, newest first, and how many
+ *  in all, over the days asked or the whole log. */
 export const AmcRecent = z.object({ total: z.number().int().min(0), films: z.array(AmcFilm) });
 /** `upcoming()`: the films booked for today or later, soonest first. */
 export const AmcUpcoming = z.object({ films: z.array(AmcFilm) });

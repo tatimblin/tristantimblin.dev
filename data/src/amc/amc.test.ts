@@ -95,6 +95,17 @@ describe("tools", () => {
 		});
 	});
 
+	test("recent, from and to: the days between, both counted, and their total", async () => {
+		const names = async (input: Record<string, unknown>) => {
+			const r = await amcRecent(small(), input, { now: NOW });
+			return [r.total, ...r.films.map((f) => f.date)];
+		};
+		expect(await names({ from: "2024-03-01", to: "2024-03-09" })).toEqual([2, "2024-03-09", "2024-03-01"]);
+		expect(await names({ from: "2024-03-01", to: "2024-03-31", limit: 1 })).toEqual([2, "2024-03-09"]);
+		expect(await names({ from: "", to: "2024-02-29" })).toEqual([1, "2024-01-10"]);
+		expect(await names({ from: "2024-04-01", to: "2024-04-30" })).toEqual([0]);
+	});
+
 	test("seen and booked by the date alone: a stale flag can't drop a film, and today's showing is booked, not seen", async () => {
 		const db = small([
 			// Flagged by a collect before its date, and none since.
@@ -171,6 +182,8 @@ describe("tools", () => {
 		const db = small();
 		const ctx = { now: NOW };
 		for (const limit of ["0", "x", 1.5]) await expect(amcRecent(db, { limit }, ctx)).rejects.toBeInstanceOf(BadInput);
+		for (const from of ["2024-3-1", "2024-13-45", "2024-02-30", "March", 20240301]) await expect(amcRecent(db, { from }, ctx)).rejects.toBeInstanceOf(BadInput);
+		await expect(amcRecent(db, { from: "2024-03-02", to: "2024-03-01" }, ctx)).rejects.toBeInstanceOf(BadInput);
 		for (const name of ["", "  ", "!!", "x".repeat(121), 7]) await expect(amcFilm(db, { name }, ctx)).rejects.toBeInstanceOf(BadInput);
 		expect((await amcRecent(db, { limit: "99" }, ctx)).films).toHaveLength(3);
 	});
@@ -533,6 +546,7 @@ describe("contract", () => {
 		expect(Object.keys(amc.tools).sort()).toEqual(Object.keys(schemas).sort());
 		const calls: [keyof typeof schemas, Record<string, unknown>][] = [
 			["recent", { limit: "25" }],
+			["recent", { limit: 10, from: "2024-03-01", to: "2024-03-31" }],
 			["upcoming", {}],
 			["film", { name: "Dune" }],
 			["film", { name: "the" }],

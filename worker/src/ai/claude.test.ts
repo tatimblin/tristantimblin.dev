@@ -223,10 +223,10 @@ describe("prompt caching", () => {
 	// change meant to reach the model updates these on purpose.
 	test("the tools and the prompt's rules are byte for byte what they were", () => {
 		const sha = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
-		expect(sha(JSON.stringify(tools(TODAY)))).toBe("a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345");
+		expect(sha(JSON.stringify(tools(TODAY)))).toBe("ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad");
 		expect(sha(SYSTEM)).toBe("13c949f5df539b3f9bd0c55db6f989a93b8d2d1473a1d99247a2809329c7e2a0");
 		// CHAT_SHOW off, said outright, is the same bytes.
-		expect(sha(JSON.stringify(tools(TODAY, REGISTRY, false)))).toBe("a6c7ab829096e90c1a804e92fb9603e75e657eefe30113ba407d7fbbcf14d345");
+		expect(sha(JSON.stringify(tools(TODAY, REGISTRY, false)))).toBe("ade044ff16da87bc897da3a1343c26c401e8175bf07d6edecd287ea63b07bdad");
 		expect(sha(system(REGISTRY, false))).toBe(sha(SYSTEM));
 	});
 

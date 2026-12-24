@@ -92,6 +92,50 @@ describe("movies", () => {
 		expect(rowsOf(o.widgets[0]!).map((r) => r.title)).toEqual(["Hamnet"]);
 		expect(grounded(o)).toEqual([]);
 	});
+	test("recent, a number asked: that many, past the usual three", async () => {
+		const o = await run({ verb: "list", sort: "newest", limit: 6 });
+		expect(o.calls[0]!.input).toEqual({ limit: 6 });
+		expect(rowsOf(o.widgets[0]!).map((r) => r.title)).toEqual(["Hamnet", "Wake Up Dead Man", "A Film Nobody Indexed", "Dune: Part Two", "Dune: Part Two", "Spider-Man: Across the Spider-Verse"]);
+		expect(JSON.parse(o.content).data).toMatchObject({ total: 8, note: "total: his AMC visits in the whole log; films: only the latest 6 of them, the rest by year or month." });
+		expect(grounded(o)).toEqual([]);
+	});
+	test("a month: its films, not the latest", async () => {
+		const o = await run({ verb: "list", sort: "newest", month: "2024-03" });
+		expect(o.calls).toEqual([{ source: "amc", tool: "recent", input: { limit: 10, from: "2024-03-01", to: "2024-03-31" } }]);
+		expect(o.text).toBe("The last movie I saw in March 2024 was Dune: Part Two on Saturday, Mar 9.");
+		expect(frameOf(o.widgets[0]!).title).toBe("AMC · seen in March 2024");
+		expect(rowsOf(o.widgets[0]!).map((r) => r.lead)).toEqual(["Mar 9, 2024", "Mar 1, 2024"]);
+		expect(JSON.parse(o.content).data).toMatchObject({ span: "in March 2024", total: 2, note: expect.stringMatching(/^total: his AMC visits in March 2024\. If he was asked about a day/) });
+		expect(grounded(o)).toEqual([]);
+		// A day as a reply says it, with or without its year.
+		for (const day of ["March 9", "March 9, 2024", "Mar 9"]) expect(ungrounded(`I saw Dune: Part Two on ${day}.`, o.facts)).toEqual([]);
+	});
+	test("a year, and a period", async () => {
+		expect((await run({ verb: "list", sort: "newest", year: 2023 })).text).toBe("The last movie I saw in 2023 was Spider-Man: Across the Spider-Verse on Saturday, Jun 3.");
+		const o = await run({ verb: "list", sort: "newest", period: "last_month" });
+		expect(o.calls[0]!.input).toEqual({ limit: 10, from: "2026-11-01", to: "2026-11-30" });
+		expect(o.text).toBe("The last movie I saw last month was A Film Nobody Indexed on Tuesday, Nov 17.");
+		// All time is the whole log: the usual three.
+		expect((await run({ verb: "list", sort: "newest", period: "all_time" })).calls[0]!.input).toEqual({ limit: 3 });
+	});
+	test("rolling periods end yesterday, the log's last day; a span still running says yet", async () => {
+		expect((await run({ verb: "list", sort: "newest", period: "last_7_days" })).calls[0]!.input).toEqual({ limit: 10, from: "2026-12-05", to: "2026-12-11" });
+		const o = await run({ verb: "list", sort: "newest", period: "this_month" }, ["amc.recent"]);
+		expect(o.text).toBe("I haven't seen a movie at AMC this month yet.");
+		expect(JSON.parse(o.content).data.note).toContain("now(movies)");
+	});
+	test("the usual limit asked is the call without one", () => {
+		const call = (input: Record<string, unknown>) => REGISTRY.call("movies", { verb: "list", sort: "newest", ...input }, TODAY);
+		expect(call({ limit: 3 })).toEqual(call({}));
+		expect(call({ month: "2026-10", limit: 10 })).toEqual(call({ month: "2026-10" }));
+	});
+	test("a span with no visit: no card, said of that span only", async () => {
+		const o = await run({ verb: "list", sort: "newest", month: "2026-10" });
+		expect(o.ok).toBe(true);
+		expect(o.widgets).toEqual([]);
+		expect(o.text).toBe("I didn't see a movie at AMC in October 2026.");
+		expect(grounded(o)).toEqual([]);
+	});
 	test("nothing booked: no card, an honest sentence, and a note to offer the latest seen", async () => {
 		const o = await run({ verb: "now" }, ["amc.upcoming"]);
 		expect(o.ok).toBe(true);
@@ -113,13 +157,9 @@ describe("movies", () => {
 		expect(o.text).toBe("I can't reach my movie log right now.");
 		expect(o.widgets).toEqual([]);
 	});
-	test("no tool of its own (now, list, find), closed enums, at most 3 films; a topic with its suggestion", async () => {
+	test("no tool of its own (now, list, find), closed enums; a topic with its suggestion", async () => {
 		expect(REGISTRY.tools(TODAY).find((t) => t.name === "movies")).toBeUndefined();
-		// More than 3 asked of list is 3.
-		const nine = REGISTRY.use("list", { source: "movies", sort: "newest", limit: 9 }, TODAY);
-		expect(nine).toEqual({ call: { name: "movies", input: { verb: "list", sort: "newest", period: null, limit: 9, month: null, year: null } } });
-		expect(rowsOf((await run({ verb: "list", sort: "newest", limit: 9 })).widgets[0]!)).toHaveLength(3);
-		for (const bad of [{ verb: "stats" }, { verb: "list", sort: "top" }, { verb: "list", sort: "newest", limit: 0 }, { verb: "now", theatre: "x" }, { verb: "find", query: "" }, { verb: "find", query: "x".repeat(121) }, { when: "next" }])
+		for (const bad of [{ verb: "stats" }, { verb: "list", sort: "top" }, { verb: "list", sort: "newest", limit: 0 }, { verb: "list", sort: "newest", period: "today" }, { verb: "list", sort: "newest", month: "2027-01" }, { verb: "list", sort: "newest", year: 2027 }, { verb: "now", theatre: "x" }, { verb: "find", query: "" }, { verb: "find", query: "x".repeat(121) }, { when: "next" }])
 			expect(REGISTRY.call("movies", bad, TODAY)).toBeNull();
 		expect(REGISTRY.topical.map((c) => c.name)).toContain("movies");
 		expect(REGISTRY.suggestion("what movie are you seeing next?", TODAY)).toEqual({ id: "movies.next", calls: [{ name: "movies", input: { verb: "now" } }] });

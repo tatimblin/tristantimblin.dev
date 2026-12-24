@@ -114,7 +114,7 @@
 		{
 			"id": "movies",
 			"name": "the movies he sees",
-			"description": "The movies Tristan sees at the theater with his AMC A-List, one card a film with its poster: what he's booked next, what he's seen lately, or one film by title.",
+			"description": "The movies Tristan sees at the theater with his AMC A-List, one card a film with its poster: what he's booked next, what he's seen lately or over a month, a year or a period, or one film by title.",
 			"tags": [
 				"read-only",
 				"movies"
