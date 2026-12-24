@@ -27,7 +27,7 @@ export const amc: Source = {
 	},
 	snapshot: (db) => snapshot(db),
 	tools: {
-		recent: (db, i, ctx) => amcRecent(db, { limit: i.limit }, ctx),
+		recent: (db, i, ctx) => amcRecent(db, { limit: i.limit, from: i.from, to: i.to }, ctx),
 		film: (db, i, ctx) => amcFilm(db, { name: i.name }, ctx),
 		upcoming: (db, _i, ctx) => amcUpcoming(db, ctx),
 	},

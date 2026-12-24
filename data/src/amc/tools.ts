@@ -3,6 +3,7 @@
 // booked ahead by date): no prices, seats, times of a booking, order or AMC ids.
 
 import { asGenre, filmKey, filmPoster, type Genre, titleKey, titleMatch } from "@whois/domain/amc-rules";
+import { IsoDay } from "@whois/domain/schema";
 import { localDate } from "@whois/domain/time";
 import type { DB } from "../db";
 import { BadInput, type Ctx, wholeNumber } from "../source";
@@ -52,10 +53,20 @@ async function showings(db: DB, where: string, now: number): Promise<Seen[]> {
  *  is as of the last collect, and a late or failed one would drop a film. */
 const seen = (db: DB, now: number) => showings(db, "iso < ?1", now);
 
-/** The latest films seen, newest first. */
-export async function amcRecent(db: DB, input: { limit?: unknown }, ctx: Ctx) {
+/** A day a span starts or ends on, or null for none. */
+function dayInput(v: unknown, name: string) {
+	if (v === undefined || v === null) return null;
+	if (typeof v !== "string" || !IsoDay.safeParse(v).success) throw new BadInput(`${name} is a day, "YYYY-MM-DD"`);
+	return v;
+}
+
+/** The latest films seen, newest first, and how many in all: over the days
+ *  `from` to `to`, both counted, or the whole log. */
+export async function amcRecent(db: DB, input: { limit?: unknown; from?: unknown; to?: unknown }, ctx: Ctx) {
 	const limit = wholeNumber(input.limit, "limit", { max: 25, dflt: 10 });
-	const all = await seen(db, ctx.now);
+	const from = dayInput(input.from, "from");
+	const to = dayInput(input.to, "to");
+	const all = (await seen(db, ctx.now)).filter((f) => (!from || f.date >= from) && (!to || f.date <= to));
 	return { total: all.length, films: all.slice(-limit).reverse() };
 }
 

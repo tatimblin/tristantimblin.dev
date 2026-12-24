@@ -10,7 +10,7 @@
 // Bay Wheels ride every Monday, Wednesday and Friday since the ride log began
 // on Sep 1, 2026; three films seen at AMC lately (the oldest with no poster
 // or IMDb id), Dune: Part Two twice and Avatar: The Way of Water once before
-// them, among others (AMC_EARLIER, which only `film` reaches), and one booked six days ahead; a listening history from Mar 2, 2025
+// them, among others (AMC_EARLIER, past the usual three), and one booked six days ahead; a listening history from Mar 2, 2025
 // (MUSIC_SINCE), so this year is whole, last year is in part and 2009
 // isn't there at all; site visitors counted from Jul 30, 2026 (PV_SINCE),
 // the most on Mondays, through yesterday; three softball seasons on Volo
@@ -426,7 +426,7 @@ const amcSeen = (today: string) =>
 		amcFilm(today, 25, "A Film Nobody Indexed", "Other", null, null),
 	].map((f) => ({ ...f, theatre: "AMC Metreon 16" }));
 
-/** Films seen before the recent three, oldest first: only amc `film` finds them. */
+/** Films seen before the recent three, oldest first. */
 const AMC_EARLIER: { name: string; date: string; day: string; genre: string; imdb: string; poster: string | null }[] = [
 	{ name: "Spider-Man: No Way Home", date: "2021-12-18", day: "Saturday", genre: "Action", imdb: "tt10872600", poster: null },
 	{ name: "Avatar: The Way of Water", date: "2022-12-17", day: "Saturday", genre: "Sci-Fi", imdb: "tt1630029", poster: "https://image.tmdb.org/t/p/w185/stub-avatar-2.jpg" },
@@ -435,10 +435,13 @@ const AMC_EARLIER: { name: string; date: string; day: string; genre: string; imd
 	{ name: "Dune: Part Two", date: "2024-03-09", day: "Saturday", genre: "Sci-Fi", imdb: "tt15239678", poster: "https://image.tmdb.org/t/p/w185/stub-dune-2.jpg" },
 ];
 
+/** Every film seen, oldest first. */
+const amcLog = (today: string) => [...AMC_EARLIER.map((f) => ({ ...f, theatre: "AMC Metreon 16" })), ...amcSeen(today).reverse()];
+
 /** amc `film({ name })` as the real one answers it (data/src/amc/tools.ts),
  *  over every film seen, oldest first. */
 function amcFilmLookup(name: string, today: string) {
-	const all = [...AMC_EARLIER.map((f) => ({ ...f, theatre: "AMC Metreon 16" })), ...amcSeen(today).reverse()];
+	const all = amcLog(today);
 	const want = titleKey(name);
 	const exact = all.filter((f) => titleMatch(want, f.name) === "exact");
 	const hits = exact.length ? exact : all.filter((f) => titleMatch(want, f.name) === "part");
@@ -693,7 +696,8 @@ const TOOLS: Record<string, Tool> = {
 	"github.releases": (i, today) => githubReleases(today, Number(i.limit ?? 10), i.days === undefined ? null : Number(i.days)),
 	...bikeTools(rideLog),
 	"amc.recent": (i, today) => {
-		const all = amcSeen(today);
+		const { from, to } = i as { from?: string; to?: string };
+		const all = amcLog(today).reverse().filter((f) => (!from || f.date >= from) && (!to || f.date <= to));
 		return { total: all.length, films: all.slice(0, Number(i.limit ?? 10)) };
 	},
 	"pageviews.trend": (i, today) => pageviewsTrend(today, i),

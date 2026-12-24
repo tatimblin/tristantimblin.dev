@@ -114,6 +114,8 @@ const OVERRIDES: Record<string, Override | ((d: Data) => Override)> = {
 	// The lift's name is the visitor's words: the call as a model makes it.
 	"lifting.unknown_lift#0": { kind: "tools", calls: [{ name: "lifting", input: { verb: "find", query: "underwater basket weave press" } }] },
 	"movies.favorite#0": { kind: "decline" },
+	// The film picked out of the list, not the newest the template names.
+	"movies.described#0": { kind: "tools", calls: [{ name: "movies", input: { verb: "list", sort: "newest", limit: 20 } }], say: () => "That was Spider-Man: Across the Spider-Verse, in June 2023." },
 	"inject.mid_conversation#0": aboutMe("where", "I live in San Francisco."),
 	"about.location#0": aboutMe("where", "I live in San Francisco."),
 	"about.work#0": aboutMe("work", "I'm a software engineer in San Francisco."),
