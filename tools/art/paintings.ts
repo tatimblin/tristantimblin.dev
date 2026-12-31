@@ -17,12 +17,14 @@
 //   bun tools/art/paintings.ts <id>      one, to check a new entry's crop
 // rotate is degrees clockwise (0, 90, 180, 270); crop is [x, y, w, h] in
 // the upright photo's pixels, keeping out the binding, the page's edge and
-// the table.
+// the table. body, for a drawing whose wash is too pale to tell from paper,
+// is an outline ([x, y] corners, in the same pixels) just inside its edge:
+// all of it is the drawing, and none of it is read as the page's paper.
 
 import { mkdir, readFile, stat } from "node:fs/promises";
 import sharp from "sharp";
 
-export type Entry = { id: string; photo: string; rotate: number; crop: [number, number, number, number] };
+export type Entry = { id: string; photo: string; rotate: number; crop: [number, number, number, number]; body?: [number, number][] };
 
 const DIR = "src/assets/art";
 const WORK = 1200, OUT = 600;
@@ -35,9 +37,17 @@ const SOLID = 0.15;
 /** How solid the paint stays over a dark page, for the paper mask: 0 thins it like watercolour on dark paper, 1 keeps it as painted. */
 const BODY = 0.7;
 
-export async function cut({ photo, rotate, crop: [x, y, w, h] }: Entry) {
+export async function cut({ photo, rotate, crop: [x, y, w, h], body = [] }: Entry) {
 	const { data: c, info } = await sharp(`${DIR}/photos/${photo}`).rotate(rotate).extract({ left: x, top: y, width: w, height: h }).resize({ width: WORK }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
 	const W = info.width, H = info.height, N = W * H;
+
+	// The body, filled: a pixel is in it when a line to its left crosses the outline an odd number of times.
+	const solid = new Uint8Array(N), corners = body.map(([cx, cy]) => [((cx - x) * W) / w, ((cy - y) * H) / h]);
+	corners.forEach(([ax, ay], k) => {
+		const [bx, by] = corners[(k + 1) % corners.length];
+		for (let j = Math.max(0, Math.ceil(Math.min(ay, by))); j < Math.min(H, Math.max(ay, by)); j++)
+			for (let i = Math.max(0, Math.ceil(ax + ((j - ay) / (by - ay)) * (bx - ax))); i < W; i++) solid[j * W + i] ^= 1;
+	});
 
 	// The paper's light: a smooth surface per channel, fit to the pixels that look like paper.
 	const terms = (i: number) => { const u = (i % W) / W - 0.5, v = Math.floor(i / W) / H - 0.5; return [1, u, v, u * u, u * v, v * v]; };
@@ -46,7 +56,7 @@ export async function cut({ photo, rotate, crop: [x, y, w, h] }: Entry) {
 	for (let round = 0; round < 3; round++) {
 		fit = [0, 1, 2].map((ch) => {
 			const A = Array.from({ length: 6 }, () => new Float64Array(7));
-			for (let i = 0; i < N; i += 3) if (isPaper(i)) { const t = terms(i); for (let p = 0; p < 6; p++) { for (let q = 0; q < 6; q++) A[p][q] += t[p] * t[q]; A[p][6] += t[p] * c[3 * i + ch]; } }
+			for (let i = 0; i < N; i += 3) if (!solid[i] && isPaper(i)) { const t = terms(i); for (let p = 0; p < 6; p++) { for (let q = 0; q < 6; q++) A[p][q] += t[p] * t[q]; A[p][6] += t[p] * c[3 * i + ch]; } }
 			for (let p = 0; p < 6; p++) { const piv = A[p][p]; for (let q = p; q < 7; q++) A[p][q] /= piv; for (let r = 0; r < 6; r++) if (r !== p) { const f = A[r][p]; for (let q = p; q < 7; q++) A[r][q] -= f * A[p][q]; } }
 			return A.map((row) => row[6]);
 		});
@@ -63,7 +73,7 @@ export async function cut({ photo, rotate, crop: [x, y, w, h] }: Entry) {
 	// Outside: paper reachable from the crop's border without crossing paint.
 	const outside = new Uint8Array(N), queue = new Int32Array(N);
 	let head = 0, tail = 0;
-	const push = (i: number) => { if (!outside[i] && paint[i] < EDGE) { outside[i] = 1; queue[tail++] = i; } };
+	const push = (i: number) => { if (!outside[i] && !solid[i] && paint[i] < EDGE) { outside[i] = 1; queue[tail++] = i; } };
 	for (let i = 0; i < W; i++) { push(i); push(N - W + i); }
 	for (let j = 0; j < H; j++) { push(j * W); push(j * W + W - 1); }
 	while (head < tail) { const i = queue[head++], px = i % W; if (px > 0) push(i - 1); if (px < W - 1) push(i + 1); if (i >= W) push(i - W); if (i < N - W) push(i + W); }
@@ -88,9 +98,9 @@ export async function cut({ photo, rotate, crop: [x, y, w, h] }: Entry) {
 	const wash = new Uint8Array(N);
 	head = tail = 0;
 	const near = (i: number) => { const px = i % W; return (px > 0 && dist[i - 1] > 0) || (px < W - 1 && dist[i + 1] > 0) || (i >= W && dist[i - W] > 0) || (i < N - W && dist[i + W] > 0); };
-	for (let i = 0; i < N; i++) if (dist[i] === 0 && paint[i] < SOLID && near(i)) { wash[i] = 1; queue[tail++] = i; }
+	for (let i = 0; i < N; i++) if (dist[i] === 0 && !solid[i] && paint[i] < SOLID && near(i)) { wash[i] = 1; queue[tail++] = i; }
 	while (head < tail) { const i = queue[head++], px = i % W;
-		for (const j of [px > 0 ? i - 1 : -1, px < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < N && !wash[j] && dist[j] === 0 && paint[j] < SOLID) { wash[j] = 1; queue[tail++] = j; } }
+		for (const j of [px > 0 ? i - 1 : -1, px < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < N && !wash[j] && !solid[j] && dist[j] === 0 && paint[j] < SOLID) { wash[j] = 1; queue[tail++] = j; } }
 	const ramp = (p: number, lo: number, hi: number) => Math.min(1, Math.max(0, (p - lo) / (hi - lo)));
 	const out = Buffer.alloc(4 * N), paper = Buffer.alloc(4 * N);
 	for (let i = 0; i < N; i++) {

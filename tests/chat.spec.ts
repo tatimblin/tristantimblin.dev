@@ -162,7 +162,7 @@ test.describe("the chat (/)", () => {
 
 	test("shows one watercolor a day, in turn, by the date in San Francisco", async ({ page }) => {
 		// 4 AM UTC on the 19th is still the 18th in San Francisco.
-		for (const [at, id] of [["2026-12-19T04:00:00Z", "second-watercolor"], ["2026-12-19T20:00:00Z", "first-watercolor"], ["2026-12-20T20:00:00Z", "second-watercolor"]]) {
+		for (const [at, id] of [["2026-12-19T04:00:00Z", "first-watercolor"], ["2026-12-19T20:00:00Z", "second-watercolor"], ["2026-12-20T20:00:00Z", "third-watercolor"], ["2026-12-21T20:00:00Z", "first-watercolor"]]) {
 			await page.clock.setFixedTime(new Date(at));
 			await open(page);
 			await expect(page.locator(".chat-art picture:not([hidden])")).toHaveAttribute("data-painting", id);

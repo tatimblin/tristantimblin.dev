@@ -1,4 +1,5 @@
 [
 	{ "id": "first-watercolor", "photo": "first-watercolor.jpg", "rotate": 270, "crop": [230, 585, 2033, 1520] },
-	{ "id": "second-watercolor", "photo": "second-watercolor.jpg", "rotate": 270, "crop": [180, 830, 1815, 1270] }
+	{ "id": "second-watercolor", "photo": "second-watercolor.jpg", "rotate": 270, "crop": [180, 830, 1815, 1270] },
+	{ "id": "third-watercolor", "photo": "third-watercolor.jpg", "rotate": 0, "crop": [110, 54, 2280, 1812], "body": [[471, 217], [659, 201], [1967, 232], [1998, 254], [2001, 1342], [2031, 1364], [2245, 1491], [2318, 1530], [2325, 1757], [1501, 1767], [1491, 1771], [1479, 1830], [1471, 1862], [1191, 1862], [1198, 1806], [1208, 1771], [173, 1757], [173, 1527], [459, 1357], [471, 1340]] }
 ]
