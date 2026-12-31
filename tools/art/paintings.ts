@@ -20,15 +20,16 @@
 // the table. body, for a drawing whose wash is too pale to tell from paper,
 // is an outline ([x, y] corners, in the same pixels) just inside its edge:
 // all of it is the drawing, and none of it is read as the page's paper.
-// fade softens the edge of a drawing with no line round it, so a dark page
-// shows no cut edge: it thins to nothing over the last that many pixels.
-// crisp is an outline, as body's, that the fade leaves alone.
+// smooth rounds off the edge of a drawing with no line round it (ragged
+// brush strokes, which look torn on a dark page): thin strokes past the body
+// go, and the rest is one clean line. crisp is an outline, as body's, of
+// what keeps its own edge.
 
 import { mkdir, readFile, stat } from "node:fs/promises";
 import sharp from "sharp";
 
 type Outline = [number, number][];
-export type Entry = { id: string; photo: string; rotate: number; crop: [number, number, number, number]; body?: Outline; fade?: number; crisp?: Outline };
+export type Entry = { id: string; photo: string; rotate: number; crop: [number, number, number, number]; body?: Outline; smooth?: boolean; crisp?: Outline };
 
 const DIR = "src/assets/art";
 const WORK = 1200, OUT = 600;
@@ -40,10 +41,10 @@ const REACH = 6;
 const SOLID = 0.15;
 /** How solid the paint stays over a dark page, for the paper mask: 0 thins it like watercolour on dark paper, 1 keeps it as painted. */
 const BODY = 0.7;
-/** How much the paint's thickness (0 to 1) holds a fading edge. */
-const HOLD = 0.7;
+/** A smooth edge, in work pixels: strokes narrower than twice TEETH go, notches narrower than twice NOTCH fill, corners round by about ROUND. */
+const TEETH = 15, NOTCH = 8, ROUND = 5;
 
-export async function cut({ photo, rotate, crop: [x, y, w, h], body = [], fade = 0, crisp = [] }: Entry) {
+export async function cut({ photo, rotate, crop: [x, y, w, h], body = [], smooth = false, crisp = [] }: Entry) {
 	const { data: c, info } = await sharp(`${DIR}/photos/${photo}`).rotate(rotate).extract({ left: x, top: y, width: w, height: h }).resize({ width: WORK }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
 	const W = info.width, H = info.height, N = W * H;
 
@@ -111,31 +112,48 @@ export async function cut({ photo, rotate, crop: [x, y, w, h], body = [], fade =
 	for (let i = 0; i < N; i++) if (dist[i] === 0 && !solid[i] && paint[i] < SOLID && near(i)) { wash[i] = 1; queue[tail++] = i; }
 	while (head < tail) { const i = queue[head++], px = i % W;
 		for (const j of [px > 0 ? i - 1 : -1, px < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < N && !wash[j] && !solid[j] && dist[j] === 0 && paint[j] < SOLID) { wash[j] = 1; queue[tail++] = j; } }
-	// How far in from the edge, the crop's own border counted as one (two passes, straight steps 1 and diagonal 1.4).
-	const deep = new Float32Array(N);
-	if (fade) for (const step of [1, -1]) for (let k = 0; k < N; k++) {
-		const i = step > 0 ? k : N - 1 - k, px = i % W;
-		if (dist[i] > 0) continue;
-		const side = px - step, at = (q: number, j: number) => (q < 0 || q >= W || j < 0 || j >= N ? 0 : deep[j]);
-		const back = i - step * W, d = Math.min(at(side, i - step) + 1, at(px, back) + 1, at(px - 1, back - 1) + 1.4, at(px + 1, back + 1) + 1.4);
-		deep[i] = step > 0 ? d : Math.min(deep[i], d);
+	// The smooth edge: the drawing opened (strokes off), closed (notches filled), then blurred and cut again at half, which rounds it; crisp parts only antialiased.
+	/** Every pixel within r of the mask. */
+	const grow = (mask: Uint8Array, r: number) => {
+		const across = new Uint8Array(N).fill(r + 1), grown = new Uint8Array(N);
+		for (const step of [1, -1]) for (let k = 0, run = 0; k < N; k++) {
+			const i = step > 0 ? k : N - 1 - k;
+			if (k % W === 0) run = r + 1;
+			run = mask[i] ? 0 : Math.min(r + 1, run + 1);
+			across[i] = Math.min(across[i], run);
+		}
+		for (let i = 0; i < N; i++) for (let d = -r; d <= r && !grown[i]; d++) { const j = i + d * W; if (j >= 0 && j < N && across[j] ** 2 + d * d <= r * r) grown[i] = 1; }
+		return grown;
+	};
+	/** Every pixel further than r from what's not the mask. */
+	const shrink = (mask: Uint8Array, r: number) => grow(mask.map((m) => 1 - m), r).map((g) => 1 - g);
+	/** The mask with its outline rounded, antialiased. */
+	const rounded = (mask: Uint8Array, by: number) => {
+		const reach = Math.ceil(3 * by), weights = Array.from({ length: 2 * reach + 1 }, (_, k) => Math.exp(-((k - reach) ** 2) / (2 * by * by))), sum = weights.reduce((p, q) => p + q);
+		const pass = (from: ArrayLike<number>, step: number) => Float32Array.from({ length: N }, (_, i) => { let v = 0; for (let k = -reach; k <= reach; k++) { const j = i + k * step; if (j >= 0 && j < N && (step > 1 || Math.floor(j / W) === Math.floor(i / W))) v += from[j] * weights[k + reach]; } return v / sum; });
+		return pass(pass(mask, 1), W).map((v) => Math.min(1, Math.max(0, (v - 0.5) * by * 2.2 + 0.5)));
+	};
+	let edge: Float32Array | undefined;
+	if (smooth) {
+		const drawn = Uint8Array.from(dist, (d, i) => (d === 0 && i >= W && i < N - W && i % W && (i + 1) % W ? 1 : 0)); // the crop's border is an edge too
+		const whole = grow(shrink(drawn, TEETH), TEETH).map((o, i) => (o || solid[i] ? 1 : 0));
+		const outline = rounded(shrink(grow(whole, NOTCH), NOTCH), ROUND), own = rounded(drawn.map((d, i) => d & kept[i]), 1.5);
+		edge = outline.map((o, i) => Math.max(o, own[i]));
 	}
 	const ramp = (p: number, lo: number, hi: number) => Math.min(1, Math.max(0, (p - lo) / (hi - lo)));
 	const out = Buffer.alloc(4 * N), paper = Buffer.alloc(4 * N);
 	for (let i = 0; i < N; i++) {
-		const a = dist[i] === 0
+		const a = edge ? edge[i] : dist[i] === 0
 			? (wash[i] ? ramp(paint[i], 0.03, SOLID) : 1)
 			: dist[i] <= REACH ? ramp(paint[i], 0.03, EDGE) * (1 - dist[i] / (REACH + 1)) : 0;
 		for (let ch = 0; ch < 3; ch++) {
 			const v = n[3 * i + ch];
 			// Under a fading edge, unmix the paper so the wash keeps its colour, not a white fringe.
-			out[4 * i + ch] = Math.round(255 * (a > 0 && a < 1 ? Math.max(0, Math.min(1, (v - (1 - a)) / a)) : v));
+			out[4 * i + ch] = Math.round(255 * (!edge && a > 0 && a < 1 ? Math.max(0, Math.min(1, (v - (1 - a)) / a)) : v));
 		}
-		// The fade: thicker paint holds nearer the edge than a pale wash, so it dissolves as paint does, not as a blur.
-		const t = fade && !kept[i] ? Math.min(1, (deep[i] * w) / W / fade + HOLD * paint[i]) : 1, soft = a * t * t * (3 - 2 * t);
-		out[4 * i + 3] = Math.round(255 * soft);
+		out[4 * i + 3] = Math.round(255 * a);
 		const left = Math.max(1 - out[4 * i] / 255, 1 - out[4 * i + 1] / 255, 1 - out[4 * i + 2] / 255);
-		paper[4 * i + 3] = Math.round(255 * soft * (1 - left ** (1 - 0.85 * BODY)));
+		paper[4 * i + 3] = Math.round(255 * a * (1 - left ** (1 - 0.85 * BODY)));
 	}
 	// Both cropped to the drawing, the same box.
 	let [l, t, r, b] = [W, H, 0, 0];
